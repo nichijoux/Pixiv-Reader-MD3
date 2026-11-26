@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -28,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.feature.reader.R
+import com.pixiv.reader.core.ui.component.list.isolateVerticalNestedScroll
 import com.pixiv.reader.core.ui.theme.Spacing
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,13 +94,16 @@ internal fun ReaderSearchSheet(
                 }
             }
             if (searchResults.isNotEmpty()) {
+                val listState = rememberLazyListState()
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 320.dp),
+                        .heightIn(max = 320.dp)
+                        .isolateVerticalNestedScroll(listState),
                     contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.sm),
                 ) {
-                    items(searchResults.take(100)) { offset ->
+                    items(searchResults.take(100), key = { it }) { offset ->
                         val ctx = searchSnippet(fullText, offset)
                         Text(
                             text = ctx,

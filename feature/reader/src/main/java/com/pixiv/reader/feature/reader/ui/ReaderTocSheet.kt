@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.feature.reader.R
 import com.pixiv.reader.feature.reader.state.ReaderTocItem
+import com.pixiv.reader.core.ui.component.list.isolateVerticalNestedScroll
 import com.pixiv.reader.core.ui.theme.Spacing
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,45 +57,50 @@ internal fun ReaderTocSheet(
                 modifier = Modifier.padding(Spacing.lgPlus),
             )
 
-            else -> LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp),
-                contentPadding = PaddingValues(bottom = Spacing.xl),
-            ) {
-                items(toc, key = { it.novelId }) { item ->
-                    val isCurrent = item.novelId == currentNovelId || item.novelId == -1L
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (isCurrent) {
-                            FontWeight.SemiBold
-                        } else {
-                            FontWeight.Normal
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                if (isCurrent) {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                } else {
-                                    Color.Transparent
-                                },
-                            )
-                            .clickable {
-                                if (isCurrent) {
-                                    onJumpToChar(item.charOffset)
-                                } else {
-                                    onOpenNovel(item.novelId)
+            else -> {
+                val listState = rememberLazyListState()
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .isolateVerticalNestedScroll(listState),
+                    contentPadding = PaddingValues(bottom = Spacing.xl),
+                ) {
+                    items(toc, key = { it.novelId }) { item ->
+                        val isCurrent = item.novelId == currentNovelId || item.novelId == -1L
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (isCurrent) {
+                                FontWeight.SemiBold
+                            } else {
+                                FontWeight.Normal
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (isCurrent) {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                )
+                                .clickable {
+                                    if (isCurrent) {
+                                        onJumpToChar(item.charOffset)
+                                    } else {
+                                        onOpenNovel(item.novelId)
+                                    }
+                                    onDismiss()
                                 }
-                                onDismiss()
-                            }
-                            .padding(horizontal = Spacing.lgPlus, vertical = Spacing.md),
-                    )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier.padding(horizontal = Spacing.lgPlus),
-                    )
+                                .padding(horizontal = Spacing.lgPlus, vertical = Spacing.md),
+                        )
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            modifier = Modifier.padding(horizontal = Spacing.lgPlus),
+                        )
+                    }
                 }
             }
         }
