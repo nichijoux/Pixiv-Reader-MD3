@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.common.format.formatCountForNovel
+import com.pixiv.reader.core.ui.component.list.isolateVerticalNestedScroll
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
@@ -175,6 +175,7 @@ internal fun NovelTocList(
                 count = seriesNovels.size,
                 modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
             )
+            // 手机单列位于外层 LazyColumn 内部：目录可滚时隔离残余纵向滚动/惯性，防同轴嵌套抖动与过冲冲突
             TocRows(
                 listState = listState,
                 seriesNovels = seriesNovels,
@@ -183,7 +184,8 @@ internal fun NovelTocList(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = maxHeight)
-                    .tocCardDecoration(),
+                    .tocCardDecoration()
+                    .isolateVerticalNestedScroll(listState),
             )
             SeriesMoreRow(seriesId, onOpenSeries)
         }
@@ -219,7 +221,7 @@ private fun TocRows(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(state = listState, modifier = modifier) {
-        itemsIndexed(seriesNovels) { index, chapter ->
+        itemsIndexed(seriesNovels, key = { _, chapter -> chapter.id }) { index, chapter ->
             ChapterRow(
                 novel = chapter,
                 index = index,
