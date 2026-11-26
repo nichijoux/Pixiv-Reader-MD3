@@ -4,7 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,10 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Notes
-import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,14 +29,22 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.format.formatCountForNovel
@@ -65,6 +70,28 @@ sealed interface DownloadSheetConfig {
 
 /** 限高内部滚动，避免章节过多把导出格式挤出屏幕。 */
 private val PARTIAL_LIST_MAX_HEIGHT = 280.dp
+private const val PARTIAL_LIST_MAX_HEIGHT_FRACTION = 0.35f
+
+internal fun partialChapterListMaxHeight(screenHeightDp: Int): Dp =
+    minOf(PARTIAL_LIST_MAX_HEIGHT, (screenHeightDp.coerceAtLeast(0) * PARTIAL_LIST_MAX_HEIGHT_FRACTION).dp)
+
+/**
+ * 拦截 LazyColumn 触顶/触底后残余的纵向滚动与惯性，避免漏传给 ModalBottomSheet 的拖拽手势引发回弹抖动与重影；
+ * 拖拽把手/标题/导出格式区域不受影响，仍可正常下拉关闭弹窗。
+ */
+internal fun createPartialListScrollConnection(): NestedScrollConnection =
+    object : NestedScrollConnection {
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset = available.copy(x = 0f)
+
+        override suspend fun onPostFling(
+            consumed: Velocity,
+            available: Velocity,
+        ): Velocity = available.copy(x = 0f)
+    }
 
 private data class DownloadFormatInfo(
     val format: NovelExportFormat,
@@ -122,14 +149,16 @@ internal fun DownloadSheet(
     var selectedIds by rememberSaveable(partialChapters) {
         mutableStateOf(partialChapters.map { it.id }.toSet())
     }
+    val partialListMaxHeight = partialChapterListMaxHeight(LocalConfiguration.current.screenHeightDp)
+    val partialListScrollConnection = remember { createPartialListScrollConnection() }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
+        // 外层 Column 不可挂 verticalScroll：同轴嵌套 LazyColumn 会与 ModalBottomSheet 拖拽手势冲突导致抖动重影
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(bottom = Spacing.lg),
         ) {
@@ -160,7 +189,6 @@ internal fun DownloadSheet(
                         .padding(horizontal = Spacing.lgPlus, vertical = Spacing.xs),
                 )
             }
-            // 限高可滚动，避免章节太多把下方导出格式挤出屏幕
             if (isSeriesPage && scope == NovelDownloadScope.PARTIAL) {
                 Text(
                     text = stringResource(
@@ -175,7 +203,8 @@ internal fun DownloadSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(PARTIAL_LIST_MAX_HEIGHT),
+                        .heightIn(max = partialListMaxHeight)
+                        .nestedScroll(partialListScrollConnection),
                 ) {
                     items(partialChapters, key = { it.id }) { novel ->
                         PartialChapterRow(
@@ -190,36 +219,44 @@ internal fun DownloadSheet(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-            DialogGroupTitle(stringResource(R.string.novel_download_group_export))
-            DOWNLOAD_FORMATS.forEach { info ->
-                DownloadOption(
-                    icon = info.icon,
-                    title = stringResource(info.titleRes),
-                    subtitle = stringResource(info.descRes),
-                    // 未选中任何分册时禁用
-                    enabled = !(scope == NovelDownloadScope.PARTIAL && selectedIds.isEmpty()),
-                    onClick = {
-                        when (scope) {
-                            NovelDownloadScope.SINGLE -> onFormat(
-                                info.format,
-                                NovelDownloadScope.SINGLE,
-                                emptyList()
-                            )
+            // 与上方 LazyColumn 平级：竖屏无须滚动，矮屏/横屏下导出项独立可滚而不嵌套章节列表
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                DialogGroupTitle(stringResource(R.string.novel_download_group_export))
+                DOWNLOAD_FORMATS.forEach { info ->
+                    DownloadOption(
+                        icon = info.icon,
+                        title = stringResource(info.titleRes),
+                        subtitle = stringResource(info.descRes),
+                        // 未选中任何分册时禁用
+                        enabled = !(scope == NovelDownloadScope.PARTIAL && selectedIds.isEmpty()),
+                        onClick = {
+                            when (scope) {
+                                NovelDownloadScope.SINGLE -> onFormat(
+                                    info.format,
+                                    NovelDownloadScope.SINGLE,
+                                    emptyList()
+                                )
 
-                            NovelDownloadScope.SERIES -> onFormat(
-                                info.format,
-                                NovelDownloadScope.SERIES,
-                                emptyList()
-                            )
+                                NovelDownloadScope.SERIES -> onFormat(
+                                    info.format,
+                                    NovelDownloadScope.SERIES,
+                                    emptyList()
+                                )
 
-                            NovelDownloadScope.PARTIAL -> onFormat(
-                                info.format,
-                                NovelDownloadScope.PARTIAL,
-                                selectedIds.toList()
-                            )
-                        }
-                    },
-                )
+                                NovelDownloadScope.PARTIAL -> onFormat(
+                                    info.format,
+                                    NovelDownloadScope.PARTIAL,
+                                    selectedIds.toList()
+                                )
+                            }
+                        },
+                    )
+                }
             }
         }
     }
