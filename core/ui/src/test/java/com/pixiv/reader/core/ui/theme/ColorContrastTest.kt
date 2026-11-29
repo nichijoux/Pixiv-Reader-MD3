@@ -142,6 +142,55 @@ class ColorContrastTest {
     }
 
     @Test
+    fun `通知主题容器文字与类型徽标在亮暗模式下对比度达标`() {
+        // 浅色主题：surfaceContainerHigh 为亮色主题容器
+        assertMinContrast(
+            "Light OnSurface on SurfaceContainerHigh",
+            LightColors.onSurface,
+            LightColors.surfaceContainerHigh,
+            7.0f,
+        )
+        assertMinContrast(
+            "Light Action Primary on SurfaceContainerHigh",
+            LightColors.primary,
+            LightColors.surfaceContainerHigh,
+            4.5f,
+        )
+        val lightNotifAccents = listOf(
+            "Light Info" to LightColors.primary,
+            "Light Success" to LightExtendedColors.success,
+            "Light Error" to LightColors.error,
+        )
+        for ((name, accent) in lightNotifAccents) {
+            val bg = alphaBlend(accent.copy(alpha = 0.12f), LightColors.surfaceContainerHigh)
+            assertMinContrast("$name on Light SurfaceContainerHigh badge", accent, bg, 3.0f)
+        }
+
+        // 深色主题：surfaceContainerHigh 为深色主题容器
+        assertMinContrast(
+            "Dark OnSurface on DarkSurfaceContainerHigh",
+            DarkColors.onSurface,
+            DarkColors.surfaceContainerHigh,
+            7.0f,
+        )
+        assertMinContrast(
+            "Dark Action Primary on DarkSurfaceContainerHigh",
+            DarkColors.primary,
+            DarkColors.surfaceContainerHigh,
+            4.5f,
+        )
+        val darkNotifAccents = listOf(
+            "Dark Info" to DarkColors.primary,
+            "Dark Success" to DarkExtendedColors.success,
+            "Dark Error" to DarkColors.error,
+        )
+        for ((name, accent) in darkNotifAccents) {
+            val bg = alphaBlend(accent.copy(alpha = 0.18f), DarkColors.surfaceContainerHigh)
+            assertMinContrast("$name on Dark SurfaceContainerHigh badge", accent, bg, 3.0f)
+        }
+    }
+
+    @Test
     fun `通知反色容器文字与类型徽标对比度达标`() {
         // 浅色主题：inverseSurface 为深灰
         assertMinContrast(

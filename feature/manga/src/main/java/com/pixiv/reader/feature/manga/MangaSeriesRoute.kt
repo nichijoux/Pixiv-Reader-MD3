@@ -45,6 +45,7 @@ import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
+import com.pixiv.reader.core.ui.component.text.HtmlCaptionText
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
@@ -113,6 +114,7 @@ fun MangaSeriesRoute(
                         isWatchlisted = watchlistState.isOn,
                         isWatchlisting = watchlistState.inFlight,
                         onToggleWatchlist = viewModel::toggleWatchlist,
+                        onOpenIllust = onOpenIllust,
                         onOpenUser = onOpenUser,
                     )
                 },
@@ -135,6 +137,7 @@ private fun SeriesHeader(
     isWatchlisted: Boolean,
     isWatchlisting: Boolean,
     onToggleWatchlist: () -> Unit,
+    onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
 ) {
     Column(
@@ -216,11 +219,13 @@ private fun SeriesHeader(
             }
         }
         if (!caption.isNullOrBlank()) {
-            Text(
-                text = caption,
+            HtmlCaptionText(
+                html = caption,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = Spacing.md),
+                onOpenIllust = onOpenIllust,
+                onOpenUser = onOpenUser,
             )
         }
     }

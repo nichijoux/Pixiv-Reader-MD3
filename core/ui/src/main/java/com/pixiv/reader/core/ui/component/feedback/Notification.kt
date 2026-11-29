@@ -247,6 +247,12 @@ private fun NotificationCard(
     val scope = rememberCoroutineScope()
     val snapBackSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val scheme = MaterialTheme.colorScheme
+    val accent = notificationTypeColor(notification.type)
+    // 随当前亮暗色模式与主题色板（含动态取色）渲染，不再用反色容器导致深色模式下刺眼白底
+    val containerColor = scheme.surfaceContainerHigh
+    val isDarkSurface = containerColor.luminance() < 0.5f
+    val borderAlpha = if (isDarkSurface) 0.28f else 0.20f
+    val badgeBgAlpha = if (isDarkSurface) 0.18f else 0.12f
 
     Surface(
         modifier = modifier
@@ -279,16 +285,14 @@ private fun NotificationCard(
                 onClick = onDismiss,
             ),
         shape = AppShapes.large,
-        color = scheme.inverseSurface,
-        border = BorderStroke(0.5.dp, scheme.inverseOnSurface.copy(alpha = 0.12f)),
+        color = containerColor,
+        border = BorderStroke(1.dp, accent.copy(alpha = borderAlpha)),
         shadowElevation = 6.dp,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.smPlus),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val accent = notificationTypeColor(notification.type)
-            val badgeBgAlpha = if (scheme.inverseSurface.luminance() < 0.5f) 0.16f else 0.14f
             Box(
                 modifier = Modifier
                     .size(Sizes.s24)
@@ -308,7 +312,7 @@ private fun NotificationCard(
             Text(
                 text = notification.text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.inverseOnSurface,
+                color = scheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -319,7 +323,7 @@ private fun NotificationCard(
                     text = notification.actionText!!,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = scheme.inversePrimary,
+                    color = scheme.primary,
                     modifier = Modifier
                         .clip(AppShapes.tiny)
                         .clickable {
@@ -333,7 +337,7 @@ private fun NotificationCard(
             Icon(
                 imageVector = Icons.Filled.Close,
                 contentDescription = null,
-                tint = scheme.inverseOnSurface.copy(alpha = 0.7f),
+                tint = scheme.onSurfaceVariant,
                 modifier = Modifier.size(Sizes.s16),
             )
         }
@@ -342,9 +346,9 @@ private fun NotificationCard(
 
 @Composable
 private fun notificationTypeColor(type: NotificationType): Color = when (type) {
-    NotificationType.Info -> MaterialTheme.colorScheme.inversePrimary
-    NotificationType.Success -> MaterialTheme.extendedColors.successOnInverse
-    NotificationType.Error -> MaterialTheme.extendedColors.errorOnInverse
+    NotificationType.Info -> MaterialTheme.colorScheme.primary
+    NotificationType.Success -> MaterialTheme.extendedColors.success
+    NotificationType.Error -> MaterialTheme.colorScheme.error
 }
 
 private fun notificationTypeIcon(type: NotificationType): ImageVector = when (type) {

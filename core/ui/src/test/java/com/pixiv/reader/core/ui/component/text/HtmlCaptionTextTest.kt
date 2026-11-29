@@ -49,9 +49,45 @@ class HtmlCaptionTextTest {
     }
 
     @Test
-    fun `非 pixiv 链接保留文字无注解`() {
-        val parsed = parseCaptionHtml("<a href=\"https://example.com\">外部</a>", linkColor)
-        assertEquals("外部", parsed.text)
+    fun `http 与 https 锚点链接转为 Url 注解`() {
+        val httpsParsed = parseCaptionHtml("<a href=\"https://example.com/a?x=1\">外部</a>", linkColor)
+        assertEquals("外部", httpsParsed.text)
+        val httpsLink = httpsParsed.getLinkAnnotations(0, 2).firstOrNull()?.item as? LinkAnnotation.Url
+        assertEquals("https://example.com/a?x=1", httpsLink?.url)
+
+        val httpParsed = parseCaptionHtml("<a href=\"http://example.org\">官网</a>", linkColor)
+        val httpLink = httpParsed.getLinkAnnotations(0, 2).firstOrNull()?.item as? LinkAnnotation.Url
+        assertEquals("http://example.org", httpLink?.url)
+    }
+
+    @Test
+    fun `Pixiv jump 中转链接解包为真实 http 链接`() {
+        val parsed = parseCaptionHtml(
+            "<a href=\"/jump.php?https%3A%2F%2Fx.com%2Fpixiv\">X 主页</a>",
+            linkColor,
+        )
+        val link = parsed.getLinkAnnotations(0, 4).firstOrNull()?.item as? LinkAnnotation.Url
+        assertEquals("https://x.com/pixiv", link?.url)
+
+        val withUrlParam = parseCaptionHtml(
+            "<a href=\"https://www.pixiv.net/jump.php?url=https%3A%2F%2Fexample.com%2Fwork\">作品页</a>",
+            linkColor,
+        )
+        val link2 = withUrlParam.getLinkAnnotations(0, 3).firstOrNull()?.item as? LinkAnnotation.Url
+        assertEquals("https://example.com/work", link2?.url)
+    }
+
+    @Test
+    fun `纯文本 http 链接自动识别且去掉尾部标点`() {
+        val parsed = parseCaptionHtml("欢迎访问 https://example.com/path，以及 http://test.org/a。", linkColor)
+        val links = parsed.getLinkAnnotations(0, parsed.length).mapNotNull { it.item as? LinkAnnotation.Url }
+        assertEquals(listOf("https://example.com/path", "http://test.org/a"), links.map { it.url })
+    }
+
+    @Test
+    fun `危险协议链接保留文字无注解`() {
+        val parsed = parseCaptionHtml("<a href=\"javascript:alert(1)\">危险</a>", linkColor)
+        assertEquals("危险", parsed.text)
         assertTrue(parsed.getLinkAnnotations(0, 2).isEmpty())
     }
 
