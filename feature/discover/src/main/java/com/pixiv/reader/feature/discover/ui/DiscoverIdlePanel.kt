@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.discover.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,10 +56,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.TrendingTag
+import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 import com.pixiv.reader.core.ui.component.input.AccentIconBadgeCircle
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
+import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentGreen
@@ -305,6 +310,13 @@ private fun HotTagChip(
     }
 }
 
+private data class DiscoverEntrySpec(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    @param:StringRes val labelRes: Int,
+    val accent: Color,
+    val onClick: () -> Unit,
+)
+
 @Composable
 private fun DiscoverEntries(
     onOpenPixivision: () -> Unit,
@@ -313,6 +325,20 @@ private fun DiscoverEntries(
     onOpenEraRanking: () -> Unit,
     onOpenWallpaperRanking: () -> Unit,
 ) {
+    val entries = listOf(
+        DiscoverEntrySpec(Icons.Filled.TravelExplore, R.string.discover_entry_pixivision, SettingAccentTeal, onOpenPixivision),
+        DiscoverEntrySpec(Icons.Filled.Groups, R.string.discover_entry_user_ranking, SettingAccentPink, onOpenUserRanking),
+        DiscoverEntrySpec(Icons.Filled.SmartToy, R.string.discover_entry_ai_ranking, SettingAccentViolet, onOpenAiRanking),
+        DiscoverEntrySpec(Icons.Filled.History, R.string.discover_entry_era_ranking, SettingAccentAmber, onOpenEraRanking),
+        DiscoverEntrySpec(Icons.Filled.Wallpaper, R.string.discover_entry_wallpaper_ranking, SettingAccentGreen, onOpenWallpaperRanking),
+    )
+    // 手机竖屏 2+2+1（第 5 项铺满整行消除半行留白）；平板宽屏 3+2 两行均满宽
+    val isCompact = currentWindowSizeClass() == WindowSizeClass.Compact
+    val rows: List<List<DiscoverEntrySpec>> = if (isCompact) {
+        listOf(entries.subList(0, 2), entries.subList(2, 4), entries.subList(4, 5))
+    } else {
+        listOf(entries.subList(0, 3), entries.subList(3, 5))
+    }
     Column(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.sm)) {
         SectionTitle(
             text = stringResource(R.string.discover_entries_title),
@@ -322,59 +348,24 @@ private fun DiscoverEntries(
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            DiscoverEntryCard(
-                icon = Icons.Filled.TravelExplore,
-                label = stringResource(R.string.discover_entry_pixivision),
-                onClick = onOpenPixivision,
-                modifier = Modifier.weight(1f),
-                accent = SettingAccentTeal,
-            )
-            DiscoverEntryCard(
-                icon = Icons.Filled.Groups,
-                label = stringResource(R.string.discover_entry_user_ranking),
-                onClick = onOpenUserRanking,
-                modifier = Modifier.weight(1f),
-                accent = SettingAccentPink,
-            )
-        }
-        Spacer(Modifier.height(Spacing.sm))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            DiscoverEntryCard(
-                icon = Icons.Filled.SmartToy,
-                label = stringResource(R.string.discover_entry_ai_ranking),
-                onClick = onOpenAiRanking,
-                modifier = Modifier.weight(1f),
-                accent = SettingAccentViolet,
-            )
-            DiscoverEntryCard(
-                icon = Icons.Filled.History,
-                label = stringResource(R.string.discover_entry_era_ranking),
-                onClick = onOpenEraRanking,
-                modifier = Modifier.weight(1f),
-                accent = SettingAccentAmber,
-            )
-        }
-        Spacer(Modifier.height(Spacing.sm))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            DiscoverEntryCard(
-                icon = Icons.Filled.Wallpaper,
-                label = stringResource(R.string.discover_entry_wallpaper_ranking),
-                onClick = onOpenWallpaperRanking,
-                modifier = Modifier.weight(1f),
-                accent = SettingAccentGreen,
-            )
-            // 补位占位，使第 5 个入口与上行保持等宽两列
-            Spacer(modifier = Modifier.weight(1f))
+        rows.forEachIndexed { rowIndex, rowItems ->
+            if (rowIndex > 0) Spacer(Modifier.height(Spacing.sm))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                val isSingleFullRow = rowItems.size == 1
+                rowItems.forEach { entry ->
+                    DiscoverEntryCard(
+                        icon = entry.icon,
+                        label = stringResource(entry.labelRes),
+                        onClick = entry.onClick,
+                        modifier = Modifier.weight(1f),
+                        accent = entry.accent,
+                        showTrailingChevron = isSingleFullRow,
+                    )
+                }
+            }
         }
     }
 }
@@ -386,6 +377,7 @@ private fun DiscoverEntryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     accent: Color = Color.Unspecified,
+    showTrailingChevron: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -411,5 +403,13 @@ private fun DiscoverEntryCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (showTrailingChevron) {
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(Sizes.s20),
+            )
+        }
     }
 }

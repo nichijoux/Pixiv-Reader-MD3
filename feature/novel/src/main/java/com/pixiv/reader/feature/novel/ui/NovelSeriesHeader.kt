@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.novel.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,7 +31,9 @@ import com.pixiv.api.model.NovelSeriesDetail
 import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.card.SeriesBookCover
+import com.pixiv.reader.core.ui.component.card.StatusPill
 import com.pixiv.reader.core.ui.component.card.UserAvatar
+import com.pixiv.reader.core.ui.component.input.FollowPillButton
 import com.pixiv.reader.core.ui.component.text.HtmlCaptionText
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -93,17 +93,21 @@ internal fun SeriesHeader(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SeriesMetaChip(
+                    StatusPill(
                         text = stringResource(R.string.novel_series_parts, detail.content_count),
                         container = scheme.secondaryContainer,
                         content = scheme.onSecondaryContainer,
+                        horizontalPadding = Spacing.md,
+                        verticalPadding = 5.dp,
                     )
-                    SeriesMetaChip(
+                    StatusPill(
                         text = stringResource(
                             if (detail.is_concluded == true) R.string.novel_series_concluded else R.string.novel_series_ongoing,
                         ),
                         container = if (detail.is_concluded == true) scheme.errorContainer else scheme.secondaryContainer,
                         content = if (detail.is_concluded == true) scheme.onErrorContainer else scheme.onSecondaryContainer,
+                        horizontalPadding = Spacing.md,
+                        verticalPadding = 5.dp,
                     )
                 }
                 if (detail.total_character_count > 0) {
@@ -154,10 +158,11 @@ internal fun SeriesHeader(
                         .clickable { onOpenAuthor(author.id) }
                         .padding(start = Spacing.md),
                 )
-                AuthorFollowPill(
+                FollowPillButton(
                     isFollowed = isAuthorFollowed,
                     enabled = !isAuthorFollowing,
                     onClick = onToggleFollowAuthor,
+                    compact = true,
                 )
             }
         }
@@ -194,21 +199,4 @@ internal fun SeriesHeader(
             }
         }
     }
-}
-
-@Composable
-private fun SeriesMetaChip(
-    text: String,
-    container: Color,
-    content: Color,
-) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = content,
-        modifier = Modifier
-            .clip(AppShapes.pill)
-            .background(container)
-            .padding(horizontal = Spacing.md, vertical = 5.dp),
-    )
 }

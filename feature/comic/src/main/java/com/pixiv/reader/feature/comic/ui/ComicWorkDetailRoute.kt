@@ -3,6 +3,8 @@ package com.pixiv.reader.feature.comic.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,7 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Modifier
@@ -60,7 +65,12 @@ import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.format.formatCount
+import com.pixiv.reader.core.ui.component.card.IconCount
+import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentPink
+import com.pixiv.reader.core.ui.theme.SettingAccentTeal
 import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.ui.theme.resolveAccent
 import com.pixiv.reader.feature.comic.R
 import com.pixiv.reader.feature.comic.state.ComicEpisodesState
 import com.pixiv.reader.feature.comic.state.ComicWorkDetailViewModel
@@ -199,6 +209,7 @@ private fun ComicWorkDetailContent(
 }
 
 /** 封面 + 名称 / 作者 / 话数 / 点赞。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ComicWorkHeader(work: ComicWork) {
     Row(verticalAlignment = Alignment.Top) {
@@ -207,9 +218,10 @@ private fun ComicWorkHeader(work: ComicWork) {
             contentDescription = work.name,
             modifier = Modifier
                 .width(120.dp)
-                .aspectRatio(0.71f),
+                .aspectRatio(0.71f)
+                .clip(AppShapes.card),
         )
-        Column(Modifier.padding(start = Spacing.lg)) {
+        Column(Modifier.padding(start = Spacing.lg).weight(1f)) {
             Text(
                 text = work.name.orEmpty(),
                 style = MaterialTheme.typography.titleMedium,
@@ -224,21 +236,25 @@ private fun ComicWorkHeader(work: ComicWork) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = stringResource(R.string.comic_stories_count, work.storiesCount),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = Spacing.sm),
-            )
-            Text(
-                text = stringResource(
-                    R.string.comic_likes_count,
-                    formatCount(work.likeCount.toLong()),
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = Spacing.xs),
-            )
+            FlowRow(
+                modifier = Modifier.padding(top = Spacing.md),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                IconCount(
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    text = stringResource(R.string.comic_stories_count, work.storiesCount),
+                    iconTint = resolveAccent(SettingAccentTeal),
+                )
+                IconCount(
+                    icon = Icons.Filled.Favorite,
+                    text = stringResource(
+                        R.string.comic_likes_count,
+                        formatCount(work.likeCount.toLong()),
+                    ),
+                    iconTint = resolveAccent(SettingAccentPink),
+                )
+            }
         }
     }
 }

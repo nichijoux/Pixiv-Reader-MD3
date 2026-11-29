@@ -23,7 +23,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.ModeComment
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -71,10 +71,14 @@ import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.PanePlaceholder
 import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
+import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.ui.theme.resolveAccent
 import com.pixiv.reader.feature.fanbox.R
 import com.pixiv.reader.core.common.LoadState
+import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.feature.fanbox.state.FanboxCreatorsState
 import com.pixiv.reader.feature.fanbox.state.FanboxHomeViewModel
 import com.pixiv.reader.feature.fanbox.state.FanboxPostViewModel
@@ -445,10 +449,15 @@ private fun FanboxPostCard(post: FanboxPost, onClick: () -> Unit, modifier: Modi
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    IconCount(icon = Icons.Filled.FavoriteBorder, text = post.likeCount.toString())
+                    IconCount(
+                        icon = Icons.Filled.Favorite,
+                        text = formatCount(post.likeCount.toLong()),
+                        iconTint = resolveAccent(SettingAccentPink),
+                    )
                     IconCount(
                         icon = Icons.Filled.ModeComment,
-                        text = post.commentCount.toString(),
+                        text = formatCount(post.commentCount.toLong()),
+                        iconTint = resolveAccent(SettingAccentBlue),
                         modifier = Modifier.padding(start = Spacing.md),
                     )
                 }

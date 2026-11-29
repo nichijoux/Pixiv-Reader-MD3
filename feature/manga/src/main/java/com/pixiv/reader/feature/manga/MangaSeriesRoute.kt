@@ -34,6 +34,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.ui.component.card.SeriesBookCover
+import com.pixiv.reader.core.ui.component.card.StatusPill
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
@@ -198,11 +199,13 @@ private fun SeriesHeader(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
+                StatusPill(
                     text = stringResource(R.string.manga_series_chapters, chapters),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = Spacing.xs),
+                    container = MaterialTheme.colorScheme.secondaryContainer,
+                    content = MaterialTheme.colorScheme.onSecondaryContainer,
+                    horizontalPadding = Spacing.md,
+                    verticalPadding = 5.dp,
+                    modifier = Modifier.padding(top = Spacing.sm),
                 )
                 FilledTonalButton(
                     onClick = onToggleWatchlist,

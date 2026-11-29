@@ -1,10 +1,8 @@
 package com.pixiv.reader.feature.user.ui
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,8 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +45,7 @@ import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.ui.component.card.StatMetricItem
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
+import com.pixiv.reader.core.ui.component.input.FollowPillButton
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
@@ -103,12 +100,12 @@ internal fun UserHeaderProfileRow(
                 )
             }
         }
-        // 关注按钮自绘：需要长按 = 私密关注，M3 按钮不暴露长按
-        FollowButton(
+        // 长按触发私密关注
+        FollowPillButton(
             isFollowed = isFollowed,
-            isFollowing = isFollowing,
-            onToggleFollow = onToggleFollow,
-            onFollowPrivately = onFollowPrivately,
+            enabled = !isFollowing,
+            onClick = onToggleFollow,
+            onLongClick = onFollowPrivately,
         )
         Spacer(modifier = Modifier.width(8.dp))
         OutlinedButton(
@@ -122,48 +119,6 @@ internal fun UserHeaderProfileRow(
         ) {
             Text(if (isBlocked) stringResource(R.string.user_unblock) else stringResource(R.string.user_block))
         }
-    }
-}
-
-/**
- * 自绘以支持长按 = 私密关注（FilledTonalButton 只暴露 onClick），视觉对齐 M3 tonal button。
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun FollowButton(
-    isFollowed: Boolean,
-    isFollowing: Boolean,
-    onToggleFollow: () -> Unit,
-    onFollowPrivately: () -> Unit,
-) {
-    // 禁用态配色对齐 M3 disabled tonal button（onSurface 12% 底 + 38% 字）
-    val container = if (isFollowing) {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer
-    }
-    val content = if (isFollowing) {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-    } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    }
-    Box(
-        modifier = Modifier
-            .clip(AppShapes.pill)
-            .background(container)
-            .combinedClickable(
-                enabled = !isFollowing,
-                onClick = onToggleFollow,
-                onLongClick = onFollowPrivately,
-            )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(if (isFollowed) R.string.user_following else R.string.user_follow),
-            style = MaterialTheme.typography.labelLarge,
-            color = content,
-        )
     }
 }
 

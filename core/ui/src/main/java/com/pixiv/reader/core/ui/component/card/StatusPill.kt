@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -47,6 +48,7 @@ fun IconCount(
     text: String,
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    iconTint: Color = tint,
     iconSize: Dp = Sizes.s16,
     style: TextStyle = MaterialTheme.typography.labelMedium,
 ) {
@@ -54,14 +56,17 @@ fun IconCount(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = tint,
+            tint = iconTint,
             modifier = Modifier.size(iconSize),
         )
         Text(
             text = text,
             style = style,
             color = tint,
-            modifier = Modifier.padding(start = Spacing.xxs),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = Spacing.xs),
         )
     }
 }

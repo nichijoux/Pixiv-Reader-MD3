@@ -1,7 +1,6 @@
 package com.pixiv.reader.feature.novel.ui
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,8 +29,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextIndent
@@ -44,8 +41,8 @@ import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.ui.component.card.StatMetricItem
 import com.pixiv.reader.core.ui.component.card.TagChip
 import com.pixiv.reader.core.ui.component.card.UserAvatar
+import com.pixiv.reader.core.ui.component.input.FollowPillButton
 import com.pixiv.reader.core.ui.component.text.HtmlCaptionText
-import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
@@ -105,10 +102,11 @@ internal fun NovelHeader(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            AuthorFollowPill(
+            FollowPillButton(
                 isFollowed = isAuthorFollowed,
                 enabled = !isAuthorFollowing,
                 onClick = onToggleFollowAuthor,
+                compact = true,
             )
         }
         if (!publishDate.isNullOrBlank()) {
@@ -218,34 +216,4 @@ internal fun NovelHeader(
         }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-}
-
-/** 紧凑作者关注胶囊（系列页作者行复用）。 */
-@Composable
-internal fun AuthorFollowPill(
-    isFollowed: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val container = if (isFollowed) {
-        MaterialTheme.colorScheme.surfaceVariant
-    } else {
-        MaterialTheme.colorScheme.primaryContainer
-    }
-    val content = if (isFollowed) {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    } else {
-        MaterialTheme.colorScheme.primary
-    }
-    Text(
-        text = stringResource(if (isFollowed) R.string.novel_following else R.string.novel_follow),
-        style = novelSmallLabelStyle().copy(fontWeight = FontWeight.SemiBold),
-        color = content,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(AppShapes.pill)
-            .background(container)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = Spacing.md, vertical = Spacing.xs),
-    )
 }
