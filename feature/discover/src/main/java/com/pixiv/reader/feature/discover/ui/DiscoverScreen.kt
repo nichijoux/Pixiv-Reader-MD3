@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.discover.ui
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -89,16 +88,15 @@ fun DiscoverRoute(
         Column(
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
         ) {
-            // 外部 modifier 仅挂在搜索栏容器上，供 MainShell 的 sharedBounds hero 过渡对齐
-            Box(modifier = modifier) {
-                SearchField(
-                    query = query,
-                    onQueryChange = viewModel::onQueryChange,
-                    onSearch = submitSearch,
-                    onClear = viewModel::clearSearch,
-                    onOpenFilter = { showFilter = true },
-                )
-            }
+            // 外部 modifier 直接挂到药丸输入框本体（而非含筛选按钮的整行），避免 hero 变形末帧按钮跳变
+            SearchField(
+                query = query,
+                onQueryChange = viewModel::onQueryChange,
+                onSearch = submitSearch,
+                onClear = viewModel::clearSearch,
+                onOpenFilter = { showFilter = true },
+                fieldModifier = modifier,
+            )
 
             when {
                 hasSearched && query.isNotBlank() -> SearchResultPager(

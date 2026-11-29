@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -65,6 +67,8 @@ import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
+import com.pixiv.reader.core.ui.component.detail.SEARCH_BAR_HERO_KEY
+import com.pixiv.reader.core.ui.component.detail.searchBarHeroBounds
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
@@ -96,6 +100,8 @@ fun HomeRoute(
     // 主壳「再次点击当前 Tab」回顶信号（计数 key，变化即滚回顶部）
     reselectKey: Int = 0,
     tourActive: Boolean = false,
+    searchBarVisible: Boolean = true,
+    searchBarHeroEnabled: Boolean = false,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val tab by viewModel.tab.collectAsStateWithLifecycle()
@@ -165,16 +171,35 @@ fun HomeRoute(
                             )
                         }
                         Spacer(Modifier.width(12.dp))
-                        HomeSearchBar(
-                            onClick = onOpenSearch,
-                            modifier = modifier
+                        // 外层固定占位盒撑住顶栏高度并承载实景引导坐标；内层互斥 AnimatedVisibility 仅卸载搜索条本体
+                        Box(
+                            modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 44.dp)
                                 .appTourTarget(
                                     target = AppTourTarget.HOME_SEARCH,
                                     shape = RevealShape.RoundRect(24.dp),
                                     padding = PaddingValues(4.dp),
                                 ),
-                        )
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = searchBarVisible,
+                                enter = fadeIn(motionScheme.defaultEffectsSpec()),
+                                exit = fadeOut(motionScheme.fastEffectsSpec()),
+                            ) {
+                                HomeSearchBar(
+                                    onClick = onOpenSearch,
+                                    modifier = modifier
+                                        .fillMaxWidth()
+                                        .searchBarHeroBounds(
+                                            key = SEARCH_BAR_HERO_KEY,
+                                            animatedVisibilityScope = this@AnimatedVisibility,
+                                            enabled = searchBarHeroEnabled,
+                                        ),
+                                )
+                            }
+                        }
                     }
                 },
                 actions = {

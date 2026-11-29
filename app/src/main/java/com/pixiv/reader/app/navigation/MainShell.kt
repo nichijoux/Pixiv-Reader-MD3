@@ -3,6 +3,7 @@ package com.pixiv.reader.app.navigation
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -62,10 +63,14 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.compose.LocalSavedStateRegistryOwner
 import com.pixiv.reader.app.R
 import com.pixiv.reader.core.common.model.TagType
+import com.pixiv.reader.core.common.ui.useRail
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
+import com.pixiv.reader.core.ui.component.detail.SEARCH_BAR_HERO_KEY
+import com.pixiv.reader.core.ui.component.detail.searchBarHeroBounds
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavItem
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavScaffold
+import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.feature.onboarding.ui.AppTourHost
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentGreen
@@ -220,11 +225,21 @@ fun MainShell(
     initialSearchTagType: TagType? = null,
 ) {
     val tabs = rememberTabs()
+    val useRail = currentWindowSizeClass().useRail()
     val hasInitialSearch = initialSearch?.isNotBlank() == true
     var activeTab by rememberSaveable { mutableStateOf("home_tab") }
     var discoverOpen by rememberSaveable { mutableStateOf(hasInitialSearch) }
+    // 仅从首页搜索栏进入搜索时激活 hero 共享边界，退场空闲后自动复位为零开销
+    var searchHeroEnabled by rememberSaveable { mutableStateOf(false) }
     var replayingTour by rememberSaveable { mutableStateOf(false) }
     val showAppTour = !hasInitialSearch && !discoverOpen && (!onboardingComplete || replayingTour)
+    val discoverVisibility = remember { MutableTransitionState(discoverOpen) }
+    discoverVisibility.targetState = discoverOpen
+    LaunchedEffect(discoverVisibility.isIdle, discoverVisibility.currentState) {
+        if (discoverVisibility.isIdle && !discoverVisibility.currentState) {
+            searchHeroEnabled = false
+        }
+    }
     // 5 个主 Tab 按首次访问懒加载后常驻保活，切 Tab 零销毁零重建（旋转后自动补入当前 activeTab）
     val visitedTabs = remember {
         mutableStateListOf<String>().apply {
@@ -249,12 +264,16 @@ fun MainShell(
 
     fun navigateToTab(route: String) {
         if (route == "discover_tab") {
+            searchHeroEnabled = !discoverOpen && activeTab == "home_tab"
             discoverOpen = true
             return
         }
         if (!discoverOpen && activeTab == route) {
             tabReselectKeys[route] = (tabReselectKeys[route] ?: 0) + 1
             return
+        }
+        if (discoverOpen && (route != "home_tab" || activeTab != "home_tab")) {
+            searchHeroEnabled = false
         }
         if (route !in visitedTabs) {
             visitedTabs.add(route)
@@ -265,6 +284,7 @@ fun MainShell(
     }
 
     fun launchTagSearch(tag: String, tagType: TagType = TagType.ILLUST) {
+        searchHeroEnabled = false
         activeSearch = SearchLaunch(tag, tagType)
         discoverOpen = true
     }
@@ -300,8 +320,8 @@ fun MainShell(
         items = tabs,
         selectedRoute = if (discoverOpen) "discover_tab" else activeTab,
         onSelect = { route -> navigateToTab(route) },
-        // 发现页隐藏底栏；实景引导期间强制保活底栏避免高亮目标被自动隐藏
-        showBottomBar = !discoverOpen,
+        // 手机端发现页隐藏底栏；平板端侧栏常驻，避免搜索栏 hero 过渡期侧栏收缩导致内容区横移漂移
+        showBottomBar = useRail || !discoverOpen,
         keepBottomBarVisible = showAppTour,
     ) { padding ->
         Box(
@@ -321,6 +341,8 @@ fun MainShell(
                     "home_tab" -> HomeRoute(
                         reselectKey = tabReselectKeys["home_tab"] ?: 0,
                         tourActive = showAppTour,
+                        searchBarVisible = !(discoverOpen && searchHeroEnabled),
+                        searchBarHeroEnabled = searchHeroEnabled && activeTab == "home_tab",
                         onOpenSearch = { navigateToTab("discover_tab") },
                         onSearchTag = { tag -> launchTagSearch(tag) },
                         onOpenIllust = onOpenIllust,
@@ -398,6 +420,7 @@ fun MainShell(
                         onOpenFanboxWeb = onOpenFanboxWeb,
                         onOpenComic = onOpenComic,
                         onReplayTour = {
+                            searchHeroEnabled = false
                             activeTab = "home_tab"
                             discoverOpen = false
                             activeSearch = null
@@ -408,13 +431,22 @@ fun MainShell(
                 }
             }
 
-            // 发现/搜索页叠加在常驻主壳上方：打开与退出均不销毁底部 5 个 Tab
+            // 发现/搜索页叠加在常驻主壳上方：打开与退出均不销毁底部 5 个 Tab；
+            // 从首页搜索栏进入时容器走纯淡入淡出，把空间轨迹完全让给搜索栏 sharedBounds
             AnimatedVisibility(
-                visible = discoverOpen,
-                enter = slideInVertically(motionScheme.defaultEffectsSpec<IntOffset>()) { it / 24 } +
-                    fadeIn(motionScheme.defaultEffectsSpec()),
-                exit = slideOutVertically(motionScheme.fastEffectsSpec<IntOffset>()) { it / 24 } +
-                    fadeOut(motionScheme.fastEffectsSpec()),
+                visibleState = discoverVisibility,
+                enter = if (searchHeroEnabled) {
+                    fadeIn(motionScheme.defaultEffectsSpec())
+                } else {
+                    slideInVertically(motionScheme.defaultEffectsSpec<IntOffset>()) { it / 24 } +
+                        fadeIn(motionScheme.defaultEffectsSpec())
+                },
+                exit = if (searchHeroEnabled) {
+                    fadeOut(motionScheme.fastEffectsSpec())
+                } else {
+                    slideOutVertically(motionScheme.fastEffectsSpec<IntOffset>()) { it / 24 } +
+                        fadeOut(motionScheme.fastEffectsSpec())
+                },
             ) {
                 TabScopedHost(
                     route = "discover_tab",
@@ -440,6 +472,11 @@ fun MainShell(
                             onOpenWallpaperRanking = onOpenWallpaperRanking,
                             initialQuery = activeSearch?.query,
                             initialTagType = activeSearch?.tagType,
+                            modifier = Modifier.searchBarHeroBounds(
+                                key = SEARCH_BAR_HERO_KEY,
+                                animatedVisibilityScope = this@AnimatedVisibility,
+                                enabled = searchHeroEnabled,
+                            ),
                         )
                     }
                 }

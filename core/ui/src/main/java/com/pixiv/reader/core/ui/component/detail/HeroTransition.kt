@@ -74,6 +74,35 @@ fun illustCoverKey(id: Long): String = "illust_cover_$id"
 
 fun novelCoverKey(id: Long): String = "novel_cover_$id"
 
+const val SEARCH_BAR_HERO_KEY = "search_bar"
+
+/**
+ * 搜索栏专用共享边界：与卡片封面的 [LocalHeroMorphEnabled] 解耦，由宿主以 [enabled] 按需门控，
+ * 仅在首页↔搜索层互斥进出场期间挂载，日常浏览零注册开销且避免跨路由误触发。
+ */
+@Composable
+fun Modifier.searchBarHeroBounds(
+    key: String = SEARCH_BAR_HERO_KEY,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    enabled: Boolean,
+): Modifier {
+    if (!enabled) return this
+    val sharedScope = LocalSharedTransitionScope.current ?: return this
+    val boundsSpec: FiniteAnimationSpec<Rect> = remember {
+        tween(
+            durationMillis = HERO_BOUNDS_MOTION_MS,
+            easing = FastOutSlowInEasing,
+        )
+    }
+    return with(sharedScope) {
+        this@searchBarHeroBounds.sharedBounds(
+            sharedContentState = rememberSharedContentState(key = key),
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = { _, _ -> boundsSpec },
+        )
+    }
+}
+
 /**
  * 双 CompositionLocal 均可用且 [LocalHeroMorphEnabled] 为 true 时挂 `sharedBounds`，否则原样返回；
  * [onlyWhenActive] 设为 true（供瀑布流/列表卡片使用）时仅在 [HeroSeedStore.activeKey] 命中本卡片键才挂 `sharedBounds`，

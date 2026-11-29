@@ -39,6 +39,7 @@ internal fun SearchField(
     onSearch: () -> Unit,
     onClear: () -> Unit,
     onOpenFilter: () -> Unit,
+    fieldModifier: Modifier = Modifier,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.mdPlus, vertical = Spacing.sm),
@@ -48,7 +49,9 @@ internal fun SearchField(
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .then(fieldModifier),
             placeholder = { Text(stringResource(R.string.search_placeholder)) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
