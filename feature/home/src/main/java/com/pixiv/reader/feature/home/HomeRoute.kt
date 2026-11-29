@@ -38,6 +38,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,6 +64,7 @@ import com.pixiv.reader.core.network.illust.IllustViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
+import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
@@ -261,21 +263,24 @@ fun HomeRoute(
                             } else {
                                 viewModel.followingPaged
                             }
-                            HomeFeedContent(
-                                pageTab = pageTab,
-                                activeTab = tab,
-                                paged = paged,
-                                viewModel = viewModel,
-                                onOpenIllust = onOpenIllust,
-                                onOpenUser = onOpenUser,
-                                onSelectIllust = { selectedIllustId = it },
-                                scrollToTopKey = if (pageTab == HomeTab.RECOMMEND) {
-                                    recommendReselectKey
-                                } else {
-                                    followReselectKey
-                                },
-                                onSearchTag = onSearchTag,
-                            )
+                            val pageHeroEnabled = LocalHeroMorphEnabled.current && page == pagerState.currentPage
+                            CompositionLocalProvider(LocalHeroMorphEnabled provides pageHeroEnabled) {
+                                HomeFeedContent(
+                                    pageTab = pageTab,
+                                    activeTab = tab,
+                                    paged = paged,
+                                    viewModel = viewModel,
+                                    onOpenIllust = onOpenIllust,
+                                    onOpenUser = onOpenUser,
+                                    onSelectIllust = { selectedIllustId = it },
+                                    scrollToTopKey = if (pageTab == HomeTab.RECOMMEND) {
+                                        recommendReselectKey
+                                    } else {
+                                        followReselectKey
+                                    },
+                                    onSearchTag = onSearchTag,
+                                )
+                            }
                         }
                     }
                 }

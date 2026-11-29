@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
+import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.LocalNavAnimatedVisibilityScope
 
 private const val LIST_MAX_WIDTH_DP = 760
@@ -40,7 +41,7 @@ fun detailPaneWidth(contentWidth: Float, minListWidth: Float = LIST_MIN_DP.toFlo
 
 /**
  * 平板 Master-Detail 双栏壳：列表限宽按窗口尺寸固定（避免开合动画期瀑布流列数突变重排），
- * 纯 GPU 平移让位并下发 [LocalNavAnimatedVisibilityScope] 供 pane 内 hero 跨栏过渡。
+ * 纯 GPU 平移让位；启用双栏时关闭 hero `sharedBounds`（同屏双可见冲突），仍保留 `HeroSeed` 占位。
  * pane 关闭后随组合销毁重建（不保留内部 remember 状态）；[onBack] 为 null 时默认 [onClose]。
  */
 @Composable
@@ -74,29 +75,33 @@ fun ListDetailOverlay(
         // pane 内更深层 BackHandler 注册更晚、优先级更高，不受此处拦截影响
         BackHandler(enabled = enabled && selected != null) { (onBack ?: onClose)() }
 
-        Box(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { translationX = -listShiftBasePx * progress },
-            ) {
-                listContent(listWidth)
-            }
-            // 窄屏 enabled=false 时整棵子树直接卸载，同时避免 paneWidth!! 空指针
-            if (enabled) {
-                AnimatedVisibility(
-                    visible = selected != null,
-                    enter = slideInHorizontally(enterSpec) { it },
-                    exit = slideOutHorizontally(exitSpec) { it },
+        // 平板双栏启用时列表与右栏同屏常驻，关闭 hero sharedBounds 防双 Visible 冲突及跳二级页误飞
+        val heroMorphEnabled = LocalHeroMorphEnabled.current && !enabled
+        CompositionLocalProvider(LocalHeroMorphEnabled provides heroMorphEnabled) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
                     modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxHeight()
-                        .width(paneWidth!!.dp),
+                        .fillMaxSize()
+                        .graphicsLayer { translationX = -listShiftBasePx * progress },
                 ) {
-                    CompositionLocalProvider(
-                        LocalNavAnimatedVisibilityScope provides this@AnimatedVisibility,
+                    listContent(listWidth)
+                }
+                // 窄屏 enabled=false 时整棵子树直接卸载，同时避免 paneWidth!! 空指针
+                if (enabled) {
+                    AnimatedVisibility(
+                        visible = selected != null,
+                        enter = slideInHorizontally(enterSpec) { it },
+                        exit = slideOutHorizontally(exitSpec) { it },
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .width(paneWidth!!.dp),
                     ) {
-                        detailPane()
+                        CompositionLocalProvider(
+                            LocalNavAnimatedVisibilityScope provides null,
+                        ) {
+                            detailPane()
+                        }
                     }
                 }
             }

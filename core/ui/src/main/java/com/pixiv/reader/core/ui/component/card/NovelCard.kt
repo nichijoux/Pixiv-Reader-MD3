@@ -60,6 +60,7 @@ import com.pixiv.reader.core.ui.component.actions.LocalFavoriteState
 import com.pixiv.reader.core.ui.component.actions.rememberCardBlockGesture
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
+import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.heroBoundsModifier
 import com.pixiv.reader.core.ui.component.detail.novelCoverKey
 import com.pixiv.reader.core.ui.component.input.pressScale
@@ -102,6 +103,7 @@ fun NovelCard(
     )
 
     val gson = PAYLOAD_GSON
+    val heroMorphEnabled = LocalHeroMorphEnabled.current
     val block = rememberCardBlockGesture(
         targetType = "novel",
         targetId = novel.id,
@@ -112,6 +114,7 @@ fun NovelCard(
             HeroSeedStore.seed(
                 key = novelCoverKey(novel.id),
                 value = HeroSeed(coverUrl = novel.coverUrl.orEmpty(), aspectRatio = 3f / 4f),
+                activateHero = heroMorphEnabled,
             )
             onClick()
         },

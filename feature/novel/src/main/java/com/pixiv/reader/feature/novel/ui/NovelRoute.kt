@@ -32,6 +32,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,6 +61,7 @@ import com.pixiv.reader.core.ui.component.card.SeriesCardData
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.network.novel.NovelViewModel
+import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
@@ -211,44 +213,47 @@ fun NovelRoute(
                             state = pagerState,
                             modifier = Modifier.weight(1f),
                         ) { page ->
-                            when (page) {
-                                0 -> NovelFeedTab(
-                                    kind = NovelFeedTabKind.RECOMMEND,
-                                    scrollToTopKey = reselectKey,
-                                    onOpenNovelRanking = onOpenNovelRanking,
-                                    onOpenNovel = { id ->
-                                        if (detailPaneEnabled) selectedNovelId = id else onOpenNovel(id)
-                                    },
-                                    onOpenUser = onOpenUser,
-                                    onSearchTag = onSearchTag,
-                                    onOpenSeries = { id ->
-                                        if (detailPaneEnabled) selectedSeriesId = id else onOpenSeries(id)
-                                    },
-                                    onToggleFavorite = viewModel::toggleNovelFavorite,
-                                    viewModel = viewModel,
-                                )
-                                1 -> NovelFeedTab(
-                                    kind = NovelFeedTabKind.FOLLOW,
-                                    scrollToTopKey = reselectKey,
-                                    onOpenNovel = { id ->
-                                        if (detailPaneEnabled) selectedNovelId = id else onOpenNovel(id)
-                                    },
-                                    onOpenUser = onOpenUser,
-                                    onSearchTag = onSearchTag,
-                                    onOpenSeries = { id ->
-                                        if (detailPaneEnabled) selectedSeriesId = id else onOpenSeries(id)
-                                    },
-                                    onToggleFavorite = viewModel::toggleNovelFavorite,
-                                    viewModel = viewModel,
-                                )
-                                else -> NovelWatchlistTab(
-                                    scrollToTopKey = reselectKey,
-                                    onOpenSeries = { id ->
-                                        if (detailPaneEnabled) selectedSeriesId = id else onOpenSeries(id)
-                                    },
-                                    onOpenUser = onOpenUser,
-                                    viewModel = viewModel,
-                                )
+                            val pageHeroEnabled = LocalHeroMorphEnabled.current && page == pagerState.currentPage
+                            CompositionLocalProvider(LocalHeroMorphEnabled provides pageHeroEnabled) {
+                                when (page) {
+                                    0 -> NovelFeedTab(
+                                        kind = NovelFeedTabKind.RECOMMEND,
+                                        scrollToTopKey = reselectKey,
+                                        onOpenNovelRanking = onOpenNovelRanking,
+                                        onOpenNovel = { id ->
+                                            if (detailPaneEnabled) selectedNovelId = id else onOpenNovel(id)
+                                        },
+                                        onOpenUser = onOpenUser,
+                                        onSearchTag = onSearchTag,
+                                        onOpenSeries = { id ->
+                                            if (detailPaneEnabled) selectedSeriesId = id else onOpenSeries(id)
+                                        },
+                                        onToggleFavorite = viewModel::toggleNovelFavorite,
+                                        viewModel = viewModel,
+                                    )
+                                    1 -> NovelFeedTab(
+                                        kind = NovelFeedTabKind.FOLLOW,
+                                        scrollToTopKey = reselectKey,
+                                        onOpenNovel = { id ->
+                                            if (detailPaneEnabled) selectedNovelId = id else onOpenNovel(id)
+                                        },
+                                        onOpenUser = onOpenUser,
+                                        onSearchTag = onSearchTag,
+                                        onOpenSeries = { id ->
+                                            if (detailPaneEnabled) selectedSeriesId = id else onOpenSeries(id)
+                                        },
+                                        onToggleFavorite = viewModel::toggleNovelFavorite,
+                                        viewModel = viewModel,
+                                    )
+                                    else -> NovelWatchlistTab(
+                                        scrollToTopKey = reselectKey,
+                                        onOpenSeries = { id ->
+                                            if (detailPaneEnabled) selectedSeriesId = id else onOpenSeries(id)
+                                        },
+                                        onOpenUser = onOpenUser,
+                                        viewModel = viewModel,
+                                    )
+                                }
                             }
                         }
                     }
@@ -258,9 +263,16 @@ fun NovelRoute(
                 // 同一 backstack entry 作用域
                 val detailVm: NovelViewModel = hiltViewModel()
                 val commentVm: CommentListViewModel = hiltViewModel()
+                // 退场滑出期间保留最后一次选中项，防止关闭瞬间切到空白/占位页
+                var lastNovelId by remember { mutableStateOf(selectedNovelId) }
+                var lastSeriesId by remember { mutableStateOf(selectedSeriesId) }
+                if (selectedNovelId != null || selectedSeriesId != null) {
+                    lastNovelId = selectedNovelId
+                    lastSeriesId = selectedSeriesId
+                }
                 when {
-                    selectedNovelId != null -> NovelDetailPane(
-                        selectedId = selectedNovelId,
+                    lastNovelId != null -> NovelDetailPane(
+                        selectedId = lastNovelId,
                         placeholder = stringResource(R.string.novel_ranking_preview_placeholder),
                         onOpenReader = onOpenReader,
                         onOpenUser = onOpenUser,
@@ -282,7 +294,7 @@ fun NovelRoute(
                         // 与本模块 NovelSeriesPane 直连（无槽位），分册点击切回小说 pane
                         val seriesVm: NovelSeriesViewModel = hiltViewModel()
                         NovelSeriesPane(
-                            selectedId = selectedSeriesId,
+                            selectedId = lastSeriesId,
                             placeholder = stringResource(R.string.novel_series_pane_placeholder),
                             onOpenNovel = { id ->
                                 if (detailPaneEnabled) {

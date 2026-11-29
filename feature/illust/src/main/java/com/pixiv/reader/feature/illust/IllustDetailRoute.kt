@@ -259,37 +259,39 @@ fun IllustDetailRoute(
                 .nestedScroll(autoHideController.connection),
         ) {
             if (twoPane) {
-                // 平板双栏：加载中/失败也要有明确状态，避免显示空骨架
-                val hasPagerContent = pages.isNotEmpty() || heroSeed != null
-                when {
-                    error != null && illust == null -> ErrorBox(
-                        message = error?.let { stringResource(it.res, *it.args.toTypedArray()) },
-                        onRetry = viewModel::load,
-                    )
-                    // 深链进入（无种子且数据未到）：完整骨架兜底
-                    !hasPagerContent -> IllustDetailSkeleton()
+                // 平板居中限宽，防止横屏下竖图封面按整屏宽放大导致 hero 目标矩形撑破视口
+                AdaptiveContentBox {
+                    val hasPagerContent = pages.isNotEmpty() || heroSeed != null
+                    when {
+                        error != null && illust == null -> ErrorBox(
+                            message = error?.let { stringResource(it.res, *it.args.toTypedArray()) },
+                            onRetry = viewModel::load,
+                        )
+                        // 深链进入（无种子且数据未到）：完整骨架兜底
+                        !hasPagerContent -> IllustDetailSkeleton()
 
-                    else -> TwoPaneContent(
-                        modifier = Modifier.fillMaxSize(),
-                        illust = illust,
-                        pages = pages,
-                        heroSeed = heroSeed,
-                        heroIllustId = routeIllustId.takeIf { it > 0L },
-                        bottomContentPadding = detailBottomPadding,
-                        onPageChange = { currentPage = it },
-                        onOpenViewer = { onOpenViewer(illust?.id ?: 0L, it) },
-                        onOpenUser = onOpenUser,
-                        onOpenIllust = onOpenIllust,
-                        onSearchTag = onSearchTag,
-                        isAuthorFollowed = isAuthorFollowed,
-                        isAuthorFollowing = isAuthorFollowing,
-                        onToggleFollowAuthor = viewModel::toggleFollowAuthor,
-                        isBookmarked = isBookmarked,
-                        isBookmarking = isBookmarking,
-                        onOpenComments = onOpenComments,
-                        strings = illustDetailStrings,
-                        viewModel = viewModel,
-                    )
+                        else -> TwoPaneContent(
+                            modifier = Modifier.fillMaxSize(),
+                            illust = illust,
+                            pages = pages,
+                            heroSeed = heroSeed,
+                            heroIllustId = routeIllustId.takeIf { it > 0L },
+                            bottomContentPadding = detailBottomPadding,
+                            onPageChange = { currentPage = it },
+                            onOpenViewer = { onOpenViewer(illust?.id ?: 0L, it) },
+                            onOpenUser = onOpenUser,
+                            onOpenIllust = onOpenIllust,
+                            onSearchTag = onSearchTag,
+                            isAuthorFollowed = isAuthorFollowed,
+                            isAuthorFollowing = isAuthorFollowing,
+                            onToggleFollowAuthor = viewModel::toggleFollowAuthor,
+                            isBookmarked = isBookmarked,
+                            isBookmarking = isBookmarking,
+                            onOpenComments = onOpenComments,
+                            strings = illustDetailStrings,
+                            viewModel = viewModel,
+                        )
+                    }
                 }
             } else {
                 // 手机单列

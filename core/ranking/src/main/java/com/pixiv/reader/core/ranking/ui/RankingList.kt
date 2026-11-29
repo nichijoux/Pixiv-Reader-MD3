@@ -28,6 +28,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -44,6 +45,7 @@ import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.LazyStaggeredGridPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.LoadMoreItem
 import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.FeedPhase
@@ -137,59 +139,62 @@ fun <T> RankingList(
                 state = pagerState,
                 modifier = Modifier.weight(1f),
             ) { page ->
-                val mode = modes.getOrNull(page)
-                if (mode == null) {
-                    LoadingBox()
-                } else {
-                    // 该页独立的 PagedState；stateKey 变更时按新复合键取到新实例并重新加载
-                    val paged = remember(mode.value, stateKey) { stateFor(mode.value) }
-                    val items by paged.items.collectAsStateWithLifecycle()
-                    val isLoading by paged.isLoading.collectAsStateWithLifecycle()
-                    val isLoadingMore by paged.isLoadingMore.collectAsStateWithLifecycle()
-                    val hasMore by paged.hasMore.collectAsStateWithLifecycle()
-                    val error by paged.error.collectAsStateWithLifecycle()
-                    val isActivated = activatedModes[mode.value] == true
-                    val canContinue = hasMore && !isLoading && isActivated
-                    val contentState = feedPhase(
-                        loading = isLoading || (hasMore && !isActivated),
-                        hasItems = items.isNotEmpty() || canContinue,
-                        hasError = error != null,
-                    )
-                    // transitionSpec 非组合上下文：规格须在组合期取好再闭包捕获
-                    val rankFade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-                    AnimatedContent(
-                        targetState = contentState,
-                        transitionSpec = {
-                            fadeIn(animationSpec = rankFade)
-                                .togetherWith(fadeOut(animationSpec = rankFade))
-                        },
-                        label = "rankPage",
-                    ) { state ->
-                        when (state) {
-                            FeedPhase.CONTENT -> RankingPage(
-                                modeValue = mode.value,
-                                items = items,
-                                isLoading = isLoading || (hasMore && !isActivated && items.isEmpty()),
-                                isLoadingMore = isLoadingMore,
-                                hasMore = hasMore,
-                                error = error,
-                                onRetry = onRetry,
-                                onLoadMore = onLoadMore,
-                                emptyText = emptyText,
-                                filter = filter,
-                                filterKey = filterKey,
-                                filteredEmptyText = filteredEmptyText,
-                                gridMinColumnWidth = gridMinColumnWidth,
-                                itemContent = itemContent,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            FeedPhase.ERROR -> ErrorBox(
-                                message = error,
-                                onRetry = { onRetry(mode.value) },
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            FeedPhase.EMPTY -> EmptyBox(emptyText, Modifier.fillMaxSize())
-                            FeedPhase.LOADING -> Box(Modifier.fillMaxSize()) { skeleton() }
+                val pageHeroEnabled = LocalHeroMorphEnabled.current && page == pagerState.currentPage
+                CompositionLocalProvider(LocalHeroMorphEnabled provides pageHeroEnabled) {
+                    val mode = modes.getOrNull(page)
+                    if (mode == null) {
+                        LoadingBox()
+                    } else {
+                        // 该页独立的 PagedState；stateKey 变更时按新复合键取到新实例并重新加载
+                        val paged = remember(mode.value, stateKey) { stateFor(mode.value) }
+                        val items by paged.items.collectAsStateWithLifecycle()
+                        val isLoading by paged.isLoading.collectAsStateWithLifecycle()
+                        val isLoadingMore by paged.isLoadingMore.collectAsStateWithLifecycle()
+                        val hasMore by paged.hasMore.collectAsStateWithLifecycle()
+                        val error by paged.error.collectAsStateWithLifecycle()
+                        val isActivated = activatedModes[mode.value] == true
+                        val canContinue = hasMore && !isLoading && isActivated
+                        val contentState = feedPhase(
+                            loading = isLoading || (hasMore && !isActivated),
+                            hasItems = items.isNotEmpty() || canContinue,
+                            hasError = error != null,
+                        )
+                        // transitionSpec 非组合上下文：规格须在组合期取好再闭包捕获
+                        val rankFade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                        AnimatedContent(
+                            targetState = contentState,
+                            transitionSpec = {
+                                fadeIn(animationSpec = rankFade)
+                                    .togetherWith(fadeOut(animationSpec = rankFade))
+                            },
+                            label = "rankPage",
+                        ) { state ->
+                            when (state) {
+                                FeedPhase.CONTENT -> RankingPage(
+                                    modeValue = mode.value,
+                                    items = items,
+                                    isLoading = isLoading || (hasMore && !isActivated && items.isEmpty()),
+                                    isLoadingMore = isLoadingMore,
+                                    hasMore = hasMore,
+                                    error = error,
+                                    onRetry = onRetry,
+                                    onLoadMore = onLoadMore,
+                                    emptyText = emptyText,
+                                    filter = filter,
+                                    filterKey = filterKey,
+                                    filteredEmptyText = filteredEmptyText,
+                                    gridMinColumnWidth = gridMinColumnWidth,
+                                    itemContent = itemContent,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                FeedPhase.ERROR -> ErrorBox(
+                                    message = error,
+                                    onRetry = { onRetry(mode.value) },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                FeedPhase.EMPTY -> EmptyBox(emptyText, Modifier.fillMaxSize())
+                                FeedPhase.LOADING -> Box(Modifier.fillMaxSize()) { skeleton() }
+                            }
                         }
                     }
                 }

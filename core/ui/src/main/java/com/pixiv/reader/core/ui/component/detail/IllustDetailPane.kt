@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.network.illust.IllustViewModel
+import com.pixiv.reader.core.network.ugoira.UgoiraState
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 
 /**
@@ -36,9 +38,17 @@ fun IllustDetailPane(
     viewModel: IllustViewModel,
     onSearchTag: (String) -> Unit = {},
 ) {
-    val currentId = selectedId
+    // 关闭退场动画期间 selectedId 会先变 null，保留最后选中项避免滑出时闪现 placeholder
+    var lastSelectedId by remember { mutableStateOf(selectedId) }
+    if (selectedId != null) lastSelectedId = selectedId
+    val currentId = lastSelectedId
+    // pane 内点击相关作品会原地切目标，独立追踪当前展示 ID 防止切卡首帧旧数据与 seed 错配
+    var activeId by remember(currentId) { mutableStateOf(currentId) }
     LaunchedEffect(currentId) {
-        if (currentId != null) viewModel.switchTo(currentId)
+        if (currentId != null) {
+            activeId = currentId
+            viewModel.switchTo(currentId)
+        }
     }
     // 在 pane 层单次消费种子再下发，避免与下游争抢（consume 取出即删）
     val heroSeed = remember(currentId) {
@@ -50,7 +60,7 @@ fun IllustDetailPane(
             if (currentId != null) HeroSeedStore.clear(illustCoverKey(currentId))
         }
     }
-    var showComments by remember { mutableStateOf(false) }
+    var showComments by remember(activeId) { mutableStateOf(false) }
     BackHandler(enabled = showComments) { showComments = false }
 
     val illust by viewModel.illust.collectAsStateWithLifecycle()
@@ -66,13 +76,20 @@ fun IllustDetailPane(
     val isAuthorFollowing = authorFollowState.inFlight
     val relatedItems by viewModel.relatedPaged.items.collectAsStateWithLifecycle()
 
+    // 切卡首帧 LaunchedEffect 尚未执行，按 activeId 过滤避免闪现上一作品封面与数据
+    val matchedIllust = illust?.takeIf { it.id == activeId }
+    val matchedPages = if (matchedIllust != null) pages else emptyList()
+    val matchedUgoira = if (matchedIllust != null) ugoiraState else UgoiraState.Idle
+    val matchedRelated = if (matchedIllust != null) relatedItems else emptyList()
+    val effectiveSeed = if (activeId == currentId) heroSeed else null
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
         when {
-            currentId == null -> Box(
+            activeId == null -> Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
@@ -83,40 +100,48 @@ fun IllustDetailPane(
                 )
             }
 
-            isLoading && illust == null -> IllustDetailSkeleton()
-
-            error != null && illust == null -> ErrorBox(
+            error != null && matchedIllust == null -> ErrorBox(
                 message = error?.let { stringResource(it.res, *it.args.toTypedArray()) },
                 onRetry = viewModel::load,
             )
 
+            // 仅无种子兜底才用整页骨架；有 seed 时直接进 IllustDetailContent 用种子封面秒出占位
+            matchedPages.isEmpty() && effectiveSeed == null && (isLoading || matchedIllust == null) ->
+                IllustDetailSkeleton()
+
             showComments -> comments { showComments = false }
 
-            else -> IllustDetailContent(
-                illust = illust,
-                pages = pages,
-                ugoiraState = ugoiraState,
-                relatedItems = relatedItems,
-                strings = strings,
-                onPageChange = {},
-                onOpenViewer = { page -> onOpenViewer(currentId, page) },
-                onOpenUser = onOpenUser,
-                onOpenIllust = viewModel::switchTo,
-                onSearchTag = onSearchTag,
-                isAuthorFollowed = isAuthorFollowed,
-                isAuthorFollowing = isAuthorFollowing,
-                onToggleFollowAuthor = viewModel::toggleFollowAuthor,
-                isBookmarked = isBookmarked,
-                isBookmarking = isBookmarking,
-                onToggleBookmark = viewModel::toggleBookmark,
-                onDownload = viewModel::download,
-                onOpenComments = {
-                    showComments = true
-                    onOpenComments()
-                },
-                seed = heroSeed,
-                heroIllustId = currentId,
-            )
+            else -> key(activeId) {
+                val targetId = checkNotNull(activeId)
+                IllustDetailContent(
+                    illust = matchedIllust,
+                    pages = matchedPages,
+                    ugoiraState = matchedUgoira,
+                    relatedItems = matchedRelated,
+                    strings = strings,
+                    onPageChange = {},
+                    onOpenViewer = { page -> onOpenViewer(targetId, page) },
+                    onOpenUser = onOpenUser,
+                    onOpenIllust = { nextId ->
+                        activeId = nextId
+                        viewModel.switchTo(nextId)
+                    },
+                    onSearchTag = onSearchTag,
+                    isAuthorFollowed = isAuthorFollowed,
+                    isAuthorFollowing = isAuthorFollowing,
+                    onToggleFollowAuthor = viewModel::toggleFollowAuthor,
+                    isBookmarked = isBookmarked,
+                    isBookmarking = isBookmarking,
+                    onToggleBookmark = viewModel::toggleBookmark,
+                    onDownload = viewModel::download,
+                    onOpenComments = {
+                        showComments = true
+                        onOpenComments()
+                    },
+                    seed = effectiveSeed,
+                    heroIllustId = targetId,
+                )
+            }
         }
     }
 }

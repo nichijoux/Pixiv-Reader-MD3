@@ -62,6 +62,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.compose.LocalSavedStateRegistryOwner
 import com.pixiv.reader.app.R
 import com.pixiv.reader.core.common.model.TagType
+import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavItem
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavScaffold
@@ -605,10 +606,13 @@ private fun TabScopedHost(
         }
     }
 
+    // 隐藏 Tab / 被搜索层盖住的底层 Tab 禁挂 hero sharedBounds，防止同 ID 作品跨层重键
+    val heroMorphEnabled = LocalHeroMorphEnabled.current && isActive
     CompositionLocalProvider(
         LocalViewModelStoreOwner provides owner,
         LocalLifecycleOwner provides owner,
         LocalSavedStateRegistryOwner provides owner,
+        LocalHeroMorphEnabled provides heroMorphEnabled,
         content = content,
     )
 }

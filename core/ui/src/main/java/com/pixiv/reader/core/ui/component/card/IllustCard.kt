@@ -65,6 +65,7 @@ import com.pixiv.reader.core.ui.component.actions.LocalFavoriteState
 import com.pixiv.reader.core.ui.component.actions.rememberCardBlockGesture
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
+import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.heroBoundsModifier
 import com.pixiv.reader.core.ui.component.detail.illustCoverKey
 import com.pixiv.reader.core.ui.component.input.pressScale
@@ -109,6 +110,7 @@ fun IllustCard(
         illust.tags.orEmpty().mapNotNull { it.name?.trim() }.filter { it.isNotEmpty() }
     }
     val gson = PAYLOAD_GSON
+    val heroMorphEnabled = LocalHeroMorphEnabled.current
     val block = rememberCardBlockGesture(
         targetType = "illust",
         targetId = illust.id,
@@ -128,6 +130,7 @@ fun IllustCard(
                         null
                     },
                 ),
+                activateHero = heroMorphEnabled,
             )
             onClick()
         },

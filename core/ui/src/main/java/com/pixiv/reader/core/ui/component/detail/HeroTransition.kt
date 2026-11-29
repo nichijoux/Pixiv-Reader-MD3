@@ -46,9 +46,9 @@ object HeroSeedStore {
     var activeKey by mutableStateOf<String?>(null)
         private set
 
-    fun seed(key: String, value: HeroSeed) {
+    fun seed(key: String, value: HeroSeed, activateHero: Boolean = true) {
         seeds[key] = value
-        activeKey = key
+        if (activateHero) activeKey = key
     }
 
     fun consume(key: String): HeroSeed? = seeds.remove(key)
@@ -64,12 +64,18 @@ val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { nu
 /** 详情路由 composable 提供的可见性作用域，用于跨 NavHost 与内层 Tab 卡片匹配进出场。 */
 val LocalNavAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
 
+/**
+ * 是否允许挂载 hero 共享边界：平板 Master-Detail 双栏与隐藏 Tab / 邻页置为 false，
+ * 保留 [HeroSeed] 占位能力但不注册 `sharedBounds`，避免同屏双可见冲突与跳二级页误触发。
+ */
+val LocalHeroMorphEnabled = compositionLocalOf { true }
+
 fun illustCoverKey(id: Long): String = "illust_cover_$id"
 
 fun novelCoverKey(id: Long): String = "novel_cover_$id"
 
 /**
- * 双 CompositionLocal 均可用时挂 `sharedBounds`，否则原样返回；Tab 内等非详情路由须显式传入 [animatedVisibilityScope]。
+ * 双 CompositionLocal 均可用且 [LocalHeroMorphEnabled] 为 true 时挂 `sharedBounds`，否则原样返回；
  * [onlyWhenActive] 设为 true（供瀑布流/列表卡片使用）时仅在 [HeroSeedStore.activeKey] 命中本卡片键才挂 `sharedBounds`，
  * 消除高速滚动期全屏卡片反复向根部 SharedTransitionLayout 注册/注销共享节点的开销。
  */
@@ -79,6 +85,7 @@ fun Modifier.heroBoundsModifier(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     onlyWhenActive: Boolean = false,
 ): Modifier {
+    if (!LocalHeroMorphEnabled.current) return this
     val sharedScope = LocalSharedTransitionScope.current ?: return this
     val visibilityScope = animatedVisibilityScope ?: LocalNavAnimatedVisibilityScope.current
         ?: return this

@@ -292,23 +292,29 @@ internal fun NovelDetailContent(
     bottomContentPadding: Dp = 0.dp,
 ) {
     val isTablet = LocalConfiguration.current.screenWidthDp >= TABLET_WIDTH_DP
+    val useTabletLayout = isTablet && !forceSingleColumn
+    val hasTabletToc = useTabletLayout && seriesNovels.isNotEmpty()
+    // 平板全屏下 banner 高度恒定，与 seriesNovels 异步到达解耦，确保 hero 容器全程不重建、不跳高
+    val bannerHeight = if (useTabletLayout) NOVEL_BANNER_TABLET_HEIGHT else NOVEL_BANNER_HEIGHT
+    val tocMaxHeight = (LocalConfiguration.current.screenHeightDp * NOVEL_TOC_MAX_HEIGHT_FRACTION).dp
     val seriesId = detail?.series?.id
-    if (isTablet && seriesNovels.isNotEmpty() && !forceSingleColumn) {
-        // banner 随正文滚动，左目录浮层固定（sticky 等效）
-        Box(modifier.fillMaxSize()) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = bottomContentPadding),
-            ) {
-                item(key = "banner") {
-                    NovelBanner(
-                        detail = detail,
-                        seed = seed,
-                        fallbackId = novelIdForHero,
-                        height = NOVEL_BANNER_TABLET_HEIGHT,
-                    )
-                }
-                item(key = "info_actions") {
+    val currentNovelId = detail?.id ?: novelIdForHero ?: 0L
+
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomContentPadding),
+        ) {
+            item(key = "banner") {
+                NovelBanner(
+                    detail = detail,
+                    seed = seed,
+                    fallbackId = novelIdForHero,
+                    height = bannerHeight,
+                )
+            }
+            item(key = "info_actions") {
+                if (hasTabletToc) {
                     // 正文避开左目录宽度
                     Row(
                         modifier = Modifier
@@ -316,7 +322,6 @@ internal fun NovelDetailContent(
                             .padding(start = NOVEL_TOC_PANEL_WIDTH + Spacing.lg),
                     ) {
                         Column(Modifier.fillMaxWidth()) {
-                            // 信息区骨架占位（hero 已由 banner 的 seed 承载）
                             if (detail == null) {
                                 NovelInfoSkeleton()
                             } else {
@@ -337,123 +342,33 @@ internal fun NovelDetailContent(
                             }
                         }
                     }
-                }
-            }
-            // 左侧目录浮层：从 banner 底部开始固定，不随正文滚动
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(top = NOVEL_BANNER_TABLET_HEIGHT, start = Spacing.lg),
-            ) {
-                NovelTocList(
-                    seriesNovels = seriesNovels,
-                    // 占位期用路由 id 兜底，两者皆无时不定位任何行（0L 不命中）
-                    currentId = detail?.id ?: novelIdForHero ?: 0L,
-                    seriesId = seriesId,
-                    onOpenNovel = onOpenNovel,
-                    onOpenSeries = onOpenSeries,
-                    maxHeight = null,
-                    modifier = Modifier
-                        .width(NOVEL_TOC_PANEL_WIDTH)
-                        .fillMaxHeight(),
-                )
-            }
-            // 返回按钮：右上角（pane 场景隐藏）
-            if (showBackButton) {
-                FloatingBackButton(onBack = onBack, modifier = Modifier.align(Alignment.TopEnd))
-            }
-        }
-    } else {
-        PhoneNovelDetail(
-            detail = detail,
-            seed = seed,
-            novelIdForHero = novelIdForHero,
-            seriesNovels = seriesNovels,
-            progress = progress,
-            isAuthorFollowed = isAuthorFollowed,
-            isAuthorFollowing = isAuthorFollowing,
-            exportState = exportState,
-            onBack = onBack,
-            onOpenNovel = onOpenNovel,
-            onOpenReader = onOpenReader,
-            onOpenUser = onOpenUser,
-            onOpenSeries = onOpenSeries,
-            onToggleFollowAuthor = onToggleFollowAuthor,
-            onSearchTag = onSearchTag,
-            showBackButton = showBackButton,
-            bottomContentPadding = bottomContentPadding,
-            modifier = modifier,
-        )
-    }
-}
-
-/** 手机单列：banner 随滚 + 信息 + 操作 + 系列目录（限高内部滚动）。 */
-@Composable
-private fun PhoneNovelDetail(
-    detail: Novel?,
-    seed: HeroSeed?,
-    novelIdForHero: Long?,
-    seriesNovels: List<Novel>,
-    progress: ReadingProgressEntity?,
-    isAuthorFollowed: Boolean,
-    isAuthorFollowing: Boolean,
-    exportState: ExportState,
-    onBack: () -> Unit,
-    onOpenNovel: (Long) -> Unit,
-    onOpenReader: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenSeries: (Long) -> Unit,
-    onToggleFollowAuthor: () -> Unit,
-    onSearchTag: (String) -> Unit = {},
-    modifier: Modifier = Modifier,
-    showBackButton: Boolean = true,
-    bottomContentPadding: Dp = 0.dp,
-) {
-    val tocMaxHeight = (LocalConfiguration.current.screenHeightDp * NOVEL_TOC_MAX_HEIGHT_FRACTION).dp
-    val seriesId = detail?.series?.id
-    // 目录当前章：占位期用路由 id 兜底，两者皆无时不定位任何行
-    val currentNovelId = detail?.id ?: novelIdForHero ?: 0L
-
-    Box(modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = bottomContentPadding),
-        ) {
-            item(key = "banner") {
-                NovelBanner(
-                    detail = detail,
-                    seed = seed,
-                    fallbackId = novelIdForHero,
-                    height = NOVEL_BANNER_HEIGHT,
-                )
-            }
-            item(key = "info_actions") {
-                NovelCenteredBox {
-                    Column {
-                        // 信息区骨架占位（hero 已由 banner 的 seed 承载）
-                        if (detail == null) {
-                            NovelInfoSkeleton()
-                        } else {
-                            NovelHeader(
-                                detail,
-                                onOpenUser = onOpenUser,
-                                expandableIntro = true,
-                                isAuthorFollowed = isAuthorFollowed,
-                                isAuthorFollowing = isAuthorFollowing,
-                                onToggleFollowAuthor = onToggleFollowAuthor,
-                                onOpenNovel = onOpenNovel,
-                                onSearchTag = onSearchTag,
-                            )
-                            NovelActions(
-                                exportState = exportState,
-                                onRead = { onOpenReader(detail.id) },
-                            )
+                } else {
+                    NovelCenteredBox {
+                        Column {
+                            if (detail == null) {
+                                NovelInfoSkeleton()
+                            } else {
+                                NovelHeader(
+                                    detail,
+                                    onOpenUser = onOpenUser,
+                                    expandableIntro = true,
+                                    isAuthorFollowed = isAuthorFollowed,
+                                    isAuthorFollowing = isAuthorFollowing,
+                                    onToggleFollowAuthor = onToggleFollowAuthor,
+                                    onOpenNovel = onOpenNovel,
+                                    onSearchTag = onSearchTag,
+                                )
+                                NovelActions(
+                                    exportState = exportState,
+                                    onRead = { onOpenReader(detail.id) },
+                                )
+                            }
                         }
                     }
                 }
             }
-            // 系列目录（有系列才渲染）：限高内部滚动，不随分册数量增高
-            if (seriesNovels.isNotEmpty()) {
+            // 手机/单栏模式系列目录：限高内部滚动，不随分册数量增高
+            if (!useTabletLayout && seriesNovels.isNotEmpty()) {
                 item(key = "series_toc") {
                     NovelCenteredBox {
                         NovelTocList(
@@ -468,7 +383,27 @@ private fun PhoneNovelDetail(
                 }
             }
         }
-        // 返回按钮：左上角（pane 场景隐藏）
+        // 平板有系列时左侧目录浮层：从 banner 底部开始固定，不随正文滚动
+        if (hasTabletToc) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = bannerHeight, start = Spacing.lg),
+            ) {
+                NovelTocList(
+                    seriesNovels = seriesNovels,
+                    currentId = currentNovelId,
+                    seriesId = seriesId,
+                    onOpenNovel = onOpenNovel,
+                    onOpenSeries = onOpenSeries,
+                    maxHeight = null,
+                    modifier = Modifier
+                        .width(NOVEL_TOC_PANEL_WIDTH)
+                        .fillMaxHeight(),
+                )
+            }
+        }
+        // 统一置于左上角（位于 banner 内不与下方左目录重叠），避免系列加载后返回钮左右跳位
         if (showBackButton) {
             FloatingBackButton(onBack = onBack, modifier = Modifier.align(Alignment.TopStart))
         }

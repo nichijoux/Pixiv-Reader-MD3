@@ -364,9 +364,18 @@ fun UserRoute(
                 val illustDetailVm: IllustViewModel = hiltViewModel()
                 val novelDetailVm: NovelViewModel = hiltViewModel()
                 val commentVm: CommentListViewModel = hiltViewModel()
+                // 退场滑出期间保留最后一次选中项，防止关闭瞬间内容消失变透明
+                var lastNovelId by remember { mutableStateOf(selectedNovelId) }
+                var lastSeriesId by remember { mutableStateOf(selectedSeriesId) }
+                var lastIllustId by remember { mutableStateOf(selectedIllustId) }
+                if (selectedNovelId != null || selectedSeriesId != null || selectedIllustId != null) {
+                    lastNovelId = selectedNovelId
+                    lastSeriesId = selectedSeriesId
+                    lastIllustId = selectedIllustId
+                }
                 when {
-                    selectedNovelId != null -> novelDetailPane(
-                        selectedNovelId,
+                    lastNovelId != null -> novelDetailPane(
+                        lastNovelId,
                         novelDetailVm,
                         commentVm,
                         { id ->
@@ -379,8 +388,8 @@ fun UserRoute(
                             }
                         },
                     )
-                    selectedSeriesId != null -> seriesDetailPane(
-                        selectedSeriesId,
+                    lastSeriesId != null -> seriesDetailPane(
+                        lastSeriesId,
                         { id ->
                             if (detailPaneEnabled) {
                                 pushPaneHistory()
@@ -395,8 +404,8 @@ fun UserRoute(
                             selectedSeriesId = id
                         },
                     )
-                    selectedIllustId != null -> IllustDetailPane(
-                        selectedId = selectedIllustId,
+                    lastIllustId != null -> IllustDetailPane(
+                        selectedId = lastIllustId,
                         strings = IllustDetailStrings(
                             loadRetry = stringResource(R.string.user_illust_load_retry),
                             fullscreen = stringResource(R.string.user_illust_fullscreen),

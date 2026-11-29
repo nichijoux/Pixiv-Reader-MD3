@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,10 +62,18 @@ fun NovelDetailPane(
     commentVm: CommentListViewModel,
     viewModel: NovelViewModel,
 ) {
-    val currentId = selectedId
+    // 关闭退场动画期间 selectedId 会先变 null，保留最后选中项避免滑出时闪现 placeholder
+    var lastSelectedId by remember { mutableStateOf(selectedId) }
+    if (selectedId != null) lastSelectedId = selectedId
+    val currentId = lastSelectedId
+    // pane 内点击系列分册会原地切目标，独立追踪当前展示 ID 防止切卡首帧旧数据与 seed 串图
+    var activeId by remember(currentId) { mutableStateOf(currentId) }
     // 幂等：同 id 不重载
     LaunchedEffect(currentId) {
-        if (currentId != null) viewModel.switchTo(currentId)
+        if (currentId != null) {
+            activeId = currentId
+            viewModel.switchTo(currentId)
+        }
     }
     // hero 种子在 pane 层单次消费后经参数下发：上下游各自 consume 会互相抢（取出即删）
     val heroSeed = remember(currentId) {
@@ -76,13 +85,18 @@ fun NovelDetailPane(
             if (currentId != null) HeroSeedStore.clear(novelCoverKey(currentId))
         }
     }
-    var showComments by remember { mutableStateOf(false) }
+    var showComments by remember(activeId) { mutableStateOf(false) }
     // 评论 → 详情，需先于外层 pane 关闭的 BackHandler 触发
     BackHandler(enabled = showComments) { showComments = false }
     val novel by viewModel.novel.collectAsStateWithLifecycle()
     val seriesNovels by viewModel.seriesNovels.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    // 切卡首帧 LaunchedEffect 尚未执行，按 activeId 过滤避免闪现上一小说封面与数据
+    val matchedNovel = novel?.takeIf { it.id == activeId }
+    val matchedSeriesNovels = if (matchedNovel != null) seriesNovels else emptyList()
+    val matchedProgress = if (matchedNovel != null) progress else null
+    val effectiveSeed = if (activeId == currentId) heroSeed else null
     // 开关状态机：单流收集，派生展示态 / 进行中两个只读值
     val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
     val isBookmarked = bookmarkState.isOn
@@ -149,19 +163,19 @@ fun NovelDetailPane(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-        // hero 共享边界 scope 由宿主 ListDetailOverlay 的 AnimatedVisibility 下发
-        // （经 LocalNavAnimatedVisibilityScope）；无宿主（预览等）时为 null，不挂共享边界
         when {
-            currentId == null -> PanePlaceholder(text = placeholder)
+            activeId == null -> PanePlaceholder(text = placeholder)
 
-            error != null && novel == null -> ErrorBox(
+            error != null && matchedNovel == null -> ErrorBox(
                 message = error?.let { stringResource(it.res, *it.args.toTypedArray()) },
                 onRetry = viewModel::load,
             )
 
-            // hero 元素全程唯一：banner 常驻组合（数据未到时以 seed 封面占位），数据到达后
-            // 同一容器原地转真图，否则骨架 + 占位封面 → 真图 banner 的子树硬切会重播共享过渡（闪现）
+            // pane 内点分册切到无种子目标时用整页骨架兜底；从列表点击有 seed 时直接进正文占位
+            matchedNovel == null && effectiveSeed == null -> NovelDetailSkeleton()
+
             else -> {
+                val targetId = checkNotNull(activeId)
                 if (showComments) {
                     CommentPane(
                         commentVm = commentVm,
@@ -172,7 +186,7 @@ fun NovelDetailPane(
                     val navBarStyle = LocalBottomNavBarStyle.current
                     val bottomBarPadding = computeDetailActionBarBottomPadding(navBarStyle)
                     val autoHideController = rememberBottomBarAutoHideController()
-                    LaunchedEffect(currentId, navBarStyle) {
+                    LaunchedEffect(targetId, navBarStyle) {
                         autoHideController.show()
                     }
                     val navBarInsetBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -181,30 +195,35 @@ fun NovelDetailPane(
                             .fillMaxSize()
                             .nestedScroll(autoHideController.connection),
                     ) {
-                        NovelDetailContent(
-                            detail = novel,
-                            seed = heroSeed,
-                            novelIdForHero = currentId,
-                            seriesNovels = seriesNovels,
-                            progress = progress,
-                            isAuthorFollowed = isAuthorFollowed,
-                            isAuthorFollowing = isAuthorFollowing,
-                            exportState = exportState,
-                            // pane 无悬浮返回按钮，onBack 不会被触发，占位安全
-                            onBack = {},
-                            onOpenNovel = viewModel::switchTo,
-                            onOpenReader = onOpenReader,
-                            onOpenUser = onOpenUser,
-                            onOpenSeries = onOpenSeries,
-                            onToggleFollowAuthor = viewModel::toggleFollowAuthor,
-                            onSearchTag = onSearchTag,
-                            modifier = Modifier.fillMaxSize(),
-                            forceSingleColumn = true,
-                            showBackButton = false,
-                            bottomContentPadding = Spacing.lg + bottomBarPadding + navBarInsetBottom,
-                        )
+                        key(targetId) {
+                            NovelDetailContent(
+                                detail = matchedNovel,
+                                seed = effectiveSeed,
+                                novelIdForHero = targetId,
+                                seriesNovels = matchedSeriesNovels,
+                                progress = matchedProgress,
+                                isAuthorFollowed = isAuthorFollowed,
+                                isAuthorFollowing = isAuthorFollowing,
+                                exportState = exportState,
+                                // pane 无悬浮返回按钮，onBack 不会被触发，占位安全
+                                onBack = {},
+                                onOpenNovel = { nextId ->
+                                    activeId = nextId
+                                    viewModel.switchTo(nextId)
+                                },
+                                onOpenReader = onOpenReader,
+                                onOpenUser = onOpenUser,
+                                onOpenSeries = onOpenSeries,
+                                onToggleFollowAuthor = viewModel::toggleFollowAuthor,
+                                onSearchTag = onSearchTag,
+                                modifier = Modifier.fillMaxSize(),
+                                forceSingleColumn = true,
+                                showBackButton = false,
+                                bottomContentPadding = Spacing.lg + bottomBarPadding + navBarInsetBottom,
+                            )
+                        }
                         // 依赖非空详情（系列 id / 评论目标），数据未到达时不渲染
-                        val detail = novel
+                        val detail = matchedNovel
                         if (detail != null) {
                             NovelActionBar(
                                 novelId = detail.id,
@@ -219,7 +238,7 @@ fun NovelDetailPane(
                                 onDownload = { showDownloadDialog = true },
                                 onComments = {
                                     showComments = true
-                                    commentVm.switchTo(CommentTarget.NOVEL, currentId)
+                                    commentVm.switchTo(CommentTarget.NOVEL, targetId)
                                 },
                                 visible = autoHideController.isVisible,
                                 style = navBarStyle,
@@ -230,8 +249,8 @@ fun NovelDetailPane(
                             )
                         }
                         NovelDetailDownloadSheet(
-                            visible = showDownloadDialog && novel != null,
-                            seriesId = novel?.series?.id,
+                            visible = showDownloadDialog && matchedNovel != null,
+                            seriesId = matchedNovel?.series?.id,
                             onExport = { formatName, series ->
                                 viewModel.export(formatName, series)
                                 // 点击格式即入队，立即关弹窗并用 queued toast 反馈

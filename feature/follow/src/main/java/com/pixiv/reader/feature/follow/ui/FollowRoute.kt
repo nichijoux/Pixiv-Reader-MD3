@@ -17,6 +17,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ import com.pixiv.reader.core.network.illust.IllustViewModel
 import com.pixiv.reader.core.network.novel.NovelViewModel
 import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
+import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
@@ -227,58 +229,70 @@ fun FollowRoute(
                                         modifier = Modifier.fillMaxSize(),
                                     ) { page ->
                                         val type = TYPE_TABS.getOrNull(page) ?: FollowType.ALL
-                                        FollowFeed(
-                                            items = itemsByType.getValue(type),
-                                            isLoading = isLoading,
-                                            isLoadingMore = isLoadingMore,
-                                            // 只让当前页的尾项触发其自身来源分页。
-                                            hasMore = page == selectedIndex && type in feedTypesWithMore,
-                                            hasError = feedError,
-                                            windowClass = windowClass,
-                                            scrollToTopKey = reselectKey,
-                                            onSearchTag = onSearchTag,
-                                            onLoadMore = { viewModel.loadMoreFeed(type) },
-                                            onRetry = viewModel::retry,
-                                            // 列表点击开启新的右栏导航链，手机直接打开全屏详情。
-                                            onOpenIllust = { id ->
-                                                if (detailPaneEnabled) {
-                                                    paneHistory = emptyList()
-                                                    selectPane(illustId = id)
-                                                } else {
-                                                    onOpenIllust(id)
-                                                }
-                                            },
-                                            onOpenNovel = { id ->
-                                                if (detailPaneEnabled) {
-                                                    paneHistory = emptyList()
-                                                    selectPane(novelId = id)
-                                                } else {
-                                                    onOpenNovel(id)
-                                                }
-                                            },
-                                            onOpenUser = onOpenUser,
-                                            onOpenSeries = { id ->
-                                                if (detailPaneEnabled) {
-                                                    paneHistory = emptyList()
-                                                    selectPane(seriesId = id)
-                                                } else {
-                                                    onOpenSeries(id)
-                                                }
-                                            },
-                                            onToggleIllustFavorite = viewModel::toggleIllustFavorite,
-                                            onToggleNovelFavorite = viewModel::toggleNovelFavorite,
-                                        )
+                                        val pageHeroEnabled = LocalHeroMorphEnabled.current && page == selectedIndex
+                                        CompositionLocalProvider(LocalHeroMorphEnabled provides pageHeroEnabled) {
+                                            FollowFeed(
+                                                items = itemsByType.getValue(type),
+                                                isLoading = isLoading,
+                                                isLoadingMore = isLoadingMore,
+                                                // 只让当前页的尾项触发其自身来源分页。
+                                                hasMore = page == selectedIndex && type in feedTypesWithMore,
+                                                hasError = feedError,
+                                                windowClass = windowClass,
+                                                scrollToTopKey = reselectKey,
+                                                onSearchTag = onSearchTag,
+                                                onLoadMore = { viewModel.loadMoreFeed(type) },
+                                                onRetry = viewModel::retry,
+                                                // 列表点击开启新的右栏导航链，手机直接打开全屏详情。
+                                                onOpenIllust = { id ->
+                                                    if (detailPaneEnabled) {
+                                                        paneHistory = emptyList()
+                                                        selectPane(illustId = id)
+                                                    } else {
+                                                        onOpenIllust(id)
+                                                    }
+                                                },
+                                                onOpenNovel = { id ->
+                                                    if (detailPaneEnabled) {
+                                                        paneHistory = emptyList()
+                                                        selectPane(novelId = id)
+                                                    } else {
+                                                        onOpenNovel(id)
+                                                    }
+                                                },
+                                                onOpenUser = onOpenUser,
+                                                onOpenSeries = { id ->
+                                                    if (detailPaneEnabled) {
+                                                        paneHistory = emptyList()
+                                                        selectPane(seriesId = id)
+                                                    } else {
+                                                        onOpenSeries(id)
+                                                    }
+                                                },
+                                                onToggleIllustFavorite = viewModel::toggleIllustFavorite,
+                                                onToggleNovelFavorite = viewModel::toggleNovelFavorite,
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     },
                     detailPane = {
+                        // 退场滑出期间保留最后一次选中项，防止关闭瞬间内容消失变透明
+                        var lastNovelId by remember { mutableStateOf(selectedNovelId) }
+                        var lastSeriesId by remember { mutableStateOf(selectedSeriesId) }
+                        var lastIllustId by remember { mutableStateOf(selectedIllustId) }
+                        if (selectedNovelId != null || selectedSeriesId != null || selectedIllustId != null) {
+                            lastNovelId = selectedNovelId
+                            lastSeriesId = selectedSeriesId
+                            lastIllustId = selectedIllustId
+                        }
                         // pane 侧在此统一避让顶部 inset，与其它宿主行为对齐（避免悬浮关闭钮顶入状态栏）
                         Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
                             when {
-                                selectedNovelId != null -> novelDetailPane(
-                                    selectedNovelId,
+                                lastNovelId != null -> novelDetailPane(
+                                    lastNovelId,
                                     novelDetailVm,
                                     commentVm,
                                     { id ->
@@ -290,8 +304,8 @@ fun FollowRoute(
                                         }
                                     },
                                 )
-                                selectedSeriesId != null -> seriesDetailPane(
-                                    selectedSeriesId,
+                                lastSeriesId != null -> seriesDetailPane(
+                                    lastSeriesId,
                                     { id ->
                                         if (detailPaneEnabled) {
                                             pushPaneHistory()
@@ -305,8 +319,8 @@ fun FollowRoute(
                                         selectPane(seriesId = id)
                                     },
                                 )
-                                selectedIllustId != null -> IllustDetailPane(
-                                    selectedId = selectedIllustId,
+                                lastIllustId != null -> IllustDetailPane(
+                                    selectedId = lastIllustId,
                                     strings = IllustDetailStrings(
                                         loadRetry = stringResource(R.string.follow_illust_load_retry),
                                         fullscreen = stringResource(R.string.follow_illust_fullscreen),
