@@ -4,9 +4,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -91,7 +95,10 @@ fun ComicHomeRoute(
                 },
             )
         },
-        snackbarHost = { NotificationHost(notificationHost) },
+        snackbarHost = {
+            NotificationHost(notificationHost, modifier = Modifier.navigationBarsPadding())
+        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
@@ -135,11 +142,17 @@ private fun ComicTopTab(
         is LoadState.Error -> ErrorBox(message = top.message, onRetry = onRetry)
         is LoadState.Content -> AdaptiveContentBox {
             val data = top.data
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             LazyVerticalGrid(
                 columns = GridCells.Fixed(GRID_COLUMNS),
                 state = rememberLazyGridState(),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.sm),
+                contentPadding = PaddingValues(
+                    start = Spacing.md,
+                    top = Spacing.sm,
+                    end = Spacing.md,
+                    bottom = Spacing.sm + navBarBottom,
+                ),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
@@ -221,14 +234,21 @@ private fun ComicRankingTab(
         loadState is LoadState.Loading && ranking.labels.isEmpty() ->
             ComicHomeSkeleton(showRankingHeader = true)
         loadState is LoadState.Error -> ErrorBox(message = loadState.message, onRetry = onRetry)
-        else -> LazyVerticalGrid(
-            columns = GridCells.Fixed(GRID_COLUMNS),
-            state = rememberLazyGridState(),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-        ) {
+        else -> {
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(GRID_COLUMNS),
+                state = rememberLazyGridState(),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = Spacing.md,
+                    top = Spacing.sm,
+                    end = Spacing.md,
+                    bottom = Spacing.sm + navBarBottom,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "comic_ranking_modes") {
                 val modes = ComicRankingMode.entries
                 PillSegmentedRow(
@@ -277,6 +297,7 @@ private fun ComicRankingTab(
                     )
                 }
             }
+        }
         }
     }
 }

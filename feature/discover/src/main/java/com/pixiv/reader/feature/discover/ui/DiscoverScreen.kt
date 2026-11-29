@@ -3,7 +3,6 @@ package com.pixiv.reader.feature.discover.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
@@ -85,10 +84,10 @@ fun DiscoverRoute(
         }
     }
 
-    // 发现页在 MainShell 中隐藏底栏，需自行消费系统导航栏 inset
+    // 发现页在 MainShell 中隐藏底栏，顶部避开状态栏，底部由各子列表 contentPadding 沉浸直通导航栏
     AdaptiveContentBox {
         Column(
-            modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+            modifier = Modifier.fillMaxSize().statusBarsPadding(),
         ) {
             // 外部 modifier 仅挂在搜索栏容器上，供 MainShell 的 sharedBounds hero 过渡对齐
             Box(modifier = modifier) {

@@ -15,9 +15,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -118,10 +122,13 @@ fun DownloadsRoute(
     var pendingDelete by remember { mutableStateOf<DownloadEntryEntity?>(null) }
 
     Scaffold(
-        snackbarHost = { NotificationHost(notificationHostState) },
+        snackbarHost = {
+            NotificationHost(notificationHostState, modifier = Modifier.navigationBarsPadding())
+        },
         topBar = {
             BackTopAppBar(title = stringResource(R.string.downloads_title), onBack = onBack)
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding)) {
@@ -228,7 +235,12 @@ private fun IllustDownloadList(
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Adaptive(140.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = Spacing.md, end = Spacing.md, top = Spacing.sm, bottom = Spacing.xl),
+        contentPadding = PaddingValues(
+            start = Spacing.md,
+            end = Spacing.md,
+            top = Spacing.sm,
+            bottom = Spacing.xl + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+        ),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalItemSpacing = 8.dp,
     ) {
@@ -306,7 +318,12 @@ private fun NovelDownloadList(
     val motionScheme = MaterialTheme.motionScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(Spacing.lg),
+        contentPadding = PaddingValues(
+            start = Spacing.lg,
+            top = Spacing.lg,
+            end = Spacing.lg,
+            bottom = Spacing.lg + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+        ),
         verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
     ) {
         items(entries, key = { "${it.targetType}_${it.targetId}_${it.format}_${it.scopeKey}" }) { entry ->

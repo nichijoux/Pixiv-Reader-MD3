@@ -36,6 +36,7 @@ fun UserRankingRoute(
         topBar = {
             BackTopAppBar(title = stringResource(R.string.ranking_user_title), onBack = onBack)
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding)) {

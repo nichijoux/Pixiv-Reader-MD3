@@ -1,7 +1,10 @@
 package com.pixiv.reader.feature.user.ui
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -54,6 +57,7 @@ fun UserBookmarksRoute(
                 ),
             )
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding)) {
@@ -62,6 +66,7 @@ fun UserBookmarksRoute(
                 emptyText = stringResource(R.string.user_bookmarks_empty),
                 onRetry = viewModel::load,
             ) { state ->
+                val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 IllustWaterfallGrid(
                     illusts = state.items,
                     onItemClick = onOpenIllust,
@@ -69,7 +74,7 @@ fun UserBookmarksRoute(
                     hasMore = state.hasMore,
                     isLoadingMore = state.isLoadingMore,
                     error = state.error,
-                    contentPadding = PaddingValues(start = Spacing.md, end = Spacing.md, top = Spacing.xs, bottom = Spacing.xl),
+                    contentPadding = PaddingValues(start = Spacing.md, end = Spacing.md, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
                     onOpenUser = onOpenUser,
                 )
             }

@@ -3,8 +3,11 @@ package com.pixiv.reader.feature.discover.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -97,7 +100,9 @@ private fun FilteredRankingScreen(
     UiMessageEffect(viewModel.message, notificationHostState)
 
     Scaffold(
-        snackbarHost = { NotificationHost(notificationHostState) },
+        snackbarHost = {
+            NotificationHost(notificationHostState, modifier = Modifier.navigationBarsPadding())
+        },
         topBar = {
             TopAppBar(
                 title = { AdaptiveContentTitle(title) },
@@ -117,13 +122,14 @@ private fun FilteredRankingScreen(
                 ),
             )
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         if (paneEnabled) {
             ListDetailOverlay(
                 selected = selected,
                 onClose = { selected = null },
-                modifier = Modifier.padding(padding),
+                modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 listContent = { listMax ->
                     AdaptiveContentBox(maxWidth = listMax) {
                         RankingList(

@@ -1,6 +1,9 @@
 package com.pixiv.reader.feature.manga
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -86,7 +89,9 @@ internal fun IllustRankingScreen(
         comments = stringResource(R.string.manga_illust_comments),
     )
     Scaffold(
-        snackbarHost = { NotificationHost(notificationHostState) },
+        snackbarHost = {
+            NotificationHost(notificationHostState, modifier = Modifier.navigationBarsPadding())
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -111,13 +116,14 @@ internal fun IllustRankingScreen(
                 ),
             )
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         if (paneEnabled) {
             ListDetailOverlay(
                 selected = selected,
                 onClose = { selected = null },
-                modifier = Modifier.padding(padding),
+                modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 listContent = { listMax ->
                     // RankingList 内部还有一层 760 限宽，取较小者生效
                     AdaptiveContentBox(maxWidth = listMax) {

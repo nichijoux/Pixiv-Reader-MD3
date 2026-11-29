@@ -5,10 +5,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -68,6 +72,7 @@ fun NotificationRoute(
         topBar = {
             BackTopAppBar(title = stringResource(R.string.notification_title), onBack = onBack)
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding)) {
@@ -76,7 +81,11 @@ fun NotificationRoute(
                 emptyText = stringResource(R.string.notification_empty),
                 onRetry = viewModel::load,
             ) { state ->
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = navBarBottom),
+                ) {
                     // 私信无原生页，跳系统浏览器；无可用浏览器时静默
                     item(key = "talk_entry") {
                         val context = LocalContext.current

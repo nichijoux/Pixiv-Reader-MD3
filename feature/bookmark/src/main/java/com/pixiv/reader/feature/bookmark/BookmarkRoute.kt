@@ -3,7 +3,11 @@ package com.pixiv.reader.feature.bookmark
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -60,7 +64,10 @@ fun BookmarkRoute(
         topBar = {
             BackTopAppBar(title = stringResource(R.string.bookmark_title), onBack = onBack)
         },
-        snackbarHost = { NotificationHost(notificationHostState) },
+        snackbarHost = {
+            NotificationHost(notificationHostState, modifier = Modifier.navigationBarsPadding())
+        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding)) {
@@ -146,6 +153,7 @@ private fun BookmarkIllustList(
         emptyText = stringResource(R.string.bookmark_empty),
         onRetry = onRetry,
     ) { state ->
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         IllustWaterfallGrid(
             illusts = state.items,
             onItemClick = onOpenIllust,
@@ -153,7 +161,7 @@ private fun BookmarkIllustList(
             hasMore = isCurrentPage && state.hasMore,
             isLoadingMore = state.isLoadingMore,
             error = state.error,
-            contentPadding = PaddingValues(start = Spacing.md, end = Spacing.md, top = Spacing.xs, bottom = Spacing.xl),
+            contentPadding = PaddingValues(start = Spacing.md, end = Spacing.md, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
             onToggleFavorite = onToggleFavorite,
             onOpenUser = onOpenUser,
         )
@@ -180,9 +188,10 @@ private fun BookmarkNovelList(
         emptyText = stringResource(R.string.bookmark_empty),
         onRetry = onRetry,
     ) { state ->
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl),
+            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
             verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
         ) {
             items(state.items, key = { it.id }) { novel ->

@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +13,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -136,7 +140,10 @@ fun FanboxHomeRoute(
         topBar = {
             BackTopAppBar(title = stringResource(R.string.fanbox_title), onBack = onBack)
         },
-        snackbarHost = { NotificationHost(notificationHost) },
+        snackbarHost = {
+            NotificationHost(notificationHost, modifier = Modifier.navigationBarsPadding())
+        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         // 平板 Master-Detail：主列表左移 + 右侧详情 pane（手机不启用，退化为主列表原样）
@@ -264,7 +271,12 @@ private fun PostsPage(
             FeedPhase.EMPTY -> EmptyBox(text = stringResource(R.string.fanbox_empty_posts))
             FeedPhase.CONTENT -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
+                contentPadding = PaddingValues(
+                    start = Spacing.lg,
+                    top = Spacing.sm,
+                    end = Spacing.lg,
+                    bottom = Spacing.sm + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
                 items(posts, key = { it.id }) { post ->
@@ -461,7 +473,12 @@ private fun CreatorsPage(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
+                contentPadding = PaddingValues(
+                    start = Spacing.lg,
+                    top = Spacing.sm,
+                    end = Spacing.lg,
+                    bottom = Spacing.sm + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
                 items(

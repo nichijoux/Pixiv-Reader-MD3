@@ -2,7 +2,10 @@ package com.pixiv.reader.feature.discover.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
@@ -94,10 +97,11 @@ internal fun NovelSearchResults(
                 error = error,
                 onLoadMore = { viewModel.loadMore(SearchType.NOVEL) },
             )
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = 96.dp),
+                contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
                 verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
             ) {
                 // 相邻分页可能返回同一小说，附带索引避免 key 冲突
@@ -179,10 +183,16 @@ internal fun UserSearchResults(
                 error = error,
                 onLoadMore = { viewModel.loadMore(SearchType.USER) },
             )
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(Spacing.lg),
+                contentPadding = PaddingValues(
+                    start = Spacing.lg,
+                    top = Spacing.lg,
+                    end = Spacing.lg,
+                    bottom = Spacing.lg + navBarBottom,
+                ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
             ) {
                 // 重复用户及缺失 user 字段的条目需要按索引生成唯一键

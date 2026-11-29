@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
@@ -234,6 +237,7 @@ private fun <T> RankingPage(
                 }.toList()
             }
             if (visibleIndexed.isNotEmpty()) {
+                val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 if (gridMinColumnWidth != null) {
                     val gridState = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
                     LazyStaggeredGridPrefetchEffect(
@@ -248,7 +252,7 @@ private fun <T> RankingPage(
                         state = gridState,
                         columns = StaggeredGridCells.Adaptive(gridMinColumnWidth),
                         modifier = modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl),
+                        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         verticalItemSpacing = Spacing.sm,
                     ) {
@@ -282,7 +286,7 @@ private fun <T> RankingPage(
                     LazyColumn(
                         state = listState,
                         modifier = modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl),
+                        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
                     ) {
                         itemsIndexed(visibleIndexed, key = { _, indexed -> indexed.index }) { _, (index, item) ->
                             Box(modifier = Modifier.fillMaxWidth()) {

@@ -1,8 +1,12 @@
 package com.pixiv.reader.feature.notification
 
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -57,6 +61,7 @@ fun NotificationGroupRoute(
                 ),
             )
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding)) {
@@ -65,7 +70,11 @@ fun NotificationGroupRoute(
                 emptyText = stringResource(R.string.notification_empty),
                 onRetry = viewModel::load,
             ) { state ->
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = navBarBottom),
+                ) {
                     itemsIndexed(state.items, key = { _, item -> item.id }) { index, item ->
                         NotificationRow(
                             item = item,
