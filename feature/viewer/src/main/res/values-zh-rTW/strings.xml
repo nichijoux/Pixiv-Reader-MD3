@@ -10,7 +10,7 @@
     <string name="viewer_cd_download_original">下載原圖</string>
     <string name="viewer_cd_set_wallpaper">設為桌布</string>
     <string name="viewer_wallpaper_confirm_title">設為桌布？</string>
-    <string name="viewer_wallpaper_confirm_message">將下載原圖並覆蓋目前手機桌布。</string>
+    <string name="viewer_wallpaper_confirm_message">將下載原圖並覆蓋目前桌布。</string>
     <string name="viewer_cd_view_original">檢視原圖</string>
     <string name="viewer_ugoira_loading">動圖載入中…</string>
     <string name="viewer_msg_load_failed_reason">載入失敗：%1$s</string>
@@ -22,10 +22,10 @@
     <string name="viewer_msg_download_started">開始下載…</string>
     <string name="viewer_msg_switched_preview">已切換預覽</string>
     <string name="viewer_msg_loaded_original">已載入原圖</string>
-    <string name="viewer_msg_ugoira_export_started">動圖匯出已開始，進度請見下載管理頁</string>
-    <string name="viewer_gif_export_mp4">儲存為 MP4 影片</string>
-    <string name="viewer_gif_export_mp4_desc">通用影片格式，相簿 / 播放器直接觀看</string>
-    <string name="viewer_gif_export_zip">儲存為 ZIP 幀包</string>
-    <string name="viewer_gif_export_zip_desc">保留原始幀與延時資料，可再加工</string>
+    <string name="viewer_msg_ugoira_export_started">已加入匯出佇列</string>
+    <string name="viewer_gif_export_mp4">MP4 影片</string>
+    <string name="viewer_gif_export_mp4_desc">通用影片，直接播放</string>
+    <string name="viewer_gif_export_zip">ZIP 幀包</string>
+    <string name="viewer_gif_export_zip_desc">原始幀與延時資料</string>
     <string name="viewer_msg_report_wip">舉報功能開發中</string>
 </resources>

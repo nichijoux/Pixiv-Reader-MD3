@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,6 +84,7 @@ fun UserRoute(
     onOpenMangaSeries: (Long) -> Unit,
     onOpenUserBookmarks: () -> Unit,
     onOpenUserFollowing: () -> Unit,
+    onOpenDownloads: () -> Unit = {},
     novelDetailPane: @Composable (
         selectedId: Long?,
         novelViewModel: NovelViewModel,
@@ -108,6 +110,8 @@ fun UserRoute(
     val isBlocking = blockState.inFlight
     val section by viewModel.section.collectAsStateWithLifecycle()
     val seriesInfos by viewModel.seriesInfos.collectAsStateWithLifecycle()
+    val activeBatch by viewModel.activeBatch.collectAsStateWithLifecycle()
+    var showBatchSheet by rememberSaveable { mutableStateOf(false) }
 
     // 三者互斥，关闭时全清
     var selectedIllustId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -193,6 +197,22 @@ fun UserRoute(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                    }
+                },
+                actions = {
+                    val confirmedZeroWorks = profile?.let { p ->
+                        p.total_illusts == 0 && p.total_manga == 0 && p.total_novels == 0
+                    } == true
+                    if (user != null) {
+                        IconButton(
+                            onClick = { showBatchSheet = true },
+                            enabled = !confirmedZeroWorks,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Download,
+                                contentDescription = stringResource(R.string.cd_batch_download),
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -409,5 +429,21 @@ fun UserRoute(
                 }
             },
         )
+    }
+
+    if (showBatchSheet) {
+        user?.let { currentUser ->
+            UserBatchDownloadSheet(
+                user = currentUser,
+                profile = profile,
+                activeBatch = activeBatch,
+                onStart = { spec ->
+                    showBatchSheet = false
+                    viewModel.startBatchDownload(spec)
+                },
+                onOpenDownloads = onOpenDownloads,
+                onDismiss = { showBatchSheet = false },
+            )
+        }
     }
 }

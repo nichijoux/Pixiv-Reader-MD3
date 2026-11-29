@@ -6,7 +6,7 @@
     <string name="home_search_placeholder">搜尋插畫、漫畫、小說</string>
     <!-- 平板 Master-Detail 詳情 pane（IllustDetailStrings，與排行右欄文案一致） -->
     <string name="home_pane_placeholder">選擇作品查看詳情</string>
-    <string name="home_illust_load_retry">載入失敗，點擊重試</string>
+    <string name="home_illust_load_retry">載入失敗，重試</string>
     <string name="home_illust_fullscreen">全螢幕</string>
     <string name="home_illust_stat_view">瀏覽</string>
     <string name="home_illust_stat_bookmark">收藏</string>

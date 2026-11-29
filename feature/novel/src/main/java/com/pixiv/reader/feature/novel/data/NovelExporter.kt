@@ -55,6 +55,10 @@ internal fun novelScopeKey(seriesId: Long?, chapterIds: List<Long>?): String = w
 }
 
 
+/** 目标 SAF 导出目录失去写入授权或不可用时抛出，供批量下载区分当前目录失权与旧文件失权。 */
+class SafExportPermissionException(message: String, cause: Throwable? = null) :
+    IllegalStateException(message, cause)
+
 /**
  * 导出目录优先用户 SAF，其次 Android 10+ 走 MediaStore 写 `Download/PixivReader/`，
  * Android 8-9 因后台 Worker 无法申请存储权限回退私有目录；断点缓存始终在 `filesDir/Downloads/novels/.export_*`，成功后清理。
@@ -88,13 +92,14 @@ class NovelExporter @Inject constructor(
         format: NovelExportFormat,
         seriesId: Long? = null,
         chapterIds: List<Long>? = null,
+        activeBatchId: Long? = null,
     ): Result<String> = withContext(Dispatchers.IO) {
         Log.d(
             TAG,
             "exportResumable 开始 novelId=$novelId format=$format seriesId=$seriesId chapterIds=$chapterIds"
         )
         val scopeKey = novelScopeKey(seriesId, chapterIds)
-        markDownloading(novelId, format, seriesId, scopeKey)
+        markDownloading(novelId, format, seriesId, scopeKey, activeBatchId)
         runCatching {
             val (chapters, coverNovel) = loadChaptersWithCache(
                 novelId,
@@ -102,6 +107,7 @@ class NovelExporter @Inject constructor(
                 seriesId,
                 chapterIds,
                 scopeKey,
+                activeBatchId,
             )
             Log.d(
                 TAG,
@@ -109,11 +115,18 @@ class NovelExporter @Inject constructor(
             )
             if (chapters.isEmpty()) error(context.getString(R.string.novel_export_no_chapters))
             val formatted = formatChapters(chapters, simplifyConverter())
-            val localPath = when (format) {
+            val cache = cacheDir(novelId, format, scopeKey)
+            val committedMarker = File(cache, COMMITTED_PATH_MARKER)
+            // 写盘后、落库前中断的重跑恢复：若上次已发布文件仍可读，直接复用其路径补写索引，避免 MediaStore 产生重复副本
+            val reusedPath = readReusableCommittedPath(committedMarker)
+            val existingOwnPath = downloadEntryDao.get("novel", novelId, format.name, scopeKey)?.localPath
+            val localPath = reusedPath ?: when (format) {
                 NovelExportFormat.TXT -> buildTxtFile(
                     formatted,
                     seriesTitle = coverNovel.series?.title,
                     scopeKey = scopeKey,
+                    novelId = novelId,
+                    existingOwnPath = existingOwnPath,
                 )
 
                 NovelExportFormat.EPUB -> buildEpubFile(
@@ -121,42 +134,53 @@ class NovelExporter @Inject constructor(
                     seriesTitle = coverNovel.series?.title,
                     coverNovel = coverNovel,
                     scopeKey = scopeKey,
+                    novelId = novelId,
+                    existingOwnPath = existingOwnPath,
                 )
 
                 NovelExportFormat.MARKDOWN -> buildMarkdownFile(
                     formatted,
                     seriesTitle = coverNovel.series?.title,
                     scopeKey = scopeKey,
+                    novelId = novelId,
+                    existingOwnPath = existingOwnPath,
                 )
 
                 NovelExportFormat.DOCX -> buildDocxFile(
                     formatted,
                     seriesTitle = coverNovel.series?.title,
                     scopeKey = scopeKey,
+                    novelId = novelId,
+                    existingOwnPath = existingOwnPath,
                 )
 
                 NovelExportFormat.PDF -> buildPdfFile(
                     formatted,
                     seriesTitle = coverNovel.series?.title,
                     scopeKey = scopeKey,
+                    novelId = novelId,
+                    existingOwnPath = existingOwnPath,
                 )
+            }.also { written ->
+                runCatching { committedMarker.writeText(written, Charsets.UTF_8) }
             }
+            // 终态写库纳入 runCatching 强一致提交：索引落库失败不再吞异常
+            recordDownload(
+                novelId,
+                format,
+                seriesId,
+                coverNovel,
+                localPath,
+                chapters.size,
+                scopeKey,
+            )
+            cache.deleteRecursively()
             ExportResult(localPath, coverNovel, chapters.size)
         }.onSuccess { result ->
             Log.d(
                 TAG,
                 "导出成功 novelId=$novelId format=$format localPath=${result.localPath} 章节数=${result.chapterCount}"
             )
-            recordDownload(
-                novelId,
-                format,
-                seriesId,
-                result.coverNovel,
-                result.localPath,
-                result.chapterCount,
-                scopeKey,
-            )
-            cacheDir(novelId, format, scopeKey).deleteRecursively()
         }.onFailure {
             // 协程取消（用户删除任务 / Worker 停止）不落 failed：保留已缓存章节供下次续传，
             // 也避免已删除的下载条目被「复活」成失败卡并触发重试
@@ -177,6 +201,7 @@ class NovelExporter @Inject constructor(
         seriesId: Long?,
         chapterIds: List<Long>? = null,
         scopeKey: String = "",
+        activeBatchId: Long? = null,
     ): Pair<List<Pair<Novel, NovelDocument>>, Novel> {
         val cache = cacheDir(novelId, format, scopeKey)
         val chapters = if ((seriesId != null) && (seriesId > 0L)) {
@@ -192,13 +217,13 @@ class NovelExporter @Inject constructor(
             }
             selected.mapIndexed { index, chapter ->
                 val pair = loadChapterCached(cache, chapter.id, index)
-                updateProgress(novelId, format, seriesId, ((index + 1) * 100) / selected.size, scopeKey)
+                updateProgress(novelId, format, seriesId, ((index + 1) * 100) / selected.size, scopeKey, activeBatchId)
                 pair
             }
         } else {
             listOf(
                 loadChapterCached(cache, novelId, 0).also {
-                    updateProgress(novelId, format, seriesId, 100, scopeKey)
+                    updateProgress(novelId, format, seriesId, 100, scopeKey, activeBatchId)
                 },
             )
         }
@@ -312,6 +337,9 @@ class NovelExporter @Inject constructor(
             seriesTitle = coverNovel.series?.title,
             payloadJson = if (seriesScope) null else Gson().toJson(coverNovel.toCardData()),
             scopeKey = scopeKey,
+            activeBatchId = null,
+            authorId = coverNovel.user?.id?.takeIf { it > 0L },
+            strict = true,
         )
     }
 
@@ -320,11 +348,13 @@ class NovelExporter @Inject constructor(
         format: NovelExportFormat,
         seriesId: Long?,
         scopeKey: String,
+        activeBatchId: Long? = null,
     ) {
         upsertIndex(
             novelId = novelId, title = null, format = format, seriesId = seriesId, coverUrl = null,
             localPath = null, status = DownloadEntryEntity.STATUS_DOWNLOADING, progress = 0, chapterCount = 0,
             scopeKey = scopeKey,
+            activeBatchId = activeBatchId,
         )
     }
 
@@ -334,11 +364,13 @@ class NovelExporter @Inject constructor(
         seriesId: Long?,
         progress: Int,
         scopeKey: String = "",
+        activeBatchId: Long? = null,
     ) {
         upsertIndex(
             novelId = novelId, title = null, format = format, seriesId = seriesId, coverUrl = null,
             localPath = null, status = DownloadEntryEntity.STATUS_DOWNLOADING, progress = progress, chapterCount = 0,
             scopeKey = scopeKey,
+            activeBatchId = activeBatchId,
         )
     }
 
@@ -352,6 +384,7 @@ class NovelExporter @Inject constructor(
             novelId = novelId, title = null, format = format, seriesId = seriesId, coverUrl = null,
             localPath = null, status = DownloadEntryEntity.STATUS_FAILED, progress = 0, chapterCount = 0,
             scopeKey = scopeKey,
+            activeBatchId = null,
         )
     }
 
@@ -373,8 +406,11 @@ class NovelExporter @Inject constructor(
         seriesTitle: String? = null,
         payloadJson: String? = null,
         scopeKey: String = "",
+        activeBatchId: Long? = null,
+        authorId: Long? = null,
+        strict: Boolean = false,
     ) {
-        runCatching {
+        val action: suspend () -> Unit = {
             // 中间态（markDownloading/updateProgress/markFailed）传入的展示字段为 null：
             // 与现有行合并防 REPLACE 抹掉卡片快照（待同步→下载中卡片不闪空）；终态字段齐全，合并不生效
             val existing = downloadEntryDao.get("novel", novelId, format.name, scopeKey)
@@ -399,8 +435,15 @@ class NovelExporter @Inject constructor(
                     publishDate = publishDate ?: existing?.publishDate,
                     seriesTitle = seriesTitle ?: existing?.seriesTitle,
                     payloadJson = payloadJson ?: existing?.payloadJson,
+                    activeBatchId = activeBatchId,
+                    authorId = authorId ?: existing?.authorId,
                 ),
             )
+        }
+        if (strict) {
+            action()
+        } else {
+            runCatching { action() }
         }
     }
 
@@ -414,13 +457,17 @@ class NovelExporter @Inject constructor(
         chapters: List<Pair<Novel, NovelDocument>>,
         seriesTitle: String?,
         scopeKey: String,
+        novelId: Long,
+        existingOwnPath: String?,
     ): String {
         val first = chapters.first().first
         val fileName = "${fileNameBase(first, seriesTitle, scopeKey)}.txt"
         return writeExportFile(
-            fileName,
-            mimeFor(NovelExportFormat.TXT),
-            buildTxt(chapters, seriesTitle).toByteArray(Charsets.UTF_8)
+            fileName = fileName,
+            mime = mimeFor(NovelExportFormat.TXT),
+            bytes = buildTxt(chapters, seriesTitle).toByteArray(Charsets.UTF_8),
+            novelId = novelId,
+            existingOwnPath = existingOwnPath,
         )
     }
 
@@ -429,6 +476,8 @@ class NovelExporter @Inject constructor(
         seriesTitle: String?,
         coverNovel: Novel,
         scopeKey: String,
+        novelId: Long,
+        existingOwnPath: String?,
     ): String {
         val first = chapters.first().first
         val fileName = "${fileNameBase(first, seriesTitle, scopeKey)}.epub"
@@ -452,9 +501,11 @@ class NovelExporter @Inject constructor(
             context.assets.open("epub/Main.css").bufferedReader().use { it.readText() }
         }.getOrDefault("")
         return writeExportFile(
-            fileName,
-            mimeFor(NovelExportFormat.EPUB),
-            buildEpub(chapters, seriesTitle, images, css)
+            fileName = fileName,
+            mime = mimeFor(NovelExportFormat.EPUB),
+            bytes = buildEpub(chapters, seriesTitle, images, css),
+            novelId = novelId,
+            existingOwnPath = existingOwnPath,
         )
     }
 
@@ -462,15 +513,19 @@ class NovelExporter @Inject constructor(
         chapters: List<Pair<Novel, NovelDocument>>,
         seriesTitle: String?,
         scopeKey: String,
+        novelId: Long,
+        existingOwnPath: String?,
     ): String {
         val first = chapters.first().first
         val fileName = "${fileNameBase(first, seriesTitle, scopeKey)}.md"
         val images = downloadImages(chapters)
         Log.d(TAG, "buildMarkdownFile 开始 fileName=$fileName 内嵌图片=${images.count { it != null }}")
         return writeExportFile(
-            fileName,
-            mimeFor(NovelExportFormat.MARKDOWN),
-            buildMarkdown(chapters, seriesTitle, images).toByteArray(Charsets.UTF_8)
+            fileName = fileName,
+            mime = mimeFor(NovelExportFormat.MARKDOWN),
+            bytes = buildMarkdown(chapters, seriesTitle, images).toByteArray(Charsets.UTF_8),
+            novelId = novelId,
+            existingOwnPath = existingOwnPath,
         )
     }
 
@@ -478,6 +533,8 @@ class NovelExporter @Inject constructor(
         chapters: List<Pair<Novel, NovelDocument>>,
         seriesTitle: String?,
         scopeKey: String,
+        novelId: Long,
+        existingOwnPath: String?,
     ): String {
         val first = chapters.first().first
         val fileName = "${fileNameBase(first, seriesTitle, scopeKey)}.docx"
@@ -487,9 +544,11 @@ class NovelExporter @Inject constructor(
             "buildDocxFile 开始 fileName=$fileName 章节数=${chapters.size} 内嵌图片=${images.count { it != null }}"
         )
         return writeExportFile(
-            fileName,
-            mimeFor(NovelExportFormat.DOCX),
-            buildDocx(chapters, seriesTitle, images)
+            fileName = fileName,
+            mime = mimeFor(NovelExportFormat.DOCX),
+            bytes = buildDocx(chapters, seriesTitle, images),
+            novelId = novelId,
+            existingOwnPath = existingOwnPath,
         )
     }
 
@@ -497,6 +556,8 @@ class NovelExporter @Inject constructor(
         chapters: List<Pair<Novel, NovelDocument>>,
         seriesTitle: String?,
         scopeKey: String,
+        novelId: Long,
+        existingOwnPath: String?,
     ): String {
         val first = chapters.first().first
         val fileName = "${fileNameBase(first, seriesTitle, scopeKey)}.pdf"
@@ -519,9 +580,11 @@ class NovelExporter @Inject constructor(
         val bytes = PdfRenderer.buildPdf(context, contents, layout)
         Log.d(TAG, "buildPdfFile PDF字节生成完成 size=${bytes.size} bytes")
         return writeExportFile(
-            fileName,
-            mimeFor(NovelExportFormat.PDF),
-            bytes
+            fileName = fileName,
+            mime = mimeFor(NovelExportFormat.PDF),
+            bytes = bytes,
+            novelId = novelId,
+            existingOwnPath = existingOwnPath,
         )
     }
 
@@ -609,7 +672,13 @@ class NovelExporter @Inject constructor(
         )
     }
 
-    private suspend fun writeExportFile(fileName: String, mime: String, bytes: ByteArray): String {
+    private suspend fun writeExportFile(
+        fileName: String,
+        mime: String,
+        bytes: ByteArray,
+        novelId: Long,
+        existingOwnPath: String?,
+    ): String {
         Log.d(TAG, "writeExportFile 开始 fileName=$fileName mime=$mime size=${bytes.size} bytes")
         val dirUri = userPreferences.novelExportDir.first()
         if (dirUri.isBlank()) {
@@ -620,23 +689,85 @@ class NovelExporter @Inject constructor(
                 )
                 writeToMediaStore(fileName, mime, bytes)
             } else {
-                // Android 8-9 公共目录需运行时权限，后台 Worker 无法申请，回退私有目录
-                val file = File(exportDir, fileName)
-                file.writeBytes(bytes)
-                Log.d(TAG, "writeExportFile 目标=私有目录 path=${file.path} size=${file.length()}")
-                file.path
+                // Android 8-9 公共目录需运行时权限，后台 Worker 无法申请，回退私有目录；同名冲突附加 novelId 避免覆盖他作
+                val initial = File(exportDir, fileName)
+                val target = if (initial.exists() && initial.path != existingOwnPath) {
+                    File(exportDir, disambiguateFileName(fileName, novelId))
+                } else {
+                    initial
+                }
+                target.writeBytes(bytes)
+                Log.d(TAG, "writeExportFile 目标=私有目录 path=${target.path} size=${target.length()}")
+                target.path
             }
         }
         Log.d(TAG, "writeExportFile 目标=SAF树 dirUri=$dirUri")
-        val tree = DocumentFile.fromTreeUri(context, dirUri.toUri())
-            ?: error(context.getString(R.string.novel_export_dir_unavailable))
-        tree.findFile(fileName)?.delete()
-        val doc = tree.createFile(mime, fileName)
-            ?: error(context.getString(R.string.novel_export_create_failed))
-        context.contentResolver.openOutputStream(doc.uri)?.use { it.write(bytes) }
-            ?: error(context.getString(R.string.novel_export_write_failed))
+        val tree = try {
+            DocumentFile.fromTreeUri(context, dirUri.toUri())
+        } catch (e: SecurityException) {
+            throw SafExportPermissionException(context.getString(R.string.novel_export_dir_unavailable), e)
+        }
+        if (tree == null || !tree.exists() || !tree.canWrite()) {
+            throw SafExportPermissionException(context.getString(R.string.novel_export_dir_unavailable))
+        }
+        // 仅当同名文件确属同一小说的旧产物时覆写，否则追加 novelId 防批量导出同名小说互相覆盖
+        val existingDoc = runCatching { tree.findFile(fileName) }.getOrNull()
+        val finalName = when {
+            existingDoc == null -> fileName
+            existingDoc.uri.toString() == existingOwnPath -> {
+                existingDoc.delete()
+                fileName
+            }
+            else -> {
+                val unique = disambiguateFileName(fileName, novelId)
+                val uniqueExisting = runCatching { tree.findFile(unique) }.getOrNull()
+                if (uniqueExisting?.uri?.toString() == existingOwnPath) {
+                    uniqueExisting?.delete()
+                }
+                unique
+            }
+        }
+        val doc = try {
+            tree.createFile(mime, finalName)
+        } catch (e: SecurityException) {
+            throw SafExportPermissionException(context.getString(R.string.novel_export_create_failed), e)
+        } ?: error(context.getString(R.string.novel_export_create_failed))
+        try {
+            context.contentResolver.openOutputStream(doc.uri)?.use { it.write(bytes) }
+                ?: error(context.getString(R.string.novel_export_write_failed))
+        } catch (e: SecurityException) {
+            runCatching { doc.delete() }
+            throw SafExportPermissionException(context.getString(R.string.novel_export_write_failed), e)
+        } catch (e: Exception) {
+            runCatching { doc.delete() }
+            throw e
+        }
         Log.d(TAG, "writeExportFile SAF写入完成 uri=${doc.uri}")
         return doc.uri.toString()
+    }
+
+    private fun readReusableCommittedPath(marker: File): String? {
+        if (!marker.exists()) return null
+        val path = runCatching { marker.readText(Charsets.UTF_8).trim() }.getOrNull()
+            ?.takeIf { it.isNotEmpty() } ?: return null
+        val readable = if (path.startsWith("content://")) {
+            runCatching {
+                context.contentResolver.openAssetFileDescriptor(path.toUri(), "r")?.use { it.length != 0L } == true
+            }.getOrDefault(false)
+        } else {
+            val f = File(path)
+            f.exists() && f.length() > 0L
+        }
+        return if (readable) path else null
+    }
+
+    private fun disambiguateFileName(fileName: String, novelId: Long): String {
+        val dot = fileName.lastIndexOf('.')
+        return if (dot > 0) {
+            "${fileName.substring(0, dot)}_$novelId${fileName.substring(dot)}"
+        } else {
+            "${fileName}_$novelId"
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -766,5 +897,6 @@ class NovelExporter @Inject constructor(
 
     companion object {
         private const val TAG = "NovelExporter"
+        private const val COMMITTED_PATH_MARKER = ".committed_path"
     }
 }

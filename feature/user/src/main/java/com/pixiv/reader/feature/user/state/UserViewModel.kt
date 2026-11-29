@@ -12,11 +12,17 @@ import com.pixiv.api.model.Novel
 import com.pixiv.api.model.NovelSeriesItem
 import com.pixiv.api.model.Profile
 import com.pixiv.api.model.User
+import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
+import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
+import com.pixiv.reader.core.network.download.BatchDownloadLauncher
+import com.pixiv.reader.core.network.download.BatchDownloadSpec
+import com.pixiv.reader.core.network.download.BatchStartResult
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.favorite.FavoriteActions
@@ -28,10 +34,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 private const val TAG = "UserSeries"
@@ -49,10 +57,24 @@ class UserViewModel @Inject constructor(
     private val pixivRepository: PixivRepository,
     private val seriesDetailLoader: SeriesDetailLoader,
     private val browseHistoryDao: BrowseHistoryDao,
+    private val batchDownloadDao: BatchDownloadDao,
+    private val batchDownloadLauncher: BatchDownloadLauncher,
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
 
     private val userId: Long = savedStateHandle.get<Long>("userId") ?: 0L
+
+    /** 按「当前登录账号 + 目标作者」唯一锁键观察，严格隔离多账号批次互不挡路。 */
+    val activeBatch: StateFlow<BatchDownloadEntity?> =
+        pixivRepository.pixivApi.session.loggedInUid.let { ownerUid ->
+            if (ownerUid > 0L) {
+                batchDownloadDao.observeActiveByLockKey(
+                    BatchDownloadEntity.activeLockKey(ownerUid, userId),
+                )
+            } else {
+                kotlinx.coroutines.flow.flowOf(null)
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _user = MutableStateFlow<User?>(null)
     val user: StateFlow<User?> = _user.asStateFlow()
@@ -317,6 +339,39 @@ class UserViewModel @Inject constructor(
 
     fun toggleNovelFavorite(novelId: Long, nowFavorite: Boolean) =
         favoriteActions.toggleNovelFavoriteSilent(viewModelScope, novelId, nowFavorite)
+
+    fun startBatchDownload(
+        spec: BatchDownloadSpec,
+        onQueued: () -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            when (val result = batchDownloadLauncher.start(spec)) {
+                is BatchStartResult.Started -> {
+                    sendMessage(UiMessage(R.string.batch_download_started, type = MessageType.SUCCESS))
+                    onQueued()
+                }
+                is BatchStartResult.AlreadyActive -> {
+                    sendMessage(UiMessage(R.string.batch_download_already_active))
+                    onQueued()
+                }
+                BatchStartResult.NotLoggedIn -> {
+                    sendMessage(UiMessage(R.string.batch_download_not_logged_in, type = MessageType.ERROR))
+                }
+                BatchStartResult.EmptySelection -> {
+                    sendMessage(UiMessage(R.string.batch_download_empty_selection, type = MessageType.ERROR))
+                }
+                is BatchStartResult.Failed -> {
+                    sendMessage(
+                        UiMessage(
+                            R.string.batch_download_start_failed,
+                            listOf(result.reason),
+                            type = MessageType.ERROR,
+                        ),
+                    )
+                }
+            }
+        }
+    }
 
     private class CsrfUnavailableException : IllegalStateException("csrf token unavailable")
 }

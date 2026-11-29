@@ -2,12 +2,15 @@ package com.pixiv.reader.core.database
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.dao.FeedSnapshotDao
 import com.pixiv.reader.core.database.dao.ReadLaterDao
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.database.dao.SearchHistoryDao
+import com.pixiv.reader.core.database.entity.BatchDownloadEntity
+import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.database.entity.FeedSnapshotEntity
@@ -16,7 +19,7 @@ import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 
 /**
- * 迁移链 [MIGRATION_1_2]～[MIGRATION_6_7] 全部保留并在 DatabaseModule 注册；
+ * 迁移链 [MIGRATION_1_2]～[MIGRATION_7_8] 全部保留并在 DatabaseModule 注册；
  * 后续增改表/列须升 version 并接续写 Migration，列定义须与实体逐列一致供 Room 启动校验。
  */
 @Database(
@@ -27,8 +30,10 @@ import com.pixiv.reader.core.database.entity.SearchHistoryEntity
         SearchHistoryEntity::class,
         ReadLaterEntity::class,
         FeedSnapshotEntity::class,
+        BatchDownloadEntity::class,
+        BatchDownloadItemEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class PixivDatabase : RoomDatabase() {
@@ -38,6 +43,7 @@ abstract class PixivDatabase : RoomDatabase() {
     abstract fun searchHistoryDao(): SearchHistoryDao
     abstract fun readLaterDao(): ReadLaterDao
     abstract fun feedSnapshotDao(): FeedSnapshotDao
+    abstract fun batchDownloadDao(): BatchDownloadDao
 
     companion object {
         val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
@@ -162,6 +168,76 @@ abstract class PixivDatabase : RoomDatabase() {
         val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("DROP TABLE IF EXISTS pending_action")
+            }
+        }
+
+        /** 批量下载双表（batch_download / batch_download_item）与 download_entry 在途归属/作者列。 */
+        val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_entry ADD COLUMN activeBatchId INTEGER")
+                db.execSQL("ALTER TABLE download_entry ADD COLUMN authorId INTEGER")
+                db.execSQL(
+                    """
+                    CREATE TABLE batch_download (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        ownerAccountId INTEGER NOT NULL,
+                        targetUserId INTEGER NOT NULL,
+                        targetUserName TEXT NOT NULL,
+                        targetUserAvatarUrl TEXT,
+                        activeLockKey TEXT,
+                        configJson TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        workId TEXT,
+                        scanPhase TEXT NOT NULL,
+                        scanNextUrl TEXT,
+                        scanCollectedInPhase INTEGER NOT NULL,
+                        discoveredCount INTEGER NOT NULL,
+                        completedCount INTEGER NOT NULL,
+                        skippedCount INTEGER NOT NULL,
+                        failedCount INTEGER NOT NULL,
+                        currentItemTitle TEXT,
+                        lastErrorCode TEXT,
+                        nextRetryAt INTEGER,
+                        runGeneration INTEGER NOT NULL,
+                        continuationCount INTEGER NOT NULL,
+                        notifiedGeneration INTEGER NOT NULL,
+                        dismissed INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX index_batch_download_activeLockKey ON batch_download (activeLockKey)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE batch_download_item (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        batchId INTEGER NOT NULL,
+                        orderIndex INTEGER NOT NULL,
+                        artifactKey TEXT NOT NULL,
+                        targetType TEXT NOT NULL,
+                        targetId INTEGER NOT NULL,
+                        format TEXT NOT NULL,
+                        scopeKey TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        expectedPageCount INTEGER NOT NULL,
+                        metaJson TEXT,
+                        status TEXT NOT NULL,
+                        attemptCount INTEGER NOT NULL,
+                        lastError TEXT,
+                        updatedAt INTEGER NOT NULL,
+                        FOREIGN KEY(batchId) REFERENCES batch_download(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX index_batch_download_item_batchId_artifactKey ON batch_download_item (batchId, artifactKey)",
+                )
+                db.execSQL(
+                    "CREATE INDEX index_batch_download_item_batchId_status_orderIndex ON batch_download_item (batchId, status, orderIndex)",
+                )
             }
         }
     }

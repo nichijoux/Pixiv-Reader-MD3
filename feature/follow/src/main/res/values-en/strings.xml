@@ -5,7 +5,7 @@
     <string name="follow_all_users">All</string>
     <string name="follow_empty">No updates yet</string>
     <string name="follow_detail_placeholder">Select an update to view details</string>
-    <string name="follow_illust_load_retry">Load failed, tap to retry</string>
+    <string name="follow_illust_load_retry">Load failed · retry</string>
     <string name="follow_illust_fullscreen">Fullscreen</string>
     <string name="follow_illust_stat_view">Views</string>
     <string name="follow_illust_stat_bookmark">Bookmarks</string>

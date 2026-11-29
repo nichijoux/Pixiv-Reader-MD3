@@ -106,10 +106,12 @@ fun DownloadsRoute(
     viewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
+    val visibleBatches by viewModel.visibleBatches.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val notificationHostState = rememberNotificationHostState()
     val openFailedMessage = stringResource(R.string.downloads_open_failed)
+    val deleteBlockedMessage = stringResource(R.string.downloads_delete_blocked_by_batch)
     val showOpenFailed: () -> Unit = {
         scope.launch { notificationHostState.show(openFailedMessage, NotificationType.Error) }
     }
@@ -124,6 +126,13 @@ fun DownloadsRoute(
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding)) {
             Column(modifier = Modifier.fillMaxSize()) {
+                BatchDownloadBannerList(
+                    batches = visibleBatches,
+                    onCancel = viewModel::cancelBatch,
+                    onRetryFailed = viewModel::retryFailedBatch,
+                    onResumePaused = viewModel::resumePausedBatch,
+                    onDismiss = viewModel::dismissBatch,
+                )
                 // 选中态跟 Pager 落页，点击反向滚页，落页回调同步 VM 筛选
                 SegmentedPager(
                     tabs = DownloadFilter.entries,
@@ -139,7 +148,13 @@ fun DownloadsRoute(
                                     if (!openWithSystemApp(context, entry)) showOpenFailed()
                                 },
                                 onRetry = onRetry,
-                                onDelete = { pendingDelete = it },
+                                onDelete = { entry ->
+                                    if (entry.activeBatchId != null) {
+                                        scope.launch { notificationHostState.show(deleteBlockedMessage, NotificationType.Info) }
+                                    } else {
+                                        pendingDelete = entry
+                                    }
+                                },
                             )
                             DownloadFilter.NOVEL -> NovelDownloadList(
                                 entries = entries.filter { it.targetType == "novel" },
@@ -159,7 +174,13 @@ fun DownloadsRoute(
                                     }
                                 },
                                 onRetry = onRetry,
-                                onDelete = { pendingDelete = it },
+                                onDelete = { entry ->
+                                    if (entry.activeBatchId != null) {
+                                        scope.launch { notificationHostState.show(deleteBlockedMessage, NotificationType.Info) }
+                                    } else {
+                                        pendingDelete = entry
+                                    }
+                                },
                             )
                         }
                     },
@@ -174,7 +195,9 @@ fun DownloadsRoute(
             message = stringResource(R.string.downloads_delete_message, entry.title.orEmpty()),
             confirmText = stringResource(com.pixiv.reader.core.ui.R.string.common_delete),
             onConfirm = {
-                viewModel.delete(entry)
+                viewModel.delete(entry) {
+                    scope.launch { notificationHostState.show(deleteBlockedMessage, NotificationType.Info) }
+                }
                 pendingDelete = null
             },
             onDismiss = { pendingDelete = null },

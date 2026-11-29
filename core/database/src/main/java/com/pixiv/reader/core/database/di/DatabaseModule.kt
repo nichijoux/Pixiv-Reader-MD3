@@ -3,6 +3,7 @@ package com.pixiv.reader.core.database.di
 import android.content.Context
 import androidx.room.Room
 import com.pixiv.reader.core.database.PixivDatabase
+import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.dao.FeedSnapshotDao
@@ -24,7 +25,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): PixivDatabase =
         Room.databaseBuilder(context, PixivDatabase::class.java, "pixiv_reader.db")
-            // 不启用 fallbackToDestructiveMigration：迁移链 1→7 完整，漏写迁移时应在开发期
+            // 不启用 fallbackToDestructiveMigration：迁移链 1→8 完整，漏写迁移时应在开发期
             // 抛 IllegalStateException 暴露问题，而不是静默清空用户数据
             .addMigrations(
                 PixivDatabase.MIGRATION_1_2,
@@ -33,6 +34,7 @@ object DatabaseModule {
                 PixivDatabase.MIGRATION_4_5,
                 PixivDatabase.MIGRATION_5_6,
                 PixivDatabase.MIGRATION_6_7,
+                PixivDatabase.MIGRATION_7_8,
             )
             .build()
 
@@ -53,4 +55,7 @@ object DatabaseModule {
 
     @Provides
     fun provideFeedSnapshotDao(db: PixivDatabase): FeedSnapshotDao = db.feedSnapshotDao()
+
+    @Provides
+    fun provideBatchDownloadDao(db: PixivDatabase): BatchDownloadDao = db.batchDownloadDao()
 }

@@ -480,6 +480,9 @@ fun PixivNavGraph(
                     onOpenUserFollowing = {
                         navController.navigate("user_following/$userId")
                     },
+                    onOpenDownloads = {
+                        navController.navigate(ROUTE_DOWNLOADS)
+                    },
                     novelDetailPane = { selectedId, novelVm, commentVm, onOpenSeries ->
                         NovelDetailPaneSlot(
                             selectedId = selectedId,

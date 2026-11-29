@@ -21,5 +21,5 @@
     <!-- 漫畫系列追更（詳情頁底部欄，作品屬於漫畫系列時顯示） -->
     <string name="illust_watchlist">追更</string>
     <string name="illust_watchlisted">已追更</string>
-    <string name="illust_load_retry">載入失敗，點擊重試</string>
+    <string name="illust_load_retry">載入失敗，重試</string>
 </resources>

@@ -6,7 +6,7 @@
     <!-- Home -->
     <string name="fanbox_tab_posts">Posts</string>
     <string name="fanbox_tab_creators">Recommended Creators</string>
-    <string name="fanbox_retry">Tap to retry</string>
+    <string name="fanbox_retry">Retry</string>
     <string name="fanbox_empty_posts">No posts yet</string>
     <string name="fanbox_empty_creators">No recommended creators</string>
     <string name="fanbox_session_expired">FANBOX session expired</string>
@@ -23,7 +23,7 @@
     <string name="fanbox_post_title">Post</string>
     <string name="fanbox_open_in_web">Open on web</string>
     <string name="fanbox_body_fallback">Content unavailable, open on web to view</string>
-    <string name="fanbox_restricted_title">This content requires a pledge</string>
+    <string name="fanbox_restricted_title">Pledge required</string>
     <string name="fanbox_plans_title">Pledge Plans</string>
     <string name="fanbox_plan_fee">¥%1$d/month</string>
     <string name="fanbox_plan_join">Join plan</string>

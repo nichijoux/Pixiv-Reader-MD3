@@ -6,8 +6,10 @@ import com.pixiv.reader.app.download.DownloadProgressState
 import com.pixiv.reader.app.download.DownloadTaskKey
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.dao.DownloadStatusRow
+import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -34,6 +36,7 @@ import kotlinx.coroutines.sync.withLock
 class DownloadCompletionNotifier internal constructor(
     private val downloadEntryDao: DownloadEntryDao,
     private val notificationSink: DownloadNotificationSink,
+    private val batchDownloadDao: BatchDownloadDao? = null,
     private val throttleMs: Long = DEFAULT_THROTTLE_MS,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
@@ -41,10 +44,12 @@ class DownloadCompletionNotifier internal constructor(
     @Inject
     constructor(
         downloadEntryDao: DownloadEntryDao,
+        batchDownloadDao: BatchDownloadDao,
         notificationManager: DownloadNotificationManager,
     ) : this(
         downloadEntryDao = downloadEntryDao,
         notificationSink = notificationManager,
+        batchDownloadDao = batchDownloadDao,
         throttleMs = DEFAULT_THROTTLE_MS,
         nowMs = System::currentTimeMillis,
     )
@@ -58,6 +63,11 @@ class DownloadCompletionNotifier internal constructor(
     private var prevStatuses: Map<DownloadTaskKey, String> = emptyMap()
     private var lastShownState: DownloadProgressState? = null
     private var lastShownAtMs: Long = 0L
+
+    private var regularActive = false
+    private var batchActive = false
+    private var batchInitialized = false
+    private var activeBatchSnapshots: Map<Long, BatchDownloadEntity> = emptyMap()
 
     private val _events = MutableSharedFlow<UiMessage>(extraBufferCapacity = 16)
     val events: SharedFlow<UiMessage> = _events.asSharedFlow()
@@ -74,6 +84,13 @@ class DownloadCompletionNotifier internal constructor(
                 handleSnapshot(rows, scope)
             }
         }
+        batchDownloadDao?.let { dao ->
+            scope.launch {
+                dao.observeAllBatches().collect { batches ->
+                    handleBatchSnapshot(batches, dao)
+                }
+            }
+        }
     }
 
     /** 刚授予 POST_NOTIFICATIONS 权限后补发当前活跃进度，使通知立即上栏。 */
@@ -82,6 +99,7 @@ class DownloadCompletionNotifier internal constructor(
         scope.launch {
             mutex.withLock {
                 lastShownState?.let { notificationSink.showProgress(it) }
+                activeBatchSnapshots.values.forEach { notificationSink.showBatchProgress(it) }
             }
         }
     }
@@ -91,9 +109,11 @@ class DownloadCompletionNotifier internal constructor(
         scope: CoroutineScope? = null,
     ) {
         mutex.withLock {
+            // 仅处理普通单作品任务；在途批次条目（activeBatchId != null）走独立批次通道防混叠与刷屏
+            val regularRows = rows.filter { it.activeBatchId == null }
             // 首快照仅建立终态对比基线，避免冷启动对历史已完成/失败条目重复提醒
             if (initialized) {
-                rows.forEach { row ->
+                regularRows.forEach { row ->
                     val key = DownloadTaskKey(row)
                     val before = prevStatuses[key]
                     if (before != null && !isTerminal(before) && isTerminal(row.status)) {
@@ -113,10 +133,11 @@ class DownloadCompletionNotifier internal constructor(
                 }
             }
             initialized = true
-            prevStatuses = rows.associate { DownloadTaskKey(it) to it.status }
+            prevStatuses = regularRows.associate { DownloadTaskKey(it) to it.status }
 
-            val activeState = buildProgressState(rows)
-            _hasActiveDownloads.value = activeState != null
+            val activeState = buildProgressState(regularRows)
+            regularActive = activeState != null
+            _hasActiveDownloads.value = regularActive || batchActive
             if (activeState == null) {
                 trailingFlushJob?.cancel()
                 trailingFlushJob = null
@@ -202,6 +223,84 @@ class DownloadCompletionNotifier internal constructor(
 
     private fun isTerminal(status: String): Boolean =
         status == DownloadEntryEntity.STATUS_DONE || status == DownloadEntryEntity.STATUS_FAILED
+
+    internal suspend fun handleBatchSnapshot(
+        batches: List<BatchDownloadEntity>,
+        dao: BatchDownloadDao,
+    ) {
+        mutex.withLock {
+            val activeNow = batches.filter {
+                it.isActive && it.status != BatchDownloadEntity.STATUS_PAUSED_AUTH
+            }
+            val activeIds = activeNow.map { it.id }.toSet()
+
+            // 已离开活跃态的批次撤销独立进度通知；冷启动首快照对近期非活跃批次也补撤一次防重启残留
+            activeBatchSnapshots.keys.forEach { prevId ->
+                if (prevId !in activeIds) {
+                    notificationSink.cancelBatchProgress(prevId)
+                }
+            }
+            if (!batchInitialized) {
+                batches.filter { it.id !in activeIds }.take(10).forEach { stale ->
+                    notificationSink.cancelBatchProgress(stale.id)
+                }
+                batchInitialized = true
+            }
+            activeNow.forEach { batch ->
+                val prev = activeBatchSnapshots[batch.id]
+                if (prev == null ||
+                    prev.status != batch.status ||
+                    prev.discoveredCount != batch.discoveredCount ||
+                    prev.processedCount != batch.processedCount
+                ) {
+                    notificationSink.showBatchProgress(batch)
+                }
+            }
+            activeBatchSnapshots = activeNow.associateBy { it.id }
+            batchActive = activeNow.isNotEmpty()
+            _hasActiveDownloads.value = regularActive || batchActive
+
+            // 按代次去重：先投递成功再写 notifiedGeneration，避免权限关闭或缓冲满时吞掉提醒；
+            // 重试后 runGeneration 递增，新一轮终态可正常再次汇总提醒。
+            batches.forEach { batch ->
+                val needsSummary = batch.notifiedGeneration < batch.runGeneration && (
+                    batch.status == BatchDownloadEntity.STATUS_DONE ||
+                        batch.status == BatchDownloadEntity.STATUS_PARTIAL_FAILED ||
+                        batch.status == BatchDownloadEntity.STATUS_FAILED ||
+                        batch.status == BatchDownloadEntity.STATUS_PAUSED_AUTH
+                    )
+                if (!needsSummary) return@forEach
+
+                val delivered = if (_events.subscriptionCount.value > 0) {
+                    val (res, type) = when (batch.status) {
+                        BatchDownloadEntity.STATUS_DONE ->
+                            R.string.batch_summary_done to MessageType.SUCCESS
+                        BatchDownloadEntity.STATUS_PARTIAL_FAILED ->
+                            R.string.batch_summary_partial to MessageType.INFO
+                        BatchDownloadEntity.STATUS_PAUSED_AUTH ->
+                            R.string.batch_summary_paused_auth to MessageType.ERROR
+                        else ->
+                            R.string.batch_summary_failed to MessageType.ERROR
+                    }
+                    val args = when (batch.status) {
+                        BatchDownloadEntity.STATUS_PAUSED_AUTH -> listOf(batch.targetUserName)
+                        else -> listOf(
+                            batch.targetUserName,
+                            batch.completedCount,
+                            batch.skippedCount,
+                            batch.failedCount,
+                        )
+                    }
+                    _events.tryEmit(UiMessage(res, args, type = type))
+                } else {
+                    notificationSink.showBatchResult(batch)
+                }
+                if (delivered) {
+                    dao.markGenerationNotified(batch.id, batch.runGeneration)
+                }
+            }
+        }
+    }
 
     companion object {
         const val DEFAULT_THROTTLE_MS = 500L

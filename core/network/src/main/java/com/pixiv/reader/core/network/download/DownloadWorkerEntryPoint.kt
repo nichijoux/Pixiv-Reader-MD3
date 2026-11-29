@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.network.download
 
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
+import com.pixiv.reader.core.network.illust.IllustWorkExecutor
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -12,6 +13,8 @@ import dagger.hilt.components.SingletonComponent
 interface DownloadWorkerEntryPoint {
     fun pixivRepository(): PixivRepository
     fun illustPageDownloader(): IllustPageDownloader
+    fun illustWorkExecutor(): IllustWorkExecutor
     fun downloadEntryDao(): DownloadEntryDao
     fun ugoiraExporter(): UgoiraExporter
+    fun downloadClaimRegistry(): DownloadClaimRegistry
 }

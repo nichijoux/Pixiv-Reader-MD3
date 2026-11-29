@@ -2,7 +2,7 @@
     <!-- Novel tab feed -->
     <string name="novel_title">Novels</string>
     <string name="novel_cd_ranking">Ranking</string>
-    <string name="novel_feed_empty">No recommended novels yet</string>
+    <string name="novel_feed_empty">No recommendations</string>
 
     <!-- Novel tabs (recommend/follow) + ranking (Round 53) -->
     <string name="novel_tab_recommend">Recommended</string>
@@ -26,7 +26,7 @@
     <string name="novel_ranking_filter_japanese">Japanese only</string>
     <string name="novel_cd_language_filter">Language filter</string>
     <string name="novel_ranking_filter_empty">No works in this category</string>
-    <string name="novel_ranking_preview_placeholder">Select an item on the left to preview</string>
+    <string name="novel_ranking_preview_placeholder">Select a work to view details</string>
     <string name="novel_series_pane_placeholder">Select a series to view details</string>
 
     <!-- Novel detail -->
@@ -34,7 +34,7 @@
     <string name="novel_cd_back">Back</string>
     <string name="novel_publish_date">Published %1$s</string>
     <string name="novel_toc_title">Contents</string>
-    <string name="novel_series_view_all">View full series</string>
+    <string name="novel_series_view_all">View series</string>
     <string name="novel_intro_expand">Show more</string>
     <string name="novel_intro_collapse">Collapse</string>
     <string name="novel_comment_button">Comments</string>
@@ -62,14 +62,14 @@
     <string name="novel_download">Download</string>
 
     <!-- Download bottom sheet -->
-    <string name="novel_download_title">Download novel</string>
-    <string name="novel_download_scope_single">Single file</string>
-    <string name="novel_download_scope_series">Entire series</string>
-    <string name="novel_download_scope_partial">Select parts</string>
+    <string name="novel_download_title">Download</string>
+    <string name="novel_download_scope_single">Single</string>
+    <string name="novel_download_scope_series">Series</string>
+    <string name="novel_download_scope_partial">Select</string>
     <string name="novel_download_select_hint">%1$d/%2$d selected</string>
-    <string name="novel_download_group_export">Export file</string>
+    <string name="novel_download_group_export">Format</string>
     <string name="novel_download_txt_current">TXT</string>
-    <string name="novel_download_txt_current_desc">Plain text, without images</string>
+    <string name="novel_download_txt_current_desc">Plain text, no images</string>
     <string name="novel_download_epub_current">EPUB</string>
     <string name="novel_download_epub_current_desc">Standard e-book, with embedded images</string>
     <string name="novel_download_pdf_current">PDF</string>
@@ -84,7 +84,7 @@
 
     <!-- NovelExporter errors -->
     <string name="novel_export_no_chapters">No chapters to export</string>
-    <string name="novel_export_series_empty">No volumes available in this series</string>
+    <string name="novel_export_series_empty">No volumes in series</string>
     <string name="novel_export_dir_unavailable">Export directory unavailable</string>
     <string name="novel_export_create_failed">Failed to create export file</string>
     <string name="novel_export_write_failed">Failed to write export file</string>

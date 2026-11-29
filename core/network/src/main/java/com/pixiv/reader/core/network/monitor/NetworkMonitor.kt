@@ -18,8 +18,11 @@ class NetworkMonitor @Inject constructor(
     private val connectivityManager =
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
-    private val _isOnline = MutableStateFlow(checkNow())
+    private val _isOnline = MutableStateFlow(checkOnlineNow())
     val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
+
+    private val _isUnmetered = MutableStateFlow(checkUnmeteredNow())
+    val isUnmetered: StateFlow<Boolean> = _isUnmetered.asStateFlow()
 
     init {
         runCatching {
@@ -27,21 +30,39 @@ class NetworkMonitor @Inject constructor(
                 object : ConnectivityManager.NetworkCallback() {
                     override fun onAvailable(network: Network) {
                         _isOnline.value = true
+                        _isUnmetered.value = checkUnmeteredNow()
+                    }
+
+                    override fun onCapabilitiesChanged(
+                        network: Network,
+                        networkCapabilities: NetworkCapabilities,
+                    ) {
+                        _isOnline.value = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        _isUnmetered.value = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
                     }
 
                     override fun onLost(network: Network) {
-                        _isOnline.value = checkNow()
+                        _isOnline.value = checkOnlineNow()
+                        _isUnmetered.value = checkUnmeteredNow()
                     }
                 },
             )
         }
     }
 
-    private fun checkNow(): Boolean {
+    private fun checkOnlineNow(): Boolean {
         return runCatching {
             val network = connectivityManager.activeNetwork
             val capabilities = network?.let(connectivityManager::getNetworkCapabilities)
             capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
         }.getOrDefault(true)
+    }
+
+    private fun checkUnmeteredNow(): Boolean {
+        return runCatching {
+            val network = connectivityManager.activeNetwork
+            val capabilities = network?.let(connectivityManager::getNetworkCapabilities)
+            capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+        }.getOrDefault(false)
     }
 }

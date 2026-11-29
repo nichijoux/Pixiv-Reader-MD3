@@ -6,7 +6,7 @@
     <string name="home_search_placeholder">Search illustrations, manga and novels</string>
     <!-- Tablet Master-Detail detail pane (IllustDetailStrings, same text as ranking right pane) -->
     <string name="home_pane_placeholder">Select a work to view details</string>
-    <string name="home_illust_load_retry">Load failed, tap to retry</string>
+    <string name="home_illust_load_retry">Load failed · retry</string>
     <string name="home_illust_fullscreen">Fullscreen</string>
     <string name="home_illust_stat_view">Views</string>
     <string name="home_illust_stat_bookmark">Bookmarks</string>

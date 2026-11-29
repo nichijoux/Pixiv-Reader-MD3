@@ -22,17 +22,28 @@ class UgoiraExportWorker(
         )
         val pixivRepository = entryPoint.pixivRepository()
         val exporter = entryPoint.ugoiraExporter()
-        return try {
-            // 详情仅作卡片快照，拉取失败不阻断导出
-            val illust = runCatching { pixivRepository.api.getIllust(illustId).illust }.getOrNull()
-            exporter.export(illustId, format, illust).getOrThrow()
-            Result.success()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            // 取消时透传，保留状态与断点现场
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "ugoira 导出失败 illustId=$illustId format=$format", e)
-            if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+        val claimRegistry = entryPoint.downloadClaimRegistry()
+        val keys = listOf(
+            ArtifactKey.ugoira(illustId, format.format),
+            ArtifactKey.ugoiraFramesLock(illustId),
+        )
+        val outcome = claimRegistry.withClaims(keys) {
+            try {
+                // 详情仅作卡片快照，拉取失败不阻断导出
+                val illust = runCatching { pixivRepository.api.getIllust(illustId).illust }.getOrNull()
+                exporter.export(illustId, format, illust).getOrThrow()
+                Result.success()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // 取消时透传，保留状态与断点现场
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "ugoira 导出失败 illustId=$illustId format=$format", e)
+                if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+            }
+        }
+        return when (outcome) {
+            ClaimOutcome.Busy -> Result.retry()
+            is ClaimOutcome.Acquired -> outcome.value
         }
     }
 

@@ -5,8 +5,11 @@ import com.pixiv.reader.app.download.DownloadProgressState
 import com.pixiv.reader.app.download.DownloadTaskKey
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.dao.DownloadStatusRow
+import com.pixiv.reader.core.database.entity.BatchDownloadEntity
+import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +35,7 @@ class DownloadCompletionNotifierTest {
         scopeKey: String = "",
         targetType: String = "illust",
         progress: Int = 0,
+        activeBatchId: Long? = null,
     ) = DownloadStatusRow(
         targetType = targetType,
         targetId = id,
@@ -40,6 +44,7 @@ class DownloadCompletionNotifierTest {
         title = title,
         scopeKey = scopeKey,
         progress = progress,
+        activeBatchId = activeBatchId,
     )
 
     private class FakeDao(private val snapshotsFlow: Flow<List<DownloadStatusRow>>) : DownloadEntryDao {
@@ -68,15 +73,80 @@ class DownloadCompletionNotifierTest {
             scopeKey: String,
         ) = throw UnsupportedOperationException()
         override suspend fun delete(entity: DownloadEntryEntity) = throw UnsupportedOperationException()
+        override suspend fun deleteIfUnowned(type: String, targetId: Long, format: String, scopeKey: String): Int =
+            throw UnsupportedOperationException()
+        override suspend fun deleteUnfinishedByBatch(batchId: Long) = throw UnsupportedOperationException()
+        override suspend fun deleteUnfinishedForBatchItem(
+            type: String,
+            targetId: Long,
+            format: String,
+            scopeKey: String,
+            batchId: Long,
+        ): Int = throw UnsupportedOperationException()
+        override suspend fun markFailedForBatchItem(
+            type: String,
+            targetId: Long,
+            format: String,
+            scopeKey: String,
+            batchId: Long,
+            updatedAt: Long,
+        ): Int = throw UnsupportedOperationException()
+        override suspend fun clearActiveBatchId(type: String, targetId: Long, format: String, scopeKey: String) =
+            throw UnsupportedOperationException()
     }
 
-    private class FakeSink : DownloadNotificationSink {
+    private class FakeBatchDao(
+        private val batchesFlow: Flow<List<BatchDownloadEntity>>,
+    ) : BatchDownloadDao {
+        val notifiedGenerations = mutableMapOf<Long, Int>()
+
+        override fun observeVisibleBatchesForAccount(ownerAccountId: Long): Flow<List<BatchDownloadEntity>> = batchesFlow
+        override fun observeAllBatches(): Flow<List<BatchDownloadEntity>> = batchesFlow
+        override fun observeActiveByLockKey(lockKey: String): Flow<BatchDownloadEntity?> = throw UnsupportedOperationException()
+        override suspend fun getBatch(id: Long): BatchDownloadEntity? = null
+        override suspend fun getActiveBatches(): List<BatchDownloadEntity> = emptyList()
+        override suspend fun getActiveBatchesForAccount(ownerAccountId: Long): List<BatchDownloadEntity> = emptyList()
+        override suspend fun getActiveByLockKey(lockKey: String): BatchDownloadEntity? = null
+        override suspend fun insertBatchIgnore(entity: BatchDownloadEntity): Long = 1L
+        override suspend fun updateBatch(entity: BatchDownloadEntity) = Unit
+        override suspend fun updateWorkIdIfGeneration(
+            batchId: Long,
+            expectedGeneration: Int,
+            workId: String?,
+            updatedAt: Long,
+        ): Int = 1
+        override suspend fun markGenerationNotified(batchId: Long, generation: Int): Int {
+            val prev = notifiedGenerations[batchId] ?: -1
+            if (prev >= generation) return 0
+            notifiedGenerations[batchId] = generation
+            return 1
+        }
+        override suspend fun dismissBatchForAccount(batchId: Long, ownerAccountId: Long, updatedAt: Long) = Unit
+        override suspend fun deleteBatch(batchId: Long) = Unit
+        override suspend fun insertItemsIgnore(items: List<BatchDownloadItemEntity>): List<Long> = emptyList()
+        override suspend fun getItems(batchId: Long): List<BatchDownloadItemEntity> = emptyList()
+        override suspend fun getNextPendingItem(batchId: Long): BatchDownloadItemEntity? = null
+        override suspend fun countItems(batchId: Long): Int = 0
+        override suspend fun countItemsByStatus(batchId: Long, status: String): Int = 0
+        override suspend fun maxOrderIndex(batchId: Long): Int? = null
+        override suspend fun updateItem(item: BatchDownloadItemEntity) = Unit
+        override suspend fun resetRunningItemsToPending(batchId: Long, updatedAt: Long): Int = 0
+        override suspend fun markUnfinishedItemsCancelled(batchId: Long, updatedAt: Long): Int = 0
+        override suspend fun resetFailedItemsToPending(batchId: Long, updatedAt: Long): Int = 0
+    }
+
+    private class FakeSink(
+        var allowBatchResultDelivery: Boolean = true,
+    ) : DownloadNotificationSink {
         data class ResultCall(val key: DownloadTaskKey, val title: String, val isSuccess: Boolean)
 
         var channelsEnsured = 0
         val shownProgress = mutableListOf<DownloadProgressState>()
         var cancelCount = 0
         val results = mutableListOf<ResultCall>()
+        val batchProgress = mutableListOf<BatchDownloadEntity>()
+        val batchCancelled = mutableListOf<Long>()
+        val batchResults = mutableListOf<BatchDownloadEntity>()
 
         override fun ensureChannels() {
             channelsEnsured++
@@ -92,6 +162,20 @@ class DownloadCompletionNotifierTest {
 
         override fun showResult(key: DownloadTaskKey, title: String, isSuccess: Boolean) {
             results += ResultCall(key, title, isSuccess)
+        }
+
+        override fun showBatchProgress(batch: BatchDownloadEntity) {
+            batchProgress += batch
+        }
+
+        override fun cancelBatchProgress(batchId: Long) {
+            batchCancelled += batchId
+        }
+
+        override fun showBatchResult(batch: BatchDownloadEntity): Boolean {
+            if (!allowBatchResultDelivery) return false
+            batchResults += batch
+            return true
         }
     }
 
@@ -323,5 +407,119 @@ class DownloadCompletionNotifierTest {
         advanceTimeBy(1_000)
         runCurrent()
         assertEquals(1, sink.shownProgress.size)
+    }
+
+    @Test
+    fun `在途批次条目不混入普通进度也不触发逐条终态提醒`() = runTest {
+        val sink = FakeSink()
+        val events = collectForegroundEvents(
+            listOf(
+                listOf(row(99, DownloadEntryEntity.STATUS_DOWNLOADING, progress = 50, activeBatchId = 7L)),
+                listOf(row(99, DownloadEntryEntity.STATUS_DONE, progress = 100, activeBatchId = null)),
+            ),
+            sink = sink,
+        )
+        assertTrue(events.isEmpty())
+        assertTrue(sink.shownProgress.isEmpty())
+        assertTrue(sink.results.isEmpty())
+    }
+
+    @Test
+    fun `批次进入终态只发一条去重汇总并撤销独立进度通知`() = runTest {
+        val entryFlow = MutableSharedFlow<List<DownloadStatusRow>>()
+        val batchFlow = MutableSharedFlow<List<BatchDownloadEntity>>()
+        val sink = FakeSink()
+        val batchDao = FakeBatchDao(batchFlow)
+        val notifier = DownloadCompletionNotifier(
+            downloadEntryDao = FakeDao(entryFlow),
+            notificationSink = sink,
+            batchDownloadDao = batchDao,
+            nowMs = { testScheduler.currentTime },
+        )
+        notifier.start(backgroundScope)
+        runCurrent()
+
+        val running = BatchDownloadEntity(
+            id = 5L,
+            ownerAccountId = 1L,
+            targetUserId = 100L,
+            targetUserName = "ArtistA",
+            activeLockKey = "1:100",
+            configJson = "{}",
+            status = BatchDownloadEntity.STATUS_RUNNING,
+            discoveredCount = 10,
+            completedCount = 4,
+        )
+        batchFlow.emit(listOf(running))
+        assertTrue(notifier.hasActiveDownloads.value)
+        assertEquals(1, sink.batchProgress.size)
+
+        val doneGen1 = running.copy(
+            status = BatchDownloadEntity.STATUS_PARTIAL_FAILED,
+            activeLockKey = null,
+            completedCount = 8,
+            failedCount = 2,
+            runGeneration = 1,
+            notifiedGeneration = -1,
+        )
+        batchFlow.emit(listOf(doneGen1))
+        // 同代次重复快照（DB 已经落了 notifiedGeneration = 1）不再重发
+        batchFlow.emit(listOf(doneGen1.copy(notifiedGeneration = 1)))
+
+        assertFalse(notifier.hasActiveDownloads.value)
+        assertEquals(listOf(5L), sink.batchCancelled)
+        assertEquals(1, sink.batchResults.size)
+        assertEquals(1, batchDao.notifiedGenerations[5L])
+
+        // 重试推进到第 2 代并再次完成时，允许发送新一轮汇总提醒
+        val doneGen2 = doneGen1.copy(
+            status = BatchDownloadEntity.STATUS_DONE,
+            completedCount = 10,
+            failedCount = 0,
+            runGeneration = 2,
+            notifiedGeneration = 1,
+        )
+        batchFlow.emit(listOf(doneGen2))
+        assertEquals(2, sink.batchResults.size)
+        assertEquals(2, batchDao.notifiedGenerations[5L])
+    }
+
+    @Test
+    fun `通知权限关闭导致投递失败时不提前消耗提醒代次且冷启动清理遗留终态进度`() = runTest {
+        val entryFlow = MutableSharedFlow<List<DownloadStatusRow>>()
+        val batchFlow = MutableSharedFlow<List<BatchDownloadEntity>>()
+        val sink = FakeSink(allowBatchResultDelivery = false)
+        val batchDao = FakeBatchDao(batchFlow)
+        val notifier = DownloadCompletionNotifier(
+            downloadEntryDao = FakeDao(entryFlow),
+            notificationSink = sink,
+            batchDownloadDao = batchDao,
+            nowMs = { testScheduler.currentTime },
+        )
+        notifier.start(backgroundScope)
+        runCurrent()
+
+        val staleDone = BatchDownloadEntity(
+            id = 9L,
+            ownerAccountId = 1L,
+            targetUserId = 200L,
+            targetUserName = "ArtistB",
+            activeLockKey = null,
+            configJson = "{}",
+            status = BatchDownloadEntity.STATUS_DONE,
+            runGeneration = 1,
+            notifiedGeneration = -1,
+        )
+        batchFlow.emit(listOf(staleDone))
+        // 冷启动补撤残留进度通知，且因投递失败不消耗 notifiedGeneration
+        assertEquals(listOf(9L), sink.batchCancelled)
+        assertTrue(sink.batchResults.isEmpty())
+        assertTrue(batchDao.notifiedGenerations.isEmpty())
+
+        // 授予权限后再次收到快照可成功补发
+        sink.allowBatchResultDelivery = true
+        batchFlow.emit(listOf(staleDone))
+        assertEquals(1, sink.batchResults.size)
+        assertEquals(1, batchDao.notifiedGenerations[9L])
     }
 }

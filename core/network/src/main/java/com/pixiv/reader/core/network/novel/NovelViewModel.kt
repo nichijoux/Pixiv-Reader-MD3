@@ -47,6 +47,7 @@ class NovelViewModel @Inject constructor(
     private val readingProgressDao: ReadingProgressDao,
     private val browseHistoryDao: BrowseHistoryDao,
     private val downloadEntryDao: DownloadEntryDao,
+    private val downloadClaimRegistry: com.pixiv.reader.core.network.download.DownloadClaimRegistry,
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
 
@@ -85,10 +86,9 @@ class NovelViewModel @Inject constructor(
     /** feature 层接线（先落库 pending 再以唯一任务入队）；core 只转发触发参数并管理导出态。 */
     var exportRequest: (suspend (novelId: Long, seriesId: Long?, formatName: String) -> Unit)? = null
 
-    /** 挂起等待落库完成，保证 Worker 启动前索引已存在。 */
-    suspend fun markDownloadPending(entry: DownloadEntryEntity) {
-        DownloadQueue.markPending(downloadEntryDao, entry)
-    }
+    /** 挂起等待落库完成，保证 Worker 启动前索引已存在；若正被活跃批次认领则跳过避免覆盖。 */
+    suspend fun markDownloadPending(entry: DownloadEntryEntity): Boolean =
+        DownloadQueue.markPendingIfFree(downloadEntryDao, downloadClaimRegistry, entry)
 
     val bookmarkEditor = BookmarkEditor(
         scope = viewModelScope,

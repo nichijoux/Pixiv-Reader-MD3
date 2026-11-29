@@ -8,7 +8,9 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.pixiv.reader.app.actions.AppCardActions
+import com.pixiv.reader.core.network.download.BatchDownloadLauncher
 import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.reader.core.network.session.SessionRepository
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import java.io.File
@@ -34,6 +36,12 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
     @Inject
     lateinit var downloadCompletionNotifier: DownloadCompletionNotifier
 
+    @Inject
+    lateinit var batchDownloadLauncher: Lazy<BatchDownloadLauncher>
+
+    @Inject
+    lateinit var sessionRepository: Lazy<SessionRepository>
+
     override fun onCreate() {
         super.onCreate()
         val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -43,6 +51,17 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
         }
         appCardActions.start(appScope)
         downloadCompletionNotifier.start(appScope)
+        // 冷启动对账 Room 与 WorkManager 活跃批次，并监听登出/令牌失效及时中止旧账号下载
+        appScope.launch(Dispatchers.IO) {
+            runCatching { batchDownloadLauncher.get().reconcileOnStartup() }
+        }
+        appScope.launch {
+            sessionRepository.get().logoutEvents.collect { event ->
+                runCatching {
+                    batchDownloadLauncher.get().onSessionInvalidated(event.accountId, event.explicitLogout)
+                }
+            }
+        }
     }
 
     override val workManagerConfiguration: Configuration

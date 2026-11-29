@@ -26,10 +26,25 @@
     <string name="download_notif_done_title">Download complete</string>
     <string name="download_notif_failed_title">Download failed</string>
     <string name="download_notif_fallback_title">Download task</string>
+    <!-- Batch download notifications -->
+    <string name="batch_notif_title">Batch · %1$s</string>
+    <string name="batch_notif_waiting_network">Waiting for unmetered network…</string>
+    <string name="batch_notif_scanning">Scanning (%1$d found)…</string>
+    <string name="batch_notif_running">%1$d / %2$d</string>
+    <string name="batch_notif_waiting_retry">Waiting to resume…</string>
+    <string name="batch_notif_paused_auth">Sign-in expired; paused</string>
+    <string name="batch_notif_done_title">Batch complete</string>
+    <string name="batch_notif_partial_title">Batch partially failed</string>
+    <string name="batch_notif_failed_title">Batch failed</string>
+    <string name="batch_notif_summary">%1$s · %2$d done · %3$d skipped · %4$d failed</string>
+    <string name="batch_summary_done">%1$s done: %2$d saved, %3$d skipped</string>
+    <string name="batch_summary_partial">%1$s finished: %2$d saved, %3$d skipped, %4$d failed</string>
+    <string name="batch_summary_failed">%1$s failed: %2$d saved, %3$d skipped, %4$d failed</string>
+    <string name="batch_summary_paused_auth">%1$s paused; sign in again</string>
     <!-- Clipboard pixiv link navigation -->
-    <string name="clipboard_link_novel">Detected a Pixiv novel link, tap to open</string>
-    <string name="clipboard_link_series">Detected a Pixiv series link, tap to open</string>
-    <string name="clipboard_link_illust">Detected a Pixiv artwork link, tap to open</string>
-    <string name="clipboard_link_user">Detected a Pixiv user link, tap to open</string>
+    <string name="clipboard_link_novel">Novel link detected</string>
+    <string name="clipboard_link_series">Series link detected</string>
+    <string name="clipboard_link_illust">Artwork link detected</string>
+    <string name="clipboard_link_user">User link detected</string>
     <string name="clipboard_link_open">Open</string>
 </resources>

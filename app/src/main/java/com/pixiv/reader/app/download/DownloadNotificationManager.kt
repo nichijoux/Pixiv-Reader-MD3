@@ -18,6 +18,8 @@ import androidx.core.content.ContextCompat
 import com.pixiv.reader.app.MainActivity
 import com.pixiv.reader.app.R
 import com.pixiv.reader.core.database.dao.DownloadStatusRow
+import com.pixiv.reader.core.database.entity.BatchDownloadEntity
+import com.pixiv.reader.core.network.download.BatchDownloadSpec
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
@@ -53,6 +55,9 @@ interface DownloadNotificationSink {
     fun showProgress(state: DownloadProgressState)
     fun cancelProgress()
     fun showResult(key: DownloadTaskKey, title: String, isSuccess: Boolean)
+    fun showBatchProgress(batch: BatchDownloadEntity) {}
+    fun cancelBatchProgress(batchId: Long) {}
+    fun showBatchResult(batch: BatchDownloadEntity): Boolean = true
 }
 
 /**
@@ -225,6 +230,132 @@ class DownloadNotificationManager @Inject constructor(
         }
     }
 
+    @SuppressLint("MissingPermission")
+    override fun showBatchProgress(batch: BatchDownloadEntity) {
+        if (!canPostNotifications()) return
+        ensureChannels()
+
+        val res = localizedContext().resources
+        val title = res.getString(R.string.batch_notif_title, batch.targetUserName)
+        val total = batch.discoveredCount
+        val processed = batch.processedCount
+        val indeterminate = batch.status != BatchDownloadEntity.STATUS_RUNNING || total <= 0
+        val pct = if (indeterminate) 0 else ((processed * 100) / total).coerceIn(0, 100)
+        val contentText = when (batch.status) {
+            BatchDownloadEntity.STATUS_WAITING_NETWORK -> {
+                val unmeteredOnly = BatchDownloadSpec.fromJson(batch.configJson)?.unmeteredOnly != false
+                res.getString(
+                    if (unmeteredOnly) R.string.batch_notif_waiting_network else R.string.download_notif_waiting_network,
+                )
+            }
+            BatchDownloadEntity.STATUS_SCANNING -> res.getString(R.string.batch_notif_scanning, total)
+            BatchDownloadEntity.STATUS_WAITING_RETRY -> res.getString(R.string.batch_notif_waiting_retry)
+            BatchDownloadEntity.STATUS_PAUSED_AUTH -> res.getString(R.string.batch_notif_paused_auth)
+            else -> res.getString(R.string.batch_notif_running, processed, total)
+        }
+        val shortCriticalText = if (indeterminate) {
+            res.getString(R.string.download_notif_short_pending)
+        } else {
+            "$pct%"
+        }
+        val progressStyle = NotificationCompat.ProgressStyle()
+            .setStyledByProgress(true)
+            .addProgressSegment(NotificationCompat.ProgressStyle.Segment(100))
+            .setProgressIndeterminate(indeterminate)
+        if (!indeterminate) {
+            progressStyle.setProgress(pct)
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
+            .setSmallIcon(R.drawable.ic_stat_download)
+            .setContentTitle(title)
+            .setContentText(contentText)
+            .setOngoing(true)
+            .setRequestPromotedOngoing(true)
+            .setShortCriticalText(shortCriticalText)
+            .setStyle(progressStyle)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(openDownloadsPendingIntent())
+            .addAction(
+                0,
+                res.getString(R.string.download_notif_action_cancel),
+                cancelBatchPendingIntent(batch.id),
+            )
+            .build()
+
+        val notifId = batchProgressNotificationId(batch.id)
+        runCatching {
+            compatManager.notify(notifId, notification)
+        }.onFailure { e ->
+            Log.w(TAG, "发送批量进度通知失败 id=$notifId", e)
+        }
+    }
+
+    override fun cancelBatchProgress(batchId: Long) {
+        runCatching {
+            compatManager.cancel(batchProgressNotificationId(batchId))
+        }.onFailure { e ->
+            Log.w(TAG, "撤销批量进度通知失败 batchId=$batchId", e)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    override fun showBatchResult(batch: BatchDownloadEntity): Boolean {
+        if (!canPostNotifications()) return false
+        ensureChannels()
+
+        val res = localizedContext().resources
+        val isSuccess = batch.status == BatchDownloadEntity.STATUS_DONE
+        val icon = if (isSuccess) R.drawable.ic_stat_download_done else R.drawable.ic_stat_download_error
+        val notifTitle = res.getString(
+            when (batch.status) {
+                BatchDownloadEntity.STATUS_DONE -> R.string.batch_notif_done_title
+                BatchDownloadEntity.STATUS_PARTIAL_FAILED -> R.string.batch_notif_partial_title
+                BatchDownloadEntity.STATUS_PAUSED_AUTH -> R.string.batch_notif_paused_auth
+                else -> R.string.batch_notif_failed_title
+            },
+        )
+        val contentText = res.getString(
+            R.string.batch_notif_summary,
+            batch.targetUserName,
+            batch.completedCount,
+            batch.skippedCount,
+            batch.failedCount,
+        )
+        val notificationId = batchResultNotificationId(batch.id)
+        val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
+            .setSmallIcon(icon)
+            .setContentTitle(notifTitle)
+            .setContentText(contentText)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(openDownloadsPendingIntent())
+            .build()
+
+        return runCatching {
+            compatManager.notify(notificationId, notification)
+            true
+        }.onFailure { e ->
+            Log.w(TAG, "发送批量汇总通知失败 id=$notificationId", e)
+        }.getOrDefault(false)
+    }
+
+    private fun cancelBatchPendingIntent(batchId: Long): PendingIntent {
+        val intent = Intent(context, DownloadNotificationActionReceiver::class.java).apply {
+            action = DownloadNotificationActionReceiver.ACTION_CANCEL_BATCH
+            putExtra(DownloadNotificationActionReceiver.EXTRA_BATCH_ID, batchId)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_CANCEL_BATCH_BASE + (batchId.toInt() and 0x7FFF),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     private fun openDownloadsPendingIntent(): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
@@ -273,8 +404,18 @@ class DownloadNotificationManager @Inject constructor(
         const val CHANNEL_RESULT = "download_result"
         const val NOTIFICATION_ID_PROGRESS = 1001
         private const val RESULT_ID_BASE = 2000
+        private const val BATCH_PROGRESS_ID_BASE = 40_000
+        private const val BATCH_RESULT_ID_BASE = 50_000
+        private const val BATCH_ID_SPAN = 10_000L
         private const val REQUEST_CODE_OPEN_DOWNLOADS = 101
         private const val REQUEST_CODE_CANCEL_ACTIVE = 102
+        private const val REQUEST_CODE_CANCEL_BATCH_BASE = 3000
         private const val DEEP_LINK_DOWNLOADS = "pixiv://downloads"
+
+        fun batchProgressNotificationId(batchId: Long): Int =
+            BATCH_PROGRESS_ID_BASE + ((Math.floorMod(batchId, BATCH_ID_SPAN)).toInt())
+
+        fun batchResultNotificationId(batchId: Long): Int =
+            BATCH_RESULT_ID_BASE + ((Math.floorMod(batchId, BATCH_ID_SPAN)).toInt())
     }
 }

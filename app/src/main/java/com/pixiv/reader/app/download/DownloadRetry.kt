@@ -63,14 +63,21 @@ suspend fun retryDownload(context: Context, entry: DownloadEntryEntity) {
         .addTag(workTag)
         .build()
     try {
-        val dao = EntryPointAccessors
+        val ep = EntryPointAccessors
             .fromApplication(context.applicationContext, DownloadWorkerEntryPoint::class.java)
-            .downloadEntryDao()
-        // 以原 workTag 唯一入队（KEEP），防止重复并发任务
-        DownloadQueue.markPending(dao, entry)
-        WorkManager.getInstance(context)
-            .enqueueUniqueWork(workTag, ExistingWorkPolicy.KEEP, work)
-            .await()
+        val dao = ep.downloadEntryDao()
+        val claimRegistry = ep.downloadClaimRegistry()
+        // 认领边界内校验非批次在途后再写 pending 并唯一入队，防独立重试覆写进行中的批次条目
+        val key = com.pixiv.reader.core.network.download.ArtifactKey.fromEntry(
+            entry.targetType, entry.targetId, entry.format, entry.scopeKey,
+        )
+        claimRegistry.withClaim(key) {
+            val marked = DownloadQueue.markPending(dao, entry)
+            if (!marked) return@withClaim
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(workTag, ExistingWorkPolicy.KEEP, work)
+                .await()
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

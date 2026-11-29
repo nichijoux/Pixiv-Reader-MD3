@@ -18,6 +18,8 @@ import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.network.download.ArtifactKey
+import com.pixiv.reader.core.network.download.DownloadClaimRegistry
 import com.pixiv.reader.core.network.download.DownloadQueue
 import com.pixiv.reader.core.network.favorite.BookmarkEditor
 import com.pixiv.reader.core.network.favorite.FavoriteActions
@@ -64,6 +66,7 @@ class IllustViewModel @Inject constructor(
     private val ugoiraLoader: UgoiraLoader,
     private val browseHistoryDao: BrowseHistoryDao,
     private val downloadEntryDao: DownloadEntryDao,
+    private val downloadClaimRegistry: DownloadClaimRegistry,
     private val favoriteActions: FavoriteActions,
     @param:ApplicationContext private val context: Context,
 ) : MessageViewModel() {
@@ -400,29 +403,36 @@ class IllustViewModel @Inject constructor(
             width = illust?.width ?: 0,
             height = illust?.height ?: 0,
             status = DownloadEntryEntity.STATUS_PENDING,
+            activeBatchId = null,
+            authorId = illust?.user?.id?.takeIf { it > 0L },
         )
+        val artifactKey = ArtifactKey.fromEntry(targetType, targetId, format)
         viewModelScope.launch {
             try {
-                // 短暂保护索引和唯一入队交接，若任务已在队列或下载中则不覆盖现有进度。
+                // 认领边界与索引落库、入队原子保护，防止覆写正在进行的批量下载条目。
                 withContext(NonCancellable + Dispatchers.IO) {
                     downloadEnqueueMutex.withLock {
-                        val workManager = WorkManager.getInstance(context)
-                        val previous = downloadEntryDao.get(targetType, targetId, format)
-                        val alreadyActive = previous?.status == DownloadEntryEntity.STATUS_PENDING ||
-                            previous?.status == DownloadEntryEntity.STATUS_DOWNLOADING
-                        if (!alreadyActive) {
-                            downloadEntryDao.upsert(pending)
-                        }
-                        try {
-                            workManager.enqueueUniqueWork(workTag, ExistingWorkPolicy.KEEP, request).await()
-                        } catch (e: Exception) {
-                            // 仅回滚这次提交留下的标记，保留 Worker 或其他入口更新的记录。
-                            if (!alreadyActive && downloadEntryDao.get(targetType, targetId, format) == pending) {
-                                if (previous == null) downloadEntryDao.delete(pending)
-                                else downloadEntryDao.upsert(previous)
+                        val claimed = downloadClaimRegistry.withClaim(artifactKey) {
+                            val workManager = WorkManager.getInstance(context)
+                            val previous = downloadEntryDao.get(targetType, targetId, format)
+                            if (previous?.activeBatchId != null) return@withClaim false
+                            val alreadyActive = previous?.status == DownloadEntryEntity.STATUS_PENDING ||
+                                previous?.status == DownloadEntryEntity.STATUS_DOWNLOADING
+                            if (!alreadyActive) {
+                                downloadEntryDao.upsert(pending)
                             }
-                            throw e
+                            try {
+                                workManager.enqueueUniqueWork(workTag, ExistingWorkPolicy.KEEP, request).await()
+                            } catch (e: Exception) {
+                                if (!alreadyActive && downloadEntryDao.get(targetType, targetId, format) == pending) {
+                                    if (previous == null) downloadEntryDao.delete(pending)
+                                    else downloadEntryDao.upsert(previous)
+                                }
+                                throw e
+                            }
+                            true
                         }
+                        if (claimed is com.pixiv.reader.core.network.download.ClaimOutcome.Busy) return@withLock
                     }
                 }
                 sendMessage(UiMessage(CoreR.string.core_illust_download_started))

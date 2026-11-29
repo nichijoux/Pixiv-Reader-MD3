@@ -4,8 +4,8 @@
     <string name="comic_title">pixiv Comics</string>
     <string name="comic_cd_back">Back</string>
     <string name="comic_load_failed_reason">Load failed: %1$s</string>
-    <string name="comic_load_failed">Load failed, please try again later</string>
-    <string name="comic_locked_toast">This is a paid episode and cannot be read in-app yet</string>
+    <string name="comic_load_failed">Load failed, please retry</string>
+    <string name="comic_locked_toast">Paid episode, reading unsupported</string>
 
     <!-- Home -->
     <string name="comic_tab_top">Updates</string>
@@ -25,19 +25,19 @@
     <string name="comic_likes_count">%1$s likes</string>
     <string name="comic_locked_badge">Paid</string>
     <string name="comic_not_publishing">Unavailable</string>
-    <string name="comic_work_read_first">Start from episode 1</string>
+    <string name="comic_work_read_first">Read from Ep. 1</string>
     <string name="comic_empty_episodes">No episodes</string>
 
     <!-- Reader -->
-    <string name="comic_reader_page_error">Failed to load this page</string>
-    <string name="comic_reader_page_retry">Retry this page</string>
+    <string name="comic_reader_page_error">Load failed</string>
+    <string name="comic_reader_page_retry">Retry</string>
     <string name="comic_reader_page_indicator">%1$d / %2$d</string>
     <string name="comic_reader_next_episode">Next: %1$s</string>
     <string name="comic_reader_ended">You are up to date</string>
 
     <!-- Search -->
-    <string name="comic_search_hint">Search pixiv Comics</string>
+    <string name="comic_search_hint">Search comics</string>
     <string name="comic_search_action">Search</string>
-    <string name="comic_search_empty">No matching works</string>
+    <string name="comic_search_empty">No works found</string>
     <string name="comic_search_cd_clear">Clear</string>
 </resources>

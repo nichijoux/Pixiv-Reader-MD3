@@ -20,7 +20,7 @@
     <string name="reader_settings_font_weight_normal">常規</string>
     <string name="reader_settings_font_weight_bold">粗體</string>
     <string name="reader_settings_font_weight_custom">自定義</string>
-    <string name="reader_settings_font_weight_custom_desc">自定義字重</string>
+    <string name="reader_settings_font_weight_custom_desc">數值</string>
     <string name="reader_settings_indent">縮排</string>
     <string name="reader_settings_indent_value">%1$d 字</string>
     <string name="reader_settings_paragraph_spacing">段距</string>
@@ -30,24 +30,24 @@
     <string name="reader_settings_brightness">亮度</string>
     <string name="reader_settings_brightness_auto">自動</string>
     <string name="reader_settings_section_font">字型</string>
-    <string name="reader_settings_change_custom_font">更換自定義字型</string>
-    <string name="reader_settings_import_custom_font">匯入自定義字型</string>
+    <string name="reader_settings_change_custom_font">更換字型</string>
+    <string name="reader_settings_import_custom_font">匯入字型</string>
     <string name="reader_settings_clear">清除</string>
-    <string name="reader_settings_clear_font_title">清除自定義字型？</string>
-    <string name="reader_settings_clear_font_message">將刪除已匯入的自定義字型檔案並恢復預設字型。</string>
+    <string name="reader_settings_clear_font_title">清除字型？</string>
+    <string name="reader_settings_clear_font_message">刪除已匯入字型並恢復預設。</string>
     <string name="reader_settings_section_theme">主題</string>
     <string name="reader_settings_follow_system">跟隨系統</string>
     <string name="reader_settings_follow_system_desc">按系統深色模式自動切換夜間/紙張</string>
-    <string name="reader_settings_section_page_mode">翻頁模式</string>
-    <string name="reader_settings_dual_page">雙頁顯示</string>
+    <string name="reader_settings_section_page_mode">翻頁</string>
+    <string name="reader_settings_dual_page">雙頁</string>
     <string name="reader_dual_page_off">關閉</string>
     <string name="reader_dual_page_always">開啟</string>
     <string name="reader_dual_page_landscape">僅橫屏</string>
     <string name="reader_dual_page_landscape_or_tablet">自動</string>
     <string name="reader_settings_chinese_convert">簡繁轉換</string>
-    <string name="reader_settings_convert_off">不轉換</string>
-    <string name="reader_settings_convert_s2t">簡體 → 繁體</string>
-    <string name="reader_settings_convert_t2s">繁體 → 簡體</string>
+    <string name="reader_settings_convert_off">關閉</string>
+    <string name="reader_settings_convert_s2t">簡→繁</string>
+    <string name="reader_settings_convert_t2s">繁→簡</string>
 
     <!-- 阅读器顶栏 / 菜单 -->
     <string name="reader_title_default">閱讀</string>
@@ -56,8 +56,8 @@
     <string name="reader_cd_more">更多</string>
     <string name="reader_menu_unbookmark">取消收藏</string>
     <string name="reader_menu_bookmark">收藏</string>
-    <string name="reader_menu_remove_mark">移除閱讀書籤</string>
-    <string name="reader_menu_add_mark">新增閱讀書籤</string>
+    <string name="reader_menu_remove_mark">移除書籤</string>
+    <string name="reader_menu_add_mark">新增書籤</string>
     <string name="reader_menu_unwatch">取消追更</string>
     <string name="reader_menu_watch">加入追更</string>
 
@@ -70,15 +70,15 @@
     <string name="reader_cd_next_chapter">下一章</string>
     <string name="reader_panel_toc">目錄</string>
     <string name="reader_toc_loading">載入中…</string>
-    <string name="reader_toc_empty">沒有可展示的目錄</string>
+    <string name="reader_toc_empty">暫無目錄</string>
     <string name="reader_toc_current_novel">本小說</string>
     <string name="reader_untitled">無標題</string>
-    <string name="reader_search_placeholder">搜尋正文關鍵詞</string>
+    <string name="reader_search_placeholder">搜尋正文</string>
     <string name="reader_search_position">第 %1$d / %2$d 處</string>
-    <string name="reader_search_total">共 %1$d 處匹配</string>
+    <string name="reader_search_total">共 %1$d 處</string>
     <string name="reader_cd_prev">上一個</string>
     <string name="reader_cd_next">下一個</string>
-    <string name="reader_empty_content">沒有正文內容</string>
+    <string name="reader_empty_content">暫無正文</string>
 
     <!-- ViewModel 消息 / 错误 -->
     <string name="reader_error_load_failed">載入失敗</string>
@@ -86,8 +86,8 @@
     <string name="reader_msg_font_import_failed">字型匯入失敗：%1$s</string>
     <string name="reader_msg_font_set">自定義字型已設定</string>
     <string name="reader_msg_font_cleared">已清除自定義字型</string>
-    <string name="reader_msg_mark_added">已新增閱讀書籤</string>
-    <string name="reader_msg_mark_removed">已移除閱讀書籤</string>
+    <string name="reader_msg_mark_added">已新增書籤</string>
+    <string name="reader_msg_mark_removed">已移除書籤</string>
     <string name="reader_msg_watching_added">已加入追更</string>
     <string name="reader_msg_watching_removed">已取消追更</string>
     <string name="reader_msg_not_in_series">該作品不屬於系列</string>

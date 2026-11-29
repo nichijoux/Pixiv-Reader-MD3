@@ -4,8 +4,8 @@
     <string name="load_more">載入更多</string>
     <!-- 收藏編輯彈層（BookmarkEditSheet：公開/私密 + 標籤） -->
     <string name="bookmark_edit_title">收藏設定</string>
-    <string name="bookmark_restrict_public">公開收藏</string>
-    <string name="bookmark_restrict_private">私密收藏</string>
+    <string name="bookmark_restrict_public">公開</string>
+    <string name="bookmark_restrict_private">私密</string>
     <string name="bookmark_new_tag_hint">新建標籤</string>
     <string name="bookmark_tag_add">新增</string>
     <string name="bookmark_save">儲存</string>
@@ -13,17 +13,17 @@
     <!-- 卡片長按動作選單（CardActionsHost：稍後再看 / 就地屏蔽）與屏蔽遮罩 -->
     <string name="card_action_read_later">稍後再看</string>
     <string name="card_action_read_later_remove">移出稍後再看</string>
-    <string name="card_action_block">屏蔽此作品</string>
+    <string name="card_action_block">屏蔽</string>
     <string name="card_action_unblock">取消屏蔽</string>
     <string name="card_blocked_badge">已屏蔽</string>
     <string name="card_blocked_reveal_hint">輕點顯示</string>
     <!-- 長按動作成功提示 -->
     <string name="card_msg_read_later_added">已加入稍後再看</string>
     <string name="card_msg_read_later_removed">已移出稍後再看</string>
-    <string name="card_msg_blocked">已屏蔽該作品，封面將打碼顯示</string>
+    <string name="card_msg_blocked">已屏蔽，封面將打碼</string>
     <string name="card_msg_unblocked">已取消屏蔽</string>
     <!-- 臨時顯示態的屏蔽卡片再次點擊提示（仍在屏蔽名單，不開啟詳情） -->
-    <string name="card_msg_blocked_no_detail">該作品已被屏蔽，無法查看詳情</string>
+    <string name="card_msg_blocked_no_detail">已屏蔽，無法查看</string>
     <string name="not_logged_in">未登入</string>
     <string name="follow">關注</string>
     <string name="following">已關注</string>

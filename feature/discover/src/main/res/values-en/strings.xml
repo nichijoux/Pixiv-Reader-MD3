@@ -12,9 +12,9 @@
     <string name="search_history_title">Search history</string>
     <string name="search_history_clear">Clear all</string>
     <string name="search_history_clear_title">Clear search history?</string>
-    <string name="search_history_clear_message">This will delete all search history records. This action cannot be undone.</string>
+    <string name="search_history_clear_message">Delete all search history. Cannot be undone.</string>
     <string name="search_history_delete_title">Delete search history?</string>
-    <string name="search_history_delete_message">This will delete the search history "%1$s".</string>
+    <string name="search_history_delete_message">Delete "%1$s".</string>
     <string name="search_hot_title">Trending searches</string>
     <string name="search_hint">Enter a keyword to search</string>
     <string name="search_id_section_title">Open by ID</string>
@@ -23,7 +23,7 @@
     <string name="search_empty_result">No results found</string>
 
     <!-- Filter sheet -->
-    <string name="filter_title_default">Advanced filters</string>
+    <string name="filter_title_default">Filters</string>
     <string name="filter_latest">Latest</string>
     <string name="filter_oldest">Oldest</string>
     <string name="filter_popular">Most bookmarked</string>
@@ -56,7 +56,7 @@
     <!-- V3 row filter -->
     <string name="filter_row_target">Match</string>
     <string name="filter_row_sort">Sort</string>
-    <string name="filter_row_content_type">Content type</string>
+    <string name="filter_row_content_type">Type</string>
     <string name="filter_row_duration">Posted in</string>
     <string name="filter_row_bookmark">Bookmarks</string>
     <string name="filter_row_keyword_bookmark">Bookmark tag</string>
@@ -65,7 +65,7 @@
     <string name="filter_row_ratio">Aspect ratio</string>
     <string name="filter_row_resolution">Resolution</string>
     <string name="filter_row_body_length">Body length</string>
-    <string name="filter_row_other">More options</string>
+    <string name="filter_row_other">Other</string>
     <string name="filter_row_tool">Tool</string>
     <string name="filter_row_novel_switches">Novel specific</string>
     <string name="filter_sort_preview">Popular preview</string>
@@ -97,8 +97,8 @@
     <string name="filter_reading_time_custom">Custom reading time</string>
     <string name="filter_body_length_minimum">Minimum</string>
     <string name="filter_body_length_maximum">Maximum</string>
-    <string name="filter_body_length_bounds_hint">Enter at least one bound. Leave either field blank for no limit on that side.</string>
-    <string name="filter_body_length_minutes_hint">Enter at least one bound in minutes. Leave either field blank for no limit on that side.</string>
+    <string name="filter_body_length_bounds_hint">Fill at least one; blank means no limit.</string>
+    <string name="filter_body_length_minutes_hint">In minutes; fill at least one, blank = no limit.</string>
     <string name="filter_body_length_invalid_bounds">Enter valid positive integers. The minimum cannot exceed the maximum.</string>
     <string name="filter_body_length_custom_char_fmt">Custom: %1$s chars</string>
     <string name="filter_body_length_custom_word_fmt">Custom: %1$s words</string>
@@ -143,11 +143,11 @@
     <string name="pixivision_subtitle">Official features and events</string>
     <string name="pixivision_empty">No articles yet</string>
     <string name="ranking_preview_placeholder">Select a work to view details</string>
-    <string name="ranking_illust_load_retry">Retry</string>
+    <string name="ranking_illust_load_retry">Load failed · retry</string>
     <string name="ranking_detail_fullscreen">Fullscreen</string>
-    <string name="ranking_detail_stat_view">views</string>
-    <string name="ranking_detail_stat_bookmark">bookmarks</string>
-    <string name="ranking_detail_stat_pages">pages</string>
+    <string name="ranking_detail_stat_view">Views</string>
+    <string name="ranking_detail_stat_bookmark">Bookmarks</string>
+    <string name="ranking_detail_stat_pages">Pages</string>
     <string name="ranking_detail_expand">Expand</string>
     <string name="ranking_detail_collapse">Collapse</string>
     <string name="ranking_detail_follow">Follow</string>

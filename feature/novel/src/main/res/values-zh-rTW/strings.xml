@@ -2,7 +2,7 @@
     <!-- 小说 Tab 推荐流 -->
     <string name="novel_title">小說</string>
     <string name="novel_cd_ranking">排行榜</string>
-    <string name="novel_feed_empty">暫時沒有推薦小說</string>
+    <string name="novel_feed_empty">暫無推薦</string>
 
     <!-- 小说 Tab 推荐/关注 + 排行榜（第五十三轮） -->
     <string name="novel_tab_recommend">推薦</string>
@@ -26,15 +26,15 @@
     <string name="novel_ranking_filter_japanese">僅日語</string>
     <string name="novel_cd_language_filter">語言篩選</string>
     <string name="novel_ranking_filter_empty">該分類下暫無作品</string>
-    <string name="novel_ranking_preview_placeholder">選擇左側任意作品查看預覽</string>
+    <string name="novel_ranking_preview_placeholder">選擇作品查看詳情</string>
     <string name="novel_series_pane_placeholder">選擇系列查看詳情</string>
 
     <!-- 小说详情 -->
-    <string name="novel_not_found">沒有找到該小說</string>
+    <string name="novel_not_found">小說不存在</string>
     <string name="novel_cd_back">返回</string>
     <string name="novel_publish_date">釋出於 %1$s</string>
     <string name="novel_toc_title">系列目錄</string>
-    <string name="novel_series_view_all">檢視完整系列</string>
+    <string name="novel_series_view_all">檢視系列</string>
     <string name="novel_intro_expand">展開</string>
     <string name="novel_intro_collapse">收起</string>
     <string name="novel_comment_button">評論</string>
@@ -62,14 +62,14 @@
     <string name="novel_download">下載</string>
 
     <!-- 下载底部弹窗 -->
-    <string name="novel_download_title">下載小說</string>
-    <string name="novel_download_scope_single">單個檔案</string>
-    <string name="novel_download_scope_series">整個系列</string>
-    <string name="novel_download_scope_partial">選取部分</string>
+    <string name="novel_download_title">下載</string>
+    <string name="novel_download_scope_single">單篇</string>
+    <string name="novel_download_scope_series">整系列</string>
+    <string name="novel_download_scope_partial">自選</string>
     <string name="novel_download_select_hint">已選 %1$d/%2$d 本</string>
-    <string name="novel_download_group_export">匯出檔案</string>
+    <string name="novel_download_group_export">格式</string>
     <string name="novel_download_txt_current">TXT</string>
-    <string name="novel_download_txt_current_desc">純文本，不包含插圖</string>
+    <string name="novel_download_txt_current_desc">純文本，無插圖</string>
     <string name="novel_download_epub_current">EPUB</string>
     <string name="novel_download_epub_current_desc">標準電子書，內嵌插圖</string>
     <string name="novel_download_pdf_current">PDF</string>
@@ -83,8 +83,8 @@
     <string name="novel_msg_export_queued">已加入匯出佇列</string>
 
     <!-- 导出引擎错误（NovelExporter） -->
-    <string name="novel_export_no_chapters">沒有可匯出的章節</string>
-    <string name="novel_export_series_empty">系列中沒有可下載的分冊</string>
+    <string name="novel_export_no_chapters">無可匯出章節</string>
+    <string name="novel_export_series_empty">系列暫無分冊</string>
     <string name="novel_export_dir_unavailable">匯出目錄不可用</string>
     <string name="novel_export_create_failed">無法建立匯出檔案</string>
     <string name="novel_export_write_failed">無法寫入匯出檔案</string>

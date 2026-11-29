@@ -37,6 +37,9 @@ data class DownloadEntryEntity(
     /** 主键列不可为 null；非小说条目恒为 `""`。 */
     val scopeKey: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
+    /** 仅在途批次执行期非空，用于通知/取消分流；终态或独立下载恒为 null。 */
+    val activeBatchId: Long? = null,
+    val authorId: Long? = null,
 ) {
 
     companion object {

@@ -5,7 +5,7 @@
     <string name="follow_all_users">全部</string>
     <string name="follow_empty">暫無動態</string>
     <string name="follow_detail_placeholder">選擇動態查看詳情</string>
-    <string name="follow_illust_load_retry">載入失敗，點擊重試</string>
+    <string name="follow_illust_load_retry">載入失敗，重試</string>
     <string name="follow_illust_fullscreen">全螢幕</string>
     <string name="follow_illust_stat_view">瀏覽</string>
     <string name="follow_illust_stat_bookmark">收藏</string>

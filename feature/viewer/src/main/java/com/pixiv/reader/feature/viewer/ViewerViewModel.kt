@@ -66,6 +66,7 @@ class ViewerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val pixivRepository: PixivRepository,
     private val downloadEntryDao: DownloadEntryDao,
+    private val downloadClaimRegistry: com.pixiv.reader.core.network.download.DownloadClaimRegistry,
     private val ugoiraLoader: UgoiraLoader,
     private val userPreferences: UserPreferences,
     private val favoriteActions: FavoriteActions,
@@ -398,13 +399,9 @@ class ViewerViewModel @Inject constructor(
         val workTag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
         viewModelScope.launch {
             try {
-                val previous = downloadEntryDao.get(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
-                val alreadyActive = previous?.status == DownloadEntryEntity.STATUS_PENDING ||
-                    previous?.status == DownloadEntryEntity.STATUS_DOWNLOADING
-                if (!alreadyActive) {
-                    // 待同步条目落库后再以唯一队列入队，避免重复并发或覆盖活跃任务进度。
-                    DownloadQueue.markPending(downloadEntryDao, entry)
-                }
+                // 与认领表共用原子边界，防止覆写正在进行的批量下载条目。
+                val canEnqueue = DownloadQueue.markPendingIfFree(downloadEntryDao, downloadClaimRegistry, entry)
+                if (!canEnqueue) return@launch
                 WorkManager.getInstance(context)
                     .enqueueUniqueWork(workTag, ExistingWorkPolicy.KEEP, request)
                     .await()

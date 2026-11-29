@@ -45,7 +45,14 @@ class UgoiraExporter @Inject constructor(
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val dir = File(context.filesDir, "Downloads/ugoira_$illustId").apply { mkdirs() }
-            upsert(illustId, format, status = DownloadEntryEntity.STATUS_DOWNLOADING, progress = 0, localPath = dir.path, illust = illust)
+            upsert(
+                illustId = illustId,
+                format = format,
+                status = DownloadEntryEntity.STATUS_DOWNLOADING,
+                progress = 0,
+                localPath = dir.path,
+                illust = illust,
+            )
 
             val meta = pixivRepository.api.getUgoiraMetadata(illustId).ugoira_metadata
                 ?: error(context.getString(R.string.ugoira_error_no_metadata))
@@ -85,9 +92,16 @@ class UgoiraExporter @Inject constructor(
                 UgoiraExportFormat.MP4 -> encodeMp4(illustId, format, entries, dir, illust)
             }
 
+            // 终态索引强一致提交（不吞异常）
             upsert(
-                illustId, format, status = DownloadEntryEntity.STATUS_DONE, progress = 100,
-                localPath = resultPath, illust = illust, widthHeightOf(entries),
+                illustId = illustId,
+                format = format,
+                status = DownloadEntryEntity.STATUS_DONE,
+                progress = 100,
+                localPath = resultPath,
+                illust = illust,
+                widthHeight = widthHeightOf(entries),
+                strict = true,
             )
             if (format == UgoiraExportFormat.MP4) {
                 runCatching { frameDir.deleteRecursively() }
@@ -99,7 +113,14 @@ class UgoiraExporter @Inject constructor(
             if (e is kotlinx.coroutines.CancellationException) throw e
             Log.w(TAG, "ugoira 导出失败 illustId=$illustId format=$format", e)
             // 失败仍写快照保留卡片信息，进度归零后重试走断点续传
-            runCatching { upsert(illustId, format, status = DownloadEntryEntity.STATUS_FAILED, illust = illust) }
+            runCatching {
+                upsert(
+                    illustId = illustId,
+                    format = format,
+                    status = DownloadEntryEntity.STATUS_FAILED,
+                    illust = illust,
+                )
+            }
         }
     }
 
@@ -163,25 +184,35 @@ class UgoiraExporter @Inject constructor(
         localPath: String? = null,
         illust: Illust? = null,
         widthHeight: Pair<Int, Int> = 0 to 0,
+        strict: Boolean = false,
     ) {
-        runCatching {
+        val action: suspend () -> Unit = {
+            val existing = downloadEntryDao.get("ugoira", illustId, format.format)
             downloadEntryDao.upsert(
                 DownloadEntryEntity(
                     targetId = illustId,
                     targetType = "ugoira",
-                    title = illust?.title.orEmpty(),
-                    coverUrl = illust?.bestCoverUrl,
+                    title = illust?.title ?: existing?.title.orEmpty(),
+                    coverUrl = illust?.bestCoverUrl ?: existing?.coverUrl,
                     localPath = localPath,
                     status = status,
                     progress = progress,
                     pageCount = 1,
-                    width = widthHeight.first,
-                    height = widthHeight.second,
+                    width = widthHeight.first.takeIf { it > 0 } ?: existing?.width ?: 0,
+                    height = widthHeight.second.takeIf { it > 0 } ?: existing?.height ?: 0,
                     format = format.format,
-                    payloadJson = illust?.snapshotPayload(),
+                    payloadJson = illust?.snapshotPayload() ?: existing?.payloadJson,
+                    activeBatchId = null,
+                    authorId = illust?.user?.id?.takeIf { it > 0L } ?: existing?.authorId,
                 ),
             )
-        }.onFailure { Log.w(TAG, "写下载索引失败 illustId=$illustId status=$status", it) }
+        }
+        if (strict) {
+            action()
+        } else {
+            runCatching { action() }
+                .onFailure { Log.w(TAG, "写下载索引失败 illustId=$illustId status=$status", it) }
+        }
     }
 
     private companion object {

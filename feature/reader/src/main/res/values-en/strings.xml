@@ -20,7 +20,7 @@
     <string name="reader_settings_font_weight_normal">Normal</string>
     <string name="reader_settings_font_weight_bold">Bold</string>
     <string name="reader_settings_font_weight_custom">Custom</string>
-    <string name="reader_settings_font_weight_custom_desc">Custom weight</string>
+    <string name="reader_settings_font_weight_custom_desc">Value</string>
     <string name="reader_settings_indent">Indent</string>
     <string name="reader_settings_indent_value">%1$d chars</string>
     <string name="reader_settings_paragraph_spacing">Paragraph spacing</string>
@@ -30,15 +30,15 @@
     <string name="reader_settings_brightness">Brightness</string>
     <string name="reader_settings_brightness_auto">Auto</string>
     <string name="reader_settings_section_font">Font</string>
-    <string name="reader_settings_change_custom_font">Change custom font</string>
-    <string name="reader_settings_import_custom_font">Import custom font</string>
+    <string name="reader_settings_change_custom_font">Change font</string>
+    <string name="reader_settings_import_custom_font">Import font</string>
     <string name="reader_settings_clear">Clear</string>
-    <string name="reader_settings_clear_font_title">Clear custom font?</string>
-    <string name="reader_settings_clear_font_message">This will delete the imported custom font file and restore the default font.</string>
+    <string name="reader_settings_clear_font_title">Clear font?</string>
+    <string name="reader_settings_clear_font_message">Delete imported font and restore default.</string>
     <string name="reader_settings_section_theme">Theme</string>
     <string name="reader_settings_follow_system">Follow system</string>
     <string name="reader_settings_follow_system_desc">Switch night/paper automatically with system dark mode</string>
-    <string name="reader_settings_section_page_mode">Page mode</string>
+    <string name="reader_settings_section_page_mode">Paging</string>
     <string name="reader_settings_dual_page">Dual page</string>
     <string name="reader_dual_page_off">Off</string>
     <string name="reader_dual_page_always">On</string>
@@ -46,8 +46,8 @@
     <string name="reader_dual_page_landscape_or_tablet">Auto</string>
     <string name="reader_settings_chinese_convert">Chinese conversion</string>
     <string name="reader_settings_convert_off">Off</string>
-    <string name="reader_settings_convert_s2t">Simplified → Traditional</string>
-    <string name="reader_settings_convert_t2s">Traditional → Simplified</string>
+    <string name="reader_settings_convert_s2t">Simp → Trad</string>
+    <string name="reader_settings_convert_t2s">Trad → Simp</string>
 
     <!-- Reader top bar / menu -->
     <string name="reader_title_default">Reading</string>
@@ -56,8 +56,8 @@
     <string name="reader_cd_more">More</string>
     <string name="reader_menu_unbookmark">Remove bookmark</string>
     <string name="reader_menu_bookmark">Bookmark</string>
-    <string name="reader_menu_remove_mark">Remove reading mark</string>
-    <string name="reader_menu_add_mark">Add reading mark</string>
+    <string name="reader_menu_remove_mark">Remove mark</string>
+    <string name="reader_menu_add_mark">Add mark</string>
     <string name="reader_menu_unwatch">Unwatch</string>
     <string name="reader_menu_watch">Watch</string>
 
@@ -70,10 +70,10 @@
     <string name="reader_cd_next_chapter">Next chapter</string>
     <string name="reader_panel_toc">Contents</string>
     <string name="reader_toc_loading">Loading…</string>
-    <string name="reader_toc_empty">No contents available</string>
+    <string name="reader_toc_empty">No contents</string>
     <string name="reader_toc_current_novel">This novel</string>
     <string name="reader_untitled">Untitled</string>
-    <string name="reader_search_placeholder">Search body text</string>
+    <string name="reader_search_placeholder">Search text</string>
     <string name="reader_search_position">Match %1$d / %2$d</string>
     <string name="reader_search_total">%1$d matches</string>
     <string name="reader_cd_prev">Previous</string>
@@ -86,8 +86,8 @@
     <string name="reader_msg_font_import_failed">Failed to import font: %1$s</string>
     <string name="reader_msg_font_set">Custom font set</string>
     <string name="reader_msg_font_cleared">Custom font cleared</string>
-    <string name="reader_msg_mark_added">Reading mark added</string>
-    <string name="reader_msg_mark_removed">Reading mark removed</string>
+    <string name="reader_msg_mark_added">Mark added</string>
+    <string name="reader_msg_mark_removed">Mark removed</string>
     <string name="reader_msg_watching_added">Added to watchlist</string>
     <string name="reader_msg_watching_removed">Removed from watchlist</string>
     <string name="reader_msg_not_in_series">This work is not part of a series</string>

@@ -6,9 +6,16 @@ import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
+import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
+import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.network.download.ArtifactKey
+import com.pixiv.reader.core.network.download.BatchDownloadLauncher
+import com.pixiv.reader.core.network.download.ClaimOutcome
+import com.pixiv.reader.core.network.download.DownloadClaimRegistry
 import com.pixiv.reader.core.network.download.DownloadQueue
+import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.novel.parser.EpubNovelParser
 import com.pixiv.reader.core.novel.parser.MarkdownNovelParser
 import com.pixiv.reader.core.novel.parser.TxtNovelParser
@@ -41,11 +48,24 @@ enum class DownloadFilter(@param:StringRes val labelRes: Int) {
 class DownloadsViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val downloadEntryDao: DownloadEntryDao,
+    batchDownloadDao: BatchDownloadDao,
+    private val batchDownloadLauncher: BatchDownloadLauncher,
+    private val downloadClaimRegistry: DownloadClaimRegistry,
+    pixivRepository: PixivRepository,
 ) : ViewModel() {
 
     val entries: StateFlow<List<DownloadEntryEntity>> =
         downloadEntryDao.observeAll()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val visibleBatches: StateFlow<List<BatchDownloadEntity>> =
+        pixivRepository.pixivApi.session.loggedInUid.let { ownerUid ->
+            if (ownerUid > 0L) {
+                batchDownloadDao.observeVisibleBatchesForAccount(ownerUid)
+            } else {
+                kotlinx.coroutines.flow.flowOf(emptyList())
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 选中态由 UI 侧 Pager 状态持有，此处仅用于分流，不对外暴露。 */
     private val filter = MutableStateFlow(DownloadFilter.ILLUST)
@@ -54,33 +74,74 @@ class DownloadsViewModel @Inject constructor(
         if (filter.value != f) filter.value = f
     }
 
-    /** 未完成条目需同时取消后台任务，否则删除后联网 Worker 会复活重建条目。 */
-    fun delete(entry: DownloadEntryEntity) {
+    fun cancelBatch(batchId: Long) {
+        viewModelScope.launch { batchDownloadLauncher.cancel(batchId) }
+    }
+
+    fun retryFailedBatch(batchId: Long) {
+        viewModelScope.launch { batchDownloadLauncher.retryFailed(batchId) }
+    }
+
+    fun resumePausedBatch(batchId: Long) {
+        viewModelScope.launch { batchDownloadLauncher.resumePaused(batchId) }
+    }
+
+    fun dismissBatch(batchId: Long) {
+        viewModelScope.launch { batchDownloadLauncher.dismiss(batchId) }
+    }
+
+    /**
+     * 认领边界内校验并条件删除：防止确认弹窗期间批次接管同一作品后被旧快照误删目录或行。
+     */
+    fun delete(
+        entry: DownloadEntryEntity,
+        onBlocked: () -> Unit = {},
+    ): Boolean {
+        if (entry.activeBatchId != null) {
+            onBlocked()
+            return false
+        }
         viewModelScope.launch {
-            if (entry.status != DownloadEntryEntity.STATUS_DONE) {
-                runCatching {
-                    WorkManager.getInstance(context).cancelAllWorkByTag(
-                        DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey),
-                    )
-                }
-            }
-            withContext(Dispatchers.IO) {
-                entry.localPath?.let { path ->
+            val key = ArtifactKey.fromEntry(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
+            val outcome = downloadClaimRegistry.withClaim(key) {
+                val latest = downloadEntryDao.get(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
+                if (latest?.activeBatchId != null) return@withClaim false
+                if (entry.status != DownloadEntryEntity.STATUS_DONE) {
                     runCatching {
-                        if (path.startsWith("content://")) {
-                            context.contentResolver.delete(path.toUri(), null, null)
-                        } else {
-                            val file = File(path)
-                            if (file.exists() && file.canonicalPath.startsWith(context.filesDir.canonicalPath)) {
-                                // 多页插画下载存的是目录（Downloads/pixiv_{id}/）
-                                if (file.isDirectory) file.deleteRecursively() else file.delete()
+                        WorkManager.getInstance(context).cancelAllWorkByTag(
+                            DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey),
+                        )
+                    }
+                }
+                val deletedRows = downloadEntryDao.deleteIfUnowned(
+                    type = entry.targetType,
+                    targetId = entry.targetId,
+                    format = entry.format,
+                    scopeKey = entry.scopeKey,
+                )
+                if (deletedRows <= 0) return@withClaim false
+                withContext(Dispatchers.IO) {
+                    (latest?.localPath ?: entry.localPath)?.let { path ->
+                        runCatching {
+                            if (path.startsWith("content://")) {
+                                context.contentResolver.delete(path.toUri(), null, null)
+                            } else {
+                                val file = File(path)
+                                if (file.exists() && file.canonicalPath.startsWith(context.filesDir.canonicalPath)) {
+                                    // 多页插画下载存的是目录（Downloads/pixiv_{id}/）
+                                    if (file.isDirectory) file.deleteRecursively() else file.delete()
+                                }
                             }
                         }
                     }
                 }
+                true
             }
-            downloadEntryDao.delete(entry)
+            if (outcome is ClaimOutcome.Busy || (outcome is ClaimOutcome.Acquired && !outcome.value)) {
+                onBlocked()
+            }
         }
+        return true
     }
 
     /** 解析结果写入 LocalReaderStore（内存单槽，consume 即清空），由调用方接着导航。 */

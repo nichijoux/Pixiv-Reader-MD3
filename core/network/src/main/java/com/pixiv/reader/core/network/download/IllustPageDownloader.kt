@@ -7,8 +7,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 插画单页下载器：先写入 `.part`（支持 Range 续传）再 rename 为 `filesDir/Downloads/pixiv_{id}/p_{n}.jpg`。
- * 前台中断仅残留 `.part`，避免被后台整本下载的「正式文件已存在即跳过」误判为完整页。
+ * 插画单页下载器：先写入 `.part`（支持 Range 续传）再替换 `filesDir/Downloads/pixiv_{id}/p_{n}.jpg`。
+ * - 正常模式：仅当正式文件非空且无 `.part` 残留时跳过（同时存在 `.part` 说明页曾被中断或需修复，继续完成并替换）。
+ * - 强制重下模式：不提前删除已有正式文件，下载到 `.part`（失败重试仍可续传）并在完整落盘后原子替换。
  */
 @Singleton
 class IllustPageDownloader @Inject constructor(
@@ -20,15 +21,31 @@ class IllustPageDownloader @Inject constructor(
         illustId: Long,
         pageIndex: Int,
         url: String,
+        forceOverwrite: Boolean = false,
         onProgress: suspend (done: Long, total: Long) -> Unit = { _, _ -> },
     ): Result<File> {
         val dir = File(context.filesDir, "Downloads/pixiv_$illustId").apply { mkdirs() }
         val target = File(dir, "p_${pageIndex + 1}.jpg")
-        // 仅正式文件命中断点跳过；中断残留的 .part 不会命中
-        if (target.exists() && target.length() > 0L) return Result.success(target)
+        val partFile = File(dir, "p_${pageIndex + 1}.jpg.part")
+        // 仅在非强制覆写、正式文件非空且无 .part 残留时跳过，与 DownloadIntegrityChecker 契约完全一致
+        if (!forceOverwrite && target.exists() && target.length() > 0L && !partFile.exists()) {
+            return Result.success(target)
+        }
         val name = "pixiv_$illustId/p_${pageIndex + 1}.jpg.part"
         return progressDownloader.download(url, name, onProgress).map { part ->
-            if (!part.renameTo(target)) error("rename ${part.name} -> ${target.name} failed")
+            if (!part.exists() || part.length() <= 0L) error("downloaded part is empty: ${part.name}")
+            val backup = if (target.exists()) File(dir, "p_${pageIndex + 1}.jpg.bak") else null
+            if (backup != null) {
+                backup.delete()
+                if (!target.renameTo(backup)) {
+                    target.delete()
+                }
+            }
+            if (!part.renameTo(target)) {
+                backup?.renameTo(target)
+                error("rename ${part.name} -> ${target.name} failed")
+            }
+            backup?.delete()
             target
         }
     }

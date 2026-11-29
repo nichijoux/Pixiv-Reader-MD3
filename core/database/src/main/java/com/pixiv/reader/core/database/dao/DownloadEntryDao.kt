@@ -20,6 +20,7 @@ data class DownloadStatusRow(
     val title: String?,
     val scopeKey: String = "",
     val progress: Int = 0,
+    val activeBatchId: Long? = null,
 )
 
 @Dao
@@ -28,7 +29,7 @@ interface DownloadEntryDao {
     @Query("SELECT * FROM download_entry ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<DownloadEntryEntity>>
 
-    @Query("SELECT targetType, targetId, format, status, title, scopeKey, progress FROM download_entry")
+    @Query("SELECT targetType, targetId, format, status, title, scopeKey, progress, activeBatchId FROM download_entry")
     fun observeAllStatuses(): Flow<List<DownloadStatusRow>>
 
     @Query("SELECT status FROM download_entry WHERE targetType = :targetType AND targetId = :targetId")
@@ -66,4 +67,56 @@ interface DownloadEntryDao {
 
     @Delete
     suspend fun delete(entity: DownloadEntryEntity)
+
+    /** 仅删除非在途批次归属的行，防止下载页/通知栏删除动作误删已被批次接管的作品。 */
+    @Query(
+        "DELETE FROM download_entry WHERE targetType = :type AND targetId = :targetId " +
+            "AND format = :format AND scopeKey = :scopeKey AND activeBatchId IS NULL",
+    )
+    suspend fun deleteIfUnowned(
+        type: String,
+        targetId: Long,
+        format: String = "",
+        scopeKey: String = "",
+    ): Int
+
+    @Query("DELETE FROM download_entry WHERE activeBatchId = :batchId AND status != 'done'")
+    suspend fun deleteUnfinishedByBatch(batchId: Long)
+
+    @Query(
+        "DELETE FROM download_entry WHERE targetType = :type AND targetId = :targetId " +
+            "AND format = :format AND scopeKey = :scopeKey AND activeBatchId = :batchId AND status != 'done'",
+    )
+    suspend fun deleteUnfinishedForBatchItem(
+        type: String,
+        targetId: Long,
+        format: String = "",
+        scopeKey: String = "",
+        batchId: Long,
+    ): Int
+
+    @Query(
+        "UPDATE download_entry SET status = 'failed', activeBatchId = NULL, updatedAt = :updatedAt " +
+            "WHERE targetType = :type AND targetId = :targetId AND format = :format AND scopeKey = :scopeKey " +
+            "AND activeBatchId = :batchId AND status != 'done'",
+    )
+    suspend fun markFailedForBatchItem(
+        type: String,
+        targetId: Long,
+        format: String = "",
+        scopeKey: String = "",
+        batchId: Long,
+        updatedAt: Long = System.currentTimeMillis(),
+    ): Int
+
+    @Query(
+        "UPDATE download_entry SET activeBatchId = NULL " +
+            "WHERE targetType = :type AND targetId = :targetId AND format = :format AND scopeKey = :scopeKey",
+    )
+    suspend fun clearActiveBatchId(
+        type: String,
+        targetId: Long,
+        format: String = "",
+        scopeKey: String = "",
+    )
 }
