@@ -97,6 +97,7 @@ fun MeRoute(
     val novelDefaultTab by viewModel.novelDefaultTab.collectAsStateWithLifecycle()
     val viewerOrientation by viewModel.viewerOrientation.collectAsStateWithLifecycle()
     val updateRelease by viewModel.updateDialog.collectAsStateWithLifecycle()
+    val updateDownloadState by viewModel.updateDownloadState.collectAsStateWithLifecycle()
     val followSortMode by viewModel.followSortMode.collectAsStateWithLifecycle()
     val cacheSize by viewModel.cacheSize.collectAsStateWithLifecycle()
     val novelFileNameTemplate by viewModel.novelFileNameTemplate.collectAsStateWithLifecycle()
@@ -362,13 +363,21 @@ fun MeRoute(
         UpdateReleaseDialog(
             release = release,
             title = stringResource(R.string.me_update_available_title, release.tagName),
-            confirmText = stringResource(R.string.me_update_download),
             dismissText = stringResource(R.string.me_update_later),
-            onConfirm = {
+            downloadState = updateDownloadState,
+            onStartDownload = {
+                if (!viewModel.startUpdateDownload(release)) {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl)))
+                    }
+                    viewModel.dismissUpdateDialog()
+                }
+            },
+            onCancelDownload = viewModel::cancelUpdateDownload,
+            onOpenBrowser = {
                 runCatching {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl)))
                 }
-                viewModel.dismissUpdateDialog()
             },
             onDismiss = viewModel::dismissUpdateDialog,
         )

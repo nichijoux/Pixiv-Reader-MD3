@@ -45,4 +45,19 @@
     <!-- 排行榜日期篩選（RankingDatePickerButton / RankingDateChipRow） -->
     <string name="common_ok">確定</string>
     <string name="notification_dismiss">關閉通知</string>
+    <!-- 應用內更新下載與安裝彈窗（啟動檢查與我的頁共用） -->
+    <string name="update_action_install_now">立即安裝</string>
+    <string name="update_action_download_now">立即更新</string>
+    <string name="update_action_background">背景下載</string>
+    <string name="update_action_cancel_download">取消下載</string>
+    <string name="update_action_open_browser">瀏覽器下載</string>
+    <string name="update_downloading">正在下載更新…</string>
+    <string name="update_downloading_progress">正在下載：%1$s / %2$s (%3$d%%)</string>
+    <string name="update_ready_to_install">安裝包已就緒，點擊即可安裝</string>
+    <string name="update_download_failed">下載失敗：%1$s</string>
+    <string name="update_download_failed_short">更新下載失敗，請重試或使用瀏覽器下載</string>
+    <string name="update_permission_required">請先允許「安裝未知應用程式」，返回後將自動繼續安裝</string>
+    <string name="update_install_failed">無法啟動系統安裝程式</string>
+    <string name="update_package_info">安裝包：%1$s · %2$s</string>
+    <string name="update_bg_ready_toast">新版本 %1$s 已下載完成</string>
 </resources>

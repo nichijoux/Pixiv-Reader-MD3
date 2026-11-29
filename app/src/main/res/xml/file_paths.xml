@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- FileProvider 共享路径：小说导出目录 + 全部下载目录（插画原图 / 动图 MP4·ZIP，系统应用打开用） -->
+<!-- FileProvider 共享路径：小说导出目录、全部下载目录与应用内更新 APK 缓存目录 -->
 <paths>
     <files-path name="novels" path="Downloads/novels/" />
     <files-path name="downloads" path="Downloads/" />
+    <cache-path name="updates" path="updates/" />
 </paths>

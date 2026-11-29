@@ -9,12 +9,46 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
+data class AppReleaseAsset(
+    val name: String,
+    val downloadUrl: String,
+    val sizeBytes: Long,
+)
+
 data class AppRelease(
     val tagName: String,
     val name: String,
     val body: String,
     val htmlUrl: String,
+    val assets: List<AppReleaseAsset> = emptyList(),
 )
+
+/**
+ * 按设备 [supportedAbis] 优先级匹配最合适的 Release APK：
+ * 先按 ABI 顺序命中瘦身包（如 arm64-v8a），未命中则回退通用包（universal 或不含特定 ABI 标记的 APK）。
+ */
+fun selectApkAsset(
+    assets: List<AppReleaseAsset>,
+    supportedAbis: List<String>,
+): AppReleaseAsset? {
+    val apks = assets.filter {
+        it.name.endsWith(".apk", ignoreCase = true) &&
+            (it.downloadUrl.startsWith("https://", ignoreCase = true) ||
+                it.downloadUrl.startsWith("http://", ignoreCase = true))
+    }
+    if (apks.isEmpty()) return null
+    for (abi in supportedAbis) {
+        val needle = abi.trim().lowercase()
+        if (needle.isEmpty()) continue
+        apks.firstOrNull { it.name.lowercase().contains(needle) }?.let { return it }
+    }
+    val knownAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "armeabi")
+    return apks.firstOrNull { it.name.contains("universal", ignoreCase = true) }
+        ?: apks.firstOrNull { asset ->
+            val lower = asset.name.lowercase()
+            knownAbis.none { lower.contains(it) }
+        }
+}
 
 /** 版本号语义化三段比较：兼容 `v` 前缀与 `-beta` 等后缀，每段取前导数字，缺失段按 0。 */
 object AppUpdateVersion {
@@ -91,12 +125,26 @@ class AppUpdateChecker @Inject constructor() {
         val obj = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull() ?: return null
         val tag = obj.get("tag_name")?.takeIf { !it.isJsonNull }?.asString ?: return null
         if (tag.isBlank()) return null
+        val assets = obj.get("assets")
+            ?.takeIf { it.isJsonArray }
+            ?.asJsonArray
+            ?.mapNotNull { elem ->
+                val item = elem.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+                val name = item.get("name")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
+                val downloadUrl = item.get("browser_download_url")
+                    ?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
+                val sizeBytes = item.get("size")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+                if (name.isEmpty() || downloadUrl.isEmpty()) return@mapNotNull null
+                AppReleaseAsset(name = name, downloadUrl = downloadUrl, sizeBytes = sizeBytes)
+            }
+            .orEmpty()
         return AppRelease(
             tagName = tag,
             name = obj.get("name")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
             body = obj.get("body")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
             htmlUrl = obj.get("html_url")?.takeIf { !it.isJsonNull }?.asString
                 ?: "https://github.com/nichijoux/Pixiv-Reader-MD3/releases",
+            assets = assets,
         )
     }
 }

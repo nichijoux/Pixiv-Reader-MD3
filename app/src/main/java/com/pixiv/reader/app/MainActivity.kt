@@ -69,13 +69,17 @@ import com.pixiv.reader.core.network.session.SessionRepository
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.update.AppRelease
 import com.pixiv.reader.core.network.update.AppUpdateChecker
+import com.pixiv.reader.core.network.update.AppUpdateDownloader
 import com.pixiv.reader.core.network.update.AppUpdateVersion
+import com.pixiv.reader.core.network.update.UpdateDownloadState
+import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.input.UpdateReleaseDialog
+import com.pixiv.reader.core.ui.component.input.launchApkInstall
 import com.pixiv.reader.feature.user.R as UserR
 import com.pixiv.reader.core.ui.component.feedback.toNotificationType
 import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
@@ -113,6 +117,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var updateChecker: AppUpdateChecker
+
+    @Inject
+    lateinit var updateDownloader: AppUpdateDownloader
 
     @Inject
     lateinit var appCardActions: AppCardActions
@@ -244,6 +251,23 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+            val updateDownloadState by updateDownloader.state.collectAsStateWithLifecycle()
+            var lastNotifiedUpdateApk by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(updateDownloadState) {
+                val ready = updateDownloadState as? UpdateDownloadState.ReadyToInstall ?: return@LaunchedEffect
+                val apkPath = ready.apkFile.absolutePath
+                if (lastNotifiedUpdateApk == apkPath) return@LaunchedEffect
+                lastNotifiedUpdateApk = apkPath
+                // 弹窗切入后台下载后，完成后通过右上角通知提供一键安装入口
+                if (updateRelease.value == null) {
+                    notificationHostState.show(
+                        text = context.getString(CoreUiR.string.update_bg_ready_toast, ready.tagName),
+                        type = NotificationType.Success,
+                        actionText = context.getString(CoreUiR.string.update_action_install_now),
+                        onAction = { launchApkInstall(context, ready.apkFile) },
+                    )
+                }
+            }
             LaunchedEffect(Unit) {
                 if (!userPreferences.autoUpdate.first()) return@LaunchedEffect
                 updateChecker.latestRelease().onSuccess { release ->
@@ -364,13 +388,21 @@ class MainActivity : ComponentActivity() {
                         UpdateReleaseDialog(
                             release = release,
                             title = stringResource(UserR.string.me_update_available_title, release.tagName),
-                            confirmText = stringResource(UserR.string.me_update_download),
                             dismissText = stringResource(UserR.string.me_update_later),
-                            onConfirm = {
+                            downloadState = updateDownloadState,
+                            onStartDownload = {
+                                if (!updateDownloader.startDownload(release)) {
+                                    runCatching {
+                                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl)))
+                                    }
+                                    updateRelease.value = null
+                                }
+                            },
+                            onCancelDownload = updateDownloader::cancel,
+                            onOpenBrowser = {
                                 runCatching {
                                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl)))
                                 }
-                                updateRelease.value = null
                             },
                             onDismiss = { updateRelease.value = null },
                         )

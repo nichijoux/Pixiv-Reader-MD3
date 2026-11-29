@@ -19,7 +19,9 @@ import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.session.SessionRepository
 import com.pixiv.reader.core.network.update.AppRelease
 import com.pixiv.reader.core.network.update.AppUpdateChecker
+import com.pixiv.reader.core.network.update.AppUpdateDownloader
 import com.pixiv.reader.core.network.update.AppUpdateVersion
+import com.pixiv.reader.core.network.update.UpdateDownloadState
 import com.pixiv.reader.feature.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -40,6 +42,7 @@ class MeViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
     private val userPreferences: UserPreferences,
     private val updateChecker: AppUpdateChecker,
+    private val updateDownloader: AppUpdateDownloader,
     private val feedSnapshotStore: FeedSnapshotStore,
     private val fanboxRepository: FanboxRepository,
 ) : MessageViewModel() {
@@ -258,6 +261,14 @@ class MeViewModel @Inject constructor(
                     }
                 }
         }
+    }
+
+    val updateDownloadState: StateFlow<UpdateDownloadState> = updateDownloader.state
+
+    fun startUpdateDownload(release: AppRelease): Boolean = updateDownloader.startDownload(release)
+
+    fun cancelUpdateDownload() {
+        updateDownloader.cancel()
     }
 
     fun dismissUpdateDialog() {

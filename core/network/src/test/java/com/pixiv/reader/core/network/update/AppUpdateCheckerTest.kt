@@ -87,4 +87,53 @@ class AppUpdateCheckerTest {
         assertNull(checker.parseRelease(""))
         assertNull(checker.parseRelease("not json at all"))
     }
+
+    // ── Release assets 解析与 ABI 匹配 ──
+
+    @Test
+    fun `parse release extracts apk assets`() {
+        val json = """
+            {
+              "tag_name": "v0.7.0",
+              "name": "v0.7.0",
+              "body": "## 更新",
+              "html_url": "https://github.com/nichijoux/Pixiv-Reader-MD3/releases/tag/v0.7.0",
+              "assets": [
+                {"name": "PixivReader-0.7.0-arm64-v8a.apk", "browser_download_url": "https://github.com/r/arm64.apk", "size": 18000000},
+                {"name": "PixivReader-0.7.0-armeabi-v7a.apk", "browser_download_url": "https://github.com/r/v7a.apk", "size": 16000000},
+                {"name": "checksums.txt", "browser_download_url": "https://github.com/r/checksums.txt", "size": 512}
+              ]
+            }
+        """.trimIndent()
+        val release = checker.parseRelease(json)!!
+        assertEquals(3, release.assets.size)
+        val picked = selectApkAsset(release.assets, listOf("arm64-v8a", "armeabi-v7a"))
+        assertEquals("PixivReader-0.7.0-arm64-v8a.apk", picked?.name)
+        assertEquals("https://github.com/r/arm64.apk", picked?.downloadUrl)
+        assertEquals(18000000L, picked?.sizeBytes)
+    }
+
+    @Test
+    fun `selectApkAsset follows device abi order and falls back to universal`() {
+        val arm64 = AppReleaseAsset("PixivReader-0.7.0-arm64-v8a.apk", "https://example.com/arm64.apk", 10L)
+        val v7a = AppReleaseAsset("PixivReader-0.7.0-armeabi-v7a.apk", "https://example.com/v7a.apk", 9L)
+        val universal = AppReleaseAsset("PixivReader-0.7.0-universal.apk", "https://example.com/uni.apk", 20L)
+        val nonApk = AppReleaseAsset("notes.txt", "https://example.com/notes.txt", 1L)
+
+        assertEquals(v7a, selectApkAsset(listOf(arm64, v7a, nonApk), listOf("armeabi-v7a")))
+        assertEquals(universal, selectApkAsset(listOf(arm64, v7a, universal), listOf("x86_64")))
+        assertNull(selectApkAsset(listOf(arm64, v7a, nonApk), listOf("x86_64")))
+    }
+
+    @Test
+    fun `sanitizeApkFileName strips unsafe path segments`() {
+        assertEquals(
+            "PixivReader-0.7.0-arm64-v8a.apk",
+            AppUpdateDownloader.sanitizeApkFileName("../evil/PixivReader-0.7.0-arm64-v8a.apk", "v0.7.0"),
+        )
+        assertEquals(
+            "app_release.apk",
+            AppUpdateDownloader.sanitizeApkFileName("app release", "v0.7.0"),
+        )
+    }
 }
