@@ -2,11 +2,20 @@
 <resources>
     <string name="onboarding_skip">Skip</string>
     <string name="onboarding_next">Next</string>
-    <string name="onboarding_start">Get Started</string>
-    <string name="onboarding_title_discover">Discover Great Content</string>
-    <string name="onboarding_desc_discover">Browse popular illustrations, manga and novels; search with multi-dimensional filters</string>
-    <string name="onboarding_title_reader">Immersive Reading</string>
-    <string name="onboarding_desc_reader">Customize fonts and layout, simplified/traditional conversion, import local TXT and EPUB</string>
-    <string name="onboarding_title_bookmark">Bookmark &amp; Follow</string>
-    <string name="onboarding_desc_bookmark">Bookmark works, follow artists, keep up with serials, download for offline reading</string>
+    <string name="tour_prev">Back</string>
+    <string name="tour_done">Done</string>
+    <string name="tour_step_counter">%1$d / %2$d</string>
+
+    <string name="tour_search_title">Search &amp; Discover</string>
+    <string name="tour_search_desc">Search artworks, novels, and artists with filters, rankings, and ID quick-open.</string>
+    <string name="tour_notifications_title">Notifications</string>
+    <string name="tour_notifications_desc">Check likes, comments, new followers, and messages.</string>
+    <string name="tour_manga_title">Artworks &amp; Rankings</string>
+    <string name="tour_manga_desc">Switch between illustrations, manga, ugoira, and rankings. Long-press cards to save or block.</string>
+    <string name="tour_novel_title">Novel Reader</string>
+    <string name="tour_novel_desc">Customize fonts and layout, convert Chinese scripts, follow series, and export offline.</string>
+    <string name="tour_follow_title">Following Feed</string>
+    <string name="tour_follow_desc">Filter latest works by creators you follow.</string>
+    <string name="tour_me_title">Me &amp; Offline</string>
+    <string name="tour_me_desc">Manage bookmarks, downloads, batch downloads, and local TXT/EPUB reading. Replay this guide anytime here.</string>
 </resources>

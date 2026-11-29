@@ -139,6 +139,8 @@
     <string name="me_clear">清除</string>
     <string name="me_cache_clear_title">清除缓存？</string>
     <string name="me_cache_clear_message">清除图片与动图缓存，不可撤销。</string>
+    <string name="me_replay_tour">使用引导</string>
+    <string name="me_replay_tour_desc">重看功能导览</string>
     <string name="me_check_update">检查更新</string>
     <string name="me_already_latest">当前已是最新版本</string>
     <string name="me_update_available_title">发现新版本 %1$s</string>

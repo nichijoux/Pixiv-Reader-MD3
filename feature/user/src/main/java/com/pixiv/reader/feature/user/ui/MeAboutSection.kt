@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.pixiv.reader.feature.user.R
+import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
 import com.pixiv.reader.core.ui.theme.SettingAccentViolet
@@ -55,6 +57,7 @@ private fun drawableToBitmap(drawable: Drawable): Bitmap {
 @Composable
 internal fun MeAboutSection(
     versionName: String,
+    onReplayTour: () -> Unit,
     onCheckUpdate: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -118,6 +121,14 @@ internal fun MeAboutSection(
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OPEN_SOURCE_LICENSE_URL)))
                 }
             },
+        )
+        MeRow(
+            icon = Icons.Filled.Explore,
+            title = stringResource(R.string.me_replay_tour),
+            subtitle = stringResource(R.string.me_replay_tour_desc),
+            accent = SettingAccentAmber,
+            trailing = { MeArrowTrailing() },
+            onClick = onReplayTour,
         )
         MeRow(
             icon = Icons.Filled.SystemUpdate,

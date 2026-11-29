@@ -65,7 +65,6 @@ import com.pixiv.reader.feature.notification.NotificationRoute
 import com.pixiv.reader.feature.novel.ui.NovelDetailRoute
 import com.pixiv.reader.feature.novel.ui.NovelRankingRoute
 import com.pixiv.reader.feature.novel.ui.NovelSeriesRoute
-import com.pixiv.reader.feature.onboarding.ui.OnboardingRoute
 import com.pixiv.reader.feature.reader.ui.ReaderRoute
 import com.pixiv.reader.feature.user.ui.BlockedRoute
 import com.pixiv.reader.feature.user.ui.DownloadsRoute
@@ -80,7 +79,6 @@ import com.pixiv.reader.feature.watchlist.WatchlistSegment
 import kotlinx.coroutines.launch
 
 const val ROUTE_AUTH = "auth"
-const val ROUTE_ONBOARDING = "onboarding"
 const val ROUTE_MAIN = "main"
 
 // search 为跨 Tab 搜索词，sn=1 表示小说标签
@@ -139,12 +137,8 @@ fun PixivNavGraph(
     pendingDeepLink: Intent? = null,
     onDeepLinkHandled: (Intent) -> Unit = {},
 ) {
-    // startDestination 只在首次装配确定，后续状态变化通过替换返回栈切换
-    val rootRoute = when {
-        !onboardingComplete -> ROUTE_ONBOARDING
-        isLoggedIn -> ROUTE_MAIN
-        else -> ROUTE_AUTH
-    }
+    // startDestination 只在首次装配确定，后续登录态变化通过替换返回栈切换；实景引导在登录进入主壳后展示
+    val rootRoute = if (isLoggedIn) ROUTE_MAIN else ROUTE_AUTH
     val startDestination = rememberSaveable { rootRoute }
     val rootRoutePattern = if (rootRoute == ROUTE_MAIN) MAIN_ROUTE_PATTERN else rootRoute
 
@@ -193,9 +187,6 @@ fun PixivNavGraph(
             }
         },
     ) {
-        composable(ROUTE_ONBOARDING) {
-            OnboardingRoute(onFinished = onCompleteOnboarding)
-        }
         composable(ROUTE_AUTH) {
             // 登录成功统一由底部 LaunchedEffect 按登录态替换栈，避免双路导航
             AuthRoute(onLoginSuccess = {})
@@ -295,6 +286,8 @@ fun PixivNavGraph(
                     onExitSearchSession = {
                         navController.safeBack()
                     },
+                    onboardingComplete = onboardingComplete,
+                    onCompleteOnboarding = onCompleteOnboarding,
                     initialSearch = initialSearch,
                     initialSearchTagType = initialTagType,
                 )
@@ -960,7 +953,7 @@ fun PixivNavGraph(
         // 引导完成/登录/登出时替换整栈；已登录的内容页保留当前栈
         val route = navController.currentDestination?.route
         val replaceRoot = when (rootRoute) {
-            ROUTE_MAIN -> route == ROUTE_ONBOARDING || route == ROUTE_AUTH
+            ROUTE_MAIN -> route == ROUTE_AUTH
             else -> route != rootRoute
         }
         if (replaceRoot) {

@@ -137,6 +137,8 @@
     <string name="me_clear">清除</string>
     <string name="me_cache_clear_title">清除快取？</string>
     <string name="me_cache_clear_message">清除圖片與動圖快取，不可撤銷。</string>
+    <string name="me_replay_tour">使用引導</string>
+    <string name="me_replay_tour_desc">重看功能導覽</string>
     <string name="me_check_update">檢查更新</string>
     <string name="me_already_latest">當前已是最新版本</string>
     <string name="me_update_available_title">發現新版本 %1$s</string>

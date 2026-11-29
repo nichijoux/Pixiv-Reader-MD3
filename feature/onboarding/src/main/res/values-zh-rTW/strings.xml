@@ -2,11 +2,20 @@
 <resources>
     <string name="onboarding_skip">跳過</string>
     <string name="onboarding_next">下一步</string>
-    <string name="onboarding_start">開始使用</string>
-    <string name="onboarding_title_discover">發現精選內容</string>
-    <string name="onboarding_desc_discover">瀏覽熱門插畫、漫畫與小說，使用多維度篩選搜尋喜愛的作品</string>
-    <string name="onboarding_title_reader">沉浸式閱讀體驗</string>
-    <string name="onboarding_desc_reader">自訂字型與排版，支援簡繁轉換，還可匯入本機 TXT 與 EPUB</string>
-    <string name="onboarding_title_bookmark">收藏與關注</string>
-    <string name="onboarding_desc_bookmark">收藏作品、關注繪師、追更連載，隨時隨地下載離線閱讀</string>
+    <string name="tour_prev">上一步</string>
+    <string name="tour_done">完成</string>
+    <string name="tour_step_counter">%1$d / %2$d</string>
+
+    <string name="tour_search_title">搜尋與發現</string>
+    <string name="tour_search_desc">搜尋插畫、小說與繪師，支援多維篩選、排行榜及按 ID 直達。</string>
+    <string name="tour_notifications_title">通知與私信</string>
+    <string name="tour_notifications_desc">查看按讚、評論、新關注與站內私信入口。</string>
+    <string name="tour_manga_title">作品與榜單</string>
+    <string name="tour_manga_desc">切換插畫、漫畫、動圖流與多維榜單；長按卡片可稍後再看或屏蔽。</string>
+    <string name="tour_novel_title">小說閱讀</string>
+    <string name="tour_novel_desc">支援自訂排版、簡繁轉換、連載追更與多格式離線匯出。</string>
+    <string name="tour_follow_title">關注動態</string>
+    <string name="tour_follow_desc">按創作者快速篩選已關注繪師與作者的最新更新。</string>
+    <string name="tour_me_title">我的與離線</string>
+    <string name="tour_me_desc">管理收藏、下載與本機 TXT/EPUB 閱讀，作者頁支援批量下載；隨時可在此重看引導。</string>
 </resources>

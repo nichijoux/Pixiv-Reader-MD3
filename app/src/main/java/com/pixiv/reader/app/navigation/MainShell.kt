@@ -62,8 +62,10 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.compose.LocalSavedStateRegistryOwner
 import com.pixiv.reader.app.R
 import com.pixiv.reader.core.common.model.TagType
+import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavItem
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavScaffold
+import com.pixiv.reader.feature.onboarding.ui.AppTourHost
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentGreen
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
@@ -153,24 +155,28 @@ private fun rememberTabs(): List<AdaptiveNavItem> = listOf(
         stringResource(R.string.main_tab_manga),
         Icons.Filled.Collections,
         accent = SettingAccentViolet,
+        tourTarget = AppTourTarget.TAB_MANGA,
     ),
     AdaptiveNavItem(
         "novel_tab",
         stringResource(R.string.main_tab_novel),
         Icons.AutoMirrored.Filled.MenuBook,
         accent = SettingAccentTeal,
+        tourTarget = AppTourTarget.TAB_NOVEL,
     ),
     AdaptiveNavItem(
         "follow_tab",
         stringResource(R.string.main_tab_follow),
         Icons.Filled.Favorite,
         accent = SettingAccentPink,
+        tourTarget = AppTourTarget.TAB_FOLLOW,
     ),
     AdaptiveNavItem(
         "me_tab",
         stringResource(R.string.main_tab_me),
         Icons.Filled.Person,
         accent = SettingAccentGreen,
+        tourTarget = AppTourTarget.TAB_ME,
     ),
 )
 
@@ -207,6 +213,8 @@ fun MainShell(
     onOpenReader: (Long) -> Unit,
     onOpenCover: (String) -> Unit,
     onExitSearchSession: () -> Unit,
+    onboardingComplete: Boolean = true,
+    onCompleteOnboarding: () -> Unit = {},
     initialSearch: String? = null,
     initialSearchTagType: TagType? = null,
 ) {
@@ -214,6 +222,8 @@ fun MainShell(
     val hasInitialSearch = initialSearch?.isNotBlank() == true
     var activeTab by rememberSaveable { mutableStateOf("home_tab") }
     var discoverOpen by rememberSaveable { mutableStateOf(hasInitialSearch) }
+    var replayingTour by rememberSaveable { mutableStateOf(false) }
+    val showAppTour = !hasInitialSearch && !discoverOpen && (!onboardingComplete || replayingTour)
     // 5 个主 Tab 按首次访问懒加载后常驻保活，切 Tab 零销毁零重建（旋转后自动补入当前 activeTab）
     val visitedTabs = remember {
         mutableStateListOf<String>().apply {
@@ -278,12 +288,20 @@ fun MainShell(
     }
     val tabStoreVm: MainShellTabStoreViewModel = viewModel()
 
+    AppTourHost(
+        active = showAppTour,
+        onFinish = {
+            replayingTour = false
+            if (!onboardingComplete) onCompleteOnboarding()
+        },
+    ) {
     AdaptiveNavScaffold(
         items = tabs,
         selectedRoute = if (discoverOpen) "discover_tab" else activeTab,
         onSelect = { route -> navigateToTab(route) },
-        // 发现页隐藏底栏
+        // 发现页隐藏底栏；实景引导期间强制保活底栏避免高亮目标被自动隐藏
         showBottomBar = !discoverOpen,
+        keepBottomBarVisible = showAppTour,
     ) { padding ->
         Box(
             modifier = Modifier
@@ -377,6 +395,13 @@ fun MainShell(
                         onOpenFanbox = onOpenFanbox,
                         onOpenFanboxWeb = onOpenFanboxWeb,
                         onOpenComic = onOpenComic,
+                        onReplayTour = {
+                            activeTab = "home_tab"
+                            discoverOpen = false
+                            activeSearch = null
+                            if ("home_tab" !in visitedTabs) visitedTabs.add("home_tab")
+                            replayingTour = true
+                        },
                     )
                 }
             }
@@ -418,6 +443,7 @@ fun MainShell(
                 }
             }
         }
+    }
     }
 }
 

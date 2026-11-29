@@ -83,8 +83,11 @@ import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.common.ui.classifyWindowWidth
 import com.pixiv.reader.core.common.ui.useRail
+import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ui.theme.LocalColorStyleEnabled
 import com.pixiv.reader.core.ui.theme.resolveAccent
 import kotlinx.coroutines.launch
@@ -96,6 +99,7 @@ data class AdaptiveNavItem(
     val icon: ImageVector,
     val selectedIcon: ImageVector = icon,
     val accent: Color = Color.Unspecified,
+    val tourTarget: AppTourTarget? = null,
 )
 
 @Composable
@@ -199,6 +203,7 @@ fun AdaptiveNavScaffold(
     selectedRoute: String?,
     onSelect: (String) -> Unit,
     showBottomBar: Boolean = true,
+    keepBottomBarVisible: Boolean = false,
     navBarStyle: BottomNavBarStyle = LocalBottomNavBarStyle.current,
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -207,13 +212,13 @@ fun AdaptiveNavScaffold(
     val haptic = rememberHapticCue()
     val autoHideController = rememberBottomBarAutoHideController()
 
-    LaunchedEffect(selectedRoute, showBottomBar, navBarStyle) {
+    LaunchedEffect(selectedRoute, showBottomBar, navBarStyle, keepBottomBarVisible) {
         autoHideController.show()
     }
 
     var barHeightPx by remember { mutableIntStateOf(0) }
     val hiddenFraction by animateFloatAsState(
-        targetValue = if (autoHideController.isVisible) 0f else 1f,
+        targetValue = if (keepBottomBarVisible || autoHideController.isVisible) 0f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "navBarAutoHide",
     )
@@ -274,7 +279,15 @@ fun AdaptiveNavScaffold(
                                 disabledTextColor = scheme.onSurfaceVariant.copy(alpha = 0.38f),
                             )
                         }
+                        val tourModifier = item.tourTarget?.let { target ->
+                            Modifier.appTourTarget(
+                                target = target,
+                                shape = RevealShape.RoundRect(16.dp),
+                                padding = PaddingValues(4.dp),
+                            )
+                        } ?: Modifier
                         WideNavigationRailItem(
+                            modifier = tourModifier,
                             selected = selected,
                             onClick = {
                                 if (!selected) {
@@ -506,10 +519,18 @@ private fun SlidingIndicatorNavigationBar(
                         }
                         // 无涟漪：由滑块与图标缩放表达选中态，避免涟漪盖住滑块层次
                         val interactionSource = remember { MutableInteractionSource() }
+                        val tourModifier = item.tourTarget?.let { target ->
+                            Modifier.appTourTarget(
+                                target = target,
+                                shape = RevealShape.RoundRect(16.dp),
+                                padding = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
+                            )
+                        } ?: Modifier
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(NavBarHeight)
+                                .then(tourModifier)
                                 .selectable(
                                     selected = selected,
                                     role = Role.Tab,
@@ -632,10 +653,18 @@ private fun FloatingCapsuleNavigationBar(
                             colorScheme.onSecondaryContainer
                         }
                         val interactionSource = remember { MutableInteractionSource() }
+                        val tourModifier = item.tourTarget?.let { target ->
+                            Modifier.appTourTarget(
+                                target = target,
+                                shape = RevealShape.RoundRect(24.dp),
+                                padding = PaddingValues(2.dp),
+                            )
+                        } ?: Modifier
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .then(tourModifier)
                                 .selectable(
                                     selected = selected,
                                     role = Role.Tab,

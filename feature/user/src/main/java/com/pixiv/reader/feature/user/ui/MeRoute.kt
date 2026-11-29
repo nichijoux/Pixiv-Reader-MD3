@@ -81,6 +81,7 @@ fun MeRoute(
     onOpenFanbox: () -> Unit,
     onOpenFanboxWeb: (String, String) -> Unit,
     onOpenComic: () -> Unit,
+    onReplayTour: () -> Unit = {},
     // 主壳「再次点击当前 Tab」回顶信号（计数 key，变化即滚回顶部）
     reselectKey: Int = 0,
     viewModel: MeViewModel = hiltViewModel(),
@@ -307,6 +308,7 @@ fun MeRoute(
                     SectionTitle(stringResource(R.string.me_section_about))
                     MeAboutSection(
                         versionName = viewModel.versionName,
+                        onReplayTour = onReplayTour,
                         onCheckUpdate = { viewModel.checkUpdate() },
                     )
                 }

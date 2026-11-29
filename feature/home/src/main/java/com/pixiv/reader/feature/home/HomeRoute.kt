@@ -63,10 +63,13 @@ import com.pixiv.reader.core.network.illust.IllustViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
+import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
@@ -157,12 +160,25 @@ fun HomeRoute(
                         Spacer(Modifier.width(12.dp))
                         HomeSearchBar(
                             onClick = onOpenSearch,
-                            modifier = modifier.weight(1f),
+                            modifier = modifier
+                                .weight(1f)
+                                .appTourTarget(
+                                    target = AppTourTarget.HOME_SEARCH,
+                                    shape = RevealShape.RoundRect(24.dp),
+                                    padding = PaddingValues(4.dp),
+                                ),
                         )
                     }
                 },
                 actions = {
-                    IconButton(onClick = onOpenNotifications) {
+                    IconButton(
+                        onClick = onOpenNotifications,
+                        modifier = Modifier.appTourTarget(
+                            target = AppTourTarget.HOME_NOTIFICATIONS,
+                            shape = RevealShape.Circle,
+                            padding = PaddingValues(4.dp),
+                        ),
+                    ) {
                         Icon(
                             Icons.Filled.Notifications,
                             contentDescription = stringResource(R.string.home_cd_notifications),
