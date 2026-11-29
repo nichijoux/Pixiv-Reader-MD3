@@ -26,9 +26,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,16 +57,23 @@ import com.svenjacobs.reveal.shapes.balloon.Balloon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class TourAnchorZone { TOP_BAR, NAV_BAR }
+internal enum class TourAnchorZone { TOP_BAR, NAV_BAR }
 
-private data class AppTourStep(
+internal data class AppTourStep(
     val target: AppTourTarget,
     val zone: TourAnchorZone,
     @param:StringRes val titleRes: Int,
     @param:StringRes val descRes: Int,
 )
 
-private val APP_TOUR_STEPS = listOf(
+private val RAIL_TOGGLE_STEP = AppTourStep(
+    target = AppTourTarget.NAV_RAIL_TOGGLE,
+    zone = TourAnchorZone.NAV_BAR,
+    titleRes = R.string.tour_rail_toggle_title,
+    descRes = R.string.tour_rail_toggle_desc,
+)
+
+private val BASE_TOP_STEPS = listOf(
     AppTourStep(
         target = AppTourTarget.HOME_SEARCH,
         zone = TourAnchorZone.TOP_BAR,
@@ -78,6 +86,9 @@ private val APP_TOUR_STEPS = listOf(
         titleRes = R.string.tour_notifications_title,
         descRes = R.string.tour_notifications_desc,
     ),
+)
+
+private val BASE_NAV_STEPS = listOf(
     AppTourStep(
         target = AppTourTarget.TAB_MANGA,
         zone = TourAnchorZone.NAV_BAR,
@@ -104,9 +115,27 @@ private val APP_TOUR_STEPS = listOf(
     ),
 )
 
+internal fun tourStepsFor(useRail: Boolean): List<AppTourStep> = buildList {
+    addAll(BASE_TOP_STEPS)
+    if (useRail) add(RAIL_TOGGLE_STEP)
+    addAll(BASE_NAV_STEPS)
+}
+
+/** 旋转或折叠屏跨越 600dp 阈值时，按目标键恢复步骤索引；平板专属步骤退回手机端时顺延至下一导航项。 */
+internal fun resolveTourStepIndex(steps: List<AppTourStep>, currentTarget: AppTourTarget?): Int {
+    if (steps.isEmpty() || currentTarget == null) return 0
+    val exact = steps.indexOfFirst { it.target == currentTarget }
+    if (exact >= 0) return exact
+    if (currentTarget == AppTourTarget.NAV_RAIL_TOGGLE) {
+        return steps.indexOfFirst { it.target == AppTourTarget.TAB_MANGA }.coerceAtLeast(0)
+    }
+    return 0
+}
+
 /**
  * 登录后实景聚光灯引导宿主（基于 svenjacobs/reveal，driver.js 风格）：
- * 通过 [LocalAppTourRevealState] 跨模块收集主壳与首页真实控件坐标，支持圆角挖孔、指向气泡、步骤进退与跳过。
+ * 通过 [LocalAppTourRevealState] 跨模块收集主壳与首页真实控件坐标，支持手机底栏与平板侧栏、
+ * 圆角挖孔、目标锚定箭头气泡、横竖屏/分屏切换续播与跳过。
  */
 @Composable
 fun AppTourHost(
@@ -119,10 +148,13 @@ fun AppTourHost(
     val scope = rememberCoroutineScope()
     val haptic = rememberHapticCue()
     val useRail = currentWindowSizeClass().useRail()
-    var stepIndex by remember { mutableIntStateOf(0) }
+    val steps = remember(useRail) { tourStepsFor(useRail) }
+    var currentTarget by rememberSaveable { mutableStateOf<AppTourTarget?>(null) }
+    val stepIndex = resolveTourStepIndex(steps, currentTarget)
 
     fun finishTour() {
         scope.launch {
+            currentTarget = null
             revealState.hide()
             onFinish()
         }
@@ -131,14 +163,15 @@ fun AppTourHost(
     fun moveToStep(targetIndex: Int) {
         scope.launch {
             var idx = targetIndex
-            while (idx in APP_TOUR_STEPS.indices) {
-                val target = APP_TOUR_STEPS[idx].target
+            while (idx in steps.indices) {
+                val target = steps[idx].target
                 if (revealState.containsRevealable(target) && revealState.tryReveal(target)) {
-                    stepIndex = idx
+                    currentTarget = target
                     return@launch
                 }
                 idx += if (targetIndex >= stepIndex) 1 else -1
             }
+            currentTarget = null
             revealState.hide()
             onFinish()
         }
@@ -146,7 +179,7 @@ fun AppTourHost(
 
     fun goNext() {
         haptic(PixivHaptics.HapticCue.SELECT)
-        if (stepIndex < APP_TOUR_STEPS.lastIndex) {
+        if (stepIndex < steps.lastIndex) {
             moveToStep(stepIndex + 1)
         } else {
             finishTour()
@@ -160,26 +193,28 @@ fun AppTourHost(
         }
     }
 
-    // 首次进入主壳或重看引导时等待首步目标（首页搜索栏）完成布局测量后再点亮，超时才回退到首个可用目标
-    LaunchedEffect(active) {
+    // 首次进入、重看或平板/折叠屏在底栏↔侧栏间切换时，等待目标完成测量后再点亮并保持进度不丢
+    LaunchedEffect(active, useRail) {
         if (!active) {
+            currentTarget = null
             revealState.hide()
             return@LaunchedEffect
         }
-        stepIndex = 0
+        val desiredIndex = resolveTourStepIndex(steps, currentTarget)
+        val desiredTarget = steps[desiredIndex].target
         delay(240)
-        val primaryTarget = APP_TOUR_STEPS.first().target
-        repeat(15) {
-            if (revealState.containsRevealable(primaryTarget) && revealState.tryReveal(primaryTarget)) {
-                stepIndex = 0
+        repeat(20) {
+            if (revealState.containsRevealable(desiredTarget) && revealState.tryReveal(desiredTarget)) {
+                currentTarget = desiredTarget
                 return@LaunchedEffect
             }
             delay(60)
         }
-        val fallbackIndex = APP_TOUR_STEPS.indexOfFirst { revealState.containsRevealable(it.target) }
-        if (fallbackIndex >= 0 && revealState.tryReveal(APP_TOUR_STEPS[fallbackIndex].target)) {
-            stepIndex = fallbackIndex
+        val fallbackIndex = steps.indexOfFirst { revealState.containsRevealable(it.target) }
+        if (fallbackIndex >= 0 && revealState.tryReveal(steps[fallbackIndex].target)) {
+            currentTarget = steps[fallbackIndex].target
         } else {
+            currentTarget = null
             onFinish()
         }
     }
@@ -197,13 +232,13 @@ fun AppTourHost(
             onOverlayClick = { goNext() },
             overlayContent = { key ->
                 val target = key as? AppTourTarget ?: return@Reveal
-                val index = APP_TOUR_STEPS.indexOfFirst { it.target == target }
+                val index = steps.indexOfFirst { it.target == target }
                 if (index < 0) return@Reveal
-                val step = APP_TOUR_STEPS[index]
+                val step = steps[index]
                 TourPopoverBalloon(
                     step = step,
                     stepIndex = index,
-                    totalSteps = APP_TOUR_STEPS.size,
+                    totalSteps = steps.size,
                     useRail = useRail,
                     onPrevious = ::goPrevious,
                     onNext = ::goNext,
@@ -226,20 +261,22 @@ private fun RevealOverlayScope.TourPopoverBalloon(
     onNext: () -> Unit,
     onSkip: () -> Unit,
 ) {
+    // anchorToReveal=true 让箭头始终指向目标中心（通知图标靠右或侧栏项靠上下边缘时气泡避让后仍对准目标）
     val (alignModifier, arrow) = when {
         step.zone == TourAnchorZone.TOP_BAR -> Pair(
             Modifier.align(RevealOverlayArrangement.Bottom),
-            Arrow.top(),
+            Arrow.top(anchorToReveal = true),
         )
         useRail -> Pair(
             Modifier.align(RevealOverlayArrangement.End),
-            Arrow.start(),
+            Arrow.start(anchorToReveal = true),
         )
         else -> Pair(
             Modifier.align(RevealOverlayArrangement.Top),
-            Arrow.bottom(),
+            Arrow.bottom(anchorToReveal = true),
         )
     }
+    val maxBalloonWidth = if (useRail) 360.dp else 312.dp
 
     Balloon(
         arrow = arrow,
@@ -248,7 +285,7 @@ private fun RevealOverlayScope.TourPopoverBalloon(
         elevation = 8.dp,
         modifier = alignModifier
             .padding(horizontal = Spacing.md, vertical = Spacing.sm)
-            .widthIn(max = 312.dp),
+            .widthIn(max = maxBalloonWidth),
     ) {
         Column(
             modifier = Modifier

@@ -15,6 +15,7 @@ import com.svenjacobs.reveal.revealable
 enum class AppTourTarget {
     HOME_SEARCH,
     HOME_NOTIFICATIONS,
+    NAV_RAIL_TOGGLE,
     TAB_MANGA,
     TAB_NOVEL,
     TAB_FOLLOW,

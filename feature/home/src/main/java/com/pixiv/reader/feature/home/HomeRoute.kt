@@ -95,12 +95,17 @@ fun HomeRoute(
     modifier: Modifier = Modifier,
     // 主壳「再次点击当前 Tab」回顶信号（计数 key，变化即滚回顶部）
     reselectKey: Int = 0,
+    tourActive: Boolean = false,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val trendingTags by viewModel.trendingTags.collectAsStateWithLifecycle()
     // 平板详情 pane 的选中 id；手机端不启用恒为 null
     var selectedIllustId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // 平板端开启或重看实景引导时收起右栏，避免列表左移让位影响首页聚光灯定位
+    LaunchedEffect(tourActive) {
+        if (tourActive) selectedIllustId = null
+    }
     val pagerState = rememberPagerState(initialPage = tab.ordinal, pageCount = { HomeTab.entries.size })
     val scope = rememberCoroutineScope()
     val haptic = rememberHapticCue()

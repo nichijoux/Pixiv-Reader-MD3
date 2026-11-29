@@ -21,4 +21,5 @@ composeCompiler {
 
 dependencies {
     api(project(":core:ui"))
+    testImplementation(libs.junit)
 }

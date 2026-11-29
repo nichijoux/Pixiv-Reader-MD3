@@ -243,7 +243,14 @@ fun AdaptiveNavScaffold(
                     state = railState,
                     modifier = Modifier.fillMaxHeight(),
                     header = {
-                        IconButton(onClick = { railScope.launch { railState.toggle() } }) {
+                        IconButton(
+                            onClick = { railScope.launch { railState.toggle() } },
+                            modifier = Modifier.appTourTarget(
+                                target = AppTourTarget.NAV_RAIL_TOGGLE,
+                                shape = RevealShape.Circle,
+                                padding = PaddingValues(4.dp),
+                            ),
+                        ) {
                             Icon(Icons.Filled.Menu, contentDescription = null)
                         }
                     },

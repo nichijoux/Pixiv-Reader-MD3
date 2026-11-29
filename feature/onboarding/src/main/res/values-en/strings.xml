@@ -10,6 +10,8 @@
     <string name="tour_search_desc">Search artworks, novels, and artists with filters, rankings, and ID quick-open.</string>
     <string name="tour_notifications_title">Notifications</string>
     <string name="tour_notifications_desc">Check likes, comments, new followers, and messages.</string>
+    <string name="tour_rail_toggle_title">Navigation Rail</string>
+    <string name="tour_rail_toggle_desc">Tap here to expand or collapse the side rail labels. On tablets, tapping a card opens details side by side.</string>
     <string name="tour_manga_title">Artworks &amp; Rankings</string>
     <string name="tour_manga_desc">Switch between illustrations, manga, ugoira, and rankings. Long-press cards to save or block.</string>
     <string name="tour_novel_title">Novel Reader</string>

@@ -10,6 +10,8 @@
     <string name="tour_search_desc">搜尋插畫、小說與繪師，支援多維篩選、排行榜及按 ID 直達。</string>
     <string name="tour_notifications_title">通知與私信</string>
     <string name="tour_notifications_desc">查看按讚、評論、新關注與站內私信入口。</string>
+    <string name="tour_rail_toggle_title">側邊導覽列</string>
+    <string name="tour_rail_toggle_desc">平板端提供左側導覽列，點擊此處可隨時展開或收起圖示標籤；點擊作品卡片可在右側雙欄預覽詳情。</string>
     <string name="tour_manga_title">作品與榜單</string>
     <string name="tour_manga_desc">切換插畫、漫畫、動圖流與多維榜單；長按卡片可稍後再看或屏蔽。</string>
     <string name="tour_novel_title">小說閱讀</string>

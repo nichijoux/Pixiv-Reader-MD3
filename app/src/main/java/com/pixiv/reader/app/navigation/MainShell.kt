@@ -320,6 +320,7 @@ fun MainShell(
                 when (route) {
                     "home_tab" -> HomeRoute(
                         reselectKey = tabReselectKeys["home_tab"] ?: 0,
+                        tourActive = showAppTour,
                         onOpenSearch = { navigateToTab("discover_tab") },
                         onSearchTag = { tag -> launchTagSearch(tag) },
                         onOpenIllust = onOpenIllust,
