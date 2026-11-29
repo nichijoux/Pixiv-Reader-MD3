@@ -15,7 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,10 +41,14 @@ import androidx.compose.ui.unit.em
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.common.format.formatCountForNovel
+import com.pixiv.reader.core.ui.component.card.StatMetricItem
 import com.pixiv.reader.core.ui.component.card.TagChip
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.text.HtmlCaptionText
 import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
+import com.pixiv.reader.core.ui.theme.SettingAccentPink
+import com.pixiv.reader.core.ui.theme.SettingAccentTeal
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.feature.novel.R
@@ -133,23 +137,26 @@ internal fun NovelHeader(
                 .padding(top = Spacing.md),
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
-            NovelStatBlock(
+            StatMetricItem(
                 icon = Icons.AutoMirrored.Filled.MenuBook,
                 value = formatCountForNovel(novel.text_length ?: 0),
                 label = stringResource(R.string.novel_stat_word),
                 modifier = Modifier.weight(1f),
+                accent = SettingAccentTeal,
             )
-            NovelStatBlock(
-                icon = Icons.Filled.FavoriteBorder,
+            StatMetricItem(
+                icon = Icons.Filled.Favorite,
                 value = formatCount((novel.total_bookmarks ?: 0).toLong()),
                 label = stringResource(R.string.novel_stat_bookmark),
                 modifier = Modifier.weight(1f),
+                accent = SettingAccentPink,
             )
-            NovelStatBlock(
+            StatMetricItem(
                 icon = Icons.Filled.Visibility,
                 value = formatCount((novel.total_view ?: 0).toLong()),
                 label = stringResource(R.string.novel_stat_view),
                 modifier = Modifier.weight(1f),
+                accent = SettingAccentBlue,
             )
         }
         val tags = novel.tags.orEmpty().take(8)
@@ -241,39 +248,4 @@ internal fun AuthorFollowPill(
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = Spacing.md, vertical = Spacing.xs),
     )
-}
-
-/** 图标 + 数值 + 标签；weight(1f) 均分整行。 */
-@Composable
-internal fun NovelStatBlock(
-    icon: ImageVector,
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                // 16dp 在整页比例下偏小，与数值同档提到 20dp
-                modifier = Modifier.size(Sizes.s20),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = value,
-                style = novelStatValueStyle(),
-                modifier = Modifier.padding(start = Spacing.xsPlus),
-            )
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = Spacing.xxs),
-        )
-    }
 }

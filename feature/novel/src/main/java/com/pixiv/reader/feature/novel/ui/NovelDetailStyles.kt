@@ -29,9 +29,6 @@ internal fun novelAuthorStyle() = MaterialTheme.typography.titleSmall.copy(fontW
 internal fun novelMetaStyle() = MaterialTheme.typography.bodySmall
 
 @Composable
-internal fun novelStatValueStyle() = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
-
-@Composable
 internal fun novelSmallLabelStyle() = MaterialTheme.typography.labelMedium
 
 /** 行高随 type role，不要引入 14.5sp / 25sp 这类非阶梯值。 */

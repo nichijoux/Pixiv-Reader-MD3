@@ -87,6 +87,7 @@ import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.ugoira.UgoiraState
+import com.pixiv.reader.core.ui.component.card.StatMetricItem
 import com.pixiv.reader.core.ui.component.card.TagChip
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
@@ -557,27 +558,32 @@ fun IllustInfoSection(
                 strings = strings,
             )
         }
-        Row(modifier = Modifier.padding(top = Spacing.lg)) {
-            StatBlock(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = Spacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            StatMetricItem(
                 icon = Icons.Filled.Visibility,
                 value = formatCount((illust.total_view ?: 0).toLong()),
                 label = strings.statView,
                 modifier = Modifier.weight(1f),
-                iconAccent = SettingAccentBlue,
+                accent = SettingAccentBlue,
             )
-            StatBlock(
+            StatMetricItem(
                 icon = Icons.Filled.Favorite,
                 value = formatCount((illust.total_bookmarks ?: 0).toLong()),
                 label = strings.statBookmark,
                 modifier = Modifier.weight(1f),
-                iconAccent = SettingAccentPink,
+                accent = SettingAccentPink,
             )
-            StatBlock(
+            StatMetricItem(
                 icon = Icons.Filled.Collections,
                 value = "${illust.page_count}P",
                 label = strings.statPages,
                 modifier = Modifier.weight(1f),
-                iconAccent = SettingAccentAmber,
+                accent = SettingAccentAmber,
             )
         }
         val tags = illust.tags.orEmpty().take(8)
@@ -724,45 +730,6 @@ private fun ActionButtonsRow(
             onClick = onOpenComments,
             modifier = Modifier.weight(1f),
             accent = SettingAccentTeal,
-        )
-    }
-}
-
-@Composable
-private fun StatBlock(
-    icon: ImageVector,
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier,
-    iconAccent: Color = Color.Unspecified,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (iconAccent == Color.Unspecified) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    resolveAccent(iconAccent)
-                },
-                modifier = Modifier.size(Sizes.s20),
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = Spacing.xsPlus),
-            )
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = Spacing.xs),
         )
     }
 }

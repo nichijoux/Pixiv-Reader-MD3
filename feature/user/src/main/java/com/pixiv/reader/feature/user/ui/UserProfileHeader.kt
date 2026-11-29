@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.ButtonDefaults
@@ -45,12 +45,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.Profile
 import com.pixiv.api.model.User
+import com.pixiv.reader.core.common.format.formatCount
+import com.pixiv.reader.core.ui.component.card.StatMetricItem
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
-import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
-import com.pixiv.reader.core.ui.theme.SettingAccentGreen
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
+import com.pixiv.reader.core.ui.theme.SettingAccentTeal
 import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -206,83 +207,44 @@ internal fun UserHeaderDetails(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = Spacing.mdPlus),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = Spacing.md),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
-            StatItem(
-                label = stringResource(R.string.user_stat_illust),
-                value = profile?.total_illusts,
+            StatMetricItem(
                 icon = Icons.Filled.Image,
+                value = profile?.total_illusts?.let { formatCount(it.toLong()) } ?: "-",
+                label = stringResource(R.string.user_stat_illust),
                 accent = SettingAccentViolet,
-            ) {
-                onScrollToSection(UserSection.ILLUST)
-            }
-            StatItem(
-                label = stringResource(R.string.user_stat_novel),
-                value = profile?.total_novels,
+                modifier = Modifier.weight(1f),
+                onClick = { onScrollToSection(UserSection.ILLUST) },
+            )
+            StatMetricItem(
                 icon = Icons.AutoMirrored.Filled.MenuBook,
-                accent = SettingAccentGreen,
-            ) {
-                onScrollToSection(UserSection.NOVEL)
-            }
-            StatItem(
+                value = profile?.total_novels?.let { formatCount(it.toLong()) } ?: "-",
+                label = stringResource(R.string.user_stat_novel),
+                accent = SettingAccentTeal,
+                modifier = Modifier.weight(1f),
+                onClick = { onScrollToSection(UserSection.NOVEL) },
+            )
+            StatMetricItem(
+                icon = Icons.Filled.Favorite,
+                value = profile?.total_bookmarks_public?.let { formatCount(it.toLong()) } ?: "-",
                 label = stringResource(R.string.user_stat_bookmark),
-                value = profile?.total_bookmarks_public,
-                icon = Icons.Filled.BookmarkBorder,
                 accent = SettingAccentPink,
-            ) {
-                onOpenUserBookmarks()
-            }
-            StatItem(
-                label = stringResource(R.string.user_stat_follow),
-                value = profile?.total_follow_users,
+                modifier = Modifier.weight(1f),
+                onClick = onOpenUserBookmarks,
+            )
+            StatMetricItem(
                 icon = Icons.Filled.Person,
+                value = profile?.total_follow_users?.let { formatCount(it.toLong()) } ?: "-",
+                label = stringResource(R.string.user_stat_follow),
                 accent = SettingAccentBlue,
-            ) {
-                onOpenUserFollowing()
-            }
-        }
-    }
-}
-
-/**
- * 图标槽固定尺寸并留对称间距：否则四格文字基线会因有无图标而错位，折叠裁剪区依赖稳定高度。
- */
-@Composable
-private fun StatItem(
-    label: String,
-    value: Int?,
-    icon: ImageVector? = null,
-    accent: Color = Color.Unspecified,
-    onClick: () -> Unit,
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .clip(AppShapes.card)
-            .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.md, vertical = Spacing.xsPlus),
-    ) {
-        if (icon != null) {
-            AccentIconBadge(
-                icon = icon,
-                accent = accent,
-                size = Sizes.s24,
-                cornerRadius = 8.dp,
-                iconSize = 14.dp,
-                modifier = Modifier.padding(bottom = Spacing.xs),
+                modifier = Modifier.weight(1f),
+                onClick = onOpenUserFollowing,
             )
         }
-        Text(
-            text = value?.toString() ?: "-",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -326,13 +288,14 @@ internal fun UserProfileSkeleton() {
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.smPlus),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             repeat(4) {
                 Box(
                     modifier = Modifier
-                        .size(56.dp, 34.dp)
-                        .clip(AppShapes.cardSmall)
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(AppShapes.card)
                         .background(color),
                 )
             }
