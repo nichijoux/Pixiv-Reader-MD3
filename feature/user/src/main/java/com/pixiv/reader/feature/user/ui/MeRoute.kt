@@ -5,8 +5,10 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -138,17 +140,16 @@ fun MeRoute(
             }
             val fanboxTitle = stringResource(R.string.me_fanbox_title)
             val navBarBottomPadding = LocalNavBarBottomPadding.current
+            val systemNavBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             // 按分组拆成 LazyColumn 懒加载项，首帧只组合当前屏可见卡片，避免屏幕外 6 个 PillSegmentedRow 一次子组合卡顿
             LazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding(),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = Spacing.lg,
                     top = Spacing.lg,
                     end = Spacing.lg,
-                    bottom = Spacing.lg + navBarBottomPadding,
+                    bottom = Spacing.lg + navBarBottomPadding + systemNavBottomPadding,
                 ),
             ) {
                 // ── 账号信息（个人资料 + 退出登录，与下方设置统一分组卡片风格） ──
