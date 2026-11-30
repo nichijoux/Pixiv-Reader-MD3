@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.discover.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.core.ui.theme.Spacing
 
@@ -42,7 +44,11 @@ internal fun SearchField(
     fieldModifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.mdPlus, vertical = Spacing.sm),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heroReturnChrome()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = Spacing.mdPlus, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
@@ -80,7 +86,7 @@ internal fun SearchField(
             onClick = onOpenFilter,
             modifier = Modifier
                 .clip(AppShapes.circle)
-                .size(42.dp),
+                .size(48.dp),
         ) {
             Icon(
                 Icons.Filled.FilterList,

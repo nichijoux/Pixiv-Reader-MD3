@@ -45,6 +45,11 @@ private val KEY_COLOR_STYLE = booleanPreferencesKey("color_style_enabled")
 private val KEY_BOTTOM_NAV_BAR_STYLE = intPreferencesKey("bottom_nav_bar_style")
 private val KEY_THEME_MODE = intPreferencesKey("theme_mode")
 private val KEY_APP_FONT_SCALE = floatPreferencesKey("app_font_scale")
+private val KEY_APP_FONT_FOLLOW_SYSTEM = booleanPreferencesKey("app_font_follow_system")
+private val KEY_SAVED_SEARCHES = stringPreferencesKey("saved_searches")
+
+private fun Preferences.appFontFollowsSystem(): Boolean =
+    this[KEY_APP_FONT_FOLLOW_SYSTEM] ?: !contains(KEY_APP_FONT_SCALE)
 
 /** 冷启动首帧同步偏好快照：避免首帧先渲染默认主题/底栏再异步闪切。 */
 data class StartupPrefs(
@@ -55,10 +60,11 @@ data class StartupPrefs(
     val colorStyleEnabled: Boolean = false,
     val bottomNavBarStyle: BottomNavBarStyle = BottomNavBarStyle.DOCKED,
     val appFontScale: Float = 1f,
+    val appFontFollowsSystem: Boolean = true,
 )
 
 private const val STARTUP_MMKV_ID = "pixiv_startup_prefs"
-private const val MK_MIGRATED = "startup_migrated_v1"
+private const val MK_MIGRATED = "startup_migrated_v2"
 private const val MK_APP_LANGUAGE = "app_language"
 private const val MK_ONBOARDING_COMPLETE = "onboarding_complete"
 private const val MK_THEME_MODE = "theme_mode"
@@ -66,6 +72,7 @@ private const val MK_DYNAMIC_COLOR = "dynamic_color"
 private const val MK_COLOR_STYLE = "color_style_enabled"
 private const val MK_BOTTOM_NAV_BAR_STYLE = "bottom_nav_bar_style"
 private const val MK_APP_FONT_SCALE = "app_font_scale"
+private const val MK_APP_FONT_FOLLOW_SYSTEM = "app_font_follow_system"
 
 /**
  * 冷启动镜像缓存（MMKV mmap 微秒级同步读）：仅在未迁移时回退一次 DataStore 同步读并落盘镜像，
@@ -86,6 +93,7 @@ private fun writeStartupSnapshotToMmkv(kv: MMKV, snapshot: StartupPrefs) {
     kv.encode(MK_COLOR_STYLE, snapshot.colorStyleEnabled)
     kv.encode(MK_BOTTOM_NAV_BAR_STYLE, snapshot.bottomNavBarStyle.value)
     kv.encode(MK_APP_FONT_SCALE, snapshot.appFontScale)
+    kv.encode(MK_APP_FONT_FOLLOW_SYSTEM, snapshot.appFontFollowsSystem)
     kv.encode(MK_MIGRATED, true)
 }
 
@@ -103,6 +111,7 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
                 kv.decodeInt(MK_BOTTOM_NAV_BAR_STYLE, BottomNavBarStyle.DOCKED.value),
             ),
             appFontScale = kv.decodeFloat(MK_APP_FONT_SCALE, 1f),
+            appFontFollowsSystem = kv.decodeBool(MK_APP_FONT_FOLLOW_SYSTEM, true),
         )
     }
     val prefs = runBlocking { context.dataStore.data.first() }
@@ -116,6 +125,7 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
             prefs[KEY_BOTTOM_NAV_BAR_STYLE] ?: BottomNavBarStyle.DOCKED.value,
         ),
         appFontScale = prefs[KEY_APP_FONT_SCALE] ?: 1f,
+        appFontFollowsSystem = prefs.appFontFollowsSystem(),
     )
     if (kv != null) {
         writeStartupSnapshotToMmkv(kv, snapshot)
@@ -178,6 +188,15 @@ class UserPreferences @Inject constructor(
         }
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { ThemeMode.from(it[KEY_THEME_MODE] ?: ThemeMode.FOLLOW_SYSTEM.value) }
     val appFontScale: Flow<Float> = context.dataStore.data.map { it[KEY_APP_FONT_SCALE] ?: 1f }
+    val appFontFollowsSystem: Flow<Boolean> = context.dataStore.data.map { it.appFontFollowsSystem() }
+    val appFontScaleOverride: Flow<Float?> = context.dataStore.data.map { prefs ->
+        if (prefs.appFontFollowsSystem()) null else prefs[KEY_APP_FONT_SCALE] ?: 1f
+    }
+    val savedSearches: Flow<String?> = context.dataStore.data.map { it[KEY_SAVED_SEARCHES] }
+
+    suspend fun updateSavedSearches(update: (String?) -> String) {
+        context.dataStore.edit { it[KEY_SAVED_SEARCHES] = update(it[KEY_SAVED_SEARCHES]) }
+    }
 
     val appLanguage: Flow<String> = context.dataStore.data.map { it[KEY_APP_LANGUAGE] ?: AppLanguage.SYSTEM }
     val onboardingComplete: Flow<Boolean> =
@@ -259,6 +278,11 @@ class UserPreferences @Inject constructor(
     suspend fun setAppFontScale(value: Float) {
         context.dataStore.edit { it[KEY_APP_FONT_SCALE] = value }
         openStartupMmkv(context)?.encode(MK_APP_FONT_SCALE, value)
+    }
+
+    suspend fun setAppFontFollowsSystem(value: Boolean) {
+        context.dataStore.edit { it[KEY_APP_FONT_FOLLOW_SYSTEM] = value }
+        openStartupMmkv(context)?.encode(MK_APP_FONT_FOLLOW_SYSTEM, value)
     }
     suspend fun setAutoUpdate(value: Boolean) = context.dataStore.edit { it[KEY_AUTO_UPDATE] = value }
     suspend fun setNovelDefaultTab(value: NovelDefaultTab) = context.dataStore.edit { it[KEY_NOVEL_DEFAULT_TAB] = value.value }

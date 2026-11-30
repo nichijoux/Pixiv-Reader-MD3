@@ -64,6 +64,7 @@ class IllustDownloadWorker(
                                 payloadJson = existing?.payloadJson,
                                 activeBatchId = null,
                                 authorId = existing?.authorId,
+                                authorName = existing?.authorName,
                             ),
                         )
                     }

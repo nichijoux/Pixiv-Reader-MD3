@@ -19,7 +19,7 @@ import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 
 /**
- * 迁移链 [MIGRATION_1_2]～[MIGRATION_7_8] 全部保留并在 DatabaseModule 注册；
+ * 迁移链 [MIGRATION_1_2]～[MIGRATION_8_9] 全部保留并在 DatabaseModule 注册；
  * 后续增改表/列须升 version 并接续写 Migration，列定义须与实体逐列一致供 Room 启动校验。
  */
 @Database(
@@ -33,7 +33,7 @@ import com.pixiv.reader.core.database.entity.SearchHistoryEntity
         BatchDownloadEntity::class,
         BatchDownloadItemEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 abstract class PixivDatabase : RoomDatabase() {
@@ -46,6 +46,38 @@ abstract class PixivDatabase : RoomDatabase() {
     abstract fun batchDownloadDao(): BatchDownloadDao
 
     companion object {
+        val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE reading_progress_new (
+                        novelId INTEGER NOT NULL,
+                        seriesId INTEGER NOT NULL,
+                        title TEXT,
+                        coverUrl TEXT,
+                        chapterOrder INTEGER NOT NULL,
+                        charOffset INTEGER NOT NULL,
+                        percentage INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        sourceKey TEXT NOT NULL,
+                        PRIMARY KEY(novelId, sourceKey)
+                    )
+                    """.trimIndent(),
+                )
+                // 旧记录只有作品 ID，无法追溯其正文来源，保留在原在线键下。
+                db.execSQL(
+                    """
+                    INSERT INTO reading_progress_new
+                    (novelId, seriesId, title, coverUrl, chapterOrder, charOffset, percentage, updatedAt, sourceKey)
+                    SELECT novelId, seriesId, title, coverUrl, chapterOrder, charOffset, percentage, updatedAt, ''
+                    FROM reading_progress
+                    """.trimIndent(),
+                )
+                db.execSQL("DROP TABLE reading_progress")
+                db.execSQL("ALTER TABLE reading_progress_new RENAME TO reading_progress")
+            }
+        }
+
         val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE download_entry ADD COLUMN payloadJson TEXT")

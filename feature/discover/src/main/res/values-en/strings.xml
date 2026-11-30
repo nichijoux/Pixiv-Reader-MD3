@@ -157,4 +157,10 @@
     <string name="ranking_detail_bookmarked">Bookmarked</string>
     <string name="ranking_detail_download">Download</string>
     <string name="ranking_detail_comments">Comments</string>
+    <string name="search_continue">Keep searching</string>
+    <string name="search_remove_filter">Remove filter: %1$s</string>
+    <string name="search_clear_filters">Clear filters</string>
+    <string name="search_save">Save search</string>
+    <string name="search_remove_saved">Remove saved search</string>
+    <string name="search_saved_title">Saved searches</string>
 </resources>

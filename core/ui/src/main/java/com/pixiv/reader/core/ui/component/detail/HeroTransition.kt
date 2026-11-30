@@ -1,9 +1,11 @@
 package com.pixiv.reader.core.ui.component.detail
 
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -20,12 +22,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import com.pixiv.reader.core.ui.component.image.PixivImage
+import com.pixiv.reader.core.ui.theme.heroNavPopEnterFadeSpec
 
 /** 固定短 tween 与路由 enter/exit spring 解耦：双 spring 并联会导致 bounds 拖尾后猛跳。 */
 private const val HERO_BOUNDS_MOTION_MS = 200
+private const val HERO_CHROME_Z_INDEX = 1f
+private const val SEARCH_BAR_HERO_Z_INDEX = 2f
 
 /** 卡片点击时的封面快照，供详情加载期占位衔接 morph（aspectRatio 为 null 时按 1.5f 兜底）。 */
 data class HeroSeed(
@@ -99,6 +105,7 @@ fun Modifier.searchBarHeroBounds(
             sharedContentState = rememberSharedContentState(key = key),
             animatedVisibilityScope = animatedVisibilityScope,
             boundsTransform = { _, _ -> boundsSpec },
+            zIndexInOverlay = SEARCH_BAR_HERO_Z_INDEX,
         )
     }
 }
@@ -135,6 +142,27 @@ fun Modifier.heroBoundsModifier(
             animatedVisibilityScope = visibilityScope,
             boundsTransform = { _, _ -> boundsSpec },
         )
+    }
+}
+
+@Composable
+fun Modifier.heroReturnChrome(): Modifier {
+    if (!LocalHeroMorphEnabled.current) return this
+    val sharedScope = LocalSharedTransitionScope.current ?: return this
+    val transition = LocalNavAnimatedVisibilityScope.current?.transition ?: return this
+    if (transition.currentState == EnterExitState.Visible ||
+        transition.targetState != EnterExitState.Visible
+    ) return this
+
+    // 提到共享层会绕过 NavHost 的整页透明度，在共享层内用同一规格补上淡入。
+    val fadeSpec = heroNavPopEnterFadeSpec(MaterialTheme.motionScheme)
+    val opacity by transition.animateFloat(transitionSpec = { fadeSpec }, label = "heroReturnChrome") {
+        if (it == EnterExitState.Visible) 1f else 0f
+    }
+    return with(sharedScope) {
+        this@heroReturnChrome
+            .renderInSharedTransitionScopeOverlay(zIndexInOverlay = HERO_CHROME_Z_INDEX)
+            .graphicsLayer { alpha = if (isTransitionActive) opacity else 1f }
     }
 }
 

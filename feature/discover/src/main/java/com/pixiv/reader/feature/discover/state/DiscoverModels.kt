@@ -1,8 +1,10 @@
 package com.pixiv.reader.feature.discover.state
 
 import androidx.annotation.StringRes
+import androidx.annotation.Keep
 import com.pixiv.reader.feature.discover.R
 
+@Keep
 enum class SearchType(@param:StringRes val labelRes: Int) {
     ILLUST(R.string.search_type_illust),
     NOVEL(R.string.search_type_novel),
@@ -13,6 +15,7 @@ enum class SearchType(@param:StringRes val labelRes: Int) {
  * sort: popular_preview（一次性热门预览）/ date_desc / date_asc / popular_desc /
  * popular_male_desc / popular_female_desc（后两者仅插画且需会员，见 DiscoverViewModel 降级）。
  */
+@Keep
 data class SearchFilters(
     val sort: String = "popular_desc",
     val searchTarget: String = "partial_match_for_tags",
@@ -40,7 +43,11 @@ data class SearchFilters(
     val isReplaceableOnly: Boolean? = null,
 )
 
+@Keep
+internal data class SavedSearch(val keyword: String, val type: SearchType, val filters: SearchFilters)
+
 /** [wire] 为 UserPreferences 持久化值，变更需兼容存量数据。 */
+@Keep
 enum class AiFilter(val wire: Int) {
     ALL(0),
     HUMAN_ONLY(1),
@@ -52,6 +59,7 @@ enum class AiFilter(val wire: Int) {
 }
 
 /** [wire] 为持久化值；服务端无该参数，由客户端按 x_restrict 过滤。 */
+@Keep
 enum class R18Filter(val wire: Int) {
     ALL(0),
     SAFE_ONLY(1),

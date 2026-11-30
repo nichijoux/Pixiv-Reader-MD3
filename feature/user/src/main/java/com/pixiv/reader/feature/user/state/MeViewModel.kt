@@ -111,6 +111,8 @@ class MeViewModel @Inject constructor(
 
     val appFontScale: StateFlow<Float> =
         userPreferences.appFontScale.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 1f)
+    val appFontFollowsSystem: StateFlow<Boolean> =
+        userPreferences.appFontFollowsSystem.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     val appLanguage: StateFlow<String> =
         userPreferences.appLanguage.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "system")
@@ -179,6 +181,10 @@ class MeViewModel @Inject constructor(
 
     fun setAppFontScale(value: Float) {
         viewModelScope.launch { userPreferences.setAppFontScale(value) }
+    }
+
+    fun setAppFontFollowsSystem(value: Boolean) {
+        viewModelScope.launch { userPreferences.setAppFontFollowsSystem(value) }
     }
 
     /** 落盘结束后回调写入是否成功（取消则正常向上传播，不回调）。 */

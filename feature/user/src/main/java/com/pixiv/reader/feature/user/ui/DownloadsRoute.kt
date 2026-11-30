@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
@@ -41,9 +43,11 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -52,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.Alignment
@@ -105,7 +110,7 @@ fun DownloadsRoute(
     onBack: () -> Unit,
     onOpenIllust: (Long) -> Unit,
     onOpenNovel: (Long) -> Unit,
-    onOpenLocalReader: (Long) -> Unit,
+    onOpenLocalReader: (DownloadEntryEntity) -> Unit,
     onRetry: (DownloadEntryEntity) -> Unit,
     viewModel: DownloadsViewModel = hiltViewModel(),
 ) {
@@ -120,6 +125,15 @@ fun DownloadsRoute(
         scope.launch { notificationHostState.show(openFailedMessage, NotificationType.Error) }
     }
     var pendingDelete by remember { mutableStateOf<DownloadEntryEntity?>(null) }
+    var queueFilter by rememberSaveable { mutableStateOf(DownloadQueueFilter.ALL) }
+    var completedQuery by rememberSaveable { mutableStateOf("") }
+    var completedFormat by rememberSaveable { mutableStateOf<String?>(null) }
+    val pagerState = rememberPagerState(pageCount = { DownloadFilter.entries.size })
+    val downloadsByType = remember(entries) {
+        entries.filter { it.targetType in DOWNLOAD_TARGET_TYPES }
+            .groupBy { if (it.targetType == "novel") DownloadFilter.NOVEL else DownloadFilter.ILLUST }
+            .mapValues { (_, values) -> values.sortedBy { downloadQueuePriority(it.status) } }
+    }
 
     Scaffold(
         snackbarHost = {
@@ -140,16 +154,46 @@ fun DownloadsRoute(
                     onResumePaused = viewModel::resumePausedBatch,
                     onDismiss = viewModel::dismissBatch,
                 )
-                // 选中态跟 Pager 落页，点击反向滚页，落页回调同步 VM 筛选
                 SegmentedPager(
                     tabs = DownloadFilter.entries,
-                    onSelect = viewModel::selectFilter,
+                    onSelect = {},
                     tabLabel = { it.labelRes },
+                    state = pagerState,
+                    pagerModifier = Modifier.weight(1f),
+                    between = {
+                        val entriesForTab = downloadsByType[DownloadFilter.entries[pagerState.currentPage]].orEmpty()
+                        DownloadQueueControls(
+                            selected = queueFilter,
+                            onSelect = { queueFilter = it },
+                            completedQuery = completedQuery,
+                            onQueryChange = { completedQuery = it },
+                            formats = availableDownloadFormats(entriesForTab),
+                            selectedFormat = completedFormat,
+                            onFormatSelect = { completedFormat = it },
+                        )
+                    },
                     pageContent = { _, tab ->
+                        val entriesForTab = downloadsByType[tab].orEmpty()
+                        val visibleEntries = remember(entriesForTab, queueFilter, completedQuery, completedFormat) {
+                            val format = completedFormat?.takeIf { it in availableDownloadFormats(entriesForTab) }
+                            val query = completedQuery.trim()
+                            entriesForTab.filter { entry ->
+                                when (queueFilter) {
+                                    DownloadQueueFilter.ALL -> true
+                                    DownloadQueueFilter.ACTIVE -> downloadQueuePriority(entry.status) == 0
+                                    DownloadQueueFilter.FAILED -> entry.status == DownloadEntryEntity.STATUS_FAILED
+                                    DownloadQueueFilter.DONE -> entry.status == DownloadEntryEntity.STATUS_DONE &&
+                                        (format == null || entry.format == format) && entry.matchesDownloadQuery(query)
+                                }
+                            }
+                        }
+                        if (visibleEntries.isEmpty() && queueFilter != DownloadQueueFilter.ALL) {
+                            EmptyBox(stringResource(R.string.downloads_filter_empty))
+                            return@SegmentedPager
+                        }
                         when (tab) {
                             DownloadFilter.ILLUST -> IllustDownloadList(
-                                // 插画 + 动图（ugoira MP4/ZIP 导出）共用瀑布流卡片
-                                entries = entries.filter { it.targetType == "illust" || it.targetType == "ugoira" },
+                                entries = visibleEntries,
                                 onOpenIllust = onOpenIllust,
                                 onOpenFile = { entry ->
                                     if (!openWithSystemApp(context, entry)) showOpenFailed()
@@ -164,20 +208,18 @@ fun DownloadsRoute(
                                 },
                             )
                             DownloadFilter.NOVEL -> NovelDownloadList(
-                                entries = entries.filter { it.targetType == "novel" },
+                                entries = visibleEntries,
                                 context = context,
                                 onOpen = { entry ->
-                                    // 打开方式由导出格式内聚：IN_APP 本地解析阅读，SYSTEM 交系统应用
-                                    when (ExportFormat.from(entry.format)?.openMethod) {
-                                        ExportOpenMethod.IN_APP ->
-                                            viewModel.openLocal(
-                                                entry = entry,
-                                                onReady = { onOpenLocalReader(entry.targetId) },
-                                                onFailed = showOpenFailed,
-                                            )
-                                        ExportOpenMethod.SYSTEM ->
-                                            if (!openWithSystemApp(context, entry)) showOpenFailed()
-                                        else -> onOpenNovel(entry.targetId)
+                                    if (entry.status != DownloadEntryEntity.STATUS_DONE) {
+                                        onOpenNovel(entry.targetId)
+                                    } else {
+                                        when (ExportFormat.from(entry.format)?.openMethod) {
+                                            ExportOpenMethod.IN_APP -> onOpenLocalReader(entry)
+                                            ExportOpenMethod.SYSTEM ->
+                                                if (!openWithSystemApp(context, entry)) showOpenFailed()
+                                            else -> onOpenNovel(entry.targetId)
+                                        }
                                     }
                                 },
                                 onRetry = onRetry,
@@ -209,6 +251,87 @@ fun DownloadsRoute(
             },
             onDismiss = { pendingDelete = null },
         )
+    }
+}
+
+private enum class DownloadQueueFilter(val labelRes: Int) {
+    ALL(R.string.downloads_queue_all),
+    ACTIVE(R.string.downloads_queue_active),
+    FAILED(R.string.downloads_queue_failed),
+    DONE(R.string.downloads_queue_done),
+}
+
+private val DOWNLOAD_TARGET_TYPES = setOf("illust", "ugoira", "novel")
+
+private fun downloadQueuePriority(status: String): Int = when (DownloadStatus.from(status)) {
+    DownloadStatus.PENDING, DownloadStatus.DOWNLOADING -> 0
+    DownloadStatus.FAILED -> 1
+    DownloadStatus.DONE -> 2
+}
+
+private fun availableDownloadFormats(entries: List<DownloadEntryEntity>): List<String> = entries
+    .asSequence()
+    .filter { it.status == DownloadEntryEntity.STATUS_DONE }
+    .map { it.format }
+    .distinct()
+    .sorted()
+    .toList()
+
+private fun DownloadEntryEntity.matchesDownloadQuery(query: String): Boolean {
+    if (query.isEmpty() || title?.contains(query, ignoreCase = true) == true ||
+        authorName?.contains(query, ignoreCase = true) == true || authorId?.toString() == query
+    ) return true
+    if (targetType != "novel" || payloadJson == null) return false
+    val card = restoreNovelCardData(payloadJson, PAYLOAD_GSON, targetId, title, coverUrl)
+    return card.title.contains(query, ignoreCase = true) || card.authorName.contains(query, ignoreCase = true)
+}
+
+@Composable
+private fun DownloadQueueControls(
+    selected: DownloadQueueFilter,
+    onSelect: (DownloadQueueFilter) -> Unit,
+    completedQuery: String,
+    onQueryChange: (String) -> Unit,
+    formats: List<String>,
+    selectedFormat: String?,
+    onFormatSelect: (String?) -> Unit,
+) {
+    val padding = PaddingValues(horizontal = Spacing.lg)
+    LazyRow(contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        items(DownloadQueueFilter.entries) { filter ->
+            FilterChip(
+                selected = selected == filter,
+                onClick = { onSelect(filter) },
+                label = { Text(stringResource(filter.labelRes)) },
+            )
+        }
+    }
+    if (selected != DownloadQueueFilter.DONE) return
+    OutlinedTextField(
+        value = completedQuery,
+        onValueChange = onQueryChange,
+        label = { Text(stringResource(R.string.downloads_search_completed)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg),
+    )
+    if (formats.size < 2) return
+    LazyRow(contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        item {
+            FilterChip(
+                selected = selectedFormat !in formats,
+                onClick = { onFormatSelect(null) },
+                label = { Text(stringResource(R.string.downloads_all_formats)) },
+            )
+        }
+        items(formats) { format ->
+            val label = formatInfo(format)?.let { stringResource(it.labelRes) }
+                ?: format.ifBlank { stringResource(R.string.downloads_format_image) }
+            FilterChip(
+                selected = selectedFormat == format,
+                onClick = { onFormatSelect(format.takeUnless { it == selectedFormat }) },
+                label = { Text(label) },
+            )
+        }
     }
 }
 

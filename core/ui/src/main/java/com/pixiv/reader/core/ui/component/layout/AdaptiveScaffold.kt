@@ -83,6 +83,7 @@ import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.common.ui.classifyWindowWidth
 import com.pixiv.reader.core.common.ui.useRail
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
@@ -234,6 +235,7 @@ fun AdaptiveNavScaffold(
             Row(modifier = Modifier.fillMaxSize()) {
                 AnimatedVisibility(
                     visible = useRail && showBottomBar,
+                    modifier = Modifier.heroReturnChrome(),
                     enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
                     exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(),
                 ) {
@@ -336,7 +338,7 @@ fun AdaptiveNavScaffold(
             val navBarScaleSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
             AnimatedVisibility(
                 visible = !useRail && showBottomBar,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomCenter).heroReturnChrome(),
                 enter = slideInVertically(animationSpec = navBarEnterSpec) { it } +
                     fadeIn(animationSpec = navBarFadeInSpec),
                 exit = slideOutVertically(animationSpec = navBarEnterSpec) { it } +

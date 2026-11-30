@@ -32,6 +32,7 @@ import com.pixiv.reader.core.network.illust.IllustViewModel
 import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
@@ -94,6 +95,7 @@ internal fun IllustRankingScreen(
         },
         topBar = {
             TopAppBar(
+                modifier = Modifier.heroReturnChrome(),
                 title = {
                     AdaptiveContentTitle(title)
                 },

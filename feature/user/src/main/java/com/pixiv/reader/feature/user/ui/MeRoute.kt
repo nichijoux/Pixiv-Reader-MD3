@@ -92,6 +92,7 @@ fun MeRoute(
     val colorStyleEnabled by viewModel.colorStyleEnabled.collectAsStateWithLifecycle()
     val bottomNavBarStyle by viewModel.bottomNavBarStyle.collectAsStateWithLifecycle()
     val fontScale by viewModel.appFontScale.collectAsStateWithLifecycle()
+    val fontFollowsSystem by viewModel.appFontFollowsSystem.collectAsStateWithLifecycle()
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
     val autoUpdate by viewModel.autoUpdate.collectAsStateWithLifecycle()
     val novelDefaultTab by viewModel.novelDefaultTab.collectAsStateWithLifecycle()
@@ -237,6 +238,7 @@ fun MeRoute(
                         colorStyleEnabled = colorStyleEnabled,
                         bottomNavBarStyle = bottomNavBarStyle,
                         fontScale = fontScale,
+                        fontFollowsSystem = fontFollowsSystem,
                         appLanguage = appLanguage,
                         switchingLanguage = switchingLanguage,
                         onSetThemeMode = viewModel::setThemeMode,
@@ -244,6 +246,7 @@ fun MeRoute(
                         onSetColorStyleEnabled = viewModel::setColorStyleEnabled,
                         onSetBottomNavBarStyle = viewModel::setBottomNavBarStyle,
                         onSetFontScale = viewModel::setAppFontScale,
+                        onSetFontFollowsSystem = viewModel::setAppFontFollowsSystem,
                         onSetAppLanguage = { value, onDone ->
                             switchingLanguage = true
                             viewModel.setAppLanguage(value) { success ->

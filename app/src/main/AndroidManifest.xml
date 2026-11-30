@@ -67,6 +67,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <!-- OAuth PKCE 登录回调：pixiv://account/login?code=... -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

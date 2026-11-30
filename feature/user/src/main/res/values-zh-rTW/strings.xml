@@ -300,4 +300,14 @@
     <string name="batch_error_disk_low">儲存空間不足</string>
     <string name="batch_error_saf_revoked">目錄權限失效，請重選下載位置</string>
     <string name="batch_error_scan_stalled">列表掃描異常</string>
+    <string name="me_font_follow_system">跟隨系統字級</string>
+    <string name="me_font_follow_system_desc">使用 Android 設定中的文字大小</string>
+    <string name="downloads_queue_all">全部</string>
+    <string name="downloads_queue_active">進行中</string>
+    <string name="downloads_queue_failed">失敗</string>
+    <string name="downloads_queue_done">已完成</string>
+    <string name="downloads_filter_empty">沒有符合條件的下載</string>
+    <string name="downloads_search_completed">搜尋標題、作者或作者 ID</string>
+    <string name="downloads_all_formats">全部格式</string>
+    <string name="downloads_format_image">圖片</string>
 </resources>

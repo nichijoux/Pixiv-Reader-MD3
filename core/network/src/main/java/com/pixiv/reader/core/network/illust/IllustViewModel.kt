@@ -405,6 +405,7 @@ class IllustViewModel @Inject constructor(
             status = DownloadEntryEntity.STATUS_PENDING,
             activeBatchId = null,
             authorId = illust?.user?.id?.takeIf { it > 0L },
+            authorName = illust?.user?.name,
         )
         val artifactKey = ArtifactKey.fromEntry(targetType, targetId, format)
         viewModelScope.launch {

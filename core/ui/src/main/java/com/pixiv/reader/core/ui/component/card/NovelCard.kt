@@ -133,6 +133,7 @@ fun NovelCard(
                 indication = LocalIndication.current,
                 onClick = block.onClick,
                 onLongClick = block.onLongClick,
+                onLongClickLabel = block.onLongClick?.let { stringResource(R.string.card_action_menu_cd) },
             ),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,

@@ -11,11 +11,27 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ReadingProgressDao {
 
-    @Query("SELECT * FROM reading_progress WHERE novelId = :novelId")
-    suspend fun getByNovel(novelId: Long): ReadingProgressEntity?
+    @Query("SELECT * FROM reading_progress WHERE novelId = :novelId AND sourceKey = :sourceKey")
+    suspend fun getByNovel(novelId: Long, sourceKey: String = ""): ReadingProgressEntity?
 
     @Query("SELECT * FROM reading_progress ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<ReadingProgressEntity>>
+
+    @Query(
+        """
+        SELECT progress.* FROM reading_progress AS progress
+        WHERE progress.sourceKey = '' AND progress.percentage < 100 AND progress.charOffset > 0
+          AND (progress.seriesId = 0 OR NOT EXISTS (
+              SELECT 1 FROM reading_progress AS newer
+              WHERE newer.sourceKey = '' AND newer.seriesId = progress.seriesId
+                AND (newer.updatedAt > progress.updatedAt
+                    OR (newer.updatedAt = progress.updatedAt AND newer.novelId > progress.novelId))
+          ))
+        ORDER BY progress.updatedAt DESC, progress.novelId DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeRecentUnfinished(limit: Int): Flow<List<ReadingProgressEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: ReadingProgressEntity)

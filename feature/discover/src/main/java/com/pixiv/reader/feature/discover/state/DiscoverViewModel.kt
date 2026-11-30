@@ -2,6 +2,8 @@ package com.pixiv.reader.feature.discover.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import com.pixiv.api.model.AutocompleteTag
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -67,6 +70,15 @@ class DiscoverViewModel @Inject constructor(
 
     private val _hasSearched = MutableStateFlow(false)
     val hasSearched: StateFlow<Boolean> = _hasSearched.asStateFlow()
+    private val _submittedSearch = MutableStateFlow<SavedSearch?>(null)
+    internal val submittedSearch = _submittedSearch.asStateFlow()
+    private val _isPopularPreview = MutableStateFlow(false)
+    val isPopularPreview = _isPopularPreview.asStateFlow()
+    private val gson = Gson()
+    private val savedSearchType = object : TypeToken<List<SavedSearch>>() {}.type
+    internal val savedSearches = userPreferences.savedSearches
+        .map(::decodeSavedSearches)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val searchHistory: StateFlow<List<SearchHistoryEntity>> =
         searchHistoryDao.observeRecent(20)
@@ -100,6 +112,7 @@ class DiscoverViewModel @Inject constructor(
     val novelPaged = PagedState<Novel>(keySelector = { it.id })
     val userPaged = PagedState<UserPreview>(keySelector = { it.user?.id })
     private var searchJob: Job? = null
+    private var moreJob: Job? = null
 
     init {
         loadHotTags()
@@ -135,6 +148,10 @@ class DiscoverViewModel @Inject constructor(
     private fun resetSearchResults() {
         searchJob?.cancel()
         searchJob = null
+        moreJob?.cancel()
+        moreJob = null
+        _submittedSearch.value = null
+        _isPopularPreview.value = false
         illustPaged.reset()
         novelPaged.reset()
         userPaged.reset()
@@ -170,6 +187,28 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 
+    internal fun openSavedSearch(saved: SavedSearch) {
+        query.value = saved.keyword
+        type.value = saved.type
+        search(saved.filters)
+    }
+
+    internal fun setSearchSaved(search: SavedSearch, saved: Boolean) {
+        viewModelScope.launch {
+            try {
+                userPreferences.updateSavedSearches { raw ->
+                    val remaining = decodeSavedSearches(raw).filterNot { it == search }
+                    gson.toJson(if (saved) (listOf(search) + remaining).take(20) else remaining, savedSearchType)
+                }
+            } catch (e: java.io.IOException) {
+                android.util.Log.w("DiscoverViewModel", "保存常用搜索失败", e)
+            }
+        }
+    }
+
+    private fun decodeSavedSearches(raw: String?): List<SavedSearch> =
+        runCatching { gson.fromJson<List<SavedSearch>>(raw, savedSearchType).orEmpty() }.getOrDefault(emptyList())
+
     private fun loadSavedFilters() {
         viewModelScope.launch {
             val sort = runCatching { userPreferences.searchFilterSort.first() }.getOrDefault("popular_desc")
@@ -201,7 +240,9 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 
-    fun search() {
+    fun search() = search(null)
+
+    private fun search(savedFilters: SearchFilters?) {
         val rawWord = query.value.trim()
         if (rawWord.isBlank()) return
         val searchType = type.value
@@ -210,21 +251,35 @@ class DiscoverViewModel @Inject constructor(
         searchJob = viewModelScope.launch {
             filtersRestored.first { it }
             ensureActive()
+            if (savedFilters != null) filters.value = savedFilters
             executeSearch(rawWord, searchType)
         }
     }
 
     private suspend fun executeSearch(rawWord: String, searchType: SearchType) {
         recordHistory(rawWord)
+        val f = filters.value
+        _submittedSearch.value = SavedSearch(
+            rawWord,
+            searchType,
+            when (searchType) {
+                SearchType.USER -> SearchFilters()
+                SearchType.ILLUST -> f.copy(
+                    genre = null, bodyLengthUnit = null, bodyLengthMin = null, bodyLengthMax = null,
+                    isOriginalOnly = null, isReplaceableOnly = null,
+                )
+                SearchType.NOVEL -> f.copy(tool = null, ratioPattern = null, resolutionBucket = null, contentType = null)
+            },
+        )
         if (searchType == SearchType.USER) {
             userPaged.loadInitial(
                 fetch = { pixivRepository.api.searchUsers(rawWord) },
                 fetchNext = { pixivRepository.api.getNextUsers(it) },
             )
+            userPaged.loadMoreWhenSearchIsEmpty()
             return
         }
 
-        val f = filters.value
         // 「Xusers入り」拼入请求以支持非会员收藏量过滤，历史仍只记原始词
         val keywordSuffix = f.keywordUsersBucket?.let { " ${it}users入り" } ?: ""
         val word = rawWord + keywordSuffix
@@ -236,21 +291,25 @@ class DiscoverViewModel @Inject constructor(
         } else {
             f.sort
         }
-        // 非会员用 popular_* 调普通搜索会 400，需降级为 popular_preview 并写回 filters 使结果页渲染分支一致
+        // 非会员用 popular_* 调普通搜索会 400；热门预览缺少的筛选改用可分页搜索。
         val premiumSorts = setOf("popular_desc", "popular_male_desc", "popular_female_desc")
         val usePopularPreview = sort == "popular_preview" ||
             (sort in premiumSorts && !pixivRepository.pixivApi.session.isPremium)
-        val hasNovelLengthFilter = searchType == SearchType.NOVEL && f.bodyLengthUnit != null &&
-            (f.bodyLengthMin != null || f.bodyLengthMax != null)
+        val requiresPagedSearch = f.aiType == AiFilter.AI_ONLY || f.r18Mode != R18Filter.ALL ||
+            if (searchType == SearchType.NOVEL) {
+                f.bookmarkNumMin != null || f.genre != null || f.lang != null || f.aiType == AiFilter.HUMAN_ONLY ||
+                    f.isOriginalOnly == true || f.isReplaceableOnly == true ||
+                    (f.bodyLengthUnit != null && (f.bodyLengthMin != null || f.bodyLengthMax != null))
+            } else {
+                f.resolutionBucket != null || contentTypeQuery(f.contentType) != null
+            }
         val effectiveSort = when {
-            // 小说热门预览无正文长度参数，改走分页搜索
-            usePopularPreview && hasNovelLengthFilter -> "date_desc"
+            usePopularPreview && requiresPagedSearch ->
+                if (f.searchTarget == "title_and_caption") null else "date_desc"
             usePopularPreview -> "popular_preview"
             else -> sort
         }
-        if (usePopularPreview && effectiveSort != f.sort) {
-            filters.value = f.copy(sort = effectiveSort)
-        }
+        _isPopularPreview.value = effectiveSort == "popular_preview"
         // 默认档 partial_match_for_tags 不传 search_target，让服务端合并 tag 与标题命中
         val searchTarget = f.searchTarget
             .takeIf { it in if (searchType == SearchType.NOVEL) NOVEL_TARGETS else ILLUST_TARGETS }
@@ -297,6 +356,7 @@ class DiscoverViewModel @Inject constructor(
                         })
                     },
                 )
+                illustPaged.loadMoreWhenSearchIsEmpty()
             }
             SearchType.NOVEL -> if (effectiveSort == "popular_preview") {
                 loadPopular(searchType, word, f, searchTarget, searchAiType, startDate, endDate)
@@ -336,6 +396,7 @@ class DiscoverViewModel @Inject constructor(
                         })
                     },
                 )
+                novelPaged.loadMoreWhenSearchIsEmpty()
             }
             SearchType.USER -> Unit
         }
@@ -433,7 +494,8 @@ class DiscoverViewModel @Inject constructor(
     }
 
     fun loadMore(resultType: SearchType) {
-        viewModelScope.launch {
+        if (searchJob?.isActive == true || moreJob?.isActive == true) return
+        moreJob = viewModelScope.launch {
             // Pager 会预组合相邻页，仅当前类型允许触发翻页
             if (!_hasSearched.value || type.value != resultType) return@launch
             when (resultType) {

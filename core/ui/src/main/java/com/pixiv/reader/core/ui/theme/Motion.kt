@@ -2,6 +2,7 @@ package com.pixiv.reader.core.ui.theme
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -66,8 +67,11 @@ fun pixivHeroNavExit(motionScheme: MotionScheme): ExitTransition {
 
 fun pixivHeroNavPopEnter(motionScheme: MotionScheme): EnterTransition {
     // 目标来源页保持静止纯淡入，让返回飞回的封面精准落回卡片位置
-    return fadeIn(animationSpec = motionScheme.defaultEffectsSpec())
+    return fadeIn(animationSpec = heroNavPopEnterFadeSpec(motionScheme))
 }
+
+internal fun heroNavPopEnterFadeSpec(motionScheme: MotionScheme): FiniteAnimationSpec<Float> =
+    motionScheme.defaultEffectsSpec()
 
 fun pixivHeroNavPopExit(motionScheme: MotionScheme): ExitTransition {
     val scaleSpec = motionScheme.fastEffectsSpec<Float>()

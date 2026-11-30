@@ -204,6 +204,7 @@ class UgoiraExporter @Inject constructor(
                     payloadJson = illust?.snapshotPayload() ?: existing?.payloadJson,
                     activeBatchId = null,
                     authorId = illust?.user?.id?.takeIf { it > 0L } ?: existing?.authorId,
+                    authorName = illust?.user?.name ?: existing?.authorName,
                 ),
             )
         }

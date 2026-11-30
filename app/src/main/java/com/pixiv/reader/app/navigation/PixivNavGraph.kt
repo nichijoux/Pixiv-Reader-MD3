@@ -17,8 +17,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -30,7 +28,6 @@ import androidx.navigation.navDeepLink
 import androidx.compose.runtime.rememberCoroutineScope
 import com.pixiv.reader.app.download.retryDownload
 import com.pixiv.reader.core.common.model.TagType
-import com.pixiv.reader.core.novel.store.LocalReaderStore
 import com.pixiv.reader.core.ui.component.detail.LocalNavAnimatedVisibilityScope
 import com.pixiv.reader.core.ui.component.layout.FullscreenImageRoute
 import com.pixiv.reader.core.ui.theme.pixivHeroNavEnter
@@ -114,7 +111,7 @@ const val ROUTE_MANGA_RANKING = "manga_ranking"
 const val ROUTE_ILLUST_RANKING = "illust_ranking"
 const val ROUTE_NOVEL_RANKING = "novel_ranking"
 const val ROUTE_IMAGE_PREVIEW = "image_preview?url={url}&title={title}"
-const val ROUTE_LOCAL_READER = "local_reader/{novelId}"
+const val ROUTE_LOCAL_READER = "local_reader/{novelId}/{format}?scope={scope}"
 const val ROUTE_FANBOX_HOME = "fanbox_home"
 const val ROUTE_FANBOX_POST = "fanbox_post/{postId}"
 const val ROUTE_FANBOX_WEB = "fanbox_web?url={url}&title={title}"
@@ -536,6 +533,7 @@ fun PixivNavGraph(
         composable(
             route = ROUTE_NOVEL_SERIES,
             arguments = listOf(navArgument("seriesId") { type = NavType.LongType }),
+            deepLinks = listOf(navDeepLink { uriPattern = "pixiv://series/{seriesId}" }),
         ) {
             NovelSeriesRoute(
                 onBack = { navController.safeBack() },                onOpenNovel = { novelId ->
@@ -706,29 +704,25 @@ fun PixivNavGraph(
                 onOpenNovel = { novelId ->
                     navController.navigate("novel/$novelId")
                 },
-                onOpenLocalReader = { novelId ->
-                    navController.navigate("local_reader/$novelId")
+                onOpenLocalReader = { entry ->
+                    val scope = if (entry.scopeKey.isEmpty()) "" else "?scope=${Uri.encode(entry.scopeKey)}"
+                    navController.navigate("local_reader/${entry.targetId}/${Uri.encode(entry.format)}$scope")
                 },
                 onRetry = { entry -> retryScope.launch { retryDownload(context, entry) } },
             )
         }
-        // 正文绑定到 backStackEntry 的 ViewModel，跳全屏插图或重建 Activity 时保留
         composable(
             route = ROUTE_LOCAL_READER,
-            arguments = listOf(navArgument("novelId") { type = NavType.LongType }),
+            arguments = listOf(
+                navArgument("novelId") { type = NavType.LongType },
+                navArgument("format") { type = NavType.StringType },
+                navArgument("scope") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+            ),
         ) { backStackEntry ->
             val novelId = backStackEntry.arguments?.getLong("novelId") ?: 0L
-            val localEntry: LocalReaderEntry = viewModel(viewModelStoreOwner = backStackEntry) {
-                LocalReaderEntry()
-            }
-            val local = localEntry.documentAndTitle
-            if (local == null) {
-                // 进程重建后内存正文丢失，自动返回入口页
-                LaunchedEffect(backStackEntry) {
-                    if (navController.currentBackStackEntry == backStackEntry) navController.safeBack()
-                }
-                return@composable
-            }
             ReaderRoute(
                 novelId = novelId,
                 onBack = { navController.safeBack() },
@@ -738,8 +732,6 @@ fun PixivNavGraph(
                 onOpenImage = { url ->
                     navController.navigate("image_preview?url=${Uri.encode(url)}")
                 },
-                localDocument = local.first,
-                localTitle = local.second,
             )
         }
         composable(ROUTE_PIXIVISION) {
@@ -974,11 +966,6 @@ fun PixivNavGraph(
             onDeepLinkHandled(pendingDeepLink)
         }
     }
-}
-
-/** 每个返回栈条目只从单槽消费一次正文，出栈时由 ViewModelStore 释放。 */
-private class LocalReaderEntry : ViewModel() {
-    val documentAndTitle = LocalReaderStore.consume()
 }
 
 /**

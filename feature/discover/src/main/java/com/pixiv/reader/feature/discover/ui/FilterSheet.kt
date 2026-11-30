@@ -1067,7 +1067,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 }
 
 @Composable
-private fun targetSummary(target: String): String = stringResource(
+internal fun targetSummary(target: String): String = stringResource(
     when (target) {
         "exact_match_for_tags" -> R.string.filter_match_exact
         "title_and_caption" -> R.string.filter_match_title
@@ -1094,7 +1094,7 @@ private fun targetLabels(type: SearchType): List<String> {
 }
 
 @Composable
-private fun sortSummary(sort: String): String = stringResource(
+internal fun sortSummary(sort: String): String = stringResource(
     when (sort) {
         "popular_preview" -> R.string.filter_sort_preview
         "date_desc" -> R.string.filter_latest
@@ -1129,7 +1129,7 @@ private fun sortLabels(isPremium: Boolean): List<String> = buildList {
 }
 
 @Composable
-private fun contentTypeSummary(value: String?): String = stringResource(
+internal fun contentTypeSummary(value: String?): String = stringResource(
     when (value) {
         "illust_and_ugoira" -> R.string.filter_content_illust_ugoira
         "illust" -> R.string.filter_content_illust
@@ -1140,7 +1140,7 @@ private fun contentTypeSummary(value: String?): String = stringResource(
 )
 
 @Composable
-private fun durationSummary(f: SearchFilters): String = when (f.durationBucket) {
+internal fun durationSummary(f: SearchFilters): String = when (f.durationBucket) {
     "Last24Hours" -> stringResource(R.string.filter_duration_24h)
     "LastWeek" -> stringResource(R.string.filter_duration_week)
     "LastMonth" -> stringResource(R.string.filter_duration_month)
@@ -1152,30 +1152,30 @@ private fun durationSummary(f: SearchFilters): String = when (f.durationBucket) 
 }
 
 @Composable
-private fun bookmarkSummary(min: Int?): String =
+internal fun bookmarkSummary(min: Int?): String =
     if (min == null || min <= 0) stringResource(R.string.filter_unlimited)
     else stringResource(R.string.filter_bookmark_min_fmt, min)
 
 @Composable
-private fun keywordBookmarkSummary(bucket: Int?): String =
+internal fun keywordBookmarkSummary(bucket: Int?): String =
     if (bucket == null || bucket <= 0) stringResource(R.string.filter_unlimited)
     else stringResource(R.string.filter_keyword_bucket_fmt, bucket)
 
 @Composable
-private fun genreSummary(genre: Int?, options: List<SearchGenreOption>): String {
+internal fun genreSummary(genre: Int?, options: List<SearchGenreOption>): String {
     if (genre == null) return stringResource(R.string.filter_all_summary)
     return options.firstOrNull { it.id == genre }?.label
         ?: stringResource(R.string.filter_all_summary)
 }
 
 @Composable
-private fun langSummary(lang: String?, options: List<SearchLangOption>): String {
+internal fun langSummary(lang: String?, options: List<SearchLangOption>): String {
     if (lang == null) return stringResource(R.string.filter_all_summary)
     return options.firstOrNull { it.code == lang }?.name ?: lang
 }
 
 @Composable
-private fun ratioSummary(pattern: String?): String = stringResource(
+internal fun ratioSummary(pattern: String?): String = stringResource(
     when (pattern) {
         "landscape" -> R.string.filter_ratio_landscape
         "portrait" -> R.string.filter_ratio_portrait
@@ -1185,7 +1185,7 @@ private fun ratioSummary(pattern: String?): String = stringResource(
 )
 
 @Composable
-private fun resolutionSummary(bucket: String?): String = stringResource(
+internal fun resolutionSummary(bucket: String?): String = stringResource(
     when (bucket) {
         "Above3000" -> R.string.filter_resolution_above_3000
         "Between1000And2999" -> R.string.filter_resolution_1000_2999
@@ -1195,7 +1195,7 @@ private fun resolutionSummary(bucket: String?): String = stringResource(
 )
 
 @Composable
-private fun bodyLengthSummary(f: SearchFilters): String {
+internal fun bodyLengthSummary(f: SearchFilters): String {
     val unit = f.bodyLengthUnit ?: return stringResource(R.string.filter_body_length_all)
     return when (unit) {
         0 -> CHAR_BUCKETS.firstOrNull { it.min == f.bodyLengthMin && it.max == f.bodyLengthMax }

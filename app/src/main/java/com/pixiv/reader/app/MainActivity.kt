@@ -178,8 +178,8 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(startupPrefs.onboardingComplete)
             }
             val isLoggedIn by sessionRepository.isLoggedIn.collectAsStateWithLifecycle()
-            val fontScale by userPreferences.appFontScale.collectAsStateWithLifecycle(
-                initialValue = startupPrefs.appFontScale,
+            val fontScale by userPreferences.appFontScaleOverride.collectAsStateWithLifecycle(
+                initialValue = startupPrefs.appFontScale.takeUnless { startupPrefs.appFontFollowsSystem },
             )
             val themeMode by userPreferences.themeMode.collectAsStateWithLifecycle(
                 initialValue = startupPrefs.themeMode,
@@ -425,15 +425,30 @@ class MainActivity : ComponentActivity() {
     }
 
 @Composable
-private fun StandardFontSize(fontScale: Float, content: @Composable () -> Unit) {
+private fun StandardFontSize(fontScale: Float?, content: @Composable () -> Unit) {
     val d = LocalDensity.current
     CompositionLocalProvider(
-        LocalDensity provides Density(d.density, fontScale = fontScale),
+        LocalDensity provides (if (fontScale == null) d else Density(d.density, fontScale = fontScale)),
         content = content,
     )
 }
 
     private fun handleIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND) {
+            val link = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { PixivUrlParser.parse(it.toString()) }
+            if (link == null) {
+                android.widget.Toast.makeText(this, R.string.shared_link_invalid, android.widget.Toast.LENGTH_SHORT).show()
+                return
+            }
+            val host = when (link.type) {
+                PixivLinkType.ILLUST -> "illust"
+                PixivLinkType.NOVEL -> "novel"
+                PixivLinkType.SERIES -> "series"
+                PixivLinkType.USER -> "user"
+            }
+            pendingDeepLink = Intent(Intent.ACTION_VIEW, Uri.parse("pixiv://$host/${link.id}"))
+            return
+        }
         val uri = intent?.data ?: return
         if (uri.scheme != "pixiv") return
         if (uri.host == "account" && uri.path == "/login") {

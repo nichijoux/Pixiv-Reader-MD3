@@ -41,6 +41,7 @@ import com.pixiv.reader.core.network.novel.NovelViewModel
 import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
@@ -206,7 +207,7 @@ fun FollowRoute(
                             ) {
                                 PrimaryTabRow(
                                     selectedTabIndex = selectedIndex,
-                                    modifier = Modifier.statusBarsPadding(),
+                                    modifier = Modifier.statusBarsPadding().heroReturnChrome(),
                                     containerColor = MaterialTheme.colorScheme.surface,
                                 ) {
                                     TYPE_TABS.forEachIndexed { index, type ->

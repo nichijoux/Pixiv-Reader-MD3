@@ -38,6 +38,7 @@ internal fun MeAppearanceSection(
     colorStyleEnabled: Boolean,
     bottomNavBarStyle: BottomNavBarStyle,
     fontScale: Float,
+    fontFollowsSystem: Boolean,
     appLanguage: String,
     switchingLanguage: Boolean,
     onSetThemeMode: (ThemeMode) -> Unit,
@@ -45,13 +46,14 @@ internal fun MeAppearanceSection(
     onSetColorStyleEnabled: (Boolean) -> Unit,
     onSetBottomNavBarStyle: (BottomNavBarStyle) -> Unit,
     onSetFontScale: (Float) -> Unit,
+    onSetFontFollowsSystem: (Boolean) -> Unit,
     onSetAppLanguage: (String, () -> Unit) -> Unit,
     onLanguageApplied: () -> Unit,
 ) {
     val selectedFontScale = snapAppearanceFontScale(fontScale)
     // 将旧版滑块写入的档间值迁到最近的档位，使预览与实际字号一致。
-    LaunchedEffect(fontScale, selectedFontScale) {
-        if (fontScale != selectedFontScale) onSetFontScale(selectedFontScale)
+    LaunchedEffect(fontScale, selectedFontScale, fontFollowsSystem) {
+        if (!fontFollowsSystem && fontScale != selectedFontScale) onSetFontScale(selectedFontScale)
     }
 
     MeGroupCard {
@@ -99,30 +101,38 @@ internal fun MeAppearanceSection(
             accent = SettingAccentOrange,
             onSelect = onSetBottomNavBarStyle,
         )
-        MeRow(
+        MeSwitchRow(
             icon = Icons.Filled.FormatSize,
-            title = stringResource(R.string.me_font_scale),
-            subtitle = stringResource(R.string.me_font_scale_desc),
+            title = stringResource(R.string.me_font_follow_system),
+            subtitle = stringResource(R.string.me_font_follow_system_desc),
+            checked = fontFollowsSystem,
             accent = SettingAccentBlue,
-            trailing = {
-                // 语言中性 token：百分比档位保留内联，不走 strings.xml
-                Text(
-                    text = "${(selectedFontScale * 100).roundToInt()}%",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            },
+            onCheckedChange = onSetFontFollowsSystem,
         )
-        Slider(
-            value = selectedFontScale,
-            onValueChange = { onSetFontScale(snapAppearanceFontScale(it)) },
-            valueRange = 0.8f..1.3f,
-            // 四个内部刻度加两个端点，按 10% 递增。
-            steps = 4,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
-        )
+        if (!fontFollowsSystem) {
+            MeRow(
+                icon = Icons.Filled.FormatSize,
+                title = stringResource(R.string.me_font_scale),
+                subtitle = stringResource(R.string.me_font_scale_desc),
+                accent = SettingAccentBlue,
+                trailing = {
+                    Text(
+                        text = "${(selectedFontScale * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                },
+            )
+            Slider(
+                value = selectedFontScale,
+                onValueChange = { onSetFontScale(snapAppearanceFontScale(it)) },
+                valueRange = 0.8f..1.3f,
+                steps = 4,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
+            )
+        }
         MeDropdownRow(
             icon = Icons.Filled.Translate,
             title = stringResource(R.string.me_language),

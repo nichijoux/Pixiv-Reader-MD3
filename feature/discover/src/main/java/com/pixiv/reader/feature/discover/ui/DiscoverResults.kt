@@ -1,6 +1,7 @@
 package com.pixiv.reader.feature.discover.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -8,14 +9,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.UserPreview
@@ -48,12 +49,12 @@ internal fun IllustSearchResults(
     val uniqueItems = remember(items) { items.distinctBy { it.id } }
 
     when {
-        isLoading && items.isEmpty() -> IllustWaterfallSkeleton()
+        (isLoading || isLoadingMore) && items.isEmpty() -> IllustWaterfallSkeleton()
         error != null && items.isEmpty() -> ErrorBox(
             message = error.orEmpty(),
-            onRetry = viewModel::retry
+            onRetry = { if (hasMore) viewModel.loadMore(SearchType.ILLUST) else viewModel.retry() },
         )
-        uniqueItems.isEmpty() -> EmptyBox(stringResource(R.string.search_empty_result))
+        uniqueItems.isEmpty() -> EmptySearchResults(hasMore) { viewModel.loadMore(SearchType.ILLUST) }
         else -> IllustWaterfallGrid(
             illusts = uniqueItems,
             onItemClick = onOpenIllust,
@@ -81,12 +82,12 @@ internal fun NovelSearchResults(
     val error by viewModel.novelPaged.error.collectAsStateWithLifecycle()
 
     when {
-        isLoading && items.isEmpty() -> NovelSearchSkeleton()
+        (isLoading || isLoadingMore) && items.isEmpty() -> NovelSearchSkeleton()
         error != null && items.isEmpty() -> ErrorBox(
             message = error.orEmpty(),
-            onRetry = viewModel::retry
+            onRetry = { if (hasMore) viewModel.loadMore(SearchType.NOVEL) else viewModel.retry() },
         )
-        items.isEmpty() -> EmptyBox(stringResource(R.string.search_empty_result))
+        items.isEmpty() -> EmptySearchResults(hasMore) { viewModel.loadMore(SearchType.NOVEL) }
         else -> {
             val listState = androidx.compose.foundation.lazy.rememberLazyListState()
             LazyListPrefetchEffect(
@@ -167,12 +168,12 @@ internal fun UserSearchResults(
     val error by viewModel.userPaged.error.collectAsStateWithLifecycle()
 
     when {
-        isLoading && items.isEmpty() -> UserSearchSkeleton()
+        (isLoading || isLoadingMore) && items.isEmpty() -> UserSearchSkeleton()
         error != null && items.isEmpty() -> ErrorBox(
             message = error.orEmpty(),
-            onRetry = viewModel::retry
+            onRetry = { if (hasMore) viewModel.loadMore(SearchType.USER) else viewModel.retry() },
         )
-        items.isEmpty() -> EmptyBox(stringResource(R.string.search_empty_result))
+        items.isEmpty() -> EmptySearchResults(hasMore) { viewModel.loadMore(SearchType.USER) }
         else -> {
             val listState = androidx.compose.foundation.lazy.rememberLazyListState()
             LazyListPrefetchEffect(
@@ -211,6 +212,19 @@ internal fun UserSearchResults(
                     onLoadMore = { viewModel.loadMore(SearchType.USER) },
                     error = error,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptySearchResults(hasMore: Boolean, onContinue: () -> Unit) {
+    if (!hasMore) {
+        EmptyBox(stringResource(R.string.search_empty_result))
+    } else {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            TextButton(onClick = onContinue) {
+                Text(stringResource(R.string.search_continue))
             }
         }
     }

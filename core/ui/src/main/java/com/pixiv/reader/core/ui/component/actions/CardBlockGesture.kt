@@ -130,6 +130,7 @@ internal fun BlockedOverlay(
                     base.combinedClickable(
                         onClick = onClick,
                         onLongClick = onLongClick,
+                        onLongClickLabel = onLongClick?.let { stringResource(R.string.card_action_menu_cd) },
                     )
                 } else {
                     base

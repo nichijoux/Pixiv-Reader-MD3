@@ -144,6 +144,7 @@ class IllustWorkExecutor @Inject constructor(
                 payloadJson = illust.snapshotPayload(),
                 activeBatchId = activeBatchId,
                 authorId = illust.user?.id?.takeIf { it > 0L },
+                authorName = illust.user?.name,
             ),
         )
 
@@ -199,6 +200,7 @@ class IllustWorkExecutor @Inject constructor(
                 payloadJson = illust.snapshotPayload(),
                 activeBatchId = if (isLast) null else activeBatchId,
                 authorId = illust.user?.id?.takeIf { it > 0L },
+                authorName = illust.user?.name,
             ),
         )
     }

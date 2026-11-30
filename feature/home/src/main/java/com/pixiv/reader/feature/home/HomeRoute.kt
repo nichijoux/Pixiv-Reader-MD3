@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +69,7 @@ import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.SEARCH_BAR_HERO_KEY
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.detail.searchBarHeroBounds
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
@@ -148,6 +150,7 @@ fun HomeRoute(
     Scaffold(
         topBar = {
             TopAppBar(
+                modifier = Modifier.heroReturnChrome(),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AnimatedContent(
@@ -238,6 +241,7 @@ fun HomeRoute(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         LazyRow(
+                            modifier = Modifier.heroReturnChrome().background(MaterialTheme.colorScheme.surface),
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                             contentPadding = PaddingValues(horizontal = Spacing.mdPlus, vertical = Spacing.xs),
                         ) {

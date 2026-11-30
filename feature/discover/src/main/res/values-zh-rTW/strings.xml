@@ -157,4 +157,10 @@
     <string name="ranking_detail_bookmarked">已收藏</string>
     <string name="ranking_detail_download">下載</string>
     <string name="ranking_detail_comments">評論</string>
+    <string name="search_continue">繼續尋找</string>
+    <string name="search_remove_filter">移除篩選：%1$s</string>
+    <string name="search_clear_filters">清除篩選</string>
+    <string name="search_save">儲存為常用搜尋</string>
+    <string name="search_remove_saved">移除常用搜尋</string>
+    <string name="search_saved_title">常用搜尋</string>
 </resources>

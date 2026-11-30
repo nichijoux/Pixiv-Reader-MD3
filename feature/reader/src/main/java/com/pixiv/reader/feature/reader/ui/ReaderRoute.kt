@@ -61,7 +61,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
-import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
@@ -156,8 +155,6 @@ fun ReaderRoute(
     onBack: () -> Unit,
     onOpenNovel: (Long) -> Unit,
     onOpenImage: (String) -> Unit = {},
-    localDocument: NovelDocument? = null,
-    localTitle: String? = null,
     toEnd: Boolean = false,
     onOpenNovelToEnd: (Long) -> Unit = onOpenNovel,
     viewModel: ReaderViewModel = hiltViewModel(),
@@ -179,14 +176,9 @@ fun ReaderRoute(
         else -> systemLanguage.startsWith("zh")
     }
 
-    // 先确定阅读入口与末页定位，再启动加载，避免本地文档触发在线请求。
-    LaunchedEffect(viewModel, localDocument, localTitle, toEnd) {
+    LaunchedEffect(viewModel, toEnd) {
         if (toEnd) viewModel.seekToEnd()
-        if (localDocument != null) {
-            viewModel.useLocalDocument(localDocument, localTitle.orEmpty())
-        } else {
-            viewModel.load()
-        }
+        viewModel.load()
     }
 
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()

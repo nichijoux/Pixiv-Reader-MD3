@@ -62,6 +62,7 @@ import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.network.novel.NovelViewModel
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
@@ -90,6 +91,7 @@ fun NovelRoute(
 ) {
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    val recentReading by viewModel.recentReading.collectAsStateWithLifecycle()
     // Master-Detail：选中小说 / 系列 id（互斥；手机端不启用 pane，恒为 null）
     var selectedNovelId by rememberSaveable { mutableStateOf<Long?>(null) }
     var selectedSeriesId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -155,6 +157,7 @@ fun NovelRoute(
         },
         topBar = {
             TopAppBar(
+                modifier = Modifier.heroReturnChrome(),
                 title = {
                     AdaptiveContentTitle(stringResource(R.string.novel_title))
                 },
@@ -190,6 +193,7 @@ fun NovelRoute(
                     Column(modifier = Modifier.fillMaxSize()) {
                         // 等宽铺满；选中态跟 Pager 落页，点击反向滚页
                         PrimaryTabRow(
+                            modifier = Modifier.heroReturnChrome(),
                             selectedTabIndex = pagerState.currentPage.coerceIn(0, 2),
                             containerColor = MaterialTheme.colorScheme.surface,
                         ) {
@@ -209,6 +213,7 @@ fun NovelRoute(
                                 text = { Text(stringResource(R.string.novel_tab_watchlist)) },
                             )
                         }
+                        ContinueReadingSection(recentReading, onOpenReader)
                         HorizontalPager(
                             state = pagerState,
                             modifier = Modifier.weight(1f),

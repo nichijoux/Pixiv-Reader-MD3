@@ -14,6 +14,8 @@ import com.pixiv.reader.core.common.loadFailureMessage
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
+import com.pixiv.reader.core.database.dao.DownloadEntryDao
+import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.favorite.FavoriteActions
@@ -27,6 +29,7 @@ import com.pixiv.reader.core.novel.model.percentageAt
 import com.pixiv.reader.feature.reader.R
 import com.pixiv.reader.feature.reader.data.NovelTextSearch
 import com.pixiv.reader.feature.reader.data.ReaderChapterCache
+import com.pixiv.reader.feature.reader.data.loadLocalDocument
 import com.zqc.opencc.android.lib.ChineseConverter
 import com.zqc.opencc.android.lib.ConversionType
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -88,6 +91,7 @@ class ReaderViewModel @Inject constructor(
     private val pixivRepository: PixivRepository,
     private val contentLoader: NovelContentLoader,
     private val readingProgressDao: ReadingProgressDao,
+    private val downloadEntryDao: DownloadEntryDao,
     private val userPreferences: UserPreferences,
     private val readerChapterCache: ReaderChapterCache,
     private val favoriteActions: FavoriteActions,
@@ -101,27 +105,15 @@ class ReaderViewModel @Inject constructor(
     )
 
     private val novelId: Long = savedStateHandle.get<Long>("novelId") ?: 0L
+    private val localFormat = savedStateHandle.get<String>("format")
+    private val localScope = savedStateHandle.get<String>("scope").orEmpty()
+    private val progressSourceKey = localFormat?.let { "$it:$localScope" }.orEmpty()
 
     private val _loadState = MutableStateFlow<ReaderLoadState>(ReaderLoadState.Loading)
     val loadState: StateFlow<ReaderLoadState> = _loadState.asStateFlow()
 
     /** 正文已就绪但进度恢复尚未完成（或失败重试）时的暂存内容。 */
     private var loadedContent: LoadedContent? = null
-
-    fun useLocalDocument(document: NovelDocument, title: String) {
-        val current = loadedContent
-        if (current?.source == ReaderSource.LOCAL && current.document === document) return
-        // 先切换加载分支，避免旧在线任务回写本地文档。
-        loadJob?.cancel()
-        loadJob = null
-        loadedContent = LoadedContent(
-            novel = Novel(id = novelId, title = title),
-            document = document,
-            source = ReaderSource.LOCAL,
-        )
-        _loadState.value = ReaderLoadState.Loading
-        load()
-    }
 
     // ── 阅读偏好（DataStore 镜像到内存 StateFlow） ──
     private val _fontSize = MutableStateFlow(17f)
@@ -239,7 +231,7 @@ class ReaderViewModel @Inject constructor(
                 .map { it[novelId] }
                 .distinctUntilChanged()
                 .collect { bookmarked ->
-                    if (loadedContent?.source != ReaderSource.LOCAL && bookmarked != null &&
+                    if (localFormat == null && bookmarked != null &&
                         !_bookmarkState.value.inFlight && _bookmarkState.value.isOn != bookmarked
                     ) {
                         _bookmarkState.value = if (bookmarked) ToggleUiState.ON else ToggleUiState.OFF
@@ -289,9 +281,26 @@ class ReaderViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             try {
                 _loadState.value = ReaderLoadState.Loading
-                // 本地文档与进度恢复重试都复用已有正文
+                // 进度恢复失败可复用已加载正文。
                 loadedContent?.let { existing ->
                     restoreProgress(existing)
+                    return@launch
+                }
+                if (localFormat != null) {
+                    val entry = downloadEntryDao.get("novel", novelId, localFormat, localScope)
+                        ?.takeIf { it.status == DownloadEntryEntity.STATUS_DONE }
+                    val document = entry?.let { loadLocalDocument(context, it) }
+                    if (entry == null || document == null) {
+                        _loadState.value = ReaderLoadState.Error(UiMessage(R.string.reader_error_local_file))
+                        return@launch
+                    }
+                    val content = LoadedContent(
+                        Novel(id = novelId, title = entry.title ?: context.getString(R.string.reader_local_title)),
+                        document,
+                        ReaderSource.LOCAL,
+                    )
+                    loadedContent = content
+                    restoreProgress(content)
                     return@launch
                 }
                 // 缓存命中（阅读时预加载过 / 此前刚读过）：跳章秒开
@@ -341,7 +350,7 @@ class ReaderViewModel @Inject constructor(
     /** 在线章节缺本地记录时可回退官方书签。 */
     private suspend fun restoreProgress(content: LoadedContent) {
         // 快速离开再进入时，等待上一阅读器正在提交的进度。
-        val local = progressWriteMutex.withLock { readingProgressDao.getByNovel(novelId) }
+        val local = progressWriteMutex.withLock { readingProgressDao.getByNovel(novelId, progressSourceKey) }
         val offset = when {
             seekToEndRequested -> content.document.textLength
             local != null -> local.charOffset.coerceIn(0, content.document.textLength)
@@ -434,10 +443,11 @@ class ReaderViewModel @Inject constructor(
             seriesId = detail.series?.id ?: 0L,
             title = detail.title,
             coverUrl = detail.image_urls?.medium ?: detail.image_urls?.square_medium,
-            chapterOrder = 0,
+            chapterOrder = if (detail.series != null) _toc.value.indexOfFirst { it.novelId == novelId } + 1 else 0,
             charOffset = _charOffset.value,
             percentage = _percentage.value,
             updatedAt = System.currentTimeMillis(),
+            sourceKey = progressSourceKey,
         )
     }
 

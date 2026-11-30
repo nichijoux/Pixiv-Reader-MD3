@@ -1,9 +1,12 @@
 package com.pixiv.reader.feature.discover.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -22,6 +25,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.toCardData
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
@@ -45,10 +49,10 @@ internal fun SearchResultPager(
         pageCount = { SearchType.entries.size },
     )
     val scope = rememberCoroutineScope()
-    val filters by viewModel.filters.collectAsStateWithLifecycle()
+    val isPopularPreview by viewModel.isPopularPreview.collectAsStateWithLifecycle()
 
-    LaunchedEffect(pagerState.currentPage) {
-        val page = pagerState.currentPage
+    LaunchedEffect(pagerState.settledPage) {
+        val page = pagerState.settledPage
         if (page in SearchType.entries.indices) {
             viewModel.setType(SearchType.entries[page])
         }
@@ -56,6 +60,7 @@ internal fun SearchResultPager(
 
     Column(modifier = Modifier.fillMaxSize()) {
         PrimaryScrollableTabRow(
+            modifier = Modifier.heroReturnChrome(),
             selectedTabIndex = pagerState.currentPage.coerceIn(0, SearchType.entries.size - 1),
             containerColor = MaterialTheme.colorScheme.surface,
         ) {
@@ -67,15 +72,23 @@ internal fun SearchResultPager(
                 )
             }
         }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heroReturnChrome()
+                .background(MaterialTheme.colorScheme.surface),
+        ) {
+            SearchActionRow(viewModel)
+        }
         HorizontalPager(state = pagerState) { page ->
             when (SearchType.entries.getOrNull(page)) {
-                SearchType.ILLUST -> if (filters.sort == "popular_preview") {
+                SearchType.ILLUST -> if (isPopularPreview) {
                     HotIllustGrid(viewModel, onOpenIllust, onOpenUser)
                 } else {
                     IllustSearchResults(viewModel, onOpenIllust, onOpenUser)
                 }
 
-                SearchType.NOVEL -> if (filters.sort == "popular_preview") {
+                SearchType.NOVEL -> if (isPopularPreview) {
                     HotNovelList(viewModel, onOpenNovel, onOpenUser, onOpenSeries)
                 } else {
                     NovelSearchResults(

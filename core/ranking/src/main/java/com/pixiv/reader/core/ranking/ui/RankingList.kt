@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import com.pixiv.reader.core.ui.component.list.LazyStaggeredGridPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.LoadMoreItem
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.FeedPhase
@@ -106,9 +108,19 @@ fun <T> RankingList(
 
     AdaptiveContentBox(modifier = modifier) {
         Column(modifier = Modifier.fillMaxSize()) {
-            listHeader?.invoke()
+            if (listHeader != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heroReturnChrome()
+                        .background(MaterialTheme.colorScheme.surface),
+                ) {
+                    listHeader()
+                }
+            }
             if (modes.size <= CENTERED_TAB_MAX) {
                 PrimaryTabRow(
+                    modifier = Modifier.heroReturnChrome(),
                     selectedTabIndex = pagerState.currentPage.coerceIn(0, (modes.size - 1).coerceAtLeast(0)),
                     containerColor = MaterialTheme.colorScheme.surface,
                 ) {
@@ -122,6 +134,7 @@ fun <T> RankingList(
                 }
             } else {
                 PrimaryScrollableTabRow(
+                    modifier = Modifier.heroReturnChrome(),
                     selectedTabIndex = pagerState.currentPage.coerceIn(0, (modes.size - 1).coerceAtLeast(0)),
                     edgePadding = Spacing.sm,
                     containerColor = MaterialTheme.colorScheme.surface,

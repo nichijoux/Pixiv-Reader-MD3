@@ -47,4 +47,5 @@
     <string name="clipboard_link_illust">检测到作品链接</string>
     <string name="clipboard_link_user">检测到用户链接</string>
     <string name="clipboard_link_open">打开</string>
+    <string name="shared_link_invalid">分享内容中没有可打开的 Pixiv 链接</string>
 </resources>

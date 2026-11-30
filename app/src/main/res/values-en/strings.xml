@@ -47,4 +47,5 @@
     <string name="clipboard_link_illust">Artwork link detected</string>
     <string name="clipboard_link_user">User link detected</string>
     <string name="clipboard_link_open">Open</string>
+    <string name="shared_link_invalid">No supported Pixiv link in the shared text</string>
 </resources>

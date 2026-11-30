@@ -58,6 +58,7 @@ import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
@@ -107,6 +108,7 @@ fun MangaRoute(
     Scaffold(
         topBar = {
             TopAppBar(
+                modifier = Modifier.heroReturnChrome(),
                 title = {
                     Box(
                         modifier = Modifier.fillMaxWidth(),

@@ -300,4 +300,14 @@
     <string name="batch_error_disk_low">Low storage</string>
     <string name="batch_error_saf_revoked">Folder permission revoked</string>
     <string name="batch_error_scan_stalled">Scan stalled</string>
+    <string name="me_font_follow_system">Follow system text size</string>
+    <string name="me_font_follow_system_desc">Use the text size set in Android</string>
+    <string name="downloads_queue_all">All</string>
+    <string name="downloads_queue_active">In progress</string>
+    <string name="downloads_queue_failed">Failed</string>
+    <string name="downloads_queue_done">Completed</string>
+    <string name="downloads_filter_empty">No matching downloads</string>
+    <string name="downloads_search_completed">Search by title, creator, or creator ID</string>
+    <string name="downloads_all_formats">All formats</string>
+    <string name="downloads_format_image">Image</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -49,6 +50,7 @@ import com.pixiv.reader.core.network.novel.NovelViewModel
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
@@ -193,6 +195,7 @@ fun UserRoute(
     Scaffold(
         topBar = {
             TopAppBar(
+                modifier = Modifier.heroReturnChrome(),
                 title = { Text(user?.name ?: stringResource(R.string.user_title_default), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -298,6 +301,9 @@ fun UserRoute(
                             // 选中态跟 Pager 落页，点击反向滚页，落页同步分区（未加载则加载该段）
                             SegmentedPager(
                                 tabs = sections,
+                                modifier = Modifier
+                                    .heroReturnChrome()
+                                    .background(MaterialTheme.colorScheme.surface),
                                 state = pagerState,
                                 onSelect = viewModel::selectSection,
                                 tabLabel = { it.labelRes },

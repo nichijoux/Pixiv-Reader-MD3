@@ -10,6 +10,7 @@ import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.datastore.UserPreferences
+import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.favorite.FavoriteActions
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -37,6 +39,7 @@ class NovelFeedViewModel @Inject constructor(
     private val seriesDetailLoader: SeriesDetailLoader,
     private val favoriteActions: FavoriteActions,
     private val snapshotStore: FeedSnapshotStore,
+    readingProgressDao: ReadingProgressDao,
 ) : MessageViewModel() {
 
     /** 排查隐藏系列闪退：`adb logcat -s NovelWatchlist`。 */
@@ -47,6 +50,11 @@ class NovelFeedViewModel @Inject constructor(
     private val novelListType = object : TypeToken<List<Novel>>() {}.type
 
     val feed = PagedState<Novel>(keySelector = { it.id })
+    val recentReading = readingProgressDao.observeRecentUnfinished(limit = 20)
+        .combine(userPreferences.blockedTargets) { entries, blocked ->
+            entries.asSequence().filterNot { "novel:${it.novelId}" in blocked }.take(4).toList()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 数据驻留 VM，切回 Tab 不重复请求。 */
     val follow = PagedState<Novel>(keySelector = { it.id })

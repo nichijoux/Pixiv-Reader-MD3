@@ -41,6 +41,7 @@ import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.network.novel.NovelViewModel
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.toCardData
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
@@ -135,6 +136,7 @@ fun NovelRankingRoute(
         },
         topBar = {
             TopAppBar(
+                modifier = Modifier.heroReturnChrome(),
                 title = {
                     AdaptiveContentTitle(stringResource(R.string.novel_ranking_title))
                 },

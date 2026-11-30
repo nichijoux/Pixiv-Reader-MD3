@@ -26,8 +26,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
@@ -37,6 +40,8 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,6 +60,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.database.entity.SearchHistoryEntity
@@ -89,6 +95,9 @@ internal fun IdlePanel(
 ) {
     var confirmClear by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<SearchHistoryEntity?>(null) }
+    val savedSearches by viewModel.savedSearches.collectAsStateWithLifecycle()
+    val genres by viewModel.genreOptions.collectAsStateWithLifecycle()
+    val languages by viewModel.langOptions.collectAsStateWithLifecycle()
 
     Box(modifier = Modifier.fillMaxSize()) {
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -109,6 +118,32 @@ internal fun IdlePanel(
                     onOpenEraRanking = onOpenEraRanking,
                     onOpenWallpaperRanking = onOpenWallpaperRanking,
                 )
+            }
+            if (savedSearches.isNotEmpty()) {
+                item(key = "saved_searches_title") {
+                    SectionTitle(
+                        text = stringResource(R.string.search_saved_title),
+                        modifier = Modifier.padding(top = Spacing.sm),
+                        icon = Icons.Filled.Bookmark,
+                        accent = SettingAccentBlue,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                items(savedSearches) { search ->
+                    val labels = listOf(stringResource(search.type.labelRes)) +
+                        activeSearchFilters(search.type, search.filters, genres, languages).map { it.first }
+                    ListItem(
+                        modifier = Modifier.clickable { viewModel.openSavedSearch(search) },
+                        headlineContent = { Text(search.keyword, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { Text(labels.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                        trailingContent = {
+                            IconButton(onClick = { viewModel.setSearchSaved(search, false) }) {
+                                Icon(Icons.Filled.Close, stringResource(R.string.search_remove_saved))
+                            }
+                        },
+                    )
+                }
             }
             if (history.isNotEmpty()) {
                 item(key = "history_title") {

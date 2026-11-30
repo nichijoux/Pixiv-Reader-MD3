@@ -92,4 +92,6 @@
     <string name="reader_msg_watching_removed">已取消追更</string>
     <string name="reader_msg_not_in_series">該作品不屬於系列</string>
     <string name="reader_error_font_read_failed">無法讀取字型檔案</string>
+    <string name="reader_local_title">本機小說</string>
+    <string name="reader_error_local_file">無法開啟本機檔案。請返回下載頁檢查檔案或重新下載。</string>
 </resources>

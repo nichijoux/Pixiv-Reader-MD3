@@ -16,16 +16,10 @@ import com.pixiv.reader.core.network.download.ClaimOutcome
 import com.pixiv.reader.core.network.download.DownloadClaimRegistry
 import com.pixiv.reader.core.network.download.DownloadQueue
 import com.pixiv.reader.core.network.session.PixivRepository
-import com.pixiv.reader.core.novel.parser.EpubNovelParser
-import com.pixiv.reader.core.novel.parser.MarkdownNovelParser
-import com.pixiv.reader.core.novel.parser.TxtNovelParser
-import com.pixiv.reader.core.novel.store.LocalReaderStore
 import com.pixiv.reader.feature.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -40,10 +34,6 @@ enum class DownloadFilter(@param:StringRes val labelRes: Int) {
     NOVEL(R.string.downloads_filter_novel),
 }
 
-/**
- * 下载管理实现在本模块（历史 feature/download 已删除）：txt/epub/md 解析后进 LocalReaderStore 本地阅读，
- * pdf/docx 交系统应用打开（见 DownloadsRoute）。
- */
 @HiltViewModel
 class DownloadsViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -66,13 +56,6 @@ class DownloadsViewModel @Inject constructor(
                 kotlinx.coroutines.flow.flowOf(emptyList())
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** 选中态由 UI 侧 Pager 状态持有，此处仅用于分流，不对外暴露。 */
-    private val filter = MutableStateFlow(DownloadFilter.ILLUST)
-
-    fun selectFilter(f: DownloadFilter) {
-        if (filter.value != f) filter.value = f
-    }
 
     fun cancelBatch(batchId: Long) {
         viewModelScope.launch { batchDownloadLauncher.cancel(batchId) }
@@ -144,65 +127,4 @@ class DownloadsViewModel @Inject constructor(
         return true
     }
 
-    /** 解析结果写入 LocalReaderStore（内存单槽，consume 即清空），由调用方接着导航。 */
-    fun openLocal(
-        entry: DownloadEntryEntity,
-        onReady: () -> Unit,
-        onFailed: () -> Unit = {},
-    ) {
-        viewModelScope.launch {
-            val doc = withContext(Dispatchers.IO) {
-                val path = entry.localPath ?: return@withContext null
-                // content://media/... 不含文件名，类型只能靠索引 format 字段判断
-                val ext = when (entry.format) {
-                    DownloadEntryEntity.FORMAT_MARKDOWN -> "md"
-                    DownloadEntryEntity.FORMAT_EPUB -> "epub"
-                    else -> entry.format.lowercase() // TXT → txt
-                }
-                try {
-                    if (path.startsWith("content://")) {
-                        val bytes = context.contentResolver.openInputStream(path.toUri())
-                            ?.use { it.readBytes() } ?: return@withContext null
-                        when (ext) {
-                            "txt" -> TxtNovelParser.parse(bytes.toString(Charsets.UTF_8))
-                            "md" -> MarkdownNovelParser.parse(bytes.toString(Charsets.UTF_8))
-                            "epub" -> {
-                                // epub 解析需要 File：写临时文件，解析结束后立即清理
-                                val tmp = File(context.cacheDir, "open_local_${entry.targetId}.epub")
-                                try {
-                                    tmp.writeBytes(bytes)
-                                    EpubNovelParser.parse(tmp)
-                                } finally {
-                                    tmp.delete()
-                                }
-                            }
-                            else -> null
-                        }
-                    } else {
-                        val file = File(path)
-                        if (!file.exists()) return@withContext null
-                        when (ext) {
-                            "txt" -> TxtNovelParser.parse(file.readText(Charsets.UTF_8))
-                            "md" -> MarkdownNovelParser.parse(file.readText(Charsets.UTF_8))
-                            "epub" -> EpubNovelParser.parse(file)
-                            else -> null
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
-            }
-            if (doc != null) {
-                LocalReaderStore.set(
-                    doc,
-                    entry.title ?: context.getString(R.string.downloads_local_novel)
-                )
-                onReady()
-            } else {
-                onFailed()
-            }
-        }
-    }
 }
