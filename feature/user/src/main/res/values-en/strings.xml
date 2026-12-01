@@ -138,7 +138,7 @@
     <string name="me_cache_calculating">Calculating…</string>
     <string name="me_clear">Clear</string>
     <string name="me_cache_clear_title">Clear cache?</string>
-    <string name="me_cache_clear_message">Delete cached images and frames. Cannot be undone.</string>
+    <string name="me_cache_clear_message">Delete cached images, frames, and continue reading items. Cannot be undone.</string>
     <string name="me_replay_tour">App guide</string>
     <string name="me_replay_tour_desc">Replay feature tour</string>
     <string name="me_check_update">Check for updates</string>

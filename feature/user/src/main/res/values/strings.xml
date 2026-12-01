@@ -138,7 +138,7 @@
     <string name="me_cache_calculating">计算中…</string>
     <string name="me_clear">清除</string>
     <string name="me_cache_clear_title">清除缓存？</string>
-    <string name="me_cache_clear_message">清除图片与动图缓存，不可撤销。</string>
+    <string name="me_cache_clear_message">清除图片、动图缓存与继续阅读记录，不可撤销。</string>
     <string name="me_replay_tour">使用引导</string>
     <string name="me_replay_tour_desc">重看功能导览</string>
     <string name="me_check_update">检查更新</string>

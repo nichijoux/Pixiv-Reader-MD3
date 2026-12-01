@@ -90,6 +90,6 @@
     <string name="novel_export_write_failed">無法寫入匯出檔案</string>
     <string name="novel_continue_reading">繼續閱讀</string>
     <string name="novel_resume_untitled">未命名小說</string>
-    <string name="novel_resume_chapter">第 %1$d 章 · %2$d%%</string>
-    <string name="novel_resume_progress">已讀 %1$d%%</string>
+    <string name="novel_resume_chapter_label">第 %1$d 章</string>
+    <string name="novel_resume_reading_label">閱讀中</string>
 </resources>

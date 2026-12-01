@@ -12,6 +12,7 @@ import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.format.formatFileSize
 import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.config.ViewerOrientation
+import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.feed.FeedSnapshotStore
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
@@ -44,6 +45,7 @@ class MeViewModel @Inject constructor(
     private val updateChecker: AppUpdateChecker,
     private val updateDownloader: AppUpdateDownloader,
     private val feedSnapshotStore: FeedSnapshotStore,
+    private val readingProgressDao: ReadingProgressDao,
     private val fanboxRepository: FanboxRepository,
 ) : MessageViewModel() {
 
@@ -292,7 +294,7 @@ class MeViewModel @Inject constructor(
         }
     }
 
-    /** 统计口径是整个 cacheDir（含 Coil 图片、ugoira 帧、novel_debug）加信息流首屏快照。 */
+    /** 统计口径是整个 cacheDir（含 Coil 图片、ugoira 帧、novel_debug），清理时同步清除首屏快照与继续阅读记录。 */
     fun clearCache() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
@@ -301,8 +303,9 @@ class MeViewModel @Inject constructor(
                 runCatching { appContext.imageLoader.memoryCache?.clear() }
                 runCatching { appContext.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
             }
-            // 首页秒开用的首屏快照一并清掉，下次启动重新联网拉取
+            // 首页秒开用的首屏快照与在线继续阅读记录一并清掉
             feedSnapshotStore.clearAll()
+            readingProgressDao.clearOnlineProgress()
             refreshCacheSize()
             sendMessage(UiMessage(R.string.me_cache_cleared))
         }
