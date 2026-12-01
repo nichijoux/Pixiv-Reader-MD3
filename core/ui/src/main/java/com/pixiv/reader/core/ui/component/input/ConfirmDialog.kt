@@ -57,6 +57,7 @@ fun ConfirmDialog(
     variant: ConfirmDialogVariant = ConfirmDialogVariant.DANGER,
     icon: ImageVector? = null,
     dismissText: String? = null,
+    showDismissButton: Boolean = true,
     bodyContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val accent = when (variant) {
@@ -129,13 +130,15 @@ fun ConfirmDialog(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TextButton(onClick = onDismiss) {
-                            Text(
-                                text = dismissText ?: stringResource(R.string.common_cancel),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        if (showDismissButton) {
+                            TextButton(onClick = onDismiss) {
+                                Text(
+                                    text = dismissText ?: stringResource(R.string.common_cancel),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(Spacing.sm))
                         }
-                        Spacer(Modifier.width(Spacing.sm))
                         Button(
                             onClick = onConfirm,
                             colors = ButtonDefaults.buttonColors(

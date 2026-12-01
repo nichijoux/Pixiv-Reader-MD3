@@ -92,6 +92,20 @@ class MeViewModel @Inject constructor(
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
     }.getOrDefault("")
 
+    private val _currentChangelog = MutableStateFlow<String?>(null)
+    val currentChangelog: StateFlow<String?> = _currentChangelog.asStateFlow()
+
+    fun ensureChangelogLoaded() {
+        if (_currentChangelog.value != null) return
+        viewModelScope.launch {
+            _currentChangelog.value = withContext(Dispatchers.IO) {
+                runCatching {
+                    appContext.assets.open("CHANGELOG.md").bufferedReader().use { it.readText().trim() }
+                }.getOrDefault("")
+            }
+        }
+    }
+
     private val _updateDialog = MutableStateFlow<AppRelease?>(null)
     val updateDialog: StateFlow<AppRelease?> = _updateDialog.asStateFlow()
 

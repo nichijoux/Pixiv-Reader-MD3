@@ -141,6 +141,10 @@
     <string name="me_cache_clear_message">Delete cached images, frames, and continue reading items. Cannot be undone.</string>
     <string name="me_replay_tour">App guide</string>
     <string name="me_replay_tour_desc">Replay feature tour</string>
+    <string name="me_changelog">Release notes</string>
+    <string name="me_changelog_desc">What\'s new in v%1$s</string>
+    <string name="me_changelog_title">v%1$s Release notes</string>
+    <string name="me_changelog_empty">No release notes available for this version</string>
     <string name="me_check_update">Check for updates</string>
     <string name="me_already_latest">You are up to date</string>
     <string name="me_update_available_title">New version %1$s available</string>

@@ -1,4 +1,29 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+import java.io.File
 import java.util.Properties
+
+abstract class GenerateChangelogAssetTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val changelogFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val dir = outputDir.get().asFile
+        dir.mkdirs()
+        changelogFile.get().asFile.copyTo(File(dir, "CHANGELOG.md"), overwrite = true)
+    }
+}
 
 plugins {
     alias(libs.plugins.android.application)
@@ -83,6 +108,20 @@ android {
 // Compose 编译器稳定性配置：读取根目录 compose_stability.conf，把 Gson 解析模型与共享 UI 模型声明为 stable
 composeCompiler {
     stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose_stability.conf"))
+}
+
+// 将根目录 CHANGELOG.md 随包打入 assets，供「我的 → 更新日志」离线展示当前版本说明
+val generateChangelogAsset = tasks.register<GenerateChangelogAssetTask>("generateChangelogAsset") {
+    changelogFile.set(rootProject.layout.projectDirectory.file("CHANGELOG.md"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            generateChangelogAsset,
+            GenerateChangelogAssetTask::outputDir,
+        )
+    }
 }
 
 dependencies {

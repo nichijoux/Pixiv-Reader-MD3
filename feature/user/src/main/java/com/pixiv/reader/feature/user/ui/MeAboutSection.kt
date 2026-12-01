@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
+import com.pixiv.reader.core.ui.theme.SettingAccentGreen
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
 import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -58,6 +60,7 @@ private fun drawableToBitmap(drawable: Drawable): Bitmap {
 internal fun MeAboutSection(
     versionName: String,
     onReplayTour: () -> Unit,
+    onOpenChangelog: () -> Unit,
     onCheckUpdate: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -129,6 +132,14 @@ internal fun MeAboutSection(
             accent = SettingAccentAmber,
             trailing = { MeArrowTrailing() },
             onClick = onReplayTour,
+        )
+        MeRow(
+            icon = Icons.Filled.NewReleases,
+            title = stringResource(R.string.me_changelog),
+            subtitle = stringResource(R.string.me_changelog_desc, versionName),
+            accent = SettingAccentGreen,
+            trailing = { MeArrowTrailing() },
+            onClick = onOpenChangelog,
         )
         MeRow(
             icon = Icons.Filled.SystemUpdate,

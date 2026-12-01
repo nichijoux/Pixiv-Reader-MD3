@@ -3,17 +3,21 @@ package com.pixiv.reader.feature.user.ui
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.AutoStories
@@ -22,11 +26,13 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,8 +44,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.SectionSpacer
@@ -47,6 +55,7 @@ import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.UpdateReleaseDialog
+import com.pixiv.reader.core.ui.component.text.ChangelogMarkdownText
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.core.ui.component.card.ProfileHeaderData
@@ -99,6 +108,7 @@ fun MeRoute(
     val viewerOrientation by viewModel.viewerOrientation.collectAsStateWithLifecycle()
     val updateRelease by viewModel.updateDialog.collectAsStateWithLifecycle()
     val updateDownloadState by viewModel.updateDownloadState.collectAsStateWithLifecycle()
+    val currentChangelog by viewModel.currentChangelog.collectAsStateWithLifecycle()
     val followSortMode by viewModel.followSortMode.collectAsStateWithLifecycle()
     val cacheSize by viewModel.cacheSize.collectAsStateWithLifecycle()
     val novelFileNameTemplate by viewModel.novelFileNameTemplate.collectAsStateWithLifecycle()
@@ -313,6 +323,10 @@ fun MeRoute(
                     MeAboutSection(
                         versionName = viewModel.versionName,
                         onReplayTour = onReplayTour,
+                        onOpenChangelog = {
+                            viewModel.ensureChangelogLoaded()
+                            activeDialog = MeDialog.CHANGELOG
+                        },
                         onCheckUpdate = { viewModel.checkUpdate() },
                     )
                 }
@@ -344,6 +358,34 @@ fun MeRoute(
                 activeDialog = null
             },
             onDismiss = { activeDialog = null },
+        )
+
+        MeDialog.CHANGELOG -> ConfirmDialog(
+            title = stringResource(R.string.me_changelog_title, viewModel.versionName),
+            confirmText = stringResource(CoreUiR.string.common_ok),
+            icon = Icons.Filled.NewReleases,
+            variant = ConfirmDialogVariant.WARNING,
+            showDismissButton = false,
+            onConfirm = { activeDialog = null },
+            onDismiss = { activeDialog = null },
+            bodyContent = {
+                val content = currentChangelog.orEmpty()
+                if (content.isNotBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        ChangelogMarkdownText(content)
+                    }
+                } else if (currentChangelog != null) {
+                    Text(
+                        text = stringResource(R.string.me_changelog_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
         )
 
         MeDialog.LOGOUT -> ConfirmDialog(
@@ -390,5 +432,6 @@ fun MeRoute(
 private enum class MeDialog {
     CLEAR_CACHE,
     FILE_NAME_TEMPLATE,
+    CHANGELOG,
     LOGOUT,
 }

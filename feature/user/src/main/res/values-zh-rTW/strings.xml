@@ -139,6 +139,10 @@
     <string name="me_cache_clear_message">清除圖片、動圖快取與繼續閱讀記錄，不可撤銷。</string>
     <string name="me_replay_tour">使用引導</string>
     <string name="me_replay_tour_desc">重看功能導覽</string>
+    <string name="me_changelog">更新日誌</string>
+    <string name="me_changelog_desc">檢視 v%1$s 版本更新內容</string>
+    <string name="me_changelog_title">v%1$s 更新日誌</string>
+    <string name="me_changelog_empty">暫無當前版本更新日誌</string>
     <string name="me_check_update">檢查更新</string>
     <string name="me_already_latest">當前已是最新版本</string>
     <string name="me_update_available_title">發現新版本 %1$s</string>
