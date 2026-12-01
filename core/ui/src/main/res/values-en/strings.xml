@@ -62,4 +62,10 @@
     <string name="update_package_info">Package: %1$s · %2$s</string>
     <string name="update_bg_ready_toast">Version %1$s is ready to install</string>
     <string name="card_action_menu_cd">Open read later and block options</string>
+    <!-- Detail related works pull-up gate -->
+    <string name="detail_related_pull_hint">Swipe up again for related works</string>
+    <string name="detail_related_release_hint">Release to explore related works</string>
+    <string name="detail_related_pull_subhint">Tap or pull up to browse similar artworks</string>
+    <string name="detail_related_collapse">Collapse</string>
+    <string name="detail_related_empty">No related works</string>
 </resources>

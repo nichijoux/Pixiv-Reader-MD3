@@ -4,14 +4,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Download
@@ -46,15 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.api.model.Illust
 import com.pixiv.api.PixivConstants
 import com.pixiv.reader.core.network.illust.IllustViewModel
 import com.pixiv.reader.core.common.ui.WindowSizeClass
-import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
@@ -63,15 +56,10 @@ import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.detail.HeroSeed
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
 import com.pixiv.reader.core.ui.component.detail.IllustDetailContent
 import com.pixiv.reader.core.ui.component.detail.IllustDetailSkeleton
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
-import com.pixiv.reader.core.ui.component.detail.IllustInfoSection
-import com.pixiv.reader.core.ui.component.detail.IllustInfoSkeleton
-import com.pixiv.reader.core.ui.component.detail.IllustPagePager
-import com.pixiv.reader.core.ui.component.detail.IllustRelatedSection
 import com.pixiv.reader.core.ui.component.detail.illustCoverKey
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.DetailActionBottomBar
@@ -249,8 +237,12 @@ fun IllustDetailRoute(
     ) { padding ->
         val size = currentWindowSizeClass()
         val twoPane = size != WindowSizeClass.Compact
-        val navBarInsetBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val detailBottomPadding = Spacing.lg + bottomBarPadding
+        val relatedItems by viewModel.relatedPaged.items.collectAsStateWithLifecycle()
+        val relatedIsLoading by viewModel.relatedPaged.isLoading.collectAsStateWithLifecycle()
+        val relatedIsLoadingMore by viewModel.relatedPaged.isLoadingMore.collectAsStateWithLifecycle()
+        val relatedHasMore by viewModel.relatedPaged.hasMore.collectAsStateWithLifecycle()
+        val relatedError by viewModel.relatedPaged.error.collectAsStateWithLifecycle()
 
         Box(
             modifier = Modifier
@@ -258,118 +250,53 @@ fun IllustDetailRoute(
                 .padding(padding)
                 .nestedScroll(autoHideController.connection),
         ) {
-            if (twoPane) {
-                // 平板居中限宽，防止横屏下竖图封面按整屏宽放大导致 hero 目标矩形撑破视口
-                AdaptiveContentBox {
-                    val hasPagerContent = pages.isNotEmpty() || heroSeed != null
-                    when {
-                        error != null && illust == null -> ErrorBox(
-                            message = error?.let { stringResource(it.res, *it.args.toTypedArray()) },
-                            onRetry = viewModel::load,
-                        )
-                        // 深链进入（无种子且数据未到）：完整骨架兜底
-                        !hasPagerContent -> IllustDetailSkeleton()
+            // 平板居中限宽，防止横屏下竖图封面按整屏宽放大导致 hero 目标矩形撑破视口
+            AdaptiveContentBox {
+                // hero 元素必须恒组合且唯一：有种子时 pager 直接以占位封面承载 hero，
+                // 数据到达后同一容器原地转真图；skeleton 与 pager 互斥挂同 key 会重播进入动画
+                val hasPagerContent = pages.isNotEmpty() || heroSeed != null
+                when {
+                    error != null && illust == null -> ErrorBox(
+                        message = error?.let { stringResource(it.res, *it.args.toTypedArray()) },
+                        onRetry = viewModel::load,
+                    )
+                    // 深链进入（无种子且数据未到）：完整骨架兜底
+                    !hasPagerContent -> IllustDetailSkeleton()
 
-                        else -> TwoPaneContent(
-                            modifier = Modifier.fillMaxSize(),
-                            illust = illust,
-                            pages = pages,
-                            heroSeed = heroSeed,
-                            heroIllustId = routeIllustId.takeIf { it > 0L },
-                            bottomContentPadding = detailBottomPadding,
-                            onPageChange = { currentPage = it },
-                            onOpenViewer = { onOpenViewer(illust?.id ?: 0L, it) },
-                            onOpenUser = onOpenUser,
-                            onOpenIllust = onOpenIllust,
-                            onSearchTag = onSearchTag,
-                            isAuthorFollowed = isAuthorFollowed,
-                            isAuthorFollowing = isAuthorFollowing,
-                            onToggleFollowAuthor = viewModel::toggleFollowAuthor,
-                            isBookmarked = isBookmarked,
-                            isBookmarking = isBookmarking,
-                            onOpenComments = onOpenComments,
-                            strings = illustDetailStrings,
-                            viewModel = viewModel,
-                        )
-                    }
-                }
-            } else {
-                // 手机单列
-                AdaptiveContentBox {
-                    // hero 元素必须恒组合且唯一：有种子时 pager 直接以占位封面承载 hero，
-                    // 数据到达后同一容器原地转真图；skeleton 与 pager 互斥挂同 key 会重播进入动画
-                    val hasPagerContent = pages.isNotEmpty() || heroSeed != null
-                    when {
-                        error != null && illust == null -> ErrorBox(message = error?.let {
-                            stringResource(
-                                it.res,
-                                *it.args.toTypedArray()
-                            )
-                        }, onRetry = viewModel::load)
-
-                        // 深链进入（无种子且数据未到）：完整骨架兜底
-                        !hasPagerContent -> IllustDetailSkeleton()
-
-                        else -> LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = detailBottomPadding + navBarInsetBottom),
-                        ) {
-                            item(key = "pager") {
-                                IllustPagePager(
-                                    pages = pages,
-                                    ugoiraState = ugoiraState,
-                                    onPageChange = { currentPage = it },
-                                    onOpenViewer = { onOpenViewer(illust?.id ?: 0L, it) },
-                                    strings = illustDetailStrings,
-                                    // 大图容器与列表卡片封面同 key
-                                    illustId = illust?.id ?: routeIllustId.takeIf { it > 0L },
-                                    // 垫底 medium：与卡片封面 / hero 占位同源
-                                    placeholderUrl = illust?.image_urls?.medium,
-                                    // 兜底比例取 illust 宽高：pages 未就绪时首帧高度即与 hero 占位一致，避免接棒后两连跳
-                                    fallbackRatio = illust
-                                        ?.takeIf { it.width > 0 && it.height > 0 }
-                                        ?.let { it.width.toFloat() / it.height.toFloat() },
-                                    // 数据到达前以种子封面占位（hero 元素不重建）
-                                    seed = heroSeed,
-                                )
-                            }
-                            item(key = "info") {
-                                if (illust == null) {
-                                    IllustInfoSkeleton()
-                                } else {
-                                    IllustInfoSection(
-                                        illust = illust,
-                                        strings = illustDetailStrings,
-                                        onOpenUser = onOpenUser,
-                                        onSearchTag = onSearchTag,
-                                        onOpenViewer = { onOpenViewer(illust?.id ?: 0L, it) },
-                                        isAuthorFollowed = isAuthorFollowed,
-                                        isAuthorFollowing = isAuthorFollowing,
-                                        onToggleFollowAuthor = viewModel::toggleFollowAuthor,
-                                        isBookmarked = isBookmarked,
-                                        isBookmarking = isBookmarking,
-                                        onToggleBookmark = viewModel::toggleBookmark,
-                                        onDownload = viewModel::download,
-                                        onOpenComments = { onOpenComments(illust?.id ?: 0L) },
-                                        expandableIntro = true,
-                                        // 详情页操作走底部覆盖栏，标签下不再重复
-                                        showActionRow = false,
-                                    )
-                                }
-                            }
-                            item(key = "related") {
-                                val relatedItems by viewModel.relatedPaged.items.collectAsStateWithLifecycle()
-                                // 数据未到达前不渲染相关作品区（避免占位阶段空标题露出）
-                                if (illust != null || relatedItems.isNotEmpty()) {
-                                    IllustRelatedSection(
-                                        items = relatedItems,
-                                        strings = illustDetailStrings,
-                                        onOpenIllust = onOpenIllust,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    else -> IllustDetailContent(
+                        illust = illust,
+                        pages = pages,
+                        ugoiraState = ugoiraState,
+                        relatedItems = relatedItems,
+                        strings = illustDetailStrings,
+                        onPageChange = { currentPage = it },
+                        onOpenViewer = { onOpenViewer(illust?.id ?: 0L, it) },
+                        onOpenUser = onOpenUser,
+                        onOpenIllust = onOpenIllust,
+                        onSearchTag = onSearchTag,
+                        isAuthorFollowed = isAuthorFollowed,
+                        isAuthorFollowing = isAuthorFollowing,
+                        onToggleFollowAuthor = viewModel::toggleFollowAuthor,
+                        isBookmarked = isBookmarked,
+                        isBookmarking = isBookmarking,
+                        onToggleBookmark = viewModel::toggleBookmark,
+                        onDownload = viewModel::download,
+                        onOpenComments = { onOpenComments(illust?.id ?: 0L) },
+                        expandableIntro = !twoPane,
+                        // 详情页操作走底部覆盖栏，标签下不再重复
+                        showActionRow = false,
+                        modifier = Modifier.fillMaxSize(),
+                        seed = heroSeed,
+                        heroIllustId = routeIllustId.takeIf { it > 0L },
+                        bottomContentPadding = detailBottomPadding,
+                        relatedIsLoading = relatedIsLoading,
+                        relatedIsLoadingMore = relatedIsLoadingMore,
+                        relatedHasMore = relatedHasMore,
+                        relatedError = relatedError,
+                        onLoadMoreRelated = viewModel::loadMoreRelated,
+                        onRetryRelated = viewModel::loadRelated,
+                        onToggleRelatedFavorite = viewModel::toggleRelatedFavorite,
+                    )
                 }
             }
 
@@ -461,61 +388,6 @@ fun IllustDetailRoute(
         onToggleTag = viewModel.bookmarkEditor::toggleTag,
         onCreateTag = viewModel.bookmarkEditor::createTag,
         onConfirm = viewModel::saveBookmarkEditor,
-    )
-}
-
-/**
- * 平板布局：主内容单列（图 + 作者 + 相关），评论走通用评论页。
- */
-@Composable
-private fun TwoPaneContent(
-    modifier: Modifier,
-    illust: Illust?,
-    pages: List<IllustPageInfo>,
-    heroSeed: HeroSeed?,
-    heroIllustId: Long?,
-    bottomContentPadding: Dp,
-    onPageChange: (Int) -> Unit,
-    onOpenViewer: (Int) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onSearchTag: (String) -> Unit,
-    isAuthorFollowed: Boolean,
-    isAuthorFollowing: Boolean,
-    onToggleFollowAuthor: () -> Unit,
-    isBookmarked: Boolean,
-    isBookmarking: Boolean,
-    onOpenComments: (Long) -> Unit,
-    strings: IllustDetailStrings,
-    viewModel: IllustViewModel,
-) {
-    val ugoiraState by viewModel.ugoiraState.collectAsStateWithLifecycle()
-    val relatedItems by viewModel.relatedPaged.items.collectAsStateWithLifecycle()
-    IllustDetailContent(
-        illust = illust,
-        pages = pages,
-        ugoiraState = ugoiraState,
-        relatedItems = relatedItems,
-        strings = strings,
-        onPageChange = onPageChange,
-        onOpenViewer = onOpenViewer,
-        onOpenUser = onOpenUser,
-        onOpenIllust = onOpenIllust,
-        onSearchTag = onSearchTag,
-        isAuthorFollowed = isAuthorFollowed,
-        isAuthorFollowing = isAuthorFollowing,
-        onToggleFollowAuthor = onToggleFollowAuthor,
-        isBookmarked = isBookmarked,
-        isBookmarking = isBookmarking,
-        onToggleBookmark = viewModel::toggleBookmark,
-        onDownload = viewModel::download,
-        onOpenComments = { onOpenComments(illust?.id ?: 0L) },
-        expandableIntro = false,
-        showActionRow = false,
-        modifier = modifier,
-        seed = heroSeed,
-        heroIllustId = heroIllustId,
-        bottomContentPadding = bottomContentPadding,
     )
 }
 

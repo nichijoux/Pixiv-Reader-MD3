@@ -75,6 +75,10 @@ fun IllustDetailPane(
     val isAuthorFollowed = authorFollowState.isOn
     val isAuthorFollowing = authorFollowState.inFlight
     val relatedItems by viewModel.relatedPaged.items.collectAsStateWithLifecycle()
+    val relatedIsLoading by viewModel.relatedPaged.isLoading.collectAsStateWithLifecycle()
+    val relatedIsLoadingMore by viewModel.relatedPaged.isLoadingMore.collectAsStateWithLifecycle()
+    val relatedHasMore by viewModel.relatedPaged.hasMore.collectAsStateWithLifecycle()
+    val relatedError by viewModel.relatedPaged.error.collectAsStateWithLifecycle()
 
     // 切卡首帧 LaunchedEffect 尚未执行，按 activeId 过滤避免闪现上一作品封面与数据
     val matchedIllust = illust?.takeIf { it.id == activeId }
@@ -140,6 +144,13 @@ fun IllustDetailPane(
                     },
                     seed = effectiveSeed,
                     heroIllustId = targetId,
+                    relatedIsLoading = matchedIllust != null && relatedIsLoading,
+                    relatedIsLoadingMore = matchedIllust != null && relatedIsLoadingMore,
+                    relatedHasMore = matchedIllust != null && relatedHasMore,
+                    relatedError = if (matchedIllust != null) relatedError else null,
+                    onLoadMoreRelated = viewModel::loadMoreRelated,
+                    onRetryRelated = viewModel::loadRelated,
+                    onToggleRelatedFavorite = viewModel::toggleRelatedFavorite,
                 )
             }
         }

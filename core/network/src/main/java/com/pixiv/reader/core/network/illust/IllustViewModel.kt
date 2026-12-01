@@ -338,6 +338,14 @@ class IllustViewModel @Inject constructor(
         }
     }
 
+    fun loadMoreRelated() {
+        viewModelScope.launch { relatedPaged.loadMore() }
+    }
+
+    fun toggleRelatedFavorite(targetId: Long, nowFavorite: Boolean) {
+        favoriteActions.toggleIllustFavoriteSilent(viewModelScope, targetId, nowFavorite)
+    }
+
     /** 成功静默（图标即时反馈），仅失败发通知。 */
     fun toggleBookmark() {
         runToggle(
