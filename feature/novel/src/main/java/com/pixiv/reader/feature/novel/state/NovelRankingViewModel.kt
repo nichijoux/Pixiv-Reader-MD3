@@ -1,7 +1,10 @@
 package com.pixiv.reader.feature.novel.state
 
+import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.R as CoreR
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
+import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.ranking.state.RankingModeInfo
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.paging.PagedState
@@ -13,12 +16,15 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** 6 段榜单；分段/惰性加载/重试/触底由 [RankingPagedViewModel] 承担，mode 与插画榜通用。 */
 @HiltViewModel
 class NovelRankingViewModel @Inject constructor(
     private val pixivRepository: PixivRepository,
     private val favoriteActions: FavoriteActions,
+    private val userPreferences: UserPreferences,
 ) : RankingPagedViewModel<Novel>(
     modes = listOf(
         RankingModeInfo(R.string.novel_ranking_day, "day"),
@@ -31,12 +37,22 @@ class NovelRankingViewModel @Inject constructor(
     keySelector = { it.id },
 ) {
 
-
-    /** 内存态不持久化，与漫画榜类型切换一致。 */
+    // 默认读取「我的 → 小说默认显示语言」；页内临时切换不覆盖全局偏好
+    private var userOverrodeFilter = false
     private val _languageFilter = MutableStateFlow(NovelLanguageFilter.ALL)
     val languageFilter: StateFlow<NovelLanguageFilter> = _languageFilter.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            val defaultLang = userPreferences.novelDefaultLanguage.first()
+            if (!userOverrodeFilter) {
+                _languageFilter.value = defaultLang
+            }
+        }
+    }
+
     fun setLanguageFilter(filter: NovelLanguageFilter) {
+        userOverrodeFilter = true
         _languageFilter.value = filter
     }
 
@@ -55,8 +71,6 @@ class NovelRankingViewModel @Inject constructor(
             CoreR.string.core_msg_action_failed,
         ) { favoriteActions.toggleNovelFavorite(novelId, it) }
 }
-
-enum class NovelLanguageFilter { ALL, CHINESE, JAPANESE }
 
 @androidx.annotation.StringRes
 fun NovelLanguageFilter.labelRes(): Int = when (this) {

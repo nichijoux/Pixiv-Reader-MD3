@@ -8,6 +8,7 @@ import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.NovelDefaultTab
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.format.formatFileSize
 import com.pixiv.reader.core.common.config.ThemeMode
@@ -139,6 +140,9 @@ class MeViewModel @Inject constructor(
     val novelDefaultTab: StateFlow<NovelDefaultTab> =
         userPreferences.novelDefaultTab.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NovelDefaultTab.RECOMMEND)
 
+    val novelDefaultLanguage: StateFlow<NovelLanguageFilter> =
+        userPreferences.novelDefaultLanguage.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NovelLanguageFilter.ALL)
+
     val viewerOrientation: StateFlow<ViewerOrientation> =
         userPreferences.viewerOrientation.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ViewerOrientation.HORIZONTAL)
 
@@ -251,6 +255,10 @@ class MeViewModel @Inject constructor(
 
     fun setNovelDefaultTab(value: NovelDefaultTab) {
         viewModelScope.launch { userPreferences.setNovelDefaultTab(value) }
+    }
+
+    fun setNovelDefaultLanguage(value: NovelLanguageFilter) {
+        viewModelScope.launch { userPreferences.setNovelDefaultLanguage(value) }
     }
 
     fun setClipboardLinkPrompt(value: Boolean) {

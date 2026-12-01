@@ -67,9 +67,11 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
 import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.state.NovelFeedViewModel
 import com.pixiv.reader.feature.novel.state.NovelSeriesViewModel
+import com.pixiv.reader.feature.novel.state.matchesLanguageFilter
 import kotlinx.coroutines.launch
 
 /**
@@ -359,7 +361,14 @@ private fun NovelFeedTab(
     val hasMore by paged.hasMore.collectAsStateWithLifecycle()
     val error by paged.error.collectAsStateWithLifecycle()
     val isRefreshing by refreshingState.collectAsStateWithLifecycle()
+    val defaultLanguage by viewModel.novelDefaultLanguage.collectAsStateWithLifecycle()
     val isRecommend = kind == NovelFeedTabKind.RECOMMEND
+    val activeFilter: ((com.pixiv.api.model.Novel) -> Boolean)? =
+        if (isRecommend && defaultLanguage != NovelLanguageFilter.ALL) {
+            { novel -> novel.matchesLanguageFilter(defaultLanguage) }
+        } else {
+            null
+        }
     val header: (@Composable () -> Unit)? = if (isRecommend) {
         {
             RankingBanner(
@@ -390,6 +399,9 @@ private fun NovelFeedTab(
         onToggleFavorite = onToggleFavorite,
         scrollToTopKey = scrollToTopKey,
         header = header,
+        filter = activeFilter,
+        filterKey = if (isRecommend) defaultLanguage else null,
+        filteredEmptyText = stringResource(R.string.novel_ranking_filter_empty),
     )
 }
 

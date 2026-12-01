@@ -1,18 +1,22 @@
 package com.pixiv.reader.feature.novel.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.ui.component.card.NovelCard
@@ -36,7 +41,7 @@ import com.pixiv.reader.core.ui.theme.Spacing
 /**
  * 推荐 / 关注页共用列表：三态 + 下拉刷新 + 触底自动加载；[header] 为随滚动的首 item（如排行榜 banner）。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun NovelPagedList(
     items: List<Novel>,
@@ -56,8 +61,30 @@ internal fun NovelPagedList(
     onToggleFavorite: (Long, Boolean) -> Unit,
     header: (@Composable () -> Unit)? = null,
     scrollToTopKey: Int = 0,
+    filter: ((Novel) -> Boolean)? = null,
+    filterKey: Any? = null,
+    filteredEmptyText: String? = null,
 ) {
     val listState = rememberLazyListState()
+    val displayItems = remember(items, filterKey) {
+        if (filter == null) items else items.filter(filter)
+    }
+    // 当前页过滤后全空且仍有下一页时，自动多补拉最多 3 页，减少语种过滤首屏为空的概率
+    var autoLoadPages by remember(filterKey) { mutableIntStateOf(0) }
+    LaunchedEffect(items.size, displayItems.size, hasMore, isLoading, isLoadingMore, error, filterKey) {
+        if (filter != null &&
+            items.isNotEmpty() &&
+            displayItems.isEmpty() &&
+            hasMore &&
+            !isLoading &&
+            !isLoadingMore &&
+            error == null &&
+            autoLoadPages < MAX_FILTER_AUTO_LOAD_PAGES
+        ) {
+            autoLoadPages++
+            onLoadMore()
+        }
+    }
     // 回顶信号：首组合只记录 key 不触发，key 变化（当前 tab 被再次点击）才滚回首项
     var lastScrollKey by remember { mutableIntStateOf(scrollToTopKey) }
     LaunchedEffect(scrollToTopKey) {
@@ -68,7 +95,7 @@ internal fun NovelPagedList(
     }
     LazyListPrefetchEffect(
         state = listState,
-        itemCount = items.size,
+        itemCount = displayItems.size,
         hasMore = hasMore,
         isLoadingMore = isLoadingMore,
         error = error,
@@ -109,16 +136,38 @@ internal fun NovelPagedList(
                 if (header != null) {
                     item(key = "list_header") { header() }
                 }
-                items(items, key = { it.id }) { novel ->
-                    NovelCard(
-                        novel = novel.toCardData(),
-                        onClick = { onOpenNovel(novel.id) },
-                        onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
-                        onToggleFavorite = { fav -> onToggleFavorite(novel.id, fav) },
-                        onTagClick = onSearchTag,
-                        onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                if (displayItems.isEmpty()) {
+                    item(key = "filtered_empty") {
+                        if (isLoadingMore) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = Spacing.xl),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                LoadingIndicator()
+                            }
+                        } else {
+                            EmptyBox(
+                                text = filteredEmptyText ?: emptyText,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = Spacing.xl),
+                            )
+                        }
+                    }
+                } else {
+                    items(displayItems, key = { it.id }) { novel ->
+                        NovelCard(
+                            novel = novel.toCardData(),
+                            onClick = { onOpenNovel(novel.id) },
+                            onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
+                            onToggleFavorite = { fav -> onToggleFavorite(novel.id, fav) },
+                            onTagClick = onSearchTag,
+                            onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
                 loadMoreFooter(
                     hasMore = hasMore,
@@ -130,3 +179,5 @@ internal fun NovelPagedList(
         }
     }
 }
+
+private const val MAX_FILTER_AUTO_LOAD_PAGES = 3

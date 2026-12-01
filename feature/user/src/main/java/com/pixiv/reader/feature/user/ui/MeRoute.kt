@@ -105,6 +105,7 @@ fun MeRoute(
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
     val autoUpdate by viewModel.autoUpdate.collectAsStateWithLifecycle()
     val novelDefaultTab by viewModel.novelDefaultTab.collectAsStateWithLifecycle()
+    val novelDefaultLanguage by viewModel.novelDefaultLanguage.collectAsStateWithLifecycle()
     val viewerOrientation by viewModel.viewerOrientation.collectAsStateWithLifecycle()
     val updateRelease by viewModel.updateDialog.collectAsStateWithLifecycle()
     val updateDownloadState by viewModel.updateDownloadState.collectAsStateWithLifecycle()
@@ -274,11 +275,13 @@ fun MeRoute(
                     SectionTitle(stringResource(R.string.me_section_browse))
                     MeBrowseSection(
                         novelDefaultTab = novelDefaultTab,
+                        novelDefaultLanguage = novelDefaultLanguage,
                         viewerOrientation = viewerOrientation,
                         followSortMode = followSortMode,
                         clipboardLinkPrompt = clipboardLinkPrompt,
                         novelFileNameTemplate = novelFileNameTemplate,
                         onSetNovelDefaultTab = viewModel::setNovelDefaultTab,
+                        onSetNovelDefaultLanguage = viewModel::setNovelDefaultLanguage,
                         onSetViewerOrientation = viewModel::setViewerOrientation,
                         onSetFollowSortMode = viewModel::setFollowSortMode,
                         onSetClipboardLinkPrompt = viewModel::setClipboardLinkPrompt,

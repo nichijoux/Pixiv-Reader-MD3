@@ -33,6 +33,17 @@ enum class NovelDefaultTab(val value: Int) {
     }
 }
 
+enum class NovelLanguageFilter(val value: Int) {
+    ALL(0),
+    CHINESE(1),
+    JAPANESE(2);
+
+    companion object {
+        fun from(value: Int): NovelLanguageFilter =
+            entries.firstOrNull { it.value == value } ?: ALL
+    }
+}
+
 enum class ReaderPageMode(val value: Int) {
     SCROLL(0),
     PAGINATE(1),

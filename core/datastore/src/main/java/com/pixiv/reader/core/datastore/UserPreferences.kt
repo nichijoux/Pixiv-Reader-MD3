@@ -17,6 +17,7 @@ import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.NovelDefaultTab
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
@@ -205,6 +206,9 @@ class UserPreferences @Inject constructor(
         context.dataStore.data.map { it[KEY_CLIPBOARD_LINK_PROMPT] ?: true }
     val autoUpdate: Flow<Boolean> = context.dataStore.data.map { it[KEY_AUTO_UPDATE] ?: true }
     val novelDefaultTab: Flow<NovelDefaultTab> = context.dataStore.data.map { NovelDefaultTab.from(it[KEY_NOVEL_DEFAULT_TAB] ?: NovelDefaultTab.RECOMMEND.value) }
+    val novelDefaultLanguage: Flow<NovelLanguageFilter> = context.dataStore.data.map {
+        NovelLanguageFilter.from(it[KEY_NOVEL_DEFAULT_LANGUAGE] ?: NovelLanguageFilter.ALL.value)
+    }
     val viewerOrientation: Flow<ViewerOrientation> = context.dataStore.data.map { ViewerOrientation.from(it[KEY_VIEWER_ORIENTATION] ?: ViewerOrientation.HORIZONTAL.value) }
     val followSortMode: Flow<FollowSortMode> = context.dataStore.data.map { FollowSortMode.from(it[KEY_FOLLOW_SORT_MODE] ?: FollowSortMode.FOLLOW_TIME.value) }
     val hotTags: Flow<List<String>> = context.dataStore.data.map { prefs ->
@@ -286,6 +290,8 @@ class UserPreferences @Inject constructor(
     }
     suspend fun setAutoUpdate(value: Boolean) = context.dataStore.edit { it[KEY_AUTO_UPDATE] = value }
     suspend fun setNovelDefaultTab(value: NovelDefaultTab) = context.dataStore.edit { it[KEY_NOVEL_DEFAULT_TAB] = value.value }
+    suspend fun setNovelDefaultLanguage(value: NovelLanguageFilter) =
+        context.dataStore.edit { it[KEY_NOVEL_DEFAULT_LANGUAGE] = value.value }
     suspend fun setViewerOrientation(value: ViewerOrientation) = context.dataStore.edit { it[KEY_VIEWER_ORIENTATION] = value.value }
     suspend fun setFollowSortMode(value: FollowSortMode) = context.dataStore.edit { it[KEY_FOLLOW_SORT_MODE] = value.value }
     suspend fun setAppLanguage(value: String) {
@@ -379,6 +385,7 @@ class UserPreferences @Inject constructor(
         val KEY_LETTER_SPACING = floatPreferencesKey("reader_letter_spacing")
         val KEY_AUTO_UPDATE = booleanPreferencesKey("auto_update")
         val KEY_NOVEL_DEFAULT_TAB = intPreferencesKey("novel_default_tab")
+        val KEY_NOVEL_DEFAULT_LANGUAGE = intPreferencesKey("novel_default_language")
         val KEY_VIEWER_ORIENTATION = intPreferencesKey("viewer_orientation")
         val KEY_FOLLOW_SORT_MODE = intPreferencesKey("follow_sort_mode")
         val KEY_HOT_TAGS = stringPreferencesKey("hot_tags")

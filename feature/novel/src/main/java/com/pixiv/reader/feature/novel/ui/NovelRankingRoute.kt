@@ -54,8 +54,8 @@ import com.pixiv.reader.core.ranking.ui.RankingDatePickerButton
 import com.pixiv.reader.core.ranking.ui.RankingList
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.feature.novel.R
-import com.pixiv.reader.feature.novel.state.NovelLanguageFilter
 import com.pixiv.reader.feature.novel.state.NovelRankingViewModel
 import com.pixiv.reader.feature.novel.state.labelRes
 import com.pixiv.reader.feature.novel.state.matchesLanguageFilter

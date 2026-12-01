@@ -66,6 +66,11 @@
     <string name="me_novel_default_tab">小說預設頁</string>
     <string name="me_novel_default_recommend">推薦</string>
     <string name="me_novel_default_follow">關注</string>
+    <string name="me_novel_default_language">小說預設顯示語言</string>
+    <string name="me_novel_default_language_desc">套用於小說推薦流與小說排行榜</string>
+    <string name="me_novel_language_all">全部</string>
+    <string name="me_novel_language_chinese">僅中文</string>
+    <string name="me_novel_language_japanese">僅日語</string>
     <string name="me_viewer_orientation">作品檢視方向</string>
     <string name="me_clipboard_link_prompt">剪貼簿連結提示</string>
     <string name="me_clipboard_link_prompt_desc">識別剪貼簿 pixiv 連結並提示開啟</string>

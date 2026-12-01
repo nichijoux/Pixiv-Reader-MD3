@@ -6,6 +6,7 @@ import com.google.gson.reflect.TypeToken
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.WatchlistSeries
 import com.pixiv.reader.core.common.config.NovelDefaultTab
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
@@ -81,6 +82,9 @@ class NovelFeedViewModel @Inject constructor(
 
     val novelDefaultTab: StateFlow<NovelDefaultTab> = userPreferences.novelDefaultTab
         .stateIn(viewModelScope, SharingStarted.Eagerly, NovelDefaultTab.RECOMMEND)
+
+    val novelDefaultLanguage: StateFlow<NovelLanguageFilter> = userPreferences.novelDefaultLanguage
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NovelLanguageFilter.ALL)
 
     init {
         viewModelScope.launch {

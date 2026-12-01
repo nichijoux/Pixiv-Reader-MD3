@@ -6,10 +6,12 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.NovelDefaultTab
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -21,11 +23,13 @@ import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 @Composable
 internal fun MeBrowseSection(
     novelDefaultTab: NovelDefaultTab,
+    novelDefaultLanguage: NovelLanguageFilter,
     viewerOrientation: ViewerOrientation,
     followSortMode: FollowSortMode,
     clipboardLinkPrompt: Boolean,
     novelFileNameTemplate: String,
     onSetNovelDefaultTab: (NovelDefaultTab) -> Unit,
+    onSetNovelDefaultLanguage: (NovelLanguageFilter) -> Unit,
     onSetViewerOrientation: (ViewerOrientation) -> Unit,
     onSetFollowSortMode: (FollowSortMode) -> Unit,
     onSetClipboardLinkPrompt: (Boolean) -> Unit,
@@ -42,6 +46,19 @@ internal fun MeBrowseSection(
             ),
             accent = SettingAccentViolet,
             onSelect = onSetNovelDefaultTab,
+        )
+        MeSegmentedRow(
+            icon = Icons.Filled.Translate,
+            title = stringResource(R.string.me_novel_default_language),
+            subtitle = stringResource(R.string.me_novel_default_language_desc),
+            selected = novelDefaultLanguage,
+            options = listOf(
+                NovelLanguageFilter.ALL to R.string.me_novel_language_all,
+                NovelLanguageFilter.CHINESE to R.string.me_novel_language_chinese,
+                NovelLanguageFilter.JAPANESE to R.string.me_novel_language_japanese,
+            ),
+            accent = SettingAccentTeal,
+            onSelect = onSetNovelDefaultLanguage,
         )
         MeSegmentedRow(
             icon = Icons.Filled.ScreenRotation,

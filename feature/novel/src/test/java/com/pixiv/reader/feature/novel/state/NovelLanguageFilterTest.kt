@@ -1,6 +1,8 @@
 package com.pixiv.reader.feature.novel.state
 
 import com.pixiv.api.model.Novel
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,5 +84,13 @@ class NovelLanguageFilterTest {
         val n = novel()
         assertFalse(n.matchesLanguageFilter(NovelLanguageFilter.CHINESE))
         assertFalse(n.matchesLanguageFilter(NovelLanguageFilter.JAPANESE))
+    }
+
+    @Test
+    fun `NovelLanguageFilter 持久化编号映射与非法值回退`() {
+        assertEquals(NovelLanguageFilter.ALL, NovelLanguageFilter.from(0))
+        assertEquals(NovelLanguageFilter.CHINESE, NovelLanguageFilter.from(1))
+        assertEquals(NovelLanguageFilter.JAPANESE, NovelLanguageFilter.from(2))
+        assertEquals(NovelLanguageFilter.ALL, NovelLanguageFilter.from(99))
     }
 }
