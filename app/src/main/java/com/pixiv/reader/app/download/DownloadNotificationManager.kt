@@ -2,6 +2,7 @@ package com.pixiv.reader.app.download
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -152,29 +153,20 @@ class DownloadNotificationManager @Inject constructor(
             },
         )
 
-        // API < 36 在 ProgressStyle.apply() 内部自动降级为标准进度条
-        val progressStyle = NotificationCompat.ProgressStyle()
-            .setStyledByProgress(true)
-            .addProgressSegment(NotificationCompat.ProgressStyle.Segment(100))
-            .setProgressIndeterminate(state.indeterminate)
-        if (!state.indeterminate) {
-            progressStyle.setProgress(clampedProgress)
-        }
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
-            .setSmallIcon(R.drawable.ic_stat_download)
-            .setContentTitle(title)
-            .setContentText(contentText)
-            .setOngoing(true)
-            .setRequestPromotedOngoing(true)
-            .setShortCriticalText(shortCriticalText)
-            .setStyle(progressStyle)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setOnlyAlertOnce(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setContentIntent(openDownloadsPendingIntent())
-            .addAction(0, cancelLabel, cancelPendingIntent())
-            .build()
+        val tone = if (state.indeterminate) ProgressTone.WAITING else ProgressTone.DOWNLOAD
+        val subText = if (state.activeCount > 1) "${state.downloadingCount}/${state.activeCount}" else null
+        val notification = buildLiveProgressNotification(
+            title = title,
+            contentText = contentText,
+            shortCriticalText = shortCriticalText,
+            subText = subText,
+            progress = clampedProgress,
+            indeterminate = state.indeterminate,
+            tone = tone,
+            milestoneCount = state.activeCount,
+            cancelLabel = cancelLabel,
+            cancelIntent = cancelPendingIntent(),
+        )
 
         runCatching {
             compatManager.notify(NOTIFICATION_ID_PROGRESS, notification)
@@ -198,6 +190,7 @@ class DownloadNotificationManager @Inject constructor(
         ensureChannels()
 
         val res = localizedContext().resources
+        val tone = if (isSuccess) ResultTone.SUCCESS else ResultTone.ERROR
         val icon = if (isSuccess) {
             R.drawable.ic_stat_download_done
         } else {
@@ -215,6 +208,8 @@ class DownloadNotificationManager @Inject constructor(
 
         val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(icon)
+            .setLargeIcon(DownloadNotificationArt.createResultBadge(context, tone))
+            .setColor(DownloadNotificationArt.accentColorFor(tone))
             .setContentTitle(notifTitle)
             .setContentText(text)
             .setAutoCancel(true)
@@ -258,38 +253,103 @@ class DownloadNotificationManager @Inject constructor(
         } else {
             "$pct%"
         }
-        val progressStyle = NotificationCompat.ProgressStyle()
-            .setStyledByProgress(true)
-            .addProgressSegment(NotificationCompat.ProgressStyle.Segment(100))
-            .setProgressIndeterminate(indeterminate)
-        if (!indeterminate) {
-            progressStyle.setProgress(pct)
-        }
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
-            .setSmallIcon(R.drawable.ic_stat_download)
-            .setContentTitle(title)
-            .setContentText(contentText)
-            .setOngoing(true)
-            .setRequestPromotedOngoing(true)
-            .setShortCriticalText(shortCriticalText)
-            .setStyle(progressStyle)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setOnlyAlertOnce(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setContentIntent(openDownloadsPendingIntent())
-            .addAction(
-                0,
-                res.getString(R.string.download_notif_action_cancel),
-                cancelBatchPendingIntent(batch.id),
-            )
-            .build()
+        val tone = if (indeterminate) ProgressTone.WAITING else ProgressTone.BATCH
+        val notification = buildLiveProgressNotification(
+            title = title,
+            contentText = contentText,
+            shortCriticalText = shortCriticalText,
+            subText = if (indeterminate) null else "$pct%",
+            progress = pct,
+            indeterminate = indeterminate,
+            tone = tone,
+            milestoneCount = total,
+            cancelLabel = res.getString(R.string.download_notif_action_cancel),
+            cancelIntent = cancelBatchPendingIntent(batch.id),
+        )
 
         val notifId = batchProgressNotificationId(batch.id)
         runCatching {
             compatManager.notify(notifId, notification)
         }.onFailure { e ->
             Log.w(TAG, "发送批量进度通知失败 id=$notifId", e)
+        }
+    }
+
+    /**
+     * 构建实况进度通知：状态栏胶囊与通知卡片均附带圆形进度环，API 36+ 自动校验晋升资格，
+     * 若系统策略不接受位图 smallIcon 则自动回退静态资源图标以保住实况胶囊提升。
+     */
+    private fun buildLiveProgressNotification(
+        title: String,
+        contentText: String,
+        shortCriticalText: String,
+        subText: String?,
+        progress: Int,
+        indeterminate: Boolean,
+        tone: ProgressTone,
+        milestoneCount: Int,
+        cancelLabel: String,
+        cancelIntent: PendingIntent,
+    ): Notification {
+        val accentColor = DownloadNotificationArt.accentColorFor(tone)
+        val largeRing = DownloadNotificationArt.createLargeProgressRing(
+            context = context,
+            progress = progress,
+            indeterminate = indeterminate,
+            tone = tone,
+        )
+        val trackerIcon = DownloadNotificationArt.createProgressTrackerIcon(tone)
+        val endIcon = DownloadNotificationArt.createProgressEndIcon(context, tone)
+
+        fun buildWith(useRingSmallIcon: Boolean): Notification {
+            // API < 36 在 ProgressStyle.apply() 内部自动降级为标准进度条
+            val progressStyle = NotificationCompat.ProgressStyle()
+                .setStyledByProgress(true)
+                .addProgressSegment(
+                    NotificationCompat.ProgressStyle.Segment(100).setColor(accentColor),
+                )
+                .setProgressTrackerIcon(trackerIcon)
+                .setProgressEndIcon(endIcon)
+                .setProgressIndeterminate(indeterminate)
+            if (!indeterminate) {
+                progressStyle.setProgress(progress)
+                DownloadNotificationArt.milestonePositions(milestoneCount).forEach { pos ->
+                    progressStyle.addProgressPoint(
+                        NotificationCompat.ProgressStyle.Point(pos).setColor(accentColor),
+                    )
+                }
+            }
+
+            val builder = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
+                .setContentTitle(title)
+                .setContentText(contentText)
+                .setLargeIcon(largeRing)
+                .setColor(accentColor)
+                .setOngoing(true)
+                .setRequestPromotedOngoing(true)
+                .setShortCriticalText(shortCriticalText)
+                .setStyle(progressStyle)
+                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                .setOnlyAlertOnce(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setContentIntent(openDownloadsPendingIntent())
+                .addAction(0, cancelLabel, cancelIntent)
+            if (!subText.isNullOrBlank()) {
+                builder.setSubText(subText)
+            }
+            if (useRingSmallIcon) {
+                builder.setSmallIcon(DownloadNotificationArt.createStatusBarRingIcon(progress, indeterminate))
+            } else {
+                builder.setSmallIcon(R.drawable.ic_stat_download)
+            }
+            return builder.build()
+        }
+
+        val notification = buildWith(useRingSmallIcon = true)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && !notification.hasPromotableCharacteristics()) {
+            buildWith(useRingSmallIcon = false)
+        } else {
+            notification
         }
     }
 
@@ -308,6 +368,11 @@ class DownloadNotificationManager @Inject constructor(
 
         val res = localizedContext().resources
         val isSuccess = batch.status == BatchDownloadEntity.STATUS_DONE
+        val tone = when (batch.status) {
+            BatchDownloadEntity.STATUS_DONE -> ResultTone.SUCCESS
+            BatchDownloadEntity.STATUS_PARTIAL_FAILED -> ResultTone.PARTIAL
+            else -> ResultTone.ERROR
+        }
         val icon = if (isSuccess) R.drawable.ic_stat_download_done else R.drawable.ic_stat_download_error
         val notifTitle = res.getString(
             when (batch.status) {
@@ -327,6 +392,8 @@ class DownloadNotificationManager @Inject constructor(
         val notificationId = batchResultNotificationId(batch.id)
         val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(icon)
+            .setLargeIcon(DownloadNotificationArt.createResultBadge(context, tone))
+            .setColor(DownloadNotificationArt.accentColorFor(tone))
             .setContentTitle(notifTitle)
             .setContentText(contentText)
             .setAutoCancel(true)
