@@ -109,6 +109,8 @@ fun NovelCard(
         targetId = novel.id,
         title = { novel.title },
         payload = { gson.toJson(novel) },
+        coverUrl = { novel.coverUrl },
+        authorName = { novel.authorName },
         onClick = {
             // 点击瞬间写入 3:4 封面快照供详情加载期占位衔接 morph
             HeroSeedStore.seed(

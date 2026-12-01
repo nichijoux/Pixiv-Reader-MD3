@@ -60,6 +60,8 @@ internal fun rememberCardBlockGesture(
     title: () -> String?,
     payload: () -> String?,
     onClick: () -> Unit,
+    coverUrl: () -> String? = { null },
+    authorName: () -> String? = { null },
     tags: List<String> = emptyList(),
     serverMuted: Boolean = false,
 ): CardBlockGesture {
@@ -104,7 +106,18 @@ internal fun rememberCardBlockGesture(
             }
         },
         onLongClick = controller?.let { c ->
-            { c.show(CardActionTarget(targetType, targetId, title(), payload())) }
+            {
+                c.show(
+                    CardActionTarget(
+                        targetType = targetType,
+                        targetId = targetId,
+                        title = title(),
+                        payloadJson = payload(),
+                        coverUrl = coverUrl(),
+                        authorName = authorName(),
+                    ),
+                )
+            }
         },
     )
 }

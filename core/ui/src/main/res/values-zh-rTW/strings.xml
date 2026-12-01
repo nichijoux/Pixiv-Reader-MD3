@@ -11,10 +11,16 @@
     <string name="bookmark_save">儲存</string>
     <string name="bookmark_private_cd">私密收藏</string>
     <!-- 卡片長按動作選單（CardActionsHost：稍後再看 / 就地屏蔽）與屏蔽遮罩 -->
+    <string name="card_target_illust">插畫</string>
+    <string name="card_target_novel">小說</string>
     <string name="card_action_read_later">稍後再看</string>
+    <string name="card_action_read_later_desc">暫存至稍後再看清單，方便日後檢視</string>
     <string name="card_action_read_later_remove">移出稍後再看</string>
+    <string name="card_action_read_later_remove_desc">從稍後再看清單中移出此作品</string>
     <string name="card_action_block">屏蔽</string>
+    <string name="card_action_block_desc">本地打碼隱藏，不會上報至 Pixiv</string>
     <string name="card_action_unblock">取消屏蔽</string>
+    <string name="card_action_unblock_desc">恢復正常顯示此作品</string>
     <string name="card_blocked_badge">已屏蔽</string>
     <string name="card_blocked_reveal_hint">輕點顯示</string>
     <!-- 長按動作成功提示 -->

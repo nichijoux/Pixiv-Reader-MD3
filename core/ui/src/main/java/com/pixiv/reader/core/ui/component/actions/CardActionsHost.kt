@@ -1,23 +1,36 @@
 package com.pixiv.reader.core.ui.component.actions
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.BookmarkRemove
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -30,17 +43,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.ui.R
+import com.pixiv.reader.core.ui.component.card.SeriesBookCover
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.ui.component.image.PixivImage
+import com.pixiv.reader.core.ui.component.input.AccentIconBadge
+import com.pixiv.reader.core.ui.component.input.pressScale
+import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentAmber
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
+import com.pixiv.reader.core.ui.theme.SettingAccentGreen
+import com.pixiv.reader.core.ui.theme.SettingAccentOrange
+import com.pixiv.reader.core.ui.theme.SettingAccentTeal
 import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.ui.theme.resolveAccent
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -50,6 +83,8 @@ data class CardActionTarget(
     val targetId: Long,
     val title: String? = null,
     val payloadJson: String? = null,
+    val coverUrl: String? = null,
+    val authorName: String? = null,
 )
 
 /**
@@ -193,54 +228,34 @@ fun CardActionsHost(
                 val blockedIds by impl.blockedIds.collectAsStateWithLifecycle()
                 val inReadLater = c.keyOf(target.targetType, target.targetId) in readLaterIds
                 val isBlocked = c.keyOf(target.targetType, target.targetId) in blockedIds
-                ModalBottomSheet(onDismissRequest = { menuTarget = null }) {
-                    Column(modifier = Modifier.padding(bottom = Spacing.lg)) {
-                        if (!target.title.isNullOrBlank()) {
-                            Text(
-                                text = target.title,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .padding(horizontal = Spacing.lg)
-                                    .padding(bottom = Spacing.sm),
-                            )
-                        }
-                        MenuActionRow(
-                            icon = if (inReadLater) Icons.Filled.Cancel else Icons.Filled.Schedule,
-                            label = stringResource(
-                                if (inReadLater) R.string.card_action_read_later_remove else R.string.card_action_read_later,
+                CardActionSheet(
+                    target = target,
+                    inReadLater = inReadLater,
+                    isBlocked = isBlocked,
+                    onToggleReadLater = {
+                        c.toggleReadLater(target)
+                        notificationHostState.show(
+                            context.getString(
+                                if (inReadLater) R.string.card_msg_read_later_removed
+                                else R.string.card_msg_read_later_added,
                             ),
-                            onClick = {
-                                c.toggleReadLater(target)
-                                notificationHostState.show(
-                                    context.getString(
-                                        if (inReadLater) R.string.card_msg_read_later_removed
-                                        else R.string.card_msg_read_later_added
-                                    ),
-                                    type = NotificationType.Success,
-                                )
-                                menuTarget = null
-                            },
+                            type = NotificationType.Success,
                         )
-                        MenuActionRow(
-                            icon = if (isBlocked) Icons.Filled.Visibility else Icons.Filled.Block,
-                            label = stringResource(
-                                if (isBlocked) R.string.card_action_unblock else R.string.card_action_block,
+                        menuTarget = null
+                    },
+                    onToggleBlock = {
+                        c.toggleBlock(target.targetType, target.targetId)
+                        notificationHostState.show(
+                            context.getString(
+                                if (isBlocked) R.string.card_msg_unblocked
+                                else R.string.card_msg_blocked,
                             ),
-                            onClick = {
-                                c.toggleBlock(target.targetType, target.targetId)
-                                notificationHostState.show(
-                                    context.getString(
-                                        if (isBlocked) R.string.card_msg_unblocked
-                                        else R.string.card_msg_blocked
-                                    ),
-                                    type = NotificationType.Success,
-                                )
-                                menuTarget = null
-                            },
+                            type = NotificationType.Success,
                         )
-                    }
-                }
+                        menuTarget = null
+                    },
+                    onDismiss = { menuTarget = null },
+                )
             }
             NotificationHost(
                 state = notificationHostState,
@@ -253,29 +268,293 @@ fun CardActionsHost(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MenuActionRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
+private fun CardActionSheet(
+    target: CardActionTarget,
+    inReadLater: Boolean,
+    isBlocked: Boolean,
+    onToggleReadLater: () -> Unit,
+    onToggleBlock: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = SheetMaxWidth)
+                    .navigationBarsPadding()
+                    .padding(horizontal = Spacing.lg)
+                    .padding(bottom = Spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
+                CardActionPreviewHeader(
+                    target = target,
+                    inReadLater = inReadLater,
+                    isBlocked = isBlocked,
+                )
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AppShapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        CardActionRow(
+                            icon = if (inReadLater) Icons.Filled.BookmarkRemove else Icons.Filled.Schedule,
+                            title = stringResource(
+                                if (inReadLater) R.string.card_action_read_later_remove
+                                else R.string.card_action_read_later,
+                            ),
+                            subtitle = stringResource(
+                                if (inReadLater) R.string.card_action_read_later_remove_desc
+                                else R.string.card_action_read_later_desc,
+                            ),
+                            accent = if (inReadLater) SettingAccentOrange else SettingAccentBlue,
+                            onClick = onToggleReadLater,
+                        )
+                        CardActionRow(
+                            icon = if (isBlocked) Icons.Filled.Visibility else Icons.Filled.Block,
+                            title = stringResource(
+                                if (isBlocked) R.string.card_action_unblock else R.string.card_action_block,
+                            ),
+                            subtitle = stringResource(
+                                if (isBlocked) R.string.card_action_unblock_desc
+                                else R.string.card_action_block_desc,
+                            ),
+                            accent = if (isBlocked) SettingAccentGreen else Color.Unspecified,
+                            destructive = !isBlocked,
+                            onClick = onToggleBlock,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardActionPreviewHeader(
+    target: CardActionTarget,
+    inReadLater: Boolean,
+    isBlocked: Boolean,
+) {
+    val isNovel = target.targetType == "novel"
+    val typeAccent = resolveAccent(if (isNovel) SettingAccentTeal else SettingAccentBlue)
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val pillAlpha = if (dark) 0.18f else 0.12f
+    val displayTitle = target.title?.takeIf { it.isNotBlank() } ?: "#${target.targetId}"
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = AppShapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) {
+            val thumbModifier = if (isNovel) {
+                Modifier
+                    .size(width = NovelThumbWidth, height = NovelThumbHeight)
+                    .clip(AppShapes.small)
+            } else {
+                Modifier
+                    .size(Sizes.s48)
+                    .clip(AppShapes.cardSmall)
+            }
+            Box(
+                modifier = thumbModifier
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                val contentModifier = Modifier
+                    .fillMaxSize()
+                    .then(if (isBlocked) Modifier.blur(10.dp) else Modifier)
+                when {
+                    !target.coverUrl.isNullOrBlank() -> PixivImage(
+                        url = target.coverUrl,
+                        contentDescription = displayTitle,
+                        modifier = contentModifier,
+                    )
+
+                    isNovel -> SeriesBookCover(
+                        modifier = contentModifier,
+                        iconSize = Sizes.s22,
+                        shape = AppShapes.small,
+                    )
+
+                    else -> AccentIconBadge(
+                        icon = Icons.Filled.Image,
+                        accent = SettingAccentBlue,
+                        size = Sizes.s48,
+                        cornerRadius = 10.dp,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StatusChip(
+                        text = stringResource(if (isNovel) R.string.card_target_novel else R.string.card_target_illust),
+                        containerColor = typeAccent.copy(alpha = pillAlpha),
+                        contentColor = typeAccent,
+                    )
+                    if (inReadLater) {
+                        val readLaterAccent = resolveAccent(SettingAccentAmber)
+                        StatusChip(
+                            text = stringResource(R.string.card_action_read_later),
+                            containerColor = readLaterAccent.copy(alpha = pillAlpha),
+                            contentColor = readLaterAccent,
+                        )
+                    }
+                    if (isBlocked) {
+                        StatusChip(
+                            text = stringResource(R.string.card_blocked_badge),
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
+                Text(
+                    text = displayTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val author = target.authorName?.takeIf { it.isNotBlank() }
+                if (author != null) {
+                    Text(
+                        text = author,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusChip(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = contentColor,
+        modifier = Modifier
+            .clip(AppShapes.pill)
+            .background(containerColor)
+            .padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
+    )
+}
+
+@Composable
+private fun CardActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    accent: Color,
+    destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val haptic = rememberHapticCue()
+    val interactionSource = remember { MutableInteractionSource() }
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val errorAlpha = if (dark) 0.18f else 0.12f
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.lg, vertical = Spacing.smPlus),
+            .heightIn(min = 60.dp)
+            .pressScale(interactionSource = interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = {
+                    haptic(PixivHaptics.HapticCue.SELECT)
+                    onClick()
+                },
+            )
+            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (destructive) {
+            val errorColor = MaterialTheme.colorScheme.error
+            Box(
+                modifier = Modifier
+                    .size(Sizes.s40)
+                    .background(errorColor.copy(alpha = errorAlpha), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = errorColor,
+                    modifier = Modifier.size(Sizes.s20),
+                )
+            }
+        } else {
+            AccentIconBadge(
+                icon = icon,
+                accent = accent,
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = Spacing.mdPlus, end = Spacing.sm),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = Spacing.xxs),
+            )
+        }
         Icon(
-            imageVector = icon,
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(Sizes.s20),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(start = Spacing.md),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
+
+private val SheetMaxWidth = 560.dp
+private val NovelThumbWidth = 45.dp
+private val NovelThumbHeight = 60.dp

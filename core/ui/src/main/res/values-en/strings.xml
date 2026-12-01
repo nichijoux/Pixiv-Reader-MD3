@@ -12,10 +12,16 @@
     <string name="bookmark_save">Save</string>
     <string name="bookmark_private_cd">Private bookmark</string>
     <!-- Card long-press action menu (CardActionsHost: read later / local block) and block overlay -->
+    <string name="card_target_illust">Artwork</string>
+    <string name="card_target_novel">Novel</string>
     <string name="card_action_read_later">Read later</string>
+    <string name="card_action_read_later_desc">Save to your read later list for easy access</string>
     <string name="card_action_read_later_remove">Remove from read later</string>
+    <string name="card_action_read_later_remove_desc">Remove this work from your read later list</string>
     <string name="card_action_block">Block</string>
+    <string name="card_action_block_desc">Hide locally with blur without reporting to Pixiv</string>
     <string name="card_action_unblock">Unblock</string>
+    <string name="card_action_unblock_desc">Restore normal display for this work</string>
     <string name="card_blocked_badge">Blocked</string>
     <string name="card_blocked_reveal_hint">Tap to reveal</string>
     <!-- Long-press action success messages -->
