@@ -76,6 +76,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -88,6 +89,8 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.network.model.IllustPageInfo
@@ -355,7 +358,7 @@ fun IllustDetailContent(
                         onOpenViewer = onOpenViewer,
                         strings = strings,
                         illustId = illust?.id ?: heroIllustId,
-                        placeholderUrl = illust?.image_urls?.medium,
+                        placeholderUrl = illust?.image_urls?.medium ?: illust?.image_urls?.square_medium,
                         // 用 illust 宽高兜底首页比例，避免 pages 补齐尺寸前落到 1.5f 导致接棒跳变
                         fallbackRatio = illust
                             ?.takeIf { it.width > 0 && it.height > 0 }
@@ -528,6 +531,14 @@ private sealed interface PageImageState {
     data object Failed : PageImageState
 }
 
+/** 已有可见预览图（Hero 种子或首页 medium 垫底图已就绪）时静默升级大图，不再叠加居中加载符打断画面。 */
+internal fun shouldShowPageLoadingIndicator(
+    placeholderOnly: Boolean,
+    isPageImageLoading: Boolean,
+    hasVisiblePreview: Boolean,
+    isUgoiraLoading: Boolean,
+): Boolean = !placeholderOnly && isPageImageLoading && !hasVisiblePreview && !isUgoiraLoading
+
 @SuppressLint("UnusedBoxWithConstraintsScope")
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -542,6 +553,7 @@ fun IllustPagePager(
     fallbackRatio: Float? = null,
     seed: HeroSeed? = null,
 ) {
+    val context = LocalContext.current
     val placeholderOnly = pages.isEmpty() && seed != null
     val placeholderRatio = seed?.aspectRatio ?: fallbackRatio ?: 1.5f
     val pagerState = rememberPagerState(
@@ -549,6 +561,12 @@ fun IllustPagePager(
     )
     val currentPage = pagerState.currentPage
     LaunchedEffect(currentPage) { onPageChange(currentPage) }
+
+    val page0PreviewUrl = placeholderUrl?.takeIf { it.isNotBlank() }
+        ?: seed?.coverUrl?.takeIf { it.isNotBlank() }
+    var page0PreviewLoaded by remember(page0PreviewUrl) { mutableStateOf(false) }
+    val hasSeedPreview = !seed?.coverUrl.isNullOrBlank()
+    val hasVisiblePreview = currentPage == 0 && (page0PreviewLoaded || hasSeedPreview)
 
     val current = pages.getOrNull(currentPage)
     // 必须以 URL 为 key 同步重置状态，不可用 LaunchedEffect：Coil 内存命中走 Main.immediate 同步触发
@@ -569,10 +587,8 @@ fun IllustPagePager(
     } else {
         imageRatio ?: webRatio ?: fallbackRatio ?: 1.5f
     }
-    // fallbackRatio 仅为估值不代表图片就绪，不计入 ready 以免首帧误隐藏转圈
-    val ready = imageRatio != null || webRatio != null
-    // 图片未就绪前用 surface 底色避免露黑块，就绪后切黑底压 letterbox 黑帧
-    val containerColor = if (placeholderOnly || (!ready && imageState is PageImageState.Loading)) {
+    // 整页大图未就绪前维持 surface 底色避免 Hero 接棒与加载期闪黑边，就绪后切黑底压 letterbox
+    val containerColor = if (placeholderOnly || imageState is PageImageState.Loading) {
         MaterialTheme.colorScheme.surface
     } else {
         Color.Black
@@ -614,15 +630,25 @@ fun IllustPagePager(
                 .height(heightAnim.value)
                 .then(heroModifier),
         ) {
+            val previewRequest = remember(context, page0PreviewUrl) {
+                page0PreviewUrl?.let {
+                    ImageRequest.Builder(context)
+                        .data(it)
+                        .precision(Precision.INEXACT)
+                        .build()
+                }
+            }
             // 占位态 pages 为空，跳过 HorizontalPager 防索引越界，在同一 hero 容器内直接展示种子
             if (placeholderOnly) {
-                val seedCoverUrl = seed.coverUrl.ifBlank { null }
-                PixivImage(
-                    url = seedCoverUrl,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit,
-                )
+                if (previewRequest != null) {
+                    AsyncImage(
+                        model = previewRequest,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                        onSuccess = { page0PreviewLoaded = true },
+                    )
+                }
             } else {
                 HorizontalPager(
                     state = pagerState,
@@ -632,19 +658,26 @@ fun IllustPagePager(
                     val p = pages[index]
                     if (index == currentPage) {
                         Box {
-                            // 原图就绪前用已缓存 medium 垫底防接棒空窗；null 时跳过，避免 PixivImage 占位色块盖掉黑底
-                            if (placeholderUrl != null) {
-                                PixivImage(
-                                    url = placeholderUrl,
+                            // 仅第 1 页用已缓存的 medium 封面垫底，大图就绪前无空窗且避免多 P 后续页闪出封面图
+                            if (index == 0 && previewRequest != null) {
+                                AsyncImage(
+                                    model = previewRequest,
                                     contentDescription = null,
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Fit,
+                                    onSuccess = { page0PreviewLoaded = true },
                                 )
+                            }
+                            val displayRequest = remember(context, p.displayUrl) {
+                                ImageRequest.Builder(context)
+                                    .data(p.displayUrl)
+                                    .precision(Precision.INEXACT)
+                                    .build()
                             }
                             // 自增 retryKey 强制重建 AsyncImage 重新发起请求
                             key(retryKey) {
                                 AsyncImage(
-                                    model = p.displayUrl,
+                                    model = displayRequest,
                                     contentDescription = null,
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Fit,
@@ -737,12 +770,18 @@ fun IllustPagePager(
                 }
             }
             if (!placeholderOnly) {
-                if (!ready && imageState is PageImageState.Loading) {
+                if (shouldShowPageLoadingIndicator(
+                        placeholderOnly = placeholderOnly,
+                        isPageImageLoading = imageState is PageImageState.Loading,
+                        hasVisiblePreview = hasVisiblePreview,
+                        isUgoiraLoading = currentPage == 0 && ugoiraState is UgoiraState.Loading,
+                    )
+                ) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        LoadingIndicator(color = Color.White)
+                        LoadingIndicator(color = MaterialTheme.colorScheme.primary)
                     }
                 }
                 // 外层 48dp 隐形热区满足 M3 最小触控目标，内层保持 32dp 视觉按钮
