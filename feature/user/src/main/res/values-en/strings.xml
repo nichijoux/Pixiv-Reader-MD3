@@ -346,6 +346,13 @@
     <string name="downloads_queue_done">Completed</string>
     <string name="downloads_filter_empty">No matching downloads</string>
     <string name="downloads_search_completed">Search by title, creator, or creator ID</string>
+    <string name="downloads_search_title">Search downloads</string>
+    <string name="downloads_search_action">Search</string>
+    <string name="downloads_search_clear">Clear</string>
+    <string name="downloads_filter_cd">Filter downloads</string>
+    <string name="downloads_filter_status_label">Status</string>
+    <string name="downloads_filter_format_label">Format</string>
+    <string name="downloads_filter_reset">Reset filters</string>
     <string name="downloads_all_formats">All formats</string>
     <string name="downloads_format_image">Image</string>
 </resources>

@@ -4,11 +4,14 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,8 +27,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
@@ -36,22 +39,33 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,12 +76,18 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -87,17 +107,23 @@ import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.google.gson.Gson
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.resolveAccent
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -126,21 +152,50 @@ fun DownloadsRoute(
     }
     var pendingDelete by remember { mutableStateOf<DownloadEntryEntity?>(null) }
     var queueFilter by rememberSaveable { mutableStateOf(DownloadQueueFilter.ALL) }
-    var completedQuery by rememberSaveable { mutableStateOf("") }
-    var completedFormat by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchDialogOpen by rememberSaveable { mutableStateOf(false) }
+    var selectedFormat by rememberSaveable { mutableStateOf<String?>(null) }
     val pagerState = rememberPagerState(pageCount = { DownloadFilter.entries.size })
     val downloadsByType = remember(entries) {
         entries.filter { it.targetType in DOWNLOAD_TARGET_TYPES }
             .groupBy { if (it.targetType == "novel") DownloadFilter.NOVEL else DownloadFilter.ILLUST }
             .mapValues { (_, values) -> values.sortedBy { downloadQueuePriority(it.status) } }
     }
+    val activeTabEntries = downloadsByType[DownloadFilter.entries[pagerState.currentPage]].orEmpty()
+    val activeFormats = remember(activeTabEntries) { availableDownloadFormats(activeTabEntries) }
+    val effectiveSelectedFormat = selectedFormat?.takeIf { it in activeFormats }
+    val searchAccent = resolveAccent(SettingAccentBlue)
 
     Scaffold(
         snackbarHost = {
             NotificationHost(notificationHostState, modifier = Modifier.navigationBarsPadding())
         },
         topBar = {
-            BackTopAppBar(title = stringResource(R.string.downloads_title), onBack = onBack)
+            BackTopAppBar(
+                title = stringResource(R.string.downloads_title),
+                onBack = onBack,
+                actions = {
+                    IconButton(onClick = { searchDialogOpen = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = stringResource(R.string.downloads_search_title),
+                            tint = if (searchQuery.isNotBlank()) searchAccent else LocalContentColor.current,
+                        )
+                    }
+                    DownloadFilterSelect(
+                        selectedQueue = queueFilter,
+                        onSelectQueue = { queueFilter = it },
+                        formats = activeFormats,
+                        selectedFormat = effectiveSelectedFormat,
+                        onSelectFormat = { selectedFormat = it },
+                        onReset = {
+                            queueFilter = DownloadQueueFilter.ALL
+                            selectedFormat = null
+                        },
+                        modifier = Modifier.padding(end = Spacing.sm),
+                    )
+                },
+            )
         },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
@@ -161,33 +216,36 @@ fun DownloadsRoute(
                     state = pagerState,
                     pagerModifier = Modifier.weight(1f),
                     between = {
-                        val entriesForTab = downloadsByType[DownloadFilter.entries[pagerState.currentPage]].orEmpty()
-                        DownloadQueueControls(
-                            selected = queueFilter,
-                            onSelect = { queueFilter = it },
-                            completedQuery = completedQuery,
-                            onQueryChange = { completedQuery = it },
-                            formats = availableDownloadFormats(entriesForTab),
-                            selectedFormat = completedFormat,
-                            onFormatSelect = { completedFormat = it },
-                        )
+                        if (searchQuery.isNotBlank()) {
+                            ActiveDownloadSearchBar(
+                                query = searchQuery,
+                                onEdit = { searchDialogOpen = true },
+                                onClear = { searchQuery = "" },
+                            )
+                        }
                     },
                     pageContent = { _, tab ->
                         val entriesForTab = downloadsByType[tab].orEmpty()
-                        val visibleEntries = remember(entriesForTab, queueFilter, completedQuery, completedFormat) {
-                            val format = completedFormat?.takeIf { it in availableDownloadFormats(entriesForTab) }
-                            val query = completedQuery.trim()
+                        val tabFormats = remember(entriesForTab) { availableDownloadFormats(entriesForTab) }
+                        val tabFormat = selectedFormat?.takeIf { it in tabFormats }
+                        val trimmedQuery = searchQuery.trim()
+                        val visibleEntries = remember(entriesForTab, queueFilter, trimmedQuery, tabFormat) {
                             entriesForTab.filter { entry ->
-                                when (queueFilter) {
+                                val matchesStatus = when (queueFilter) {
                                     DownloadQueueFilter.ALL -> true
                                     DownloadQueueFilter.ACTIVE -> downloadQueuePriority(entry.status) == 0
                                     DownloadQueueFilter.FAILED -> entry.status == DownloadEntryEntity.STATUS_FAILED
-                                    DownloadQueueFilter.DONE -> entry.status == DownloadEntryEntity.STATUS_DONE &&
-                                        (format == null || entry.format == format) && entry.matchesDownloadQuery(query)
+                                    DownloadQueueFilter.DONE -> entry.status == DownloadEntryEntity.STATUS_DONE
                                 }
+                                matchesStatus &&
+                                    (tabFormat == null || entry.format == tabFormat) &&
+                                    entry.matchesDownloadQuery(trimmedQuery)
                             }
                         }
-                        if (visibleEntries.isEmpty() && queueFilter != DownloadQueueFilter.ALL) {
+                        val hasActiveFilters = queueFilter != DownloadQueueFilter.ALL ||
+                            tabFormat != null ||
+                            trimmedQuery.isNotEmpty()
+                        if (visibleEntries.isEmpty() && hasActiveFilters) {
                             EmptyBox(stringResource(R.string.downloads_filter_empty))
                             return@SegmentedPager
                         }
@@ -238,6 +296,21 @@ fun DownloadsRoute(
         }
     }
 
+    if (searchDialogOpen) {
+        DownloadSearchDialog(
+            initialQuery = searchQuery,
+            onApply = { query ->
+                searchQuery = query.trim()
+                searchDialogOpen = false
+            },
+            onClear = {
+                searchQuery = ""
+                searchDialogOpen = false
+            },
+            onDismiss = { searchDialogOpen = false },
+        )
+    }
+
     pendingDelete?.let { entry ->
         ConfirmDialog(
             title = stringResource(R.string.downloads_delete_title),
@@ -271,7 +344,6 @@ private fun downloadQueuePriority(status: String): Int = when (DownloadStatus.fr
 
 private fun availableDownloadFormats(entries: List<DownloadEntryEntity>): List<String> = entries
     .asSequence()
-    .filter { it.status == DownloadEntryEntity.STATUS_DONE }
     .map { it.format }
     .distinct()
     .sorted()
@@ -287,52 +359,360 @@ private fun DownloadEntryEntity.matchesDownloadQuery(query: String): Boolean {
 }
 
 @Composable
-private fun DownloadQueueControls(
-    selected: DownloadQueueFilter,
-    onSelect: (DownloadQueueFilter) -> Unit,
-    completedQuery: String,
-    onQueryChange: (String) -> Unit,
+private fun formatDisplayLabel(format: String): String =
+    formatInfo(format)?.let { stringResource(it.labelRes) }
+        ?: format.ifBlank { stringResource(R.string.downloads_format_image) }
+
+@Composable
+private fun DownloadFilterSelect(
+    selectedQueue: DownloadQueueFilter,
+    onSelectQueue: (DownloadQueueFilter) -> Unit,
     formats: List<String>,
     selectedFormat: String?,
-    onFormatSelect: (String?) -> Unit,
+    onSelectFormat: (String?) -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val padding = PaddingValues(horizontal = Spacing.lg)
-    LazyRow(contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        items(DownloadQueueFilter.entries) { filter ->
-            FilterChip(
-                selected = selected == filter,
-                onClick = { onSelect(filter) },
-                label = { Text(stringResource(filter.labelRes)) },
-            )
-        }
+    var expanded by remember { mutableStateOf(false) }
+    val haptic = rememberHapticCue()
+    val interaction = remember { MutableInteractionSource() }
+    val colorScheme = MaterialTheme.colorScheme
+    val accent = resolveAccent(SettingAccentBlue)
+    val dark = colorScheme.surface.luminance() < 0.5f
+    val pillAlpha = if (dark) 0.18f else 0.12f
+    val hasActiveFilter = selectedQueue != DownloadQueueFilter.ALL || selectedFormat != null
+
+    val queueLabel = stringResource(selectedQueue.labelRes)
+    val formatLabel = selectedFormat?.let { formatDisplayLabel(it) }
+    val selectLabel = when {
+        selectedQueue == DownloadQueueFilter.ALL && formatLabel != null -> formatLabel
+        formatLabel != null -> "$queueLabel · $formatLabel"
+        else -> queueLabel
     }
-    if (selected != DownloadQueueFilter.DONE) return
-    OutlinedTextField(
-        value = completedQuery,
-        onValueChange = onQueryChange,
-        label = { Text(stringResource(R.string.downloads_search_completed)) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg),
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "downloadFilterArrow",
     )
-    if (formats.size < 2) return
-    LazyRow(contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        item {
-            FilterChip(
-                selected = selectedFormat !in formats,
-                onClick = { onFormatSelect(null) },
-                label = { Text(stringResource(R.string.downloads_all_formats)) },
-            )
+
+    Box(modifier = modifier) {
+        Surface(
+            onClick = {
+                haptic(PixivHaptics.HapticCue.SELECT)
+                expanded = true
+            },
+            interactionSource = interaction,
+            shape = AppShapes.pill,
+            color = if (hasActiveFilter) accent.copy(alpha = pillAlpha) else colorScheme.surfaceContainerHigh,
+            border = BorderStroke(
+                width = 0.5.dp,
+                color = if (hasActiveFilter) {
+                    accent.copy(alpha = if (dark) 0.48f else 0.36f)
+                } else {
+                    colorScheme.outlineVariant.copy(alpha = 0.45f)
+                },
+            ),
+            modifier = Modifier.pressScale(interaction),
+        ) {
+            Row(
+                modifier = Modifier.padding(start = Spacing.md, end = Spacing.sm, top = Spacing.xsPlus, bottom = Spacing.xsPlus),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
+            ) {
+                Text(
+                    text = selectLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (hasActiveFilter) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (hasActiveFilter) accent else colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 132.dp),
+                )
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.downloads_filter_cd),
+                    tint = if (hasActiveFilter) accent else colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(Sizes.s18)
+                        .graphicsLayer { rotationZ = arrowRotation },
+                )
+            }
         }
-        items(formats) { format ->
-            val label = formatInfo(format)?.let { stringResource(it.labelRes) }
-                ?: format.ifBlank { stringResource(R.string.downloads_format_image) }
-            FilterChip(
-                selected = selectedFormat == format,
-                onClick = { onFormatSelect(format.takeUnless { it == selectedFormat }) },
-                label = { Text(label) },
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = AppShapes.large,
+            containerColor = colorScheme.surfaceContainerHigh,
+        ) {
+            Text(
+                text = stringResource(R.string.downloads_filter_status_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
             )
+            DownloadQueueFilter.entries.forEach { filter ->
+                val isSelected = selectedQueue == filter
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(filter.labelRes),
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) accent else colorScheme.onSurface,
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(Sizes.s18),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onSelectQueue(filter)
+                        expanded = false
+                    },
+                )
+            }
+
+            if (formats.size >= 2) {
+                HorizontalDivider(
+                    color = colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(vertical = Spacing.xs),
+                )
+                Text(
+                    text = stringResource(R.string.downloads_filter_format_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                )
+                val allFormatsSelected = selectedFormat == null
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.downloads_all_formats),
+                            fontWeight = if (allFormatsSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (allFormatsSelected) accent else colorScheme.onSurface,
+                        )
+                    },
+                    trailingIcon = if (allFormatsSelected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(Sizes.s18),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onSelectFormat(null)
+                        expanded = false
+                    },
+                )
+                formats.forEach { format ->
+                    val isSelected = selectedFormat == format
+                    val icon = formatInfo(format)?.icon ?: Icons.Filled.Image
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (isSelected) accent else colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(Sizes.s18),
+                            )
+                        },
+                        text = {
+                            Text(
+                                text = formatDisplayLabel(format),
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) accent else colorScheme.onSurface,
+                            )
+                        },
+                        trailingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(Sizes.s18),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onSelectFormat(format.takeUnless { it == selectedFormat })
+                            expanded = false
+                        },
+                    )
+                }
+            }
+
+            if (hasActiveFilter) {
+                HorizontalDivider(
+                    color = colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(vertical = Spacing.xs),
+                )
+                DropdownMenuItem(
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = null,
+                            tint = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(Sizes.s18),
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = stringResource(R.string.downloads_filter_reset),
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onReset()
+                        expanded = false
+                    },
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun ActiveDownloadSearchBar(
+    query: String,
+    onEdit: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val accent = resolveAccent(SettingAccentBlue)
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val pillAlpha = if (dark) 0.18f else 0.12f
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            onClick = onEdit,
+            shape = AppShapes.pill,
+            color = accent.copy(alpha = pillAlpha),
+        ) {
+            Row(
+                modifier = Modifier.padding(
+                    start = Spacing.md,
+                    end = Spacing.xs,
+                    top = Spacing.xs,
+                    bottom = Spacing.xs,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(Sizes.s16),
+                )
+                Text(
+                    text = query,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 220.dp),
+                )
+                IconButton(
+                    onClick = onClear,
+                    modifier = Modifier.size(Sizes.s24),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.downloads_search_clear),
+                        tint = accent,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadSearchDialog(
+    initialQuery: String,
+    onApply: (String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var draft by rememberSaveable(initialQuery) { mutableStateOf(initialQuery) }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+    ConfirmDialog(
+        title = stringResource(R.string.downloads_search_title),
+        confirmText = stringResource(R.string.downloads_search_action),
+        onConfirm = { onApply(draft) },
+        onDismiss = onDismiss,
+        variant = ConfirmDialogVariant.WARNING,
+        icon = Icons.Filled.Search,
+        accent = SettingAccentBlue,
+        leadingAction = if (initialQuery.isNotBlank()) {
+            {
+                TextButton(
+                    onClick = onClear,
+                    shape = AppShapes.pill,
+                ) {
+                    Text(
+                        text = stringResource(R.string.downloads_search_clear),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        bodyContent = {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                placeholder = { Text(stringResource(R.string.downloads_search_completed)) },
+                singleLine = true,
+                shape = AppShapes.card,
+                trailingIcon = if (draft.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { draft = "" }) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.downloads_search_clear),
+                                modifier = Modifier.size(Sizes.s18),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onApply(draft) }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+            )
+        },
+    )
 }
 
 // ── 插画：IllustCard 瀑布流 ─────────────────────────────────────────────────

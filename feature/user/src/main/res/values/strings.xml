@@ -346,6 +346,13 @@
     <string name="downloads_queue_done">已完成</string>
     <string name="downloads_filter_empty">没有符合条件的下载</string>
     <string name="downloads_search_completed">搜索标题、作者或作者 ID</string>
+    <string name="downloads_search_title">搜索下载</string>
+    <string name="downloads_search_action">搜索</string>
+    <string name="downloads_search_clear">清空</string>
+    <string name="downloads_filter_cd">筛选下载</string>
+    <string name="downloads_filter_status_label">状态</string>
+    <string name="downloads_filter_format_label">格式</string>
+    <string name="downloads_filter_reset">重置筛选</string>
     <string name="downloads_all_formats">全部格式</string>
     <string name="downloads_format_image">图片</string>
 </resources>
