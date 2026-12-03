@@ -11,7 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +46,7 @@ import kotlin.math.roundToInt
  * 优先应用内按设备 ABI 下载 APK 并唤起系统安装器（含未知来源授权返回后自动续装）；
  * 无可用 APK 或下载失败时提供浏览器下载回退，避免用户卡死。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UpdateReleaseDialog(
     release: AppRelease,
@@ -209,7 +211,7 @@ fun UpdateReleaseDialog(
                     Spacer(Modifier.height(Spacing.md))
                     val progress = effectiveState.progress
                     if (progress != null) {
-                        LinearProgressIndicator(
+                        LinearWavyProgressIndicator(
                             progress = { progress },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -225,7 +227,7 @@ fun UpdateReleaseDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(Spacing.xs))
                         Text(
                             text = stringResource(R.string.update_downloading),

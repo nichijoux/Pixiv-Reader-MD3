@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,8 +63,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.database.entity.SearchHistoryEntity
+import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.input.AccentIconBadgeCircle
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
@@ -133,16 +134,59 @@ internal fun IdlePanel(
                 items(savedSearches) { search ->
                     val labels = listOf(stringResource(search.type.labelRes)) +
                         activeSearchFilters(search.type, search.filters, genres, languages).map { it.first }
-                    ListItem(
-                        modifier = Modifier.clickable { viewModel.openSavedSearch(search) },
-                        headlineContent = { Text(search.keyword, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = { Text(labels.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                        trailingContent = {
-                            IconButton(onClick = { viewModel.setSearchSaved(search, false) }) {
-                                Icon(Icons.Filled.Close, stringResource(R.string.search_remove_saved))
+                    val interaction = remember { MutableInteractionSource() }
+                    Surface(
+                        onClick = { viewModel.openSavedSearch(search) },
+                        interactionSource = interaction,
+                        shape = AppShapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = Spacing.xs)
+                            .pressScale(interaction),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = Spacing.md, top = Spacing.smPlus, bottom = Spacing.smPlus, end = Spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                        ) {
+                            AccentIconBadge(
+                                icon = Icons.Filled.Bookmark,
+                                accent = SettingAccentBlue,
+                                size = Sizes.s36,
+                                cornerRadius = 10.dp,
+                                iconSize = Sizes.s18,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = search.keyword,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = labels.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = Spacing.xxs),
+                                )
                             }
-                        },
-                    )
+                            IconButton(onClick = { viewModel.setSearchSaved(search, false) }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.search_remove_saved),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(Sizes.s18),
+                                )
+                            }
+                        }
+                    }
                 }
             }
             if (history.isNotEmpty()) {

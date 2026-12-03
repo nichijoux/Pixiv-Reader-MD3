@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -34,7 +35,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -49,8 +52,11 @@ import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
+import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
+import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentOrange
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.comic.R
 import com.pixiv.reader.feature.comic.state.ComicHomeViewModel
@@ -144,7 +150,7 @@ private fun ComicTopTab(
             val data = top.data
             val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             LazyVerticalGrid(
-                columns = GridCells.Fixed(GRID_COLUMNS),
+                columns = GridCells.Adaptive(GRID_MIN_COLUMN_WIDTH),
                 state = rememberLazyGridState(),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -162,9 +168,12 @@ private fun ComicTopTab(
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }, key = "comic_top_recent_title") {
-                    Text(
+                    SectionTitle(
                         text = stringResource(R.string.comic_section_recent),
-                        style = MaterialTheme.typography.titleMedium,
+                        icon = Icons.Filled.AutoStories,
+                        accent = SettingAccentOrange,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(top = Spacing.sm),
                     )
                 }
@@ -213,6 +222,7 @@ private fun ComicBannerRow(banners: List<ComicBanner>, onOpenWork: (Long) -> Uni
                             2f
                         },
                     )
+                    .clip(AppShapes.card)
                     .clickable(enabled = workId != null) { workId?.let(onOpenWork) },
             )
         }
@@ -237,7 +247,7 @@ private fun ComicRankingTab(
         else -> {
             val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             LazyVerticalGrid(
-                columns = GridCells.Fixed(GRID_COLUMNS),
+                columns = GridCells.Adaptive(GRID_MIN_COLUMN_WIDTH),
                 state = rememberLazyGridState(),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -302,7 +312,6 @@ private fun ComicRankingTab(
     }
 }
 
-/** 平板由 AdaptiveContentBox 限宽后仍适用。 */
-private const val GRID_COLUMNS = 3
+private val GRID_MIN_COLUMN_WIDTH = 112.dp
 
 private val BANNER_WIDTH = 280.dp

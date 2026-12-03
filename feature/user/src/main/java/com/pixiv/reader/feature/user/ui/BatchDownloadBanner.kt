@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,14 +18,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.network.download.BatchDownloadSpec
+import com.pixiv.reader.core.ui.component.card.StatusPill
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
 
@@ -70,15 +74,19 @@ private fun BatchDownloadBannerCard(
     onResumePaused: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val statusColor = batchStatusColor(batch)
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val pillAlpha = if (dark) 0.18f else 0.12f
     Surface(
-        shape = AppShapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Spacing.mdPlus, vertical = Spacing.md),
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
         ) {
             Row(
@@ -88,26 +96,24 @@ private fun BatchDownloadBannerCard(
                 UserAvatar(
                     name = batch.targetUserName,
                     avatarUrl = batch.targetUserAvatarUrl,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(Sizes.s36),
                 )
-                Column(
+                Text(
+                    text = stringResource(R.string.batch_card_title, batch.targetUserName),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = Spacing.smPlus),
-                ) {
-                    Text(
-                        text = stringResource(R.string.batch_card_title, batch.targetUserName),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = batchStatusLabel(batch),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = batchStatusColor(batch),
-                    )
-                }
+                        .padding(horizontal = Spacing.smPlus),
+                )
+                StatusPill(
+                    text = batchStatusLabel(batch),
+                    container = statusColor.copy(alpha = pillAlpha),
+                    content = statusColor,
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
 
             if (batch.isActive && batch.status != BatchDownloadEntity.STATUS_PAUSED_AUTH) {
@@ -149,29 +155,29 @@ private fun BatchDownloadBannerCard(
             ) {
                 when (batch.status) {
                     BatchDownloadEntity.STATUS_PAUSED_AUTH -> {
-                        TextButton(onClick = onCancel) {
+                        TextButton(onClick = onCancel, shape = AppShapes.pill) {
                             Text(stringResource(R.string.me_cancel))
                         }
                         Spacer(Modifier.width(Spacing.xs))
-                        TextButton(onClick = onResumePaused) {
+                        TextButton(onClick = onResumePaused, shape = AppShapes.pill) {
                             Text(stringResource(R.string.batch_action_resume))
                         }
                     }
                     BatchDownloadEntity.STATUS_PARTIAL_FAILED -> {
-                        TextButton(onClick = onDismiss) {
+                        TextButton(onClick = onDismiss, shape = AppShapes.pill) {
                             Text(stringResource(R.string.batch_action_dismiss))
                         }
                         Spacer(Modifier.width(Spacing.xs))
-                        TextButton(onClick = onRetryFailed) {
+                        TextButton(onClick = onRetryFailed, shape = AppShapes.pill) {
                             Text(stringResource(R.string.batch_action_retry_failed, batch.failedCount))
                         }
                     }
                     BatchDownloadEntity.STATUS_FAILED -> {
-                        TextButton(onClick = onDismiss) {
+                        TextButton(onClick = onDismiss, shape = AppShapes.pill) {
                             Text(stringResource(R.string.batch_action_dismiss))
                         }
                         Spacer(Modifier.width(Spacing.xs))
-                        TextButton(onClick = onRetryFailed) {
+                        TextButton(onClick = onRetryFailed, shape = AppShapes.pill) {
                             Text(
                                 if (batch.failedCount > 0) {
                                     stringResource(R.string.batch_action_retry_failed, batch.failedCount)
@@ -184,12 +190,12 @@ private fun BatchDownloadBannerCard(
                     BatchDownloadEntity.STATUS_DONE,
                     BatchDownloadEntity.STATUS_CANCELLED,
                     -> {
-                        TextButton(onClick = onDismiss) {
+                        TextButton(onClick = onDismiss, shape = AppShapes.pill) {
                             Text(stringResource(R.string.batch_action_dismiss))
                         }
                     }
                     else -> {
-                        TextButton(onClick = onCancel) {
+                        TextButton(onClick = onCancel, shape = AppShapes.pill) {
                             Text(stringResource(R.string.batch_action_cancel_batch))
                         }
                     }

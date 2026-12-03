@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.ui.component.input
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,12 +19,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.R
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -37,12 +42,15 @@ fun SelectionBatchBar(
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = rememberHapticCue()
+    val downloadInteraction = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.md, vertical = Spacing.xs),
         shape = AppShapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Row(
             modifier = Modifier
@@ -58,7 +66,11 @@ fun SelectionBatchBar(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             TextButton(
-                onClick = onToggleSelectAll,
+                onClick = {
+                    haptic(PixivHaptics.HapticCue.SELECT)
+                    onToggleSelectAll()
+                },
+                shape = AppShapes.pill,
                 contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp),
             ) {
                 Text(
@@ -69,7 +81,11 @@ fun SelectionBatchBar(
             }
             Spacer(Modifier.weight(1f))
             TextButton(
-                onClick = onExit,
+                onClick = {
+                    haptic(PixivHaptics.HapticCue.SELECT)
+                    onExit()
+                },
+                shape = AppShapes.pill,
                 contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp),
             ) {
                 Text(
@@ -78,9 +94,15 @@ fun SelectionBatchBar(
                 )
             }
             Button(
-                onClick = onDownload,
+                onClick = {
+                    haptic(PixivHaptics.HapticCue.SUCCESS)
+                    onDownload()
+                },
                 enabled = selectedCount > 0,
+                interactionSource = downloadInteraction,
+                shape = AppShapes.pill,
                 contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs),
+                modifier = Modifier.pressScale(downloadInteraction),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Download,
@@ -88,7 +110,7 @@ fun SelectionBatchBar(
                     modifier = Modifier.size(Sizes.s16),
                 )
                 Spacer(Modifier.width(Spacing.xs))
-                Text(stringResource(R.string.select_mode_download))
+                Text(stringResource(R.string.select_mode_download), fontWeight = FontWeight.SemiBold)
             }
         }
     }
