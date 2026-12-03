@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -41,7 +42,10 @@ import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.ui.component.card.StatMetricItem
 import com.pixiv.reader.core.ui.component.card.TagChip
 import com.pixiv.reader.core.ui.component.card.UserAvatar
+import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
+import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.input.FollowPillButton
+import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ui.component.text.HtmlCaptionText
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
@@ -72,7 +76,12 @@ internal fun NovelHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = Spacing.md),
+                .padding(top = Spacing.md)
+                .appTourTarget(
+                    target = AppTourTarget.NOVEL_DETAIL_AUTHOR,
+                    shape = RevealShape.RoundRect(16.dp),
+                    padding = PaddingValues(6.dp),
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(

@@ -65,6 +65,8 @@ import com.pixiv.reader.feature.notification.NotificationRoute
 import com.pixiv.reader.feature.novel.ui.NovelDetailRoute
 import com.pixiv.reader.feature.novel.ui.NovelRankingRoute
 import com.pixiv.reader.feature.novel.ui.NovelSeriesRoute
+import com.pixiv.reader.feature.onboarding.ui.IllustDetailTourHost
+import com.pixiv.reader.feature.onboarding.ui.NovelDetailTourHost
 import com.pixiv.reader.feature.reader.ui.ReaderRoute
 import com.pixiv.reader.feature.user.ui.BlockedRoute
 import com.pixiv.reader.feature.user.ui.DownloadsRoute
@@ -140,6 +142,11 @@ fun PixivNavGraph(
     navController: NavHostController = rememberNavController(),
     pendingDeepLink: Intent? = null,
     onDeepLinkHandled: (Intent) -> Unit = {},
+    illustDetailTourComplete: Boolean = true,
+    onCompleteIllustDetailTour: () -> Unit = {},
+    novelDetailTourComplete: Boolean = true,
+    onCompleteNovelDetailTour: () -> Unit = {},
+    onResetDetailTours: () -> Unit = {},
 ) {
     // startDestination 只在首次装配确定，后续登录态变化通过替换返回栈切换；实景引导在登录进入主壳后展示
     val rootRoute = if (isLoggedIn) ROUTE_MAIN else ROUTE_AUTH
@@ -308,27 +315,32 @@ fun PixivNavGraph(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://illust/{illustId}" }),
         ) { _ ->
             CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                IllustDetailRoute(
-                    onBack = { navController.safeBack() },
-                    onOpenIllust = { id ->
-                        navController.navigate("illust/$id")
-                    },
-                    onOpenViewer = { id, page ->
-                        navController.navigate("viewer/$id?page=$page")
-                    },
-                    onOpenUser = { userId ->
-                        navController.navigate("user/$userId")
-                    },
-                    onOpenComments = { id ->
-                        navController.navigate("comments/illust/$id")
-                    },
-                    onOpenBookmarkUsers = { id ->
-                        navController.navigate("illust_bookmark_users/$id")
-                    },
-                    onSearchTag = { tag ->
-                        navController.navigateTagSearch(tag)
-                    },
-                )
+                IllustDetailTourHost(
+                    active = !illustDetailTourComplete,
+                    onFinish = onCompleteIllustDetailTour,
+                ) {
+                    IllustDetailRoute(
+                        onBack = { navController.safeBack() },
+                        onOpenIllust = { id ->
+                            navController.navigate("illust/$id")
+                        },
+                        onOpenViewer = { id, page ->
+                            navController.navigate("viewer/$id?page=$page")
+                        },
+                        onOpenUser = { userId ->
+                            navController.navigate("user/$userId")
+                        },
+                        onOpenComments = { id ->
+                            navController.navigate("comments/illust/$id")
+                        },
+                        onOpenBookmarkUsers = { id ->
+                            navController.navigate("illust_bookmark_users/$id")
+                        },
+                        onSearchTag = { tag ->
+                            navController.navigateTagSearch(tag)
+                        },
+                    )
+                }
             }
         }
         composable(
@@ -373,28 +385,33 @@ fun PixivNavGraph(
         ) { backStackEntry ->
             val novelId = backStackEntry.arguments?.getLong("novelId") ?: 0L
             CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                NovelDetailRoute(
-                    novelId = novelId,
-                    onBack = { navController.safeBack() },
-                    onOpenNovel = { id ->
-                        navController.navigate("novel/$id")
-                    },
-                    onOpenReader = { id ->
-                        navController.navigate("reader/$id")
-                    },
-                    onOpenUser = { userId ->
-                        navController.navigate("user/$userId")
-                    },
-                    onOpenSeries = { seriesId ->
-                        navController.navigate("novel_series/$seriesId")
-                    },
-                    onOpenComments = { id ->
-                        navController.navigate("comments/novel/$id")
-                    },
-                    onSearchTag = { tag ->
-                        navController.navigateTagSearch(tag, TagType.NOVEL)
-                    },
-                )
+                NovelDetailTourHost(
+                    active = !novelDetailTourComplete,
+                    onFinish = onCompleteNovelDetailTour,
+                ) {
+                    NovelDetailRoute(
+                        novelId = novelId,
+                        onBack = { navController.safeBack() },
+                        onOpenNovel = { id ->
+                            navController.navigate("novel/$id")
+                        },
+                        onOpenReader = { id ->
+                            navController.navigate("reader/$id")
+                        },
+                        onOpenUser = { userId ->
+                            navController.navigate("user/$userId")
+                        },
+                        onOpenSeries = { seriesId ->
+                            navController.navigate("novel_series/$seriesId")
+                        },
+                        onOpenComments = { id ->
+                            navController.navigate("comments/novel/$id")
+                        },
+                        onSearchTag = { tag ->
+                            navController.navigateTagSearch(tag, TagType.NOVEL)
+                        },
+                    )
+                }
             }
         }
         composable(
@@ -972,6 +989,7 @@ fun PixivNavGraph(
                 category = category,
                 onBack = { navController.safeBack() },
                 onReplayTour = {
+                    onResetDetailTours()
                     tourReplayKey++
                     navController.safeBack()
                 },

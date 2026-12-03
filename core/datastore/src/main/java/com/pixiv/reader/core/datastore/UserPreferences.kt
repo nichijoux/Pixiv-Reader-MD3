@@ -203,6 +203,10 @@ class UserPreferences @Inject constructor(
     val appLanguage: Flow<String> = context.dataStore.data.map { it[KEY_APP_LANGUAGE] ?: AppLanguage.SYSTEM }
     val onboardingComplete: Flow<Boolean> =
         context.dataStore.data.map { it[KEY_ONBOARDING_COMPLETE] ?: false }
+    val illustDetailTourComplete: Flow<Boolean> =
+        context.dataStore.data.map { it[KEY_ILLUST_DETAIL_TOUR_COMPLETE] ?: false }
+    val novelDetailTourComplete: Flow<Boolean> =
+        context.dataStore.data.map { it[KEY_NOVEL_DETAIL_TOUR_COMPLETE] ?: false }
     val clipboardLinkPrompt: Flow<Boolean> =
         context.dataStore.data.map { it[KEY_CLIPBOARD_LINK_PROMPT] ?: true }
     val autoUpdate: Flow<Boolean> = context.dataStore.data.map { it[KEY_AUTO_UPDATE] ?: true }
@@ -309,6 +313,14 @@ class UserPreferences @Inject constructor(
     suspend fun setOnboardingComplete(value: Boolean) {
         context.dataStore.edit { it[KEY_ONBOARDING_COMPLETE] = value }
         openStartupMmkv(context)?.encode(MK_ONBOARDING_COMPLETE, value)
+    }
+    suspend fun setIllustDetailTourComplete(value: Boolean) =
+        context.dataStore.edit { it[KEY_ILLUST_DETAIL_TOUR_COMPLETE] = value }
+    suspend fun setNovelDetailTourComplete(value: Boolean) =
+        context.dataStore.edit { it[KEY_NOVEL_DETAIL_TOUR_COMPLETE] = value }
+    suspend fun resetDetailTours() = context.dataStore.edit {
+        it[KEY_ILLUST_DETAIL_TOUR_COMPLETE] = false
+        it[KEY_NOVEL_DETAIL_TOUR_COMPLETE] = false
     }
     suspend fun setClipboardLinkPrompt(value: Boolean) =
         context.dataStore.edit { it[KEY_CLIPBOARD_LINK_PROMPT] = value }
@@ -421,5 +433,7 @@ class UserPreferences @Inject constructor(
         val KEY_SEARCH_BOOKMARK_MIN = intPreferencesKey("search_filter_bookmark_min")
         val KEY_SEARCH_KEYWORD_USERS = intPreferencesKey("search_filter_keyword_users")
         val KEY_SEARCH_AI_TYPE = intPreferencesKey("search_filter_ai_type")
+        val KEY_ILLUST_DETAIL_TOUR_COMPLETE = booleanPreferencesKey("illust_detail_tour_complete")
+        val KEY_NOVEL_DETAIL_TOUR_COMPLETE = booleanPreferencesKey("novel_detail_tour_complete")
     }
 }

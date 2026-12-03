@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.ExportState
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.ui.R as CoreUiR
+import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.layout.DetailActionBottomBar
@@ -145,6 +146,7 @@ internal fun NovelActionBar(
                     scaleX = favoriteBounce.value
                     scaleY = favoriteBounce.value
                 },
+                tourTarget = AppTourTarget.NOVEL_DETAIL_BOOKMARK,
                 onLongClick = onBookmarkLongClick,
                 onClick = onBookmark,
             ),
@@ -158,6 +160,7 @@ internal fun NovelActionBar(
                 active = isWatchlisted,
                 enabled = !isWatchlisting && seriesId != null && seriesId > 0L,
                 accent = SettingAccentAmber,
+                tourTarget = AppTourTarget.NOVEL_DETAIL_WATCHLIST,
                 onClick = onWatchlist,
             ),
             DetailBottomAction(
@@ -165,6 +168,7 @@ internal fun NovelActionBar(
                 label = stringResource(R.string.novel_download),
                 enabled = !downloading,
                 accent = SettingAccentBlue,
+                tourTarget = AppTourTarget.NOVEL_DETAIL_DOWNLOAD,
                 onClick = onDownload,
             ),
             DetailBottomAction(

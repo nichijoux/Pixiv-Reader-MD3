@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,10 +52,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
+import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
+import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.LocalColorStyleEnabled
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.resolveAccent
+import com.svenjacobs.reveal.RevealShape
 
 data class DetailBottomAction(
     val icon: ImageVector,
@@ -64,6 +68,7 @@ data class DetailBottomAction(
     val accent: Color = Color.Unspecified,
     val activeIconTint: Color? = null,
     val iconModifier: Modifier = Modifier,
+    val tourTarget: AppTourTarget? = null,
     val onLongClick: (() -> Unit)? = null,
     val onClick: () -> Unit,
 )
@@ -299,9 +304,18 @@ private fun DetailBottomActionItem(
         )
     }
 
+    val tourModifier = action.tourTarget?.let { target ->
+        Modifier.appTourTarget(
+            target = target,
+            shape = RevealShape.RoundRect(16.dp),
+            padding = PaddingValues(4.dp),
+        )
+    } ?: Modifier
+
     Column(
         modifier = modifier
             .fillMaxHeight()
+            .then(tourModifier)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale

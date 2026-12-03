@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,12 +60,16 @@ import com.pixiv.reader.core.network.illust.IllustViewModel
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
+import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
+import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
+import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
+import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
 import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
@@ -225,7 +230,14 @@ fun IllustDetailRoute(
                         )
                     }
                     Box {
-                        IconButton(onClick = { menuExpanded = true }) {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.appTourTarget(
+                                target = AppTourTarget.ILLUST_MORE_MENU,
+                                shape = RevealShape.Circle,
+                                padding = PaddingValues(4.dp),
+                            ),
+                        ) {
                             Icon(
                                 Icons.Filled.MoreVert,
                                 contentDescription = stringResource(R.string.illust_cd_more)
@@ -396,6 +408,7 @@ fun IllustDetailRoute(
                             icon = Icons.Filled.Fullscreen,
                             label = stringResource(R.string.illust_action_fullscreen),
                             accent = SettingAccentViolet,
+                            tourTarget = AppTourTarget.ILLUST_ACTION_FULLSCREEN,
                             onClick = { onOpenViewer(actionIllust.id, pageToOpen) },
                         ),
                     )
@@ -417,6 +430,7 @@ fun IllustDetailRoute(
                                 scaleX = favoriteBounce.value
                                 scaleY = favoriteBounce.value
                             },
+                            tourTarget = AppTourTarget.ILLUST_ACTION_BOOKMARK,
                             onLongClick = viewModel.bookmarkEditor::open,
                             onClick = viewModel::toggleBookmark,
                         ),
@@ -440,6 +454,7 @@ fun IllustDetailRoute(
                             icon = Icons.Filled.Download,
                             label = stringResource(R.string.illust_cd_download),
                             accent = SettingAccentBlue,
+                            tourTarget = AppTourTarget.ILLUST_ACTION_DOWNLOAD,
                             onClick = viewModel::download,
                         ),
                     )
@@ -452,9 +467,10 @@ fun IllustDetailRoute(
                         ),
                     )
                 }
+                val tourVisible = LocalAppTourRevealState.current?.isVisible == true
                 DetailActionBottomBar(
                     actions = actions,
-                    visible = autoHideController.isVisible,
+                    visible = autoHideController.isVisible || tourVisible,
                     style = navBarStyle,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )

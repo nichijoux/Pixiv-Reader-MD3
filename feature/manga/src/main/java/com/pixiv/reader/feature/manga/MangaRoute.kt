@@ -59,9 +59,12 @@ import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
+import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ranking.ui.RankingBannerSkeleton
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
@@ -122,6 +125,11 @@ fun MangaRoute(
                                 leadingIcon = tab.icon(),
                                 expanded = menuExpanded,
                                 onExpandedChange = { menuExpanded = it },
+                                modifier = Modifier.appTourTarget(
+                                    target = AppTourTarget.MANGA_TYPE_SWITCHER,
+                                    shape = RevealShape.RoundRect(20.dp),
+                                    padding = PaddingValues(4.dp),
+                                ),
                                 accent = SettingAccentViolet,
                                 contentDescription = stringResource(R.string.manga_cd_switch_type),
                             ) { dismiss ->
@@ -145,7 +153,13 @@ fun MangaRoute(
                 actions = {
                     // 顶部奖杯入口跳对应榜单（动图段无榜单页）
                     when (tab) {
-                        MangaContentType.MANGA -> Row {
+                        MangaContentType.MANGA -> Row(
+                            modifier = Modifier.appTourTarget(
+                                target = AppTourTarget.MANGA_RANKING,
+                                shape = RevealShape.RoundRect(16.dp),
+                                padding = PaddingValues(4.dp),
+                            ),
+                        ) {
                             IconButton(onClick = onOpenWatchlist) {
                                 Icon(
                                     Icons.Filled.NotificationsActive,
@@ -159,7 +173,14 @@ fun MangaRoute(
                                 )
                             }
                         }
-                        MangaContentType.ILLUST -> IconButton(onClick = onOpenIllustRanking) {
+                        MangaContentType.ILLUST -> IconButton(
+                            onClick = onOpenIllustRanking,
+                            modifier = Modifier.appTourTarget(
+                                target = AppTourTarget.MANGA_RANKING,
+                                shape = RevealShape.Circle,
+                                padding = PaddingValues(4.dp),
+                            ),
+                        ) {
                             Icon(
                                 Icons.Filled.Leaderboard,
                                 contentDescription = stringResource(R.string.illust_cd_ranking),

@@ -68,6 +68,7 @@ import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.SEARCH_BAR_HERO_KEY
 import com.pixiv.reader.core.ui.component.detail.searchBarHeroBounds
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
+import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavItem
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavScaffold
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
@@ -327,9 +328,17 @@ fun MainShell(
 
     AppTourHost(
         active = showAppTour,
+        onRequireTab = { tabRoute ->
+            if (discoverOpen || activeTab != tabRoute) {
+                navigateToTab(tabRoute)
+            }
+        },
         onFinish = {
             replayingTour = false
             if (!onboardingComplete) onCompleteOnboarding()
+            if (!discoverOpen && activeTab != "home_tab") {
+                navigateToTab("home_tab")
+            }
         },
     ) {
     AdaptiveNavScaffold(
@@ -653,13 +662,15 @@ private fun TabScopedHost(
         }
     }
 
-    // 隐藏 Tab / 被搜索层盖住的底层 Tab 禁挂 hero sharedBounds，防止同 ID 作品跨层重键
+    // 隐藏 Tab / 被搜索层盖住的底层 Tab 禁挂 hero sharedBounds 与引导目标，防止跨页重键或残留坐标
     val heroMorphEnabled = LocalHeroMorphEnabled.current && isActive
+    val tourRevealState = if (isActive) LocalAppTourRevealState.current else null
     CompositionLocalProvider(
         LocalViewModelStoreOwner provides owner,
         LocalLifecycleOwner provides owner,
         LocalSavedStateRegistryOwner provides owner,
         LocalHeroMorphEnabled provides heroMorphEnabled,
+        LocalAppTourRevealState provides tourRevealState,
         content = content,
     )
 }

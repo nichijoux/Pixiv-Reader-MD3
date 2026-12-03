@@ -179,6 +179,10 @@ class MainActivity : ComponentActivity() {
             var onboardingComplete by rememberSaveable {
                 mutableStateOf(startupPrefs.onboardingComplete)
             }
+            val illustDetailTourComplete by userPreferences.illustDetailTourComplete
+                .collectAsStateWithLifecycle(initialValue = true)
+            val novelDetailTourComplete by userPreferences.novelDetailTourComplete
+                .collectAsStateWithLifecycle(initialValue = true)
             val isLoggedIn by sessionRepository.isLoggedIn.collectAsStateWithLifecycle()
             val fontScale by userPreferences.appFontScaleOverride.collectAsStateWithLifecycle(
                 initialValue = startupPrefs.appFontScale.takeUnless { startupPrefs.appFontFollowsSystem },
@@ -370,6 +374,23 @@ class MainActivity : ComponentActivity() {
                                             pendingDeepLink = pendingDeepLink,
                                             onDeepLinkHandled = { handled ->
                                                 if (pendingDeepLink === handled) pendingDeepLink = null
+                                            },
+                                            illustDetailTourComplete = illustDetailTourComplete,
+                                            onCompleteIllustDetailTour = {
+                                                lifecycleScope.launch {
+                                                    runCatching { userPreferences.setIllustDetailTourComplete(true) }
+                                                }
+                                            },
+                                            novelDetailTourComplete = novelDetailTourComplete,
+                                            onCompleteNovelDetailTour = {
+                                                lifecycleScope.launch {
+                                                    runCatching { userPreferences.setNovelDetailTourComplete(true) }
+                                                }
+                                            },
+                                            onResetDetailTours = {
+                                                lifecycleScope.launch {
+                                                    runCatching { userPreferences.resetDetailTours() }
+                                                }
                                             },
                                         )
                                     }

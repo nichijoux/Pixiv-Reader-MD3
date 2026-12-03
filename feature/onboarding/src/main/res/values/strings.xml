@@ -64,4 +64,78 @@
     <string name="tour_me_tag_filter">安全/去 AI 过滤</string>
     <string name="tour_me_tag_batch">作者批量下载</string>
     <string name="tour_me_tag_template">自定义命名模板</string>
+
+    <string name="tour_manga_switcher_title">切换插画、漫画与动图</string>
+    <string name="tour_manga_switcher_desc">点按左上角药丸即可在插画、漫画与动图三流间切换，各自独立分页与下拉刷新。</string>
+    <string name="tour_manga_switcher_tag_illust">插画推荐</string>
+    <string name="tour_manga_switcher_tag_manga">漫画推荐</string>
+    <string name="tour_manga_switcher_tag_ugoira">动图精选</string>
+
+    <string name="tour_manga_ranking_title">作品榜单与追更入口</string>
+    <string name="tour_manga_ranking_desc">右上角可直达日/周/月/新人/R-18 多维榜单并按历史日期筛选；切换漫画流时还可一键打开漫画追更。</string>
+    <string name="tour_manga_ranking_tag_modes">多维榜单</string>
+    <string name="tour_manga_ranking_tag_date">历史日期筛选</string>
+    <string name="tour_manga_ranking_tag_watchlist">漫画追更</string>
+
+    <string name="tour_novel_tabs_title">推荐、关注与连载追更</string>
+    <string name="tour_novel_tabs_desc">点按或左右滑切换推荐、关注与追更小说；有阅读记录时上方会自动展示「继续阅读」，一键回到上次进度。</string>
+    <string name="tour_novel_tabs_tag_rec">个性推荐</string>
+    <string name="tour_novel_tabs_tag_follow">关注更新</string>
+    <string name="tour_novel_tabs_tag_watch">连载追更</string>
+    <string name="tour_novel_tabs_tag_resume">继续阅读</string>
+
+    <string name="tour_novel_ranking_title">小说排行与默认偏好</string>
+    <string name="tour_novel_ranking_desc">点击右上角进入小说多维排行榜，支持按日期回溯；可在「我的 → 浏览设置」自定义小说默认语言与初始页签。</string>
+    <string name="tour_novel_ranking_tag_list">六段小说榜</string>
+    <string name="tour_novel_ranking_tag_lang">语言偏好过滤</string>
+    <string name="tour_novel_ranking_tag_default">自定义初始页</string>
+
+    <string name="tour_illust_more_title">横滑切图与更多操作</string>
+    <string name="tour_illust_more_desc">从列表进入时支持左右滑动直接切换前后作品；右上角菜单提供原图下载、收藏切换与私密收藏标签设置。</string>
+    <string name="tour_illust_more_tag_swipe">左右横滑切图</string>
+    <string name="tour_illust_more_tag_private">私密收藏标签</string>
+    <string name="tour_illust_more_tag_original">原图下载</string>
+
+    <string name="tour_illust_viewer_title">全屏看图与动图播放</string>
+    <string name="tour_illust_viewer_desc">点击全屏按钮或作品大图即可高清浏览，支持捏合缩放与多页连看；动图作品支持帧级流畅播放与 MP4/ZIP 导出。</string>
+    <string name="tour_illust_viewer_tag_zoom">高清捏合缩放</string>
+    <string name="tour_illust_viewer_tag_pages">多页连看</string>
+    <string name="tour_illust_viewer_tag_ugoira">动图播放导出</string>
+
+    <string name="tour_illust_bookmark_title">收藏手势与相关推荐</string>
+    <string name="tour_illust_bookmark_desc">轻点一键公开收藏，长按可设为私密收藏并管理标签；向下滑到底部后再次上滑即可展开相关推荐瀑布流。</string>
+    <string name="tour_illust_bookmark_tag_tap">轻点公开收藏</string>
+    <string name="tour_illust_bookmark_tag_long">长按私密与标签</string>
+    <string name="tour_illust_bookmark_tag_related">底部上滑看推荐</string>
+
+    <string name="tour_illust_download_title">原图导出与互动评论</string>
+    <string name="tour_illust_download_desc">一键按自定义命名模板保存原图或按画师分目录整理；右侧评论入口支持查看回复并发送 Pixiv 表情贴纸。</string>
+    <string name="tour_illust_download_tag_template">自定义命名</string>
+    <string name="tour_illust_download_tag_author_dir">按画师分目录</string>
+    <string name="tour_illust_download_tag_comments">表情贴纸评论</string>
+
+    <string name="tour_novel_detail_read_title">关注作者与沉浸阅读</string>
+    <string name="tour_novel_detail_read_desc">点击作者进入主页或一键关注，下方「开始阅读」可进入阅读器，支持四套主题、简繁转换、排版微调与目录跳转。</string>
+    <string name="tour_novel_detail_read_tag_follow">关注作者</string>
+    <string name="tour_novel_detail_read_tag_theme">四套主题</string>
+    <string name="tour_novel_detail_read_tag_convert">简繁转换</string>
+    <string name="tour_novel_detail_read_tag_toc">章节目录</string>
+
+    <string name="tour_novel_detail_bookmark_title">轻点收藏与长按私密</string>
+    <string name="tour_novel_detail_bookmark_desc">轻点即可快速公开收藏小说，长按底部收藏按钮可切换私密收藏并自由增删收藏标签。</string>
+    <string name="tour_novel_detail_bookmark_tag_tap">公开收藏</string>
+    <string name="tour_novel_detail_bookmark_tag_private">长按私密收藏</string>
+    <string name="tour_novel_detail_bookmark_tag_tags">标签管理</string>
+
+    <string name="tour_novel_detail_watch_title">连载追更与系列目录</string>
+    <string name="tour_novel_detail_watch_desc">属于连载系列的小说可一键加入追更列表，详情页下方还能直接查看全部分册并自动记录各章阅读进度。</string>
+    <string name="tour_novel_detail_watch_tag_series">连载追更</string>
+    <string name="tour_novel_detail_watch_tag_toc">系列目录</string>
+    <string name="tour_novel_detail_watch_tag_progress">自动记录进度</string>
+
+    <string name="tour_novel_detail_export_title">五格式导出与本地阅读</string>
+    <string name="tour_novel_detail_export_desc">支持将单本或整套系列导出为 TXT、EPUB、Markdown、PDF 或 DOCX，导出后可在下载管理直接打开本地阅读。</string>
+    <string name="tour_novel_detail_export_tag_formats">五种导出格式</string>
+    <string name="tour_novel_detail_export_tag_series">单本/整系列</string>
+    <string name="tour_novel_detail_export_tag_local">本地离线阅读</string>
 </resources>

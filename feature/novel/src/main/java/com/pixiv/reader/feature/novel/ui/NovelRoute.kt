@@ -48,11 +48,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentTitle
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
+import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ranking.ui.RankingBanner
@@ -164,7 +168,14 @@ fun NovelRoute(
                     AdaptiveContentTitle(stringResource(R.string.novel_title))
                 },
                 actions = {
-                    IconButton(onClick = onOpenNovelRanking) {
+                    IconButton(
+                        onClick = onOpenNovelRanking,
+                        modifier = Modifier.appTourTarget(
+                            target = AppTourTarget.NOVEL_RANKING,
+                            shape = RevealShape.Circle,
+                            padding = PaddingValues(4.dp),
+                        ),
+                    ) {
                         Icon(
                             Icons.Filled.Leaderboard,
                             contentDescription = stringResource(R.string.novel_cd_ranking),
@@ -195,7 +206,13 @@ fun NovelRoute(
                     Column(modifier = Modifier.fillMaxSize()) {
                         // 等宽铺满；选中态跟 Pager 落页，点击反向滚页
                         PrimaryTabRow(
-                            modifier = Modifier.heroReturnChrome(),
+                            modifier = Modifier
+                                .heroReturnChrome()
+                                .appTourTarget(
+                                    target = AppTourTarget.NOVEL_TABS,
+                                    shape = RevealShape.RoundRect(12.dp),
+                                    padding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                ),
                             selectedTabIndex = pagerState.currentPage.coerceIn(0, 2),
                             containerColor = MaterialTheme.colorScheme.surface,
                         ) {

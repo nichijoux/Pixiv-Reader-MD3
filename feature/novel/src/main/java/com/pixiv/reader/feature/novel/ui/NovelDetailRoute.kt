@@ -48,6 +48,7 @@ import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
 import com.pixiv.reader.core.ui.component.detail.novelCoverKey
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
+import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
@@ -217,6 +218,7 @@ fun NovelDetailRoute(
 
             val actionNovel = novel
             if (actionNovel != null) {
+                val tourVisible = LocalAppTourRevealState.current?.isVisible == true
                 NovelActionBar(
                     novelId = actionNovel.id,
                     seriesId = actionNovel.series?.id,
@@ -230,7 +232,7 @@ fun NovelDetailRoute(
                     onWatchlist = viewModel::toggleWatchlist,
                     onDownload = { showDownloadDialog = true },
                     onComments = { onOpenComments(actionNovel.id) },
-                    visible = autoHideController.isVisible,
+                    visible = autoHideController.isVisible || tourVisible,
                     style = navBarStyle,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )

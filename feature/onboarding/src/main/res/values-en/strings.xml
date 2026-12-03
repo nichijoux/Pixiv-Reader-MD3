@@ -64,4 +64,78 @@
     <string name="tour_me_tag_filter">Safe / AI filters</string>
     <string name="tour_me_tag_batch">Artist batch save</string>
     <string name="tour_me_tag_template">Naming templates</string>
+
+    <string name="tour_manga_switcher_title">Switch Illust, Manga &amp; GIF</string>
+    <string name="tour_manga_switcher_desc">Tap the top-left pill to switch between Illustrations, Manga, and Ugoira feeds, each with independent paging and refresh.</string>
+    <string name="tour_manga_switcher_tag_illust">Illustrations</string>
+    <string name="tour_manga_switcher_tag_manga">Manga</string>
+    <string name="tour_manga_switcher_tag_ugoira">Ugoira</string>
+
+    <string name="tour_manga_ranking_title">Rankings &amp; Watchlist</string>
+    <string name="tour_manga_ranking_desc">Open multi-mode daily, weekly, monthly, rookie, and R-18 rankings with date filtering; in Manga mode you can also jump straight to your watchlist.</string>
+    <string name="tour_manga_ranking_tag_modes">Multi-mode charts</string>
+    <string name="tour_manga_ranking_tag_date">History date filter</string>
+    <string name="tour_manga_ranking_tag_watchlist">Manga watchlist</string>
+
+    <string name="tour_novel_tabs_title">For You, Following &amp; Watchlist</string>
+    <string name="tour_novel_tabs_desc">Tap or swipe across Recommended, Following, and Watchlist novels. Recent reads appear above as Continue Reading for one-tap resume.</string>
+    <string name="tour_novel_tabs_tag_rec">Recommended</string>
+    <string name="tour_novel_tabs_tag_follow">Following updates</string>
+    <string name="tour_novel_tabs_tag_watch">Series watchlist</string>
+    <string name="tour_novel_tabs_tag_resume">Continue reading</string>
+
+    <string name="tour_novel_ranking_title">Novel Rankings &amp; Defaults</string>
+    <string name="tour_novel_ranking_desc">Explore six novel ranking charts with date lookup. Customize default language filter and startup tab anytime in Me → Browsing.</string>
+    <string name="tour_novel_ranking_tag_list">6 ranking charts</string>
+    <string name="tour_novel_ranking_tag_lang">Language filter</string>
+    <string name="tour_novel_ranking_tag_default">Custom default tab</string>
+
+    <string name="tour_illust_more_title">Swipe Browsing &amp; More Menu</string>
+    <string name="tour_illust_more_desc">When opened from a feed, swipe left or right to jump between works. The top-right menu gives quick access to original download and bookmark tags.</string>
+    <string name="tour_illust_more_tag_swipe">Swipe between works</string>
+    <string name="tour_illust_more_tag_private">Private bookmark tags</string>
+    <string name="tour_illust_more_tag_original">Original image</string>
+
+    <string name="tour_illust_viewer_title">Fullscreen Viewer &amp; Ugoira</string>
+    <string name="tour_illust_viewer_desc">Tap fullscreen or the artwork to zoom in smoothly and browse multi-page sets; ugoira animations play smoothly and export to MP4 or ZIP.</string>
+    <string name="tour_illust_viewer_tag_zoom">Pinch to zoom</string>
+    <string name="tour_illust_viewer_tag_pages">Multi-page view</string>
+    <string name="tour_illust_viewer_tag_ugoira">Ugoira export</string>
+
+    <string name="tour_illust_bookmark_title">Bookmark Gestures &amp; Related</string>
+    <string name="tour_illust_bookmark_desc">Tap to bookmark publicly or long-press for private bookmarks and tag editing. Scroll to the bottom and pull up again to expand related works.</string>
+    <string name="tour_illust_bookmark_tag_tap">Tap public bookmark</string>
+    <string name="tour_illust_bookmark_tag_long">Long-press private</string>
+    <string name="tour_illust_bookmark_tag_related">Pull up related</string>
+
+    <string name="tour_illust_download_title">Original Export &amp; Comments</string>
+    <string name="tour_illust_download_desc">Save originals using your custom filename template or per-artist folders, and open Comments on the right to read replies or post Pixiv stickers.</string>
+    <string name="tour_illust_download_tag_template">Custom filenames</string>
+    <string name="tour_illust_download_tag_author_dir">Per-artist folder</string>
+    <string name="tour_illust_download_tag_comments">Emote comments</string>
+
+    <string name="tour_novel_detail_read_title">Author Follow &amp; Immersive Reader</string>
+    <string name="tour_novel_detail_read_desc">Tap the creator to view their profile or follow right away. Tap Start Reading below for 4 themes, script conversion, typography tuning, and chapter TOC.</string>
+    <string name="tour_novel_detail_read_tag_follow">Follow author</string>
+    <string name="tour_novel_detail_read_tag_theme">4 reader themes</string>
+    <string name="tour_novel_detail_read_tag_convert">Script conversion</string>
+    <string name="tour_novel_detail_read_tag_toc">Chapter TOC</string>
+
+    <string name="tour_novel_detail_bookmark_title">Tap &amp; Long-Press Bookmarks</string>
+    <string name="tour_novel_detail_bookmark_desc">Tap once to bookmark publicly, or long-press the bookmark action to switch private mode and edit bookmark tags.</string>
+    <string name="tour_novel_detail_bookmark_tag_tap">Public bookmark</string>
+    <string name="tour_novel_detail_bookmark_tag_private">Long-press private</string>
+    <string name="tour_novel_detail_bookmark_tag_tags">Tag editor</string>
+
+    <string name="tour_novel_detail_watch_title">Series Watchlist &amp; Chapters</string>
+    <string name="tour_novel_detail_watch_desc">Add serialized novels to your watchlist in one tap, browse the full series chapter list below, and resume automatically where you left off.</string>
+    <string name="tour_novel_detail_watch_tag_series">Series watchlist</string>
+    <string name="tour_novel_detail_watch_tag_toc">Series TOC</string>
+    <string name="tour_novel_detail_watch_tag_progress">Auto progress</string>
+
+    <string name="tour_novel_detail_export_title">5-Format Export &amp; Local Reader</string>
+    <string name="tour_novel_detail_export_desc">Export a single novel or full series to TXT, EPUB, Markdown, PDF, or DOCX, then open downloaded files directly from Downloads.</string>
+    <string name="tour_novel_detail_export_tag_formats">5 document formats</string>
+    <string name="tour_novel_detail_export_tag_series">Single / full series</string>
+    <string name="tour_novel_detail_export_tag_local">Offline reading</string>
 </resources>
