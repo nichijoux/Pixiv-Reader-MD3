@@ -358,6 +358,13 @@ fun UserRoute(
                                             onRetryManga = viewModel::retryMangaSeries,
                                             onLoadMoreManga = viewModel::loadMoreMangaSeries,
                                         )
+                                        UserSection.RELATED -> SectionRelatedUsers(
+                                            paged = viewModel.relatedUsersPaged,
+                                            onOpenUser = onOpenUser,
+                                            onToggleFollow = viewModel::toggleFollowRelatedUser,
+                                            onRetry = viewModel::retryRelatedUsers,
+                                            onLoadMore = viewModel::loadMore,
+                                        )
                                     }
                                 },
                             )

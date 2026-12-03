@@ -16,6 +16,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.parse.PixivLinkType
 import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.common.parse.parseNumericId
+import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
+import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.common.model.TagType
 import com.pixiv.reader.feature.discover.state.DiscoverViewModel
@@ -50,6 +52,9 @@ fun DiscoverRoute(
     val genreOptions by viewModel.genreOptions.collectAsStateWithLifecycle()
     val langOptions by viewModel.langOptions.collectAsStateWithLifecycle()
     val isPremium by viewModel.isPremium.collectAsStateWithLifecycle()
+
+    val notificationHostState = rememberNotificationHostState()
+    UiMessageEffect(viewModel.message, notificationHostState)
 
     var showFilter by remember { mutableStateOf(false) }
 

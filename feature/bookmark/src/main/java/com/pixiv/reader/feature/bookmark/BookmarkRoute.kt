@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.bookmark
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,13 +14,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,6 +36,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.R as CoreUiR
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.accepts
+import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
@@ -56,13 +69,58 @@ fun BookmarkRoute(
     val type by viewModel.type.collectAsStateWithLifecycle()
     val tags by viewModel.tags.collectAsStateWithLifecycle()
     val selectedTag by viewModel.selectedTag.collectAsStateWithLifecycle()
+    val illustItems by viewModel.illustPaged.items.collectAsStateWithLifecycle()
+    val contentFilter = LocalContentFilter.current
+    val visibleIllustIds = remember(illustItems, contentFilter) {
+        illustItems.asSequence().filter { contentFilter.accepts(it) }.map { it.id }.toSet()
+    }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+
+    LaunchedEffect(type, selectedTag) {
+        if (selectionMode) {
+            selectionMode = false
+            selectedIds = emptySet()
+        }
+    }
+    BackHandler(enabled = selectionMode) {
+        selectionMode = false
+        selectedIds = emptySet()
+    }
 
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
     Scaffold(
         topBar = {
-            BackTopAppBar(title = stringResource(R.string.bookmark_title), onBack = onBack)
+            BackTopAppBar(
+                title = stringResource(R.string.bookmark_title),
+                onBack = onBack,
+                actions = {
+                    if (type == BookmarkType.ILLUST && visibleIllustIds.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                if (selectionMode) {
+                                    selectionMode = false
+                                    selectedIds = emptySet()
+                                } else {
+                                    selectionMode = true
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Checklist,
+                                contentDescription = stringResource(CoreUiR.string.select_mode_cd),
+                                tint = if (selectionMode) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
+                },
+            )
         },
         snackbarHost = {
             NotificationHost(notificationHostState, modifier = Modifier.navigationBarsPadding())
@@ -105,6 +163,26 @@ fun BookmarkRoute(
                                 }
                             }
                         }
+                        if (selectionMode && type == BookmarkType.ILLUST) {
+                            val activeSelected = selectedIds.intersect(visibleIllustIds)
+                            val allSelected = visibleIllustIds.isNotEmpty() && activeSelected.size == visibleIllustIds.size
+                            SelectionBatchBar(
+                                selectedCount = activeSelected.size,
+                                allSelected = allSelected,
+                                onToggleSelectAll = {
+                                    selectedIds = if (allSelected) emptySet() else visibleIllustIds
+                                },
+                                onDownload = {
+                                    viewModel.downloadSelectedIllusts(activeSelected)
+                                    selectionMode = false
+                                    selectedIds = emptySet()
+                                },
+                                onExit = {
+                                    selectionMode = false
+                                    selectedIds = emptySet()
+                                },
+                            )
+                        }
                     },
                     pageContent = { _, tab ->
                         // 重试与触底分别绑定页面类型，预组合的相邻页不触发续页。
@@ -117,6 +195,11 @@ fun BookmarkRoute(
                                 onRetry = { viewModel.retry(tab) },
                                 onLoadMore = { viewModel.loadMore(tab) },
                                 isCurrentPage = tab == type,
+                                selectionMode = selectionMode,
+                                selectedIds = selectedIds,
+                                onToggleSelect = { id ->
+                                    selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                                },
                             )
                             BookmarkType.NOVEL -> BookmarkNovelList(
                                 paged = viewModel.novelPaged,
@@ -147,6 +230,9 @@ private fun BookmarkIllustList(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     isCurrentPage: Boolean,
+    selectionMode: Boolean = false,
+    selectedIds: Set<Long> = emptySet(),
+    onToggleSelect: ((Long) -> Unit)? = null,
 ) {
     PagedFeed(
         paged = paged,
@@ -164,6 +250,9 @@ private fun BookmarkIllustList(
             contentPadding = PaddingValues(start = Spacing.md, end = Spacing.md, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
             onToggleFavorite = onToggleFavorite,
             onOpenUser = onOpenUser,
+            selectionMode = selectionMode,
+            selectedIds = selectedIds,
+            onToggleSelect = onToggleSelect,
         )
     }
 }

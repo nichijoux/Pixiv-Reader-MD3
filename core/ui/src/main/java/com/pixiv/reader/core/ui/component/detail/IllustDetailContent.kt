@@ -93,6 +93,8 @@ import coil.request.ImageRequest
 import coil.size.Precision
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.format.formatCount
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.ugoira.UgoiraState
 import com.pixiv.reader.core.ui.R
@@ -180,11 +182,15 @@ fun IllustDetailContent(
     onLoadMoreRelated: () -> Unit = {},
     onRetryRelated: () -> Unit = {},
     onToggleRelatedFavorite: ((Long, Boolean) -> Unit)? = null,
+    onOpenBookmarkUsers: (() -> Unit)? = null,
 ) {
     val currentIllustId = illust?.id ?: heroIllustId ?: 0L
-    // 过滤当前作品自身：防止后端偶发回传同 ID 导致 SharedTransition 同 key 冲突
-    val filteredRelated = remember(relatedItems, currentIllustId) {
-        if (currentIllustId > 0L) relatedItems.filter { it.id != currentIllustId } else relatedItems
+    val contentFilter = LocalContentFilter.current
+    // 过滤当前作品自身与全局内容过滤规则（R-18 / AI），防止后端偶发回传同 ID 导致 SharedTransition 同 key 冲突
+    val filteredRelated = remember(relatedItems, currentIllustId, contentFilter) {
+        relatedItems.filter { item ->
+            (currentIllustId <= 0L || item.id != currentIllustId) && contentFilter.accepts(item)
+        }
     }
     // rememberSaveable 保留导航往返后的展开态，保证从相关作品返回时 Hero 仍能精准落回原卡片
     var relatedExpanded by rememberSaveable(currentIllustId) { mutableStateOf(false) }
@@ -391,6 +397,7 @@ fun IllustDetailContent(
                         expandableIntro = expandableIntro,
                         showActionRow = showActionRow,
                         onOpenNovel = onOpenNovel,
+                        onOpenBookmarkUsers = onOpenBookmarkUsers,
                     )
                 }
             }
@@ -468,7 +475,10 @@ fun IllustDetailContent(
                         ) { related ->
                             IllustCard(
                                 illust = related,
-                                onClick = { onOpenIllust(related.id) },
+                                onClick = {
+                                    IllustBrowseSessionStore.publish(filteredRelated, related.id)
+                                    onOpenIllust(related.id)
+                                },
                                 onToggleFavorite = onToggleRelatedFavorite?.let { cb ->
                                     { fav -> cb(related.id, fav) }
                                 },
@@ -858,6 +868,7 @@ fun IllustInfoSection(
     showActionRow: Boolean = true,
     onOpenIllust: (Long) -> Unit = {},
     onOpenNovel: (Long) -> Unit = {},
+    onOpenBookmarkUsers: (() -> Unit)? = null,
 ) {
     if (illust == null) return
     Column(modifier = Modifier.padding(horizontal = Spacing.lg, vertical = 18.dp)) {
@@ -917,6 +928,7 @@ fun IllustInfoSection(
                 label = strings.statBookmark,
                 modifier = Modifier.weight(1f),
                 accent = SettingAccentPink,
+                onClick = onOpenBookmarkUsers?.takeIf { (illust.total_bookmarks ?: 0) > 0 },
             )
             StatMetricItem(
                 icon = Icons.Filled.Collections,

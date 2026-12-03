@@ -58,6 +58,7 @@ import com.pixiv.reader.app.navigation.PixivNavGraph
 import com.pixiv.reader.core.common.parse.PixivLinkType
 import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
+import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.config.localeFor
 import com.pixiv.reader.core.common.config.pixivLanguageCode
@@ -87,6 +88,7 @@ import com.pixiv.reader.core.ui.theme.LocalColorStyleEnabled
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
 import com.pixiv.reader.app.actions.AppCardActions
 import com.pixiv.reader.core.ui.component.actions.CardActionsHost
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.LocalFavoriteActions
 import com.pixiv.reader.core.ui.component.detail.LocalSharedTransitionScope
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -283,6 +285,8 @@ class MainActivity : ComponentActivity() {
             val clipboardLinkPrompt by userPreferences.clipboardLinkPrompt.collectAsStateWithLifecycle(
                 initialValue = true
             )
+            val hideR18 by userPreferences.hideR18.collectAsStateWithLifecycle(initialValue = false)
+            val hideAi by userPreferences.hideAi.collectAsStateWithLifecycle(initialValue = false)
             val navController = rememberNavController()
             val lastOpenedClip = remember { mutableStateOf<String?>(null) }
             val currentIsLoggedIn by rememberUpdatedState(isLoggedIn)
@@ -334,6 +338,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalColorStyleEnabled provides colorStyleEnabled,
                     LocalBottomNavBarStyle provides bottomNavBarStyle,
+                    LocalContentFilter provides ContentFilterConfig(hideR18 = hideR18, hideAi = hideAi),
                 ) {
                     // 不消费系统栏 insets，让 MainShell 底栏与阅读器等沉浸页自行处理
                     Scaffold(

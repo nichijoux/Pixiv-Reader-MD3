@@ -22,4 +22,6 @@
     <string name="illust_watchlist">追更</string>
     <string name="illust_watchlisted">已追更</string>
     <string name="illust_load_retry">載入失敗，重試</string>
+    <string name="illust_bookmark_users_title">收藏了該作品的使用者</string>
+    <string name="illust_bookmark_users_empty">暫無公開收藏使用者</string>
 </resources>

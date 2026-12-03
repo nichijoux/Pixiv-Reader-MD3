@@ -22,4 +22,6 @@
     <string name="core_msg_watching_added">Added to watchlist</string>
     <string name="core_msg_watching_removed">Removed from watchlist</string>
     <string name="core_msg_export_queued">Added to export queue</string>
+    <string name="core_msg_batch_selected_enqueued">Added %1$d items to download queue</string>
+    <string name="core_msg_batch_selected_all_done">Selected works are already downloaded or in progress</string>
 </resources>

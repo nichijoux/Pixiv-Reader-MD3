@@ -1,6 +1,6 @@
 name: Release APK
 
-# 推送 v* 版本 tag 时自动构建 Release APK 并发布到 GitHub Release
+# 推送正式版或 alpha/beta/rc 预发布 tag 时构建 APK，按 tag 类型发布 Release
 on:
   push:
     tags:
@@ -28,24 +28,37 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # 从 tag（如 v1.2.3）派生版本名与数字 versionCode（1.2.3 -> 10203）
       - name: Derive version from tag
         id: version
         shell: bash
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          MAJOR="${VERSION%%.*}"
-          REST="${VERSION#*.}"
-          MINOR="${REST%%.*}"
-          PATCH="${REST#*.}"
-          # 仅保留数字（兼容 v1.2.3-beta 之类带后缀的 tag）
-          MAJOR="$(printf '%s' "$MAJOR" | tr -dc '0-9')"; MAJOR=${MAJOR:-0}
-          MINOR="$(printf '%s' "$MINOR" | tr -dc '0-9')"; MINOR=${MINOR:-0}
-          PATCH="$(printf '%s' "$PATCH" | tr -dc '0-9')"; PATCH=${PATCH:-0}
-          CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
-          [ "$CODE" -le 0 ] && CODE=1
-          echo "versionName=$VERSION" >> "$GITHUB_OUTPUT"
+          TAG_PATTERN='^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)(-(alpha|beta|rc)\.([1-9][0-9]?))?$'
+          if [[ ! "$GITHUB_REF_NAME" =~ $TAG_PATTERN ]]; then
+            echo "::error::tag 格式须为 vX.Y.Z 或 vX.Y.Z-alpha.N / -beta.N / -rc.N（X 为 0–999，Y/Z 为 0–99，N 为 1–99）"
+            exit 1
+          fi
+
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          CHANNEL="${BASH_REMATCH[5]}"
+          NUMBER="${BASH_REMATCH[6]}"
+          PRERELEASE=true
+          case "$CHANNEL" in
+            alpha) SUFFIX="$NUMBER" ;;
+            beta) SUFFIX=$((100 + NUMBER)) ;;
+            rc) SUFFIX=$((200 + NUMBER)) ;;
+            "") SUFFIX=999; PRERELEASE=false ;;
+          esac
+          # 为同一版本预留递增序号，确保 alpha < beta < rc < 正式版，可依次覆盖安装。
+          CODE=$(( (MAJOR * 10000 + MINOR * 100 + PATCH) * 1000 + SUFFIX ))
+          if (( CODE > 2100000000 )); then
+            echo "::error::versionCode 超出 Android 上限：$CODE"
+            exit 1
+          fi
+          echo "versionName=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           echo "versionCode=$CODE" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
 
       # 配置 Release 签名（需在仓库 Secrets 提供 KEYSTORE_BASE64 等；未配置则产出未签名 APK）
       # secrets 不可用于 if 条件（Unrecognized named-value），故在 run 脚本内判空
@@ -103,5 +116,7 @@ jobs:
           files: PixivReader-${{ steps.version.outputs.versionName }}-*.apk
           name: v${{ steps.version.outputs.versionName }}
           tag_name: ${{ github.ref_name }}
+          prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.version.outputs.prerelease == 'true' && 'false' || 'true' }}
           generate_release_notes: false
           body_path: CHANGELOG.md

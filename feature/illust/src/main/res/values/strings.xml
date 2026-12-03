@@ -22,4 +22,6 @@
     <!-- 漫画系列追更（详情页底部栏，作品属于漫画系列时显示） -->
     <string name="illust_watchlist">追更</string>
     <string name="illust_watchlisted">已追更</string>
+    <string name="illust_bookmark_users_title">收藏了该作品的用户</string>
+    <string name="illust_bookmark_users_empty">暂无公开收藏用户</string>
 </resources>

@@ -26,12 +26,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.toCardData
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.FeedPhase
 import com.pixiv.reader.core.ui.component.feedback.feedPhase
+import com.pixiv.reader.core.ui.R as CoreUiR
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
@@ -66,13 +70,22 @@ internal fun NovelPagedList(
     filteredEmptyText: String? = null,
 ) {
     val listState = rememberLazyListState()
-    val displayItems = remember(items, filterKey) {
-        if (filter == null) items else items.filter(filter)
+    val contentFilter = LocalContentFilter.current
+    val effectiveFilterKey = filterKey to contentFilter
+    val hasActiveFilter = filter != null || contentFilter.isActive
+    val displayItems = remember(items, effectiveFilterKey) {
+        if (!hasActiveFilter) {
+            items
+        } else {
+            items.filter { novel ->
+                contentFilter.accepts(novel) && (filter == null || filter(novel))
+            }
+        }
     }
-    // 当前页过滤后全空且仍有下一页时，自动多补拉最多 3 页，减少语种过滤首屏为空的概率
-    var autoLoadPages by remember(filterKey) { mutableIntStateOf(0) }
-    LaunchedEffect(items.size, displayItems.size, hasMore, isLoading, isLoadingMore, error, filterKey) {
-        if (filter != null &&
+    // 当前页过滤后全空且仍有下一页时，自动多补拉最多 3 页，减少语种/全局过滤首屏为空的概率
+    var autoLoadPages by remember(effectiveFilterKey) { mutableIntStateOf(0) }
+    LaunchedEffect(items.size, displayItems.size, hasMore, isLoading, isLoadingMore, error, effectiveFilterKey) {
+        if (hasActiveFilter &&
             items.isNotEmpty() &&
             displayItems.isEmpty() &&
             hasMore &&
@@ -149,7 +162,12 @@ internal fun NovelPagedList(
                             }
                         } else {
                             EmptyBox(
-                                text = filteredEmptyText ?: emptyText,
+                                text = filteredEmptyText
+                                    ?: if (contentFilter.isActive && items.isNotEmpty()) {
+                                        stringResource(CoreUiR.string.content_filtered_empty)
+                                    } else {
+                                        emptyText
+                                    },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = Spacing.xl),

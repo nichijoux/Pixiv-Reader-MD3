@@ -22,6 +22,7 @@ import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.common.config.ThemeMode
+import com.pixiv.reader.core.common.format.IllustFileNameTemplate
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.tencent.mmkv.MMKV
@@ -244,6 +245,13 @@ class UserPreferences @Inject constructor(
     val novelFileNameTemplateSeries: Flow<String> =
         context.dataStore.data.map { it[KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES] ?: NovelFileNameTemplate.DEFAULT_SERIES }
 
+    val hideR18: Flow<Boolean> = context.dataStore.data.map { it[KEY_HIDE_R18] ?: false }
+    val hideAi: Flow<Boolean> = context.dataStore.data.map { it[KEY_HIDE_AI] ?: false }
+    val illustFolderByAuthor: Flow<Boolean> =
+        context.dataStore.data.map { it[KEY_ILLUST_FOLDER_BY_AUTHOR] ?: false }
+    val illustFileNameTemplate: Flow<String> =
+        context.dataStore.data.map { it[KEY_ILLUST_FILE_NAME_TEMPLATE] ?: IllustFileNameTemplate.DEFAULT }
+
     val notificationPermissionPrompted: Flow<Boolean> =
         context.dataStore.data.map { it[KEY_NOTIFICATION_PERMISSION_PROMPTED] ?: false }
 
@@ -365,6 +373,13 @@ class UserPreferences @Inject constructor(
     suspend fun setNovelFileNameTemplateSeries(value: String) =
         context.dataStore.edit { it[KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES] = value }
 
+    suspend fun setHideR18(value: Boolean) = context.dataStore.edit { it[KEY_HIDE_R18] = value }
+    suspend fun setHideAi(value: Boolean) = context.dataStore.edit { it[KEY_HIDE_AI] = value }
+    suspend fun setIllustFolderByAuthor(value: Boolean) =
+        context.dataStore.edit { it[KEY_ILLUST_FOLDER_BY_AUTHOR] = value }
+    suspend fun setIllustFileNameTemplate(value: String) =
+        context.dataStore.edit { it[KEY_ILLUST_FILE_NAME_TEMPLATE] = value }
+
     suspend fun setNotificationPermissionPrompted(value: Boolean) =
         context.dataStore.edit { it[KEY_NOTIFICATION_PERMISSION_PROMPTED] = value }
 
@@ -395,6 +410,10 @@ class UserPreferences @Inject constructor(
         val KEY_NOVEL_EXPORT_DIR = stringPreferencesKey("novel_export_dir")
         val KEY_NOVEL_FILE_NAME_TEMPLATE = stringPreferencesKey("novel_file_name_template")
         val KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES = stringPreferencesKey("novel_file_name_template_series")
+        val KEY_HIDE_R18 = booleanPreferencesKey("hide_r18")
+        val KEY_HIDE_AI = booleanPreferencesKey("hide_ai")
+        val KEY_ILLUST_FOLDER_BY_AUTHOR = booleanPreferencesKey("illust_folder_by_author")
+        val KEY_ILLUST_FILE_NAME_TEMPLATE = stringPreferencesKey("illust_file_name_template")
         val KEY_NOTIFICATION_PERMISSION_PROMPTED = booleanPreferencesKey("notification_permission_prompted")
         val KEY_CLIPBOARD_LINK_PROMPT = booleanPreferencesKey("clipboard_link_prompt")
         val KEY_SEARCH_SORT = stringPreferencesKey("search_filter_sort")

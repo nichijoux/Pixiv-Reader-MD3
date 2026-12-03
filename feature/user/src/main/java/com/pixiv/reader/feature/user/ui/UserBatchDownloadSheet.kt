@@ -53,6 +53,7 @@ import com.pixiv.api.model.User
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.download.BatchDownloadSpec
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics.HapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
@@ -103,8 +104,9 @@ internal fun UserBatchDownloadSheet(
     var includeNovel by rememberSaveable(user.id) { mutableStateOf(hasNovel) }
     var novelFormat by rememberSaveable(user.id) { mutableStateOf(DownloadEntryEntity.FORMAT_EPUB) }
     var maxPerCategory by rememberSaveable(user.id) { mutableIntStateOf(BatchDownloadSpec.DEFAULT_MAX_PER_CATEGORY) }
+    val defaultExcludeR18 = LocalContentFilter.current.hideR18
     var skipExisting by rememberSaveable(user.id) { mutableStateOf(true) }
-    var excludeR18 by rememberSaveable(user.id) { mutableStateOf(false) }
+    var excludeR18 by rememberSaveable(user.id) { mutableStateOf(defaultExcludeR18) }
     var unmeteredOnly by rememberSaveable(user.id) { mutableStateOf(true) }
 
     val anySelected = includeIllust || includeManga || includeNovel

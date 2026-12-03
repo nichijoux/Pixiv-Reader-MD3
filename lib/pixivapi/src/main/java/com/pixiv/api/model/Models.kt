@@ -248,6 +248,9 @@ data class Illust(
 
     fun isManga(): Boolean = type == "manga"
 
+    /** 是否为 R-18 / R-18G（0=全年龄 1=R-18 2=R-18G） */
+    fun isR18(): Boolean = (x_restrict ?: 0) > 0
+
     /** 是否为 AI 生成（0=未知 1=人类 2=AI） */
     fun isAi(): Boolean = illust_ai_type == 2
 
@@ -337,7 +340,13 @@ data class Novel(
         val novel_ai_type: Int = 0,
         /** 正文语言代码（如 zh-cn/ja/en；app-api 部分接口缺省，缺失时客户端启发式判定） */
         val language: String? = null,
-    ) : Serializable
+    ) : Serializable {
+
+    fun isR18(): Boolean = (x_restrict ?: 0) > 0 || is_x_restricted == true
+
+    /** 是否为 AI 生成（0=未知 1=人类 2=AI） */
+    fun isAi(): Boolean = novel_ai_type == 2
+}
 
 data class NovelResponse(
     val novels: List<Novel> = emptyList(),

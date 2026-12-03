@@ -65,6 +65,7 @@ fun CreatorProfileCard(
     var localFollowed by remember(profile.id, profile.isFollowed) { mutableStateOf(profile.isFollowed) }
     val followed = followedOverride ?: localFollowed
 
+    val hasCovers = profile.covers.isNotEmpty()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -72,24 +73,26 @@ fun CreatorProfileCard(
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onClick),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(120.dp),
-        ) {
-            profile.covers.take(3).forEach { url ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                ) {
-                    AsyncImage(
-                        model = url,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+        if (hasCovers) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp),
+            ) {
+                profile.covers.take(3).forEach { url ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    ) {
+                        AsyncImage(
+                            model = url,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }
@@ -97,16 +100,21 @@ fun CreatorProfileCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = Spacing.mdPlus, end = Spacing.mdPlus, bottom = Spacing.md),
+                .padding(
+                    start = Spacing.mdPlus,
+                    end = Spacing.mdPlus,
+                    top = if (hasCovers) 0.dp else Spacing.md,
+                    bottom = Spacing.md,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(modifier = Modifier.offset(y = (-24).dp)) {
+            Box(modifier = if (hasCovers) Modifier.offset(y = (-24).dp) else Modifier) {
                 AsyncImage(
                     model = profile.avatarUrl,
                     contentDescription = profile.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(Sizes.s64)
+                        .size(if (hasCovers) Sizes.s64 else Sizes.s48)
                         .clip(CircleShape)
                         .border(2.dp, resolveAccent(SettingAccentViolet), CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),

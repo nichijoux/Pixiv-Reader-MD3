@@ -46,6 +46,7 @@ import com.pixiv.reader.feature.discover.ui.EraRankingRoute
 import com.pixiv.reader.feature.discover.ui.PixivisionRoute
 import com.pixiv.reader.feature.discover.ui.UserRankingRoute
 import com.pixiv.reader.feature.discover.ui.WallpaperRankingRoute
+import com.pixiv.reader.feature.illust.IllustBookmarkUsersRoute
 import com.pixiv.reader.feature.illust.IllustDetailRoute
 import com.pixiv.reader.feature.fanbox.ui.FanboxHomeRoute
 import com.pixiv.reader.feature.fanbox.ui.FanboxPostRoute
@@ -82,6 +83,7 @@ const val ROUTE_MAIN = "main"
 private const val MAIN_ROUTE_PATTERN = "main?search={search}&sn={sn}"
 
 const val ROUTE_ILLUST = "illust/{illustId}"
+const val ROUTE_ILLUST_BOOKMARK_USERS = "illust_bookmark_users/{illustId}"
 const val ROUTE_VIEWER = "viewer/{illustId}?page={page}"
 const val ROUTE_NOVEL = "novel/{novelId}"
 const val ROUTE_COMMENTS = "comments/{type}/{targetId}"
@@ -310,11 +312,23 @@ fun PixivNavGraph(
                     onOpenComments = { id ->
                         navController.navigate("comments/illust/$id")
                     },
+                    onOpenBookmarkUsers = { id ->
+                        navController.navigate("illust_bookmark_users/$id")
+                    },
                     onSearchTag = { tag ->
                         navController.navigateTagSearch(tag)
                     },
                 )
             }
+        }
+        composable(
+            route = ROUTE_ILLUST_BOOKMARK_USERS,
+            arguments = listOf(navArgument("illustId") { type = NavType.LongType }),
+        ) {
+            IllustBookmarkUsersRoute(
+                onBack = { navController.safeBack() },
+                onOpenUser = { userId -> navController.navigate("user/$userId") },
+            )
         }
         composable(
             route = ROUTE_VIEWER,

@@ -74,4 +74,12 @@
     <string name="detail_related_pull_subhint">Tap or pull up to browse similar artworks</string>
     <string name="detail_related_collapse">Collapse</string>
     <string name="detail_related_empty">No related works</string>
+    <string name="content_filtered_empty">Items are hidden by global content filters</string>
+    <!-- Multi-select batch download bar -->
+    <string name="select_mode_cd">Multi-select batch download</string>
+    <string name="select_mode_count">%1$d selected</string>
+    <string name="select_mode_all">All</string>
+    <string name="select_mode_clear">Clear</string>
+    <string name="select_mode_download">Download</string>
+    <string name="select_mode_exit">Done</string>
 </resources>

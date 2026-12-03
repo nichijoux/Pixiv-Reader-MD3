@@ -4,10 +4,17 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Download
@@ -30,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -56,11 +65,16 @@ import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
+import com.pixiv.reader.core.ui.component.detail.HeroSeed
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
+import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
 import com.pixiv.reader.core.ui.component.detail.IllustDetailContent
 import com.pixiv.reader.core.ui.component.detail.IllustDetailSkeleton
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
+import com.pixiv.reader.core.ui.component.detail.IllustInfoSkeleton
+import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.illustCoverKey
+import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.DetailActionBottomBar
 import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
@@ -84,12 +98,24 @@ fun IllustDetailRoute(
     onOpenViewer: (Long, Int) -> Unit,
     onOpenUser: (Long) -> Unit,
     onOpenComments: (Long) -> Unit,
+    onOpenBookmarkUsers: (Long) -> Unit = {},
     onSearchTag: (String) -> Unit,
     viewModel: IllustViewModel = hiltViewModel(),
 ) {
     val illust by viewModel.illust.collectAsStateWithLifecycle()
     // 取路由参数而非 illust.id：数据未到时也要能定位 hero key
     val routeIllustId by viewModel.illustIdFlow.collectAsStateWithLifecycle()
+    // 路由首次组合锁定初始作品 ID 与横滑会话，后续横滑切图复用本路由实例且不影响返回栈上层会话
+    val initialRouteId = remember { routeIllustId }
+    val browseSession = remember(initialRouteId) {
+        IllustBrowseSessionStore.consumeFor(initialRouteId)
+    }
+    val sessionIds = browseSession?.illustIds ?: listOf(initialRouteId)
+    val hasSwipeSession = sessionIds.size > 1
+    val illustPagerState = rememberPagerState(
+        initialPage = (browseSession?.initialIndex ?: 0).coerceIn(0, (sessionIds.size - 1).coerceAtLeast(0)),
+        pageCount = { sessionIds.size },
+    )
     val pages by viewModel.pages.collectAsStateWithLifecycle()
     val ugoiraState by viewModel.ugoiraState.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
@@ -143,11 +169,21 @@ fun IllustDetailRoute(
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
     // 兜底清理：详情命中缓存或占位分支未组合时种子未消费，防过期封面被后续无关打开复用
-    val heroKey = illustCoverKey(routeIllustId)
+    val initialHeroKey = illustCoverKey(initialRouteId)
     // 种子在 Route 层消费一次再下发手机/平板两条链路：各自 consume 会互抢（取出即删，第二个拿到 null）
-    val heroSeed = remember(heroKey) { HeroSeedStore.consume(heroKey) }
-    DisposableEffect(heroKey) {
-        onDispose { HeroSeedStore.clear(heroKey) }
+    val initialHeroSeed = remember(initialHeroKey) { HeroSeedStore.consume(initialHeroKey) }
+    DisposableEffect(initialHeroKey) {
+        onDispose { HeroSeedStore.clear(initialHeroKey) }
+    }
+    // 横滑落页后切换 ViewModel 目标并同步更新 hero activeKey，确保按返回时不会错位飞回原卡片
+    LaunchedEffect(hasSwipeSession, illustPagerState.settledPage) {
+        if (!hasSwipeSession) return@LaunchedEffect
+        val targetId = sessionIds.getOrNull(illustPagerState.settledPage) ?: return@LaunchedEffect
+        if (targetId != routeIllustId) {
+            currentPage = 0
+            HeroSeedStore.activate(illustCoverKey(targetId))
+            viewModel.switchTo(targetId)
+        }
     }
     // core:ui 不直接引用本模块 R，文案由这里下沉传入
     val illustDetailStrings = IllustDetailStrings(
@@ -180,6 +216,14 @@ fun IllustDetailRoute(
                     }
                 },
                 actions = {
+                    if (hasSwipeSession) {
+                        Text(
+                            text = "${illustPagerState.currentPage + 1} / ${sessionIds.size}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = Spacing.xs),
+                        )
+                    }
                     Box {
                         IconButton(onClick = { menuExpanded = true }) {
                             Icon(
@@ -252,51 +296,93 @@ fun IllustDetailRoute(
         ) {
             // 平板居中限宽，防止横屏下竖图封面按整屏宽放大导致 hero 目标矩形撑破视口
             AdaptiveContentBox {
-                // hero 元素必须恒组合且唯一：有种子时 pager 直接以占位封面承载 hero，
-                // 数据到达后同一容器原地转真图；skeleton 与 pager 互斥挂同 key 会重播进入动画
-                val hasPagerContent = pages.isNotEmpty() || heroSeed != null
-                when {
-                    error != null && illust == null -> ErrorBox(
-                        message = error?.let { stringResource(it.res, *it.args.toTypedArray()) },
-                        onRetry = viewModel::load,
-                    )
-                    // 深链进入（无种子且数据未到）：完整骨架兜底
-                    !hasPagerContent -> IllustDetailSkeleton()
+                val activeIllust = illust?.takeIf { it.id == routeIllustId }
+                val activePages = if (activeIllust != null) pages else emptyList()
+                val activeUgoira = if (activeIllust != null) ugoiraState else com.pixiv.reader.core.network.ugoira.UgoiraState.Idle
+                val activeRelated = if (activeIllust != null) relatedItems else emptyList()
 
-                    else -> IllustDetailContent(
-                        illust = illust,
-                        pages = pages,
-                        ugoiraState = ugoiraState,
-                        relatedItems = relatedItems,
-                        strings = illustDetailStrings,
-                        onPageChange = { currentPage = it },
-                        onOpenViewer = { onOpenViewer(illust?.id ?: 0L, it) },
-                        onOpenUser = onOpenUser,
-                        onOpenIllust = onOpenIllust,
-                        onSearchTag = onSearchTag,
-                        isAuthorFollowed = isAuthorFollowed,
-                        isAuthorFollowing = isAuthorFollowing,
-                        onToggleFollowAuthor = viewModel::toggleFollowAuthor,
-                        isBookmarked = isBookmarked,
-                        isBookmarking = isBookmarking,
-                        onToggleBookmark = viewModel::toggleBookmark,
-                        onDownload = viewModel::download,
-                        onOpenComments = { onOpenComments(illust?.id ?: 0L) },
-                        expandableIntro = !twoPane,
-                        // 详情页操作走底部覆盖栏，标签下不再重复
-                        showActionRow = false,
+                @Composable
+                fun ActiveDetailBody(pageSeed: HeroSeed?) {
+                    // hero 元素必须恒组合且唯一：有种子时 pager 直接以占位封面承载 hero，
+                    // 数据到达后同一容器原地转真图；skeleton 与 pager 互斥挂同 key 会重播进入动画
+                    val hasPagerContent = activePages.isNotEmpty() || pageSeed != null
+                    when {
+                        error != null && activeIllust == null -> ErrorBox(
+                            message = error?.let { stringResource(it.res, *it.args.toTypedArray()) },
+                            onRetry = viewModel::load,
+                        )
+                        // 深链进入（无种子且数据未到）：完整骨架兜底
+                        !hasPagerContent -> IllustDetailSkeleton()
+
+                        else -> IllustDetailContent(
+                            illust = activeIllust,
+                            pages = activePages,
+                            ugoiraState = activeUgoira,
+                            relatedItems = activeRelated,
+                            strings = illustDetailStrings,
+                            onPageChange = { currentPage = it },
+                            onOpenViewer = { onOpenViewer(activeIllust?.id ?: routeIllustId, it) },
+                            onOpenUser = onOpenUser,
+                            onOpenIllust = onOpenIllust,
+                            onSearchTag = onSearchTag,
+                            isAuthorFollowed = isAuthorFollowed,
+                            isAuthorFollowing = isAuthorFollowing,
+                            onToggleFollowAuthor = viewModel::toggleFollowAuthor,
+                            isBookmarked = isBookmarked,
+                            isBookmarking = isBookmarking,
+                            onToggleBookmark = viewModel::toggleBookmark,
+                            onDownload = viewModel::download,
+                            onOpenComments = { onOpenComments(activeIllust?.id ?: routeIllustId) },
+                            expandableIntro = !twoPane,
+                            // 详情页操作走底部覆盖栏，标签下不再重复
+                            showActionRow = false,
+                            modifier = Modifier.fillMaxSize(),
+                            seed = pageSeed,
+                            heroIllustId = routeIllustId.takeIf { it > 0L },
+                            bottomContentPadding = detailBottomPadding,
+                            relatedIsLoading = activeIllust != null && relatedIsLoading,
+                            relatedIsLoadingMore = activeIllust != null && relatedIsLoadingMore,
+                            relatedHasMore = activeIllust != null && relatedHasMore,
+                            relatedError = if (activeIllust != null) relatedError else null,
+                            onLoadMoreRelated = viewModel::loadMoreRelated,
+                            onRetryRelated = viewModel::loadRelated,
+                            onToggleRelatedFavorite = viewModel::toggleRelatedFavorite,
+                            onOpenBookmarkUsers = { onOpenBookmarkUsers(activeIllust?.id ?: routeIllustId) },
+                        )
+                    }
+                }
+
+                if (hasSwipeSession) {
+                    val parentHeroEnabled = LocalHeroMorphEnabled.current
+                    HorizontalPager(
+                        state = illustPagerState,
+                        beyondViewportPageCount = 1,
+                        key = { sessionIds[it] },
                         modifier = Modifier.fillMaxSize(),
-                        seed = heroSeed,
-                        heroIllustId = routeIllustId.takeIf { it > 0L },
-                        bottomContentPadding = detailBottomPadding,
-                        relatedIsLoading = relatedIsLoading,
-                        relatedIsLoadingMore = relatedIsLoadingMore,
-                        relatedHasMore = relatedHasMore,
-                        relatedError = relatedError,
-                        onLoadMoreRelated = viewModel::loadMoreRelated,
-                        onRetryRelated = viewModel::loadRelated,
-                        onToggleRelatedFavorite = viewModel::toggleRelatedFavorite,
-                    )
+                    ) { pageIdx ->
+                        val pageIllustId = sessionIds[pageIdx]
+                        val isActivePage = pageIllustId == routeIllustId
+                        val pageSeed = if (pageIllustId == initialRouteId) {
+                            initialHeroSeed ?: browseSession?.seeds?.get(pageIllustId)
+                        } else {
+                            browseSession?.seeds?.get(pageIllustId)
+                        }
+                        // 仅当前落页挂载 sharedBounds，避免离屏邻页同键竞争或返回误飞
+                        CompositionLocalProvider(
+                            LocalHeroMorphEnabled provides (parentHeroEnabled && isActivePage),
+                        ) {
+                            if (isActivePage) {
+                                ActiveDetailBody(pageSeed)
+                            } else {
+                                IllustSwipePreviewPage(
+                                    seed = pageSeed,
+                                    cachedIllust = viewModel.cachedIllust(pageIllustId),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    ActiveDetailBody(initialHeroSeed)
                 }
             }
 
@@ -389,5 +475,37 @@ fun IllustDetailRoute(
         onCreateTag = viewModel.bookmarkEditor::createTag,
         onConfirm = viewModel::saveBookmarkEditor,
     )
+}
+
+/** 详情横滑拖动期间邻页轻量预览：复用封面种子或近期缓存，避免未落页前触发动图/历史等副作用。 */
+@Composable
+private fun IllustSwipePreviewPage(
+    seed: HeroSeed?,
+    cachedIllust: com.pixiv.api.model.Illust?,
+) {
+    val previewSeed = seed ?: cachedIllust?.let { ill ->
+        val url = ill.image_urls?.large ?: ill.image_urls?.medium ?: ill.image_urls?.square_medium
+        val ratio = if (ill.width > 0 && ill.height > 0) ill.width.toFloat() / ill.height.toFloat() else null
+        url?.let { HeroSeed(coverUrl = it, aspectRatio = ratio) }
+    }
+    if (previewSeed == null) {
+        IllustDetailSkeleton()
+        return
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        PixivImage(
+            url = previewSeed.coverUrl.ifBlank { null },
+            contentDescription = cachedIllust?.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio((previewSeed.aspectRatio ?: 1.5f).coerceIn(0.4f, 2.5f)),
+        )
+        IllustInfoSkeleton()
+    }
 }
 

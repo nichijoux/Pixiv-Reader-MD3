@@ -8,6 +8,7 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.network.download.IllustDownloadEnqueuer
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
@@ -37,6 +38,7 @@ class BookmarkViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val pixivRepository: PixivRepository,
     private val favoriteActions: FavoriteActions,
+    private val illustDownloadEnqueuer: IllustDownloadEnqueuer,
 ) : MessageViewModel() {
 
     private val uid: Long = pixivRepository.pixivApi.session.loggedInUid
@@ -152,6 +154,26 @@ class BookmarkViewModel @Inject constructor(
 
     fun toggleNovelFavorite(novelId: Long, nowFavorite: Boolean) =
         toggleFavorite(BookmarkType.NOVEL, novelId, nowFavorite)
+
+    fun downloadSelectedIllusts(selectedIds: Set<Long>) {
+        if (selectedIds.isEmpty()) return
+        val targets = illustPaged.items.value.filter { it.id in selectedIds }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            val result = illustDownloadEnqueuer.enqueue(targets)
+            if (result.enqueued > 0) {
+                sendMessage(
+                    UiMessage(
+                        CoreR.string.core_msg_batch_selected_enqueued,
+                        listOf(result.enqueued),
+                        MessageType.SUCCESS,
+                    ),
+                )
+            } else {
+                sendMessage(UiMessage(CoreR.string.core_msg_batch_selected_all_done))
+            }
+        }
+    }
 
     private fun toggleFavorite(type: BookmarkType, id: Long, nowFavorite: Boolean) {
         // 同一作品的收藏请求串行化，避免多个结果反向覆盖。

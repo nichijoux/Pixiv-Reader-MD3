@@ -62,6 +62,10 @@ object HeroSeedStore {
     fun clear(key: String) {
         seeds.remove(key)
     }
+
+    fun activate(key: String?) {
+        activeKey = key
+    }
 }
 
 /** core:ui 不依赖 navigation-compose，经此下发根级 SharedTransitionScope；未提供时 hero 退化为无操作。 */

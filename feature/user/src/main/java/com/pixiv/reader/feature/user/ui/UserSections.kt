@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -25,16 +26,19 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.MangaSeriesItem
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.NovelSeriesItem
+import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.session.SeriesDetailInfo
 import com.pixiv.reader.core.ui.component.list.PagedFeed
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.list.LoadMoreItem
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
+import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.SeriesCard
 import com.pixiv.reader.core.ui.component.card.SeriesCardData
 import com.pixiv.reader.core.ui.component.card.toCardData
+import com.pixiv.reader.core.ui.component.card.toCreatorProfile
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
@@ -281,6 +285,50 @@ private fun MangaSeriesList(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun SectionRelatedUsers(
+    paged: PagedState<UserPreview>,
+    onOpenUser: (Long) -> Unit,
+    onToggleFollow: (Long, Boolean) -> Unit,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    PagedFeed(
+        paged = paged,
+        emptyText = stringResource(R.string.user_empty_related),
+        onRetry = onRetry,
+    ) { state ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = Spacing.lg,
+                end = Spacing.lg,
+                top = Spacing.xs,
+                bottom = Spacing.xl + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            ),
+            verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
+        ) {
+            itemsIndexed(
+                items = state.items,
+                key = { index, preview -> "related_user_${preview.user?.id}_$index" },
+            ) { _, preview ->
+                val userId = preview.user?.id ?: return@itemsIndexed
+                CreatorProfileCard(
+                    profile = preview.toCreatorProfile(),
+                    onToggleFollow = { followed -> onToggleFollow(userId, followed) },
+                    onClick = { onOpenUser(userId) },
+                )
+            }
+            loadMoreFooter(
+                hasMore = state.hasMore,
+                isLoadingMore = state.isLoadingMore,
+                onLoadMore = onLoadMore,
+                error = state.error,
+            )
         }
     }
 }

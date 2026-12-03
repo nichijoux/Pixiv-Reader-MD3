@@ -22,4 +22,6 @@
     <!-- Manga series watchlist (detail bottom bar, shown when work belongs to a series) -->
     <string name="illust_watchlist">Watch</string>
     <string name="illust_watchlisted">Watching</string>
+    <string name="illust_bookmark_users_title">Bookmarked by</string>
+    <string name="illust_bookmark_users_empty">No public bookmarks yet</string>
 </resources>

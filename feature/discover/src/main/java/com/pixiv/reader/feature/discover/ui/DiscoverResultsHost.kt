@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.discover.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,17 +19,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.toCardData
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
+import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.DiscoverViewModel
@@ -50,6 +57,28 @@ internal fun SearchResultPager(
     )
     val scope = rememberCoroutineScope()
     val isPopularPreview by viewModel.isPopularPreview.collectAsStateWithLifecycle()
+    val submittedSearch by viewModel.submittedSearch.collectAsStateWithLifecycle()
+    val searchIllustItems by viewModel.illustPaged.items.collectAsStateWithLifecycle()
+    val popularIllustItems by viewModel.popularIllusts.collectAsStateWithLifecycle()
+    val contentFilter = LocalContentFilter.current
+    val currentTab = SearchType.entries.getOrNull(pagerState.currentPage)
+    val visibleIllustIds = remember(isPopularPreview, searchIllustItems, popularIllustItems, contentFilter) {
+        val raw = if (isPopularPreview) popularIllustItems else searchIllustItems
+        raw.asSequence().filter { contentFilter.accepts(it) }.map { it.id }.toSet()
+    }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+
+    LaunchedEffect(pagerState.currentPage, submittedSearch, isPopularPreview) {
+        if (selectionMode) {
+            selectionMode = false
+            selectedIds = emptySet()
+        }
+    }
+    BackHandler(enabled = selectionMode) {
+        selectionMode = false
+        selectedIds = emptySet()
+    }
 
     LaunchedEffect(pagerState.settledPage) {
         val page = pagerState.settledPage
@@ -78,14 +107,63 @@ internal fun SearchResultPager(
                 .heroReturnChrome()
                 .background(MaterialTheme.colorScheme.surface),
         ) {
-            SearchActionRow(viewModel)
+            SearchActionRow(
+                viewModel = viewModel,
+                showSelectToggle = currentTab == SearchType.ILLUST && visibleIllustIds.isNotEmpty(),
+                selectionMode = selectionMode,
+                onToggleSelectionMode = {
+                    if (selectionMode) {
+                        selectionMode = false
+                        selectedIds = emptySet()
+                    } else {
+                        selectionMode = true
+                    }
+                },
+            )
+        }
+        if (selectionMode && currentTab == SearchType.ILLUST) {
+            val activeSelected = selectedIds.intersect(visibleIllustIds)
+            val allSelected = visibleIllustIds.isNotEmpty() && activeSelected.size == visibleIllustIds.size
+            SelectionBatchBar(
+                selectedCount = activeSelected.size,
+                allSelected = allSelected,
+                onToggleSelectAll = {
+                    selectedIds = if (allSelected) emptySet() else visibleIllustIds
+                },
+                onDownload = {
+                    viewModel.downloadSelectedIllusts(activeSelected)
+                    selectionMode = false
+                    selectedIds = emptySet()
+                },
+                onExit = {
+                    selectionMode = false
+                    selectedIds = emptySet()
+                },
+            )
+        }
+        val toggleSelect: (Long) -> Unit = { id ->
+            selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
         }
         HorizontalPager(state = pagerState) { page ->
             when (SearchType.entries.getOrNull(page)) {
                 SearchType.ILLUST -> if (isPopularPreview) {
-                    HotIllustGrid(viewModel, onOpenIllust, onOpenUser)
+                    HotIllustGrid(
+                        viewModel = viewModel,
+                        onOpenIllust = onOpenIllust,
+                        onOpenUser = onOpenUser,
+                        selectionMode = selectionMode,
+                        selectedIds = selectedIds,
+                        onToggleSelect = toggleSelect,
+                    )
                 } else {
-                    IllustSearchResults(viewModel, onOpenIllust, onOpenUser)
+                    IllustSearchResults(
+                        viewModel = viewModel,
+                        onOpenIllust = onOpenIllust,
+                        onOpenUser = onOpenUser,
+                        selectionMode = selectionMode,
+                        selectedIds = selectedIds,
+                        onToggleSelect = toggleSelect,
+                    )
                 }
 
                 SearchType.NOVEL -> if (isPopularPreview) {
@@ -111,6 +189,9 @@ private fun HotIllustGrid(
     viewModel: DiscoverViewModel,
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
+    selectionMode: Boolean = false,
+    selectedIds: Set<Long> = emptySet(),
+    onToggleSelect: ((Long) -> Unit)? = null,
 ) {
     val popular by viewModel.popularIllusts.collectAsStateWithLifecycle()
     val loading by viewModel.popularIllustsLoading.collectAsStateWithLifecycle()
@@ -134,6 +215,9 @@ private fun HotIllustGrid(
             viewModel.search()
         },
         onOpenUser = onOpenUser,
+        selectionMode = selectionMode,
+        selectedIds = selectedIds,
+        onToggleSelect = onToggleSelect,
     )
 }
 

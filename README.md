@@ -23,32 +23,32 @@
 
 ## 功能
 
-- **插画 / 漫画**：瀑布流浏览、作品详情、大图缩放、ugoira 动态插画播放与导出（**MP4 视频 / ZIP 帧包**）、排行榜（日 / 周 / 月 / 男性向 / 女性向 / 新人 / R-18 滑动切段 + 触底分页）。
-- **小说**：在线阅读（阅读进度记忆）、小说排行榜、本地 **TXT / EPUB / Markdown** 导入阅读、导出（PDF / TXT）。
-- **发现 / 生态**：插画 / 小说检索与热门标签、pixivision 特辑，画师榜 / AI 榜 / 年代榜 / 壁纸榜；FANBOX / COMIC / 私信统一跳转系统浏览器。
+- **插画 / 漫画**：瀑布流浏览、作品详情（Hero 封面过渡、列表内左右横滑切图、收藏用户列表与底部「二段上滑」原比例相关作品瀑布流）、大图缩放、ugoira 动态插画播放与导出（**MP4 视频 / ZIP 帧包**）、漫画系列详情、画师主页相似画师推荐、排行榜（日 / 周 / 月 / 男性向 / 女性向 / 新人 / R-18 滑动切段 + 触底分页）。
+- **小说**：在线阅读（进度记忆与首页「继续阅读」）、小说默认显示语言筛选（全部 / 仅中文 / 仅日语）、小说排行榜、本地 **TXT / EPUB / Markdown** 导入与独立进度阅读、导出（**TXT / EPUB / Markdown / PDF / DOCX**）。
+- **发现 / 生态**：插画 / 小说 / 用户检索、常用搜索保存与热门标签、pixivision 特辑、画师榜 / AI 榜 / 年代榜 / 壁纸榜；**FANBOX**（原生主页/帖子 + WebView 回退）与 **pixiv COMIC**（原生更新/排行/搜索与免费章节阅读）；私信跳转系统浏览器。
 - **追更**：小说 / 漫画系列追更、系列详情页、追更管理（小说 / 漫画分段 + 行内取消）。
-- **评论**：文本评论 + 文字表情 + pixiv 贴纸（stamp），可删除自己的评论。
-- **历史 / 稍后再看 / 屏蔽**：浏览历史与搜索历史；卡片长按加入稍后再看（管理页支持作品 / 小说分段与一键清空）；卡片长按屏蔽作品（整卡模糊遮罩 + 屏蔽管理页）。
-- **下载**：插画 / 分页下载，WorkManager 后台任务、进度跟踪、完成通知、断网排队与失败重试。
-- **收藏 / 关注 / 书签**：收藏编辑器支持公开 / 私密与标签编辑。
-- **个性化**：深色模式 + 动态取色（Material 3）、应用内 **简体中文 / 繁体中文 / English** 语言切换、字体缩放。
-- **其他**：首页信息流快照（冷启动秒开、断网可离线浏览）、应用内更新检查（GitHub Releases + changelog 渲染）、`pixiv://` 深链。
+- **评论**：文本评论 + 文字表情 + pixiv 贴纸（stamp），悬浮双胶囊输入与表情面板，可删除自己的评论。
+- **历史 / 稍后再看 / 屏蔽**：浏览历史与搜索历史；全局「安全模式（隐藏 R-18）」与「过滤 AI 生成作品」开关；统一卡片长按预览菜单，支持加入稍后再看（管理页支持作品 / 小说分段与一键清空）与屏蔽作品（整卡模糊遮罩 + 屏蔽管理页）。
+- **下载**：插画 / 分页 / 小说导出、插画按画师分目录与自定义命名模板、用户作品批量下载及收藏夹/搜索结果多选批量下载，WorkManager 后台任务、下载管理状态筛选与检索、系统进度通知与 **Android 16 实况胶囊（Live Updates）**、失败重试。
+- **收藏 / 关注 / 书签**：收藏编辑器支持公开 / 私密与标签编辑，用户主页支持长按私密关注。
+- **个性化**：Material 3 Expressive 动效、深色模式 + 动态取色 + 彩色风格开关、双样式自动隐藏底栏（贴边栏 / 悬浮胶囊，支持指示器跟手滑动与半途预览）、应用内 **简体中文 / 繁体中文 / English** 语言切换、跟随系统或自定义字号缩放。
+- **其他**：首页信息流快照（冷启动秒开、断网可离线浏览）、应用内更新检查与流式下载 APK 自动安装、离线查看当前版本更新日志、实景聚光灯引导、`pixiv://` 深链与系统分享直达。
 
 ## 技术栈
 
 | 层 | 选型 |
 |---|---|
 | 语言 | Kotlin 2.4 |
-| UI | Jetpack Compose（Material 3） |
+| UI | Jetpack Compose（Material 3 Expressive） |
 | 架构 | 单 Activity + Compose Navigation，MVVM |
 | DI | Hilt |
 | 数据 | Room、DataStore、MMKV（会话 token） |
 | 网络 | Retrofit / OkHttp / Gson（`lib:pixivapi` 为 vendor 的 pixiv API 封装模块） |
 | 后台 | WorkManager（下载、导出） |
 | 解析 | jsoup；PDFBox（PDF 导出）；Android-OpenCC（简繁转换） |
-| 图片 | Coil（自动 Referer） |
+| 图片 / 交互 | Coil（自动 Referer）、Telephoto（相册级缩放）、Reveal（实景聚光灯引导） |
 
-模块依赖（硬约束）：`app → feature/* → core/ui → core/network → core/database · datastore · model → core/common`，`feature` 之间禁止互相依赖，共享逻辑下沉 core。
+模块依赖（硬约束）：`app → feature/* → core/ui → core/network → core/database · datastore → core/common → lib:pixivapi`（另含 `core/novel`、`core/comment`、`core/ranking` 竖切模块），`feature` 之间禁止互相依赖，共享逻辑下沉 core。
 
 ## 构建
 
@@ -72,7 +72,27 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 
 ## 发布
 
-推 `v*` 版本 tag（如 `v1.2.3`）时 GitHub Actions 自动构建 Release APK，并按 **ABI 拆分**为 `arm64-v8a`（ARMv8）、`armeabi-v7a`（其它 ARM）与 `x86_64`（模拟器/ChromeOS）三个瘦身包，上传到 GitHub Releases。Release 签名需在仓库 Secrets 配置 `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`（未配置则产出未签名 APK）。
+推送以下版本 tag 时，GitHub Actions 会自动构建并发布：
+
+| tag 示例 | 发布类型 |
+|---|---|
+| `v0.6.5` | 正式版，设为 Latest |
+| `v0.6.5-alpha.1` | Alpha 预发布版 |
+| `v0.6.5-beta.1` | Beta 预发布版 |
+| `v0.6.5-rc.1` | RC 预发布版 |
+
+预发布版会标记为 **Pre-release**，可在 GitHub Releases 下载测试；应用内更新检查仅获取正式版。tag 格式为 `vX.Y.Z` 或 `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N`，主版本号范围为 0–209，次版本号与修订号为 0–99，预发布序号 `N` 为 1–99，均不允许多余的前导零；计算出的 `versionCode` 还须不超过 Android 上限 2,100,000,000。
+
+先提交并推送需要测试的代码（包含 workflow 修改），再创建并推送预发布 tag，例如：
+
+```bash
+git tag v0.6.5-beta.1
+git push origin v0.6.5-beta.1
+```
+
+后续测试递增为 `v0.6.5-beta.2`，验证完成后推送 `v0.6.5` 发布正式版。APK 的 `versionName` 保留预发布后缀，`versionCode` 使用 `(X × 10000 + Y × 100 + Z) × 1000 + S`，其中 Alpha/Beta/RC 的 `S` 分别为 `N` / `100 + N` / `200 + N`，正式版为 `999`，支持从旧正式版依次覆盖安装到后续预发布版与同版本正式版。
+
+APK 按 **ABI 拆分**为 `arm64-v8a`（ARMv8）、`armeabi-v7a`（其它 ARM）与 `x86_64`（模拟器/ChromeOS）三个包。正式版与预发布版共用签名配置，需在仓库 Secrets 配置 `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`（未配置则产出未签名 APK，无法直接安装测试）。
 
 ## 致谢 / Attribution
 

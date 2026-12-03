@@ -9,6 +9,7 @@ import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.NovelDefaultTab
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
+import com.pixiv.reader.core.common.format.IllustFileNameTemplate
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.format.formatFileSize
 import com.pixiv.reader.core.common.config.ThemeMode
@@ -175,6 +176,22 @@ class MeViewModel @Inject constructor(
             true,
         )
 
+    val hideR18: StateFlow<Boolean> =
+        userPreferences.hideR18.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val hideAi: StateFlow<Boolean> =
+        userPreferences.hideAi.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val illustFolderByAuthor: StateFlow<Boolean> =
+        userPreferences.illustFolderByAuthor.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val illustFileNameTemplate: StateFlow<String> =
+        userPreferences.illustFileNameTemplate.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            IllustFileNameTemplate.DEFAULT,
+        )
+
     private val _cacheSize = MutableStateFlow(context.getString(R.string.me_cache_calculating))
     val cacheSize: StateFlow<String> = _cacheSize.asStateFlow()
 
@@ -263,6 +280,28 @@ class MeViewModel @Inject constructor(
 
     fun setClipboardLinkPrompt(value: Boolean) {
         viewModelScope.launch { runCatching { userPreferences.setClipboardLinkPrompt(value) } }
+    }
+
+    fun setHideR18(value: Boolean) {
+        viewModelScope.launch { runCatching { userPreferences.setHideR18(value) } }
+    }
+
+    fun setHideAi(value: Boolean) {
+        viewModelScope.launch { runCatching { userPreferences.setHideAi(value) } }
+    }
+
+    fun setIllustFolderByAuthor(value: Boolean) {
+        viewModelScope.launch { runCatching { userPreferences.setIllustFolderByAuthor(value) } }
+    }
+
+    fun setIllustFileNameTemplate(template: String) {
+        viewModelScope.launch { runCatching { userPreferences.setIllustFileNameTemplate(template) } }
+    }
+
+    fun resetIllustFileNameTemplate() {
+        viewModelScope.launch {
+            runCatching { userPreferences.setIllustFileNameTemplate(IllustFileNameTemplate.DEFAULT) }
+        }
     }
 
     fun setViewerOrientation(value: ViewerOrientation) {

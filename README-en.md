@@ -23,32 +23,32 @@
 
 ## Features
 
-- **Illustrations / Manga**: waterfall feed, artwork detail, pinch-to-zoom, ugoira (motion) playback & export (**MP4 video / ZIP frame pack**), rankings (day / week / month / male / female / rookie / R-18 sections with slide-to-switch + infinite pagination).
-- **Novels**: online reading (reading-progress memory), novel rankings, local **TXT / EPUB / Markdown** import & reading, export (PDF / TXT).
-- **Discover / Ecosystem**: illustration & novel search with trending tags, pixivision features, illustrator / AI / era / wallpaper rankings; FANBOX / COMIC / DMs open in the system browser.
+- **Illustrations / Manga**: waterfall feed, artwork detail (Hero cover transitions, horizontal swipe to prev/next artwork in feed, bookmarked-by users list & pull-up original-aspect related works waterfall), pinch-to-zoom, ugoira (motion) playback & export (**MP4 video / ZIP frame pack**), manga series details, related artists tab on profiles, rankings (day / week / month / male / female / rookie / R-18 sections with slide-to-switch + infinite pagination).
+- **Novels**: online reading (reading-progress memory & home "Continue Reading"), default display language filter (All / Chinese only / Japanese only), novel rankings, local **TXT / EPUB / Markdown** import & reading with independent progress, export (**TXT / EPUB / Markdown / PDF / DOCX**).
+- **Discover / Ecosystem**: illustration / novel / user search with saved searches and trending tags, pixivision features, illustrator / AI / era / wallpaper rankings; native **FANBOX** (home/posts + WebView fallback) and **pixiv COMIC** (updates/rankings/search & free chapter reader); DMs open in the system browser.
 - **Watchlist**: follow novel / manga series, series detail pages, watchlist management (novel / manga sections + inline unfollow).
-- **Comments**: text comments + text emoji + pixiv stamps; delete your own comments.
-- **History / Read Later / Blocking**: browsing & search history; long-press cards to add to read later (manager with artwork / novel sections and clear-all); long-press to block works (blurred card overlay + block manager).
-- **Downloads**: illustration / page downloads via WorkManager background tasks, progress tracking, completion notifications, offline queuing and retry.
-- **Bookmarks / Favorites / Follows**: bookmark editor supports public / private and tag editing.
-- **Personalization**: dark mode + dynamic color (Material 3), in-app **简体中文 / 繁體中文 / English** language switch, font scale.
-- **Misc**: home feed snapshot (instant cold start, offline browsing), in-app update check (GitHub Releases + rendered changelog), `pixiv://` deep links.
+- **Comments**: text comments + text emoji + pixiv stamps, floating dual-capsule input & emoji panel; delete your own comments.
+- **History / Read Later / Blocking**: browsing & search history; global Safe Mode (hide R-18) & hide AI-generated works toggles; unified long-press preview menu for cards to add to read later (manager with artwork / novel sections and clear-all) or block works (blurred card overlay + block manager).
+- **Downloads**: illustration / multi-page / novel export, per-artist illust folders & custom file naming templates, creator batch downloads & multi-select batch downloads in Bookmarks and Search via WorkManager, status filtering & search, system progress notifications with **Android 16 Live Updates**, and retry.
+- **Bookmarks / Favorites / Follows**: bookmark editor supports public / private and tag editing; long-press on creator profiles for private follow.
+- **Personalization**: Material 3 Expressive motion, dark mode + dynamic color + color-accent style toggle, dual-style auto-hiding bottom bar (docked / floating capsule with finger-tracking sliding indicator & midway preview), in-app **简体中文 / 繁體中文 / English** language switch, system-following or custom font scale.
+- **Misc**: home feed snapshot (instant cold start, offline browsing), in-app update check with streaming APK download & installer launch, offline current-version changelog viewer, spotlight onboarding tour, `pixiv://` deep links & Android Share sheet support.
 
 ## Tech Stack
 
 | Layer | Choice |
 |---|---|
 | Language | Kotlin 2.4 |
-| UI | Jetpack Compose (Material 3) |
+| UI | Jetpack Compose (Material 3 Expressive) |
 | Architecture | Single Activity + Compose Navigation, MVVM |
 | DI | Hilt |
 | Data | Room, DataStore, MMKV (session tokens) |
 | Network | Retrofit / OkHttp / Gson (`lib:pixivapi` is a vendored pixiv API wrapper) |
 | Background | WorkManager (downloads, export) |
 | Parsing | jsoup; PDFBox (PDF export); Android-OpenCC (simplified/traditional Chinese) |
-| Images | Coil (automatic Referer) |
+| Images / Interaction | Coil (automatic Referer), Telephoto (gallery-grade zoom), Reveal (spotlight tour) |
 
-Module dependency (hard constraint): `app → feature/* → core/ui → core/network → core/database · datastore · model → core/common`. Features must not depend on each other; shared logic lives in `core`.
+Module dependency (hard constraint): `app → feature/* → core/ui → core/network → core/database · datastore → core/common → lib:pixivapi` (plus vertical-slice modules `core/novel`, `core/comment`, `core/ranking`). Features must not depend on each other; shared logic lives in `core`.
 
 ## Build
 
@@ -72,7 +72,27 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 
 ## Releases
 
-Pushing a `v*` tag (e.g. `v1.2.3`) triggers GitHub Actions to build Release APKs and split them **by ABI** into three slim packages — `arm64-v8a` (ARMv8), `armeabi-v7a` (other ARM) and `x86_64` (emulators/ChromeOS) — which are uploaded to GitHub Releases. Release signing requires repository Secrets: `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD` (unsigned APKs are produced if not configured).
+Pushing one of these version tags triggers GitHub Actions to build and publish APKs:
+
+| Example tag | Release type |
+|---|---|
+| `v0.6.5` | Stable release, marked Latest |
+| `v0.6.5-alpha.1` | Alpha prerelease |
+| `v0.6.5-beta.1` | Beta prerelease |
+| `v0.6.5-rc.1` | RC prerelease |
+
+Prereleases are marked **Pre-release** and can be downloaded from GitHub Releases for testing. In-app update checks only fetch stable releases. Tags must use `vX.Y.Z` or `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N`, with a major version of 0–209, minor and patch versions of 0–99, and a prerelease number `N` of 1–99, without extra leading zeros. The calculated `versionCode` must also stay within Android's limit of 2,100,000,000.
+
+Commit and push the code to test (including the workflow changes), then create and push a prerelease tag:
+
+```bash
+git tag v0.6.5-beta.1
+git push origin v0.6.5-beta.1
+```
+
+Use `v0.6.5-beta.2` for the next test build and push `v0.6.5` when ready for a stable release. APK `versionName` retains the prerelease suffix. `versionCode` uses `(X × 10000 + Y × 100 + Z) × 1000 + S`, where `S` is `N` / `100 + N` / `200 + N` for Alpha/Beta/RC and `999` for stable releases, allowing upgrades from an older stable release through subsequent prereleases to the matching stable release.
+
+APKs are split **by ABI** into `arm64-v8a` (ARMv8), `armeabi-v7a` (other ARM), and `x86_64` (emulators/ChromeOS). Stable releases and prereleases share the signing configuration. Set repository Secrets `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD` to sign them; without these, APKs are unsigned and cannot be installed directly for testing.
 
 ## Attribution
 

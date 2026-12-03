@@ -18,6 +18,8 @@ data class NovelCardData(
     val tags: List<String> = emptyList(),
     val isFavorite: Boolean = false,
     val serverMuted: Boolean = false,
+    val isR18: Boolean = false,
+    val isAi: Boolean = false,
 )
 
 fun Novel.toCardData(): NovelCardData = NovelCardData(
@@ -38,4 +40,6 @@ fun Novel.toCardData(): NovelCardData = NovelCardData(
         .filter { it.isNotBlank() },
     isFavorite = is_bookmarked == true,
     serverMuted = is_muted == true,
+    isR18 = isR18(),
+    isAi = isAi(),
 )

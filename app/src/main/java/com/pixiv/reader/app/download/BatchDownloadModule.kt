@@ -1,6 +1,7 @@
 package com.pixiv.reader.app.download
 
 import com.pixiv.reader.core.network.download.BatchDownloadLauncher
+import com.pixiv.reader.core.network.download.IllustDownloadConfigProvider
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -14,4 +15,10 @@ abstract class BatchDownloadModule {
     @Binds
     @Singleton
     abstract fun bindBatchDownloadLauncher(impl: BatchDownloadLauncherImpl): BatchDownloadLauncher
+
+    @Binds
+    @Singleton
+    abstract fun bindIllustDownloadConfigProvider(
+        impl: IllustDownloadConfigProviderImpl,
+    ): IllustDownloadConfigProvider
 }

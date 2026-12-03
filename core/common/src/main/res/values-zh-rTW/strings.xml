@@ -22,4 +22,6 @@
     <string name="core_msg_watching_added">已加入追更</string>
     <string name="core_msg_watching_removed">已取消追更</string>
     <string name="core_msg_export_queued">已加入匯出佇列</string>
+    <string name="core_msg_batch_selected_enqueued">已將 %1$d 項加入下載佇列</string>
+    <string name="core_msg_batch_selected_all_done">所選作品均已下載或正在下載中</string>
 </resources>

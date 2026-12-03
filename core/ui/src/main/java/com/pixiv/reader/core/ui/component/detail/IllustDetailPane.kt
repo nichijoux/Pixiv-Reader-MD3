@@ -37,6 +37,7 @@ fun IllustDetailPane(
     onOpenComments: () -> Unit,
     viewModel: IllustViewModel,
     onSearchTag: (String) -> Unit = {},
+    onOpenBookmarkUsers: ((Long) -> Unit)? = null,
 ) {
     // 关闭退场动画期间 selectedId 会先变 null，保留最后选中项避免滑出时闪现 placeholder
     var lastSelectedId by remember { mutableStateOf(selectedId) }
@@ -151,6 +152,7 @@ fun IllustDetailPane(
                     onLoadMoreRelated = viewModel::loadMoreRelated,
                     onRetryRelated = viewModel::loadRelated,
                     onToggleRelatedFavorite = viewModel::toggleRelatedFavorite,
+                    onOpenBookmarkUsers = onOpenBookmarkUsers?.let { cb -> { cb(targetId) } },
                 )
             }
         }

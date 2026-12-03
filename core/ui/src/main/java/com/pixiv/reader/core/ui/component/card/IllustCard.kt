@@ -6,6 +6,7 @@ import com.pixiv.reader.core.ui.component.image.UgoiraCardPlayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
@@ -26,8 +27,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -95,6 +98,9 @@ fun IllustCard(
     onTagClick: ((String) -> Unit)? = null,
     ugoiraLoader: UgoiraLoader? = null,
     download: DownloadBadge = DownloadBadge.None,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: (() -> Unit)? = null,
 ) {
     // 基于根宿主单次采集快照按 ID 精准派生，零协程订阅且仅命中卡片重组
     val favoriteState = LocalFavoriteState.current
@@ -145,13 +151,28 @@ fun IllustCard(
         modifier = modifier
             .pressScale(cardInteraction)
             .clip(AppShapes.cardLarge)
+            .then(
+                if (selectionMode && selected) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, AppShapes.cardLarge)
+                } else {
+                    Modifier
+                },
+            )
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .combinedClickable(
                 interactionSource = cardInteraction,
                 indication = LocalIndication.current,
-                onClick = block.onClick,
-                onLongClick = block.onLongClick,
-                onLongClickLabel = block.onLongClick?.let { stringResource(R.string.card_action_menu_cd) },
+                onClick = if (selectionMode) {
+                    { onToggleSelect?.invoke(); Unit }
+                } else {
+                    block.onClick
+                },
+                onLongClick = if (selectionMode) null else block.onLongClick,
+                onLongClickLabel = if (selectionMode) {
+                    null
+                } else {
+                    block.onLongClick?.let { stringResource(R.string.card_action_menu_cd) }
+                },
             ),
     ) {
         Column(
@@ -246,8 +267,25 @@ fun IllustCard(
                     BlockedRevealBadge()
                 }
             }
-            // 外层 48dp 隐形热区满足 M3 最小触控目标，内层保持 32dp 视觉圆底
-            if (onToggleFavorite != null) {
+            // 多选模式在右上角显示勾选圆标并屏蔽收藏按钮，避免误触收藏
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(Spacing.sm)
+                        .size(Sizes.s28)
+                        .clip(CircleShape)
+                        .background(if (selected) MaterialTheme.colorScheme.surface else ImageScrim),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
+                        contentDescription = null,
+                        tint = if (selected) MaterialTheme.colorScheme.primary else Color.White,
+                        modifier = Modifier.size(Sizes.s24),
+                    )
+                }
+            } else if (onToggleFavorite != null) {
                 val favoriteInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier

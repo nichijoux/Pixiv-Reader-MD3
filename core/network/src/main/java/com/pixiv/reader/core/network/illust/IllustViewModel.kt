@@ -55,6 +55,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+private const val MAX_DETAIL_CACHE_SIZE = 12
+
 /**
  * 插画详情 ViewModel（core:network 下沉，供 feature:illust 详情路由与 feature:manga 排行右栏共用）。
  * illustId 取自 SavedStateHandle；排行右栏无该参数（=0）不预载，由 [switchTo] 驱动加载。
@@ -116,6 +118,19 @@ class IllustViewModel @Inject constructor(
     private var loadJob: Job? = null
     private var relatedLoadJob: Job? = null
 
+    /** 横滑切图返回近期浏览项时秒出缓存快照（上限 12 项，防内存无界增长）。 */
+    private data class CachedIllustDetail(
+        val illust: Illust,
+        val pages: List<IllustPageInfo>,
+    )
+
+    private val detailCache = object : LinkedHashMap<Long, CachedIllustDetail>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, CachedIllustDetail>?): Boolean =
+            size > MAX_DETAIL_CACHE_SIZE
+    }
+
+    fun cachedIllust(id: Long): Illust? = detailCache[id]?.illust
+
     init {
         // 同步跨页收藏与关注覆写流（如从全屏查看器或列表卡片操作后返回详情页时实时更新）。
         viewModelScope.launch {
@@ -143,7 +158,7 @@ class IllustViewModel @Inject constructor(
         if (illustId > 0L) load()
     }
 
-    /** 排行右栏切换选中项时调用；先清空旧作品全部状态，避免加载期间新旧内容错位。 */
+    /** 排行右栏或详情页横滑切换选中项时调用；命中近期缓存时秒出，未命中则清空旧状态并重新加载。 */
     fun switchTo(id: Long) {
         if (id == _illustId.value || id <= 0L) return
         // 先取消旧作品的详情、附属加载和相关推荐，再发布新作品状态。
@@ -151,17 +166,40 @@ class IllustViewModel @Inject constructor(
         relatedLoadJob?.cancel()
         relatedLoadJob = null
         _illustId.value = id
-        _illust.value = null
-        _pages.value = emptyList()
         _ugoiraState.value = UgoiraState.Idle
         _error.value = null
-        // 三对开关状态机 + 编辑器保存标志整体复位（成对生命周期：一条流清一条）
-        _bookmarkState.value = ToggleUiState.OFF
         _isEditorSaving.value = false
-        bookmarkEditor.onTargetLoaded(false)
-        _authorFollowState.value = ToggleUiState.OFF
         _seriesWatchlistState.value = ToggleUiState.OFF
         relatedPaged.reset()
+
+        val cached = detailCache[id]
+        if (cached != null) {
+            val ill = cached.illust
+            _illust.value = ill
+            _pages.value = cached.pages
+            val bookmarked = favoriteActions.illustBookmarks.value[id] ?: (ill.is_bookmarked == true)
+            _bookmarkState.value = if (bookmarked) ToggleUiState.ON else ToggleUiState.OFF
+            bookmarkEditor.onTargetLoaded(bookmarked)
+            val authorId = ill.user?.id
+            val followed = authorId?.let { favoriteActions.followedUsers.value[it] } ?: (ill.user?.is_followed == true)
+            _authorFollowState.value = if (followed) ToggleUiState.ON else ToggleUiState.OFF
+            _isLoading.value = false
+            loadJob = viewModelScope.launch {
+                ill.series?.id?.takeIf { it > 0L }?.let { seriesId ->
+                    launch { loadSeriesWatchlistState(seriesId) }
+                }
+                recordHistory(ill)
+                loadRelated()
+                if (ill.isGif()) launch { loadUgoira(id) }
+            }
+            return
+        }
+
+        _illust.value = null
+        _pages.value = emptyList()
+        _bookmarkState.value = ToggleUiState.OFF
+        bookmarkEditor.onTargetLoaded(false)
+        _authorFollowState.value = ToggleUiState.OFF
         load()
     }
 
@@ -180,7 +218,9 @@ class IllustViewModel @Inject constructor(
                     return@launch
                 }
                 _illust.value = ill
-                _pages.value = ill.toPages()
+                val resolvedPages = ill.toPages()
+                _pages.value = resolvedPages
+                detailCache[ill.id] = CachedIllustDetail(ill, resolvedPages)
                 val bookmarked = ill.is_bookmarked == true
                 _bookmarkState.value = if (bookmarked) ToggleUiState.ON else ToggleUiState.OFF
                 favoriteActions.setIllustBookmarkState(ill.id, bookmarked)

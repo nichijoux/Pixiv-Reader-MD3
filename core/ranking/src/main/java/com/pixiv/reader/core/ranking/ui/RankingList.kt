@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.ranking.state.RankingModeInfo
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.acceptsAny
+import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.LazyStaggeredGridPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.LoadMoreItem
@@ -247,11 +250,12 @@ private fun <T> RankingPage(
         )
         FeedPhase.EMPTY -> EmptyBox(emptyText, modifier)
         FeedPhase.CONTENT -> {
+            val contentFilter = LocalContentFilter.current
             // 名次取该项在原始 items 中的位置 + 1（过滤只隐藏不匹配项，不重排）。
-            // 结果随 (items, filterKey) 记忆：filter 谓词本身不稳定，避免每次重组全量重算
-            val visibleIndexed = remember(items, filterKey) {
+            // 结果随 (items, filterKey, contentFilter) 记忆：filter 谓词本身不稳定，避免每次重组全量重算
+            val visibleIndexed = remember(items, filterKey, contentFilter) {
                 items.withIndex().filter { (_, item) ->
-                    filter == null || filter(item)
+                    contentFilter.acceptsAny(item) && (filter == null || filter(item))
                 }.toList()
             }
             if (visibleIndexed.isNotEmpty()) {
@@ -340,7 +344,13 @@ private fun <T> RankingPage(
                     }
                 }
             } else {
-                EmptyBox(filteredEmptyText ?: emptyText, modifier)
+                val emptyMessage = filteredEmptyText
+                    ?: if (contentFilter.isActive && items.isNotEmpty()) {
+                        stringResource(CoreUiR.string.content_filtered_empty)
+                    } else {
+                        emptyText
+                    }
+                EmptyBox(emptyMessage, modifier)
             }
         }
     }

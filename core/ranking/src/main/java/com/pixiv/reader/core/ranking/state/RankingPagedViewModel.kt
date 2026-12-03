@@ -31,6 +31,9 @@ abstract class RankingPagedViewModel<T>(
     private val _selectedDate = MutableStateFlow<String?>(null)
     val selectedDate: StateFlow<String?> = _selectedDate.asStateFlow()
 
+    var currentMode: String = modes.firstOrNull()?.value.orEmpty()
+        private set
+
     /**
      * date 为 null 时保持纯 mode（与旧版一致），否则 `mode|date` 复合键：不同日期各段缓存互不覆写，
      * 切回已看过的日期直接命中缓存。
@@ -43,7 +46,10 @@ abstract class RankingPagedViewModel<T>(
         pages.getOrPut(cacheKey(value, _selectedDate.value)) { PagedState(keySelector) }
 
     /** 仅首次进入才加载，数据已驻留则不重复请求。 */
-    fun onPageSelected(value: String) = ensureLoaded(value)
+    fun onPageSelected(value: String) {
+        currentMode = value
+        ensureLoaded(value)
+    }
 
     /**
      * 只更新状态、不清理缓存：UI 监听 [selectedDate] 重建列表后经 [onPageSelected] 触发重载。

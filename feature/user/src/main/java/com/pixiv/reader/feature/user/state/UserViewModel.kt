@@ -12,6 +12,7 @@ import com.pixiv.api.model.Novel
 import com.pixiv.api.model.NovelSeriesItem
 import com.pixiv.api.model.Profile
 import com.pixiv.api.model.User
+import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.ToggleUiState
@@ -49,6 +50,7 @@ enum class UserSection(@param:StringRes val labelRes: Int) {
     MANGA(R.string.user_section_manga),
     NOVEL(R.string.user_section_novel),
     SERIES(R.string.user_section_series),
+    RELATED(R.string.user_tab_related),
 }
 
 @HiltViewModel
@@ -103,6 +105,7 @@ class UserViewModel @Inject constructor(
     val seriesPaged = PagedState<NovelSeriesItem>(keySelector = { it.id })
 
     val mangaSeriesPaged = PagedState<MangaSeriesItem>(keySelector = { it.id })
+    val relatedUsersPaged = PagedState<UserPreview>(keySelector = { it.user?.id })
 
     /** 列表项无封面/简介等字段，经 SeriesDetailLoader 批量补齐。 */
     private val _seriesInfos = MutableStateFlow<Map<Long, SeriesDetailInfo>>(emptyMap())
@@ -187,6 +190,7 @@ class UserViewModel @Inject constructor(
         UserSection.MANGA -> mangaPaged.items.value.isNotEmpty() || mangaPaged.isLoading.value
         UserSection.NOVEL -> novelPaged.items.value.isNotEmpty() || novelPaged.isLoading.value
         UserSection.SERIES -> seriesPaged.items.value.isNotEmpty() || seriesPaged.isLoading.value
+        UserSection.RELATED -> relatedUsersPaged.items.value.isNotEmpty() || relatedUsersPaged.isLoading.value
     }
 
     private fun loadSection(section: UserSection) {
@@ -213,6 +217,10 @@ class UserViewModel @Inject constructor(
                     // 漫画系列随系列分区首载一起拉取（漫画段切换零等待）
                     loadMangaSeries()
                 }
+                UserSection.RELATED -> relatedUsersPaged.loadInitial(
+                    fetch = { pixivRepository.api.getRelatedUsers(userId) },
+                    fetchNext = { pixivRepository.api.getNextUsers(it) },
+                )
             }
         }
     }
@@ -241,6 +249,19 @@ class UserViewModel @Inject constructor(
         viewModelScope.launch { mangaSeriesPaged.loadMore() }
     }
 
+    fun retryRelatedUsers() {
+        viewModelScope.launch {
+            relatedUsersPaged.reset()
+            relatedUsersPaged.loadInitial(
+                fetch = { pixivRepository.api.getRelatedUsers(userId) },
+                fetchNext = { pixivRepository.api.getNextUsers(it) },
+            )
+        }
+    }
+
+    fun toggleFollowRelatedUser(targetUserId: Long, nowFollowed: Boolean) =
+        favoriteActions.toggleFollowUserSilent(viewModelScope, targetUserId, nowFollowed)
+
     fun loadMore() {
         viewModelScope.launch {
             when (_section.value) {
@@ -251,6 +272,7 @@ class UserViewModel @Inject constructor(
                     seriesPaged.loadMore()
                     loadSeriesInfos(seriesPaged.items.value.map { it.id })
                 }
+                UserSection.RELATED -> relatedUsersPaged.loadMore()
             }
         }
     }

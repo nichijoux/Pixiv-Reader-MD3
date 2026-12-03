@@ -40,6 +40,9 @@ internal fun IllustSearchResults(
     viewModel: DiscoverViewModel,
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
+    selectionMode: Boolean = false,
+    selectedIds: Set<Long> = emptySet(),
+    onToggleSelect: ((Long) -> Unit)? = null,
 ) {
     val items by viewModel.illustPaged.items.collectAsStateWithLifecycle()
     val isLoading by viewModel.illustPaged.isLoading.collectAsStateWithLifecycle()
@@ -64,6 +67,9 @@ internal fun IllustSearchResults(
             error = error,
             onToggleFavorite = { id, fav -> viewModel.toggleIllustFavorite(id, fav) },
             onOpenUser = onOpenUser,
+            selectionMode = selectionMode,
+            selectedIds = selectedIds,
+            onToggleSelect = onToggleSelect,
         )
     }
 }

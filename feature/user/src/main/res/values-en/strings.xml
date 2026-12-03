@@ -237,6 +237,17 @@
     <string name="user_empty_illust">No works yet</string>
     <string name="user_empty_novel">No novels yet</string>
     <string name="user_empty_series">No novel series yet</string>
+    <string name="user_tab_related">Related</string>
+    <string name="user_empty_related">No similar artists yet</string>
+    <string name="me_safe_mode_r18">Safe mode (hide R-18)</string>
+    <string name="me_safe_mode_r18_desc">Hide R-18 / R-18G works globally</string>
+    <string name="me_hide_ai_works">Hide AI-generated works</string>
+    <string name="me_hide_ai_works_desc">Hide artworks and novels marked as AI-generated</string>
+    <string name="me_illust_folder_by_author">Save illusts by artist folder</string>
+    <string name="me_illust_folder_by_author_desc">Export to Pictures/PixivReader/Artist_ID/</string>
+    <string name="me_illust_file_name_template">Illust file naming template</string>
+    <string name="me_illust_file_name_preview_title">Clear Sky</string>
+    <string name="me_illust_file_name_placeholder_desc">Tokens: {title}, {author}, {author_id}, {id}, {page}, {date}, {favcount}. Page index is appended automatically for multi-page works if {page} is omitted.</string>
     <string name="user_bookmarks_title">User\'s bookmarks</string>
     <string name="user_bookmarks_empty">No public bookmarks</string>
     <string name="user_following_title">User\'s following</string>

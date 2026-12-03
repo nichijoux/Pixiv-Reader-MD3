@@ -73,4 +73,12 @@
     <string name="detail_related_pull_subhint">轻点或再次上滑探索同类佳作</string>
     <string name="detail_related_collapse">收起</string>
     <string name="detail_related_empty">暂无相关作品</string>
+    <string name="content_filtered_empty">当前内容已按全局过滤规则隐藏</string>
+    <!-- 多选批量下载栏 -->
+    <string name="select_mode_cd">多选批量下载</string>
+    <string name="select_mode_count">已选 %1$d 项</string>
+    <string name="select_mode_all">全选</string>
+    <string name="select_mode_clear">清空</string>
+    <string name="select_mode_download">下载</string>
+    <string name="select_mode_exit">退出</string>
 </resources>

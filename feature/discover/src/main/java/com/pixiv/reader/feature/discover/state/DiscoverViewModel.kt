@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.discover.state
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -11,10 +10,15 @@ import com.pixiv.api.model.SearchGenreOption
 import com.pixiv.api.model.SearchLangOption
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.model.UserPreview
+import com.pixiv.reader.core.common.MessageType
+import com.pixiv.reader.core.common.R as CoreR
+import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.database.dao.SearchHistoryDao
 import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
+import com.pixiv.reader.core.network.download.IllustDownloadEnqueuer
 import com.pixiv.reader.core.network.favorite.FavoriteActions
+import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -40,7 +44,8 @@ class DiscoverViewModel @Inject constructor(
     private val searchHistoryDao: SearchHistoryDao,
     private val userPreferences: UserPreferences,
     private val favoriteActions: FavoriteActions,
-) : ViewModel() {
+    private val illustDownloadEnqueuer: IllustDownloadEnqueuer,
+) : MessageViewModel() {
 
     companion object {
         private const val HOT_TAGS_TTL_MS = 24L * 60 * 60 * 1000
@@ -531,6 +536,27 @@ class DiscoverViewModel @Inject constructor(
 
     fun clearHistory() {
         viewModelScope.launch { runCatching { searchHistoryDao.clearAll() } }
+    }
+
+    fun downloadSelectedIllusts(selectedIds: Set<Long>) {
+        if (selectedIds.isEmpty()) return
+        val source = if (isPopularPreview.value) popularIllusts.value else illustPaged.items.value
+        val targets = source.filter { it.id in selectedIds }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            val result = illustDownloadEnqueuer.enqueue(targets)
+            if (result.enqueued > 0) {
+                sendMessage(
+                    UiMessage(
+                        CoreR.string.core_msg_batch_selected_enqueued,
+                        listOf(result.enqueued),
+                        MessageType.SUCCESS,
+                    ),
+                )
+            } else {
+                sendMessage(UiMessage(CoreR.string.core_msg_batch_selected_all_done))
+            }
+        }
     }
 
     private fun loadHotTags() {

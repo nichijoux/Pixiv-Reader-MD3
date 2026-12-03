@@ -30,6 +30,7 @@ import com.pixiv.reader.core.comment.state.CommentTarget
 import com.pixiv.reader.core.comment.ui.CommentPane
 import com.pixiv.reader.core.network.illust.IllustViewModel
 import com.pixiv.reader.core.ui.component.card.IllustCard
+import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
 import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
@@ -207,7 +208,11 @@ internal fun IllustRankingScreen(
                     rank = rank,
                     coverHeight = 220.dp,
                     illust = item,
-                    onClick = { onOpenIllust(item.id) },
+                    onClick = {
+                        val currentMode = viewModel.currentMode
+                        IllustBrowseSessionStore.publish(viewModel.stateFor(currentMode).items.value, item.id)
+                        onOpenIllust(item.id)
+                    },
                     onToggleFavorite = { fav -> viewModel.toggleIllustFavorite(item.id, fav) },
                     onOpenAuthor = { item.user?.id?.let(onOpenUser) },
                     onTagClick = onSearchTag,

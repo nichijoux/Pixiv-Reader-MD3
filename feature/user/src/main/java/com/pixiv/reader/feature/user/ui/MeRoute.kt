@@ -116,6 +116,10 @@ fun MeRoute(
     val novelFileNameTemplateSeries by viewModel.novelFileNameTemplateSeries.collectAsStateWithLifecycle()
     val novelExportDir by viewModel.novelExportDir.collectAsStateWithLifecycle()
     val clipboardLinkPrompt by viewModel.clipboardLinkPrompt.collectAsStateWithLifecycle()
+    val hideR18 by viewModel.hideR18.collectAsStateWithLifecycle()
+    val hideAi by viewModel.hideAi.collectAsStateWithLifecycle()
+    val illustFolderByAuthor by viewModel.illustFolderByAuthor.collectAsStateWithLifecycle()
+    val illustFileNameTemplate by viewModel.illustFileNameTemplate.collectAsStateWithLifecycle()
     val notificationHostState = rememberNotificationHostState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -274,17 +278,25 @@ fun MeRoute(
                     SectionSpacer()
                     SectionTitle(stringResource(R.string.me_section_browse))
                     MeBrowseSection(
+                        hideR18 = hideR18,
+                        hideAi = hideAi,
                         novelDefaultTab = novelDefaultTab,
                         novelDefaultLanguage = novelDefaultLanguage,
                         viewerOrientation = viewerOrientation,
                         followSortMode = followSortMode,
                         clipboardLinkPrompt = clipboardLinkPrompt,
+                        illustFolderByAuthor = illustFolderByAuthor,
+                        illustFileNameTemplate = illustFileNameTemplate,
                         novelFileNameTemplate = novelFileNameTemplate,
+                        onSetHideR18 = viewModel::setHideR18,
+                        onSetHideAi = viewModel::setHideAi,
                         onSetNovelDefaultTab = viewModel::setNovelDefaultTab,
                         onSetNovelDefaultLanguage = viewModel::setNovelDefaultLanguage,
                         onSetViewerOrientation = viewModel::setViewerOrientation,
                         onSetFollowSortMode = viewModel::setFollowSortMode,
                         onSetClipboardLinkPrompt = viewModel::setClipboardLinkPrompt,
+                        onSetIllustFolderByAuthor = viewModel::setIllustFolderByAuthor,
+                        onOpenIllustFileNameTemplate = { activeDialog = MeDialog.ILLUST_FILE_NAME_TEMPLATE },
                         onOpenFileNameTemplate = { activeDialog = MeDialog.FILE_NAME_TEMPLATE },
                     )
                 }
@@ -344,6 +356,20 @@ fun MeRoute(
             confirmText = stringResource(R.string.me_clear),
             onConfirm = {
                 viewModel.clearCache()
+                activeDialog = null
+            },
+            onDismiss = { activeDialog = null },
+        )
+
+        MeDialog.ILLUST_FILE_NAME_TEMPLATE -> IllustFileNameTemplateDialog(
+            initialTemplate = illustFileNameTemplate,
+            folderByAuthor = illustFolderByAuthor,
+            onSave = { template ->
+                viewModel.setIllustFileNameTemplate(template)
+                activeDialog = null
+            },
+            onReset = {
+                viewModel.resetIllustFileNameTemplate()
                 activeDialog = null
             },
             onDismiss = { activeDialog = null },
@@ -434,6 +460,7 @@ fun MeRoute(
 
 private enum class MeDialog {
     CLEAR_CACHE,
+    ILLUST_FILE_NAME_TEMPLATE,
     FILE_NAME_TEMPLATE,
     CHANGELOG,
     LOGOUT,

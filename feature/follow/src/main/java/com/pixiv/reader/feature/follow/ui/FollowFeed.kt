@@ -37,9 +37,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.ui.R as CoreUiR
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.toCardData
+import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.FeedPhase
 import com.pixiv.reader.core.ui.component.feedback.feedPhase
@@ -82,7 +86,35 @@ internal fun FollowFeed(
     onToggleNovelFavorite: (Long, Boolean) -> Unit,
 ) {
     val isCompact = windowClass == WindowSizeClass.Compact
-    when (feedPhase(loading = isLoading, hasItems = items.isNotEmpty(), hasError = hasError)) {
+    val contentFilter = LocalContentFilter.current
+    val visibleItems = remember(items, contentFilter) {
+        if (!contentFilter.isActive) {
+            items
+        } else {
+            items.filter { item ->
+                when (item) {
+                    is FollowFeedItem.IllustItem -> contentFilter.accepts(item.illust)
+                    is FollowFeedItem.NovelItem -> contentFilter.accepts(item.novel)
+                }
+            }
+        }
+    }
+    var autoLoadPages by remember(contentFilter) { mutableIntStateOf(0) }
+    LaunchedEffect(items.size, visibleItems.size, hasMore, isLoading, isLoadingMore, hasError, contentFilter) {
+        if (contentFilter.isActive &&
+            items.isNotEmpty() &&
+            visibleItems.isEmpty() &&
+            hasMore &&
+            !isLoading &&
+            !isLoadingMore &&
+            !hasError &&
+            autoLoadPages < 3
+        ) {
+            autoLoadPages++
+            onLoadMore()
+        }
+    }
+    when (feedPhase(loading = isLoading, hasItems = visibleItems.isNotEmpty(), hasError = hasError)) {
         FeedPhase.LOADING -> if (isCompact) FollowFeedListSkeleton() else IllustWaterfallSkeleton(
             minColumnWidth = 240.dp,
             contentPadding = PaddingValues(start = Spacing.md, end = Spacing.md, top = Spacing.md, bottom = Spacing.lg),
@@ -95,41 +127,54 @@ internal fun FollowFeed(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         )
         FeedPhase.EMPTY -> EmptyBox(
-            stringResource(R.string.follow_empty),
+            text = if (contentFilter.isActive && items.isNotEmpty()) {
+                stringResource(CoreUiR.string.content_filtered_empty)
+            } else {
+                stringResource(R.string.follow_empty)
+            },
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         )
-        FeedPhase.CONTENT -> if (isCompact) {
-            FollowFeedList(
-                items = items,
-                isLoadingMore = isLoadingMore,
-                hasMore = hasMore,
-                loadMoreError = if (hasError) "" else null,
-                scrollToTopKey = scrollToTopKey,
-                onSearchTag = onSearchTag,
-                onLoadMore = onLoadMore,
-                onOpenIllust = onOpenIllust,
-                onOpenNovel = onOpenNovel,
-                onOpenUser = onOpenUser,
-                onOpenSeries = onOpenSeries,
-                onToggleIllustFavorite = onToggleIllustFavorite,
-                onToggleNovelFavorite = onToggleNovelFavorite,
-            )
-        } else {
-            FollowFeedGrid(
-                items = items,
-                isLoadingMore = isLoadingMore,
-                hasMore = hasMore,
-                loadMoreError = if (hasError) "" else null,
-                scrollToTopKey = scrollToTopKey,
-                onSearchTag = onSearchTag,
-                onLoadMore = onLoadMore,
-                onOpenIllust = onOpenIllust,
-                onOpenNovel = onOpenNovel,
-                onOpenUser = onOpenUser,
-                onOpenSeries = onOpenSeries,
-                onToggleIllustFavorite = onToggleIllustFavorite,
-                onToggleNovelFavorite = onToggleNovelFavorite,
-            )
+        FeedPhase.CONTENT -> {
+            val visibleIllusts = remember(visibleItems) {
+                visibleItems.mapNotNull { (it as? FollowFeedItem.IllustItem)?.illust }
+            }
+            val openIllustWithSession: (Long) -> Unit = { id ->
+                IllustBrowseSessionStore.publish(visibleIllusts, id)
+                onOpenIllust(id)
+            }
+            if (isCompact) {
+                FollowFeedList(
+                    items = visibleItems,
+                    isLoadingMore = isLoadingMore,
+                    hasMore = hasMore,
+                    loadMoreError = if (hasError) "" else null,
+                    scrollToTopKey = scrollToTopKey,
+                    onSearchTag = onSearchTag,
+                    onLoadMore = onLoadMore,
+                    onOpenIllust = openIllustWithSession,
+                    onOpenNovel = onOpenNovel,
+                    onOpenUser = onOpenUser,
+                    onOpenSeries = onOpenSeries,
+                    onToggleIllustFavorite = onToggleIllustFavorite,
+                    onToggleNovelFavorite = onToggleNovelFavorite,
+                )
+            } else {
+                FollowFeedGrid(
+                    items = visibleItems,
+                    isLoadingMore = isLoadingMore,
+                    hasMore = hasMore,
+                    loadMoreError = if (hasError) "" else null,
+                    scrollToTopKey = scrollToTopKey,
+                    onSearchTag = onSearchTag,
+                    onLoadMore = onLoadMore,
+                    onOpenIllust = openIllustWithSession,
+                    onOpenNovel = onOpenNovel,
+                    onOpenUser = onOpenUser,
+                    onOpenSeries = onOpenSeries,
+                    onToggleIllustFavorite = onToggleIllustFavorite,
+                    onToggleNovelFavorite = onToggleNovelFavorite,
+                )
+            }
         }
     }
 }

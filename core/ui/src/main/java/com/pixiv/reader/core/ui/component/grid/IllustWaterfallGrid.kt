@@ -1,6 +1,11 @@
 package com.pixiv.reader.core.ui.component.grid
 
+import com.pixiv.reader.core.ui.R
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.card.IllustCard
+import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
+import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.list.LazyStaggeredGridPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 
@@ -11,6 +16,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
@@ -24,6 +30,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.Illust
@@ -33,10 +40,12 @@ import com.pixiv.reader.core.ui.theme.Spacing
 
 /** 仅在作品缺少宽高数据时作为瀑布流封面回退高度。 */
 private val CoverHeights = listOf(150.dp, 120.dp, 180.dp, 140.dp, 130.dp, 160.dp)
+private const val MAX_FILTER_AUTO_LOAD_PAGES = 3
 
 /**
  * 自适应列数插画瀑布流（[illusts] 需含 width/height 否则封面按回退高度裁切）；
  * [scrollToTopKey] 仅在相对上次组合变化时滚回首项（首次组合不触发）。
+ * 自动应用全局内容过滤（[LocalContentFilter]），并在点击进入全屏详情时发布横滑会话。
  */
 @Composable
 fun IllustWaterfallGrid(
@@ -60,7 +69,29 @@ fun IllustWaterfallGrid(
     ugoiraLoader: UgoiraLoader? = null,
     header: (@Composable () -> Unit)? = null,
     scrollToTopKey: Int = 0,
+    selectionMode: Boolean = false,
+    selectedIds: Set<Long> = emptySet(),
+    onToggleSelect: ((Long) -> Unit)? = null,
 ) {
+    val contentFilter = LocalContentFilter.current
+    val visibleIllusts = remember(illusts, contentFilter) {
+        if (!contentFilter.isActive) illusts else illusts.filter { contentFilter.accepts(it) }
+    }
+    var autoLoadPages by remember(contentFilter) { mutableIntStateOf(0) }
+    LaunchedEffect(illusts.size, visibleIllusts.size, hasMore, isLoadingMore, error, contentFilter) {
+        if (contentFilter.isActive &&
+            illusts.isNotEmpty() &&
+            visibleIllusts.isEmpty() &&
+            hasMore &&
+            !isLoadingMore &&
+            error == null &&
+            autoLoadPages < MAX_FILTER_AUTO_LOAD_PAGES
+        ) {
+            autoLoadPages++
+            onLoadMore()
+        }
+    }
+
     val gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState()
     var lastScrollKey by remember { mutableIntStateOf(scrollToTopKey) }
     LaunchedEffect(scrollToTopKey) {
@@ -72,7 +103,7 @@ fun IllustWaterfallGrid(
     // 距底部 8 项时提前静默拉取下一页数据，避免滑到最底撞墙等待
     LazyStaggeredGridPrefetchEffect(
         state = gridState,
-        itemCount = illusts.size,
+        itemCount = visibleIllusts.size,
         hasMore = hasMore,
         isLoadingMore = isLoadingMore,
         error = error,
@@ -92,8 +123,18 @@ fun IllustWaterfallGrid(
                 header()
             }
         }
+        if (visibleIllusts.isEmpty() && illusts.isNotEmpty() && contentFilter.isActive && !isLoadingMore) {
+            item(span = StaggeredGridItemSpan.FullLine, key = "filtered_empty", contentType = "empty") {
+                EmptyBox(
+                    text = stringResource(R.string.content_filtered_empty),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = Spacing.xl),
+                )
+            }
+        }
         items(
-            items = illusts,
+            items = visibleIllusts,
             key = { it.id },
             contentType = { if (it.isGif()) "ugoira" else "illust" },
         ) { illust ->
@@ -101,7 +142,10 @@ fun IllustWaterfallGrid(
             val coverHeight: Dp = CoverHeights[illust.id.mod(CoverHeights.size)]
             IllustCard(
                 illust = illust,
-                onClick = { onItemClick(illust.id) },
+                onClick = {
+                    IllustBrowseSessionStore.publish(visibleIllusts, illust.id)
+                    onItemClick(illust.id)
+                },
                 coverHeight = coverHeight,
                 onToggleFavorite = onToggleFavorite?.let { cb -> { fav -> cb(illust.id, fav) } },
                 onOpenAuthor = onOpenUser?.let { cb ->
@@ -109,6 +153,9 @@ fun IllustWaterfallGrid(
                 } ?: {},
                 onTagClick = onTagClick,
                 ugoiraLoader = ugoiraLoader,
+                selectionMode = selectionMode,
+                selected = illust.id in selectedIds,
+                onToggleSelect = onToggleSelect?.let { cb -> { cb(illust.id) } },
                 modifier = Modifier.fillMaxWidth(),
             )
         }

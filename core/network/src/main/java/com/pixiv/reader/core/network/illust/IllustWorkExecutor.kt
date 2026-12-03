@@ -7,6 +7,9 @@ import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.download.DownloadIntegrityChecker
+import com.pixiv.reader.core.network.download.IllustDownloadConfig
+import com.pixiv.reader.core.network.download.IllustDownloadConfigProvider
+import com.pixiv.reader.core.network.download.IllustGalleryExporter
 import com.pixiv.reader.core.network.download.IllustPageDownloader
 import com.pixiv.reader.core.network.download.IntegrityResult
 import com.pixiv.reader.core.network.model.IllustPageInfo
@@ -29,6 +32,8 @@ class IllustWorkExecutor @Inject constructor(
     private val pixivRepository: PixivRepository,
     private val pageDownloader: IllustPageDownloader,
     private val downloadEntryDao: DownloadEntryDao,
+    private val configProvider: IllustDownloadConfigProvider,
+    private val galleryExporter: IllustGalleryExporter,
 ) {
 
     /**
@@ -47,6 +52,7 @@ class IllustWorkExecutor @Inject constructor(
         val resolved = resolveCompleteIllust(illust, expectedPageCount)
         val pages = resolved.toPages()
         if (pages.isEmpty()) error(context.getString(CoreR.string.core_illust_page_no_image))
+        val exportConfig = configProvider.current()
 
         if (pageIndex >= 0) {
             if (pageIndex !in pages.indices) error("pageIndex out of bounds: $pageIndex")
@@ -59,6 +65,7 @@ class IllustWorkExecutor @Inject constructor(
                 activeBatchId = activeBatchId,
                 forceOverwrite = forceOverwrite,
                 refreshedPages = refreshedPages,
+                exportConfig = exportConfig,
             )
             return
         }
@@ -78,6 +85,7 @@ class IllustWorkExecutor @Inject constructor(
                 activeBatchId = activeBatchId,
                 forceOverwrite = forceOverwrite,
                 refreshedPages = refreshedPages,
+                exportConfig = exportConfig,
             )
         }
     }
@@ -121,6 +129,7 @@ class IllustWorkExecutor @Inject constructor(
         activeBatchId: Long?,
         forceOverwrite: Boolean,
         refreshedPages: MutableSet<Int>?,
+        exportConfig: IllustDownloadConfig,
     ) {
         val url = page.originalUrl ?: page.displayUrl
             ?: error(context.getString(CoreR.string.core_illust_page_no_image))
@@ -171,6 +180,14 @@ class IllustWorkExecutor @Inject constructor(
         refreshedPages?.add(index)
 
         val file = File(dir, "p_${index + 1}.jpg")
+        galleryExporter.exportPage(
+            sourceFile = file,
+            illust = illust,
+            pageIndex = index,
+            pageCount = total,
+            sourceUrl = url,
+            config = exportConfig,
+        )
         val (fileWidth, fileHeight) = runCatching {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.path, opts)

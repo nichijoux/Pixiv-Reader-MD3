@@ -2,9 +2,13 @@ package com.pixiv.reader.feature.user.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FolderCopy
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.runtime.Composable
@@ -14,28 +18,54 @@ import com.pixiv.reader.core.common.config.NovelDefaultTab
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.feature.user.R
+import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentGreen
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
+import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
 import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 
 @Composable
 internal fun MeBrowseSection(
+    hideR18: Boolean,
+    hideAi: Boolean,
     novelDefaultTab: NovelDefaultTab,
     novelDefaultLanguage: NovelLanguageFilter,
     viewerOrientation: ViewerOrientation,
     followSortMode: FollowSortMode,
     clipboardLinkPrompt: Boolean,
+    illustFolderByAuthor: Boolean,
+    illustFileNameTemplate: String,
     novelFileNameTemplate: String,
+    onSetHideR18: (Boolean) -> Unit,
+    onSetHideAi: (Boolean) -> Unit,
     onSetNovelDefaultTab: (NovelDefaultTab) -> Unit,
     onSetNovelDefaultLanguage: (NovelLanguageFilter) -> Unit,
     onSetViewerOrientation: (ViewerOrientation) -> Unit,
     onSetFollowSortMode: (FollowSortMode) -> Unit,
     onSetClipboardLinkPrompt: (Boolean) -> Unit,
+    onSetIllustFolderByAuthor: (Boolean) -> Unit,
+    onOpenIllustFileNameTemplate: () -> Unit,
     onOpenFileNameTemplate: () -> Unit,
 ) {
     MeGroupCard {
+        MeSwitchRow(
+            icon = Icons.Filled.Shield,
+            title = stringResource(R.string.me_safe_mode_r18),
+            subtitle = stringResource(R.string.me_safe_mode_r18_desc),
+            checked = hideR18,
+            accent = SettingAccentPink,
+            onCheckedChange = onSetHideR18,
+        )
+        MeSwitchRow(
+            icon = Icons.Filled.AutoAwesome,
+            title = stringResource(R.string.me_hide_ai_works),
+            subtitle = stringResource(R.string.me_hide_ai_works_desc),
+            checked = hideAi,
+            accent = SettingAccentAmber,
+            onCheckedChange = onSetHideAi,
+        )
         MeSegmentedRow(
             icon = Icons.AutoMirrored.Filled.MenuBook,
             title = stringResource(R.string.me_novel_default_tab),
@@ -93,6 +123,23 @@ internal fun MeBrowseSection(
             checked = clipboardLinkPrompt,
             accent = SettingAccentGreen,
             onCheckedChange = onSetClipboardLinkPrompt,
+        )
+        MeSwitchRow(
+            icon = Icons.Filled.FolderCopy,
+            title = stringResource(R.string.me_illust_folder_by_author),
+            subtitle = stringResource(R.string.me_illust_folder_by_author_desc),
+            checked = illustFolderByAuthor,
+            accent = SettingAccentBlue,
+            onCheckedChange = onSetIllustFolderByAuthor,
+        )
+        MeRow(
+            icon = Icons.Filled.Image,
+            title = stringResource(R.string.me_illust_file_name_template),
+            subtitle = illustFileNameTemplate,
+            subtitleMaxLines = 1,
+            accent = SettingAccentOrange,
+            trailing = { MeArrowTrailing() },
+            onClick = onOpenIllustFileNameTemplate,
         )
         MeRow(
             icon = Icons.Filled.Description,

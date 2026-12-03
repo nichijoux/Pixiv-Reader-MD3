@@ -237,6 +237,17 @@
     <string name="user_empty_illust">暂无作品</string>
     <string name="user_empty_novel">暂无小说</string>
     <string name="user_empty_series">暂无系列小说</string>
+    <string name="user_tab_related">相关</string>
+    <string name="user_empty_related">暂无相似画师</string>
+    <string name="me_safe_mode_r18">安全模式（隐藏 R-18）</string>
+    <string name="me_safe_mode_r18_desc">全局隐藏 R-18 / R-18G 作品</string>
+    <string name="me_hide_ai_works">过滤 AI 生成作品</string>
+    <string name="me_hide_ai_works_desc">全局隐藏标记为 AI 生成的插画与小说</string>
+    <string name="me_illust_folder_by_author">插画按画师分目录保存</string>
+    <string name="me_illust_folder_by_author_desc">导出到 Pictures/PixivReader/画师名_ID/</string>
+    <string name="me_illust_file_name_template">插画下载命名模板</string>
+    <string name="me_illust_file_name_preview_title">晴空插画</string>
+    <string name="me_illust_file_name_placeholder_desc">可用占位符：{title} 标题、{author} 画师名、{author_id} 画师 ID、{id} 作品 ID、{page} 页码、{date} 日期、{favcount} 收藏数；多页未含 {page} 时自动追加页码。</string>
     <string name="user_bookmarks_title">用户的收藏</string>
     <string name="user_bookmarks_empty">暂无公开收藏</string>
     <string name="user_following_title">用户的关注</string>
