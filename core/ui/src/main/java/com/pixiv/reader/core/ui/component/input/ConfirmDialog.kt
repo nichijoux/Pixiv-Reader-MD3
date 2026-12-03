@@ -1,19 +1,22 @@
 package com.pixiv.reader.core.ui.component.input
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Info
@@ -25,18 +28,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.pixiv.reader.core.ui.R
-import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.ui.theme.resolveAccent
 
 enum class ConfirmDialogVariant(
     val defaultIcon: ImageVector,
@@ -45,7 +55,10 @@ enum class ConfirmDialogVariant(
     WARNING(Icons.Filled.Info),
 }
 
-/** 通用确认提示框；同时传入 [bodyContent] 与 [message] 时优先展示 [bodyContent]。 */
+/**
+ * 通用弹窗容器（确认/信息/输入共用）：同时传入 [bodyContent] 与 [message] 时优先展示 [bodyContent]。
+ * 窗口按 88% 屏宽（280~[maxWidth]）紧贴包裹 Surface，保证四边点遮罩自然关闭且自带键盘避让。
+ */
 @Composable
 fun ConfirmDialog(
     title: String,
@@ -56,98 +69,143 @@ fun ConfirmDialog(
     modifier: Modifier = Modifier,
     variant: ConfirmDialogVariant = ConfirmDialogVariant.DANGER,
     icon: ImageVector? = null,
+    accent: Color = Color.Unspecified,
     dismissText: String? = null,
     showDismissButton: Boolean = true,
+    confirmEnabled: Boolean = true,
+    maxWidth: Dp = 380.dp,
+    leadingAction: (@Composable () -> Unit)? = null,
     bodyContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    val accent = when (variant) {
-        ConfirmDialogVariant.DANGER -> MaterialTheme.colorScheme.error
-        ConfirmDialogVariant.WARNING -> MaterialTheme.colorScheme.primary
+    val colorScheme = MaterialTheme.colorScheme
+    val dark = colorScheme.surface.luminance() < 0.5f
+    val badgeAlpha = if (dark) 0.18f else 0.12f
+    val isDanger = variant == ConfirmDialogVariant.DANGER
+    val resolvedAccent = when {
+        isDanger -> colorScheme.error
+        accent != Color.Unspecified -> resolveAccent(accent)
+        else -> colorScheme.primary
     }
-    val onAccent = when (variant) {
-        ConfirmDialogVariant.DANGER -> MaterialTheme.colorScheme.onError
-        ConfirmDialogVariant.WARNING -> MaterialTheme.colorScheme.onPrimary
-    }
+    val confirmContainerColor = if (isDanger) colorScheme.error else colorScheme.primary
+    val confirmContentColor = if (isDanger) colorScheme.onError else colorScheme.onPrimary
     val resolvedIcon = icon ?: variant.defaultIcon
+    val haptic = rememberHapticCue()
+    val confirmInteraction = remember { MutableInteractionSource() }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = Spacing.xl),
-            contentAlignment = Alignment.Center,
+        Surface(
+            modifier = modifier
+                .fillMaxWidth(0.88f)
+                .widthIn(min = 280.dp, max = maxWidth)
+                .imePadding(),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = colorScheme.surfaceContainerHigh,
+            shadowElevation = 6.dp,
+            border = BorderStroke(0.5.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
         ) {
-            Surface(
-                modifier = modifier
+            Column(
+                modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 360.dp),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 8.dp,
+                    .padding(Spacing.lgPlus),
             ) {
-                Column(modifier = Modifier.padding(Spacing.xl)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                ) {
+                    if (isDanger) {
                         Box(
                             modifier = Modifier
                                 .size(Sizes.s40)
-                                .clip(CircleShape)
-                                .background(accent.copy(alpha = 0.08f)),
+                                .background(
+                                    resolvedAccent.copy(alpha = badgeAlpha),
+                                    RoundedCornerShape(12.dp),
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = resolvedIcon,
                                 contentDescription = null,
-                                tint = accent,
+                                tint = resolvedAccent,
                                 modifier = Modifier.size(Sizes.s20),
                             )
                         }
-                        Spacer(Modifier.width(Spacing.md))
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            modifier = Modifier.weight(1f),
+                    } else {
+                        AccentIconBadge(
+                            icon = resolvedIcon,
+                            accent = if (accent != Color.Unspecified) accent else colorScheme.primary,
+                            size = Sizes.s40,
+                            cornerRadius = 12.dp,
+                            iconSize = Sizes.s20,
                         )
                     }
-                    if (bodyContent != null) {
-                        Column(
-                            modifier = Modifier.padding(top = Spacing.sm),
-                            content = bodyContent,
-                        )
-                    } else if (message != null) {
-                        Text(
-                            text = message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = Spacing.sm),
-                        )
-                    }
-                    Row(
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                if (bodyContent != null) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = Spacing.xl),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (showDismissButton) {
-                            TextButton(onClick = onDismiss) {
-                                Text(
-                                    text = dismissText ?: stringResource(R.string.common_cancel),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Spacer(Modifier.width(Spacing.sm))
-                        }
-                        Button(
-                            onClick = onConfirm,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = accent,
-                                contentColor = onAccent,
-                            ),
+                            .padding(top = Spacing.md),
+                        content = bodyContent,
+                    )
+                } else if (message != null) {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = Spacing.md),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = Spacing.lgPlus),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (leadingAction != null) {
+                        leadingAction()
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (showDismissButton) {
+                        TextButton(
+                            onClick = onDismiss,
+                            shape = AppShapes.pill,
+                            contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.sm),
                         ) {
-                            Text(text = confirmText, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = dismissText ?: stringResource(R.string.common_cancel),
+                                color = colorScheme.onSurfaceVariant,
+                            )
                         }
+                        Spacer(Modifier.width(Spacing.xs))
+                    }
+                    Button(
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onConfirm()
+                        },
+                        enabled = confirmEnabled,
+                        interactionSource = confirmInteraction,
+                        shape = AppShapes.pill,
+                        contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = confirmContainerColor,
+                            contentColor = confirmContentColor,
+                        ),
+                        modifier = Modifier.pressScale(confirmInteraction),
+                    ) {
+                        Text(text = confirmText, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

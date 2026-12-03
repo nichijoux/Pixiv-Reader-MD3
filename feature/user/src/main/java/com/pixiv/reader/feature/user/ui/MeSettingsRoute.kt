@@ -48,6 +48,7 @@ import com.pixiv.reader.core.ui.component.input.UpdateReleaseDialog
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.text.ChangelogMarkdownText
+import com.pixiv.reader.core.ui.theme.SettingAccentGreen
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.state.MeViewModel
@@ -284,8 +285,10 @@ fun MeSettingsRoute(
             title = stringResource(R.string.me_changelog_title, viewModel.versionName),
             confirmText = stringResource(CoreUiR.string.common_ok),
             icon = Icons.Filled.NewReleases,
+            accent = SettingAccentGreen,
             variant = ConfirmDialogVariant.WARNING,
             showDismissButton = false,
+            maxWidth = 400.dp,
             onConfirm = { activeDialog = null },
             onDismiss = { activeDialog = null },
             bodyContent = {

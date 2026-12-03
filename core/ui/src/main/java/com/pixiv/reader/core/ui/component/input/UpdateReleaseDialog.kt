@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +34,7 @@ import com.pixiv.reader.core.network.update.UpdateDownloadState
 import com.pixiv.reader.core.network.update.selectApkAsset
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.text.ChangelogMarkdownText
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.Spacing
 import java.io.File
 import java.util.Locale
@@ -172,7 +175,10 @@ fun UpdateReleaseDialog(
         onConfirm = onPrimary,
         onDismiss = onSecondary,
         variant = dialogVariant,
+        icon = Icons.Filled.SystemUpdate,
+        accent = SettingAccentBlue,
         dismissText = secondaryText,
+        maxWidth = 400.dp,
         bodyContent = {
             if (release.body.isNotBlank()) {
                 Column(
