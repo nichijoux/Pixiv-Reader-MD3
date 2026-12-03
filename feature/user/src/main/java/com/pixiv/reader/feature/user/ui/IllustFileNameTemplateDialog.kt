@@ -10,26 +10,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +41,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.pixiv.reader.core.common.format.IllustFileNameTemplate
 import com.pixiv.reader.core.common.format.renderIllustAuthorFolder
 import com.pixiv.reader.core.common.format.renderIllustFileName
+import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
+import com.pixiv.reader.core.ui.component.input.PixivSheetHeader
 import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentOrange
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
@@ -80,29 +81,25 @@ internal fun IllustFileNameTemplateDialog(
         "Pictures/PixivReader/$fileNamePreview"
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
+    PixivBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Spacing.lgPlus)
-                .padding(bottom = Spacing.lg),
+                .padding(bottom = Spacing.lgPlus),
         ) {
-            Text(
-                text = stringResource(R.string.me_illust_file_name_template),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+            PixivSheetHeader(
+                title = stringResource(R.string.me_illust_file_name_template),
+                icon = Icons.Filled.Image,
+                accent = SettingAccentOrange,
             )
             OutlinedTextField(
                 value = template,
                 onValueChange = { template = it },
                 singleLine = true,
+                shape = AppShapes.card,
                 placeholder = { Text(IllustFileNameTemplate.DEFAULT) },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -179,17 +176,17 @@ internal fun IllustFileNameTemplateDialog(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(onClick = onReset) {
+                OutlinedButton(onClick = onReset, shape = AppShapes.pill) {
                     Text(stringResource(R.string.me_reset_default))
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDismiss) {
+                TextButton(onClick = onDismiss, shape = AppShapes.pill) {
                     Text(
                         text = stringResource(R.string.me_cancel),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Button(onClick = { onSave(template) }) {
+                Button(onClick = { onSave(template) }, shape = AppShapes.pill) {
                     Text(
                         text = stringResource(R.string.me_save),
                         fontWeight = FontWeight.SemiBold,

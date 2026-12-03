@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,11 +27,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,6 +56,7 @@ import com.pixiv.reader.core.ui.component.feedback.PixivHaptics.HapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
+import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
@@ -92,7 +90,6 @@ internal fun UserBatchDownloadSheet(
     onOpenDownloads: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = rememberHapticCue()
 
     val hasIllust = profile == null || profile.total_illusts > 0
@@ -111,15 +108,8 @@ internal fun UserBatchDownloadSheet(
 
     val anySelected = includeIllust || includeManga || includeNovel
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding(),
-        ) {
+    PixivBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             // ── 顶部作者摘要 ───────────────────────────────────────────────────
             Row(
                 modifier = Modifier
@@ -289,12 +279,13 @@ internal fun UserBatchDownloadSheet(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDismiss) {
+                TextButton(onClick = onDismiss, shape = AppShapes.pill) {
                     Text(stringResource(R.string.me_cancel))
                 }
                 Spacer(Modifier.width(Spacing.sm))
                 if (activeBatch != null) {
                     Button(
+                        shape = AppShapes.pill,
                         onClick = {
                             onDismiss()
                             onOpenDownloads()
@@ -305,6 +296,7 @@ internal fun UserBatchDownloadSheet(
                 } else {
                     Button(
                         enabled = anySelected,
+                        shape = AppShapes.pill,
                         onClick = {
                             haptic(HapticCue.SUCCESS)
                             onStart(

@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ui.component.bookmark
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,11 +9,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -21,7 +23,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +40,12 @@ import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.BookmarkTag
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
+import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
+import com.pixiv.reader.core.ui.component.input.PixivSheetHeader
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.list.isolateVerticalNestedScroll
+import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.Spacing
 
 /** 收藏编辑弹层（[visible] 为 false 时内部跳过组合，调用方可常驻挂载）。 */
@@ -60,18 +66,19 @@ fun BookmarkEditSheet(
 ) {
     if (!visible) return
     var newTagDraft by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val saveInteraction = remember { MutableInteractionSource() }
+    PixivBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
-                .navigationBarsPadding()
-                .padding(horizontal = Spacing.lg)
-                .padding(bottom = Spacing.xl),
+                .padding(horizontal = Spacing.lgPlus)
+                .padding(bottom = Spacing.lgPlus),
         ) {
-            Text(
-                text = stringResource(R.string.bookmark_edit_title),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            PixivSheetHeader(
+                title = stringResource(R.string.bookmark_edit_title),
+                icon = Icons.Filled.Bookmark,
+                accent = SettingAccentPink,
             )
             PillSegmentedRow(
                 options = listOf(
@@ -133,11 +140,13 @@ fun BookmarkEditSheet(
                     onValueChange = { newTagDraft = it },
                     placeholder = { Text(stringResource(R.string.bookmark_new_tag_hint)) },
                     singleLine = true,
+                    shape = AppShapes.card,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(Spacing.sm))
                 FilledTonalButton(
                     enabled = newTagDraft.isNotBlank(),
+                    shape = AppShapes.pill,
                     onClick = {
                         onCreateTag(newTagDraft)
                         newTagDraft = ""
@@ -149,9 +158,12 @@ fun BookmarkEditSheet(
             Button(
                 onClick = onConfirm,
                 enabled = !saving,
+                interactionSource = saveInteraction,
+                shape = AppShapes.pill,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = Spacing.md),
+                    .padding(top = Spacing.md)
+                    .pressScale(saveInteraction),
             ) {
                 if (saving) {
                     LoadingIndicator(
@@ -159,7 +171,7 @@ fun BookmarkEditSheet(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
-                    Text(stringResource(R.string.bookmark_save))
+                    Text(stringResource(R.string.bookmark_save), fontWeight = FontWeight.SemiBold)
                 }
             }
         }

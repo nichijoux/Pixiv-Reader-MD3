@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,15 +16,14 @@ import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,8 +32,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -48,12 +48,20 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.format.formatCountForNovel
+import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
+import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
+import com.pixiv.reader.core.ui.component.input.PixivSheetHeader
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.data.NovelExportFormat
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
+import com.pixiv.reader.core.ui.theme.SettingAccentGreen
+import com.pixiv.reader.core.ui.theme.SettingAccentOrange
+import com.pixiv.reader.core.ui.theme.SettingAccentTeal
+import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.Spacing
 
 // ── 下载底部弹窗 ─────────────────────────────────────────────────────────────
 
@@ -98,6 +106,7 @@ private data class DownloadFormatInfo(
     val titleRes: Int,
     val descRes: Int,
     val icon: ImageVector,
+    val accent: Color,
 )
 
 private val DOWNLOAD_FORMATS = listOf(
@@ -105,31 +114,36 @@ private val DOWNLOAD_FORMATS = listOf(
         NovelExportFormat.TXT,
         R.string.novel_download_txt_current,
         R.string.novel_download_txt_current_desc,
-        Icons.Filled.Description
+        Icons.Filled.Description,
+        SettingAccentBlue,
     ),
     DownloadFormatInfo(
         NovelExportFormat.EPUB,
         R.string.novel_download_epub_current,
         R.string.novel_download_epub_current_desc,
-        Icons.AutoMirrored.Filled.MenuBook
+        Icons.AutoMirrored.Filled.MenuBook,
+        SettingAccentTeal,
     ),
     DownloadFormatInfo(
         NovelExportFormat.PDF,
         R.string.novel_download_pdf_current,
         R.string.novel_download_pdf_current_desc,
-        Icons.Filled.PictureAsPdf
+        Icons.Filled.PictureAsPdf,
+        SettingAccentOrange,
     ),
     DownloadFormatInfo(
         NovelExportFormat.MARKDOWN,
         R.string.novel_download_markdown_current,
         R.string.novel_download_markdown_current_desc,
-        Icons.AutoMirrored.Filled.Notes
+        Icons.AutoMirrored.Filled.Notes,
+        SettingAccentViolet,
     ),
     DownloadFormatInfo(
         NovelExportFormat.DOCX,
         R.string.novel_download_docx_current,
         R.string.novel_download_docx_current_desc,
-        Icons.AutoMirrored.Filled.Article
+        Icons.AutoMirrored.Filled.Article,
+        SettingAccentGreen,
     ),
 )
 
@@ -140,7 +154,6 @@ internal fun DownloadSheet(
     onFormat: (NovelExportFormat, NovelDownloadScope, List<Long>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isSeriesPage = config is DownloadSheetConfig.Series
     val partialChapters = (config as? DownloadSheetConfig.Series)?.partialChapters.orEmpty()
     // 默认值由页面类型决定，与分册数据加载状态无关
@@ -151,20 +164,17 @@ internal fun DownloadSheet(
     }
     val partialListMaxHeight = partialChapterListMaxHeight(LocalConfiguration.current.screenHeightDp)
     val partialListScrollConnection = remember { createPartialListScrollConnection() }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
+    PixivBottomSheet(onDismissRequest = onDismiss) {
         // 外层 Column 不可挂 verticalScroll：同轴嵌套 LazyColumn 会与 ModalBottomSheet 拖拽手势冲突导致抖动重影
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(bottom = Spacing.lg),
         ) {
-            Text(
-                text = stringResource(R.string.novel_download_title),
-                style = MaterialTheme.typography.titleLarge,
+            PixivSheetHeader(
+                title = stringResource(R.string.novel_download_title),
+                icon = Icons.Filled.Download,
+                accent = SettingAccentBlue,
                 modifier = Modifier.padding(horizontal = Spacing.lgPlus, vertical = Spacing.xs),
             )
             if (isSeriesPage || (config as? DownloadSheetConfig.Detail)?.hasSeries == true) {
@@ -230,6 +240,7 @@ internal fun DownloadSheet(
                 DOWNLOAD_FORMATS.forEach { info ->
                     DownloadOption(
                         icon = info.icon,
+                        accent = info.accent,
                         title = stringResource(info.titleRes),
                         subtitle = stringResource(info.descRes),
                         // 未选中任何分册时禁用
@@ -339,6 +350,7 @@ private fun DialogGroupTitle(text: String) {
 @Composable
 private fun DownloadOption(
     icon: ImageVector,
+    accent: Color,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
@@ -349,29 +361,31 @@ private fun DownloadOption(
             .fillMaxWidth()
             .clip(AppShapes.card)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = Spacing.lgPlus, vertical = Spacing.md),
+            .alpha(if (enabled) 1f else 0.45f)
+            .padding(horizontal = Spacing.lgPlus, vertical = Spacing.smPlus),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-            modifier = Modifier.size(Sizes.s24),
+        AccentIconBadge(
+            icon = icon,
+            accent = accent,
+            size = Sizes.s36,
+            cornerRadius = 10.dp,
+            iconSize = Sizes.s18,
         )
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = Spacing.mdPlus),
+                .padding(start = Spacing.md),
         ) {
             Text(
                 text = title,
                 style = novelOptionTitleStyle(),
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = subtitle,
                 style = novelSmallLabelStyle(),
-                color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = Spacing.xxs),
             )
         }

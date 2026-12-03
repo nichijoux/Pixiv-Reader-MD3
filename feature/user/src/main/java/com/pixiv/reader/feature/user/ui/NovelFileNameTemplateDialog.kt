@@ -10,26 +10,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,7 +41,10 @@ import androidx.compose.ui.text.font.FontWeight
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.format.renderNovelFileName
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
+import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
+import com.pixiv.reader.core.ui.component.input.PixivSheetHeader
 import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentOrange
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.feature.user.R
@@ -94,23 +95,19 @@ internal fun NovelFileNameTemplateDialog(
         )
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(),
-    ) {
+    PixivBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = Spacing.xl)
-                // sheet 容器不自动垫底：内容尾部避开系统手势条
-                .navigationBarsPadding()
-                .padding(bottom = Spacing.md),
+                .padding(horizontal = Spacing.lgPlus)
+                .padding(bottom = Spacing.lgPlus),
         ) {
-            Text(
-                text = stringResource(R.string.me_novel_file_name_template),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            PixivSheetHeader(
+                title = stringResource(R.string.me_novel_file_name_template),
+                icon = Icons.Filled.Description,
+                accent = SettingAccentOrange,
             )
             PillSegmentedRow(
                 options = listOf(
@@ -121,7 +118,7 @@ internal fun NovelFileNameTemplateDialog(
                 onSelect = { series -> activeScope = if (series) 1 else 0 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = Spacing.lg),
+                    .padding(top = Spacing.md),
             )
             OutlinedTextField(
                 value = activeTemplate,
@@ -129,6 +126,7 @@ internal fun NovelFileNameTemplateDialog(
                     if (editingSeries) seriesTemplate = value else singleTemplate = value
                 },
                 singleLine = true,
+                shape = AppShapes.card,
                 label = {
                     Text(
                         stringResource(
@@ -206,17 +204,17 @@ internal fun NovelFileNameTemplateDialog(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(onClick = onReset) {
+                OutlinedButton(onClick = onReset, shape = AppShapes.pill) {
                     Text(stringResource(R.string.me_reset_default))
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDismiss) {
+                TextButton(onClick = onDismiss, shape = AppShapes.pill) {
                     Text(
                         text = stringResource(R.string.me_cancel),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Button(onClick = { onSave(singleTemplate, seriesTemplate) }) {
+                Button(onClick = { onSave(singleTemplate, seriesTemplate) }, shape = AppShapes.pill) {
                     Text(
                         text = stringResource(R.string.me_save),
                         fontWeight = FontWeight.SemiBold,
