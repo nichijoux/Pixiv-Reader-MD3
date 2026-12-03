@@ -1,28 +1,29 @@
 package com.pixiv.reader.feature.user.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,10 +35,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.Profile
 import com.pixiv.api.model.User
@@ -46,6 +52,7 @@ import com.pixiv.reader.core.ui.component.card.StatMetricItem
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.component.input.FollowPillButton
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
@@ -84,7 +91,11 @@ internal fun UserHeaderProfileRow(
             modifier = Modifier.size(Sizes.s64),
             onClick = { user.profile_image_urls?.best()?.let(onOpenAvatar) },
         )
-        Column(modifier = Modifier.padding(start = Spacing.md).weight(1f)) {
+        Column(
+            modifier = Modifier
+                .padding(start = Spacing.md, end = Spacing.sm)
+                .weight(1f),
+        ) {
             Text(
                 text = user.name.orEmpty(),
                 style = MaterialTheme.typography.titleMedium,
@@ -97,27 +108,137 @@ internal fun UserHeaderProfileRow(
                     text = "@${user.account}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        // 长按触发私密关注
-        FollowPillButton(
-            isFollowed = isFollowed,
-            enabled = !isFollowing,
-            onClick = onToggleFollow,
-            onLongClick = onFollowPrivately,
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        OutlinedButton(
-            onClick = onToggleBlock,
-            enabled = !isBlocking,
-            colors = if (isBlocked) {
-                ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            } else {
-                ButtonDefaults.outlinedButtonColors()
-            },
+        EqualWidthPillRow(
+            spacing = Spacing.sm,
+            minButtonWidth = 68.dp,
         ) {
-            Text(if (isBlocked) stringResource(R.string.user_unblock) else stringResource(R.string.user_block))
+            // 长按触发私密关注
+            FollowPillButton(
+                isFollowed = isFollowed,
+                enabled = !isFollowing,
+                onClick = onToggleFollow,
+                onLongClick = onFollowPrivately,
+            )
+            UserBlockPillButton(
+                isBlocked = isBlocked,
+                enabled = !isBlocking,
+                onClick = onToggleBlock,
+            )
+        }
+    }
+}
+
+/** 与 [FollowPillButton] 保持一致的胶囊尺寸、字重与按压反馈，避免关注/拉黑并排时视觉失衡。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun UserBlockPillButton(
+    isBlocked: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+
+    val targetContainer = when {
+        !enabled -> scheme.onSurface.copy(alpha = 0.12f)
+        isBlocked -> scheme.errorContainer
+        else -> Color.Transparent
+    }
+    val targetContent = when {
+        !enabled -> scheme.onSurface.copy(alpha = 0.38f)
+        isBlocked -> scheme.onErrorContainer
+        else -> scheme.onSurfaceVariant
+    }
+    val targetBorder = when {
+        !enabled -> Color.Transparent
+        isBlocked -> scheme.error.copy(alpha = 0.45f)
+        else -> scheme.outline.copy(alpha = 0.5f)
+    }
+
+    val containerColor by animateColorAsState(targetContainer, animationSpec = colorSpec, label = "blockBg")
+    val contentColor by animateColorAsState(targetContent, animationSpec = colorSpec, label = "blockFg")
+    val borderColor by animateColorAsState(targetBorder, animationSpec = colorSpec, label = "blockBorder")
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val textStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+
+    Box(
+        modifier = modifier
+            .pressScale(interactionSource, pressedScale = 0.96f)
+            .clip(AppShapes.pill)
+            .background(containerColor)
+            .then(
+                if (borderColor != Color.Transparent) {
+                    Modifier.border(width = 1.dp, color = borderColor, shape = AppShapes.pill)
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = Spacing.lg, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(if (isBlocked) R.string.user_unblock else R.string.user_block),
+            style = textStyle,
+            color = contentColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** 测量同行所有按钮自然宽高并统一到最大一项，保证中英文及已关注/已拉黑态下严格等宽等高。 */
+@Composable
+private fun EqualWidthPillRow(
+    spacing: Dp,
+    minButtonWidth: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        if (measurables.isEmpty()) {
+            return@Layout layout(0, 0) {}
+        }
+        val gapPx = spacing.roundToPx()
+        val totalGapPx = gapPx * (measurables.size - 1)
+        val minBtnPx = minButtonWidth.roundToPx()
+        val maxNaturalWidth = measurables.maxOf { it.maxIntrinsicWidth(constraints.maxHeight) }
+        val rawTargetWidth = maxOf(maxNaturalWidth, minBtnPx)
+        val targetWidth = if (constraints.hasBoundedWidth) {
+            val maxAllowed = ((constraints.maxWidth - totalGapPx) / measurables.size).coerceAtLeast(0)
+            rawTargetWidth.coerceAtMost(maxAllowed)
+        } else {
+            rawTargetWidth
+        }
+        val maxNaturalHeight = measurables.maxOf { it.maxIntrinsicHeight(targetWidth) }
+        val targetHeight = maxNaturalHeight.coerceIn(
+            constraints.minHeight,
+            constraints.maxHeight.coerceAtLeast(constraints.minHeight),
+        )
+        val childConstraints = Constraints.fixed(targetWidth, targetHeight)
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val totalWidth = (targetWidth * placeables.size + totalGapPx)
+            .coerceIn(constraints.minWidth, constraints.maxWidth.coerceAtLeast(constraints.minWidth))
+        layout(totalWidth, targetHeight) {
+            var x = 0
+            placeables.forEach { placeable ->
+                placeable.placeRelative(x, 0)
+                x += targetWidth + gapPx
+            }
         }
     }
 }
@@ -234,12 +355,16 @@ internal fun UserProfileSkeleton() {
                         .background(color),
                 )
             }
-            Box(
-                modifier = Modifier
-                    .size(72.dp, 36.dp)
-                    .clip(AppShapes.pill)
-                    .background(color),
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                repeat(2) {
+                    Box(
+                        modifier = Modifier
+                            .size(68.dp, 38.dp)
+                            .clip(AppShapes.pill)
+                            .background(color),
+                    )
+                }
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.smPlus),
