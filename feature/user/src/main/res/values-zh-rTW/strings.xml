@@ -228,7 +228,9 @@
     <string name="blocked_local_tags_title">本地過濾標籤</string>
     <string name="blocked_local_tags_desc">在推薦與搜尋中過濾的標籤</string>
     <string name="blocked_local_tags_input_hint">輸入標籤後新增</string>
-    <string name="blocked_local_tags_empty">暫無本地過濾標籤，可在上方新增</string>
+    <string name="blocked_add_tag_title">新增過濾標籤</string>
+    <string name="blocked_add_tag_action">新增</string>
+    <string name="blocked_local_tags_empty">暫無本地過濾標籤，點選新增即可過濾</string>
     <string name="blocked_local_works_title">本地屏蔽作品</string>
     <string name="blocked_local_works_desc">長按卡片屏蔽的作品在此解除</string>
     <string name="blocked_local_works_empty">暫無本地屏蔽的作品</string>

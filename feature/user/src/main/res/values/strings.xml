@@ -230,7 +230,9 @@
     <string name="blocked_local_tags_title">本地过滤标签</string>
     <string name="blocked_local_tags_desc">在推荐与搜索中过滤的标签</string>
     <string name="blocked_local_tags_input_hint">输入标签后添加</string>
-    <string name="blocked_local_tags_empty">暂无本地过滤标签，可在上方添加</string>
+    <string name="blocked_add_tag_title">添加过滤标签</string>
+    <string name="blocked_add_tag_action">添加</string>
+    <string name="blocked_local_tags_empty">暂无本地过滤标签，点击添加即可过滤</string>
     <string name="blocked_local_works_title">本地屏蔽作品</string>
     <string name="blocked_local_works_desc">长按卡片屏蔽的作品在此解除</string>
     <string name="blocked_local_works_empty">暂无本地屏蔽的作品</string>

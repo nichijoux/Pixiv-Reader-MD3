@@ -230,7 +230,9 @@
     <string name="blocked_local_tags_title">Local filter tags</string>
     <string name="blocked_local_tags_desc">Tags filtered from recommendations and search</string>
     <string name="blocked_local_tags_input_hint">Enter a tag to add</string>
-    <string name="blocked_local_tags_empty">No local filter tags yet, add some above</string>
+    <string name="blocked_add_tag_title">Add filter tag</string>
+    <string name="blocked_add_tag_action">Add</string>
+    <string name="blocked_local_tags_empty">No local filter tags yet. Tap Add to create one</string>
     <string name="blocked_local_works_title">Locally blocked works</string>
     <string name="blocked_local_works_desc">Works blocked via card long-press can be unblocked here</string>
     <string name="blocked_local_works_empty">No locally blocked works</string>
