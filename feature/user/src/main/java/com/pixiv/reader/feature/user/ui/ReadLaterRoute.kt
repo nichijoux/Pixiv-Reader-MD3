@@ -1,9 +1,7 @@
 package com.pixiv.reader.feature.user.ui
 
 import android.content.Context
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -11,48 +9,36 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.gson.Gson
 import com.pixiv.reader.core.database.entity.ReadLaterEntity
 import com.pixiv.reader.core.ui.component.card.NovelCard
+import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
+import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
-import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.component.layout.TopBarClearButton
+import com.pixiv.reader.core.ui.theme.SettingAccentOrange
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.data.restoreIllust
@@ -77,27 +63,17 @@ fun ReadLaterRoute(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.read_later_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                },
+            BackTopAppBar(
+                title = stringResource(R.string.read_later_title),
+                onBack = onBack,
                 actions = {
                     if (items.isNotEmpty()) {
-                        FilledTonalIconButton(onClick = { showClearConfirm = true }) {
-                            Icon(
-                                imageVector = Icons.Filled.DeleteOutline,
-                                contentDescription = stringResource(R.string.history_clear),
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        }
+                        TopBarClearButton(
+                            text = stringResource(R.string.history_clear),
+                            onClick = { showClearConfirm = true },
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
             )
         },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -153,13 +129,13 @@ private fun ReadLaterIllustList(
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
 ) {
-    // 无 remember 时父级任何重组都会触发全量 Gson 反序列化
     val illusts = remember(entries) { entries.map { restoreIllust(it.payloadJson, gson, it.targetId, it.title, it.coverUrl) } }
     if (illusts.isEmpty()) {
-        ReadLaterEmpty(
-            icon = Icons.Filled.Image,
-            title = stringResource(R.string.read_later_empty_illust_title),
+        EmptyBox(
+            text = stringResource(R.string.read_later_empty_illust_title),
             hint = stringResource(R.string.read_later_empty_hint),
+            icon = Icons.Filled.Image,
+            accent = SettingAccentOrange,
         )
         return
     }
@@ -181,7 +157,6 @@ private fun ReadLaterNovelList(
     onOpenNovel: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
 ) {
-    // 条目与还原结果成对保存，列表 key 仍用条目自身 id
     val cards = remember(entries, context, gson) {
         entries.map { entry ->
             entry to restoreNovelCardData(
@@ -195,14 +170,14 @@ private fun ReadLaterNovelList(
         }
     }
     if (entries.isEmpty()) {
-        ReadLaterEmpty(
-            icon = Icons.AutoMirrored.Filled.MenuBook,
-            title = stringResource(R.string.read_later_empty_novel_title),
+        EmptyBox(
+            text = stringResource(R.string.read_later_empty_novel_title),
             hint = stringResource(R.string.read_later_empty_hint),
+            icon = Icons.AutoMirrored.Filled.MenuBook,
+            accent = SettingAccentOrange,
         )
         return
     }
-    // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
     val motionScheme = MaterialTheme.motionScheme
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
@@ -228,50 +203,5 @@ private fun ReadLaterNovelList(
                 ),
             )
         }
-    }
-}
-
-// ── 空态（快照还原转换见 SnapshotRestore.kt） ────────────────────────────────
-
-@Composable
-private fun ReadLaterEmpty(
-    icon: ImageVector,
-    title: String,
-    hint: String,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(Spacing.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(AppShapes.circle)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp),
-            )
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = Spacing.md),
-        )
-        Text(
-            text = hint,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = Spacing.xs),
-        )
     }
 }

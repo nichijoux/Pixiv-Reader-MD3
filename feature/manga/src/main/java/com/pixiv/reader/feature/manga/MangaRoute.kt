@@ -65,13 +65,14 @@ import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ranking.ui.RankingBannerSkeleton
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
+import com.pixiv.reader.core.ui.component.input.PillSelectButton
+import com.pixiv.reader.core.ui.component.input.PillSelectMenuItem
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
 import com.pixiv.reader.core.ranking.ui.RankingBanner
-import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.core.ui.theme.Sizes
 
 /**
  * 漫画 Tab：左上角切换漫画 / 插画 / 动图三流，各自独立分页 + 下拉刷新。
@@ -116,48 +117,26 @@ fun MangaRoute(
                     ) {
                         Box(Modifier.widthIn(max = MAX_CONTENT_WIDTH_DP.dp)) {
                             var menuExpanded by remember { mutableStateOf(false) }
-                            Box {
-                                TextButton(
-                                    onClick = { menuExpanded = true },
-                                    // 切换按钮文字/图标用 onSurface（不随按钮主题色变蓝）
-                                    colors = ButtonDefaults.textButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                ) {
-                                    Icon(
-                                        imageVector = tab.icon(),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(Sizes.s20),
+                            PillSelectButton(
+                                label = stringResource(tab.labelRes()),
+                                leadingIcon = tab.icon(),
+                                expanded = menuExpanded,
+                                onExpandedChange = { menuExpanded = it },
+                                accent = SettingAccentViolet,
+                                contentDescription = stringResource(R.string.manga_cd_switch_type),
+                            ) { dismiss ->
+                                // 菜单固定按「插画 / 漫画 / 动图」展示（与默认选中的内容类型无关）
+                                MENU_ORDER.forEach { type ->
+                                    PillSelectMenuItem(
+                                        text = stringResource(type.labelRes()),
+                                        leadingIcon = type.icon(),
+                                        selected = tab == type,
+                                        accent = SettingAccentViolet,
+                                        onClick = {
+                                            viewModel.selectTab(type)
+                                            dismiss()
+                                        },
                                     )
-                                    Text(
-                                        text = stringResource(tab.labelRes()),
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = Spacing.xs),
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Filled.ArrowDropDown,
-                                        contentDescription = stringResource(R.string.manga_cd_switch_type),
-                                        modifier = Modifier.size(Sizes.s18),
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = menuExpanded,
-                                    onDismissRequest = { menuExpanded = false },
-                                    // 全 App 统一浮层：高圆角 + 抬高一层容器色
-                                    shape = AppShapes.large,
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                ) {
-                                    // 菜单固定按「插画 / 漫画 / 动图」展示（与默认选中的内容类型无关）
-                                    MENU_ORDER.forEach { type ->
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(type.labelRes())) },
-                                            leadingIcon = { Icon(type.icon(), contentDescription = null) },
-                                            onClick = {
-                                                viewModel.selectTab(type)
-                                                menuExpanded = false
-                                            },
-                                        )
-                                    }
                                 }
                             }
                         }

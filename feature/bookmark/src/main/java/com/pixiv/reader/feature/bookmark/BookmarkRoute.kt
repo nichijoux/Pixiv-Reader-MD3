@@ -1,6 +1,11 @@
 package com.pixiv.reader.feature.bookmark
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,18 +16,16 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,6 +41,8 @@ import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
+import com.pixiv.reader.core.ui.component.input.PillSelectButton
+import com.pixiv.reader.core.ui.component.input.PillSelectMenuItem
 import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
@@ -51,6 +55,7 @@ import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.card.toCardData
+import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.Spacing
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -97,6 +102,42 @@ fun BookmarkRoute(
                 title = stringResource(R.string.bookmark_title),
                 onBack = onBack,
                 actions = {
+                    if (tags.isNotEmpty()) {
+                        var tagMenuExpanded by remember { mutableStateOf(false) }
+                        PillSelectButton(
+                            label = selectedTag ?: stringResource(R.string.bookmark_tag_all),
+                            leadingIcon = Icons.Filled.Tag,
+                            expanded = tagMenuExpanded,
+                            onExpandedChange = { tagMenuExpanded = it },
+                            active = selectedTag != null,
+                            accent = SettingAccentPink,
+                            modifier = Modifier.padding(end = Spacing.xs),
+                        ) { dismiss ->
+                            PillSelectMenuItem(
+                                text = stringResource(R.string.bookmark_tag_all),
+                                selected = selectedTag == null,
+                                accent = SettingAccentPink,
+                                onClick = {
+                                    viewModel.selectTag(null)
+                                    dismiss()
+                                },
+                            )
+                            tags.forEach { tag ->
+                                val tagName = tag.name.orEmpty()
+                                if (tagName.isNotBlank()) {
+                                    PillSelectMenuItem(
+                                        text = tagName,
+                                        selected = selectedTag == tagName,
+                                        accent = SettingAccentPink,
+                                        onClick = {
+                                            viewModel.selectTag(tagName)
+                                            dismiss()
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (type == BookmarkType.ILLUST && visibleIllustIds.isNotEmpty()) {
                         IconButton(
                             onClick = {
@@ -141,29 +182,11 @@ fun BookmarkRoute(
                     tabLabel = { it.labelRes },
                     pagerModifier = Modifier.weight(1f),
                     between = {
-                        // 标签筛选
-                        if (tags.isNotEmpty()) {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
-                            ) {
-                                item(key = "all") {
-                                    FilterChip(
-                                        selected = selectedTag == null,
-                                        onClick = { viewModel.selectTag(null) },
-                                        label = { Text(stringResource(R.string.bookmark_tag_all)) },
-                                    )
-                                }
-                                items(tags, key = { it.name ?: it.hashCode() }) { tag ->
-                                    FilterChip(
-                                        selected = selectedTag == tag.name,
-                                        onClick = { viewModel.selectTag(tag.name) },
-                                        label = { Text(tag.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    )
-                                }
-                            }
-                        }
-                        if (selectionMode && type == BookmarkType.ILLUST) {
+                        AnimatedVisibility(
+                            visible = selectionMode && type == BookmarkType.ILLUST,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
                             val activeSelected = selectedIds.intersect(visibleIllustIds)
                             val allSelected = visibleIllustIds.isNotEmpty() && activeSelected.size == visibleIllustIds.size
                             SelectionBatchBar(

@@ -101,18 +101,33 @@ fun ErrorBox(
 }
 
 @Composable
-fun EmptyBox(text: String, modifier: Modifier = Modifier, accent: Color = Color.Unspecified) {
+fun EmptyBox(
+    text: String,
+    modifier: Modifier = Modifier,
+    accent: Color = Color.Unspecified,
+    icon: ImageVector = Icons.Outlined.Inbox,
+    hint: String? = null,
+) {
     Column(
         modifier = modifier.fillMaxSize().padding(Spacing.xl),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        StateIllustration(Icons.Outlined.Inbox, accent = accent)
+        StateIllustration(icon, accent = accent)
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        if (!hint.isNullOrBlank()) {
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = Spacing.xs),
+            )
+        }
     }
 }

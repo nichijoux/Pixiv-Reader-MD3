@@ -41,6 +41,7 @@ import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
+import com.pixiv.reader.core.ui.component.layout.TopBarClearButton
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.card.CreatorProfile
 import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
@@ -71,20 +72,10 @@ fun HistoryRoute(
         topBar = {
             BackTopAppBar(title = stringResource(R.string.history_title), onBack = onBack) {
                 if (history.isNotEmpty()) {
-                    TextButton(onClick = { showClearConfirm = true }) {
-                        Icon(
-                            imageVector = Icons.Filled.DeleteOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(Sizes.s18),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                        Text(
-                            text = stringResource(R.string.history_clear),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(start = Spacing.xs),
-                        )
-                    }
+                    TopBarClearButton(
+                        text = stringResource(R.string.history_clear),
+                        onClick = { showClearConfirm = true },
+                    )
                 }
             }
         },

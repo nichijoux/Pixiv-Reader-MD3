@@ -108,7 +108,9 @@ import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
-import com.pixiv.reader.core.ui.component.input.pressScale
+import com.pixiv.reader.core.ui.component.input.PillSelectButton
+import com.pixiv.reader.core.ui.component.input.PillSelectMenuItem
+import com.pixiv.reader.core.ui.component.input.PillSelectSectionHeader
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
@@ -375,11 +377,7 @@ private fun DownloadFilterSelect(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val haptic = rememberHapticCue()
-    val interaction = remember { MutableInteractionSource() }
     val colorScheme = MaterialTheme.colorScheme
-    val accent = resolveAccent(SettingAccentBlue)
-    val dark = colorScheme.surface.luminance() < 0.5f
-    val pillAlpha = if (dark) 0.18f else 0.12f
     val hasActiveFilter = selectedQueue != DownloadQueueFilter.ALL || selectedFormat != null
 
     val queueLabel = stringResource(selectedQueue.labelRes)
@@ -389,203 +387,82 @@ private fun DownloadFilterSelect(
         formatLabel != null -> "$queueLabel · $formatLabel"
         else -> queueLabel
     }
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "downloadFilterArrow",
-    )
 
-    Box(modifier = modifier) {
-        Surface(
-            onClick = {
-                haptic(PixivHaptics.HapticCue.SELECT)
-                expanded = true
-            },
-            interactionSource = interaction,
-            shape = AppShapes.pill,
-            color = if (hasActiveFilter) accent.copy(alpha = pillAlpha) else colorScheme.surfaceContainerHigh,
-            border = BorderStroke(
-                width = 0.5.dp,
-                color = if (hasActiveFilter) {
-                    accent.copy(alpha = if (dark) 0.48f else 0.36f)
-                } else {
-                    colorScheme.outlineVariant.copy(alpha = 0.45f)
+    PillSelectButton(
+        label = selectLabel,
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        active = hasActiveFilter,
+        accent = SettingAccentBlue,
+        maxLabelWidth = 132.dp,
+        contentDescription = stringResource(R.string.downloads_filter_cd),
+        modifier = modifier,
+    ) { dismiss ->
+        PillSelectSectionHeader(stringResource(R.string.downloads_filter_status_label))
+        DownloadQueueFilter.entries.forEach { filter ->
+            PillSelectMenuItem(
+                text = stringResource(filter.labelRes),
+                selected = selectedQueue == filter,
+                onClick = {
+                    onSelectQueue(filter)
+                    dismiss()
                 },
-            ),
-            modifier = Modifier.pressScale(interaction),
-        ) {
-            Row(
-                modifier = Modifier.padding(start = Spacing.md, end = Spacing.sm, top = Spacing.xsPlus, bottom = Spacing.xsPlus),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
-            ) {
-                Text(
-                    text = selectLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (hasActiveFilter) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (hasActiveFilter) accent else colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 132.dp),
-                )
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.downloads_filter_cd),
-                    tint = if (hasActiveFilter) accent else colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(Sizes.s18)
-                        .graphicsLayer { rotationZ = arrowRotation },
+            )
+        }
+
+        if (formats.size >= 2) {
+            HorizontalDivider(
+                color = colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(vertical = Spacing.xs),
+            )
+            PillSelectSectionHeader(stringResource(R.string.downloads_filter_format_label))
+            PillSelectMenuItem(
+                text = stringResource(R.string.downloads_all_formats),
+                selected = selectedFormat == null,
+                onClick = {
+                    onSelectFormat(null)
+                    dismiss()
+                },
+            )
+            formats.forEach { format ->
+                PillSelectMenuItem(
+                    text = formatDisplayLabel(format),
+                    selected = selectedFormat == format,
+                    leadingIcon = formatInfo(format)?.icon ?: Icons.Filled.Image,
+                    onClick = {
+                        onSelectFormat(format.takeUnless { it == selectedFormat })
+                        dismiss()
+                    },
                 )
             }
         }
 
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            shape = AppShapes.large,
-            containerColor = colorScheme.surfaceContainerHigh,
-        ) {
-            Text(
-                text = stringResource(R.string.downloads_filter_status_label),
-                style = MaterialTheme.typography.labelSmall,
-                color = colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+        if (hasActiveFilter) {
+            HorizontalDivider(
+                color = colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(vertical = Spacing.xs),
             )
-            DownloadQueueFilter.entries.forEach { filter ->
-                val isSelected = selectedQueue == filter
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(filter.labelRes),
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) accent else colorScheme.onSurface,
-                        )
-                    },
-                    trailingIcon = if (isSelected) {
-                        {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(Sizes.s18),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        haptic(PixivHaptics.HapticCue.SELECT)
-                        onSelectQueue(filter)
-                        expanded = false
-                    },
-                )
-            }
-
-            if (formats.size >= 2) {
-                HorizontalDivider(
-                    color = colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(vertical = Spacing.xs),
-                )
-                Text(
-                    text = stringResource(R.string.downloads_filter_format_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                )
-                val allFormatsSelected = selectedFormat == null
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(R.string.downloads_all_formats),
-                            fontWeight = if (allFormatsSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (allFormatsSelected) accent else colorScheme.onSurface,
-                        )
-                    },
-                    trailingIcon = if (allFormatsSelected) {
-                        {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(Sizes.s18),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        haptic(PixivHaptics.HapticCue.SELECT)
-                        onSelectFormat(null)
-                        expanded = false
-                    },
-                )
-                formats.forEach { format ->
-                    val isSelected = selectedFormat == format
-                    val icon = formatInfo(format)?.icon ?: Icons.Filled.Image
-                    DropdownMenuItem(
-                        leadingIcon = {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = if (isSelected) accent else colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(Sizes.s18),
-                            )
-                        },
-                        text = {
-                            Text(
-                                text = formatDisplayLabel(format),
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isSelected) accent else colorScheme.onSurface,
-                            )
-                        },
-                        trailingIcon = if (isSelected) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    tint = accent,
-                                    modifier = Modifier.size(Sizes.s18),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            haptic(PixivHaptics.HapticCue.SELECT)
-                            onSelectFormat(format.takeUnless { it == selectedFormat })
-                            expanded = false
-                        },
+            DropdownMenuItem(
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(Sizes.s18),
                     )
-                }
-            }
-
-            if (hasActiveFilter) {
-                HorizontalDivider(
-                    color = colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(vertical = Spacing.xs),
-                )
-                DropdownMenuItem(
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = null,
-                            tint = colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(Sizes.s18),
-                        )
-                    },
-                    text = {
-                        Text(
-                            text = stringResource(R.string.downloads_filter_reset),
-                            color = colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    onClick = {
-                        haptic(PixivHaptics.HapticCue.SELECT)
-                        onReset()
-                        expanded = false
-                    },
-                )
-            }
+                },
+                text = {
+                    Text(
+                        text = stringResource(R.string.downloads_filter_reset),
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                },
+                onClick = {
+                    haptic(PixivHaptics.HapticCue.SELECT)
+                    onReset()
+                    dismiss()
+                },
+            )
         }
     }
 }
