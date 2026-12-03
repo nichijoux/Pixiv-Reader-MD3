@@ -218,7 +218,9 @@ fun IllustDetailContent(
             flingVelocityThresholdPx = flingVelocityThresholdPx,
         )
     }
-    val visualPullPx = remember(currentIllustId) { Animatable(0f) }
+    val visualPullPx = remember(currentIllustId) {
+        Animatable(0f).apply { updateBounds(lowerBound = 0f) }
+    }
     var wasReady by remember(currentIllustId) { mutableStateOf(false) }
 
     fun expandRelated(autoScroll: Boolean) {
@@ -306,7 +308,7 @@ fun IllustDetailContent(
                         visualPullPx.animateTo(
                             0f,
                             spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                dampingRatio = Spring.DampingRatioNoBouncy,
                                 stiffness = Spring.StiffnessMedium,
                             ),
                         )
@@ -336,8 +338,9 @@ fun IllustDetailContent(
     )
 
     val navBarInsetBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val pullProgress = if (thresholdPx > 0f) (visualPullPx.value / thresholdPx).coerceIn(0f, 1f) else 0f
-    val dampedLiftDp = with(density) { (visualPullPx.value * 0.16f).toDp() }.coerceAtMost(14.dp)
+    val safePullPx = visualPullPx.value.coerceAtLeast(0f)
+    val pullProgress = if (thresholdPx > 0f) (safePullPx / thresholdPx).coerceIn(0f, 1f) else 0f
+    val dampedLiftDp = with(density) { (safePullPx * 0.16f).toDp() }.coerceAtMost(14.dp)
 
     LazyVerticalStaggeredGrid(
         state = gridState,

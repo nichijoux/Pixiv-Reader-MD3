@@ -140,45 +140,36 @@ internal fun RelatedPullUpCard(
     val motion = MaterialTheme.motionScheme
     val interaction = remember { MutableInteractionSource() }
     val clampedProgress = pullProgress.coerceIn(0f, 1f)
-    val pulling = clampedProgress > 0f
+    val progressAlpha = (clampedProgress * 4f).coerceIn(0f, 1f)
 
     val readySurface = accent.copy(alpha = if (dark) 0.16f else 0.10f)
         .compositeOver(colorScheme.surfaceContainer)
+    val activeIndicatorBg = accent.copy(alpha = badgeAlpha)
+        .compositeOver(colorScheme.surfaceContainerHigh)
     val restBorder = colorScheme.outlineVariant.copy(alpha = 0.45f)
     val activeBorder = accent.copy(alpha = if (dark) 0.55f else 0.42f)
 
-    val containerColor by animateColorAsState(
-        targetValue = if (ready) {
-            readySurface
-        } else {
-            lerp(colorScheme.surfaceContainer, readySurface, clampedProgress * 0.6f)
-        },
-        animationSpec = motion.fastEffectsSpec(),
-        label = "relatedGateColor",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (ready) activeBorder else lerp(restBorder, activeBorder, clampedProgress),
-        animationSpec = motion.fastEffectsSpec(),
-        label = "relatedGateBorderColor",
-    )
+    val containerColor = if (ready) {
+        readySurface
+    } else {
+        lerp(colorScheme.surfaceContainer, readySurface, clampedProgress * 0.6f)
+    }
+    val borderColor = if (ready) activeBorder else lerp(restBorder, activeBorder, clampedProgress)
     val titleColor by animateColorAsState(
         targetValue = if (ready) accent else colorScheme.onSurface,
         animationSpec = motion.fastEffectsSpec(),
         label = "relatedGateTitleColor",
     )
-    val indicatorBgColor by animateColorAsState(
-        targetValue = if (ready || pulling) {
-            accent.copy(alpha = badgeAlpha)
-        } else {
-            colorScheme.surfaceContainerHigh
-        },
-        animationSpec = motion.fastEffectsSpec(),
-        label = "relatedGateIndicatorBg",
+    // 随拉动进度连续插值，避免在 0f 阈值处二值跳变引起回弹闪烁
+    val indicatorBgColor = lerp(
+        colorScheme.surfaceContainerHigh,
+        activeIndicatorBg,
+        if (ready) 1f else clampedProgress,
     )
-    val chevronTint by animateColorAsState(
-        targetValue = if (ready || pulling) accent else colorScheme.onSurfaceVariant,
-        animationSpec = motion.fastEffectsSpec(),
-        label = "relatedGateChevronTint",
+    val chevronTint = lerp(
+        colorScheme.onSurfaceVariant,
+        accent,
+        if (ready) 1f else clampedProgress,
     )
     val chevronRotation by animateFloatAsState(
         targetValue = if (ready) 180f else 0f,
@@ -248,14 +239,15 @@ internal fun RelatedPullUpCard(
                         .background(indicatorBgColor),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (pulling) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val sweep = 360f * clampedProgress
+                        if (sweep > 1f) {
                             val strokePx = 2.dp.toPx()
                             val inset = strokePx / 2f
                             drawArc(
-                                color = accent,
+                                color = accent.copy(alpha = progressAlpha),
                                 startAngle = -90f,
-                                sweepAngle = 360f * clampedProgress,
+                                sweepAngle = sweep,
                                 useCenter = false,
                                 topLeft = Offset(inset, inset),
                                 size = Size(size.width - strokePx, size.height - strokePx),
@@ -273,13 +265,13 @@ internal fun RelatedPullUpCard(
                     )
                 }
             }
-            if (pulling) {
+            if (clampedProgress > 0.01f) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth(clampedProgress)
                         .height(2.5.dp)
-                        .background(accent.copy(alpha = 0.85f)),
+                        .background(accent.copy(alpha = 0.85f * progressAlpha)),
                 )
             }
         }
