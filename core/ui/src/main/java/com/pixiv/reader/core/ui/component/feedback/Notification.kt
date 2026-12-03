@@ -2,11 +2,11 @@ package com.pixiv.reader.core.ui.component.feedback
 
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -200,20 +200,35 @@ fun NotificationHost(
                             transitionStates.remove(item.id)
                         }
                     }
+                    // 禁用 expand/shrink 默认裁剪，且将淡入淡出合入卡片自身 graphicsLayer，
+                    // 避免外层裁剪或 alpha<1 离屏缓冲把 Surface 投影切出矩形硬边
                     AnimatedVisibility(
                         visibleState = ts,
                         enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = slideInSpec) +
-                            expandVertically(expandFrom = Alignment.Top, animationSpec = expandSpec) +
-                            fadeIn(animationSpec = fadeSpec),
+                            expandVertically(
+                                expandFrom = Alignment.Top,
+                                clip = false,
+                                animationSpec = expandSpec,
+                            ),
                         exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = slideOutSpec) +
-                            shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = shrinkSpec) +
-                            fadeOut(animationSpec = fadeSpec),
+                            shrinkVertically(
+                                shrinkTowards = Alignment.Top,
+                                clip = false,
+                                animationSpec = shrinkSpec,
+                            ),
                     ) {
+                        val transitionAlpha = transition.animateFloat(
+                            transitionSpec = { fadeSpec },
+                            label = "notificationAlpha",
+                        ) { enterExitState ->
+                            if (enterExitState == EnterExitState.Visible) 1f else 0f
+                        }
                         // 卡片间距放在 AnimatedVisibility 内部，退场收折时高度连同间距平滑归零
                         Box(modifier = Modifier.padding(bottom = Spacing.sm)) {
                             NotificationCard(
                                 notification = item,
                                 onDismiss = { state.dismiss(item.id) },
+                                transitionAlpha = { transitionAlpha.value },
                                 modifier = Modifier.widthIn(max = cardMaxWidth),
                             )
                         }
@@ -228,6 +243,7 @@ fun NotificationHost(
 private fun NotificationCard(
     notification: NotificationData,
     onDismiss: () -> Unit,
+    transitionAlpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val hasAction = notification.actionText != null && notification.onAction != null
@@ -243,6 +259,7 @@ private fun NotificationCard(
 
     val density = LocalDensity.current
     val dismissThresholdPx = remember(density) { with(density) { 72.dp.toPx() } }
+    val shadowElevationPx = remember(density) { with(density) { 6.dp.toPx() } }
     val dragOffsetX = remember(notification.id) { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val snapBackSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
@@ -256,11 +273,6 @@ private fun NotificationCard(
 
     Surface(
         modifier = modifier
-            .graphicsLayer {
-                translationX = dragOffsetX.value
-                val progress = (dragOffsetX.value / (dismissThresholdPx * 1.5f)).coerceIn(0f, 1f)
-                alpha = 1f - progress * 0.65f
-            }
             .pointerInput(notification.id) {
                 detectHorizontalDragGestures(
                     onHorizontalDrag = { change, dragAmount ->
@@ -280,17 +292,27 @@ private fun NotificationCard(
                     },
                 )
             }
-            .clickable(
-                onClickLabel = stringResource(R.string.notification_dismiss),
-                onClick = onDismiss,
-            ),
+            // 将位移、透明度与投影合入同一 RenderNode，避免外层 alpha<1 时生成矩形离屏层裁剪阴影
+            .graphicsLayer {
+                translationX = dragOffsetX.value
+                val progress = (dragOffsetX.value / (dismissThresholdPx * 1.5f)).coerceIn(0f, 1f)
+                alpha = transitionAlpha() * (1f - progress * 0.65f)
+                shadowElevation = shadowElevationPx
+                shape = AppShapes.large
+                clip = false
+            },
         shape = AppShapes.large,
         color = containerColor,
         border = BorderStroke(1.dp, accent.copy(alpha = borderAlpha)),
-        shadowElevation = 6.dp,
+        shadowElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.smPlus),
+            modifier = Modifier
+                .clickable(
+                    onClickLabel = stringResource(R.string.notification_dismiss),
+                    onClick = onDismiss,
+                )
+                .padding(horizontal = Spacing.md, vertical = Spacing.smPlus),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
