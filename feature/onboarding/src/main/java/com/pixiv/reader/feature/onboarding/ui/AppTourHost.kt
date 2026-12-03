@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,9 +19,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,9 +56,18 @@ import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentAmber
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
+import com.pixiv.reader.core.ui.theme.SettingAccentGreen
+import com.pixiv.reader.core.ui.theme.SettingAccentPink
+import com.pixiv.reader.core.ui.theme.SettingAccentTeal
+import com.pixiv.reader.core.ui.theme.SettingAccentViolet
+import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.ui.theme.resolveAccent
 import com.pixiv.reader.feature.onboarding.R
 import com.svenjacobs.reveal.Reveal
 import com.svenjacobs.reveal.RevealOverlayArrangement
@@ -62,29 +84,82 @@ internal enum class TourAnchorZone { TOP_BAR, NAV_BAR }
 internal data class AppTourStep(
     val target: AppTourTarget,
     val zone: TourAnchorZone,
+    val icon: ImageVector,
+    val accent: Color,
     @param:StringRes val titleRes: Int,
     @param:StringRes val descRes: Int,
+    val highlightRes: List<Int> = emptyList(),
+)
+
+private val PHONE_NAV_HOME_STEP = AppTourStep(
+    target = AppTourTarget.TAB_HOME,
+    zone = TourAnchorZone.NAV_BAR,
+    icon = Icons.Filled.Home,
+    accent = SettingAccentBlue,
+    titleRes = R.string.tour_home_nav_title,
+    descRes = R.string.tour_home_nav_desc,
+    highlightRes = listOf(
+        R.string.tour_home_nav_tag_top,
+        R.string.tour_home_nav_tag_scrub,
+        R.string.tour_home_nav_tag_style,
+    ),
 )
 
 private val RAIL_TOGGLE_STEP = AppTourStep(
     target = AppTourTarget.NAV_RAIL_TOGGLE,
     zone = TourAnchorZone.NAV_BAR,
+    icon = Icons.Filled.Menu,
+    accent = SettingAccentBlue,
     titleRes = R.string.tour_rail_toggle_title,
     descRes = R.string.tour_rail_toggle_desc,
+    highlightRes = listOf(
+        R.string.tour_rail_tag_toggle,
+        R.string.tour_rail_tag_dual,
+        R.string.tour_rail_tag_comment,
+    ),
 )
 
 private val BASE_TOP_STEPS = listOf(
     AppTourStep(
         target = AppTourTarget.HOME_SEARCH,
         zone = TourAnchorZone.TOP_BAR,
+        icon = Icons.Filled.Search,
+        accent = SettingAccentBlue,
         titleRes = R.string.tour_search_title,
         descRes = R.string.tour_search_desc,
+        highlightRes = listOf(
+            R.string.tour_search_tag_filter,
+            R.string.tour_search_tag_id,
+            R.string.tour_search_tag_special,
+            R.string.tour_search_tag_batch,
+        ),
     ),
     AppTourStep(
         target = AppTourTarget.HOME_NOTIFICATIONS,
         zone = TourAnchorZone.TOP_BAR,
+        icon = Icons.Filled.Notifications,
+        accent = SettingAccentAmber,
         titleRes = R.string.tour_notifications_title,
         descRes = R.string.tour_notifications_desc,
+        highlightRes = listOf(
+            R.string.tour_notifications_tag_interact,
+            R.string.tour_notifications_tag_group,
+            R.string.tour_notifications_tag_download,
+        ),
+    ),
+    AppTourStep(
+        target = AppTourTarget.HOME_FEED_CHIPS,
+        zone = TourAnchorZone.TOP_BAR,
+        icon = Icons.Filled.AutoAwesome,
+        accent = SettingAccentViolet,
+        titleRes = R.string.tour_feed_title,
+        descRes = R.string.tour_feed_desc,
+        highlightRes = listOf(
+            R.string.tour_feed_tag_swipe,
+            R.string.tour_feed_tag_related,
+            R.string.tour_feed_tag_card,
+            R.string.tour_feed_tag_private,
+        ),
     ),
 )
 
@@ -92,42 +167,79 @@ private val BASE_NAV_STEPS = listOf(
     AppTourStep(
         target = AppTourTarget.TAB_MANGA,
         zone = TourAnchorZone.NAV_BAR,
+        icon = Icons.Filled.Collections,
+        accent = SettingAccentViolet,
         titleRes = R.string.tour_manga_title,
         descRes = R.string.tour_manga_desc,
+        highlightRes = listOf(
+            R.string.tour_manga_tag_stream,
+            R.string.tour_manga_tag_date,
+            R.string.tour_manga_tag_series,
+            R.string.tour_manga_tag_ugoira,
+        ),
     ),
     AppTourStep(
         target = AppTourTarget.TAB_NOVEL,
         zone = TourAnchorZone.NAV_BAR,
+        icon = Icons.AutoMirrored.Filled.MenuBook,
+        accent = SettingAccentTeal,
         titleRes = R.string.tour_novel_title,
         descRes = R.string.tour_novel_desc,
+        highlightRes = listOf(
+            R.string.tour_novel_tag_theme,
+            R.string.tour_novel_tag_convert,
+            R.string.tour_novel_tag_export,
+            R.string.tour_novel_tag_local,
+        ),
     ),
     AppTourStep(
         target = AppTourTarget.TAB_FOLLOW,
         zone = TourAnchorZone.NAV_BAR,
+        icon = Icons.Filled.Favorite,
+        accent = SettingAccentPink,
         titleRes = R.string.tour_follow_title,
         descRes = R.string.tour_follow_desc,
+        highlightRes = listOf(
+            R.string.tour_follow_tag_creator,
+            R.string.tour_follow_tag_sort,
+            R.string.tour_follow_tag_similar,
+        ),
     ),
     AppTourStep(
         target = AppTourTarget.TAB_ME,
         zone = TourAnchorZone.NAV_BAR,
+        icon = Icons.Filled.Person,
+        accent = SettingAccentGreen,
         titleRes = R.string.tour_me_title,
         descRes = R.string.tour_me_desc,
+        highlightRes = listOf(
+            R.string.tour_me_tag_eco,
+            R.string.tour_me_tag_filter,
+            R.string.tour_me_tag_batch,
+            R.string.tour_me_tag_template,
+        ),
     ),
 )
 
 internal fun tourStepsFor(useRail: Boolean): List<AppTourStep> = buildList {
     addAll(BASE_TOP_STEPS)
-    if (useRail) add(RAIL_TOGGLE_STEP)
+    add(if (useRail) RAIL_TOGGLE_STEP else PHONE_NAV_HOME_STEP)
     addAll(BASE_NAV_STEPS)
 }
 
-/** 旋转或折叠屏跨越 600dp 阈值时，按目标键恢复步骤索引；平板专属步骤退回手机端时顺延至下一导航项。 */
+/** 旋转或折叠屏跨越 600dp 阈值时，按目标键恢复步骤索引；手机/平板专属导航步骤互相对映。 */
 internal fun resolveTourStepIndex(steps: List<AppTourStep>, currentTarget: AppTourTarget?): Int {
     if (steps.isEmpty() || currentTarget == null) return 0
     val exact = steps.indexOfFirst { it.target == currentTarget }
     if (exact >= 0) return exact
-    if (currentTarget == AppTourTarget.NAV_RAIL_TOGGLE) {
-        return steps.indexOfFirst { it.target == AppTourTarget.TAB_MANGA }.coerceAtLeast(0)
+    val mirrored = when (currentTarget) {
+        AppTourTarget.NAV_RAIL_TOGGLE -> AppTourTarget.TAB_HOME
+        AppTourTarget.TAB_HOME -> AppTourTarget.NAV_RAIL_TOGGLE
+        else -> null
+    }
+    if (mirrored != null) {
+        val mapped = steps.indexOfFirst { it.target == mirrored }
+        if (mapped >= 0) return mapped
     }
     return 0
 }
@@ -251,6 +363,7 @@ fun AppTourHost(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RevealOverlayScope.TourPopoverBalloon(
     step: AppTourStep,
@@ -276,12 +389,15 @@ private fun RevealOverlayScope.TourPopoverBalloon(
             Arrow.bottom(anchorToReveal = true),
         )
     }
-    val maxBalloonWidth = if (useRail) 360.dp else 312.dp
+    val maxBalloonWidth = if (useRail) 376.dp else 328.dp
+    val accent = resolveAccent(step.accent)
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val pillAlpha = if (dark) 0.18f else 0.12f
 
     Balloon(
         arrow = arrow,
         backgroundColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        cornerRadius = 16.dp,
+        cornerRadius = 20.dp,
         elevation = 8.dp,
         modifier = alignModifier
             .padding(horizontal = Spacing.md, vertical = Spacing.sm)
@@ -296,19 +412,31 @@ private fun RevealOverlayScope.TourPopoverBalloon(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    shape = AppShapes.pill,
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                AccentIconBadge(
+                    icon = step.icon,
+                    accent = step.accent,
+                    size = Sizes.s36,
+                    cornerRadius = 10.dp,
+                    iconSize = Sizes.s18,
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = Spacing.smPlus),
                 ) {
                     Text(
-                        text = stringResource(R.string.tour_step_counter, stepIndex + 1, totalSteps),
-                        style = MaterialTheme.typography.labelMedium,
+                        text = stringResource(step.titleRes),
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = Spacing.smPlus, vertical = Spacing.xxs),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.tour_step_counter, stepIndex + 1, totalSteps),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = accent,
                     )
                 }
-                Spacer(Modifier.weight(1f))
                 TextButton(
                     onClick = onSkip,
                     contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp),
@@ -321,16 +449,7 @@ private fun RevealOverlayScope.TourPopoverBalloon(
                 }
             }
 
-            Spacer(Modifier.height(Spacing.xsPlus))
-
-            Text(
-                text = stringResource(step.titleRes),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            Spacer(Modifier.height(Spacing.xs))
+            Spacer(Modifier.height(Spacing.smPlus))
 
             Text(
                 text = stringResource(step.descRes),
@@ -338,7 +457,29 @@ private fun RevealOverlayScope.TourPopoverBalloon(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            Spacer(Modifier.height(Spacing.md))
+            if (step.highlightRes.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.md))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+                ) {
+                    step.highlightRes.forEach { tagRes ->
+                        Text(
+                            text = stringResource(tagRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = accent,
+                            modifier = Modifier
+                                .clip(AppShapes.pill)
+                                .background(accent.copy(alpha = pillAlpha))
+                                .padding(horizontal = Spacing.smPlus, vertical = Spacing.xs),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(Spacing.lg))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -357,7 +498,7 @@ private fun RevealOverlayScope.TourPopoverBalloon(
                                 .width(dotWidth)
                                 .clip(CircleShape)
                                 .background(
-                                    if (selected) MaterialTheme.colorScheme.primary
+                                    if (selected) accent
                                     else MaterialTheme.colorScheme.outlineVariant,
                                 ),
                         )

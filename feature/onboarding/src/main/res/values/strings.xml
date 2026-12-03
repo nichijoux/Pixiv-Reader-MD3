@@ -7,17 +7,61 @@
     <string name="tour_step_counter">%1$d / %2$d</string>
 
     <string name="tour_search_title">搜索与发现</string>
-    <string name="tour_search_desc">搜索插画、小说与画师，支持多维筛选、排行榜及按 ID 直达。</string>
-    <string name="tour_notifications_title">通知与私信</string>
-    <string name="tour_notifications_desc">查看点赞、评论、新关注与站内私信入口。</string>
-    <string name="tour_rail_toggle_title">侧边导航栏</string>
-    <string name="tour_rail_toggle_desc">平板端提供左侧导航栏，点击此处可随时展开或收起图标标签；点击作品卡片可在右侧双栏预览详情。</string>
-    <string name="tour_manga_title">作品与榜单</string>
-    <string name="tour_manga_desc">切换插画、漫画、动图流与多维榜单；长按卡片可稍后再看或屏蔽。</string>
-    <string name="tour_novel_title">小说阅读</string>
-    <string name="tour_novel_desc">支持自定义排版、简繁转换、连载追更与多格式离线导出。</string>
+    <string name="tour_search_desc">搜索插画、小说与画师，支持多维筛选、保存搜索条件、按 ID 直达及剪贴板链接自动识别。</string>
+    <string name="tour_search_tag_filter">多维筛选与保存</string>
+    <string name="tour_search_tag_id">ID / 剪贴板直达</string>
+    <string name="tour_search_tag_special">特色榜与专题</string>
+    <string name="tour_search_tag_batch">多选批量下载</string>
+
+    <string name="tour_notifications_title">通知中心</string>
+    <string name="tour_notifications_desc">集中查看点赞、评论、新关注与聚合动态，下载任务同步支持通知栏与实况进度。</string>
+    <string name="tour_notifications_tag_interact">点赞与评论</string>
+    <string name="tour_notifications_tag_group">聚合动态</string>
+    <string name="tour_notifications_tag_download">下载进度通知</string>
+
+    <string name="tour_feed_title">信息流与浏览手势</string>
+    <string name="tour_feed_desc">点击或左右滑切换推荐、关注与热门标签；详情页支持左右横滑切图、底部上滑看相关推荐，长按卡片可稍后再看或本地屏蔽。</string>
+    <string name="tour_feed_tag_swipe">详情横滑切图</string>
+    <string name="tour_feed_tag_related">上滑相关推荐</string>
+    <string name="tour_feed_tag_card">长按稍后再看/屏蔽</string>
+    <string name="tour_feed_tag_private">长按私密收藏</string>
+
+    <string name="tour_home_nav_title">导航手势与样式</string>
+    <string name="tour_home_nav_desc">再次点击当前页签即可一键回到顶部；按住底栏左右滑动可跟手切换页面，外观设置支持贴边栏与悬浮胶囊双样式。</string>
+    <string name="tour_home_nav_tag_top">点当前页回顶</string>
+    <string name="tour_home_nav_tag_scrub">按住底栏横滑</string>
+    <string name="tour_home_nav_tag_style">贴边/悬浮双样式</string>
+
+    <string name="tour_rail_toggle_title">侧边导航与双栏预览</string>
+    <string name="tour_rail_toggle_desc">点击此处随时展开或收起侧栏标签，再点当前页签回到顶部；平板端点击作品卡片可在右侧双栏直接预览详情与评论。</string>
+    <string name="tour_rail_tag_toggle">可折叠侧栏</string>
+    <string name="tour_rail_tag_dual">双栏详情预览</string>
+    <string name="tour_rail_tag_comment">内嵌评论栏</string>
+
+    <string name="tour_manga_title">作品与多维榜单</string>
+    <string name="tour_manga_desc">浏览插画、漫画与动图，内置日/周/月/新人/R-18 等多维榜单及历史日期筛选，支持动图播放与 MP4/ZIP 导出。</string>
+    <string name="tour_manga_tag_stream">插画/漫画/动图</string>
+    <string name="tour_manga_tag_date">历史日期榜单</string>
+    <string name="tour_manga_tag_series">漫画系列追更</string>
+    <string name="tour_manga_tag_ugoira">动图 MP4 导出</string>
+
+    <string name="tour_novel_title">小说与离线阅读</string>
+    <string name="tour_novel_desc">内置四套阅读主题、排版自定义、简繁转换、连载追更与继续阅读，支持多格式离线导出与本地 TXT/EPUB/MD 阅读。</string>
+    <string name="tour_novel_tag_theme">四套阅读主题</string>
+    <string name="tour_novel_tag_convert">简繁转换</string>
+    <string name="tour_novel_tag_export">五格式离线导出</string>
+    <string name="tour_novel_tag_local">本地文件阅读</string>
+
     <string name="tour_follow_title">关注动态</string>
-    <string name="tour_follow_desc">按创作者快速筛选已关注画师与作者的最新更新。</string>
-    <string name="tour_me_title">我的与离线</string>
-    <string name="tour_me_desc">管理收藏、下载与本地 TXT/EPUB 阅读，作者页支持批量下载；随时可在此重看引导。</string>
+    <string name="tour_follow_desc">集中追踪已关注画师与作者的最新插画、漫画与小说，支持按创作者筛选及多种排序，画师主页还能发现相似画师。</string>
+    <string name="tour_follow_tag_creator">按创作者筛选</string>
+    <string name="tour_follow_tag_sort">多种排序方式</string>
+    <string name="tour_follow_tag_similar">相似画师推荐</string>
+
+    <string name="tour_me_title">我的、生态与设置</string>
+    <string name="tour_me_desc">一站管理收藏、历史、稍后再看、屏蔽与作者批量下载；直达原生 FANBOX 与 pixiv COMIC；分类设置支持安全模式、去 AI 过滤与自定义命名模板。</string>
+    <string name="tour_me_tag_eco">FANBOX &amp; COMIC</string>
+    <string name="tour_me_tag_filter">安全/去 AI 过滤</string>
+    <string name="tour_me_tag_batch">作者批量下载</string>
+    <string name="tour_me_tag_template">自定义命名模板</string>
 </resources>

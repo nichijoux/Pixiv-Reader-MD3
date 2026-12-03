@@ -7,17 +7,61 @@
     <string name="tour_step_counter">%1$d / %2$d</string>
 
     <string name="tour_search_title">Search &amp; Discover</string>
-    <string name="tour_search_desc">Search artworks, novels, and artists with filters, rankings, and ID quick-open.</string>
+    <string name="tour_search_desc">Search artworks, novels, and creators with rich filters, saved searches, ID quick-open, and automatic clipboard link detection.</string>
+    <string name="tour_search_tag_filter">Filters &amp; saved</string>
+    <string name="tour_search_tag_id">ID &amp; clipboard</string>
+    <string name="tour_search_tag_special">Special rankings</string>
+    <string name="tour_search_tag_batch">Batch download</string>
+
     <string name="tour_notifications_title">Notifications</string>
-    <string name="tour_notifications_desc">Check likes, comments, new followers, and messages.</string>
-    <string name="tour_rail_toggle_title">Navigation Rail</string>
-    <string name="tour_rail_toggle_desc">Tap here to expand or collapse the side rail labels. On tablets, tapping a card opens details side by side.</string>
+    <string name="tour_notifications_desc">Track likes, comments, new followers, and grouped updates in one place, plus live notification progress for downloads.</string>
+    <string name="tour_notifications_tag_interact">Likes &amp; comments</string>
+    <string name="tour_notifications_tag_group">Grouped feeds</string>
+    <string name="tour_notifications_tag_download">Download progress</string>
+
+    <string name="tour_feed_title">Feeds &amp; Browsing Gestures</string>
+    <string name="tour_feed_desc">Tap or swipe between For You, Following, and trending tags. Swipe left/right in detail view to browse works, pull up for related art, and long-press cards to save or mute.</string>
+    <string name="tour_feed_tag_swipe">Swipe in details</string>
+    <string name="tour_feed_tag_related">Pull up related</string>
+    <string name="tour_feed_tag_card">Long-press actions</string>
+    <string name="tour_feed_tag_private">Private bookmark</string>
+
+    <string name="tour_home_nav_title">Navigation Gestures &amp; Style</string>
+    <string name="tour_home_nav_desc">Tap the active tab again to jump to the top. Hold and scrub across the bottom bar to switch tabs smoothly, or switch to Floating Capsule in Appearance.</string>
+    <string name="tour_home_nav_tag_top">Tap tab to top</string>
+    <string name="tour_home_nav_tag_scrub">Scrub bottom bar</string>
+    <string name="tour_home_nav_tag_style">Docked / Floating</string>
+
+    <string name="tour_rail_toggle_title">Side Rail &amp; Dual-Pane</string>
+    <string name="tour_rail_toggle_desc">Tap here to expand or collapse rail labels, and tap an active tab to scroll to top. On tablets, tapping a card opens details and comments side by side.</string>
+    <string name="tour_rail_tag_toggle">Collapsible rail</string>
+    <string name="tour_rail_tag_dual">Side-by-side detail</string>
+    <string name="tour_rail_tag_comment">Inline comments</string>
+
     <string name="tour_manga_title">Artworks &amp; Rankings</string>
-    <string name="tour_manga_desc">Switch between illustrations, manga, ugoira, and rankings. Long-press cards to save or block.</string>
-    <string name="tour_novel_title">Novel Reader</string>
-    <string name="tour_novel_desc">Customize fonts and layout, convert Chinese scripts, follow series, and export offline.</string>
+    <string name="tour_manga_desc">Explore illustrations, manga, and ugoira with daily/weekly/monthly/rookie rankings, date picker, manga watchlists, and MP4/ZIP export.</string>
+    <string name="tour_manga_tag_stream">Illust / Manga / GIF</string>
+    <string name="tour_manga_tag_date">Ranking by date</string>
+    <string name="tour_manga_tag_series">Manga watchlist</string>
+    <string name="tour_manga_tag_ugoira">MP4 export</string>
+
+    <string name="tour_novel_title">Novels &amp; Offline Reader</string>
+    <string name="tour_novel_desc">Read with 4 themes, custom layout, Chinese script conversion, and series watchlist. Export to TXT/EPUB/PDF/MD/DOCX and read local files offline.</string>
+    <string name="tour_novel_tag_theme">4 reader themes</string>
+    <string name="tour_novel_tag_convert">Script conversion</string>
+    <string name="tour_novel_tag_export">5 export formats</string>
+    <string name="tour_novel_tag_local">Local reader</string>
+
     <string name="tour_follow_title">Following Feed</string>
-    <string name="tour_follow_desc">Filter latest works by creators you follow.</string>
-    <string name="tour_me_title">Me &amp; Offline</string>
-    <string name="tour_me_desc">Manage bookmarks, downloads, batch downloads, and local TXT/EPUB reading. Replay this guide anytime here.</string>
+    <string name="tour_follow_desc">Keep up with latest illustrations, manga, and novels from followed creators, filter by artist, sort your way, and discover related creators.</string>
+    <string name="tour_follow_tag_creator">Filter by creator</string>
+    <string name="tour_follow_tag_sort">Flexible sorting</string>
+    <string name="tour_follow_tag_similar">Similar artists</string>
+
+    <string name="tour_me_title">Me, Ecosystem &amp; Settings</string>
+    <string name="tour_me_desc">Manage bookmarks, history, read later, mutes, and artist batch downloads; open native FANBOX &amp; pixiv COMIC; configure R-18/AI filters and naming templates.</string>
+    <string name="tour_me_tag_eco">FANBOX &amp; COMIC</string>
+    <string name="tour_me_tag_filter">Safe / AI filters</string>
+    <string name="tour_me_tag_batch">Artist batch save</string>
+    <string name="tour_me_tag_template">Naming templates</string>
 </resources>

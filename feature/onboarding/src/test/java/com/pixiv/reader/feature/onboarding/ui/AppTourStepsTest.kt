@@ -9,31 +9,39 @@ import org.junit.Test
 class AppTourStepsTest {
 
     @Test
-    fun phoneStepsExcludeRailToggleAndKeepSixSteps() {
+    fun phoneStepsIncludeFeedChipsAndHomeNavGestures() {
         val steps = tourStepsFor(useRail = false)
-        assertEquals(6, steps.size)
+        assertEquals(8, steps.size)
         assertFalse(steps.any { it.target == AppTourTarget.NAV_RAIL_TOGGLE })
+        assertTrue(steps.any { it.target == AppTourTarget.HOME_FEED_CHIPS })
+        assertTrue(steps.any { it.target == AppTourTarget.TAB_HOME })
         assertEquals(AppTourTarget.HOME_SEARCH, steps.first().target)
+        assertEquals(AppTourTarget.HOME_FEED_CHIPS, steps[2].target)
+        assertEquals(AppTourTarget.TAB_HOME, steps[3].target)
         assertEquals(AppTourTarget.TAB_ME, steps.last().target)
+        assertTrue(steps.all { it.highlightRes.isNotEmpty() })
     }
 
     @Test
-    fun tabletStepsIncludeRailToggleAfterTopBarSteps() {
+    fun tabletStepsReplaceHomeNavStepWithRailToggle() {
         val steps = tourStepsFor(useRail = true)
-        assertEquals(7, steps.size)
+        assertEquals(8, steps.size)
         assertTrue(steps.any { it.target == AppTourTarget.NAV_RAIL_TOGGLE })
-        assertEquals(AppTourTarget.NAV_RAIL_TOGGLE, steps[2].target)
-        assertEquals(AppTourTarget.TAB_MANGA, steps[3].target)
+        assertFalse(steps.any { it.target == AppTourTarget.TAB_HOME })
+        assertEquals(AppTourTarget.NAV_RAIL_TOGGLE, steps[3].target)
+        assertEquals(AppTourTarget.TAB_MANGA, steps[4].target)
+        assertTrue(steps.all { it.highlightRes.isNotEmpty() })
     }
 
     @Test
-    fun resolveStepIndexPreservesTargetAcrossLayoutSwitch() {
+    fun resolveStepIndexPreservesAndMirrorsTargetAcrossLayoutSwitch() {
         val phoneSteps = tourStepsFor(useRail = false)
         val tabletSteps = tourStepsFor(useRail = true)
 
-        assertEquals(3, resolveTourStepIndex(tabletSteps, AppTourTarget.TAB_MANGA))
-        assertEquals(2, resolveTourStepIndex(phoneSteps, AppTourTarget.TAB_MANGA))
-        assertEquals(2, resolveTourStepIndex(phoneSteps, AppTourTarget.NAV_RAIL_TOGGLE))
+        assertEquals(4, resolveTourStepIndex(tabletSteps, AppTourTarget.TAB_MANGA))
+        assertEquals(4, resolveTourStepIndex(phoneSteps, AppTourTarget.TAB_MANGA))
+        assertEquals(3, resolveTourStepIndex(phoneSteps, AppTourTarget.NAV_RAIL_TOGGLE))
+        assertEquals(3, resolveTourStepIndex(tabletSteps, AppTourTarget.TAB_HOME))
         assertEquals(0, resolveTourStepIndex(tabletSteps, null))
     }
 }

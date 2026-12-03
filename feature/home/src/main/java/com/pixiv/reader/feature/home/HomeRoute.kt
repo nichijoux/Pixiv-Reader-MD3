@@ -241,7 +241,15 @@ fun HomeRoute(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         LazyRow(
-                            modifier = Modifier.heroReturnChrome().background(MaterialTheme.colorScheme.surface),
+                            modifier = Modifier
+                                .heroReturnChrome()
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.surface)
+                                .appTourTarget(
+                                    target = AppTourTarget.HOME_FEED_CHIPS,
+                                    shape = RevealShape.RoundRect(16.dp),
+                                    padding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                ),
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                             contentPadding = PaddingValues(horizontal = Spacing.mdPlus, vertical = Spacing.xs),
                         ) {

@@ -156,6 +156,7 @@ private fun rememberTabs(): List<AdaptiveNavItem> = listOf(
         stringResource(R.string.main_tab_home),
         Icons.Filled.Home,
         accent = SettingAccentBlue,
+        tourTarget = AppTourTarget.TAB_HOME,
     ),
     AdaptiveNavItem(
         "manga_tab",

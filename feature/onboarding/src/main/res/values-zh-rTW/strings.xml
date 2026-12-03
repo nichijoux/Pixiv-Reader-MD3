@@ -7,17 +7,61 @@
     <string name="tour_step_counter">%1$d / %2$d</string>
 
     <string name="tour_search_title">搜尋與發現</string>
-    <string name="tour_search_desc">搜尋插畫、小說與繪師，支援多維篩選、排行榜及按 ID 直達。</string>
-    <string name="tour_notifications_title">通知與私信</string>
-    <string name="tour_notifications_desc">查看按讚、評論、新關注與站內私信入口。</string>
-    <string name="tour_rail_toggle_title">側邊導覽列</string>
-    <string name="tour_rail_toggle_desc">平板端提供左側導覽列，點擊此處可隨時展開或收起圖示標籤；點擊作品卡片可在右側雙欄預覽詳情。</string>
-    <string name="tour_manga_title">作品與榜單</string>
-    <string name="tour_manga_desc">切換插畫、漫畫、動圖流與多維榜單；長按卡片可稍後再看或屏蔽。</string>
-    <string name="tour_novel_title">小說閱讀</string>
-    <string name="tour_novel_desc">支援自訂排版、簡繁轉換、連載追更與多格式離線匯出。</string>
+    <string name="tour_search_desc">搜尋插畫、小說與繪師，支援多維篩選、儲存搜尋條件、按 ID 直達及剪貼簿連結自動識別。</string>
+    <string name="tour_search_tag_filter">多維篩選與儲存</string>
+    <string name="tour_search_tag_id">ID / 剪貼簿直達</string>
+    <string name="tour_search_tag_special">特色榜與專題</string>
+    <string name="tour_search_tag_batch">多選批量下載</string>
+
+    <string name="tour_notifications_title">通知中心</string>
+    <string name="tour_notifications_desc">集中查看按讚、評論、新關注與聚合動態，下載任務同步支援通知列與實況進度。</string>
+    <string name="tour_notifications_tag_interact">按讚與評論</string>
+    <string name="tour_notifications_tag_group">聚合動態</string>
+    <string name="tour_notifications_tag_download">下載進度通知</string>
+
+    <string name="tour_feed_title">資訊流與瀏覽手勢</string>
+    <string name="tour_feed_desc">點擊或左右滑切換推薦、關注與熱門標籤；詳情頁支援左右橫滑切圖、底部上滑看相關推薦，長按卡片可稍後再看或本機屏蔽。</string>
+    <string name="tour_feed_tag_swipe">詳情橫滑切圖</string>
+    <string name="tour_feed_tag_related">上滑相關推薦</string>
+    <string name="tour_feed_tag_card">長按稍後再看/屏蔽</string>
+    <string name="tour_feed_tag_private">長按私密收藏</string>
+
+    <string name="tour_home_nav_title">導覽手勢與樣式</string>
+    <string name="tour_home_nav_desc">再次點擊目前頁籤即可一鍵回到頂部；按住底列左右滑動可跟手切換頁面，外觀設定支援貼邊列與懸浮膠囊雙樣式。</string>
+    <string name="tour_home_nav_tag_top">點目前頁回頂</string>
+    <string name="tour_home_nav_tag_scrub">按住底列橫滑</string>
+    <string name="tour_home_nav_tag_style">貼邊/懸浮雙樣式</string>
+
+    <string name="tour_rail_toggle_title">側邊導覽與雙欄預覽</string>
+    <string name="tour_rail_toggle_desc">點擊此處隨時展開或收起側列標籤，再點目前頁籤回到頂部；平板端點擊作品卡片可在右側雙欄直接預覽詳情與評論。</string>
+    <string name="tour_rail_tag_toggle">可折疊側列</string>
+    <string name="tour_rail_tag_dual">雙欄詳情預覽</string>
+    <string name="tour_rail_tag_comment">內嵌評論欄</string>
+
+    <string name="tour_manga_title">作品與多維榜單</string>
+    <string name="tour_manga_desc">瀏覽插畫、漫畫與動圖，內建日/週/月/新人/R-18 等多維榜單及歷史日期篩選，支援動圖播放與 MP4/ZIP 匯出。</string>
+    <string name="tour_manga_tag_stream">插畫/漫畫/動圖</string>
+    <string name="tour_manga_tag_date">歷史日期榜單</string>
+    <string name="tour_manga_tag_series">漫畫系列追更</string>
+    <string name="tour_manga_tag_ugoira">動圖 MP4 匯出</string>
+
+    <string name="tour_novel_title">小說與離線閱讀</string>
+    <string name="tour_novel_desc">內建四套閱讀主題、排版自訂、簡繁轉換、連載追更與繼續閱讀，支援多格式離線匯出與本機 TXT/EPUB/MD 閱讀。</string>
+    <string name="tour_novel_tag_theme">四套閱讀主題</string>
+    <string name="tour_novel_tag_convert">簡繁轉換</string>
+    <string name="tour_novel_tag_export">五格式離線匯出</string>
+    <string name="tour_novel_tag_local">本機檔案閱讀</string>
+
     <string name="tour_follow_title">關注動態</string>
-    <string name="tour_follow_desc">按創作者快速篩選已關注繪師與作者的最新更新。</string>
-    <string name="tour_me_title">我的與離線</string>
-    <string name="tour_me_desc">管理收藏、下載與本機 TXT/EPUB 閱讀，作者頁支援批量下載；隨時可在此重看引導。</string>
+    <string name="tour_follow_desc">集中追蹤已關注繪師與作者的最新插畫、漫畫與小說，支援按創作者篩選及多種排序，繪師主頁還能發現相似繪師。</string>
+    <string name="tour_follow_tag_creator">按創作者篩選</string>
+    <string name="tour_follow_tag_sort">多種排序方式</string>
+    <string name="tour_follow_tag_similar">相似繪師推薦</string>
+
+    <string name="tour_me_title">我的、生態與設定</string>
+    <string name="tour_me_desc">一站管理收藏、歷史、稍後再看、屏蔽與作者批量下載；直達原生 FANBOX 與 pixiv COMIC；分類設定支援安全模式、去 AI 過濾與自訂命名範本。</string>
+    <string name="tour_me_tag_eco">FANBOX &amp; COMIC</string>
+    <string name="tour_me_tag_filter">安全/去 AI 過濾</string>
+    <string name="tour_me_tag_batch">作者批量下載</string>
+    <string name="tour_me_tag_template">自訂命名範本</string>
 </resources>
