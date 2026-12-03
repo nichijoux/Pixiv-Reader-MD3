@@ -15,7 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -67,6 +69,8 @@ import com.pixiv.reader.feature.reader.ui.ReaderRoute
 import com.pixiv.reader.feature.user.ui.BlockedRoute
 import com.pixiv.reader.feature.user.ui.DownloadsRoute
 import com.pixiv.reader.feature.user.ui.HistoryRoute
+import com.pixiv.reader.feature.user.ui.MeSettingsCategory
+import com.pixiv.reader.feature.user.ui.MeSettingsRoute
 import com.pixiv.reader.feature.user.ui.ReadLaterRoute
 import com.pixiv.reader.feature.user.ui.UserBookmarksRoute
 import com.pixiv.reader.feature.user.ui.UserFollowingRoute
@@ -121,6 +125,7 @@ const val ROUTE_COMIC_HOME = "comic_home"
 const val ROUTE_COMIC_WORK = "comic_work/{workId}"
 const val ROUTE_COMIC_READER = "comic_reader/{episodeId}"
 const val ROUTE_COMIC_SEARCH = "comic_search"
+const val ROUTE_SETTINGS = "settings/{category}"
 
 /**
  * 应用根导航：除 main 外全部全屏隐藏底栏；内层 Tab 须经 MainShell 回调上抛至顶层路由。
@@ -140,6 +145,7 @@ fun PixivNavGraph(
     val rootRoute = if (isLoggedIn) ROUTE_MAIN else ROUTE_AUTH
     val startDestination = rememberSaveable { rootRoute }
     val rootRoutePattern = if (rootRoute == ROUTE_MAIN) MAIN_ROUTE_PATTERN else rootRoute
+    var tourReplayKey by rememberSaveable { mutableIntStateOf(0) }
 
     // 仅外层确实位于栈底时退出 Activity，避免拦截叠加的搜索主壳返回
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -273,6 +279,10 @@ fun PixivNavGraph(
                     onOpenComic = {
                         navController.navigate(ROUTE_COMIC_HOME)
                     },
+                    onOpenSettings = { category ->
+                        navController.navigate("settings/${category.routeValue}")
+                    },
+                    tourReplayKey = tourReplayKey,
                     onOpenViewer = { id, page ->
                         navController.navigate("viewer/$id?page=$page")
                     },
@@ -950,6 +960,20 @@ fun PixivNavGraph(
                 onBack = { navController.safeBack() },
                 onOpenWork = { workId ->
                     navController.navigate("comic_work/$workId")
+                },
+            )
+        }
+        composable(
+            route = ROUTE_SETTINGS,
+            arguments = listOf(navArgument("category") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val category = MeSettingsCategory.parse(backStackEntry.arguments?.getString("category"))
+            MeSettingsRoute(
+                category = category,
+                onBack = { navController.safeBack() },
+                onReplayTour = {
+                    tourReplayKey++
+                    navController.safeBack()
                 },
             )
         }

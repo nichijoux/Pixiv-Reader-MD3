@@ -9,14 +9,15 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,12 +35,13 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.pixiv.reader.core.ui.component.layout.SectionSpacer
+import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
-import com.pixiv.reader.core.ui.theme.SettingAccentGreen
+import com.pixiv.reader.core.ui.theme.SettingAccentOrange
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
-import com.pixiv.reader.core.ui.theme.Spacing
 
 /**
  * 选择器直接定位到 Download：Android 11+ 禁止授权存储卷根目录（会弹隐私提示拦下选择）。
@@ -49,13 +51,31 @@ private val DOWNLOAD_DOCUMENT_URI = Uri.parse(
 )
 
 @Composable
+internal fun rememberExportDirName(novelExportDir: String): String {
+    val context = LocalContext.current
+    return remember(novelExportDir) {
+        if (novelExportDir.isBlank()) {
+            context.getString(R.string.me_export_dir_default)
+        } else {
+            androidx.documentfile.provider.DocumentFile.fromTreeUri(context, Uri.parse(novelExportDir))?.name
+                ?.takeIf { it.isNotBlank() }
+                ?: context.getString(R.string.me_export_dir_default)
+        }
+    }
+}
+
+@Composable
 internal fun MeSystemSection(
-    autoUpdate: Boolean,
     novelExportDir: String,
     cacheSize: String,
-    onSetAutoUpdate: (Boolean) -> Unit,
-    onPickExportDir: (android.net.Uri) -> Unit,
+    illustFolderByAuthor: Boolean,
+    illustFileNameTemplate: String,
+    novelFileNameTemplate: String,
+    onPickExportDir: (Uri) -> Unit,
     onResetExportDir: () -> Unit,
+    onSetIllustFolderByAuthor: (Boolean) -> Unit,
+    onOpenIllustFileNameTemplate: () -> Unit,
+    onOpenFileNameTemplate: () -> Unit,
     onClearCache: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -84,15 +104,7 @@ internal fun MeSystemSection(
     ) { uri ->
         if (uri != null) onPickExportDir(uri)
     }
-    val exportDirName = remember(novelExportDir) {
-        if (novelExportDir.isBlank()) {
-            context.getString(R.string.me_export_dir_default)
-        } else {
-            androidx.documentfile.provider.DocumentFile.fromTreeUri(context, android.net.Uri.parse(novelExportDir))?.name
-                ?.takeIf { it.isNotBlank() }
-                ?: context.getString(R.string.me_export_dir_default)
-        }
-    }
+    val exportDirName = rememberExportDirName(novelExportDir)
     val (notificationsEnabled, liveUpdatesEnabled) = notificationStatus
     val notificationSubtitle = when {
         !notificationsEnabled -> stringResource(R.string.me_download_notif_disabled)
@@ -102,70 +114,106 @@ internal fun MeSystemSection(
             stringResource(R.string.me_download_notif_live_disabled)
         else -> stringResource(R.string.me_download_notif_enabled)
     }
-    MeGroupCard {
-        MeSwitchRow(
-            icon = Icons.Filled.SystemUpdateAlt,
-            title = stringResource(R.string.me_auto_update),
-            subtitle = stringResource(R.string.me_auto_update_desc),
-            checked = autoUpdate,
-            accent = SettingAccentGreen,
-            onCheckedChange = onSetAutoUpdate,
-        )
-        MeRow(
-            icon = Icons.Filled.NotificationsActive,
-            title = stringResource(R.string.me_download_notifications),
-            subtitle = notificationSubtitle,
-            subtitleMaxLines = 1,
-            accent = SettingAccentTeal,
-            trailing = { MeArrowTrailing() },
-            onClick = {
-                val postGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                    ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.POST_NOTIFICATIONS,
-                    ) == PackageManager.PERMISSION_GRANTED
-                when {
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !postGranted ->
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    !notificationsEnabled ->
-                        openNotificationSettings(context)
-                    Build.VERSION.SDK_INT >= 36 && !liveUpdatesEnabled ->
-                        openPromotedNotificationSettings(context)
-                    else ->
-                        openNotificationSettings(context)
-                }
-            },
-        )
-        MeRow(
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SectionTitle(
+            text = stringResource(R.string.me_settings_group_download_files),
             icon = Icons.Filled.FolderOpen,
-            title = stringResource(R.string.me_export_dir),
-            subtitle = stringResource(R.string.me_export_dir_value, exportDirName),
-            subtitleMaxLines = 1,
             accent = SettingAccentBlue,
-            trailing = {
-                if (novelExportDir.isNotBlank()) {
-                    TextButton(onClick = onResetExportDir) {
-                        Text(stringResource(R.string.me_export_dir_reset))
+        )
+        MeGroupCard {
+            MeRow(
+                icon = Icons.Filled.FolderOpen,
+                title = stringResource(R.string.me_export_dir),
+                subtitle = stringResource(R.string.me_export_dir_value, exportDirName),
+                subtitleMaxLines = 1,
+                accent = SettingAccentBlue,
+                trailing = {
+                    if (novelExportDir.isNotBlank()) {
+                        TextButton(onClick = onResetExportDir) {
+                            Text(stringResource(R.string.me_export_dir_reset))
+                        }
+                    } else {
+                        MeArrowTrailing()
                     }
-                }
-            },
-            // 避免从存储根进入时被系统「保护隐私」限制拦截
-            onClick = { exportDirLauncher.launch(DOWNLOAD_DOCUMENT_URI) },
+                },
+                // 避免从存储根进入时被系统「保护隐私」限制拦截
+                onClick = { exportDirLauncher.launch(DOWNLOAD_DOCUMENT_URI) },
+            )
+            MeSwitchRow(
+                icon = Icons.Filled.FolderCopy,
+                title = stringResource(R.string.me_illust_folder_by_author),
+                subtitle = stringResource(R.string.me_illust_folder_by_author_desc),
+                checked = illustFolderByAuthor,
+                accent = SettingAccentBlue,
+                onCheckedChange = onSetIllustFolderByAuthor,
+            )
+            MeRow(
+                icon = Icons.Filled.Image,
+                title = stringResource(R.string.me_illust_file_name_template),
+                subtitle = illustFileNameTemplate,
+                subtitleMaxLines = 1,
+                accent = SettingAccentOrange,
+                trailing = { MeArrowTrailing() },
+                onClick = onOpenIllustFileNameTemplate,
+            )
+            MeRow(
+                icon = Icons.Filled.Description,
+                title = stringResource(R.string.me_novel_file_name_template),
+                subtitle = novelFileNameTemplate,
+                subtitleMaxLines = 1,
+                accent = SettingAccentOrange,
+                trailing = { MeArrowTrailing() },
+                onClick = onOpenFileNameTemplate,
+            )
+        }
+
+        SectionSpacer()
+        SectionTitle(
+            text = stringResource(R.string.me_settings_group_notif_cache),
+            icon = Icons.Filled.NotificationsActive,
+            accent = SettingAccentTeal,
         )
-        // 确认弹窗由 MeRoute 持有，行内按钮与整行点击走同一条路径
-        MeRow(
-            icon = Icons.Filled.DeleteSweep,
-            title = stringResource(R.string.me_clear_cache),
-            subtitle = stringResource(R.string.me_cache_size, cacheSize),
-            subtitleMaxLines = 1,
-            accent = SettingAccentAmber,
-            trailing = {
-                TextButton(onClick = onClearCache) {
-                    Text(stringResource(R.string.me_clear), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            onClick = onClearCache,
-        )
+        MeGroupCard {
+            MeRow(
+                icon = Icons.Filled.NotificationsActive,
+                title = stringResource(R.string.me_download_notifications),
+                subtitle = notificationSubtitle,
+                subtitleMaxLines = 1,
+                accent = SettingAccentTeal,
+                trailing = { MeArrowTrailing() },
+                onClick = {
+                    val postGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) == PackageManager.PERMISSION_GRANTED
+                    when {
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !postGranted ->
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        !notificationsEnabled ->
+                            openNotificationSettings(context)
+                        Build.VERSION.SDK_INT >= 36 && !liveUpdatesEnabled ->
+                            openPromotedNotificationSettings(context)
+                        else ->
+                            openNotificationSettings(context)
+                    }
+                },
+            )
+            MeRow(
+                icon = Icons.Filled.DeleteSweep,
+                title = stringResource(R.string.me_clear_cache),
+                subtitle = stringResource(R.string.me_cache_size, cacheSize),
+                subtitleMaxLines = 1,
+                accent = SettingAccentAmber,
+                trailing = {
+                    TextButton(onClick = onClearCache) {
+                        Text(stringResource(R.string.me_clear), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                onClick = onClearCache,
+            )
+        }
     }
 }
 

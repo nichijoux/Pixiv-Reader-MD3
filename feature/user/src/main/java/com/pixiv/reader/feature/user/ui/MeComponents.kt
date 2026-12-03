@@ -3,10 +3,12 @@ package com.pixiv.reader.feature.user.ui
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -18,6 +20,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
@@ -39,6 +43,7 @@ import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.SettingsCardItem
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 
 /**
@@ -174,6 +179,94 @@ internal fun MeItemGroup(items: List<SettingsCardItem>) {
                 trailing = { MeArrowTrailing(item.trailingIcon) },
                 onClick = item.onClick,
             )
+        }
+    }
+}
+
+@Composable
+internal fun MeQuickGrid(
+    items: List<SettingsCardItem>,
+    columns: Int = 2,
+    modifier: Modifier = Modifier,
+) {
+    val safeColumns = columns.coerceAtLeast(1)
+    val rows = items.chunked(safeColumns)
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        rows.forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                rowItems.forEach { item ->
+                    MeQuickTile(
+                        item = item,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                repeat(safeColumns - rowItems.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeQuickTile(
+    item: SettingsCardItem,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = rememberHapticCue()
+    val interactionSource = remember { MutableInteractionSource() }
+    val iconAccent = if (item.accent == Color.Unspecified) MaterialTheme.colorScheme.primary else item.accent
+    Surface(
+        onClick = {
+            haptic(PixivHaptics.HapticCue.SELECT)
+            item.onClick()
+        },
+        interactionSource = interactionSource,
+        shape = AppShapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.pressScale(interactionSource = interactionSource),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .padding(horizontal = Spacing.md, vertical = Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
+        ) {
+            AccentIconBadge(
+                icon = item.icon,
+                accent = iconAccent,
+                size = Sizes.s36,
+                cornerRadius = 10.dp,
+                iconSize = Sizes.s18,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (item.description.isNotBlank()) {
+                    Text(
+                        text = item.description,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = Spacing.xxs),
+                    )
+                }
+            }
         }
     }
 }

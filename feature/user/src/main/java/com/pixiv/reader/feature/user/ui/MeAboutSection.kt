@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +29,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import com.pixiv.reader.core.ui.component.layout.SectionSpacer
+import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -59,6 +62,8 @@ private fun drawableToBitmap(drawable: Drawable): Bitmap {
 @Composable
 internal fun MeAboutSection(
     versionName: String,
+    autoUpdate: Boolean,
+    onSetAutoUpdate: (Boolean) -> Unit,
     onReplayTour: () -> Unit,
     onOpenChangelog: () -> Unit,
     onCheckUpdate: () -> Unit,
@@ -68,85 +73,113 @@ internal fun MeAboutSection(
     val appIcon = remember {
         drawableToBitmap(context.packageManager.getApplicationIcon(context.packageName))
     }
-    MeGroupCard {
-        Column(modifier = Modifier.fillMaxWidth().padding(Spacing.lg)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    bitmap = appIcon.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = Modifier.size(Sizes.s40),
-                )
-                Column(modifier = Modifier.padding(start = Spacing.md)) {
-                    Text(
-                        text = "Pixiv Reader",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+    Column(modifier = Modifier.fillMaxWidth()) {
+        MeGroupCard {
+            Column(modifier = Modifier.fillMaxWidth().padding(Spacing.lg)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        bitmap = appIcon.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier.size(Sizes.s40),
                     )
-                    Text(
-                        text = stringResource(R.string.me_version, versionName),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(modifier = Modifier.padding(start = Spacing.md)) {
+                        Text(
+                            text = "Pixiv Reader",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = stringResource(R.string.me_version, versionName),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
+                Text(
+                    text = stringResource(R.string.me_about_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Spacing.smPlus),
+                )
             }
-            Text(
-                text = stringResource(R.string.me_about_description),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = Spacing.smPlus),
+        }
+
+        SectionSpacer()
+        SectionTitle(
+            text = stringResource(R.string.me_settings_group_updates_guide),
+            icon = Icons.Filled.SystemUpdate,
+            accent = SettingAccentGreen,
+        )
+        MeGroupCard {
+            MeSwitchRow(
+                icon = Icons.Filled.SystemUpdateAlt,
+                title = stringResource(R.string.me_auto_update),
+                subtitle = stringResource(R.string.me_auto_update_desc),
+                checked = autoUpdate,
+                accent = SettingAccentGreen,
+                onCheckedChange = onSetAutoUpdate,
+            )
+            MeRow(
+                icon = Icons.Filled.SystemUpdate,
+                title = stringResource(R.string.me_check_update),
+                accent = SettingAccentViolet,
+                trailing = { MeArrowTrailing() },
+                onClick = onCheckUpdate,
+            )
+            MeRow(
+                icon = Icons.Filled.NewReleases,
+                title = stringResource(R.string.me_changelog),
+                subtitle = stringResource(R.string.me_changelog_desc, versionName),
+                accent = SettingAccentGreen,
+                trailing = { MeArrowTrailing() },
+                onClick = onOpenChangelog,
+            )
+            MeRow(
+                icon = Icons.Filled.Explore,
+                title = stringResource(R.string.me_replay_tour),
+                subtitle = stringResource(R.string.me_replay_tour_desc),
+                accent = SettingAccentAmber,
+                trailing = { MeArrowTrailing() },
+                onClick = onReplayTour,
             )
         }
-        MeRow(
-            icon = Icons.AutoMirrored.Filled.OpenInNew,
-            title = stringResource(R.string.me_open_source_repo),
-            subtitle = OPEN_SOURCE_URL_DISPLAY,
-            subtitleMaxLines = 1,
-            accent = SettingAccentBlue,
-            trailing = {
-                MeArrowTrailing(Icons.AutoMirrored.Filled.OpenInNew)
-            },
-            onClick = {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OPEN_SOURCE_URL)))
-                }
-            },
-        )
-        MeRow(
+
+        SectionSpacer()
+        SectionTitle(
+            text = stringResource(R.string.me_settings_group_open_source),
             icon = Icons.Filled.Code,
-            title = stringResource(R.string.me_open_source_license),
-            subtitle = stringResource(R.string.me_open_source_license_desc),
-            accent = SettingAccentTeal,
-            trailing = {
-                MeArrowTrailing(Icons.AutoMirrored.Filled.OpenInNew)
-            },
-            onClick = {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OPEN_SOURCE_LICENSE_URL)))
-                }
-            },
+            accent = SettingAccentBlue,
         )
-        MeRow(
-            icon = Icons.Filled.Explore,
-            title = stringResource(R.string.me_replay_tour),
-            subtitle = stringResource(R.string.me_replay_tour_desc),
-            accent = SettingAccentAmber,
-            trailing = { MeArrowTrailing() },
-            onClick = onReplayTour,
-        )
-        MeRow(
-            icon = Icons.Filled.NewReleases,
-            title = stringResource(R.string.me_changelog),
-            subtitle = stringResource(R.string.me_changelog_desc, versionName),
-            accent = SettingAccentGreen,
-            trailing = { MeArrowTrailing() },
-            onClick = onOpenChangelog,
-        )
-        MeRow(
-            icon = Icons.Filled.SystemUpdate,
-            title = stringResource(R.string.me_check_update),
-            accent = SettingAccentViolet,
-            trailing = { MeArrowTrailing() },
-            onClick = onCheckUpdate,
-        )
+        MeGroupCard {
+            MeRow(
+                icon = Icons.AutoMirrored.Filled.OpenInNew,
+                title = stringResource(R.string.me_open_source_repo),
+                subtitle = OPEN_SOURCE_URL_DISPLAY,
+                subtitleMaxLines = 1,
+                accent = SettingAccentBlue,
+                trailing = {
+                    MeArrowTrailing(Icons.AutoMirrored.Filled.OpenInNew)
+                },
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OPEN_SOURCE_URL)))
+                    }
+                },
+            )
+            MeRow(
+                icon = Icons.Filled.Code,
+                title = stringResource(R.string.me_open_source_license),
+                subtitle = stringResource(R.string.me_open_source_license_desc),
+                accent = SettingAccentTeal,
+                trailing = {
+                    MeArrowTrailing(Icons.AutoMirrored.Filled.OpenInNew)
+                },
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OPEN_SOURCE_LICENSE_URL)))
+                    }
+                },
+            )
+        }
     }
 }

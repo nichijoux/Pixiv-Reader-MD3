@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -19,6 +20,8 @@ import androidx.compose.ui.res.stringResource
 import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.ThemeMode
+import com.pixiv.reader.core.ui.component.layout.SectionSpacer
+import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
@@ -56,96 +59,121 @@ internal fun MeAppearanceSection(
         if (!fontFollowsSystem && fontScale != selectedFontScale) onSetFontScale(selectedFontScale)
     }
 
-    MeGroupCard {
-        val themeModes = listOf(
-            ThemeMode.FOLLOW_SYSTEM to R.string.me_theme_follow_system,
-            ThemeMode.LIGHT to R.string.me_theme_light,
-            ThemeMode.DARK to R.string.me_theme_dark,
-        )
-        MeSegmentedRow(
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SectionTitle(
+            text = stringResource(R.string.me_settings_group_theme),
             icon = Icons.Filled.Palette,
-            title = stringResource(R.string.me_theme_mode),
-            selected = themeMode,
-            options = themeModes,
             accent = SettingAccentViolet,
-            onSelect = onSetThemeMode,
         )
-        MeSwitchRow(
-            icon = Icons.Filled.AutoAwesome,
-            title = stringResource(R.string.me_dynamic_color),
-            subtitle = stringResource(R.string.me_dynamic_color_desc),
-            checked = dynamicColor,
-            accent = SettingAccentPink,
-            onCheckedChange = onSetDynamicColor,
-        )
-        // 关闭时全 App 图标/空态/徽标回退主题单色（各组件经 resolveAccent 解析）
-        MeSwitchRow(
-            icon = Icons.Filled.ColorLens,
-            title = stringResource(R.string.me_color_style),
-            subtitle = stringResource(R.string.me_color_style_desc),
-            checked = colorStyleEnabled,
-            accent = SettingAccentViolet,
-            onCheckedChange = onSetColorStyleEnabled,
-        )
-        // 仅手机端生效（平板为左侧栏）
-        val navBarStyles = listOf(
-            BottomNavBarStyle.DOCKED to R.string.me_nav_bar_style_docked,
-            BottomNavBarStyle.FLOATING_CAPSULE to R.string.me_nav_bar_style_floating,
-        )
-        MeSegmentedRow(
-            icon = Icons.Filled.Dock,
-            title = stringResource(R.string.me_nav_bar_style),
-            subtitle = stringResource(R.string.me_nav_bar_style_desc),
-            selected = bottomNavBarStyle,
-            options = navBarStyles,
-            accent = SettingAccentOrange,
-            onSelect = onSetBottomNavBarStyle,
-        )
-        MeSwitchRow(
-            icon = Icons.Filled.FormatSize,
-            title = stringResource(R.string.me_font_follow_system),
-            subtitle = stringResource(R.string.me_font_follow_system_desc),
-            checked = fontFollowsSystem,
-            accent = SettingAccentBlue,
-            onCheckedChange = onSetFontFollowsSystem,
-        )
-        if (!fontFollowsSystem) {
-            MeRow(
-                icon = Icons.Filled.FormatSize,
-                title = stringResource(R.string.me_font_scale),
-                subtitle = stringResource(R.string.me_font_scale_desc),
-                accent = SettingAccentBlue,
-                trailing = {
-                    Text(
-                        text = "${(selectedFontScale * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                },
+        MeGroupCard {
+            val themeModes = listOf(
+                ThemeMode.FOLLOW_SYSTEM to R.string.me_theme_follow_system,
+                ThemeMode.LIGHT to R.string.me_theme_light,
+                ThemeMode.DARK to R.string.me_theme_dark,
             )
-            Slider(
-                value = selectedFontScale,
-                onValueChange = { onSetFontScale(snapAppearanceFontScale(it)) },
-                valueRange = 0.8f..1.3f,
-                steps = 4,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
+            MeSegmentedRow(
+                icon = Icons.Filled.Palette,
+                title = stringResource(R.string.me_theme_mode),
+                selected = themeMode,
+                options = themeModes,
+                accent = SettingAccentViolet,
+                onSelect = onSetThemeMode,
+            )
+            MeSwitchRow(
+                icon = Icons.Filled.AutoAwesome,
+                title = stringResource(R.string.me_dynamic_color),
+                subtitle = stringResource(R.string.me_dynamic_color_desc),
+                checked = dynamicColor,
+                accent = SettingAccentPink,
+                onCheckedChange = onSetDynamicColor,
+            )
+            // 关闭时全 App 图标/空态/徽标回退主题单色（各组件经 resolveAccent 解析）
+            MeSwitchRow(
+                icon = Icons.Filled.ColorLens,
+                title = stringResource(R.string.me_color_style),
+                subtitle = stringResource(R.string.me_color_style_desc),
+                checked = colorStyleEnabled,
+                accent = SettingAccentViolet,
+                onCheckedChange = onSetColorStyleEnabled,
             )
         }
-        MeDropdownRow(
-            icon = Icons.Filled.Translate,
-            title = stringResource(R.string.me_language),
-            currentValue = languageLabel(appLanguage),
-            options = LANG_OPTIONS,
-            accent = SettingAccentTeal,
-            onSelect = { value ->
-                // 切换中/同值不重复触发
-                if (!switchingLanguage && appLanguage != value) {
-                    onSetAppLanguage(value, onLanguageApplied)
-                }
-            },
+
+        SectionSpacer()
+        SectionTitle(
+            text = stringResource(R.string.me_settings_group_layout_text),
+            icon = Icons.Filled.FormatSize,
+            accent = SettingAccentBlue,
         )
+        MeGroupCard {
+            // 仅手机端生效（平板为左侧栏）
+            val navBarStyles = listOf(
+                BottomNavBarStyle.DOCKED to R.string.me_nav_bar_style_docked,
+                BottomNavBarStyle.FLOATING_CAPSULE to R.string.me_nav_bar_style_floating,
+            )
+            MeSegmentedRow(
+                icon = Icons.Filled.Dock,
+                title = stringResource(R.string.me_nav_bar_style),
+                subtitle = stringResource(R.string.me_nav_bar_style_desc),
+                selected = bottomNavBarStyle,
+                options = navBarStyles,
+                accent = SettingAccentOrange,
+                onSelect = onSetBottomNavBarStyle,
+            )
+            MeSwitchRow(
+                icon = Icons.Filled.FormatSize,
+                title = stringResource(R.string.me_font_follow_system),
+                subtitle = stringResource(R.string.me_font_follow_system_desc),
+                checked = fontFollowsSystem,
+                accent = SettingAccentBlue,
+                onCheckedChange = onSetFontFollowsSystem,
+            )
+            if (!fontFollowsSystem) {
+                MeRow(
+                    icon = Icons.Filled.FormatSize,
+                    title = stringResource(R.string.me_font_scale),
+                    subtitle = stringResource(R.string.me_font_scale_desc),
+                    accent = SettingAccentBlue,
+                    trailing = {
+                        Text(
+                            text = "${(selectedFontScale * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                )
+                Slider(
+                    value = selectedFontScale,
+                    onValueChange = { onSetFontScale(snapAppearanceFontScale(it)) },
+                    valueRange = 0.8f..1.3f,
+                    steps = 4,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
+                )
+            }
+        }
+
+        SectionSpacer()
+        SectionTitle(
+            text = stringResource(R.string.me_settings_group_language),
+            icon = Icons.Filled.Translate,
+            accent = SettingAccentTeal,
+        )
+        MeGroupCard {
+            MeDropdownRow(
+                icon = Icons.Filled.Translate,
+                title = stringResource(R.string.me_language),
+                currentValue = appearanceLanguageLabel(appLanguage),
+                options = LANG_OPTIONS,
+                accent = SettingAccentTeal,
+                onSelect = { value ->
+                    // 切换中/同值不重复触发
+                    if (!switchingLanguage && appLanguage != value) {
+                        onSetAppLanguage(value, onLanguageApplied)
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -164,5 +192,14 @@ private val LANG_OPTIONS = listOf(
 )
 
 @Composable
-private fun languageLabel(value: String): String =
+internal fun appearanceLanguageLabel(value: String): String =
     stringResource(LANG_OPTIONS.firstOrNull { it.first == value }?.second ?: R.string.me_language_follow_system)
+
+@Composable
+internal fun themeModeLabel(mode: ThemeMode): String = stringResource(
+    when (mode) {
+        ThemeMode.FOLLOW_SYSTEM -> R.string.me_theme_follow_system
+        ThemeMode.LIGHT -> R.string.me_theme_light
+        ThemeMode.DARK -> R.string.me_theme_dark
+    },
+)

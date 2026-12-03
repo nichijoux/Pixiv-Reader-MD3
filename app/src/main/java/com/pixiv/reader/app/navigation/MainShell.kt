@@ -83,6 +83,7 @@ import com.pixiv.reader.feature.home.HomeRoute
 import com.pixiv.reader.feature.manga.MangaRoute
 import com.pixiv.reader.feature.novel.ui.NovelRoute
 import com.pixiv.reader.feature.user.ui.MeRoute
+import com.pixiv.reader.feature.user.ui.MeSettingsCategory
 import com.pixiv.reader.feature.watchlist.WatchlistSegment
 
 
@@ -215,6 +216,8 @@ fun MainShell(
     onOpenFanbox: () -> Unit,
     onOpenFanboxWeb: (String, String) -> Unit,
     onOpenComic: () -> Unit,
+    onOpenSettings: (MeSettingsCategory) -> Unit = {},
+    tourReplayKey: Int = 0,
     onOpenViewer: (Long, Int) -> Unit,
     onOpenReader: (Long) -> Unit,
     onOpenCover: (String) -> Unit,
@@ -232,6 +235,7 @@ fun MainShell(
     // 仅从首页搜索栏进入搜索时激活 hero 共享边界，退场空闲后自动复位为零开销
     var searchHeroEnabled by rememberSaveable { mutableStateOf(false) }
     var replayingTour by rememberSaveable { mutableStateOf(false) }
+    var lastTourReplayKey by rememberSaveable { mutableIntStateOf(tourReplayKey) }
     val showAppTour = !hasInitialSearch && !discoverOpen && (!onboardingComplete || replayingTour)
     val discoverVisibility = remember { MutableTransitionState(discoverOpen) }
     discoverVisibility.targetState = discoverOpen
@@ -257,6 +261,17 @@ fun MainShell(
                 SearchLaunch(query, initialSearchTagType ?: TagType.ILLUST)
             },
         )
+    }
+    LaunchedEffect(tourReplayKey) {
+        if (tourReplayKey != lastTourReplayKey) {
+            lastTourReplayKey = tourReplayKey
+            searchHeroEnabled = false
+            activeTab = "home_tab"
+            discoverOpen = false
+            activeSearch = null
+            if ("home_tab" !in visitedTabs) visitedTabs.add("home_tab")
+            replayingTour = true
+        }
     }
 
     // 重复点击当前 Tab 递增计数触发滚回顶部；页面侧仅响应变化，防首次进入误滚
@@ -419,14 +434,7 @@ fun MainShell(
                         onOpenFanbox = onOpenFanbox,
                         onOpenFanboxWeb = onOpenFanboxWeb,
                         onOpenComic = onOpenComic,
-                        onReplayTour = {
-                            searchHeroEnabled = false
-                            activeTab = "home_tab"
-                            discoverOpen = false
-                            activeSearch = null
-                            if ("home_tab" !in visitedTabs) visitedTabs.add("home_tab")
-                            replayingTour = true
-                        },
+                        onOpenSettings = onOpenSettings,
                     )
                 }
             }
