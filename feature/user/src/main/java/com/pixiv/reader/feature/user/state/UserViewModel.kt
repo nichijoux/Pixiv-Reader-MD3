@@ -21,6 +21,7 @@ import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
+import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.download.BatchDownloadLauncher
 import com.pixiv.reader.core.network.download.BatchDownloadSpec
 import com.pixiv.reader.core.network.download.BatchStartResult
@@ -62,9 +63,16 @@ class UserViewModel @Inject constructor(
     private val batchDownloadDao: BatchDownloadDao,
     private val batchDownloadLauncher: BatchDownloadLauncher,
     private val favoriteActions: FavoriteActions,
+    private val userPreferences: UserPreferences,
 ) : MessageViewModel() {
 
     private val userId: Long = savedStateHandle.get<Long>("userId") ?: 0L
+    val isSelf: Boolean = userId > 0L && userId == pixivRepository.pixivApi.session.loggedInUid
+
+    val isLocalBlocked: StateFlow<Boolean> = userPreferences.blockedUserIds
+        .map { userId > 0L && userId in it }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** 按「当前登录账号 + 目标作者」唯一锁键观察，严格隔离多账号批次互不挡路。 */
     val activeBatch: StateFlow<BatchDownloadEntity?> =
@@ -317,6 +325,21 @@ class UserViewModel @Inject constructor(
             },
             CoreR.string.core_msg_unfollowed,
         ) { favoriteActions.toggleFollowUser(userId, it, restrict) }
+    }
+
+    fun toggleLocalBlock() {
+        if (userId <= 0L || isSelf) return
+        val currentlyBlocked = isLocalBlocked.value
+        val displayName = _user.value?.name
+        viewModelScope.launch {
+            if (currentlyBlocked) {
+                userPreferences.removeBlockedUser(userId)
+                sendMessage(UiMessage(R.string.user_local_unblocked, type = MessageType.SUCCESS))
+            } else {
+                userPreferences.addBlockedUser(userId, displayName)
+                sendMessage(UiMessage(R.string.user_local_blocked, type = MessageType.SUCCESS))
+            }
+        }
     }
 
     /**

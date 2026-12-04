@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.PersonOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -110,6 +112,7 @@ fun UserRoute(
     val blockState by viewModel.blockState.collectAsStateWithLifecycle()
     val isBlocked = blockState.isOn
     val isBlocking = blockState.inFlight
+    val isLocalBlocked by viewModel.isLocalBlocked.collectAsStateWithLifecycle()
     val section by viewModel.section.collectAsStateWithLifecycle()
     val seriesInfos by viewModel.seriesInfos.collectAsStateWithLifecycle()
     val activeBatch by viewModel.activeBatch.collectAsStateWithLifecycle()
@@ -207,6 +210,22 @@ fun UserRoute(
                         p.total_illusts == 0 && p.total_manga == 0 && p.total_novels == 0
                     } == true
                     if (user != null) {
+                        if (!viewModel.isSelf) {
+                            IconButton(onClick = viewModel::toggleLocalBlock) {
+                                Icon(
+                                    imageVector = if (isLocalBlocked) Icons.Filled.PersonOff else Icons.Outlined.PersonOff,
+                                    contentDescription = stringResource(
+                                        if (isLocalBlocked) R.string.cd_local_unblock_user
+                                        else R.string.cd_local_block_user,
+                                    ),
+                                    tint = if (isLocalBlocked) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { showBatchSheet = true },
                             enabled = !confirmedZeroWorks,

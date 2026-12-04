@@ -49,6 +49,8 @@ private val KEY_THEME_MODE = intPreferencesKey("theme_mode")
 private val KEY_APP_FONT_SCALE = floatPreferencesKey("app_font_scale")
 private val KEY_APP_FONT_FOLLOW_SYSTEM = booleanPreferencesKey("app_font_follow_system")
 private val KEY_SAVED_SEARCHES = stringPreferencesKey("saved_searches")
+private val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+private val KEY_PRIVACY_SCREEN_ENABLED = booleanPreferencesKey("privacy_screen_enabled")
 
 private fun Preferences.appFontFollowsSystem(): Boolean =
     this[KEY_APP_FONT_FOLLOW_SYSTEM] ?: !contains(KEY_APP_FONT_SCALE)
@@ -63,6 +65,8 @@ data class StartupPrefs(
     val bottomNavBarStyle: BottomNavBarStyle = BottomNavBarStyle.DOCKED,
     val appFontScale: Float = 1f,
     val appFontFollowsSystem: Boolean = true,
+    val appLockEnabled: Boolean = false,
+    val privacyScreenEnabled: Boolean = false,
 )
 
 private const val STARTUP_MMKV_ID = "pixiv_startup_prefs"
@@ -75,6 +79,8 @@ private const val MK_COLOR_STYLE = "color_style_enabled"
 private const val MK_BOTTOM_NAV_BAR_STYLE = "bottom_nav_bar_style"
 private const val MK_APP_FONT_SCALE = "app_font_scale"
 private const val MK_APP_FONT_FOLLOW_SYSTEM = "app_font_follow_system"
+private const val MK_APP_LOCK_ENABLED = "app_lock_enabled"
+private const val MK_PRIVACY_SCREEN_ENABLED = "privacy_screen_enabled"
 
 /**
  * 冷启动镜像缓存（MMKV mmap 微秒级同步读）：仅在未迁移时回退一次 DataStore 同步读并落盘镜像，
@@ -96,6 +102,8 @@ private fun writeStartupSnapshotToMmkv(kv: MMKV, snapshot: StartupPrefs) {
     kv.encode(MK_BOTTOM_NAV_BAR_STYLE, snapshot.bottomNavBarStyle.value)
     kv.encode(MK_APP_FONT_SCALE, snapshot.appFontScale)
     kv.encode(MK_APP_FONT_FOLLOW_SYSTEM, snapshot.appFontFollowsSystem)
+    kv.encode(MK_APP_LOCK_ENABLED, snapshot.appLockEnabled)
+    kv.encode(MK_PRIVACY_SCREEN_ENABLED, snapshot.privacyScreenEnabled)
     kv.encode(MK_MIGRATED, true)
 }
 
@@ -114,6 +122,8 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
             ),
             appFontScale = kv.decodeFloat(MK_APP_FONT_SCALE, 1f),
             appFontFollowsSystem = kv.decodeBool(MK_APP_FONT_FOLLOW_SYSTEM, true),
+            appLockEnabled = kv.decodeBool(MK_APP_LOCK_ENABLED, false),
+            privacyScreenEnabled = kv.decodeBool(MK_PRIVACY_SCREEN_ENABLED, false),
         )
     }
     val prefs = runBlocking { context.dataStore.data.first() }
@@ -128,6 +138,8 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
         ),
         appFontScale = prefs[KEY_APP_FONT_SCALE] ?: 1f,
         appFontFollowsSystem = prefs.appFontFollowsSystem(),
+        appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false,
+        privacyScreenEnabled = prefs[KEY_PRIVACY_SCREEN_ENABLED] ?: false,
     )
     if (kv != null) {
         writeStartupSnapshotToMmkv(kv, snapshot)
@@ -227,6 +239,35 @@ class UserPreferences @Inject constructor(
     /** 纯本地就地屏蔽集合，条目格式 `illust:123` / `novel:456`，不上报服务端。 */
     val blockedTargets: Flow<Set<String>> =
         context.dataStore.data.map { prefs -> prefs[KEY_BLOCKED_TARGETS] ?: emptySet() }
+
+    /** 纯本地屏蔽画师集合，持久化格式 `userId|userName`，不上报服务端、不受官方拉黑名额限制。 */
+    val blockedUsers: Flow<Map<Long, String>> =
+        context.dataStore.data.map { prefs ->
+            buildMap {
+                for (raw in prefs[KEY_BLOCKED_USERS].orEmpty()) {
+                    val sep = raw.indexOf('|')
+                    val idStr = if (sep >= 0) raw.substring(0, sep) else raw
+                    val id = idStr.toLongOrNull() ?: continue
+                    val name = if (sep >= 0) raw.substring(sep + 1) else ""
+                    put(id, name)
+                }
+            }
+        }
+
+    val blockedUserIds: Flow<Set<Long>> = blockedUsers.map { it.keys }
+
+    val appLockEnabled: Flow<Boolean> =
+        context.dataStore.data.map { it[KEY_APP_LOCK_ENABLED] ?: false }
+
+    val privacyScreenEnabled: Flow<Boolean> =
+        context.dataStore.data.map { it[KEY_PRIVACY_SCREEN_ENABLED] ?: false }
+
+    val filterSpamComments: Flow<Boolean> =
+        context.dataStore.data.map { it[KEY_FILTER_SPAM_COMMENTS] ?: false }
+
+    val commentFilterRules: Flow<List<String>> = context.dataStore.data.map { prefs ->
+        prefs[KEY_COMMENT_FILTER_RULES]?.split("\n")?.filter { it.isNotBlank() } ?: emptyList()
+    }
 
     val searchFilterSort: Flow<String> =
         context.dataStore.data.map { it[KEY_SEARCH_SORT] ?: "popular_desc" }
@@ -368,6 +409,69 @@ class UserPreferences @Inject constructor(
             prefs[KEY_BLOCKED_TARGETS] = (prefs[KEY_BLOCKED_TARGETS] ?: emptySet()) - "$type:$id"
         }
 
+    suspend fun addBlockedUser(userId: Long, name: String? = null) {
+        if (userId <= 0L) return
+        val cleanName = name.orEmpty().replace('\n', ' ').trim()
+        context.dataStore.edit { prefs ->
+            val current = prefs[KEY_BLOCKED_USERS].orEmpty()
+                .filterNot { it == userId.toString() || it.startsWith("$userId|") }
+                .toSet()
+            prefs[KEY_BLOCKED_USERS] = current + "$userId|$cleanName"
+        }
+    }
+
+    suspend fun removeBlockedUser(userId: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_BLOCKED_USERS] = prefs[KEY_BLOCKED_USERS].orEmpty()
+                .filterNot { it == userId.toString() || it.startsWith("$userId|") }
+                .toSet()
+        }
+    }
+
+    suspend fun setAppLockEnabled(value: Boolean) {
+        context.dataStore.edit { it[KEY_APP_LOCK_ENABLED] = value }
+        openStartupMmkv(context)?.encode(MK_APP_LOCK_ENABLED, value)
+    }
+
+    suspend fun setPrivacyScreenEnabled(value: Boolean) {
+        context.dataStore.edit { it[KEY_PRIVACY_SCREEN_ENABLED] = value }
+        openStartupMmkv(context)?.encode(MK_PRIVACY_SCREEN_ENABLED, value)
+    }
+
+    suspend fun setFilterSpamComments(value: Boolean) =
+        context.dataStore.edit { it[KEY_FILTER_SPAM_COMMENTS] = value }
+
+    suspend fun addCommentFilterRule(rule: String) {
+        val trimmed = rule.trim().replace("\n", " ")
+        if (trimmed.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[KEY_COMMENT_FILTER_RULES]
+                ?.split("\n")
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() }
+                .orEmpty()
+            if (trimmed !in current) {
+                prefs[KEY_COMMENT_FILTER_RULES] = (current + trimmed).joinToString("\n")
+            }
+        }
+    }
+
+    suspend fun removeCommentFilterRule(rule: String) {
+        val trimmed = rule.trim()
+        if (trimmed.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val updated = prefs[KEY_COMMENT_FILTER_RULES]
+                ?.split("\n")
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() && it != trimmed }
+                .orEmpty()
+            prefs[KEY_COMMENT_FILTER_RULES] = updated.joinToString("\n")
+        }
+    }
+
+    suspend fun clearCommentFilterRules() =
+        context.dataStore.edit { it[KEY_COMMENT_FILTER_RULES] = "" }
+
     suspend fun setSearchFilterSort(value: String) =
         context.dataStore.edit { it[KEY_SEARCH_SORT] = value }
     suspend fun setSearchFilterTarget(value: String) =
@@ -419,6 +523,9 @@ class UserPreferences @Inject constructor(
         val KEY_HOT_TAGS_AT = longPreferencesKey("hot_tags_updated_at")
         val KEY_MUTED_TAGS = stringPreferencesKey("muted_tags")
         val KEY_BLOCKED_TARGETS = stringSetPreferencesKey("blocked_targets")
+        val KEY_BLOCKED_USERS = stringSetPreferencesKey("blocked_users")
+        val KEY_FILTER_SPAM_COMMENTS = booleanPreferencesKey("filter_spam_comments")
+        val KEY_COMMENT_FILTER_RULES = stringPreferencesKey("comment_filter_rules")
         val KEY_NOVEL_EXPORT_DIR = stringPreferencesKey("novel_export_dir")
         val KEY_NOVEL_FILE_NAME_TEMPLATE = stringPreferencesKey("novel_file_name_template")
         val KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES = stringPreferencesKey("novel_file_name_template_series")

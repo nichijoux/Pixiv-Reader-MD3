@@ -41,6 +41,16 @@ class BlockedViewModel @Inject constructor(
     val localBlockedWorks: StateFlow<Set<String>> =
         userPreferences.blockedTargets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    /** 纯本地屏蔽画师映射（userId -> userName），不消耗官方拉黑名额。 */
+    val localBlockedUsers: StateFlow<Map<Long, String>> =
+        userPreferences.blockedUsers.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val filterSpamComments: StateFlow<Boolean> =
+        userPreferences.filterSpamComments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val commentFilterRules: StateFlow<List<String>> =
+        userPreferences.commentFilterRules.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
@@ -93,6 +103,32 @@ class BlockedViewModel @Inject constructor(
         val id = parts[1].toLongOrNull() ?: return
         viewModelScope.launch {
             runCatching { userPreferences.removeBlockedTarget(type, id) }
+        }
+    }
+
+    fun removeLocalBlockedUser(userId: Long) {
+        viewModelScope.launch {
+            runCatching { userPreferences.removeBlockedUser(userId) }
+        }
+    }
+
+    fun setFilterSpamComments(enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching { userPreferences.setFilterSpamComments(enabled) }
+        }
+    }
+
+    fun addCommentFilterRule(rule: String) {
+        val r = rule.trim()
+        if (r.isBlank()) return
+        viewModelScope.launch {
+            runCatching { userPreferences.addCommentFilterRule(r) }
+        }
+    }
+
+    fun removeCommentFilterRule(rule: String) {
+        viewModelScope.launch {
+            runCatching { userPreferences.removeCommentFilterRule(rule) }
         }
     }
 

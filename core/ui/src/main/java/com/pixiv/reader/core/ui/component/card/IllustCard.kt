@@ -123,6 +123,7 @@ fun IllustCard(
         title = { illust.title },
         payload = { gson.toJson(illust) },
         coverUrl = { illust.image_urls?.square_medium ?: illust.image_urls?.medium },
+        authorId = illust.user?.id,
         authorName = { illust.user?.name },
         onClick = {
             // 点击瞬间写入封面快照供详情加载期占位衔接 morph，避免数据到达前的飞入空窗

@@ -28,6 +28,9 @@ class AppCardActions @Inject constructor(
     private val _blockedIds = MutableStateFlow<Set<String>>(emptySet())
     override val blockedIds: StateFlow<Set<String>> = _blockedIds.asStateFlow()
 
+    private val _blockedUserIds = MutableStateFlow<Set<Long>>(emptySet())
+    override val blockedUserIds: StateFlow<Set<Long>> = _blockedUserIds.asStateFlow()
+
     private val _mutedTags = MutableStateFlow<Set<String>>(emptySet())
     override val mutedTags: StateFlow<Set<String>> = _mutedTags.asStateFlow()
 
@@ -41,6 +44,9 @@ class AppCardActions @Inject constructor(
         }
         scope.launch {
             userPreferences.blockedTargets.collect { _blockedIds.value = it }
+        }
+        scope.launch {
+            userPreferences.blockedUserIds.collect { _blockedUserIds.value = it }
         }
         // 预先规范化为小写集合，避免卡片高频渲染期重复处理
         scope.launch {
@@ -79,6 +85,17 @@ class AppCardActions @Inject constructor(
                 userPreferences.removeBlockedTarget(targetType, targetId)
             } else {
                 userPreferences.addBlockedTarget(targetType, targetId)
+            }
+        }
+    }
+
+    override fun toggleBlockUser(userId: Long, userName: String?) {
+        if (userId <= 0L) return
+        appScope.launch {
+            if (userId in _blockedUserIds.value) {
+                userPreferences.removeBlockedUser(userId)
+            } else {
+                userPreferences.addBlockedUser(userId, userName)
             }
         }
     }

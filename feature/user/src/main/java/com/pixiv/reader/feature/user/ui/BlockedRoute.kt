@@ -27,7 +27,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Comment
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -91,14 +94,19 @@ import com.pixiv.reader.feature.user.state.BlockedViewModel
 @Composable
 fun BlockedRoute(
     onBack: () -> Unit,
+    onOpenUser: (Long) -> Unit = {},
     viewModel: BlockedViewModel = hiltViewModel(),
 ) {
     val mutedUsers by viewModel.mutedUsers.collectAsStateWithLifecycle()
     val mutedTags by viewModel.mutedTags.collectAsStateWithLifecycle()
     val localTags by viewModel.localTags.collectAsStateWithLifecycle()
     val localBlockedWorks by viewModel.localBlockedWorks.collectAsStateWithLifecycle()
+    val localBlockedUsers by viewModel.localBlockedUsers.collectAsStateWithLifecycle()
+    val filterSpamComments by viewModel.filterSpamComments.collectAsStateWithLifecycle()
+    val commentFilterRules by viewModel.commentFilterRules.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     var showAddTagDialog by rememberSaveable { mutableStateOf(false) }
+    var showAddCommentRuleDialog by rememberSaveable { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var pendingDeleteTag by remember { mutableStateOf<String?>(null) }
 
@@ -265,6 +273,147 @@ fun BlockedRoute(
                         }
                     }
 
+                    // ── 本地屏蔽画师 ──
+                    item(key = "local_users_card") {
+                        SectionSpacer()
+                        SectionTitle(
+                            text = stringResource(R.string.blocked_local_users_title),
+                            icon = Icons.Filled.PersonOff,
+                            accent = SettingAccentBlue,
+                        )
+                        MeGroupCard {
+                            Column(modifier = Modifier.padding(Spacing.lg)) {
+                                Text(
+                                    text = stringResource(R.string.blocked_local_users_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (localBlockedUsers.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.blocked_local_users_empty),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = Spacing.md),
+                                    )
+                                } else {
+                                    Spacer(Modifier.height(Spacing.smPlus))
+                                    val sortedUsers = remember(localBlockedUsers) {
+                                        localBlockedUsers.entries.sortedBy { it.key }
+                                    }
+                                    sortedUsers.forEachIndexed { index, (uid, name) ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(AppShapes.large)
+                                                .clickable { onOpenUser(uid) }
+                                                .padding(vertical = Spacing.xs),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            UserAvatar(
+                                                name = name.ifBlank { "ID" },
+                                                avatarUrl = null,
+                                                modifier = Modifier.size(Sizes.s36),
+                                            )
+                                            Column(
+                                                modifier = Modifier
+                                                    .padding(start = Spacing.md)
+                                                    .weight(1f),
+                                            ) {
+                                                Text(
+                                                    text = name.ifBlank { "ID $uid" },
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                if (name.isNotBlank()) {
+                                                    Text(
+                                                        text = "ID $uid",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                            TextButton(
+                                                onClick = { viewModel.removeLocalBlockedUser(uid) },
+                                                shape = AppShapes.pill,
+                                            ) {
+                                                Text(
+                                                    stringResource(R.string.blocked_unblock),
+                                                    color = MaterialTheme.colorScheme.error,
+                                                )
+                                            }
+                                        }
+                                        if (index != sortedUsers.lastIndex) {
+                                            HorizontalDivider(
+                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ── 评论过滤 ──
+                    item(key = "comment_filter_card") {
+                        SectionSpacer()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            SectionTitle(
+                                text = stringResource(R.string.blocked_comment_filter_title),
+                                icon = Icons.Filled.Comment,
+                                accent = SettingAccentTeal,
+                            )
+                            AddTagPillButton(onClick = { showAddCommentRuleDialog = true })
+                        }
+                        MeGroupCard {
+                            MeSwitchRow(
+                                icon = Icons.Filled.FilterAlt,
+                                title = stringResource(R.string.blocked_comment_spam_switch),
+                                subtitle = stringResource(R.string.blocked_comment_spam_desc),
+                                checked = filterSpamComments,
+                                accent = SettingAccentTeal,
+                                onCheckedChange = viewModel::setFilterSpamComments,
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = Spacing.lg),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            )
+                            Column(modifier = Modifier.padding(Spacing.lg)) {
+                                Text(
+                                    text = stringResource(R.string.blocked_comment_rules_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(Spacing.md))
+                                if (commentFilterRules.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.blocked_comment_rules_empty),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                    ) {
+                                        commentFilterRules.forEach { rule ->
+                                            TagPill(
+                                                text = rule,
+                                                prefix = "",
+                                                onRemove = { viewModel.removeCommentFilterRule(rule) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // ── 服务端屏蔽 ──
                     item(key = "server_card") {
                         SectionSpacer()
@@ -386,6 +535,57 @@ fun BlockedRoute(
             onDismiss = { pendingDeleteTag = null },
         )
     }
+    if (showAddCommentRuleDialog) {
+        AddCommentRuleDialog(
+            onAdd = { rule ->
+                viewModel.addCommentFilterRule(rule)
+                showAddCommentRuleDialog = false
+            },
+            onDismiss = { showAddCommentRuleDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun AddCommentRuleDialog(
+    onAdd: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var draft by rememberSaveable { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    ConfirmDialog(
+        title = stringResource(R.string.blocked_comment_add_rule_title),
+        confirmText = stringResource(R.string.blocked_add_tag_action),
+        confirmEnabled = draft.isNotBlank(),
+        onConfirm = {
+            val cleaned = draft.trim()
+            if (cleaned.isNotEmpty()) onAdd(cleaned)
+        },
+        onDismiss = onDismiss,
+        variant = ConfirmDialogVariant.WARNING,
+        icon = Icons.Filled.FilterAlt,
+        accent = SettingAccentTeal,
+        bodyContent = {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                placeholder = { Text(stringResource(R.string.blocked_comment_rule_hint)) },
+                singleLine = true,
+                shape = AppShapes.card,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        val cleaned = draft.trim()
+                        if (cleaned.isNotEmpty()) onAdd(cleaned)
+                    },
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+            )
+        },
+    )
 }
 
 @Composable
@@ -488,6 +688,7 @@ private fun AddBlockedTagDialog(
 private fun TagPill(
     text: String,
     onRemove: (() -> Unit)?,
+    prefix: String = "#",
 ) {
     val interaction = remember { MutableInteractionSource() }
     Row(
@@ -510,7 +711,7 @@ private fun TagPill(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "#$text",
+            text = "$prefix$text",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
             maxLines = 1,

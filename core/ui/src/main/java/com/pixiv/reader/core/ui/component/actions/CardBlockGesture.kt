@@ -61,6 +61,7 @@ internal fun rememberCardBlockGesture(
     payload: () -> String?,
     onClick: () -> Unit,
     coverUrl: () -> String? = { null },
+    authorId: Long? = null,
     authorName: () -> String? = { null },
     tags: List<String> = emptyList(),
     serverMuted: Boolean = false,
@@ -76,6 +77,11 @@ internal fun rememberCardBlockGesture(
             controller != null && targetKey != null && targetKey in controller.blockedIdsState.value
         }
     }
+    val isBlockedAuthor by remember(controller, authorId) {
+        derivedStateOf {
+            controller != null && authorId != null && authorId > 0L && authorId in controller.blockedUserIdsState.value
+        }
+    }
     val hasMutedTag by remember(controller, tags) {
         derivedStateOf {
             if (controller == null || tags.isEmpty()) {
@@ -86,7 +92,7 @@ internal fun rememberCardBlockGesture(
             }
         }
     }
-    val rawBlocked = serverMuted || isBlockedTarget || hasMutedTag
+    val rawBlocked = serverMuted || isBlockedTarget || isBlockedAuthor || hasMutedTag
     // 屏蔽态变化时自然重置临时显示标记，避免重新屏蔽后沿用上次 revealed=true（且无需起协程）
     var revealed by remember(targetType, targetId, rawBlocked) { mutableStateOf(false) }
     val state = when {
@@ -114,6 +120,7 @@ internal fun rememberCardBlockGesture(
                         title = title(),
                         payloadJson = payload(),
                         coverUrl = coverUrl(),
+                        authorId = authorId,
                         authorName = authorName(),
                     ),
                 )

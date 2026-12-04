@@ -21,6 +21,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.PersonOff
+import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Card
@@ -84,11 +86,12 @@ data class CardActionTarget(
     val title: String? = null,
     val payloadJson: String? = null,
     val coverUrl: String? = null,
+    val authorId: Long? = null,
     val authorName: String? = null,
 )
 
 /**
- * 集合以进程级 StateFlow 暴露，键为 `"illust:1"` 形式；卡片收集 [blockedIds] 做封面模糊。
+ * 集合以进程级 StateFlow 暴露，键为 `"illust:1"` 形式；卡片收集 [blockedIds]/[blockedUserIds] 做封面模糊。
  * mutedTags 已转小写并去首尾空白，便于与作品标签实时匹配。
  */
 interface CardActions {
@@ -96,11 +99,15 @@ interface CardActions {
 
     val blockedIds: StateFlow<Set<String>>
 
+    val blockedUserIds: StateFlow<Set<Long>>
+
     val mutedTags: StateFlow<Set<String>>
 
     fun toggleReadLater(target: CardActionTarget)
 
     fun toggleBlock(targetType: String, targetId: Long)
+
+    fun toggleBlockUser(userId: Long, userName: String? = null)
 }
 
 /** [CardActionsHost] 经 CompositionLocal 下发，卡片侧唯一入口；showNotice 默认空操作，预览/测试环境安全。 */
@@ -108,6 +115,7 @@ interface CardActions {
 class CardActionsController internal constructor(
     private val impl: CardActions,
     internal val blockedIdsState: State<Set<String>>,
+    internal val blockedUserIdsState: State<Set<Long>>,
     internal val mutedTagsState: State<Set<String>>,
     private val openMenu: (CardActionTarget) -> Unit,
     private val showNotice: (String) -> Unit = {},
@@ -116,6 +124,8 @@ class CardActionsController internal constructor(
 
     val blockedIds: StateFlow<Set<String>> get() = impl.blockedIds
 
+    val blockedUserIds: StateFlow<Set<Long>> get() = impl.blockedUserIds
+
     val mutedTags: StateFlow<Set<String>> get() = impl.mutedTags
 
     fun show(target: CardActionTarget) = openMenu(target)
@@ -123,6 +133,8 @@ class CardActionsController internal constructor(
     fun toggleReadLater(target: CardActionTarget) = impl.toggleReadLater(target)
 
     fun toggleBlock(targetType: String, targetId: Long) = impl.toggleBlock(targetType, targetId)
+
+    fun toggleBlockUser(userId: Long, userName: String? = null) = impl.toggleBlockUser(userId, userName)
 
     fun showMessage(text: String) = showNotice(text)
 
@@ -168,10 +180,12 @@ fun CardActionsHost(
 
     // 根部单次采集到 MutableState 且不在本组合体读 .value，状态变动零触发宿主重组，仅精准唤醒命中卡片
     val blockedIdsState = remember(actions) { mutableStateOf(actions?.blockedIds?.value.orEmpty()) }
+    val blockedUserIdsState = remember(actions) { mutableStateOf(actions?.blockedUserIds?.value.orEmpty()) }
     val mutedTagsState = remember(actions) { mutableStateOf(actions?.mutedTags?.value.orEmpty()) }
     LaunchedEffect(actions) {
         if (actions == null) return@LaunchedEffect
         launch { actions.blockedIds.collect { blockedIdsState.value = it } }
+        launch { actions.blockedUserIds.collect { blockedUserIdsState.value = it } }
         launch { actions.mutedTags.collect { mutedTagsState.value = it } }
     }
 
@@ -196,6 +210,7 @@ fun CardActionsHost(
             CardActionsController(
                 impl = it,
                 blockedIdsState = blockedIdsState,
+                blockedUserIdsState = blockedUserIdsState,
                 mutedTagsState = mutedTagsState,
                 openMenu = { menuTarget = it },
                 showNotice = { text ->
@@ -226,12 +241,16 @@ fun CardActionsHost(
                 val impl = actions ?: return@Box
                 val readLaterIds by impl.readLaterIds.collectAsStateWithLifecycle()
                 val blockedIds by impl.blockedIds.collectAsStateWithLifecycle()
+                val blockedUserIds by impl.blockedUserIds.collectAsStateWithLifecycle()
                 val inReadLater = c.keyOf(target.targetType, target.targetId) in readLaterIds
                 val isBlocked = c.keyOf(target.targetType, target.targetId) in blockedIds
+                val validAuthorId = target.authorId?.takeIf { it > 0L }
+                val isAuthorBlocked = validAuthorId != null && validAuthorId in blockedUserIds
                 CardActionSheet(
                     target = target,
                     inReadLater = inReadLater,
                     isBlocked = isBlocked,
+                    isAuthorBlocked = isAuthorBlocked,
                     onToggleReadLater = {
                         c.toggleReadLater(target)
                         notificationHostState.show(
@@ -254,6 +273,19 @@ fun CardActionsHost(
                         )
                         menuTarget = null
                     },
+                    onToggleBlockAuthor = validAuthorId?.let { authorId ->
+                        {
+                            c.toggleBlockUser(authorId, target.authorName)
+                            notificationHostState.show(
+                                context.getString(
+                                    if (isAuthorBlocked) R.string.card_msg_author_unblocked
+                                    else R.string.card_msg_author_blocked,
+                                ),
+                                type = NotificationType.Success,
+                            )
+                            menuTarget = null
+                        }
+                    },
                     onDismiss = { menuTarget = null },
                 )
             }
@@ -274,8 +306,10 @@ private fun CardActionSheet(
     target: CardActionTarget,
     inReadLater: Boolean,
     isBlocked: Boolean,
+    isAuthorBlocked: Boolean,
     onToggleReadLater: () -> Unit,
     onToggleBlock: () -> Unit,
+    onToggleBlockAuthor: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -299,7 +333,7 @@ private fun CardActionSheet(
                 CardActionPreviewHeader(
                     target = target,
                     inReadLater = inReadLater,
-                    isBlocked = isBlocked,
+                    isBlocked = isBlocked || isAuthorBlocked,
                 )
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -335,6 +369,22 @@ private fun CardActionSheet(
                             destructive = !isBlocked,
                             onClick = onToggleBlock,
                         )
+                        if (onToggleBlockAuthor != null) {
+                            CardActionRow(
+                                icon = if (isAuthorBlocked) Icons.Filled.PersonOutline else Icons.Filled.PersonOff,
+                                title = stringResource(
+                                    if (isAuthorBlocked) R.string.card_action_unblock_author
+                                    else R.string.card_action_block_author,
+                                ),
+                                subtitle = stringResource(
+                                    if (isAuthorBlocked) R.string.card_action_unblock_author_desc
+                                    else R.string.card_action_block_author_desc,
+                                ),
+                                accent = if (isAuthorBlocked) SettingAccentGreen else Color.Unspecified,
+                                destructive = !isAuthorBlocked,
+                                onClick = onToggleBlockAuthor,
+                            )
+                        }
                     }
                 }
             }

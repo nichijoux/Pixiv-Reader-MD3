@@ -729,6 +729,7 @@ fun PixivNavGraph(
         composable(ROUTE_BLOCKED) {
             BlockedRoute(
                 onBack = { navController.safeBack() },
+                onOpenUser = { userId -> navController.navigate("user/$userId") },
             )
         }
         composable(
