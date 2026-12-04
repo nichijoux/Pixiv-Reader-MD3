@@ -1,10 +1,12 @@
 package com.pixiv.reader.feature.user.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,13 +22,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.feature.user.state.UserFollowingViewModel
 import com.pixiv.reader.feature.user.R
 import com.pixiv.api.model.UserPreview
+import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
 import com.pixiv.reader.core.ui.component.list.PagedFeed
@@ -41,6 +46,8 @@ fun UserFollowingRoute(
     onOpenUser: (Long) -> Unit,
     viewModel: UserFollowingViewModel = hiltViewModel(),
 ) {
+    val restrict by viewModel.restrict.collectAsStateWithLifecycle()
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -65,36 +72,52 @@ fun UserFollowingRoute(
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding)) {
-            PagedFeed(
-                paged = viewModel.paged,
-                emptyText = stringResource(R.string.user_following_empty),
-                onRetry = viewModel::load,
-            ) { state ->
-                val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-                ) {
-                    // 用户对象可能缺失或重复，键需再拼上索引
-                    itemsIndexed(
-                        state.items,
-                        key = { index, preview -> "user_${preview.user?.id}_$index" },
-                    ) { _, preview ->
-                        FollowingUserCard(
-                            preview = preview,
-                            onClick = { preview.user?.id?.let(onOpenUser) },
-                            onToggleFollow = { followed ->
-                                preview.user?.id?.let { viewModel.toggleFollowUser(it, followed) }
-                            },
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (viewModel.isSelf) {
+                    PillSegmentedRow(
+                        options = listOf(
+                            "public" to R.string.user_restrict_public,
+                            "private" to R.string.user_restrict_private,
+                        ),
+                        selected = restrict,
+                        onSelect = viewModel::selectRestrict,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                    )
+                }
+                PagedFeed(
+                    paged = viewModel.paged,
+                    emptyText = stringResource(R.string.user_following_empty),
+                    onRetry = viewModel::load,
+                    modifier = Modifier.weight(1f),
+                ) { state ->
+                    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
+                    ) {
+                        // 用户对象可能缺失或重复，键需再拼上索引
+                        itemsIndexed(
+                            state.items,
+                            key = { index, preview -> "user_${preview.user?.id}_$index" },
+                        ) { _, preview ->
+                            FollowingUserCard(
+                                preview = preview,
+                                onClick = { preview.user?.id?.let(onOpenUser) },
+                                onToggleFollow = { followed ->
+                                    preview.user?.id?.let { viewModel.toggleFollowUser(it, followed) }
+                                },
+                            )
+                        }
+                        loadMoreFooter(
+                            hasMore = state.hasMore,
+                            isLoadingMore = state.isLoadingMore,
+                            onLoadMore = viewModel::loadMore,
+                            error = state.error,
                         )
                     }
-                    loadMoreFooter(
-                        hasMore = state.hasMore,
-                        isLoadingMore = state.isLoadingMore,
-                        onLoadMore = viewModel::loadMore,
-                        error = state.error,
-                    )
                 }
             }
         }

@@ -5,4 +5,12 @@
     <string name="bookmark_type_novel">小說</string>
     <string name="bookmark_tag_all">全部</string>
     <string name="bookmark_empty">暫無收藏</string>
+    <string name="bookmark_restrict_public">公開</string>
+    <string name="bookmark_restrict_private">私密</string>
+    <string name="bookmark_batch_removed">已取消 %1$d 項收藏</string>
+    <string name="bookmark_batch_updated">已更新 %1$d 項收藏設定</string>
+    <string name="bookmark_batch_failed">批次操作失敗，請稍後重試</string>
+    <string name="bookmark_batch_remove_title">批次取消收藏</string>
+    <string name="bookmark_batch_remove_message">確定要取消收藏已選的 %1$d 個作品嗎？</string>
+    <string name="bookmark_batch_remove_confirm">取消收藏</string>
 </resources>

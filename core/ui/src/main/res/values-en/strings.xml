@@ -82,4 +82,17 @@
     <string name="select_mode_clear">Clear</string>
     <string name="select_mode_download">Download</string>
     <string name="select_mode_exit">Done</string>
+    <string name="select_mode_edit_bookmarks">Edit bookmarks</string>
+    <string name="select_mode_remove_bookmarks">Remove bookmarks</string>
+    <string name="card_action_block_author">Hide creator locally</string>
+    <string name="card_action_block_author_desc">Blur all works by this creator on this device only</string>
+    <string name="card_action_unblock_author">Unhide creator locally</string>
+    <string name="card_action_unblock_author_desc">Restore normal display for this creator</string>
+    <string name="card_msg_author_blocked">Creator hidden locally</string>
+    <string name="card_msg_author_unblocked">Creator unhidden locally</string>
+    <string name="translate_action">Translate</string>
+    <string name="translate_hide">Hide translation</string>
+    <string name="translate_loading">Translating…</string>
+    <string name="translate_result_label">Translation</string>
+    <string name="translate_open_browser">Failed · Open in browser</string>
 </resources>

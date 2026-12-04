@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Label
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +44,8 @@ fun SelectionBatchBar(
     onDownload: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
+    onEditBookmarks: (() -> Unit)? = null,
+    onRemoveBookmarks: (() -> Unit)? = null,
 ) {
     val haptic = rememberHapticCue()
     val downloadInteraction = remember { MutableInteractionSource() }
@@ -80,6 +85,39 @@ fun SelectionBatchBar(
                 )
             }
             Spacer(Modifier.weight(1f))
+            if (onEditBookmarks != null) {
+                IconButton(
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onEditBookmarks()
+                    },
+                    enabled = selectedCount > 0,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Label,
+                        contentDescription = stringResource(R.string.select_mode_edit_bookmarks),
+                    )
+                }
+            }
+            if (onRemoveBookmarks != null) {
+                IconButton(
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onRemoveBookmarks()
+                    },
+                    enabled = selectedCount > 0,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.BookmarkRemove,
+                        contentDescription = stringResource(R.string.select_mode_remove_bookmarks),
+                        tint = if (selectedCount > 0) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        },
+                    )
+                }
+            }
             TextButton(
                 onClick = {
                     haptic(PixivHaptics.HapticCue.SELECT)

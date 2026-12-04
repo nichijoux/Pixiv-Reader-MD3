@@ -81,4 +81,17 @@
     <string name="select_mode_clear">清空</string>
     <string name="select_mode_download">下载</string>
     <string name="select_mode_exit">退出</string>
+    <string name="select_mode_edit_bookmarks">批量编辑收藏</string>
+    <string name="select_mode_remove_bookmarks">批量取消收藏</string>
+    <string name="card_action_block_author">本地屏蔽该画师</string>
+    <string name="card_action_block_author_desc">仅在本地折叠该画师的全部作品，不占官方拉黑名额</string>
+    <string name="card_action_unblock_author">取消本地屏蔽该画师</string>
+    <string name="card_action_unblock_author_desc">恢复该画师作品的正常显示</string>
+    <string name="card_msg_author_blocked">已在本地屏蔽该画师</string>
+    <string name="card_msg_author_unblocked">已取消本地屏蔽该画师</string>
+    <string name="translate_action">翻译</string>
+    <string name="translate_hide">隐藏译文</string>
+    <string name="translate_loading">翻译中…</string>
+    <string name="translate_result_label">译文</string>
+    <string name="translate_open_browser">翻译失败，浏览器打开</string>
 </resources>

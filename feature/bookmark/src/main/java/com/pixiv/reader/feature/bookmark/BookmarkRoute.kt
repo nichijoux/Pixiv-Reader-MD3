@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,10 +39,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pixiv.api.PixivConstants
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
+import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
+import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.PillSelectButton
 import com.pixiv.reader.core.ui.component.input.PillSelectMenuItem
 import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
@@ -72,8 +79,10 @@ fun BookmarkRoute(
     viewModel: BookmarkViewModel = hiltViewModel(),
 ) {
     val type by viewModel.type.collectAsStateWithLifecycle()
+    val restrict by viewModel.restrict.collectAsStateWithLifecycle()
     val tags by viewModel.tags.collectAsStateWithLifecycle()
     val selectedTag by viewModel.selectedTag.collectAsStateWithLifecycle()
+    val isBatchOperating by viewModel.isBatchOperating.collectAsStateWithLifecycle()
     val illustItems by viewModel.illustPaged.items.collectAsStateWithLifecycle()
     val contentFilter = LocalContentFilter.current
     val visibleIllustIds = remember(illustItems, contentFilter) {
@@ -81,8 +90,13 @@ fun BookmarkRoute(
     }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var batchRemoveConfirm by remember { mutableStateOf(false) }
+    var batchEditOpen by remember { mutableStateOf(false) }
+    var batchEditRestrict by remember { mutableStateOf(PixivConstants.RESTRICT_PUBLIC) }
+    var batchEditTags by remember { mutableStateOf<List<String>>(emptyList()) }
+    var batchExtraTags by remember { mutableStateOf<List<com.pixiv.api.model.BookmarkTag>>(emptyList()) }
 
-    LaunchedEffect(type, selectedTag) {
+    LaunchedEffect(type, restrict, selectedTag) {
         if (selectionMode) {
             selectionMode = false
             selectedIds = emptySet()
@@ -182,6 +196,14 @@ fun BookmarkRoute(
                     tabLabel = { it.labelRes },
                     pagerModifier = Modifier.weight(1f),
                     between = {
+                        PillSegmentedRow(
+                            options = BookmarkRestrict.entries.map { it to it.labelRes },
+                            selected = restrict,
+                            onSelect = viewModel::selectRestrict,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                        )
                         AnimatedVisibility(
                             visible = selectionMode && type == BookmarkType.ILLUST,
                             enter = expandVertically() + fadeIn(),
@@ -199,6 +221,15 @@ fun BookmarkRoute(
                                     viewModel.downloadSelectedIllusts(activeSelected)
                                     selectionMode = false
                                     selectedIds = emptySet()
+                                },
+                                onEditBookmarks = {
+                                    batchEditRestrict = restrict.apiValue
+                                    batchEditTags = emptyList()
+                                    batchExtraTags = emptyList()
+                                    batchEditOpen = true
+                                },
+                                onRemoveBookmarks = {
+                                    batchRemoveConfirm = true
                                 },
                                 onExit = {
                                     selectionMode = false
@@ -241,6 +272,61 @@ fun BookmarkRoute(
             }
         }
     }
+
+    val activeBatchTargets = selectedIds.intersect(visibleIllustIds)
+    if (batchRemoveConfirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.bookmark_batch_remove_title),
+            message = stringResource(R.string.bookmark_batch_remove_message, activeBatchTargets.size),
+            confirmText = stringResource(R.string.bookmark_batch_remove_confirm),
+            variant = ConfirmDialogVariant.DANGER,
+            onConfirm = {
+                batchRemoveConfirm = false
+                viewModel.batchUnbookmarkIllusts(activeBatchTargets) {
+                    selectionMode = false
+                    selectedIds = emptySet()
+                }
+            },
+            onDismiss = { batchRemoveConfirm = false },
+        )
+    }
+
+    BookmarkEditSheet(
+        visible = batchEditOpen,
+        restrict = batchEditRestrict,
+        savedTags = batchEditTags,
+        allTags = remember(tags, batchExtraTags) {
+            val existing = tags.mapNotNull { it.name }.toSet()
+            tags + batchExtraTags.filter { it.name !in existing }
+        },
+        tagsLoading = false,
+        saving = isBatchOperating,
+        onDismiss = { if (!isBatchOperating) batchEditOpen = false },
+        onRestrictChange = { batchEditRestrict = it },
+        onToggleTag = { tag ->
+            batchEditTags = if (tag in batchEditTags) batchEditTags - tag else batchEditTags + tag
+        },
+        onCreateTag = { raw ->
+            val trimmed = raw.trim()
+            if (trimmed.isNotEmpty()) {
+                if (trimmed !in batchEditTags) batchEditTags = batchEditTags + trimmed
+                if (batchExtraTags.none { it.name == trimmed }) {
+                    batchExtraTags = batchExtraTags + com.pixiv.api.model.BookmarkTag(name = trimmed, is_registered = true)
+                }
+            }
+        },
+        onConfirm = {
+            viewModel.batchEditIllustBookmarks(
+                selectedIds = activeBatchTargets,
+                restrict = batchEditRestrict,
+                tags = batchEditTags,
+            ) {
+                batchEditOpen = false
+                selectionMode = false
+                selectedIds = emptySet()
+            }
+        },
+    )
 }
 
 /** 插画收藏：三态门槛 + 瀑布流。 */

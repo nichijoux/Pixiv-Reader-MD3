@@ -67,9 +67,13 @@ class FollowViewModel @Inject constructor(
     private val _selectedUserId = MutableStateFlow<Long?>(null)
     val selectedUserId: StateFlow<Long?> = _selectedUserId.asStateFlow()
 
+    /** 左列关注画师可见性：`"public"` 公开关注 / `"private"` 悄悄关注。 */
+    private val _followRestrict = MutableStateFlow("public")
+    val followRestrict: StateFlow<String> = _followRestrict.asStateFlow()
+
     // 首页/续页请求成对传入 loadInitial，多个调用点复用收敛为属性避免漂移
     private val fetchFollowUsers: suspend () -> Pageable<UserPreview> =
-        { pixivRepository.api.getFollowingUsers(loggedInUid, "public", null) }
+        { pixivRepository.api.getFollowingUsers(loggedInUid, _followRestrict.value, null) }
 
     private val fetchFollowUsersNext: suspend (String) -> Pageable<UserPreview> =
         { pixivRepository.api.getNextUsers(it) }
@@ -204,6 +208,18 @@ class FollowViewModel @Inject constructor(
         } else {
             if (userContentLoading.value) return
             viewModelScope.launch { loadUserWorksInternal(uid) }
+        }
+    }
+
+    fun toggleFollowRestrict() {
+        val next = if (_followRestrict.value == "public") "private" else "public"
+        _followRestrict.value = next
+        if (_selectedUserId.value != null) {
+            selectUser(null)
+        }
+        viewModelScope.launch {
+            usersPaged.reset()
+            usersPaged.loadInitial(fetchFollowUsers, fetchFollowUsersNext)
         }
     }
 

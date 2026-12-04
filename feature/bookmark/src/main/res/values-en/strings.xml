@@ -5,4 +5,12 @@
     <string name="bookmark_type_novel">Novels</string>
     <string name="bookmark_tag_all">All</string>
     <string name="bookmark_empty">No bookmarks yet</string>
+    <string name="bookmark_restrict_public">Public</string>
+    <string name="bookmark_restrict_private">Private</string>
+    <string name="bookmark_batch_removed">Removed %1$d bookmarks</string>
+    <string name="bookmark_batch_updated">Updated %1$d bookmarks</string>
+    <string name="bookmark_batch_failed">Batch action failed, please try again</string>
+    <string name="bookmark_batch_remove_title">Remove bookmarks</string>
+    <string name="bookmark_batch_remove_message">Remove %1$d selected works from bookmarks?</string>
+    <string name="bookmark_batch_remove_confirm">Remove</string>
 </resources>

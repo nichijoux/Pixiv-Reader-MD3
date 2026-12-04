@@ -141,6 +141,7 @@ fun FollowRoute(
 
     val users by viewModel.users.collectAsStateWithLifecycle()
     val selectedUserId by viewModel.selectedUserId.collectAsStateWithLifecycle()
+    val followRestrict by viewModel.followRestrict.collectAsStateWithLifecycle()
     val usersLoading by viewModel.usersPaged.isLoading.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
@@ -178,9 +179,11 @@ fun FollowRoute(
             FollowUserColumn(
                 users = users,
                 selectedUserId = selectedUserId,
+                followRestrict = followRestrict,
                 isLoadingUsers = usersLoading,
                 windowClass = windowClass,
                 onSelectUser = viewModel::selectUser,
+                onToggleFollowRestrict = viewModel::toggleFollowRestrict,
                 onLoadMoreUsers = viewModel::loadMoreUsers,
             )
 

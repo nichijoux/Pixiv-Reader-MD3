@@ -19,4 +19,6 @@
     <string name="follow_illust_bookmarked">已收藏</string>
     <string name="follow_illust_download">下載</string>
     <string name="follow_illust_comments">評論</string>
+    <string name="follow_restrict_public">公開</string>
+    <string name="follow_restrict_private">悄悄</string>
 </resources>

@@ -19,4 +19,6 @@
     <string name="follow_illust_bookmarked">Bookmarked</string>
     <string name="follow_illust_download">Download</string>
     <string name="follow_illust_comments">Comments</string>
+    <string name="follow_restrict_public">Public</string>
+    <string name="follow_restrict_private">Private</string>
 </resources>

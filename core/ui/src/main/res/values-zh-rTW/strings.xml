@@ -81,4 +81,17 @@
     <string name="select_mode_clear">清空</string>
     <string name="select_mode_download">下載</string>
     <string name="select_mode_exit">退出</string>
+    <string name="select_mode_edit_bookmarks">批次編輯收藏</string>
+    <string name="select_mode_remove_bookmarks">批次取消收藏</string>
+    <string name="card_action_block_author">本機封鎖該畫師</string>
+    <string name="card_action_block_author_desc">僅在本機折疊該畫師的全部作品，不佔官方封鎖名額</string>
+    <string name="card_action_unblock_author">取消本機封鎖該畫師</string>
+    <string name="card_action_unblock_author_desc">恢復該畫師作品的正常顯示</string>
+    <string name="card_msg_author_blocked">已在本機封鎖該畫師</string>
+    <string name="card_msg_author_unblocked">已取消本機封鎖該畫師</string>
+    <string name="translate_action">翻譯</string>
+    <string name="translate_hide">隱藏譯文</string>
+    <string name="translate_loading">翻譯中…</string>
+    <string name="translate_result_label">譯文</string>
+    <string name="translate_open_browser">翻譯失敗，瀏覽器開啟</string>
 </resources>

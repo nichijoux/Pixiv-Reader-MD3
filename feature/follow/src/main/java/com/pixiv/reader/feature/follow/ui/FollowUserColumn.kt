@@ -24,6 +24,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,9 +55,11 @@ import com.pixiv.reader.feature.follow.R
 internal fun FollowUserColumn(
     users: List<UserPreview>,
     selectedUserId: Long?,
+    followRestrict: String,
     isLoadingUsers: Boolean,
     windowClass: WindowSizeClass,
     onSelectUser: (Long?) -> Unit,
+    onToggleFollowRestrict: () -> Unit,
     onLoadMoreUsers: () -> Unit,
 ) {
     val isCompact = windowClass == WindowSizeClass.Compact
@@ -83,6 +87,14 @@ internal fun FollowUserColumn(
                     selected = selectedUserId == null,
                     windowClass = windowClass,
                     onClick = { onSelectUser(null) },
+                )
+            }
+            item(key = "restrict_toggle") {
+                val isPrivate = followRestrict == "private"
+                RestrictToggleItem(
+                    isPrivate = isPrivate,
+                    windowClass = windowClass,
+                    onClick = onToggleFollowRestrict,
                 )
             }
             items(users, key = { it.user?.id ?: it.hashCode() }) { preview ->
@@ -195,6 +207,93 @@ private fun UserColumnItem(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             content()
+        }
+    }
+}
+
+@Composable
+private fun RestrictToggleItem(
+    isPrivate: Boolean,
+    windowClass: WindowSizeClass,
+    onClick: () -> Unit,
+) {
+    val isCompact = windowClass == WindowSizeClass.Compact
+    val label = stringResource(
+        if (isPrivate) R.string.follow_restrict_private else R.string.follow_restrict_public,
+    )
+    val icon = if (isPrivate) Icons.Filled.Lock else Icons.Filled.Public
+    val tint = if (isPrivate) {
+        MaterialTheme.colorScheme.tertiary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val container = if (isPrivate) {
+        MaterialTheme.colorScheme.tertiaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+    val baseModifier = Modifier
+        .fillMaxWidth()
+        .clickable(onClick = onClick)
+        .padding(vertical = 6.dp)
+
+    if (isCompact) {
+        Column(
+            modifier = baseModifier.padding(horizontal = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(container),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = tint,
+                    modifier = Modifier.size(Sizes.s16),
+                )
+            }
+            Text(
+                text = label,
+                color = tint,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+    } else {
+        Row(
+            modifier = baseModifier.padding(horizontal = Spacing.mdPlus),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(container),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = tint,
+                    modifier = Modifier.size(Sizes.s18),
+                )
+            }
+            Text(
+                text = label,
+                color = tint,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (isPrivate) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = Spacing.smPlus),
+            )
         }
     }
 }
