@@ -113,6 +113,7 @@ import com.pixiv.reader.core.ui.component.input.VerticalActionButton
 import com.pixiv.reader.core.ui.component.list.LazyStaggeredGridPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import kotlinx.coroutines.launch
+import com.pixiv.reader.core.ui.component.text.CaptionTranslateBlock
 import com.pixiv.reader.core.ui.component.text.HtmlCaptionText
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
@@ -1004,6 +1005,10 @@ fun IllustInfoSection(
                     )
                 }
             }
+            CaptionTranslateBlock(
+                rawHtml = caption,
+                modifier = Modifier.padding(top = Spacing.sm),
+            )
         }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

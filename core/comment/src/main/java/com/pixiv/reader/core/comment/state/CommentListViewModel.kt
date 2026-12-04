@@ -5,12 +5,17 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Comment
 import com.pixiv.api.model.Stamp
+import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
+import com.pixiv.reader.core.common.filter.CommentSpamFilter
+import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SessionRepository
+import com.pixiv.reader.core.network.translate.TextTranslator
+import com.pixiv.reader.core.comment.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -62,6 +67,8 @@ class CommentListViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val pixivRepository: PixivRepository,
     private val sessionRepository: SessionRepository,
+    private val userPreferences: UserPreferences,
+    private val textTranslator: TextTranslator,
 ) : MessageViewModel() {
 
     private val target: CommentTarget = CommentTarget.from(savedStateHandle.get<String>("type"))
@@ -85,13 +92,64 @@ class CommentListViewModel @Inject constructor(
     /** VM 会话态不持久化；切换只重排已加载数据，不发网络请求。 */
     val sortOrder: StateFlow<CommentSortOrder> = _sortOrder.asStateFlow()
 
+    private val _showFilteredComments = MutableStateFlow(false)
+    val showFilteredComments: StateFlow<Boolean> = _showFilteredComments.asStateFlow()
+
+    private val filterConfig = combine(
+        userPreferences.filterSpamComments,
+        userPreferences.commentFilterRules,
+        _showFilteredComments,
+    ) { spam, rules, showAll -> Triple(spam, rules, showAll) }
+
     val sortedComments: StateFlow<List<Comment>> =
-        combine(commentsPaged.items, _sortOrder) { list, order -> sortCommentsForDisplay(list, order) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        combine(commentsPaged.items, _sortOrder, filterConfig) { list, order, (spam, rules, showAll) ->
+            val filtered = if (showAll || (!spam && rules.isEmpty())) {
+                list
+            } else {
+                val uid = ownUid
+                list.filterNot { c ->
+                    (uid <= 0L || c.user?.id != uid) &&
+                        CommentSpamFilter.shouldFilter(c.comment, spam, rules)
+                }
+            }
+            sortCommentsForDisplay(filtered, order)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val filteredCount: StateFlow<Int> =
+        combine(commentsPaged.items, filterConfig) { list, (spam, rules, _) ->
+            if (!spam && rules.isEmpty()) {
+                0
+            } else {
+                val uid = ownUid
+                list.count { c ->
+                    (uid <= 0L || c.user?.id != uid) &&
+                        CommentSpamFilter.shouldFilter(c.comment, spam, rules)
+                }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     /** v3 列表只给 has_replies 标志，子回复按需拉取。 */
     private val _replies = MutableStateFlow<Map<Long, List<Comment>>>(emptyMap())
-    val replies: StateFlow<Map<Long, List<Comment>>> = _replies.asStateFlow()
+    val replies: StateFlow<Map<Long, List<Comment>>> =
+        combine(_replies, filterConfig) { map, (spam, rules, showAll) ->
+            if (showAll || (!spam && rules.isEmpty())) {
+                map
+            } else {
+                val uid = ownUid
+                map.mapValues { (_, list) ->
+                    list.filterNot { c ->
+                        (uid <= 0L || c.user?.id != uid) &&
+                            CommentSpamFilter.shouldFilter(c.comment, spam, rules)
+                    }
+                }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    private val _translations = MutableStateFlow<Map<Long, String>>(emptyMap())
+    val translations: StateFlow<Map<Long, String>> = _translations.asStateFlow()
+
+    private val _translatingIds = MutableStateFlow<Set<Long>>(emptySet())
+    val translatingIds: StateFlow<Set<Long>> = _translatingIds.asStateFlow()
 
     private val _repliesLoading = MutableStateFlow<Set<Long>>(emptySet())
     val repliesLoading: StateFlow<Set<Long>> = _repliesLoading.asStateFlow()
@@ -135,6 +193,9 @@ class CommentListViewModel @Inject constructor(
         _replies.value = emptyMap()
         _repliesLoading.value = emptySet()
         _expandedReplies.value = emptySet()
+        _translations.value = emptyMap()
+        _translatingIds.value = emptySet()
+        _showFilteredComments.value = false
         _commentDraft.value = ""
         _replyTarget.value = null
         _replyTargetTopId.value = null
@@ -149,6 +210,40 @@ class CommentListViewModel @Inject constructor(
         _sortOrder.value = when (_sortOrder.value) {
             CommentSortOrder.NEWEST_FIRST -> CommentSortOrder.OLDEST_FIRST
             CommentSortOrder.OLDEST_FIRST -> CommentSortOrder.NEWEST_FIRST
+        }
+    }
+
+    fun toggleShowFilteredComments() {
+        _showFilteredComments.value = !_showFilteredComments.value
+    }
+
+    /** 切换单条评论的译文显示：已有译文则收起，否则发起翻译并按评论 ID 缓存。 */
+    fun toggleTranslateComment(commentId: Long, rawText: String) {
+        if (commentId <= 0L) return
+        if (commentId in _translations.value) {
+            _translations.value = _translations.value - commentId
+            return
+        }
+        val text = rawText.trim()
+        if (text.isEmpty() || commentId in _translatingIds.value) return
+        val gen = targetGeneration
+        _translatingIds.value = _translatingIds.value + commentId
+        viewModelScope.launch {
+            try {
+                textTranslator.translate(text)
+                    .onSuccess { translated ->
+                        if (gen == targetGeneration) {
+                            _translations.value = _translations.value + (commentId to translated)
+                        }
+                    }
+                    .onFailure {
+                        if (gen == targetGeneration) {
+                            trySendMessage(UiMessage(R.string.comment_translate_failed, type = MessageType.ERROR))
+                        }
+                    }
+            } finally {
+                _translatingIds.value = _translatingIds.value - commentId
+            }
         }
     }
 

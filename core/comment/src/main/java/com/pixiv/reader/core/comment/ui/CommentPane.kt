@@ -55,6 +55,10 @@ fun CommentPane(
     val draft by commentVm.commentDraft.collectAsStateWithLifecycle()
     val replyTarget by commentVm.replyTarget.collectAsStateWithLifecycle()
     val stamps by commentVm.stamps.collectAsStateWithLifecycle()
+    val filteredCount by commentVm.filteredCount.collectAsStateWithLifecycle()
+    val showFilteredComments by commentVm.showFilteredComments.collectAsStateWithLifecycle()
+    val translations by commentVm.translations.collectAsStateWithLifecycle()
+    val translatingIds by commentVm.translatingIds.collectAsStateWithLifecycle()
 
     Column(modifier = Modifier.fillMaxSize()) {
         // 顶部返回条：切回详情
@@ -123,6 +127,12 @@ fun CommentPane(
             onStampPick = { stampId -> commentVm.postComment(stampId) },
             ownUid = commentVm.ownUid,
             onDeleteComment = commentVm::deleteComment,
+            filteredCount = filteredCount,
+            showFilteredComments = showFilteredComments,
+            onToggleShowFiltered = commentVm::toggleShowFilteredComments,
+            translations = translations,
+            translatingIds = translatingIds,
+            onTranslateComment = commentVm::toggleTranslateComment,
         )
     }
 }

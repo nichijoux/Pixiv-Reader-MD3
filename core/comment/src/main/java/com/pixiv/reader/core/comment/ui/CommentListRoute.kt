@@ -52,6 +52,10 @@ fun CommentListRoute(
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     val replyTarget by viewModel.replyTarget.collectAsStateWithLifecycle()
     val stamps by viewModel.stamps.collectAsStateWithLifecycle()
+    val filteredCount by viewModel.filteredCount.collectAsStateWithLifecycle()
+    val showFilteredComments by viewModel.showFilteredComments.collectAsStateWithLifecycle()
+    val translations by viewModel.translations.collectAsStateWithLifecycle()
+    val translatingIds by viewModel.translatingIds.collectAsStateWithLifecycle()
     // 回复胶囊被退格删掉时（草稿失去 @前缀）联动取消回复态；VM 预填的前缀不会误触发
     LaunchedEffect(replyTarget, draft) {
         val name = replyTarget?.user?.name.orEmpty()
@@ -124,6 +128,12 @@ fun CommentListRoute(
             onStampPick = { stampId -> viewModel.postComment(stampId) },
             ownUid = viewModel.ownUid,
             onDeleteComment = viewModel::deleteComment,
+            filteredCount = filteredCount,
+            showFilteredComments = showFilteredComments,
+            onToggleShowFiltered = viewModel::toggleShowFilteredComments,
+            translations = translations,
+            translatingIds = translatingIds,
+            onTranslateComment = viewModel::toggleTranslateComment,
             modifier = Modifier.fillMaxSize().padding(padding),
         )
     }

@@ -23,4 +23,9 @@
     <string name="comment_delete_title">Delete comment?</string>
     <string name="comment_delete_message">Cannot be undone.</string>
     <string name="comment_emoji_cd">Comment emoji</string>
+    <string name="comment_translate_failed">Translation failed, please check your connection</string>
+    <string name="comment_filtered_hidden">%1$d comments filtered</string>
+    <string name="comment_filtered_showing">Showing %1$d filtered comments</string>
+    <string name="comment_filtered_action_show">Show</string>
+    <string name="comment_filtered_action_hide">Hide</string>
 </resources>

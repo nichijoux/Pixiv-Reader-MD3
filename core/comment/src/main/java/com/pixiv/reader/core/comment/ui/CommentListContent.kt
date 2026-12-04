@@ -23,8 +23,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -94,6 +99,12 @@ fun CommentListContent(
     onStampPick: (Long) -> Unit,
     ownUid: Long = 0L,
     onDeleteComment: ((Long) -> Unit)? = null,
+    filteredCount: Int = 0,
+    showFilteredComments: Boolean = false,
+    onToggleShowFiltered: (() -> Unit)? = null,
+    translations: Map<Long, String> = emptyMap(),
+    translatingIds: Set<Long> = emptySet(),
+    onTranslateComment: ((Long, String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -118,7 +129,7 @@ fun CommentListContent(
     val inputBarPadding = if (navBarStyle == BottomNavBarStyle.FLOATING_CAPSULE) 84.dp else 76.dp
 
     Box(modifier = modifier.fillMaxSize()) {
-        when (feedPhase(loading = isLoading, hasItems = comments.isNotEmpty(), hasError = error != null)) {
+        when (feedPhase(loading = isLoading, hasItems = comments.isNotEmpty() || filteredCount > 0, hasError = error != null)) {
             FeedPhase.LOADING -> CommentSkeleton(Modifier.fillMaxSize())
             FeedPhase.ERROR -> ErrorBox(
                 message = error,
@@ -139,6 +150,15 @@ fun CommentListContent(
                     bottom = inputBarPadding + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
                 ),
             ) {
+                if (filteredCount > 0 && onToggleShowFiltered != null) {
+                    item(key = "filtered_banner") {
+                        FilteredCommentsBanner(
+                            filteredCount = filteredCount,
+                            showingFiltered = showFilteredComments,
+                            onToggle = onToggleShowFiltered,
+                        )
+                    }
+                }
                 items(comments, key = { it.id }) { comment ->
                     Box(
                         modifier = Modifier
@@ -161,6 +181,9 @@ fun CommentListContent(
                                 expanded = expandedReplies.contains(comment.id),
                                 onLoadReplies = { onLoadReplies(comment.id) },
                                 onToggleExpanded = { onToggleRepliesExpanded(comment.id) },
+                                translations = translations,
+                                translatingIds = translatingIds,
+                                onTranslateComment = onTranslateComment,
                             )
                             Spacer(Modifier.height(8.dp))
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -210,6 +233,9 @@ private fun CommentRow(
     expanded: Boolean,
     onLoadReplies: () -> Unit,
     onToggleExpanded: () -> Unit,
+    translations: Map<Long, String>,
+    translatingIds: Set<Long>,
+    onTranslateComment: ((Long, String) -> Unit)?,
 ) {
     val isMine = ownUid > 0L && comment.user?.id == ownUid
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -262,6 +288,12 @@ private fun CommentRow(
                 text = comment.comment.orEmpty(),
                 modifier = Modifier.padding(top = Spacing.xs),
             )
+            translations[comment.id]?.let { translated ->
+                TranslatedCommentBox(
+                    text = translated,
+                    modifier = Modifier.padding(top = Spacing.xs),
+                )
+            }
             // 贴纸固定 120dp 方形，比例保持
             comment.stamp?.stamp_url?.takeIf { it.isNotBlank() }?.let { stampUrl ->
                 PixivImage(
@@ -274,12 +306,25 @@ private fun CommentRow(
                     contentScale = ContentScale.Fit,
                 )
             }
-            // 对齐 pixiv HTML `.replybtn`
-            ReplyPill(
-                text = stringResource(R.string.comment_reply),
+            // 对齐 pixiv HTML `.replybtn`，文本评论并排提供一键翻译
+            Row(
                 modifier = Modifier.padding(top = Spacing.xsPlus),
-                onClick = { onReply(comment) },
-            )
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ReplyPill(
+                    text = stringResource(R.string.comment_reply),
+                    onClick = { onReply(comment) },
+                )
+                val bodyText = comment.comment.orEmpty().trim()
+                if (bodyText.isNotEmpty() && onTranslateComment != null) {
+                    TranslatePill(
+                        translated = comment.id in translations,
+                        loading = comment.id in translatingIds,
+                        onClick = { onTranslateComment(comment.id, bodyText) },
+                    )
+                }
+            }
             // v3 列表只给 has_replies 标志，子回复按需拉取；未加载时自动触发加载
             if (comment.has_replies) {
                 if (repliesLoading && replies.isEmpty()) {
@@ -314,6 +359,12 @@ private fun CommentRow(
                                 isMine = ownUid > 0L && reply.user?.id == ownUid,
                                 onReply = { onReply(reply) },
                                 onDelete = onDeleteComment?.let { cb -> { cb(reply.id) } },
+                                translatedText = translations[reply.id],
+                                isTranslating = reply.id in translatingIds,
+                                onTranslate = onTranslateComment?.let { cb ->
+                                    val text = reply.comment.orEmpty().trim()
+                                    if (text.isNotEmpty()) ({ cb(reply.id, text) }) else null
+                                },
                             )
                             if (index != visibleReplies.lastIndex) {
                                 Spacer(Modifier.height(8.dp))
@@ -376,6 +427,118 @@ private fun ReplyPill(
     )
 }
 
+@Composable
+private fun TranslatePill(
+    translated: Boolean,
+    loading: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(AppShapes.pill)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(enabled = !loading, onClick = onClick)
+            .padding(horizontal = Spacing.smPlus, vertical = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(12.dp),
+                strokeWidth = 1.5.dp,
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Filled.Translate,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(12.dp),
+            )
+        }
+        Text(
+            text = stringResource(
+                when {
+                    loading -> UiR.string.translate_loading
+                    translated -> UiR.string.translate_hide
+                    else -> UiR.string.translate_action
+                },
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun TranslatedCommentBox(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(AppShapes.small)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f))
+            .padding(horizontal = Spacing.smPlus, vertical = Spacing.xsPlus),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
+    ) {
+        Text(
+            text = stringResource(UiR.string.translate_result_label),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun FilteredCommentsBanner(
+    filteredCount: Int,
+    showingFiltered: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.lg, vertical = Spacing.xsPlus)
+            .clip(AppShapes.card)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onToggle)
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.FilterAlt,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(Sizes.s16),
+        )
+        Text(
+            text = stringResource(
+                if (showingFiltered) R.string.comment_filtered_showing else R.string.comment_filtered_hidden,
+                filteredCount,
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(
+                if (showingFiltered) R.string.comment_filtered_action_hide else R.string.comment_filtered_action_show,
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
 /** 树形对话第二层：缩进浅色块内、带小头像、可回复；自己的评论长按可删除。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -384,6 +547,9 @@ private fun ReplyRow(
     isMine: Boolean,
     onReply: () -> Unit,
     onDelete: (() -> Unit)?,
+    translatedText: String? = null,
+    isTranslating: Boolean = false,
+    onTranslate: (() -> Unit)? = null,
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
     Row(
@@ -440,6 +606,12 @@ private fun ReplyRow(
                 },
                 modifier = Modifier.padding(top = Spacing.xxs),
             )
+            if (!translatedText.isNullOrBlank()) {
+                TranslatedCommentBox(
+                    text = translatedText,
+                    modifier = Modifier.padding(top = Spacing.xs),
+                )
+            }
             // 贴纸子回复同样渲染
             reply.stamp?.stamp_url?.takeIf { it.isNotBlank() }?.let { stampUrl ->
                 PixivImage(
@@ -453,11 +625,23 @@ private fun ReplyRow(
                 )
             }
             // 回复入口（可回复子评论）
-            ReplyPill(
-                text = stringResource(R.string.comment_reply),
+            Row(
                 modifier = Modifier.padding(top = Spacing.xs),
-                onClick = onReply,
-            )
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ReplyPill(
+                    text = stringResource(R.string.comment_reply),
+                    onClick = onReply,
+                )
+                if (onTranslate != null) {
+                    TranslatePill(
+                        translated = !translatedText.isNullOrBlank(),
+                        loading = isTranslating,
+                        onClick = onTranslate,
+                    )
+                }
+            }
         }
     }
     if (showDeleteConfirm && onDelete != null) {

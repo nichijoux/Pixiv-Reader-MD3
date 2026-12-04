@@ -46,6 +46,7 @@ import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.input.FollowPillButton
 import com.svenjacobs.reveal.RevealShape
+import com.pixiv.reader.core.ui.component.text.CaptionTranslateBlock
 import com.pixiv.reader.core.ui.component.text.HtmlCaptionText
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
@@ -222,6 +223,10 @@ internal fun NovelHeader(
                     )
                 }
             }
+            CaptionTranslateBlock(
+                rawHtml = caption,
+                modifier = Modifier.padding(top = Spacing.sm),
+            )
         }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

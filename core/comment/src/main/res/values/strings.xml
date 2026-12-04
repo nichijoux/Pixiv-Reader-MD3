@@ -23,4 +23,9 @@
     <string name="comment_delete_title">删除评论？</string>
     <string name="comment_delete_message">删除后无法恢复。</string>
     <string name="comment_emoji_cd">评论表情</string>
+    <string name="comment_translate_failed">翻译失败，请检查网络连接</string>
+    <string name="comment_filtered_hidden">已过滤 %1$d 条评论</string>
+    <string name="comment_filtered_showing">正在显示 %1$d 条已过滤评论</string>
+    <string name="comment_filtered_action_show">临时查看</string>
+    <string name="comment_filtered_action_hide">重新隐藏</string>
 </resources>
