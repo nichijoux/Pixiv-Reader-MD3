@@ -188,4 +188,16 @@ class PixivUrlParserTest {
     fun `Long 溢出返回 null`() {
         assertNull(parseNumericId("99999999999999999999"))
     }
+
+    @Test
+    fun `touch 域名与 u 短链正常解析`() {
+        assertEquals(
+            PixivLink(PixivLinkType.ILLUST, 120622017L),
+            PixivUrlParser.parse("https://touch.pixiv.net/artworks/120622017"),
+        )
+        assertEquals(
+            PixivLink(PixivLinkType.USER, 11459631L),
+            PixivUrlParser.parse("https://www.pixiv.net/u/11459631"),
+        )
+    }
 }

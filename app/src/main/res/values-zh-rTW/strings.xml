@@ -48,4 +48,19 @@
     <string name="clipboard_link_user">檢測到使用者連結</string>
     <string name="clipboard_link_open">開啟</string>
     <string name="shared_link_invalid">分享內容中沒有可開啟的 Pixiv 連結</string>
+    <!-- 應用鎖 -->
+    <string name="app_lock_prompt_title">解鎖 Pixiv Reader</string>
+    <string name="app_lock_prompt_subtitle">請驗證身分以繼續存取</string>
+    <string name="app_lock_auth_failed">驗證未完成，請重試</string>
+    <string name="app_lock_screen_title">應用已鎖定</string>
+    <string name="app_lock_screen_desc">請使用指紋、臉部或裝置鎖定螢幕密碼解鎖</string>
+    <string name="app_lock_unlock_button">立即解鎖</string>
+    <!-- 每日排行桌面小工具 -->
+    <string name="widget_daily_ranking_name">每日排行</string>
+    <string name="widget_daily_ranking_desc">在桌面顯示 Pixiv 當日安全級插畫排行，點擊直達作品</string>
+    <string name="widget_daily_ranking_badge">每日排行</string>
+    <string name="widget_daily_ranking_badge_rank">#%1$d · 每日排行</string>
+    <string name="widget_daily_ranking_refresh">換一張</string>
+    <string name="widget_daily_ranking_placeholder_title">Pixiv 每日排行</string>
+    <string name="widget_daily_ranking_placeholder_subtitle">點擊開啟或輕點右上角重新整理</string>
 </resources>

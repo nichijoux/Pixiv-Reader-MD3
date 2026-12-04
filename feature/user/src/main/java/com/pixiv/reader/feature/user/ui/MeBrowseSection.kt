@@ -7,9 +7,12 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -31,6 +34,8 @@ import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 internal fun MeBrowseSection(
     hideR18: Boolean,
     hideAi: Boolean,
+    appLockEnabled: Boolean,
+    privacyScreenEnabled: Boolean,
     novelDefaultTab: NovelDefaultTab,
     novelDefaultLanguage: NovelLanguageFilter,
     viewerOrientation: ViewerOrientation,
@@ -38,6 +43,8 @@ internal fun MeBrowseSection(
     clipboardLinkPrompt: Boolean,
     onSetHideR18: (Boolean) -> Unit,
     onSetHideAi: (Boolean) -> Unit,
+    onSetAppLockEnabled: (Boolean) -> Unit,
+    onSetPrivacyScreenEnabled: (Boolean) -> Unit,
     onSetNovelDefaultTab: (NovelDefaultTab) -> Unit,
     onSetNovelDefaultLanguage: (NovelLanguageFilter) -> Unit,
     onSetViewerOrientation: (ViewerOrientation) -> Unit,
@@ -142,6 +149,31 @@ internal fun MeBrowseSection(
                 ),
                 accent = SettingAccentTeal,
                 onSelect = onSetNovelDefaultLanguage,
+            )
+        }
+
+        SectionSpacer()
+        SectionTitle(
+            text = stringResource(R.string.me_settings_group_privacy),
+            icon = Icons.Filled.Lock,
+            accent = SettingAccentViolet,
+        )
+        MeGroupCard {
+            MeSwitchRow(
+                icon = Icons.Filled.Fingerprint,
+                title = stringResource(R.string.me_app_lock_title),
+                subtitle = stringResource(R.string.me_app_lock_desc),
+                checked = appLockEnabled,
+                accent = SettingAccentViolet,
+                onCheckedChange = onSetAppLockEnabled,
+            )
+            MeSwitchRow(
+                icon = Icons.Filled.VisibilityOff,
+                title = stringResource(R.string.me_privacy_screen_title),
+                subtitle = stringResource(R.string.me_privacy_screen_desc),
+                checked = privacyScreenEnabled,
+                accent = SettingAccentPink,
+                onCheckedChange = onSetPrivacyScreenEnabled,
             )
         }
     }

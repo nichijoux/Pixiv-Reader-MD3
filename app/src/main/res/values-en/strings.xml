@@ -48,4 +48,19 @@
     <string name="clipboard_link_user">User link detected</string>
     <string name="clipboard_link_open">Open</string>
     <string name="shared_link_invalid">No supported Pixiv link in the shared text</string>
+    <!-- App lock -->
+    <string name="app_lock_prompt_title">Unlock Pixiv Reader</string>
+    <string name="app_lock_prompt_subtitle">Verify your identity to continue</string>
+    <string name="app_lock_auth_failed">Authentication canceled or failed</string>
+    <string name="app_lock_screen_title">App locked</string>
+    <string name="app_lock_screen_desc">Authenticate with biometrics or device screen lock to continue</string>
+    <string name="app_lock_unlock_button">Unlock</string>
+    <!-- Daily ranking home screen widget -->
+    <string name="widget_daily_ranking_name">Daily Ranking</string>
+    <string name="widget_daily_ranking_desc">Display daily safe Pixiv illustrations on your home screen</string>
+    <string name="widget_daily_ranking_badge">Daily Ranking</string>
+    <string name="widget_daily_ranking_badge_rank">#%1$d · Daily</string>
+    <string name="widget_daily_ranking_refresh">Next artwork</string>
+    <string name="widget_daily_ranking_placeholder_title">Pixiv Daily Ranking</string>
+    <string name="widget_daily_ranking_placeholder_subtitle">Tap to open or refresh</string>
 </resources>

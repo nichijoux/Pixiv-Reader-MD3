@@ -19,10 +19,10 @@ object PixivUrlParser {
 
     // 匹配完整 URL 或独立 pixiv.net/ 路径，防止把站外链接中的路径片段当成无协议链接
     private val URL_REGEX = Regex(
-        """(?:([a-z][a-z0-9+.-]*://)|(?<![\p{L}\p{N}_.@/:%?&#=+~\\。．｡-])(?:www\.)?pixiv\.net/)[^\s\p{Z}<>"“”‘’，。！？；：、（）【】《》]+""",
+        """(?:([a-z][a-z0-9+.-]*://)|(?<![\p{L}\p{N}_.@/:%?&#=+~\\。．｡-])(?:(?:www|touch)\.)?pixiv\.net/)[^\s\p{Z}<>"“”‘’，。！？；：、（）【】《》]+""",
         RegexOption.IGNORE_CASE,
     )
-    private val ID_PATH_REGEX = Regex("""(novel/series|novel|artworks|manga|i|users?)/(\d+)(?:/.*)?""")
+    private val ID_PATH_REGEX = Regex("""(novel/series|novel|artworks|manga|i|users?|u)/(\d+)(?:/.*)?""")
 
     fun parse(text: String): PixivLink? {
         return URL_REGEX.findAll(text).firstNotNullOfOrNull { match ->
@@ -38,7 +38,7 @@ object PixivUrlParser {
         val scheme = uri.scheme?.lowercase()
         val host = uri.host?.lowercase()
         if ((scheme != "http" && scheme != "https") || uri.userInfo != null) return null
-        if (host != "www.pixiv.net" && host != "pixiv.net") return null
+        if (host != "www.pixiv.net" && host != "pixiv.net" && host != "touch.pixiv.net") return null
         val path = uri.rawPath.removePrefix("/").removePrefix("en/")
         val modern = ID_PATH_REGEX.matchEntire(path)
         val query = uri.rawQuery?.split('&')?.associate {
@@ -52,7 +52,7 @@ object PixivUrlParser {
                 val linkType = when (section) {
                     "novel/series" -> PixivLinkType.SERIES
                     "novel" -> PixivLinkType.NOVEL
-                    "users", "user" -> PixivLinkType.USER
+                    "users", "user", "u" -> PixivLinkType.USER
                     else -> PixivLinkType.ILLUST
                 }
                 linkType to id

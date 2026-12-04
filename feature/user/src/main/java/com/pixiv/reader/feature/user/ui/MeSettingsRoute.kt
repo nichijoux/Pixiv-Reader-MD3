@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pixiv.reader.core.common.security.DeviceAuthSupport
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
@@ -99,6 +100,8 @@ fun MeSettingsRoute(
     val clipboardLinkPrompt by viewModel.clipboardLinkPrompt.collectAsStateWithLifecycle()
     val hideR18 by viewModel.hideR18.collectAsStateWithLifecycle()
     val hideAi by viewModel.hideAi.collectAsStateWithLifecycle()
+    val appLockEnabled by viewModel.appLockEnabled.collectAsStateWithLifecycle()
+    val privacyScreenEnabled by viewModel.privacyScreenEnabled.collectAsStateWithLifecycle()
     val illustFolderByAuthor by viewModel.illustFolderByAuthor.collectAsStateWithLifecycle()
     val illustFileNameTemplate by viewModel.illustFileNameTemplate.collectAsStateWithLifecycle()
 
@@ -107,6 +110,7 @@ fun MeSettingsRoute(
     val context = LocalContext.current
     val activity = context as? Activity
     val exportDirPermFailed = stringResource(R.string.me_export_dir_permission_failed)
+    val appLockUnavailableMsg = stringResource(R.string.me_app_lock_unavailable)
     // 落盘期间忽略重复点击，否则连点会让 DataStore 并发写竞态
     var switchingLanguage by remember { mutableStateOf(false) }
     var activeDialog by remember { mutableStateOf<SettingsDialog?>(null) }
@@ -181,6 +185,8 @@ fun MeSettingsRoute(
                         MeSettingsCategory.BROWSE -> MeBrowseSection(
                             hideR18 = hideR18,
                             hideAi = hideAi,
+                            appLockEnabled = appLockEnabled,
+                            privacyScreenEnabled = privacyScreenEnabled,
                             novelDefaultTab = novelDefaultTab,
                             novelDefaultLanguage = novelDefaultLanguage,
                             viewerOrientation = viewerOrientation,
@@ -188,6 +194,16 @@ fun MeSettingsRoute(
                             clipboardLinkPrompt = clipboardLinkPrompt,
                             onSetHideR18 = viewModel::setHideR18,
                             onSetHideAi = viewModel::setHideAi,
+                            onSetAppLockEnabled = { enabled ->
+                                if (enabled && !DeviceAuthSupport.isAvailable(context)) {
+                                    scope.launch {
+                                        notificationHostState.show(appLockUnavailableMsg, NotificationType.Error)
+                                    }
+                                } else {
+                                    viewModel.setAppLockEnabled(enabled)
+                                }
+                            },
+                            onSetPrivacyScreenEnabled = viewModel::setPrivacyScreenEnabled,
                             onSetNovelDefaultTab = viewModel::setNovelDefaultTab,
                             onSetNovelDefaultLanguage = viewModel::setNovelDefaultLanguage,
                             onSetViewerOrientation = viewModel::setViewerOrientation,

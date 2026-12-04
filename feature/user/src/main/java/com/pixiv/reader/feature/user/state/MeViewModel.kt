@@ -182,6 +182,12 @@ class MeViewModel @Inject constructor(
     val hideAi: StateFlow<Boolean> =
         userPreferences.hideAi.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val appLockEnabled: StateFlow<Boolean> =
+        userPreferences.appLockEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val privacyScreenEnabled: StateFlow<Boolean> =
+        userPreferences.privacyScreenEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     val illustFolderByAuthor: StateFlow<Boolean> =
         userPreferences.illustFolderByAuthor.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
@@ -241,6 +247,14 @@ class MeViewModel @Inject constructor(
 
     fun setAutoUpdate(value: Boolean) {
         viewModelScope.launch { userPreferences.setAutoUpdate(value) }
+    }
+
+    fun setAppLockEnabled(value: Boolean) {
+        viewModelScope.launch { userPreferences.setAppLockEnabled(value) }
+    }
+
+    fun setPrivacyScreenEnabled(value: Boolean) {
+        viewModelScope.launch { userPreferences.setPrivacyScreenEnabled(value) }
     }
 
     /** 空串 = 恢复默认应用私有目录。 */
