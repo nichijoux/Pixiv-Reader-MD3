@@ -55,6 +55,7 @@ data class DownloadEntryEntity(
         const val FORMAT_DOCX = "DOCX"
 
         const val FORMAT_MP4 = "MP4"
+        const val FORMAT_GIF = "GIF"
         const val FORMAT_ZIP = "ZIP"
     }
 }
@@ -88,6 +89,7 @@ enum class ExportFormat(
     MARKDOWN("MARKDOWN", ExportOpenMethod.IN_APP, null),
     DOCX("DOCX", ExportOpenMethod.SYSTEM, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
     MP4("MP4", ExportOpenMethod.SYSTEM, "video/mp4"),
+    GIF("GIF", ExportOpenMethod.SYSTEM, "image/gif"),
     ZIP("ZIP", ExportOpenMethod.SYSTEM, "application/zip");
 
     companion object {

@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.viewer
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -38,7 +40,9 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Report
@@ -73,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.config.ViewerOrientation
+import com.pixiv.reader.core.common.parse.ImageReverseSearch
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.ugoira.UgoiraState
@@ -306,6 +311,35 @@ fun ViewerRoute(
                                 }
                             },
                         )
+                        val reverseImageUrl = pages.getOrNull(currentIndex)?.let { it.displayUrl ?: it.originalUrl }
+                            ?: illust?.image_urls?.large
+                            ?: illust?.image_urls?.medium
+                        if (!reverseImageUrl.isNullOrBlank()) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.viewer_menu_search_saucenao)) },
+                                leadingIcon = { Icon(Icons.Filled.ImageSearch, contentDescription = null) },
+                                onClick = {
+                                    activeOverlay = null
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(ImageReverseSearch.saucenaoUrl(reverseImageUrl))),
+                                        )
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.viewer_menu_search_ascii2d)) },
+                                leadingIcon = { Icon(Icons.Filled.ImageSearch, contentDescription = null) },
+                                onClick = {
+                                    activeOverlay = null
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(ImageReverseSearch.ascii2dUrl(reverseImageUrl))),
+                                        )
+                                    }
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.viewer_menu_report)) },
                             leadingIcon = { Icon(Icons.Filled.Report, contentDescription = null) },
@@ -404,6 +438,14 @@ fun ViewerRoute(
         )
 
         ViewerOverlay.GIF_EXPORT -> ModalBottomSheet(onDismissRequest = { activeOverlay = null }) {
+            GifExportOption(
+                icon = Icons.Filled.Gif,
+                title = stringResource(R.string.viewer_gif_export_gif),
+                subtitle = stringResource(R.string.viewer_gif_export_gif_desc),
+            ) {
+                activeOverlay = null
+                viewModel.downloadGif(UgoiraExportFormat.GIF)
+            }
             GifExportOption(
                 icon = Icons.Filled.Videocam,
                 title = stringResource(R.string.viewer_gif_export_mp4),

@@ -24,4 +24,7 @@
     <string name="illust_watchlisted">已追更</string>
     <string name="illust_bookmark_users_title">收藏了该作品的用户</string>
     <string name="illust_bookmark_users_empty">暂无公开收藏用户</string>
+    <string name="illust_menu_export_gif">导出 GIF 动图</string>
+    <string name="illust_menu_search_saucenao">以图搜图 (SauceNAO)</string>
+    <string name="illust_menu_search_ascii2d">以图搜图 (Ascii2D)</string>
 </resources>

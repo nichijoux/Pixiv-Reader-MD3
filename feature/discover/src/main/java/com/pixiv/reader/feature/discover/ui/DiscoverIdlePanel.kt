@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.discover.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -34,10 +36,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,12 +59,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.TrendingTag
+import com.pixiv.reader.core.common.parse.ImageReverseSearch
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
@@ -404,19 +410,84 @@ private fun DiscoverEntries(
     onOpenEraRanking: () -> Unit,
     onOpenWallpaperRanking: () -> Unit,
 ) {
+    val context = LocalContext.current
+    var reverseSearchOpen by remember { mutableStateOf(false) }
     val entries = listOf(
         DiscoverEntrySpec(Icons.Filled.TravelExplore, R.string.discover_entry_pixivision, SettingAccentTeal, onOpenPixivision),
         DiscoverEntrySpec(Icons.Filled.Groups, R.string.discover_entry_user_ranking, SettingAccentPink, onOpenUserRanking),
         DiscoverEntrySpec(Icons.Filled.SmartToy, R.string.discover_entry_ai_ranking, SettingAccentViolet, onOpenAiRanking),
         DiscoverEntrySpec(Icons.Filled.History, R.string.discover_entry_era_ranking, SettingAccentAmber, onOpenEraRanking),
         DiscoverEntrySpec(Icons.Filled.Wallpaper, R.string.discover_entry_wallpaper_ranking, SettingAccentGreen, onOpenWallpaperRanking),
+        DiscoverEntrySpec(Icons.Filled.ImageSearch, R.string.discover_entry_reverse_search, SettingAccentBlue) {
+            reverseSearchOpen = true
+        },
     )
-    // 手机竖屏 2+2+1（第 5 项铺满整行消除半行留白）；平板宽屏 3+2 两行均满宽
+    // 手机竖屏 2×3 对称网格；平板宽屏 3×2 对称网格
     val isCompact = currentWindowSizeClass() == WindowSizeClass.Compact
     val rows: List<List<DiscoverEntrySpec>> = if (isCompact) {
-        listOf(entries.subList(0, 2), entries.subList(2, 4), entries.subList(4, 5))
+        entries.chunked(2)
     } else {
-        listOf(entries.subList(0, 3), entries.subList(3, 5))
+        entries.chunked(3)
+    }
+    if (reverseSearchOpen) {
+        AlertDialog(
+            onDismissRequest = { reverseSearchOpen = false },
+            title = { Text(stringResource(R.string.discover_entry_reverse_search)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Text(
+                        text = stringResource(R.string.discover_reverse_search_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Surface(
+                        onClick = {
+                            reverseSearchOpen = false
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ImageReverseSearch.SAUCENAO_HOME)))
+                            }
+                        },
+                        shape = AppShapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("SauceNAO", style = MaterialTheme.typography.titleSmall)
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null)
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            reverseSearchOpen = false
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ImageReverseSearch.ASCII2D_HOME)))
+                            }
+                        },
+                        shape = AppShapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Ascii2D", style = MaterialTheme.typography.titleSmall)
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { reverseSearchOpen = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
     }
     Column(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.sm)) {
         SectionTitle(

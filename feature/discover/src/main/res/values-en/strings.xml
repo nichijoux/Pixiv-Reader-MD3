@@ -163,4 +163,6 @@
     <string name="search_save">Save search</string>
     <string name="search_remove_saved">Remove saved search</string>
     <string name="search_saved_title">Saved searches</string>
+    <string name="discover_entry_reverse_search">Reverse search</string>
+    <string name="discover_reverse_search_desc">Choose an external search engine to look up artwork sources by image.</string>
 </resources>

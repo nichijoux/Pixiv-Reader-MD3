@@ -163,4 +163,6 @@
     <string name="search_save">保存为常用搜索</string>
     <string name="search_remove_saved">移除常用搜索</string>
     <string name="search_saved_title">常用搜索</string>
+    <string name="discover_entry_reverse_search">以图搜图</string>
+    <string name="discover_reverse_search_desc">选择外部图库搜索引擎，上传本地图片查找原作品出处。</string>
 </resources>

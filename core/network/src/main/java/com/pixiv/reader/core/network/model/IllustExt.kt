@@ -16,6 +16,10 @@ fun Illust.snapshotPayload(): String = org.json.JSONObject().apply {
     put("bookmarks", total_bookmarks ?: 0)
     put("pageCount", page_count)
     put("isBookmarked", is_bookmarked == true)
+    val originals = toPages().mapNotNull { it.originalUrl?.takeIf(String::isNotBlank) }
+    if (originals.isNotEmpty()) {
+        put("originalUrls", org.json.JSONArray(originals))
+    }
 }.toString()
 
 data class IllustPageInfo(

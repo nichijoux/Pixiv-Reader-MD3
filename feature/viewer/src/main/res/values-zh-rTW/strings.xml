@@ -28,4 +28,8 @@
     <string name="viewer_gif_export_zip">ZIP 幀包</string>
     <string name="viewer_gif_export_zip_desc">原始幀與延時資料</string>
     <string name="viewer_msg_report_wip">舉報功能開發中</string>
+    <string name="viewer_gif_export_gif">GIF 動圖</string>
+    <string name="viewer_gif_export_gif_desc">動態圖格式，並同步儲存至相簿</string>
+    <string name="viewer_menu_search_saucenao">以圖搜圖 (SauceNAO)</string>
+    <string name="viewer_menu_search_ascii2d">以圖搜圖 (Ascii2D)</string>
 </resources>

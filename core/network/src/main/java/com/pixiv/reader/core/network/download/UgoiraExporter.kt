@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.Log
 import com.pixiv.api.model.Illust
+import com.pixiv.reader.core.common.media.GifFrameEncoder
 import com.pixiv.reader.core.common.media.Mp4FrameEncoder
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
@@ -22,6 +23,7 @@ import kotlinx.coroutines.withContext
 
 enum class UgoiraExportFormat(val format: String) {
     MP4(DownloadEntryEntity.FORMAT_MP4),
+    GIF(DownloadEntryEntity.FORMAT_GIF),
     ZIP(DownloadEntryEntity.FORMAT_ZIP);
 
     companion object {
@@ -29,13 +31,15 @@ enum class UgoiraExportFormat(val format: String) {
     }
 }
 
-/** 动图导出器：Range 续传帧包并导出 MP4/ZIP，全程写下载索引；MP4 成功后清理中间产物。 */
+/** 动图导出器：Range 续传帧包并导出 MP4/GIF/ZIP，全程写下载索引；MP4/GIF 同步写入系统相册并清理中间产物。 */
 @Singleton
 class UgoiraExporter @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val pixivRepository: PixivRepository,
     private val progressDownloader: ProgressDownloader,
     private val downloadEntryDao: DownloadEntryDao,
+    private val illustGalleryExporter: IllustGalleryExporter,
+    private val illustDownloadConfigProvider: IllustDownloadConfigProvider,
 ) {
 
     suspend fun export(
@@ -90,6 +94,23 @@ class UgoiraExporter @Inject constructor(
                 }
 
                 UgoiraExportFormat.MP4 -> encodeMp4(illustId, format, entries, dir, illust)
+
+                UgoiraExportFormat.GIF -> encodeGif(illustId, format, entries, dir)
+            }
+
+            if (format == UgoiraExportFormat.MP4 || format == UgoiraExportFormat.GIF) {
+                val config = runCatching { illustDownloadConfigProvider.current() }
+                    .getOrDefault(IllustDownloadConfig())
+                val ext = if (format == UgoiraExportFormat.GIF) "gif" else "mp4"
+                val mime = if (format == UgoiraExportFormat.GIF) "image/gif" else "video/mp4"
+                illustGalleryExporter.exportUgoira(
+                    sourceFile = File(resultPath),
+                    illust = illust,
+                    illustId = illustId,
+                    extension = ext,
+                    mimeType = mime,
+                    config = config,
+                )
             }
 
             // 终态索引强一致提交（不吞异常）
@@ -103,7 +124,7 @@ class UgoiraExporter @Inject constructor(
                 widthHeight = widthHeightOf(entries),
                 strict = true,
             )
-            if (format == UgoiraExportFormat.MP4) {
+            if (format != UgoiraExportFormat.ZIP) {
                 runCatching { frameDir.deleteRecursively() }
                 runCatching { zipFile.delete() }
             }
@@ -136,6 +157,33 @@ class UgoiraExporter @Inject constructor(
         val delays = IntArray(entries.size) { entries[it].delayMs }
         val last = intArrayOf(49)
         Mp4FrameEncoder().encode(
+            width = width,
+            height = height,
+            delaysMs = delays,
+            frameAt = { index -> BitmapFactory.decodeFile(entries[index].file.path) },
+            out = out,
+            onProgress = { done, total ->
+                val overall = 50 + done * 50 / total
+                if (overall > last[0]) {
+                    last[0] = overall
+                    updateProgress(illustId, format, overall)
+                }
+            },
+        ).getOrThrow()
+        return out.path
+    }
+
+    private suspend fun encodeGif(
+        illustId: Long,
+        format: UgoiraExportFormat,
+        entries: List<UgoiraFrame>,
+        dir: File,
+    ): String {
+        val out = File(dir, "ugoira_$illustId.gif")
+        val (width, height) = decodeBounds(entries.first().file)
+        val delays = IntArray(entries.size) { entries[it].delayMs }
+        val last = intArrayOf(49)
+        GifFrameEncoder().encode(
             width = width,
             height = height,
             delaysMs = delays,

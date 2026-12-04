@@ -24,4 +24,7 @@
     <string name="illust_load_retry">載入失敗，重試</string>
     <string name="illust_bookmark_users_title">收藏了該作品的使用者</string>
     <string name="illust_bookmark_users_empty">暫無公開收藏使用者</string>
+    <string name="illust_menu_export_gif">匯出 GIF 動圖</string>
+    <string name="illust_menu_search_saucenao">以圖搜圖 (SauceNAO)</string>
+    <string name="illust_menu_search_ascii2d">以圖搜圖 (Ascii2D)</string>
 </resources>

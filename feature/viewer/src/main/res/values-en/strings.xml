@@ -28,4 +28,8 @@
     <string name="viewer_gif_export_zip">ZIP frames</string>
     <string name="viewer_gif_export_zip_desc">Original frames and timing data</string>
     <string name="viewer_msg_report_wip">Report feature is under development</string>
+    <string name="viewer_gif_export_gif">GIF animation</string>
+    <string name="viewer_gif_export_gif_desc">Animated GIF, also saved to gallery</string>
+    <string name="viewer_menu_search_saucenao">Reverse search (SauceNAO)</string>
+    <string name="viewer_menu_search_ascii2d">Reverse search (Ascii2D)</string>
 </resources>

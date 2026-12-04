@@ -67,39 +67,102 @@ class IllustGalleryExporter @Inject constructor(
         }
     }
 
+    /** 将导出的动图（GIF/MP4）同步写入系统相册（Pictures/PixivReader 或 Movies/PixivReader）。 */
+    suspend fun exportUgoira(
+        sourceFile: File,
+        illust: Illust?,
+        illustId: Long,
+        extension: String,
+        mimeType: String,
+        config: IllustDownloadConfig,
+    ) = withContext(Dispatchers.IO) {
+        if (!sourceFile.isFile || sourceFile.length() <= 0L) return@withContext
+        val fileName = if (illust != null) {
+            renderIllustFileName(
+                template = config.fileNameTemplate,
+                title = illust.title.orEmpty(),
+                author = illust.user?.name,
+                authorId = illust.user?.id,
+                id = illust.id,
+                pageIndex = 0,
+                pageCount = 1,
+                publishDate = illust.create_date,
+                favoriteCount = illust.total_bookmarks,
+                extension = extension,
+            )
+        } else {
+            "ugoira_$illustId.$extension"
+        }
+        val authorSubDir = if (config.folderByAuthor && illust != null) {
+            renderIllustAuthorFolder(illust.user?.name, illust.user?.id)
+        } else {
+            null
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val isVideo = mimeType.startsWith("video/")
+                exportMediaToMediaStore(
+                    sourceFile = sourceFile,
+                    fileName = fileName,
+                    mimeType = mimeType,
+                    authorSubDir = authorSubDir,
+                    isVideo = isVideo,
+                )
+            } else {
+                exportToAppDir(sourceFile, fileName, authorSubDir)
+            }
+        }.onFailure { e ->
+            Log.w(TAG, "导出动图到相册失败: illust=$illustId, ext=$extension", e)
+        }
+    }
+
     private fun exportToMediaStore(
         sourceFile: File,
         fileName: String,
         mimeType: String,
         authorSubDir: String?,
+    ) = exportMediaToMediaStore(sourceFile, fileName, mimeType, authorSubDir, isVideo = false)
+
+    private fun exportMediaToMediaStore(
+        sourceFile: File,
+        fileName: String,
+        mimeType: String,
+        authorSubDir: String?,
+        isVideo: Boolean,
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
-        val relativePath = if (authorSubDir != null) {
-            "${Environment.DIRECTORY_PICTURES}/$ROOT_FOLDER/$authorSubDir/"
+        val baseDirectory = if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
+        val contentUri = if (isVideo) {
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         } else {
-            "${Environment.DIRECTORY_PICTURES}/$ROOT_FOLDER/"
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
+        val relativePath = if (authorSubDir != null) {
+            "$baseDirectory/$ROOT_FOLDER/$authorSubDir/"
+        } else {
+            "$baseDirectory/$ROOT_FOLDER/"
         }
         val resolver = context.contentResolver
-        // 同路径同名重下时先清旧记录，避免 MediaStore 自动重命名为 xxx (1).jpg
+        // 同路径同名重下时先清旧记录，避免 MediaStore 自动重命名为 xxx (1)
         runCatching {
             resolver.delete(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                "${MediaStore.Images.Media.RELATIVE_PATH}=? AND ${MediaStore.Images.Media.DISPLAY_NAME}=?",
+                contentUri,
+                "${MediaStore.MediaColumns.RELATIVE_PATH}=? AND ${MediaStore.MediaColumns.DISPLAY_NAME}=?",
                 arrayOf(relativePath, fileName),
             )
         }
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-            put(MediaStore.Images.Media.RELATIVE_PATH, relativePath)
-            put(MediaStore.Images.Media.IS_PENDING, 1)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return
+        val uri = resolver.insert(contentUri, values) ?: return
         try {
             resolver.openOutputStream(uri)?.use { out ->
                 sourceFile.inputStream().use { input -> input.copyTo(out) }
             } ?: error("openOutputStream returned null for $uri")
-            val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+            val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             resolver.update(uri, done, null, null)
         } catch (e: Exception) {
             runCatching { resolver.delete(uri, null, null) }

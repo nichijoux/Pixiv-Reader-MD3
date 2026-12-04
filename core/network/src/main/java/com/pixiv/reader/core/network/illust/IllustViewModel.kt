@@ -416,14 +416,14 @@ class IllustViewModel @Inject constructor(
      * 静态插画走 [IllustDownloadWorker]（全部页），动图走 [UgoiraExportWorker]（MP4）。
      * 先写索引再入队、入队失败回滚索引，避免管理页残留无任务的条目。
      */
-    fun download() {
+    fun download(ugoiraFormat: UgoiraExportFormat = UgoiraExportFormat.MP4) {
         // 固定目标及详情快照，避免切换右栏后下载记录写到其他作品。
         val targetId = _illustId.value
         if (targetId <= 0L) return
         val illust = _illust.value
         val isGif = illust?.isGif() == true
         val targetType = if (isGif) "ugoira" else "illust"
-        val format = if (isGif) UgoiraExportFormat.MP4.format else ""
+        val format = if (isGif) ugoiraFormat.format else ""
         val workTag = DownloadQueue.workTag(targetType, targetId, format, "")
         // 网络约束：断网时 Worker 挂起（条目停留待同步），联网自动开始；tag 供删除时精确取消与去重入队。
         val request = (if (isGif) {
@@ -431,7 +431,7 @@ class IllustViewModel @Inject constructor(
                 .setInputData(
                     workDataOf(
                         UgoiraExportWorker.KEY_ILLUST_ID to targetId,
-                        UgoiraExportWorker.KEY_FORMAT to UgoiraExportFormat.MP4.format,
+                        UgoiraExportWorker.KEY_FORMAT to ugoiraFormat.format,
                     )
                 )
         } else {

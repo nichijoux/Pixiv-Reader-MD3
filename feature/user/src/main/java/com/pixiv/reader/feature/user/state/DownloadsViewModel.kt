@@ -15,6 +15,7 @@ import com.pixiv.reader.core.network.download.BatchDownloadLauncher
 import com.pixiv.reader.core.network.download.ClaimOutcome
 import com.pixiv.reader.core.network.download.DownloadClaimRegistry
 import com.pixiv.reader.core.network.download.DownloadQueue
+import com.pixiv.reader.core.network.model.toPages
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.feature.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -41,7 +42,7 @@ class DownloadsViewModel @Inject constructor(
     batchDownloadDao: BatchDownloadDao,
     private val batchDownloadLauncher: BatchDownloadLauncher,
     private val downloadClaimRegistry: DownloadClaimRegistry,
-    pixivRepository: PixivRepository,
+    private val pixivRepository: PixivRepository,
 ) : ViewModel() {
 
     val entries: StateFlow<List<DownloadEntryEntity>> =
@@ -127,4 +128,50 @@ class DownloadsViewModel @Inject constructor(
         return true
     }
 
+    /**
+     * 收集指定下载条目的原图 URL 列表：优先读快照内嵌的 originalUrls（零网络），
+     * 旧条目缺失时向服务端拉取作品详情补齐，单条失败自动降级封面/作品链接。
+     */
+    suspend fun collectOriginalUrls(targets: List<DownloadEntryEntity>): List<String> = withContext(Dispatchers.IO) {
+        val urls = LinkedHashSet<String>()
+        val seenTargets = HashSet<Pair<String, Long>>()
+        for (entry in targets) {
+            if (entry.targetType == "novel") continue
+            if (!seenTargets.add(entry.targetType to entry.targetId)) continue
+            val cached = extractOriginalUrlsFromPayload(entry.payloadJson)
+            if (cached.isNotEmpty()) {
+                urls.addAll(cached)
+                continue
+            }
+            val fetched = runCatching {
+                if (entry.targetType == "ugoira") {
+                    val meta = pixivRepository.api.getUgoiraMetadata(entry.targetId).ugoira_metadata
+                    listOfNotNull(meta?.zip_urls?.large ?: meta?.zip_urls?.medium)
+                } else {
+                    val illust = pixivRepository.api.getIllust(entry.targetId).illust
+                    illust?.toPages().orEmpty().mapNotNull { it.originalUrl?.takeIf(String::isNotBlank) }
+                }
+            }.getOrDefault(emptyList())
+            if (fetched.isNotEmpty()) {
+                urls.addAll(fetched)
+            } else {
+                val fallback = entry.coverUrl?.takeIf { it.isNotBlank() }
+                    ?: "https://www.pixiv.net/artworks/${entry.targetId}"
+                urls.add(fallback)
+            }
+        }
+        urls.toList()
+    }
+
+    private fun extractOriginalUrlsFromPayload(payloadJson: String?): List<String> {
+        if (payloadJson.isNullOrBlank()) return emptyList()
+        val array = runCatching { org.json.JSONObject(payloadJson).optJSONArray("originalUrls") }.getOrNull()
+            ?: return emptyList()
+        return buildList(array.length()) {
+            for (i in 0 until array.length()) {
+                val url = array.optString(i)
+                if (url.isNotBlank()) add(url)
+            }
+        }
+    }
 }

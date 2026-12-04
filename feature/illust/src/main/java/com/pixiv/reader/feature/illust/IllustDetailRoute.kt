@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.illust
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -22,6 +24,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Gif
+import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.ModeComment
 import androidx.compose.material.icons.filled.MoreVert
@@ -51,11 +55,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
+import com.pixiv.reader.core.common.parse.ImageReverseSearch
+import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.network.illust.IllustViewModel
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.ui.R as CoreUiR
@@ -260,6 +267,18 @@ fun IllustDetailRoute(
                                 },
                                 onClick = { menuExpanded = false; viewModel.download() },
                             )
+                            if (illust?.isGif() == true) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.illust_menu_export_gif)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Filled.Gif,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    onClick = { menuExpanded = false; viewModel.download(UgoiraExportFormat.GIF) },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(if (isBookmarked) R.string.illust_menu_unbookmark else R.string.illust_menu_bookmark)) },
                                 leadingIcon = {
@@ -281,6 +300,40 @@ fun IllustDetailRoute(
                                     viewModel.bookmarkEditor.open()
                                 },
                             )
+                            val context = LocalContext.current
+                            val reverseImageUrl = pages.getOrNull(currentPage)?.let { it.displayUrl ?: it.originalUrl }
+                                ?: illust?.image_urls?.large
+                                ?: illust?.image_urls?.medium
+                            if (!reverseImageUrl.isNullOrBlank()) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.illust_menu_search_saucenao)) },
+                                    leadingIcon = {
+                                        Icon(Icons.Filled.ImageSearch, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(ImageReverseSearch.saucenaoUrl(reverseImageUrl))),
+                                            )
+                                        }
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.illust_menu_search_ascii2d)) },
+                                    leadingIcon = {
+                                        Icon(Icons.Filled.ImageSearch, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(ImageReverseSearch.ascii2dUrl(reverseImageUrl))),
+                                            )
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 },

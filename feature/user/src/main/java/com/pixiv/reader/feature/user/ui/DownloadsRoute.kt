@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.user.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -41,13 +43,17 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -157,16 +163,61 @@ fun DownloadsRoute(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchDialogOpen by rememberSaveable { mutableStateOf(false) }
     var selectedFormat by rememberSaveable { mutableStateOf<String?>(null) }
+    var exportLinksMenuOpen by remember { mutableStateOf(false) }
+    var exportingLinks by remember { mutableStateOf(false) }
     val pagerState = rememberPagerState(pageCount = { DownloadFilter.entries.size })
     val downloadsByType = remember(entries) {
         entries.filter { it.targetType in DOWNLOAD_TARGET_TYPES }
             .groupBy { if (it.targetType == "novel") DownloadFilter.NOVEL else DownloadFilter.ILLUST }
             .mapValues { (_, values) -> values.sortedBy { downloadQueuePriority(it.status) } }
     }
-    val activeTabEntries = downloadsByType[DownloadFilter.entries[pagerState.currentPage]].orEmpty()
+    val currentTab = DownloadFilter.entries[pagerState.currentPage]
+    val activeTabEntries = downloadsByType[currentTab].orEmpty()
     val activeFormats = remember(activeTabEntries) { availableDownloadFormats(activeTabEntries) }
     val effectiveSelectedFormat = selectedFormat?.takeIf { it in activeFormats }
     val searchAccent = resolveAccent(SettingAccentBlue)
+
+    fun exportUrls(share: Boolean) {
+        if (exportingLinks) return
+        val targets = activeTabEntries.filter { it.targetType != "novel" }
+        if (targets.isEmpty()) {
+            scope.launch {
+                notificationHostState.show(context.getString(R.string.downloads_export_links_empty), NotificationType.Info)
+            }
+            return
+        }
+        exportingLinks = true
+        scope.launch {
+            try {
+                val urls = viewModel.collectOriginalUrls(targets)
+                if (urls.isEmpty()) {
+                    notificationHostState.show(context.getString(R.string.downloads_export_links_empty), NotificationType.Info)
+                    return@launch
+                }
+                val text = urls.joinToString("\n")
+                if (share) {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    runCatching {
+                        context.startActivity(
+                            Intent.createChooser(shareIntent, context.getString(R.string.downloads_export_links_title)),
+                        )
+                    }
+                } else {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("pixiv_urls", text))
+                    notificationHostState.show(
+                        context.getString(R.string.downloads_export_links_copied, urls.size),
+                        NotificationType.Success,
+                    )
+                }
+            } finally {
+                exportingLinks = false
+            }
+        }
+    }
 
     Scaffold(
         snackbarHost = {
@@ -177,6 +228,42 @@ fun DownloadsRoute(
                 title = stringResource(R.string.downloads_title),
                 onBack = onBack,
                 actions = {
+                    if (currentTab == DownloadFilter.ILLUST && activeTabEntries.isNotEmpty()) {
+                        Box {
+                            IconButton(
+                                onClick = { exportLinksMenuOpen = true },
+                                enabled = !exportingLinks,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Link,
+                                    contentDescription = stringResource(R.string.downloads_export_links_title),
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = exportLinksMenuOpen,
+                                onDismissRequest = { exportLinksMenuOpen = false },
+                                shape = AppShapes.large,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.downloads_export_links_copy)) },
+                                    leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+                                    onClick = {
+                                        exportLinksMenuOpen = false
+                                        exportUrls(share = false)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.downloads_export_links_share)) },
+                                    leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                                    onClick = {
+                                        exportLinksMenuOpen = false
+                                        exportUrls(share = true)
+                                    },
+                                )
+                            }
+                        }
+                    }
                     IconButton(onClick = { searchDialogOpen = true }) {
                         Icon(
                             imageVector = Icons.Filled.Search,
@@ -906,6 +993,7 @@ private fun formatInfo(format: String): FormatInfo? = when (ExportFormat.from(fo
     ExportFormat.MARKDOWN -> FormatInfo(Icons.AutoMirrored.Filled.Notes, R.string.downloads_format_markdown)
     ExportFormat.DOCX -> FormatInfo(Icons.AutoMirrored.Filled.Article, R.string.downloads_format_docx)
     ExportFormat.MP4 -> FormatInfo(Icons.Filled.Videocam, R.string.downloads_format_mp4)
+    ExportFormat.GIF -> FormatInfo(Icons.Filled.Gif, R.string.downloads_format_gif)
     ExportFormat.ZIP -> FormatInfo(Icons.Filled.FolderZip, R.string.downloads_format_zip)
     null -> null
 }
