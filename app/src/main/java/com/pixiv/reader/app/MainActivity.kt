@@ -9,6 +9,8 @@ import android.net.Uri
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -55,8 +57,10 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.pixiv.api.network.PixivLang
 import com.pixiv.reader.app.navigation.PixivNavGraph
+import com.pixiv.reader.app.security.AppLockOverlay
 import com.pixiv.reader.core.common.parse.PixivLinkType
 import com.pixiv.reader.core.common.parse.PixivUrlParser
+import com.pixiv.reader.core.common.security.DeviceAuthSupport
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.ThemeMode
@@ -68,6 +72,7 @@ import com.pixiv.reader.core.datastore.readStartupPrefsSync
 import com.pixiv.reader.core.network.monitor.NetworkMonitor
 import com.pixiv.reader.core.network.session.SessionRepository
 import com.pixiv.reader.core.network.favorite.FavoriteActions
+import com.pixiv.reader.core.network.translate.TextTranslator
 import com.pixiv.reader.core.network.update.AppRelease
 import com.pixiv.reader.core.network.update.AppUpdateChecker
 import com.pixiv.reader.core.network.update.AppUpdateDownloader
@@ -91,6 +96,7 @@ import com.pixiv.reader.core.ui.component.actions.CardActionsHost
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.LocalFavoriteActions
 import com.pixiv.reader.core.ui.component.detail.LocalSharedTransitionScope
+import com.pixiv.reader.core.ui.component.text.LocalTextTranslator
 import com.pixiv.reader.core.ui.theme.Spacing
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.Locale
@@ -101,6 +107,7 @@ import kotlinx.coroutines.flow.first
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val STATE_PENDING_DEEP_LINK = "pendingContentDeepLink"
+private const val APP_LOCK_BG_GRACE_MS = 3_000L
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -129,7 +136,14 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var favoriteActions: FavoriteActions
 
+    @Inject
+    lateinit var textTranslator: TextTranslator
+
     private var pendingDeepLink by mutableStateOf<Intent?>(null)
+    private var appLockEnabledState by mutableStateOf(false)
+    private var isAppLocked by mutableStateOf(false)
+    private var isAuthenticatingLock = false
+    private var backgroundedAtElapsedMs = 0L
 
     /** 在 Hilt 装配前同步覆盖应用语言，并同步 Locale.getDefault 与网络层 PixivLang.code。 */
     override fun attachBaseContext(newBase: Context) {
@@ -162,9 +176,15 @@ class MainActivity : ComponentActivity() {
             ),
         )
         super.onCreate(savedInstanceState)
+        val initialStartupPrefs = readStartupPrefsSync(this)
+        applyPrivacyScreenFlag(initialStartupPrefs.privacyScreenEnabled)
+        appLockEnabledState = initialStartupPrefs.appLockEnabled
+        if (savedInstanceState == null && initialStartupPrefs.appLockEnabled && DeviceAuthSupport.isAvailable(this)) {
+            isAppLocked = true
+        }
         // 清空 launchIntent.data 防止 NavHost 装载图时提前消费，统一等引导与会话就绪后再导航
         val launchIntent = intent
-        if (launchIntent?.data?.scheme == "pixiv") {
+        if (launchIntent?.data?.scheme?.lowercase() in setOf("pixiv", "http", "https")) {
             setIntent(Intent(launchIntent).apply { data = null })
         }
         if (savedInstanceState == null) {
@@ -175,7 +195,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            val startupPrefs = remember { readStartupPrefsSync(this@MainActivity) }
+            val startupPrefs = remember { initialStartupPrefs }
             var onboardingComplete by rememberSaveable {
                 mutableStateOf(startupPrefs.onboardingComplete)
             }
@@ -199,6 +219,19 @@ class MainActivity : ComponentActivity() {
             val bottomNavBarStyle by userPreferences.bottomNavBarStyle.collectAsStateWithLifecycle(
                 initialValue = startupPrefs.bottomNavBarStyle,
             )
+            val appLockEnabled by userPreferences.appLockEnabled.collectAsStateWithLifecycle(
+                initialValue = startupPrefs.appLockEnabled,
+            )
+            val privacyScreenEnabled by userPreferences.privacyScreenEnabled.collectAsStateWithLifecycle(
+                initialValue = startupPrefs.privacyScreenEnabled,
+            )
+            LaunchedEffect(appLockEnabled) {
+                appLockEnabledState = appLockEnabled
+                if (!appLockEnabled) isAppLocked = false
+            }
+            LaunchedEffect(privacyScreenEnabled) {
+                applyPrivacyScreenFlag(privacyScreenEnabled)
+            }
             val isOnline by networkMonitor.isOnline.collectAsStateWithLifecycle(initialValue = true)
             val isSystemDark = isSystemInDarkTheme()
             val isDark = when (themeMode) {
@@ -354,6 +387,7 @@ class MainActivity : ComponentActivity() {
                                 CompositionLocalProvider(
                                     LocalSharedTransitionScope provides this,
                                     LocalFavoriteActions provides favoriteActions,
+                                    LocalTextTranslator provides textTranslator,
                                     LocalNotificationHostState provides notificationHostState,
                                 ) {
                                     CardActionsHost(
@@ -434,8 +468,49 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+                if (isAppLocked) {
+                    AppLockOverlay(
+                        onUnlocked = {
+                            isAppLocked = false
+                            backgroundedAtElapsedMs = 0L
+                        },
+                        onAuthenticatingChanged = { isAuthenticatingLock = it },
+                    )
+                }
             }
             }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val bgAt = backgroundedAtElapsedMs
+        backgroundedAtElapsedMs = 0L
+        // 退至后台超过宽限时间回前台重新上锁（避免短暂切系统弹窗/分享/文件选择器反复打断）
+        if (
+            appLockEnabledState &&
+            !isAppLocked &&
+            !isAuthenticatingLock &&
+            bgAt > 0L &&
+            (SystemClock.elapsedRealtime() - bgAt) >= APP_LOCK_BG_GRACE_MS &&
+            DeviceAuthSupport.isAvailable(this)
+        ) {
+            isAppLocked = true
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && !isAuthenticatingLock && appLockEnabledState) {
+            backgroundedAtElapsedMs = SystemClock.elapsedRealtime()
+        }
+    }
+
+    private fun applyPrivacyScreenFlag(enabled: Boolean) {
+        if (enabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
 
@@ -466,24 +541,35 @@ private fun StandardFontSize(fontScale: Float?, content: @Composable () -> Unit)
                 android.widget.Toast.makeText(this, R.string.shared_link_invalid, android.widget.Toast.LENGTH_SHORT).show()
                 return
             }
-            val host = when (link.type) {
-                PixivLinkType.ILLUST -> "illust"
-                PixivLinkType.NOVEL -> "novel"
-                PixivLinkType.SERIES -> "series"
-                PixivLinkType.USER -> "user"
-            }
-            pendingDeepLink = Intent(Intent.ACTION_VIEW, Uri.parse("pixiv://$host/${link.id}"))
+            pendingDeepLink = buildInternalLinkIntent(link.type, link.id)
             return
         }
         val uri = intent?.data ?: return
-        if (uri.scheme != "pixiv") return
-        if (uri.host == "account" && uri.path == "/login") {
-            // OAuth 库可能只校验 scheme，先按 host/path 区分登录回调 pixiv://account/login 与作品深链
-            if (sessionRepository.isOAuthCallback(uri)) sessionRepository.onOAuthCallback(uri)
-        } else if (uri.host in setOf("illust", "novel", "reader", "user", "downloads")) {
-            // 重建仅含 URI 的 Intent，防外部任务标志触发 Navigation 重启 Activity
-            pendingDeepLink = Intent(Intent.ACTION_VIEW, uri)
+        when (uri.scheme?.lowercase()) {
+            "http", "https" -> {
+                val link = PixivUrlParser.parse(uri.toString()) ?: return
+                pendingDeepLink = buildInternalLinkIntent(link.type, link.id)
+            }
+            "pixiv" -> {
+                if (uri.host == "account" && uri.path == "/login") {
+                    // OAuth 库可能只校验 scheme，先按 host/path 区分登录回调 pixiv://account/login 与作品深链
+                    if (sessionRepository.isOAuthCallback(uri)) sessionRepository.onOAuthCallback(uri)
+                } else if (uri.host in setOf("illust", "novel", "series", "reader", "user", "downloads")) {
+                    // 重建仅含 URI 的 Intent，防外部任务标志触发 Navigation 重启 Activity
+                    pendingDeepLink = Intent(Intent.ACTION_VIEW, uri)
+                }
+            }
         }
+    }
+
+    private fun buildInternalLinkIntent(type: PixivLinkType, id: Long): Intent {
+        val host = when (type) {
+            PixivLinkType.ILLUST -> "illust"
+            PixivLinkType.NOVEL -> "novel"
+            PixivLinkType.SERIES -> "series"
+            PixivLinkType.USER -> "user"
+        }
+        return Intent(Intent.ACTION_VIEW, Uri.parse("pixiv://$host/$id"))
     }
 }
 
