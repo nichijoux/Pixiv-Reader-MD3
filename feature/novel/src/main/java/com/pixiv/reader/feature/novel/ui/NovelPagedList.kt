@@ -39,6 +39,7 @@ import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
+import com.pixiv.reader.core.ui.component.list.ScrollToTopEffect
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.theme.Spacing
 
@@ -98,14 +99,7 @@ internal fun NovelPagedList(
             onLoadMore()
         }
     }
-    // 回顶信号：首组合只记录 key 不触发，key 变化（当前 tab 被再次点击）才滚回首项
-    var lastScrollKey by remember { mutableIntStateOf(scrollToTopKey) }
-    LaunchedEffect(scrollToTopKey) {
-        if (scrollToTopKey != lastScrollKey) {
-            lastScrollKey = scrollToTopKey
-            listState.animateScrollToItem(0)
-        }
-    }
+    ScrollToTopEffect(scrollToTopKey) { listState.animateScrollToItem(0) }
     LazyListPrefetchEffect(
         state = listState,
         itemCount = displayItems.size,

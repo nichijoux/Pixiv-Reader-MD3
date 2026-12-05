@@ -99,10 +99,6 @@ class ViewerViewModel @Inject constructor(
     val viewerOrientation: StateFlow<ViewerOrientation> =
         userPreferences.viewerOrientation.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ViewerOrientation.HORIZONTAL)
 
-    fun setViewerOrientation(value: ViewerOrientation) {
-        viewModelScope.launch { userPreferences.setViewerOrientation(value) }
-    }
-
     val bookmarkEditor = BookmarkEditor(
         scope = viewModelScope,
         api = pixivRepository.api,
@@ -122,7 +118,7 @@ class ViewerViewModel @Inject constructor(
                 .collect { bookmarked ->
                     if (illustId <= 0L || bookmarked == null || _illust.value?.id != illustId) return@collect
                     if (!_bookmarkState.value.inFlight && _bookmarkState.value.isOn != bookmarked) {
-                        _bookmarkState.value = if (bookmarked) ToggleUiState.ON else ToggleUiState.OFF
+                        _bookmarkState.value = ToggleUiState.from(bookmarked)
                         bookmarkEditor.onTargetLoaded(bookmarked)
                     }
                 }
@@ -159,7 +155,7 @@ class ViewerViewModel @Inject constructor(
             _illust.value = ill
             _pages.value = pages.ifEmpty { _pages.value }
             val bookmarked = ill.is_bookmarked == true
-            _bookmarkState.value = if (bookmarked) ToggleUiState.ON else ToggleUiState.OFF
+            _bookmarkState.value = ToggleUiState.from(bookmarked)
             favoriteActions.setIllustBookmarkState(ill.id, bookmarked)
             bookmarkEditor.onTargetLoaded(bookmarked)
             if (ill.isGif()) {

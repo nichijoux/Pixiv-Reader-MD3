@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -84,6 +85,28 @@ sealed interface ReaderLoadState {
 
     data class Error(val message: UiMessage) : ReaderLoadState
 }
+
+data class ReaderPrefsState(
+    val fontSize: Float = 17f,
+    /** 行距增量（em，-1.0..1.0）；实际行高倍数 = 1.6 + 增量。 */
+    val lineHeight: Float = 0.45f,
+    val fontFamily: String = "serif",
+    val readerTheme: ReaderThemeMode = ReaderThemeMode.PAPER,
+    val pageMode: ReaderPageMode = ReaderPageMode.SCROLL,
+    /** 仅翻页与仿真模式生效。 */
+    val dualPageMode: ReaderDualPageMode = ReaderDualPageMode.LANDSCAPE_OR_TABLET,
+    val brightness: Float = 1f,
+    val followSystem: Boolean = false,
+    val customFontPath: String = "",
+    val fontWeight: Int = 400,
+    val paragraphIndent: Int = 2,
+    val paragraphSpacing: Float = 0.6f,
+    val letterSpacing: Float = 0f,
+    /** 0 关闭 / 1 简体→繁体 / 2 繁体→简体 */
+    val chineseConvert: Int = 0,
+    /** 设置面板据此决定是否显示简繁转换区。 */
+    val appLanguage: String = "system",
+)
 
 @HiltViewModel
 class ReaderViewModel @Inject constructor(
@@ -115,49 +138,9 @@ class ReaderViewModel @Inject constructor(
     /** 正文已就绪但进度恢复尚未完成（或失败重试）时的暂存内容。 */
     private var loadedContent: LoadedContent? = null
 
-    // ── 阅读偏好（DataStore 镜像到内存 StateFlow） ──
-    private val _fontSize = MutableStateFlow(17f)
-    val fontSize: StateFlow<Float> = _fontSize.asStateFlow()
-
-    /** 行距增量（em，-1.0..1.0）；实际行高倍数 = 1.6 + 增量。 */
-    private val _lineHeight = MutableStateFlow(0.45f)
-    val lineHeight: StateFlow<Float> = _lineHeight.asStateFlow()
-
-    private val _fontFamily = MutableStateFlow("serif")
-    val fontFamily: StateFlow<String> = _fontFamily.asStateFlow()
-
-    private val _readerTheme = MutableStateFlow(ReaderThemeMode.PAPER)
-    val readerTheme: StateFlow<ReaderThemeMode> = _readerTheme.asStateFlow()
-
-    private val _pageMode = MutableStateFlow(ReaderPageMode.SCROLL)
-    val pageMode: StateFlow<ReaderPageMode> = _pageMode.asStateFlow()
-
-    /** 仅翻页与仿真模式生效。 */
-    private val _dualPageMode = MutableStateFlow(ReaderDualPageMode.LANDSCAPE_OR_TABLET)
-    val dualPageMode: StateFlow<ReaderDualPageMode> = _dualPageMode.asStateFlow()
-
-    private val _brightness = MutableStateFlow(1f)
-    val brightness: StateFlow<Float> = _brightness.asStateFlow()
-
-    private val _followSystem = MutableStateFlow(false)
-    val followSystem: StateFlow<Boolean> = _followSystem.asStateFlow()
-
-    private val _customFontPath = MutableStateFlow("")
-    val customFontPath: StateFlow<String> = _customFontPath.asStateFlow()
-
-    private val _fontWeight = MutableStateFlow(400)
-    val fontWeight: StateFlow<Int> = _fontWeight.asStateFlow()
-
-    private val _paragraphIndent = MutableStateFlow(2)
-    val paragraphIndent: StateFlow<Int> = _paragraphIndent.asStateFlow()
-
-    /** 0 关闭 / 1 简体→繁体 / 2 繁体→简体 */
-    private val _chineseConvert = MutableStateFlow(0)
-    val chineseConvert: StateFlow<Int> = _chineseConvert.asStateFlow()
-
-    /** 设置面板据此决定是否显示简繁转换区。 */
-    private val _appLanguage = MutableStateFlow("system")
-    val appLanguage: StateFlow<String> = _appLanguage.asStateFlow()
+    // ── 阅读偏好（DataStore 镜像到单一 StateFlow） ──
+    private val _prefs = MutableStateFlow(ReaderPrefsState())
+    val prefs: StateFlow<ReaderPrefsState> = _prefs.asStateFlow()
 
     /**
      * 渲染用正文：只换字符，NovelDocument 的 startChar/endChar/textLength 与 fullText 保留原值——
@@ -168,7 +151,7 @@ class ReaderViewModel @Inject constructor(
     val displayDocument: StateFlow<NovelDocument?> =
         combine(
             _loadState.map { (it as? ReaderLoadState.Ready)?.document }.distinctUntilChanged(),
-            _chineseConvert,
+            _prefs.map { it.chineseConvert }.distinctUntilChanged(),
         ) { doc, mode -> doc to mode }
             .flatMapLatest { (doc, mode) ->
                 when {
@@ -181,12 +164,6 @@ class ReaderViewModel @Inject constructor(
                 }
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    private val _paragraphSpacing = MutableStateFlow(0.6f)
-    val paragraphSpacing: StateFlow<Float> = _paragraphSpacing.asStateFlow()
-
-    private val _letterSpacing = MutableStateFlow(0f)
-    val letterSpacing: StateFlow<Float> = _letterSpacing.asStateFlow()
 
     // ── 目录 / 搜索 ──
     private val _toc = MutableStateFlow<List<ReaderTocItem>>(emptyList())
@@ -234,7 +211,7 @@ class ReaderViewModel @Inject constructor(
                     if (localFormat == null && bookmarked != null &&
                         !_bookmarkState.value.inFlight && _bookmarkState.value.isOn != bookmarked
                     ) {
-                        _bookmarkState.value = if (bookmarked) ToggleUiState.ON else ToggleUiState.OFF
+                        _bookmarkState.value = ToggleUiState.from(bookmarked)
                     }
                 }
         }
@@ -245,35 +222,38 @@ class ReaderViewModel @Inject constructor(
      * 里变成未捕获异常导致闪退。
      */
     private fun collectPreferences() {
-        _fontSize.bindPref(userPreferences.readerFontSize)
-        _lineHeight.bindPref(userPreferences.readerLineSpacing)
-        _fontFamily.bindPref(userPreferences.readerFontFamily)
-        _readerTheme.bindPref(userPreferences.readerTheme)
-        _pageMode.bindPref(userPreferences.readerPageMode)
-        _dualPageMode.bindPref(userPreferences.readerDualPageMode)
-        _brightness.bindPref(userPreferences.readerBrightness)
-        _followSystem.bindPref(userPreferences.readerFollowSystem)
-        _customFontPath.bindPref(userPreferences.readerCustomFontPath)
-        _fontWeight.bindPref(userPreferences.readerFontWeight)
-        _paragraphIndent.bindPref(userPreferences.readerParagraphIndent)
-        _paragraphSpacing.bindPref(userPreferences.readerParagraphSpacing)
-        _letterSpacing.bindPref(userPreferences.readerLetterSpacing)
-        _chineseConvert.bindPref(userPreferences.readerChineseConvert)
-        _appLanguage.bindPref(userPreferences.appLanguage)
+        bindPref(userPreferences.readerFontSize) { copy(fontSize = it) }
+        bindPref(userPreferences.readerLineSpacing) { copy(lineHeight = it) }
+        bindPref(userPreferences.readerFontFamily) { copy(fontFamily = it) }
+        bindPref(userPreferences.readerTheme) { copy(readerTheme = it) }
+        bindPref(userPreferences.readerPageMode) { copy(pageMode = it) }
+        bindPref(userPreferences.readerDualPageMode) { copy(dualPageMode = it) }
+        bindPref(userPreferences.readerBrightness) { copy(brightness = it) }
+        bindPref(userPreferences.readerFollowSystem) { copy(followSystem = it) }
+        bindPref(userPreferences.readerCustomFontPath) { copy(customFontPath = it) }
+        bindPref(userPreferences.readerFontWeight) { copy(fontWeight = it) }
+        bindPref(userPreferences.readerParagraphIndent) { copy(paragraphIndent = it) }
+        bindPref(userPreferences.readerParagraphSpacing) { copy(paragraphSpacing = it) }
+        bindPref(userPreferences.readerLetterSpacing) { copy(letterSpacing = it) }
+        bindPref(userPreferences.readerChineseConvert) { copy(chineseConvert = it) }
+        bindPref(userPreferences.appLanguage) { copy(appLanguage = it) }
     }
 
     /** 订阅偏好流 → 内存态；异常就地处理，保留协程取消语义。 */
-    private fun <T> MutableStateFlow<T>.bindPref(flow: Flow<T>) {
+    private fun <T> bindPref(flow: Flow<T>, apply: ReaderPrefsState.(T) -> ReaderPrefsState) {
         viewModelScope.launch {
-            readerResult { flow.collect { value = it } }
+            readerResult { flow.collect { v -> _prefs.update { it.apply(v) } } }
         }
     }
 
-    /** 先同步写内存让 UI 即时响应，再异步落盘。 */
-    private fun <T> MutableStateFlow<T>.persist(value: T, setter: suspend (T) -> Unit) {
-        this.value = value
-        // 落盘失败只丢持久化，当前会话偏好保留
-        viewModelScope.launch { readerResult { setter(value) } }
+    /** 先同步写内存让 UI 即时响应，再异步落盘（落盘失败只丢持久化，当前会话偏好保留）。 */
+    private fun <T> updatePref(
+        value: T,
+        apply: ReaderPrefsState.(T) -> ReaderPrefsState,
+        persist: suspend UserPreferences.(T) -> Unit,
+    ) {
+        _prefs.update { it.apply(value) }
+        viewModelScope.launch { readerResult { userPreferences.persist(value) } }
     }
 
     fun load() {
@@ -391,13 +371,11 @@ class ReaderViewModel @Inject constructor(
                 // 优先保留当前会话中的操作结果，其次回退接口详情自带的收藏状态并写入覆盖流。
                 val initialBookmarked = favoriteActions.novelBookmarks.value[novelId]
                     ?: (detail.is_bookmarked == true)
-                _bookmarkState.value = if (initialBookmarked) ToggleUiState.ON else ToggleUiState.OFF
+                _bookmarkState.value = ToggleUiState.from(initialBookmarked)
                 favoriteActions.setNovelBookmarkState(novelId, initialBookmarked)
                 val seriesId = detail.series?.id ?: return@launch
                 val resp = pixivRepository.api.getNovelSeries(seriesId)
-                _watchlistState.value =
-                    if (resp.novel_series_detail?.watchlist_added == true) ToggleUiState.ON
-                    else ToggleUiState.OFF
+                _watchlistState.value = ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -491,37 +469,19 @@ class ReaderViewModel @Inject constructor(
 
     // ── 阅读偏好写入 ──
 
-    fun onFontSizeChange(value: Float) {
-        _fontSize.persist(value) { userPreferences.setReaderFontSize(it) }
-    }
-
-    fun onLineHeightChange(value: Float) {
-        _lineHeight.persist(value) { userPreferences.setReaderLineSpacing(it) }
-    }
-
-    fun onFontFamilyChange(value: String) {
-        _fontFamily.persist(value) { userPreferences.setReaderFontFamily(it) }
-    }
-
-    fun onFontWeightChange(value: Int) {
-        _fontWeight.persist(value) { userPreferences.setReaderFontWeight(it) }
-    }
-
-    fun onParagraphIndentChange(value: Int) {
-        _paragraphIndent.persist(value) { userPreferences.setReaderParagraphIndent(it) }
-    }
-
-    fun onParagraphSpacingChange(value: Float) {
-        _paragraphSpacing.persist(value) { userPreferences.setReaderParagraphSpacing(it) }
-    }
-
-    fun onLetterSpacingChange(value: Float) {
-        _letterSpacing.persist(value) { userPreferences.setReaderLetterSpacing(it) }
-    }
-
-    fun onChineseConvertChange(value: Int) {
-        _chineseConvert.persist(value) { userPreferences.setReaderChineseConvert(it) }
-    }
+    fun onFontSizeChange(value: Float) = updatePref(value, { copy(fontSize = it) }) { setReaderFontSize(it) }
+    fun onLineHeightChange(value: Float) = updatePref(value, { copy(lineHeight = it) }) { setReaderLineSpacing(it) }
+    fun onFontFamilyChange(value: String) = updatePref(value, { copy(fontFamily = it) }) { setReaderFontFamily(it) }
+    fun onFontWeightChange(value: Int) = updatePref(value, { copy(fontWeight = it) }) { setReaderFontWeight(it) }
+    fun onParagraphIndentChange(value: Int) = updatePref(value, { copy(paragraphIndent = it) }) { setReaderParagraphIndent(it) }
+    fun onParagraphSpacingChange(value: Float) = updatePref(value, { copy(paragraphSpacing = it) }) { setReaderParagraphSpacing(it) }
+    fun onLetterSpacingChange(value: Float) = updatePref(value, { copy(letterSpacing = it) }) { setReaderLetterSpacing(it) }
+    fun onChineseConvertChange(value: Int) = updatePref(value, { copy(chineseConvert = it) }) { setReaderChineseConvert(it) }
+    fun onReaderThemeChange(value: ReaderThemeMode) = updatePref(value, { copy(readerTheme = it) }) { setReaderTheme(it) }
+    fun onPageModeChange(value: ReaderPageMode) = updatePref(value, { copy(pageMode = it) }) { setReaderPageMode(it) }
+    fun onDualPageModeChange(value: ReaderDualPageMode) = updatePref(value, { copy(dualPageMode = it) }) { setReaderDualPageMode(it) }
+    fun onBrightnessChange(value: Float) = updatePref(value, { copy(brightness = it) }) { setReaderBrightness(it) }
+    fun onFollowSystemChange(value: Boolean) = updatePref(value, { copy(followSystem = it) }) { setReaderFollowSystem(it) }
 
     /** 文档实例 + 模式 → 转换后文档：VM 存活期内避免重复全章转换。 */
     private val convertCache = HashMap<Pair<Int, Int>, NovelDocument>()
@@ -564,23 +524,12 @@ class ReaderViewModel @Inject constructor(
         )
     }
 
-    fun onReaderThemeChange(value: ReaderThemeMode) {
-        _readerTheme.persist(value) { userPreferences.setReaderTheme(it) }
-    }
-
-    fun onPageModeChange(value: ReaderPageMode) {
-        _pageMode.persist(value) { userPreferences.setReaderPageMode(it) }
-    }
-
-    fun onDualPageModeChange(value: ReaderDualPageMode) {
-        _dualPageMode.persist(value) { userPreferences.setReaderDualPageMode(it) }
-    }
-
-    fun onBrightnessChange(value: Float) {
-        _brightness.persist(value) { userPreferences.setReaderBrightness(it) }
-    }
-
     // ── 目录 / 搜索 ──
+
+    private fun mapSeriesToc(novels: List<Novel>): List<ReaderTocItem> {
+        val untitled = context.getString(R.string.reader_untitled)
+        return novels.map { ReaderTocItem(it.title ?: untitled, it.id, 0) }
+    }
 
     /**
      * 系列小说展示系列内各本，非系列只显示本小说；系列列表优先走缓存，目录就绪后预加载相邻章。
@@ -599,13 +548,7 @@ class ReaderViewModel @Inject constructor(
         }
         val seriesId = series.id
         readerChapterCache.getToc(seriesId)?.let { cached ->
-            _toc.value = cached.map {
-                ReaderTocItem(
-                    it.title ?: context.getString(R.string.reader_untitled),
-                    it.id,
-                    0
-                )
-            }
+            _toc.value = mapSeriesToc(cached)
             preloadNeighborChapters(detail)
             return
         }
@@ -613,13 +556,7 @@ class ReaderViewModel @Inject constructor(
         try {
             val novels = fetchAllSeriesChapters(pixivRepository, seriesId)
             readerChapterCache.putToc(seriesId, novels)
-            _toc.value = novels.map {
-                ReaderTocItem(
-                    it.title ?: context.getString(R.string.reader_untitled),
-                    it.id,
-                    0
-                )
-            }
+            _toc.value = mapSeriesToc(novels)
             preloadNeighborChapters(detail)
         } catch (e: CancellationException) {
             throw e
@@ -703,17 +640,14 @@ class ReaderViewModel @Inject constructor(
                             temp.delete()
                         }
                         dest.absolutePath
-                    } catch (e: CancellationException) {
+                    } catch (t: Throwable) {
                         temp.delete()
-                        throw e
-                    } catch (e: Exception) {
-                        temp.delete()
-                        throw e
+                        throw t
                     }
                 }
             }
             path.onSuccess { p ->
-                _customFontPath.value = p
+                _prefs.update { it.copy(customFontPath = p) }
                 readerResult { userPreferences.setReaderCustomFontPath(p) }
                 sendMessage(UiMessage(R.string.reader_msg_font_set))
             }.onFailure {
@@ -727,12 +661,8 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun clearCustomFont() {
-        _customFontPath.persist("") { userPreferences.setReaderCustomFontPath(it) }
+        updatePref("", { copy(customFontPath = it) }) { setReaderCustomFontPath(it) }
         trySendMessage(UiMessage(R.string.reader_msg_font_cleared))
-    }
-
-    fun onFollowSystemChange(value: Boolean) {
-        _followSystem.persist(value) { userPreferences.setReaderFollowSystem(it) }
     }
 
     // ── 阅读书签 / 收藏 / 追更（ToggleUiState 状态机驱动） ──

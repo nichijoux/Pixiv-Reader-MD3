@@ -1,8 +1,5 @@
 package com.pixiv.reader.feature.novel.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,11 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
@@ -33,9 +25,8 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.ExportState
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.ui.R as CoreUiR
+import com.pixiv.reader.core.ui.component.detail.rememberFavoriteBounceScale
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
-import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
-import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.layout.DetailActionBottomBar
 import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
 import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
@@ -107,27 +98,7 @@ internal fun NovelActionBar(
     navigationBarInset: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    // 收藏心形弹跳：0.6 → 过冲 → 1 的 pop
-    val favoriteBounce = remember { Animatable(1f) }
-    // key 为小说 id：pane 不按 id 重建组合，不重置会跨作品误播弹跳与触觉
-    var wasBookmarked by remember(novelId) { mutableStateOf(privacy != BookmarkPrivacy.NONE) }
-    val haptic = rememberHapticCue()
-    LaunchedEffect(privacy) {
-        val bookmarked = privacy != BookmarkPrivacy.NONE
-        val becameBookmarked = bookmarked && !wasBookmarked
-        wasBookmarked = bookmarked
-        if (becameBookmarked) {
-            haptic(PixivHaptics.HapticCue.SUCCESS)
-            favoriteBounce.snapTo(0.6f)
-            favoriteBounce.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-            )
-        }
-    }
+    val favoriteScale = rememberFavoriteBounceScale(novelId, privacy != BookmarkPrivacy.NONE)
     val favoriteTint = MaterialTheme.extendedColors.favorite
     DetailActionBottomBar(
         actions = listOf(
@@ -143,8 +114,8 @@ internal fun NovelActionBar(
                 accent = favoriteTint,
                 activeIconTint = favoriteTint,
                 iconModifier = Modifier.graphicsLayer {
-                    scaleX = favoriteBounce.value
-                    scaleY = favoriteBounce.value
+                    scaleX = favoriteScale
+                    scaleY = favoriteScale
                 },
                 tourTarget = AppTourTarget.NOVEL_DETAIL_BOOKMARK,
                 onLongClick = onBookmarkLongClick,

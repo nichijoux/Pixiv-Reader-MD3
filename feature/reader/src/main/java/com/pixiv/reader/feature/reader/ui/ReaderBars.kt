@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.reader.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -144,52 +145,28 @@ internal fun ReaderTopBar(
                         shape = AppShapes.large,
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (isBookmarked) stringResource(R.string.reader_menu_unbookmark) else stringResource(
-                                        R.string.reader_menu_bookmark
-                                    )
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    if (isBookmarked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                    contentDescription = null,
-                                )
-                            },
+                        ToggleMenuItem(
+                            active = isBookmarked,
+                            activeLabelRes = R.string.reader_menu_unbookmark,
+                            inactiveLabelRes = R.string.reader_menu_bookmark,
+                            activeIcon = Icons.Filled.Favorite,
+                            inactiveIcon = Icons.Filled.FavoriteBorder,
                             onClick = { menuOpen = false; onToggleBookmark() },
                         )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (isMarked) stringResource(R.string.reader_menu_remove_mark) else stringResource(
-                                        R.string.reader_menu_add_mark
-                                    )
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    if (isMarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                                    contentDescription = null,
-                                )
-                            },
+                        ToggleMenuItem(
+                            active = isMarked,
+                            activeLabelRes = R.string.reader_menu_remove_mark,
+                            inactiveLabelRes = R.string.reader_menu_add_mark,
+                            activeIcon = Icons.Filled.Bookmark,
+                            inactiveIcon = Icons.Filled.BookmarkBorder,
                             onClick = { menuOpen = false; onToggleMark() },
                         )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (isWatchlisted) stringResource(R.string.reader_menu_unwatch) else stringResource(
-                                        R.string.reader_menu_watch
-                                    )
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    if (isWatchlisted) Icons.Filled.Notifications else Icons.Filled.NotificationsNone,
-                                    contentDescription = null,
-                                )
-                            },
+                        ToggleMenuItem(
+                            active = isWatchlisted,
+                            activeLabelRes = R.string.reader_menu_unwatch,
+                            inactiveLabelRes = R.string.reader_menu_watch,
+                            activeIcon = Icons.Filled.Notifications,
+                            inactiveIcon = Icons.Filled.NotificationsNone,
                             enabled = canWatch,
                             onClick = { menuOpen = false; onToggleWatchlist() },
                         )
@@ -515,3 +492,21 @@ private fun ReaderToolBarAction(
 }
 
 private val READER_BAR_HEIGHT = 60.dp
+
+@Composable
+private fun ToggleMenuItem(
+    active: Boolean,
+    @StringRes activeLabelRes: Int,
+    @StringRes inactiveLabelRes: Int,
+    activeIcon: ImageVector,
+    inactiveIcon: ImageVector,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    DropdownMenuItem(
+        text = { Text(stringResource(if (active) activeLabelRes else inactiveLabelRes)) },
+        leadingIcon = { Icon(if (active) activeIcon else inactiveIcon, contentDescription = null) },
+        enabled = enabled,
+        onClick = onClick,
+    )
+}

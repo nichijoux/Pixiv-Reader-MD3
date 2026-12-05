@@ -19,16 +19,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.work.ExistingWorkPolicy
-import androidx.work.WorkManager
-import androidx.work.await
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.comment.state.CommentTarget
-import com.pixiv.reader.core.network.download.DownloadQueue
 import com.pixiv.reader.core.network.novel.NovelViewModel
 import com.pixiv.reader.core.comment.ui.CommentPane
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
@@ -42,8 +37,6 @@ import com.pixiv.reader.core.ui.component.layout.PanePlaceholder
 import com.pixiv.reader.core.ui.component.layout.computeDetailActionBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.rememberBottomBarAutoHideController
 import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.feature.novel.data.NovelExportFormat
-import com.pixiv.reader.feature.novel.data.NovelExportQueue
 
 /**
  * 小说详情 pane（Master-Detail 右栏，小说 Tab / 排行页 / 关注页共用）。
@@ -90,73 +83,22 @@ fun NovelDetailPane(
     BackHandler(enabled = showComments) { showComments = false }
     val novel by viewModel.novel.collectAsStateWithLifecycle()
     val seriesNovels by viewModel.seriesNovels.collectAsStateWithLifecycle()
-    val progress by viewModel.progress.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     // 切卡首帧 LaunchedEffect 尚未执行，按 activeId 过滤避免闪现上一小说封面与数据
     val matchedNovel = novel?.takeIf { it.id == activeId }
     val matchedSeriesNovels = if (matchedNovel != null) seriesNovels else emptyList()
-    val matchedProgress = if (matchedNovel != null) progress else null
     val effectiveSeed = if (activeId == currentId) heroSeed else null
     // 开关状态机：单流收集，派生展示态 / 进行中两个只读值
     val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
-    val isBookmarked = bookmarkState.isOn
-    val isBookmarking = bookmarkState.inFlight
     // pane 无私密编辑入口
-    val bookmarkPrivacy = if (isBookmarked) BookmarkPrivacy.PUBLIC else BookmarkPrivacy.NONE
+    val bookmarkPrivacy = if (bookmarkState.isOn) BookmarkPrivacy.PUBLIC else BookmarkPrivacy.NONE
     val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
-    val isWatchlisted = watchlistState.isOn
-    val isWatchlisting = watchlistState.inFlight
     val authorFollowState by viewModel.authorFollowState.collectAsStateWithLifecycle()
-    val isAuthorFollowed = authorFollowState.isOn
-    val isAuthorFollowing = authorFollowState.inFlight
     val exportState by viewModel.exportState.collectAsStateWithLifecycle()
     var showDownloadDialog by remember { mutableStateOf(false) }
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
-
-    // 每个 pane 自持格式选择产生的导出请求，复用手机详情的索引快照与 Worker 装配
-    val context = LocalContext.current.applicationContext
-    DisposableEffect(viewModel, context) {
-        val request: suspend (Long, Long?, String) -> Unit = { novelId, seriesId, formatName ->
-            val format = runCatching { NovelExportFormat.valueOf(formatName) }
-                .getOrDefault(NovelExportFormat.TXT)
-            val detail = viewModel.novel.value
-            val entry = NovelExportQueue.pendingEntry(
-                novelId = novelId,
-                seriesId = seriesId,
-                chapterIds = emptyList(),
-                format = format,
-                title = if ((seriesId ?: 0L) > 0L) detail?.series?.title ?: detail?.title else detail?.title,
-                coverUrl = detail?.image_urls?.medium,
-                seriesTitle = detail?.series?.title,
-                authorName = detail?.user?.name,
-                authorAvatarUrl = detail?.user?.profile_image_urls?.best(),
-                wordCount = detail?.text_length ?: 0,
-                favoriteCount = detail?.total_bookmarks ?: 0,
-                publishDate = detail?.create_date,
-            )
-            // 先写好 pending 索引再唯一入队，确保 Worker 与状态观察时序一致
-            viewModel.markDownloadPending(entry)
-            val workTag = DownloadQueue.workTag("novel", entry.targetId, entry.format, entry.scopeKey)
-            WorkManager.getInstance(context)
-                .enqueueUniqueWork(
-                    workTag,
-                    ExistingWorkPolicy.KEEP,
-                    NovelExportQueue.buildRequest(
-                        novelId = novelId,
-                        seriesId = seriesId,
-                        chapterIds = emptyList(),
-                        format = format,
-                    ),
-                )
-                .await()
-        }
-        viewModel.exportRequest = request
-        onDispose {
-            // 若过渡中的新 pane 已接管，保留新回调
-            if (viewModel.exportRequest === request) viewModel.exportRequest = null
-        }
-    }
+    BindNovelExportRequest(viewModel)
 
     Box(
         modifier = Modifier
@@ -201,9 +143,8 @@ fun NovelDetailPane(
                                 seed = effectiveSeed,
                                 novelIdForHero = targetId,
                                 seriesNovels = matchedSeriesNovels,
-                                progress = matchedProgress,
-                                isAuthorFollowed = isAuthorFollowed,
-                                isAuthorFollowing = isAuthorFollowing,
+                                isAuthorFollowed = authorFollowState.isOn,
+                                isAuthorFollowing = authorFollowState.inFlight,
                                 exportState = exportState,
                                 // pane 无悬浮返回按钮，onBack 不会被触发，占位安全
                                 onBack = {},
@@ -229,9 +170,9 @@ fun NovelDetailPane(
                                 novelId = detail.id,
                                 seriesId = detail.series?.id,
                                 privacy = bookmarkPrivacy,
-                                isBookmarking = isBookmarking,
-                                isWatchlisted = isWatchlisted,
-                                isWatchlisting = isWatchlisting,
+                                isBookmarking = bookmarkState.inFlight,
+                                isWatchlisted = watchlistState.isOn,
+                                isWatchlisting = watchlistState.inFlight,
                                 downloading = exportState.isRunning,
                                 onBookmark = viewModel::toggleBookmark,
                                 onWatchlist = viewModel::toggleWatchlist,

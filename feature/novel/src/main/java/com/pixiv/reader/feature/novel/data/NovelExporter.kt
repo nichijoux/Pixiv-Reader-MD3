@@ -142,44 +142,21 @@ class NovelExporter @Inject constructor(
             // 写盘后、落库前中断的重跑恢复：若上次已发布文件仍可读，直接复用其路径补写索引，避免 MediaStore 产生重复副本
             val reusedPath = readReusableCommittedPath(committedMarker)
             val existingOwnPath = downloadEntryDao.get("novel", novelId, format.name, scopeKey)?.localPath
-            val localPath = reusedPath ?: when (format) {
-                NovelExportFormat.TXT -> buildTxtFile(
-                    formatted,
-                    seriesTitle = coverNovel.series?.title,
-                    scopeKey = scopeKey,
-                    novelId = novelId,
-                    existingOwnPath = existingOwnPath,
-                )
-
-                NovelExportFormat.EPUB -> buildEpubFile(
-                    formatted,
-                    seriesTitle = coverNovel.series?.title,
-                    coverNovel = coverNovel,
-                    scopeKey = scopeKey,
-                    novelId = novelId,
-                    existingOwnPath = existingOwnPath,
-                )
-
-                NovelExportFormat.MARKDOWN -> buildMarkdownFile(
-                    formatted,
-                    seriesTitle = coverNovel.series?.title,
-                    scopeKey = scopeKey,
-                    novelId = novelId,
-                    existingOwnPath = existingOwnPath,
-                )
-
-                NovelExportFormat.DOCX -> buildDocxFile(
-                    formatted,
-                    seriesTitle = coverNovel.series?.title,
-                    scopeKey = scopeKey,
-                    novelId = novelId,
-                    existingOwnPath = existingOwnPath,
-                )
-
-                NovelExportFormat.PDF -> buildPdfFile(
-                    formatted,
-                    seriesTitle = coverNovel.series?.title,
-                    scopeKey = scopeKey,
+            val seriesTitle = coverNovel.series?.title
+            val localPath = reusedPath ?: run {
+                val (ext, mime) = formatMeta(format)
+                val fileName = "${fileNameBase(formatted.first().first, seriesTitle, scopeKey)}.$ext"
+                val bytes = when (format) {
+                    NovelExportFormat.TXT -> buildTxt(formatted, seriesTitle).toByteArray(Charsets.UTF_8)
+                    NovelExportFormat.EPUB -> buildEpubBytes(formatted, seriesTitle, coverNovel)
+                    NovelExportFormat.MARKDOWN -> buildMarkdownBytes(formatted, seriesTitle, fileName)
+                    NovelExportFormat.DOCX -> buildDocxBytes(formatted, seriesTitle, fileName)
+                    NovelExportFormat.PDF -> buildPdfBytes(formatted, seriesTitle, fileName)
+                }
+                writeExportFile(
+                    fileName = fileName,
+                    mime = mime,
+                    bytes = bytes,
                     novelId = novelId,
                     existingOwnPath = existingOwnPath,
                 )
@@ -376,14 +353,14 @@ class NovelExporter @Inject constructor(
         seriesId: Long?,
         scopeKey: String,
         activeBatchId: Long? = null,
-    ) {
-        upsertIndex(
-            novelId = novelId, title = null, format = format, seriesId = seriesId, coverUrl = null,
-            localPath = null, status = DownloadEntryEntity.STATUS_DOWNLOADING, progress = 0, chapterCount = 0,
-            scopeKey = scopeKey,
-            activeBatchId = activeBatchId,
-        )
-    }
+    ) = upsertIndex(
+        novelId = novelId,
+        format = format,
+        seriesId = seriesId,
+        status = DownloadEntryEntity.STATUS_DOWNLOADING,
+        scopeKey = scopeKey,
+        activeBatchId = activeBatchId,
+    )
 
     private suspend fun updateProgress(
         novelId: Long,
@@ -392,39 +369,39 @@ class NovelExporter @Inject constructor(
         progress: Int,
         scopeKey: String = "",
         activeBatchId: Long? = null,
-    ) {
-        upsertIndex(
-            novelId = novelId, title = null, format = format, seriesId = seriesId, coverUrl = null,
-            localPath = null, status = DownloadEntryEntity.STATUS_DOWNLOADING, progress = progress, chapterCount = 0,
-            scopeKey = scopeKey,
-            activeBatchId = activeBatchId,
-        )
-    }
+    ) = upsertIndex(
+        novelId = novelId,
+        format = format,
+        seriesId = seriesId,
+        status = DownloadEntryEntity.STATUS_DOWNLOADING,
+        progress = progress,
+        scopeKey = scopeKey,
+        activeBatchId = activeBatchId,
+    )
 
     private suspend fun markFailed(
         novelId: Long,
         format: NovelExportFormat,
         seriesId: Long?,
         scopeKey: String,
-    ) {
-        upsertIndex(
-            novelId = novelId, title = null, format = format, seriesId = seriesId, coverUrl = null,
-            localPath = null, status = DownloadEntryEntity.STATUS_FAILED, progress = 0, chapterCount = 0,
-            scopeKey = scopeKey,
-            activeBatchId = null,
-        )
-    }
+    ) = upsertIndex(
+        novelId = novelId,
+        format = format,
+        seriesId = seriesId,
+        status = DownloadEntryEntity.STATUS_FAILED,
+        scopeKey = scopeKey,
+    )
 
     private suspend fun upsertIndex(
         novelId: Long,
-        title: String?,
         format: NovelExportFormat,
         seriesId: Long?,
-        coverUrl: String?,
-        localPath: String?,
         status: String,
-        progress: Int,
-        chapterCount: Int,
+        title: String? = null,
+        coverUrl: String? = null,
+        localPath: String? = null,
+        progress: Int = 0,
+        chapterCount: Int = 0,
         authorName: String? = null,
         authorAvatarUrl: String? = null,
         wordCount: Int = 0,
@@ -480,114 +457,56 @@ class NovelExporter @Inject constructor(
         val chapterCount: Int
     )
 
-    private suspend fun buildTxtFile(
-        chapters: List<Pair<Novel, NovelDocument>>,
-        seriesTitle: String?,
-        scopeKey: String,
-        novelId: Long,
-        existingOwnPath: String?,
-    ): String {
-        val first = chapters.first().first
-        val fileName = "${fileNameBase(first, seriesTitle, scopeKey)}.txt"
-        return writeExportFile(
-            fileName = fileName,
-            mime = mimeFor(NovelExportFormat.TXT),
-            bytes = buildTxt(chapters, seriesTitle).toByteArray(Charsets.UTF_8),
-            novelId = novelId,
-            existingOwnPath = existingOwnPath,
-        )
-    }
-
-    private suspend fun buildEpubFile(
+    private suspend fun buildEpubBytes(
         chapters: List<Pair<Novel, NovelDocument>>,
         seriesTitle: String?,
         coverNovel: Novel,
-        scopeKey: String,
-        novelId: Long,
-        existingOwnPath: String?,
-    ): String {
-        val first = chapters.first().first
-        val fileName = "${fileNameBase(first, seriesTitle, scopeKey)}.epub"
+    ): ByteArray {
         val images = mutableListOf<ExportImage>()
         // 封面：保留真实格式扩展名与 MIME，避免非 JPG 资源与容器元数据不一致。
         val coverUrl = coverNovel.image_urls?.medium ?: coverNovel.image_urls?.square_medium
         if (!coverUrl.isNullOrBlank()) {
             val coverMime = mimeFromUrl(coverUrl)
-            val coverExt = extForMime(coverMime)
-            downloadImage(coverUrl)?.let { images += ExportImage("cover.$coverExt", it, mime = coverMime) }
+            downloadImage(coverUrl)?.let { images += ExportImage("cover.${extForMime(coverMime)}", it, mime = coverMime) }
         }
         chapters.forEachIndexed { ci, (_, document) ->
             document.blocks.filterIsInstance<NovelBlock.Image>().forEachIndexed { ii, img ->
                 if (img.url.startsWith("pixivimage:") || img.url.startsWith("uploadedimage:")) return@forEachIndexed
                 val imgMime = mimeFromUrl(img.url)
-                val imgExt = extForMime(imgMime)
-                downloadImage(img.url)?.let { images += ExportImage("img_${ci}_${ii}.$imgExt", it, mime = imgMime) }
+                downloadImage(img.url)?.let { images += ExportImage("img_${ci}_${ii}.${extForMime(imgMime)}", it, mime = imgMime) }
             }
         }
         val css = runCatching {
             context.assets.open("epub/Main.css").bufferedReader().use { it.readText() }
         }.getOrDefault("")
-        return writeExportFile(
-            fileName = fileName,
-            mime = mimeFor(NovelExportFormat.EPUB),
-            bytes = buildEpub(chapters, seriesTitle, images, css),
-            novelId = novelId,
-            existingOwnPath = existingOwnPath,
-        )
+        return buildEpub(chapters, seriesTitle, images, css)
     }
 
-    private suspend fun buildMarkdownFile(
+    private suspend fun buildMarkdownBytes(
         chapters: List<Pair<Novel, NovelDocument>>,
         seriesTitle: String?,
-        scopeKey: String,
-        novelId: Long,
-        existingOwnPath: String?,
-    ): String {
-        val first = chapters.first().first
-        val fileName = "${fileNameBase(first, seriesTitle, scopeKey)}.md"
+        fileName: String,
+    ): ByteArray {
         val images = downloadImages(chapters)
         Log.d(TAG, "buildMarkdownFile 开始 fileName=$fileName 内嵌图片=${images.count { it != null }}")
-        return writeExportFile(
-            fileName = fileName,
-            mime = mimeFor(NovelExportFormat.MARKDOWN),
-            bytes = buildMarkdown(chapters, seriesTitle, images).toByteArray(Charsets.UTF_8),
-            novelId = novelId,
-            existingOwnPath = existingOwnPath,
-        )
+        return buildMarkdown(chapters, seriesTitle, images).toByteArray(Charsets.UTF_8)
     }
 
-    private suspend fun buildDocxFile(
+    private suspend fun buildDocxBytes(
         chapters: List<Pair<Novel, NovelDocument>>,
         seriesTitle: String?,
-        scopeKey: String,
-        novelId: Long,
-        existingOwnPath: String?,
-    ): String {
-        val first = chapters.first().first
-        val fileName = "${fileNameBase(first, seriesTitle, scopeKey)}.docx"
+        fileName: String,
+    ): ByteArray {
         val images = downloadImages(chapters)
-        Log.d(
-            TAG,
-            "buildDocxFile 开始 fileName=$fileName 章节数=${chapters.size} 内嵌图片=${images.count { it != null }}"
-        )
-        return writeExportFile(
-            fileName = fileName,
-            mime = mimeFor(NovelExportFormat.DOCX),
-            bytes = buildDocx(chapters, seriesTitle, images),
-            novelId = novelId,
-            existingOwnPath = existingOwnPath,
-        )
+        Log.d(TAG, "buildDocxFile 开始 fileName=$fileName 章节数=${chapters.size} 内嵌图片=${images.count { it != null }}")
+        return buildDocx(chapters, seriesTitle, images)
     }
 
-    private suspend fun buildPdfFile(
+    private suspend fun buildPdfBytes(
         chapters: List<Pair<Novel, NovelDocument>>,
         seriesTitle: String?,
-        scopeKey: String,
-        novelId: Long,
-        existingOwnPath: String?,
-    ): String {
-        val first = chapters.first().first
-        val fileName = "${fileNameBase(first, seriesTitle, scopeKey)}.pdf"
+        fileName: String,
+    ): ByteArray {
         Log.d(TAG, "buildPdfFile 开始 fileName=$fileName 章节数=${chapters.size}")
         // 行高倍数 = 1.6 基线 + 阅读器增量，对齐阅读器排版
         val layout = PdfLayoutSettings(
@@ -596,23 +515,11 @@ class NovelExporter @Inject constructor(
             indentCount = userPreferences.readerParagraphIndent.first(),
             paragraphSpacingEm = userPreferences.readerParagraphSpacing.first(),
         )
-        Log.d(
-            TAG,
-            "PDF 排版参数 fontSize=${layout.fontSize} 行高倍数=${layout.lineHeightMultiplier} " +
-                    "缩进数=${layout.indentCount} 段距em=${layout.paragraphSpacingEm}"
-        )
         val contents = buildPdfContents(chapters, seriesTitle)
-        val pictureCount = contents.count { it is PdfContent.Picture }
-        Log.d(TAG, "buildPdfFile 内容块数=${contents.size} 图片块=$pictureCount")
-        val bytes = PdfRenderer.buildPdf(context, contents, layout)
-        Log.d(TAG, "buildPdfFile PDF字节生成完成 size=${bytes.size} bytes")
-        return writeExportFile(
-            fileName = fileName,
-            mime = mimeFor(NovelExportFormat.PDF),
-            bytes = bytes,
-            novelId = novelId,
-            existingOwnPath = existingOwnPath,
-        )
+        Log.d(TAG, "buildPdfFile 内容块数=${contents.size} 图片块=${contents.count { it is PdfContent.Picture }}")
+        return PdfRenderer.buildPdf(context, contents, layout).also {
+            Log.d(TAG, "buildPdfFile PDF字节生成完成 size=${it.size} bytes")
+        }
     }
 
     /** pdfbox 2.x 不支持嵌入 WebP，转 JPEG（质量 90）供 PDF 使用。 */
@@ -827,12 +734,12 @@ class NovelExporter @Inject constructor(
         )
     }
 
-    private fun mimeFor(format: NovelExportFormat): String = when (format) {
-        NovelExportFormat.TXT -> "text/plain"
-        NovelExportFormat.EPUB -> "application/epub+zip"
-        NovelExportFormat.PDF -> "application/pdf"
-        NovelExportFormat.MARKDOWN -> "text/markdown"
-        NovelExportFormat.DOCX -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    private fun formatMeta(format: NovelExportFormat): Pair<String, String> = when (format) {
+        NovelExportFormat.TXT -> "txt" to "text/plain"
+        NovelExportFormat.EPUB -> "epub" to "application/epub+zip"
+        NovelExportFormat.PDF -> "pdf" to "application/pdf"
+        NovelExportFormat.MARKDOWN -> "md" to "text/markdown"
+        NovelExportFormat.DOCX -> "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     }
 
     private suspend fun buildPdfContents(
@@ -844,16 +751,7 @@ class NovelExporter @Inject constructor(
         val contents = mutableListOf<PdfContent>()
         val first = chapters.first().first
         contents += PdfContent.Text(first.title.orEmpty(), indent = false)
-        first.user?.name?.takeIf { it.isNotBlank() }?.let {
-            contents += PdfContent.Text("作者：$it", indent = false)
-        }
-        if (!seriesTitle.isNullOrBlank()) contents += PdfContent.Text(
-            "系列：$seriesTitle",
-            indent = false
-        )
-        first.caption?.takeIf { it.isNotBlank() }?.let {
-            contents += PdfContent.Text("简介：${htmlToPlainText(it)}", indent = false)
-        }
+        novelMetadataLines(first, seriesTitle).forEach { contents += PdfContent.Text(it, indent = false) }
         contents += PdfContent.Text("\n", indent = true)
         chapters.forEach { (novel, document) ->
             if (chapters.size > 1) {

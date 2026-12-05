@@ -83,22 +83,22 @@ private fun webpDimensions(bytes: ByteArray): Pair<Int, Int>? {
             if (bytes[23] != 0x9D.toByte() || bytes[24] != 0x01.toByte() || bytes[25] != 0x2A.toByte()) {
                 return null
             }
-            val w = littleEndian2(bytes, 26) and 0x3FFF
-            val h = littleEndian2(bytes, 28) and 0x3FFF
+            val w = littleEndian(bytes, 26, 2) and 0x3FFF
+            val h = littleEndian(bytes, 28, 2) and 0x3FFF
             w to h
         }
         // 无损 VP8L：偏移 20 固定标志 0x2F，偏移 21..24 小端 32 位内依次打包 14 位 (width-1) 与 (height-1)。
         "VP8L" -> {
             if (bytes[20] != 0x2F.toByte()) return null
-            val bits = littleEndian4(bytes, 21)
+            val bits = littleEndian(bytes, 21, 4)
             val w = (bits and 0x3FFF) + 1
             val h = ((bits ushr 14) and 0x3FFF) + 1
             w to h
         }
         // 扩展 VP8X：偏移 24..26 为 24 位小端 (width-1)，偏移 27..29 为 24 位小端 (height-1)。
         "VP8X" -> {
-            val w = littleEndian3(bytes, 24) + 1
-            val h = littleEndian3(bytes, 27) + 1
+            val w = littleEndian(bytes, 24, 3) + 1
+            val h = littleEndian(bytes, 27, 3) + 1
             w to h
         }
         else -> return null
@@ -106,19 +106,13 @@ private fun webpDimensions(bytes: ByteArray): Pair<Int, Int>? {
     return if (dims.first > 0 && dims.second > 0) dims else null
 }
 
-private fun littleEndian2(bytes: ByteArray, offset: Int): Int =
-    (bytes[offset].toInt() and 0xFF) or ((bytes[offset + 1].toInt() and 0xFF) shl 8)
-
-private fun littleEndian3(bytes: ByteArray, offset: Int): Int =
-    (bytes[offset].toInt() and 0xFF) or
-        ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
-        ((bytes[offset + 2].toInt() and 0xFF) shl 16)
-
-private fun littleEndian4(bytes: ByteArray, offset: Int): Int =
-    (bytes[offset].toInt() and 0xFF) or
-        ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
-        ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
-        ((bytes[offset + 3].toInt() and 0xFF) shl 24)
+private fun littleEndian(bytes: ByteArray, offset: Int, count: Int): Int {
+    var result = 0
+    for (i in 0 until count) {
+        result = result or ((bytes[offset + i].toInt() and 0xFF) shl (i * 8))
+    }
+    return result
+}
 
 private fun bigEndian4(bytes: ByteArray, offset: Int): Int =
     ((bytes[offset].toInt() and 0xFF) shl 24) or
@@ -160,6 +154,12 @@ internal fun mimeFromUrl(url: String): String =
         else -> "image/jpeg"
     }
 
+internal fun novelMetadataLines(first: Novel, seriesTitle: String?): List<String> = buildList {
+    first.user?.name?.takeIf { it.isNotBlank() }?.let { add("作者：$it") }
+    if (!seriesTitle.isNullOrBlank()) add("系列：$seriesTitle")
+    first.caption?.takeIf { it.isNotBlank() }?.let { add("简介：${htmlToPlainText(it)}") }
+}
+
 internal fun buildTxt(
     chapters: List<Pair<Novel, NovelDocument>>,
     seriesTitle: String?,
@@ -167,11 +167,7 @@ internal fun buildTxt(
     return buildString {
         val first = chapters.first().first
         appendLine(first.title.orEmpty())
-        first.user?.name?.let { if (it.isNotBlank()) appendLine("作者：$it") }
-        if (!seriesTitle.isNullOrBlank()) appendLine("系列：$seriesTitle")
-        first.caption?.takeIf { it.isNotBlank() }?.let {
-            appendLine("简介：${htmlToPlainText(it)}")
-        }
+        novelMetadataLines(first, seriesTitle).forEach(::appendLine)
         appendLine()
         chapters.forEach { (novel, document) ->
             if (chapters.size > 1) {
@@ -206,11 +202,7 @@ internal fun buildMarkdown(
     return buildString {
         val first = chapters.first().first
         appendLine("# ${first.title.orEmpty()}")
-        first.user?.name?.let { if (it.isNotBlank()) appendLine("> 作者：$it") }
-        if (!seriesTitle.isNullOrBlank()) appendLine("> 系列：$seriesTitle")
-        first.caption?.takeIf { it.isNotBlank() }?.let {
-            appendLine("> 简介：${htmlToPlainText(it)}")
-        }
+        novelMetadataLines(first, seriesTitle).forEach { appendLine("> $it") }
         appendLine()
         var imgIdx = 0
         chapters.forEach { (novel, document) ->
@@ -280,10 +272,7 @@ internal fun buildDocx(
     val body = buildString {
         val first = chapters.first().first
         append(docxTitle(seriesTitle ?: first.title.orEmpty()))
-        first.user?.name?.takeIf { it.isNotBlank() }?.let { append(docxParagraph("作者：$it")) }
-        if (!seriesTitle.isNullOrBlank()) append(docxParagraph("系列：$seriesTitle"))
-        first.caption?.takeIf { it.isNotBlank() }
-            ?.let { append(docxParagraph("简介：${htmlToPlainText(it)}")) }
+        novelMetadataLines(first, seriesTitle).forEach { append(docxParagraph(it)) }
         if (chapters.size > 1) {
             buildTocHierarchy(chapters).forEach { entry ->
                 append(docxParagraph(null))
@@ -357,17 +346,13 @@ internal fun docxImage(img: ExportImage, relId: String): String {
             """</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"""
 }
 
-internal fun docxTitle(text: String): String =
-    """<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+private fun docxStyledParagraph(style: String, text: String): String =
+    """<w:p><w:pPr><w:pStyle w:val="$style"/></w:pPr><w:r><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
 
-internal fun docxChapterTitle(text: String, level: Int): String {
-    val style = if (level <= 1) "Heading1" else "Heading2"
-    return """<w:p><w:pPr><w:pStyle w:val="$style"/></w:pPr><w:r><w:t xml:space="preserve">${
-        escapeXml(
-            text
-        )
-    }</w:t></w:r></w:p>"""
-}
+internal fun docxTitle(text: String): String = docxStyledParagraph("Title", text)
+
+internal fun docxChapterTitle(text: String, level: Int): String =
+    docxStyledParagraph(if (level <= 1) "Heading1" else "Heading2", text)
 
 private fun docxBlock(block: NovelBlock): String = when (block) {
     is NovelBlock.Paragraph -> docxParagraph(block.text)
@@ -476,7 +461,7 @@ internal fun buildOpf(
 </package>"""
 }
 
-private val CHAPTER_NUM_REGEX = Regex(
+internal val CHAPTER_NUM_REGEX = Regex(
     """^(序章|第[\d零一二三四五六七八九十百千万]+[章卷]|终章|简章|后记|完本感言|上架感言|番外)(.*)$"""
 )
 
@@ -553,40 +538,22 @@ internal fun buildNcx(chapters: List<Pair<Novel, NovelDocument>>, seriesTitle: S
     val bookTitle = escapeXml(seriesTitle ?: chapters.firstOrNull()?.first?.title.orEmpty())
     val navMap = buildString {
         var order = 0
+        fun appendNavPoint(indent: String, title: String, sectionIndex: Int, close: Boolean = true) {
+            val id = ++order
+            append("$indent<navPoint id=\"navPoint-$id\" playOrder=\"$id\">\n")
+            append("$indent  <navLabel>\n")
+            append("$indent    <text>${escapeXml(title)}</text>\n")
+            append("$indent  </navLabel>\n")
+            append("$indent  <content src=\"Text/Section$sectionIndex.xhtml\"/>\n")
+            if (close) append("$indent</navPoint>\n")
+        }
         buildTocHierarchy(chapters).forEach { entry ->
-            val volOrder = ++order
             if (entry.isVolume) {
-                append(
-                    """    <navPoint id="navPoint-$volOrder" playOrder="$volOrder">
-      <navLabel>
-        <text>${escapeXml(entry.title)}</text>
-      </navLabel>
-      <content src="Text/Section${entry.sectionIndex}.xhtml"/>
-"""
-                )
-                entry.children.forEach { (idx, title) ->
-                    val childOrder = ++order
-                    append(
-                        """      <navPoint id="navPoint-$childOrder" playOrder="$childOrder">
-        <navLabel>
-          <text>${escapeXml(title)}</text>
-        </navLabel>
-        <content src="Text/Section$idx.xhtml"/>
-      </navPoint>
-"""
-                    )
-                }
+                appendNavPoint("    ", entry.title, entry.sectionIndex, close = false)
+                entry.children.forEach { (idx, title) -> appendNavPoint("      ", title, idx) }
                 append("    </navPoint>\n")
             } else {
-                append(
-                    """    <navPoint id="navPoint-$volOrder" playOrder="$volOrder">
-      <navLabel>
-        <text>${escapeXml(entry.title)}</text>
-      </navLabel>
-      <content src="Text/Section${entry.sectionIndex}.xhtml"/>
-    </navPoint>
-"""
-                )
+                appendNavPoint("    ", entry.title, entry.sectionIndex)
             }
         }
     }

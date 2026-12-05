@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.ui.component.card.NovelCard
@@ -38,6 +37,8 @@ import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
+import com.pixiv.reader.core.ui.component.list.animateFeedItem
+import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
@@ -106,26 +107,18 @@ internal fun NovelSeriesList(
 ) {
     val detail by viewModel.detail.collectAsStateWithLifecycle()
     val firstNovelCover by viewModel.firstNovelCover.collectAsStateWithLifecycle()
-    val items by viewModel.paged.items.collectAsStateWithLifecycle()
-    val isLoading by viewModel.paged.isLoading.collectAsStateWithLifecycle()
-    val isLoadingMore by viewModel.paged.isLoadingMore.collectAsStateWithLifecycle()
-    val hasMore by viewModel.paged.hasMore.collectAsStateWithLifecycle()
-    val error by viewModel.paged.error.collectAsStateWithLifecycle()
+    val pagedState = viewModel.paged.collectAsPagedUiState()
+    val items = pagedState.items
     // 开关状态机：单流收集后派生展示态 / 进行中
     val authorFollowState by viewModel.authorFollowState.collectAsStateWithLifecycle()
-    val isAuthorFollowed = authorFollowState.isOn
-    val isAuthorFollowing = authorFollowState.inFlight
     val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
-    val isWatchlisted = watchlistState.isOn
-    val isWatchlisting = watchlistState.inFlight
     val exportState by viewModel.exportState.collectAsStateWithLifecycle()
-    // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
     val motionScheme = MaterialTheme.motionScheme
 
     when {
-        isLoading && items.isEmpty() && detail == null -> NovelSeriesSkeleton()
-        error != null && items.isEmpty() && detail == null ->
-            ErrorBox(message = error.orEmpty(), onRetry = viewModel::load)
+        pagedState.isLoading && items.isEmpty() && detail == null -> NovelSeriesSkeleton()
+        pagedState.error != null && items.isEmpty() && detail == null ->
+            ErrorBox(message = pagedState.error.orEmpty(), onRetry = viewModel::load)
 
         items.isEmpty() && detail == null -> EmptyBox(stringResource(R.string.novel_not_found))
         else -> LazyColumn(
@@ -139,11 +132,11 @@ internal fun NovelSeriesList(
                         onOpenAuthor = onOpenUser,
                         coverUrl = firstNovelCover,
                         onOpenCover = { firstNovelCover?.let(onOpenCover) },
-                        isAuthorFollowed = isAuthorFollowed,
-                        isAuthorFollowing = isAuthorFollowing,
+                        isAuthorFollowed = authorFollowState.isOn,
+                        isAuthorFollowing = authorFollowState.inFlight,
                         onToggleFollowAuthor = viewModel::toggleFollowAuthor,
-                        isWatchlisted = isWatchlisted,
-                        isWatchlisting = isWatchlisting,
+                        isWatchlisted = watchlistState.isOn,
+                        isWatchlisting = watchlistState.inFlight,
                         onToggleWatchlist = viewModel::toggleWatchlist,
                         downloading = exportState.isRunning,
                         onDownload = {
@@ -170,29 +163,19 @@ internal fun NovelSeriesList(
                     novel = novel.toCardData(),
                     onClick = { onOpenNovel(novel.id) },
                     onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
-                    onToggleFavorite = { fav ->
-                        viewModel.toggleNovelFavorite(
-                            novel.id,
-                            fav
-                        )
-                    },
+                    onToggleFavorite = { fav -> viewModel.toggleNovelFavorite(novel.id, fav) },
                     onTagClick = onSearchTag,
                     // 全屏页回当前系列（popUpTo 语义由导航处理），pane 经宿主原地切换
                     onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
                     // 进场淡入 + 翻页追加时位置平滑过渡
-                    modifier = Modifier
-                        .padding(horizontal = Spacing.lg)
-                        .animateItem(
-                            fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                            placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                        ),
+                    modifier = animateFeedItem(Modifier.padding(horizontal = Spacing.lg), motionScheme),
                 )
             }
             loadMoreFooter(
-                hasMore = hasMore,
-                isLoadingMore = isLoadingMore,
+                hasMore = pagedState.hasMore,
+                isLoadingMore = pagedState.isLoadingMore,
                 onLoadMore = viewModel::loadMore,
-                error = error,
+                error = pagedState.error,
             )
             // 背景已延伸到导航栏，内容需避开手势条
             item(key = "bottom_space") {

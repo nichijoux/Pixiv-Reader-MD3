@@ -39,7 +39,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.ExportState
-import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.network.download.DownloadQueue
 import com.pixiv.reader.core.network.novel.NovelViewModel
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
@@ -80,29 +79,17 @@ fun NovelDetailRoute(
     val seriesNovels by viewModel.seriesNovels.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
-    val progress by viewModel.progress.collectAsStateWithLifecycle()
     // 三对开关状态机：单流收集后派生展示态 / 进行中
     val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
-    val isBookmarked = bookmarkState.isOn
-    val isBookmarking = bookmarkState.inFlight
     val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
-    val isWatchlisted = watchlistState.isOn
-    val isWatchlisting = watchlistState.inFlight
     val authorFollowState by viewModel.authorFollowState.collectAsStateWithLifecycle()
-    val isAuthorFollowed = authorFollowState.isOn
-    val isAuthorFollowing = authorFollowState.inFlight
     val exportState by viewModel.exportState.collectAsStateWithLifecycle()
     // 按钮隐私图标只反映已提交生效值，编辑器草稿不参与
-    val editorOpen by viewModel.bookmarkEditor.isOpen.collectAsStateWithLifecycle()
-    val editorRestrict by viewModel.bookmarkEditor.restrict.collectAsStateWithLifecycle()
     val committedRestrict by viewModel.bookmarkEditor.committedRestrict.collectAsStateWithLifecycle()
-    val editorSavedTags by viewModel.bookmarkEditor.savedTags.collectAsStateWithLifecycle()
-    val editorAllTags by viewModel.bookmarkEditor.allTags.collectAsStateWithLifecycle()
-    val editorTagsLoading by viewModel.bookmarkEditor.tagsLoading.collectAsStateWithLifecycle()
     val editorSaving by viewModel.isEditorSaving.collectAsStateWithLifecycle()
     // 已收藏且已提交私密 → PRIVATE
     val bookmarkPrivacy = when {
-        !isBookmarked -> BookmarkPrivacy.NONE
+        !bookmarkState.isOn -> BookmarkPrivacy.NONE
         committedRestrict == PixivConstants.RESTRICT_PRIVATE -> BookmarkPrivacy.PRIVATE
         else -> BookmarkPrivacy.PUBLIC
     }
@@ -123,47 +110,7 @@ fun NovelDetailRoute(
 
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
-    // 导出触发接线：core VM 只转发事件，入队装配（feature 层的 NovelExportQueue）在此
-    val context = LocalContext.current
-    LaunchedEffect(viewModel) {
-        viewModel.exportRequest = { novelId, seriesId, formatName ->
-            val format = runCatching {
-                NovelExportFormat.valueOf(formatName)
-            }.getOrDefault(NovelExportFormat.TXT)
-            val entry = viewModel.novel.value.let { novel ->
-                NovelExportQueue.pendingEntry(
-                    novelId = novelId,
-                    seriesId = seriesId,
-                    // 单本详情无「选取部分」：chapterIds 恒空，scopeKey 由 helper 依 seriesId 推导
-                    chapterIds = emptyList(),
-                    format = format,
-                    title = if ((seriesId ?: 0L) > 0L) novel?.series?.title ?: novel?.title else novel?.title,
-                    coverUrl = novel?.image_urls?.medium,
-                    seriesTitle = novel?.series?.title,
-                    authorName = novel?.user?.name,
-                    authorAvatarUrl = novel?.user?.profile_image_urls?.best(),
-                    wordCount = novel?.text_length ?: 0,
-                    favoriteCount = novel?.total_bookmarks ?: 0,
-                    publishDate = novel?.create_date,
-                )
-            }
-            // 先等 pending 索引落库，再按复合主键唯一入队，防重复导出任务
-            viewModel.markDownloadPending(entry)
-            val workTag = DownloadQueue.workTag("novel", entry.targetId, entry.format, entry.scopeKey)
-            WorkManager.getInstance(context)
-                .enqueueUniqueWork(
-                    workTag,
-                    ExistingWorkPolicy.KEEP,
-                    NovelExportQueue.buildRequest(
-                        novelId = novelId,
-                        seriesId = seriesId,
-                        chapterIds = emptyList(),
-                        format = format,
-                    ),
-                )
-                .await()
-        }
-    }
+    BindNovelExportRequest(viewModel)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -201,9 +148,8 @@ fun NovelDetailRoute(
                     seed = heroSeed,
                     novelIdForHero = novelId.takeIf { it > 0L },
                     seriesNovels = seriesNovels,
-                    progress = progress,
-                    isAuthorFollowed = isAuthorFollowed,
-                    isAuthorFollowing = isAuthorFollowing,
+                    isAuthorFollowed = authorFollowState.isOn,
+                    isAuthorFollowing = authorFollowState.inFlight,
                     exportState = exportState,
                     onBack = onBack,
                     onOpenNovel = onOpenNovel,
@@ -223,9 +169,9 @@ fun NovelDetailRoute(
                     novelId = actionNovel.id,
                     seriesId = actionNovel.series?.id,
                     privacy = bookmarkPrivacy,
-                    isBookmarking = isBookmarking,
-                    isWatchlisted = isWatchlisted,
-                    isWatchlisting = isWatchlisting,
+                    isBookmarking = bookmarkState.inFlight,
+                    isWatchlisted = watchlistState.isOn,
+                    isWatchlisting = watchlistState.inFlight,
                     downloading = exportState.isRunning,
                     onBookmark = viewModel::toggleBookmark,
                     onBookmarkLongClick = viewModel.bookmarkEditor::open,
@@ -252,18 +198,55 @@ fun NovelDetailRoute(
     }
 
     BookmarkEditSheet(
-        visible = editorOpen,
-        restrict = editorRestrict,
-        savedTags = editorSavedTags,
-        allTags = editorAllTags,
-        tagsLoading = editorTagsLoading,
+        editor = viewModel.bookmarkEditor,
         saving = editorSaving,
-        onDismiss = viewModel.bookmarkEditor::close,
-        onRestrictChange = viewModel.bookmarkEditor::setRestrict,
-        onToggleTag = viewModel.bookmarkEditor::toggleTag,
-        onCreateTag = viewModel.bookmarkEditor::createTag,
         onConfirm = viewModel::saveBookmarkEditor,
     )
+}
+
+/** 导出触发接线（全屏页 / 右栏 pane 共用）：先落库 pending 再按复合主键唯一入队。 */
+@Composable
+internal fun BindNovelExportRequest(viewModel: NovelViewModel) {
+    val context = LocalContext.current.applicationContext
+    DisposableEffect(viewModel, context) {
+        val request: suspend (Long, Long?, String) -> Unit = { targetNovelId, seriesId, formatName ->
+            val format = runCatching { NovelExportFormat.valueOf(formatName) }
+                .getOrDefault(NovelExportFormat.TXT)
+            val detail = viewModel.novel.value
+            val entry = NovelExportQueue.pendingEntry(
+                novelId = targetNovelId,
+                seriesId = seriesId,
+                chapterIds = emptyList(),
+                format = format,
+                title = if ((seriesId ?: 0L) > 0L) detail?.series?.title ?: detail?.title else detail?.title,
+                coverUrl = detail?.image_urls?.medium,
+                seriesTitle = detail?.series?.title,
+                authorName = detail?.user?.name,
+                authorAvatarUrl = detail?.user?.profile_image_urls?.best(),
+                wordCount = detail?.text_length ?: 0,
+                favoriteCount = detail?.total_bookmarks ?: 0,
+                publishDate = detail?.create_date,
+            )
+            viewModel.markDownloadPending(entry)
+            val workTag = DownloadQueue.workTag("novel", entry.targetId, entry.format, entry.scopeKey)
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(
+                    workTag,
+                    ExistingWorkPolicy.KEEP,
+                    NovelExportQueue.buildRequest(
+                        novelId = targetNovelId,
+                        seriesId = seriesId,
+                        chapterIds = emptyList(),
+                        format = format,
+                    ),
+                )
+                .await()
+        }
+        viewModel.exportRequest = request
+        onDispose {
+            if (viewModel.exportRequest === request) viewModel.exportRequest = null
+        }
+    }
 }
 
 /**
@@ -277,7 +260,6 @@ internal fun NovelDetailContent(
     seed: HeroSeed? = null,
     novelIdForHero: Long? = null,
     seriesNovels: List<Novel>,
-    progress: ReadingProgressEntity?,
     isAuthorFollowed: Boolean,
     isAuthorFollowing: Boolean,
     exportState: ExportState,
@@ -316,6 +298,26 @@ internal fun NovelDetailContent(
                 )
             }
             item(key = "info_actions") {
+                val infoSection: @Composable (Boolean) -> Unit = { expandableIntro ->
+                    if (detail == null) {
+                        NovelInfoSkeleton()
+                    } else {
+                        NovelHeader(
+                            detail,
+                            onOpenUser = onOpenUser,
+                            expandableIntro = expandableIntro,
+                            isAuthorFollowed = isAuthorFollowed,
+                            isAuthorFollowing = isAuthorFollowing,
+                            onToggleFollowAuthor = onToggleFollowAuthor,
+                            onOpenNovel = onOpenNovel,
+                            onSearchTag = onSearchTag,
+                        )
+                        NovelActions(
+                            exportState = exportState,
+                            onRead = { onOpenReader(detail.id) },
+                        )
+                    }
+                }
                 if (hasTabletToc) {
                     // 正文避开左目录宽度
                     Row(
@@ -323,49 +325,11 @@ internal fun NovelDetailContent(
                             .fillMaxWidth()
                             .padding(start = NOVEL_TOC_PANEL_WIDTH + Spacing.lg),
                     ) {
-                        Column(Modifier.fillMaxWidth()) {
-                            if (detail == null) {
-                                NovelInfoSkeleton()
-                            } else {
-                                NovelHeader(
-                                    detail,
-                                    onOpenUser = onOpenUser,
-                                    expandableIntro = false,
-                                    isAuthorFollowed = isAuthorFollowed,
-                                    isAuthorFollowing = isAuthorFollowing,
-                                    onToggleFollowAuthor = onToggleFollowAuthor,
-                                    onOpenNovel = onOpenNovel,
-                                    onSearchTag = onSearchTag,
-                                )
-                                NovelActions(
-                                    exportState = exportState,
-                                    onRead = { onOpenReader(detail.id) },
-                                )
-                            }
-                        }
+                        Column(Modifier.fillMaxWidth()) { infoSection(false) }
                     }
                 } else {
                     NovelCenteredBox {
-                        Column {
-                            if (detail == null) {
-                                NovelInfoSkeleton()
-                            } else {
-                                NovelHeader(
-                                    detail,
-                                    onOpenUser = onOpenUser,
-                                    expandableIntro = true,
-                                    isAuthorFollowed = isAuthorFollowed,
-                                    isAuthorFollowing = isAuthorFollowing,
-                                    onToggleFollowAuthor = onToggleFollowAuthor,
-                                    onOpenNovel = onOpenNovel,
-                                    onSearchTag = onSearchTag,
-                                )
-                                NovelActions(
-                                    exportState = exportState,
-                                    onRead = { onOpenReader(detail.id) },
-                                )
-                            }
-                        }
+                        Column { infoSection(true) }
                     }
                 }
             }

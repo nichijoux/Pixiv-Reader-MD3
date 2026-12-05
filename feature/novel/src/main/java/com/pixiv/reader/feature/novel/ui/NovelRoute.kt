@@ -35,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,10 +57,12 @@ import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
+import com.pixiv.reader.core.ui.component.list.ScrollToTopEffect
+import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ranking.ui.RankingBanner
 import com.pixiv.reader.core.ui.component.card.SeriesCard
-import com.pixiv.reader.core.ui.component.card.SeriesCardData
+import com.pixiv.reader.core.ui.component.card.toSeriesCardData
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.network.novel.NovelViewModel
@@ -204,6 +205,17 @@ fun NovelRoute(
                 // 限宽跟随 pane 状态动态变化（未选中 760 / 选中让位）
                 AdaptiveContentBox(maxWidth = listMax) {
                     Column(modifier = Modifier.fillMaxSize()) {
+                        val tabLabels = listOf(
+                            R.string.novel_tab_recommend,
+                            R.string.novel_tab_follow,
+                            R.string.novel_tab_watchlist,
+                        )
+                        val openNovelInPaneOrRoute: (Long) -> Unit = { id ->
+                            if (detailPaneEnabled) selectedNovelId = id else onOpenNovel(id)
+                        }
+                        val openSeriesInPaneOrRoute: (Long) -> Unit = { id ->
+                            if (detailPaneEnabled) selectedSeriesId = id else onOpenSeries(id)
+                        }
                         // 等宽铺满；选中态跟 Pager 落页，点击反向滚页
                         PrimaryTabRow(
                             modifier = Modifier
@@ -216,21 +228,13 @@ fun NovelRoute(
                             selectedTabIndex = pagerState.currentPage.coerceIn(0, 2),
                             containerColor = MaterialTheme.colorScheme.surface,
                         ) {
-                            Tab(
-                                selected = pagerState.currentPage == 0,
-                                onClick = { scope.launch { pagerState.animateScrollToPage(0) } },
-                                text = { Text(stringResource(R.string.novel_tab_recommend)) },
-                            )
-                            Tab(
-                                selected = pagerState.currentPage == 1,
-                                onClick = { scope.launch { pagerState.animateScrollToPage(1) } },
-                                text = { Text(stringResource(R.string.novel_tab_follow)) },
-                            )
-                            Tab(
-                                selected = pagerState.currentPage == 2,
-                                onClick = { scope.launch { pagerState.animateScrollToPage(2) } },
-                                text = { Text(stringResource(R.string.novel_tab_watchlist)) },
-                            )
+                            tabLabels.forEachIndexed { index, labelRes ->
+                                Tab(
+                                    selected = pagerState.currentPage == index,
+                                    onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                                    text = { Text(stringResource(labelRes)) },
+                                )
+                            }
                         }
                         ContinueReadingSection(recentReading, onOpenReader)
                         HorizontalPager(
@@ -240,40 +244,20 @@ fun NovelRoute(
                             val pageHeroEnabled = LocalHeroMorphEnabled.current && page == pagerState.currentPage
                             CompositionLocalProvider(LocalHeroMorphEnabled provides pageHeroEnabled) {
                                 when (page) {
-                                    0 -> NovelFeedTab(
-                                        kind = NovelFeedTabKind.RECOMMEND,
+                                    0, 1 -> NovelFeedTab(
+                                        kind = if (page == 0) NovelFeedTabKind.RECOMMEND else NovelFeedTabKind.FOLLOW,
                                         scrollToTopKey = reselectKey,
                                         onOpenNovelRanking = onOpenNovelRanking,
-                                        onOpenNovel = { id ->
-                                            if (detailPaneEnabled) selectedNovelId = id else onOpenNovel(id)
-                                        },
+                                        onOpenNovel = openNovelInPaneOrRoute,
                                         onOpenUser = onOpenUser,
                                         onSearchTag = onSearchTag,
-                                        onOpenSeries = { id ->
-                                            if (detailPaneEnabled) selectedSeriesId = id else onOpenSeries(id)
-                                        },
-                                        onToggleFavorite = viewModel::toggleNovelFavorite,
-                                        viewModel = viewModel,
-                                    )
-                                    1 -> NovelFeedTab(
-                                        kind = NovelFeedTabKind.FOLLOW,
-                                        scrollToTopKey = reselectKey,
-                                        onOpenNovel = { id ->
-                                            if (detailPaneEnabled) selectedNovelId = id else onOpenNovel(id)
-                                        },
-                                        onOpenUser = onOpenUser,
-                                        onSearchTag = onSearchTag,
-                                        onOpenSeries = { id ->
-                                            if (detailPaneEnabled) selectedSeriesId = id else onOpenSeries(id)
-                                        },
+                                        onOpenSeries = openSeriesInPaneOrRoute,
                                         onToggleFavorite = viewModel::toggleNovelFavorite,
                                         viewModel = viewModel,
                                     )
                                     else -> NovelWatchlistTab(
                                         scrollToTopKey = reselectKey,
-                                        onOpenSeries = { id ->
-                                            if (detailPaneEnabled) selectedSeriesId = id else onOpenSeries(id)
-                                        },
+                                        onOpenSeries = openSeriesInPaneOrRoute,
                                         onOpenUser = onOpenUser,
                                         viewModel = viewModel,
                                     )
@@ -372,11 +356,7 @@ private fun NovelFeedTab(
         NovelFeedTabKind.RECOMMEND -> viewModel.isRefreshing
         NovelFeedTabKind.FOLLOW -> viewModel.isFollowRefreshing
     }
-    val items by paged.items.collectAsStateWithLifecycle()
-    val isLoading by paged.isLoading.collectAsStateWithLifecycle()
-    val isLoadingMore by paged.isLoadingMore.collectAsStateWithLifecycle()
-    val hasMore by paged.hasMore.collectAsStateWithLifecycle()
-    val error by paged.error.collectAsStateWithLifecycle()
+    val pagedState = paged.collectAsPagedUiState()
     val isRefreshing by refreshingState.collectAsStateWithLifecycle()
     val defaultLanguage by viewModel.novelDefaultLanguage.collectAsStateWithLifecycle()
     val isRecommend = kind == NovelFeedTabKind.RECOMMEND
@@ -399,11 +379,11 @@ private fun NovelFeedTab(
     }
 
     NovelPagedList(
-        items = items,
-        isLoading = isLoading,
-        isLoadingMore = isLoadingMore,
-        hasMore = hasMore,
-        error = error,
+        items = pagedState.items,
+        isLoading = pagedState.isLoading,
+        isLoadingMore = pagedState.isLoadingMore,
+        hasMore = pagedState.hasMore,
+        error = pagedState.error,
         emptyText = stringResource(if (isRecommend) R.string.novel_feed_empty else R.string.novel_follow_empty),
         isRefreshing = isRefreshing,
         onRefresh = if (isRecommend) viewModel::pullRefresh else viewModel::pullRefreshFollow,
@@ -430,11 +410,8 @@ private fun NovelWatchlistTab(
     onOpenUser: (Long) -> Unit,
     viewModel: NovelFeedViewModel,
 ) {
-    val items by viewModel.watchlist.items.collectAsStateWithLifecycle()
-    val isLoading by viewModel.watchlist.isLoading.collectAsStateWithLifecycle()
-    val isLoadingMore by viewModel.watchlist.isLoadingMore.collectAsStateWithLifecycle()
-    val hasMore by viewModel.watchlist.hasMore.collectAsStateWithLifecycle()
-    val error by viewModel.watchlist.error.collectAsStateWithLifecycle()
+    val pagedState = viewModel.watchlist.collectAsPagedUiState()
+    val items = pagedState.items
     val isRefreshing by viewModel.isWatchlistRefreshing.collectAsStateWithLifecycle()
     val infos by viewModel.watchlistInfos.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
@@ -447,20 +424,13 @@ private fun NovelWatchlistTab(
         }
         wasRefreshing = isRefreshing
     }
-    // 首组合只记录 key 不触发，key 变化（当前 tab 被再次点击）才滚回首项
-    var lastScrollKey by remember { mutableIntStateOf(scrollToTopKey) }
-    LaunchedEffect(scrollToTopKey) {
-        if (scrollToTopKey != lastScrollKey) {
-            lastScrollKey = scrollToTopKey
-            listState.animateScrollToItem(0)
-        }
-    }
+    ScrollToTopEffect(scrollToTopKey) { listState.animateScrollToItem(0) }
     LazyListPrefetchEffect(
         state = listState,
         itemCount = items.size,
-        hasMore = hasMore,
-        isLoadingMore = isLoadingMore,
-        error = error,
+        hasMore = pagedState.hasMore,
+        isLoadingMore = pagedState.isLoadingMore,
+        error = pagedState.error,
         onLoadMore = viewModel::loadMoreWatchlist,
     )
 
@@ -471,9 +441,9 @@ private fun NovelWatchlistTab(
     ) {
         when {
             // 首载与下拉刷新（reset 会清空 items）共用骨架
-            (isLoading || isRefreshing) && items.isEmpty() -> NovelFeedSkeleton(showBannerHeader = false)
-            error != null && items.isEmpty() -> ErrorBox(
-                message = error,
+            (pagedState.isLoading || isRefreshing) && items.isEmpty() -> NovelFeedSkeleton(showBannerHeader = false)
+            pagedState.error != null && items.isEmpty() -> ErrorBox(
+                message = pagedState.error,
                 onRetry = viewModel::refreshWatchlist,
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             )
@@ -494,24 +464,10 @@ private fun NovelWatchlistTab(
                 verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
             ) {
                 items(items, key = { it.id }) { series ->
-                    val info = infos[series.id]
                     SeriesCard(
-                        data = SeriesCardData(
-                            title = if (series.isMasked) {
-                                stringResource(R.string.novel_watchlist_masked)
-                            } else {
-                                series.title
-                            },
-                            // 详情字段来自 getNovelSeries（与用户页同 SeriesDetailCache）
-                            coverUrl = info?.coverUrl,
-                            caption = info?.caption,
-                            isConcluded = info?.isConcluded,
-                            partsCount = series.published_content_count,
-                            totalChars = info?.totalChars ?: 0,
-                            // ISO 取前 10 位 yyyy-MM-dd（与 NovelCard 一致）
-                            updatedAt = series.last_published_content_datetime?.take(10),
-                            authorName = series.user?.name,
-                            authorAvatarUrl = series.user?.profile_image_urls?.best(),
+                        data = series.toSeriesCardData(
+                            info = infos[series.id],
+                            maskedTitle = stringResource(R.string.novel_watchlist_masked),
                         ),
                         onClick = {
                             Log.d(
@@ -524,10 +480,10 @@ private fun NovelWatchlistTab(
                     )
                 }
                 loadMoreFooter(
-                    hasMore = hasMore,
-                    isLoadingMore = isLoadingMore,
+                    hasMore = pagedState.hasMore,
+                    isLoadingMore = pagedState.isLoadingMore,
                     onLoadMore = viewModel::loadMoreWatchlist,
-                    error = error,
+                    error = pagedState.error,
                 )
             }
         }

@@ -34,17 +34,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.format.formatCountForNovel
@@ -52,6 +49,7 @@ import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
 import com.pixiv.reader.core.ui.component.input.PixivSheetHeader
+import com.pixiv.reader.core.ui.component.list.isolateVerticalNestedScroll
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.data.NovelExportFormat
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -87,19 +85,7 @@ internal fun partialChapterListMaxHeight(screenHeightDp: Int): Dp =
  * 拦截 LazyColumn 触顶/触底后残余的纵向滚动与惯性，避免漏传给 ModalBottomSheet 的拖拽手势引发回弹抖动与重影；
  * 拖拽把手/标题/导出格式区域不受影响，仍可正常下拉关闭弹窗。
  */
-internal fun createPartialListScrollConnection(): NestedScrollConnection =
-    object : NestedScrollConnection {
-        override fun onPostScroll(
-            consumed: Offset,
-            available: Offset,
-            source: NestedScrollSource,
-        ): Offset = available.copy(x = 0f)
-
-        override suspend fun onPostFling(
-            consumed: Velocity,
-            available: Velocity,
-        ): Velocity = available.copy(x = 0f)
-    }
+internal fun createPartialListScrollConnection(): NestedScrollConnection = isolateVerticalNestedScroll()
 
 private data class DownloadFormatInfo(
     val format: NovelExportFormat,
@@ -246,25 +232,11 @@ internal fun DownloadSheet(
                         // 未选中任何分册时禁用
                         enabled = !(scope == NovelDownloadScope.PARTIAL && selectedIds.isEmpty()),
                         onClick = {
-                            when (scope) {
-                                NovelDownloadScope.SINGLE -> onFormat(
-                                    info.format,
-                                    NovelDownloadScope.SINGLE,
-                                    emptyList()
-                                )
-
-                                NovelDownloadScope.SERIES -> onFormat(
-                                    info.format,
-                                    NovelDownloadScope.SERIES,
-                                    emptyList()
-                                )
-
-                                NovelDownloadScope.PARTIAL -> onFormat(
-                                    info.format,
-                                    NovelDownloadScope.PARTIAL,
-                                    selectedIds.toList()
-                                )
-                            }
+                            onFormat(
+                                info.format,
+                                scope,
+                                if (scope == NovelDownloadScope.PARTIAL) selectedIds.toList() else emptyList(),
+                            )
                         },
                     )
                 }

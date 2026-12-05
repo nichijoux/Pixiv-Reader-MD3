@@ -21,7 +21,7 @@ import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SeriesDetailCache
-import com.pixiv.reader.core.network.session.SeriesDetailInfo
+import com.pixiv.reader.core.network.session.toDetailInfo
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.data.NovelExportFormat
 import com.pixiv.reader.feature.novel.data.NovelExportQueue
@@ -95,7 +95,7 @@ class NovelSeriesViewModel @Inject constructor(
             }.distinctUntilChanged().collect { pair ->
                 val (_, followed) = pair ?: return@collect
                 if (followed != null && !_authorFollowState.value.inFlight && _authorFollowState.value.isOn != followed) {
-                    _authorFollowState.value = if (followed) ToggleUiState.ON else ToggleUiState.OFF
+                    _authorFollowState.value = ToggleUiState.from(followed)
                 }
             }
         }
@@ -132,26 +132,13 @@ class NovelSeriesViewModel @Inject constructor(
                     val resp = pixivRepository.api.getNovelSeries(request.seriesId)
                     if (requestGate.isCurrent(request)) {
                         _detail.value = resp.novel_series_detail
-                        _watchlistState.value =
-                            if (resp.novel_series_detail?.watchlist_added == true) ToggleUiState.ON
-                            else ToggleUiState.OFF
-                        val info = seriesDetailCache.getOrFetch(request.seriesId) {
-                            SeriesDetailInfo(
-                                coverUrl = resp.novel_series_first_novel?.image_urls?.medium
-                                    ?: resp.novel_series_first_novel?.image_urls?.square_medium,
-                                caption = resp.novel_series_detail?.caption,
-                                isConcluded = resp.novel_series_detail?.is_concluded,
-                                totalChars = resp.novel_series_detail?.total_character_count ?: 0,
-                                updatedAt = resp.novel_series_latest_novel?.create_date,
-                            )
-                        }
+                        _watchlistState.value = ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
+                        val info = seriesDetailCache.getOrFetch(request.seriesId) { resp.toDetailInfo() }
                         if (requestGate.isCurrent(request)) {
                             _firstNovelCover.value = info?.coverUrl
                             val seriesDetail = resp.novel_series_detail
                             seriesDetail?.user?.id?.let { userId ->
-                                _authorFollowState.value =
-                                    if (seriesDetail.user?.is_followed == true) ToggleUiState.ON
-                                    else ToggleUiState.OFF
+                                _authorFollowState.value = ToggleUiState.from(seriesDetail.user?.is_followed == true)
                                 loadAuthorFollowState(userId, request)
                             }
                         }
@@ -176,7 +163,7 @@ class NovelSeriesViewModel @Inject constructor(
             try {
                 val followed = pixivRepository.api.getUserDetail(userId).user?.is_followed ?: return@launch
                 if (!requestGate.isCurrent(request)) return@launch
-                _authorFollowState.value = if (followed) ToggleUiState.ON else ToggleUiState.OFF
+                _authorFollowState.value = ToggleUiState.from(followed)
                 favoriteActions.setUserFollowState(userId, followed)
             } catch (e: CancellationException) {
                 throw e

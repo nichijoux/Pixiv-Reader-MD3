@@ -55,7 +55,6 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
@@ -67,8 +66,8 @@ import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
+import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.feedback.toNotificationType
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.reader.R
 import com.pixiv.reader.feature.reader.state.ReaderLoadState
@@ -165,12 +164,11 @@ fun ReaderRoute(
     val document = readyState?.document
     val isOffline = readyState?.source == ReaderSource.LOCAL
     val displayDocument by viewModel.displayDocument.collectAsStateWithLifecycle()
-    val chineseConvert by viewModel.chineseConvert.collectAsStateWithLifecycle()
-    val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
+    val prefs by viewModel.prefs.collectAsStateWithLifecycle()
 
     // 简繁转换区仅应用语言为中文（简体/繁体）时显示
     val systemLanguage = LocalConfiguration.current.locales[0].language
-    val showChineseConvert = when (appLanguage) {
+    val showChineseConvert = when (prefs.appLanguage) {
         "zh", "zh-TW" -> true
         "en" -> false
         else -> systemLanguage.startsWith("zh")
@@ -181,57 +179,34 @@ fun ReaderRoute(
         viewModel.load()
     }
 
-    val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
-    val lineHeight by viewModel.lineHeight.collectAsStateWithLifecycle()
-    val fontFamily by viewModel.fontFamily.collectAsStateWithLifecycle()
-    val fontWeight by viewModel.fontWeight.collectAsStateWithLifecycle()
-    val paragraphIndent by viewModel.paragraphIndent.collectAsStateWithLifecycle()
-    val paragraphSpacing by viewModel.paragraphSpacing.collectAsStateWithLifecycle()
-    val letterSpacing by viewModel.letterSpacing.collectAsStateWithLifecycle()
-    val readerTheme by viewModel.readerTheme.collectAsStateWithLifecycle()
-    val pageMode by viewModel.pageMode.collectAsStateWithLifecycle()
-    val dualPageMode by viewModel.dualPageMode.collectAsStateWithLifecycle()
-    val brightness by viewModel.brightness.collectAsStateWithLifecycle()
-
     val percentage by viewModel.percentage.collectAsStateWithLifecycle()
     // 开关状态机：单流收集
     val markState by viewModel.markState.collectAsStateWithLifecycle()
-    val isMarked = markState.isOn
     val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
-    val isBookmarked = bookmarkState.isOn
     val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
-    val isWatchlisted = watchlistState.isOn
 
     val toc by viewModel.toc.collectAsStateWithLifecycle()
     val tocLoading by viewModel.tocLoading.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val searchIndex by viewModel.searchIndex.collectAsStateWithLifecycle()
-    val customFontPath by viewModel.customFontPath.collectAsStateWithLifecycle()
-    val followSystem by viewModel.followSystem.collectAsStateWithLifecycle()
 
-    // 首页向前翻页：系列且有上一章 → 打开上一章并定位尾页；非系列 / 系列第一章 → 无操作（禁用向前翻页）
+    // 目录内当前章节位置：驱动翻页跨章与底栏上/下一章圆钮可用性（非系列只有当前一条 → 双向禁用）
+    val tocIndex = toc.indexOfFirst { it.novelId == novelId }
     val onPrevChapterRequest: () -> Unit = {
-        val tocIndex = toc.indexOfFirst { it.novelId == novelId }
-        val prevChapterId = if (tocIndex > 0) toc.getOrNull(tocIndex - 1)?.novelId else null
-        if (prevChapterId != null) onOpenNovelToEnd(prevChapterId)
+        if (tocIndex > 0) toc.getOrNull(tocIndex - 1)?.novelId?.let(onOpenNovelToEnd)
     }
-
-    // 末页向后翻页：系列且有下一章 → 打开下一章（开头）；非系列 / 系列最后一章 → 无操作
     val onNextChapterRequest: () -> Unit = {
-        val tocIndex = toc.indexOfFirst { it.novelId == novelId }
-        val nextChapterId = if (tocIndex >= 0) toc.getOrNull(tocIndex + 1)?.novelId else null
-        if (nextChapterId != null) onOpenNovel(nextChapterId)
+        if (tocIndex >= 0) toc.getOrNull(tocIndex + 1)?.novelId?.let(onOpenNovel)
     }
 
     val isDark = isSystemInDarkTheme()
-    val effectiveTheme = if (followSystem) {
+    val effectiveTheme = if (prefs.followSystem) {
         if (isDark) ReaderThemeMode.NIGHT else ReaderThemeMode.PAPER
     } else {
-        readerTheme
+        prefs.readerTheme
     }
     val themeColors = remember(effectiveTheme) { readerThemeColors(effectiveTheme) }
     val notificationHostState = rememberNotificationHostState()
-    val context = LocalContext.current
     var activeSheet by remember { mutableStateOf<ReaderSheet?>(null) }
     var pageInfo by remember { mutableStateOf(0 to 0) }
     var barsVisible by remember { mutableStateOf(false) }
@@ -240,27 +215,16 @@ fun ReaderRoute(
 
     // 底栏进度条跳转所需的跨页列表（readerSurface 内经 SideEffect 回写，仅排版变化时更新）
     var chapterSpreads by remember { mutableStateOf<List<ReaderSpread>>(emptyList()) }
-    val customFont = remember(customFontPath) {
-        if (customFontPath.isNotBlank()) {
-            runCatching { FontFamily(Font(File(customFontPath))) }.getOrNull()
-        } else {
-            null
+    val customFont = remember(prefs.customFontPath) {
+        prefs.customFontPath.takeIf { it.isNotBlank() }?.let {
+            runCatching { FontFamily(Font(File(it))) }.getOrNull()
         }
     }
     val fontPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(viewModel::importCustomFont) }
 
-    LaunchedEffect(Unit) {
-        viewModel.message.collect { msg ->
-            notificationHostState.show(
-                context.getString(
-                    msg.res,
-                    *msg.args.toTypedArray()
-                ), type = msg.type.toNotificationType()
-            )
-        }
-    }
+    UiMessageEffect(viewModel.message, notificationHostState)
     DisposableEffect(viewModel) {
         onDispose { viewModel.flushProgress() }
     }
@@ -272,13 +236,13 @@ fun ReaderRoute(
     val originalScreenBrightness = remember {
         window?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
     }
-    LaunchedEffect(brightness) {
+    LaunchedEffect(prefs.brightness) {
         val w = window ?: return@LaunchedEffect
         val lp = w.attributes
-        lp.screenBrightness = if (brightness >= 1f) {
+        lp.screenBrightness = if (prefs.brightness >= 1f) {
             WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         } else {
-            brightness.coerceIn(0.05f, 1f)
+            prefs.brightness.coerceIn(0.05f, 1f)
         }
         w.attributes = lp
     }
@@ -315,7 +279,7 @@ fun ReaderRoute(
                 // 隐藏时左半区翻上一页、右半区翻下一页（滑动模式无翻页，左右半区仅关闭工具栏）；
                 // 仿真模式：点击由内部处理（同一九宫格分区）。
                 .then(
-                    when (pageMode) {
+                    when (prefs.pageMode) {
                         ReaderPageMode.PAGINATE -> Modifier.tapZones(
                             isBarsVisible = { barsVisible },
                             onToggleBars = { barsVisible = !barsVisible },
@@ -372,12 +336,12 @@ fun ReaderRoute(
                         val configuration = LocalConfiguration.current
                         val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
                         val isTablet = configuration.smallestScreenWidthDp >= 600
-                        val dualPageActive = when (dualPageMode) {
+                        val dualPageActive = when (prefs.dualPageMode) {
                             ReaderDualPageMode.OFF -> false
                             ReaderDualPageMode.ALWAYS -> true
                             ReaderDualPageMode.LANDSCAPE -> isLandscape
                             ReaderDualPageMode.LANDSCAPE_OR_TABLET -> isLandscape || isTablet
-                        } && pageMode != ReaderPageMode.SCROLL
+                        } && prefs.pageMode != ReaderPageMode.SCROLL
 
                         val readerSurface: @Composable () -> Unit = {
                             BoxWithConstraints {
@@ -395,25 +359,25 @@ fun ReaderRoute(
                                 val pageHeight = (maxHeight - PAGE_V_PADDING * 2 - statusBarTop -
                                     navBarBottom - READER_STATUS_BAR_HEIGHT).coerceAtLeast(1.dp)
                                 val fontFamilyInstance =
-                                    rememberReaderFontFamily(fontFamily, customFont)
+                                    rememberReaderFontFamily(prefs.fontFamily, customFont)
                                 val baseStyle = rememberReaderTextStyle(
-                                    fontSize,
-                                    lineHeight,
+                                    prefs.fontSize,
+                                    prefs.lineHeight,
                                     fontFamilyInstance,
-                                    fontWeight,
-                                    paragraphIndent,
-                                    letterSpacing,
+                                    prefs.fontWeight,
+                                    prefs.paragraphIndent,
+                                    prefs.letterSpacing,
                                     // 阅读器主题文字色（NIGHT/DEEP_BLACK 下正文可读）
                                     textColor = themeColors.text,
                                 )
                                 val restoreOffset = viewModel.charOffset.value
 
-                                if (pageMode == ReaderPageMode.SCROLL) {
+                                if (prefs.pageMode == ReaderPageMode.SCROLL) {
                                     // 行元素流：与分页模式共用同一排版引擎（行是元素，段落只是排版输入）
                                     val elements = rememberReaderElements(
                                         document = doc,
                                         baseStyle = baseStyle,
-                                        paragraphSpacingEm = paragraphSpacing,
+                                        paragraphSpacingEm = prefs.paragraphSpacing,
                                         contentWidthDp = contentWidth,
                                         imageHeightDp = readerImageHeight(contentWidth),
                                     )
@@ -436,7 +400,7 @@ fun ReaderRoute(
                                     val pages: List<ReaderPage> = rememberReaderPages(
                                         document = doc,
                                         baseStyle = baseStyle,
-                                        paragraphSpacingEm = paragraphSpacing,
+                                        paragraphSpacingEm = prefs.paragraphSpacing,
                                         contentWidthDp = contentWidth,
                                         pageHeightDp = pageHeight,
                                     )
@@ -447,7 +411,10 @@ fun ReaderRoute(
                                     }
                                     // 跨页列表提升到底栏进度条（仅排版变化时身份更新，不逐帧回写）
                                     SideEffect { chapterSpreads = spreads }
-                                    if (pageMode == ReaderPageMode.SIMULATION) {
+                                    val onSpreadPageChange: (Int) -> Unit = { index ->
+                                        spreads.getOrNull(index)?.let { viewModel.reportPage(it.startChar) }
+                                    }
+                                    if (prefs.pageMode == ReaderPageMode.SIMULATION) {
                                         // 仿真模式：位置驱动的贝塞尔卷页（legado 移植）；
                                         // 双页为真书单叶翻页（被翻半页绕中缝卷起）
                                         SimulationPageContent(
@@ -458,13 +425,7 @@ fun ReaderRoute(
                                             backgroundColor = themeColors.background,
                                             restoreCharOffset = restoreOffset,
                                             jumpToChar = jumpToChar,
-                                            onPageChange = { index ->
-                                                spreads.getOrNull(index)?.let {
-                                                    viewModel.reportPage(
-                                                        it.startChar
-                                                    )
-                                                }
-                                            },
+                                            onPageChange = onSpreadPageChange,
                                             onPageInfo = { c, t -> pageInfo = c to t },
                                             onOpenImage = onOpenImage,
                                             barsVisible = barsVisible,
@@ -489,13 +450,7 @@ fun ReaderRoute(
                                             contentTopInset = statusBarTop,
                                             restoreCharOffset = restoreOffset,
                                             jumpToChar = jumpToChar,
-                                            onPageChange = { index ->
-                                                spreads.getOrNull(index)?.let {
-                                                    viewModel.reportPage(
-                                                        it.startChar
-                                                    )
-                                                }
-                                            },
+                                            onPageChange = onSpreadPageChange,
                                             onPageInfo = { c, t -> pageInfo = c to t },
                                             onOpenImage = onOpenImage,
                                             onJumpHandled = { jumpToChar = null },
@@ -528,9 +483,9 @@ fun ReaderRoute(
                 themeColors = themeColors,
                 title = novel?.title ?: stringResource(R.string.reader_title_default),
                 isOffline = isOffline,
-                isBookmarked = isBookmarked,
-                isMarked = isMarked,
-                isWatchlisted = isWatchlisted,
+                isBookmarked = bookmarkState.isOn,
+                isMarked = markState.isOn,
+                isWatchlisted = watchlistState.isOn,
                 canWatch = novel?.series?.id?.let { it > 0L } == true,
                 onBack = onBack,
                 onToggleBookmark = viewModel::toggleBookmark,
@@ -570,7 +525,7 @@ fun ReaderRoute(
         }
 
         // 底栏进度胶囊：翻页/仿真按跨页页码显示与跳转，滚动模式按全章百分比跳字符
-        val progressFraction = if (pageMode == ReaderPageMode.SCROLL) {
+        val progressFraction = if (prefs.pageMode == ReaderPageMode.SCROLL) {
             percentage / 100f
         } else if (pageInfo.second > 0) {
             (pageInfo.first + 0.5f) / pageInfo.second
@@ -578,15 +533,9 @@ fun ReaderRoute(
             0f
         }
         val onProgressSeek: (Float) -> Unit = { f ->
-            if (pageMode == ReaderPageMode.SCROLL) {
-                // 滚动模式：比例 → 全章字符偏移（行级锚点定位）
-                document?.let { d ->
-                    jumpToChar = (d.textLength * f).toInt().coerceIn(0, d.textLength)
-                }
-            } else if (chapterSpreads.isNotEmpty()) {
+            if (prefs.pageMode != ReaderPageMode.SCROLL && chapterSpreads.isNotEmpty()) {
                 // 翻页/仿真：比例 → 跨页起始字符（复用目录/搜索的 jumpToChar 通道）
-                val idx = (f * chapterSpreads.size).toInt()
-                    .coerceIn(0, chapterSpreads.size - 1)
+                val idx = (f * chapterSpreads.size).toInt().coerceIn(0, chapterSpreads.size - 1)
                 jumpToChar = chapterSpreads[idx].startChar
             } else {
                 document?.let { d ->
@@ -595,9 +544,6 @@ fun ReaderRoute(
             }
         }
 
-        // 底栏进度卡片的上/下一章圆钮可用性：按目录内当前章节的邻章判定
-        // （非系列只有当前一条 → 双向禁用），与 onPrev/NextChapterRequest 内部边界一致
-        val tocIndex = toc.indexOfFirst { it.novelId == novelId }
         val canPrevChapter = tocIndex > 0
         val canNextChapter = tocIndex in 0 until toc.lastIndex
 
@@ -642,19 +588,9 @@ fun ReaderRoute(
     when (val sheet = activeSheet) {
         is ReaderSheet.Settings -> {
             ReaderSettingsSheet(
-                fontSize = fontSize,
-                lineHeight = lineHeight,
-                fontFamilyKey = fontFamily,
-                fontWeight = fontWeight,
-                paragraphIndent = paragraphIndent,
-                paragraphSpacing = paragraphSpacing,
-                letterSpacing = letterSpacing,
-                theme = effectiveTheme,
-                pageMode = pageMode,
-                dualPageMode = dualPageMode,
-                brightness = brightness,
-                followSystem = followSystem,
-                hasCustomFont = customFontPath.isNotBlank(),
+                prefs = prefs,
+                effectiveTheme = effectiveTheme,
+                showChineseConvert = showChineseConvert,
                 onFontSizeChange = viewModel::onFontSizeChange,
                 onLineHeightChange = viewModel::onLineHeightChange,
                 onFontFamilyChange = viewModel::onFontFamilyChange,
@@ -667,17 +603,9 @@ fun ReaderRoute(
                 onDualPageModeChange = viewModel::onDualPageModeChange,
                 onBrightnessChange = viewModel::onBrightnessChange,
                 onFollowSystemChange = viewModel::onFollowSystemChange,
-                chineseConvert = chineseConvert,
-                showChineseConvert = showChineseConvert,
                 onChineseConvertChange = viewModel::onChineseConvertChange,
                 onImportFont = {
-                    fontPicker.launch(
-                        arrayOf(
-                            "font/ttf",
-                            "font/otf",
-                            "application/octet-stream"
-                        )
-                    )
+                    fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream"))
                 },
                 onClearFont = { activeSheet = ReaderSheet.Settings(confirmClearFont = true) },
                 onDismiss = { activeSheet = null },

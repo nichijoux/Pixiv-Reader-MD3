@@ -1,12 +1,7 @@
 package com.pixiv.reader.feature.viewer
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -42,7 +37,6 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.HighQuality
-import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Report
@@ -70,28 +64,27 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.config.ViewerOrientation
-import com.pixiv.reader.core.common.parse.ImageReverseSearch
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.ugoira.UgoiraState
 import com.pixiv.reader.core.ui.R as CoreUiR
-import com.pixiv.reader.core.ui.component.feedback.NotificationHost
-import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
-import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
+import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
+import com.pixiv.reader.core.ui.component.detail.rememberFavoriteBounceScale
+import com.pixiv.reader.core.ui.component.feedback.NotificationHost
+import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
+import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.image.UgoiraPlayer
 import com.pixiv.reader.core.ui.component.image.ZoomableImage
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
-import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.feedback.toNotificationType
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -114,11 +107,6 @@ fun ViewerRoute(
     val isBookmarked = bookmarkState.isOn
     val isOriginal by viewModel.isOriginal.collectAsStateWithLifecycle()
     val orientation by viewModel.viewerOrientation.collectAsStateWithLifecycle()
-    val editorOpen by viewModel.bookmarkEditor.isOpen.collectAsStateWithLifecycle()
-    val editorRestrict by viewModel.bookmarkEditor.restrict.collectAsStateWithLifecycle()
-    val editorSavedTags by viewModel.bookmarkEditor.savedTags.collectAsStateWithLifecycle()
-    val editorAllTags by viewModel.bookmarkEditor.allTags.collectAsStateWithLifecycle()
-    val editorTagsLoading by viewModel.bookmarkEditor.tagsLoading.collectAsStateWithLifecycle()
     val editorSaving by viewModel.isEditorSaving.collectAsStateWithLifecycle()
 
     // 初始页在 pages 加载前 pageCount 可能为 1，直接传 initialPage>0 会越界崩溃；
@@ -127,43 +115,36 @@ fun ViewerRoute(
         initialPage = 0,
         pageCount = { pages.size.coerceAtLeast(1) },
     )
-    LaunchedEffect(pages.size) {
-        if (pages.isNotEmpty()) {
-            val target = viewModel.initialPage.coerceIn(0, pages.size - 1)
-            if (target > 0) pagerState.scrollToPage(target)
-        }
-    }
     val listState = rememberLazyListState()
     LaunchedEffect(pages.size) {
         if (pages.isNotEmpty()) {
             val target = viewModel.initialPage.coerceIn(0, pages.size - 1)
-            if (target > 0) listState.scrollToItem(target)
+            if (target > 0) {
+                pagerState.scrollToPage(target)
+                listState.scrollToItem(target)
+            }
         }
     }
     var anyZoomed by remember { mutableStateOf(false) }
     var activeOverlay by remember { mutableStateOf<ViewerOverlay?>(null) }
     // 仅单击图片区切换显隐，滑动翻页不影响
     var barsVisible by remember { mutableStateOf(true) }
-    val barsShown = barsVisible
     // 无缝竖向取首可见项，其余取 pager 当前页（页码 / 下载 / 壁纸共用）
     val currentIndex = if (orientation == ViewerOrientation.SEAMLESS) {
         listState.firstVisibleItemIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
     } else {
         pagerState.currentPage
     }
-    val notificationHostState = rememberNotificationHostState()
-    val context = LocalContext.current
-
-    LaunchedEffect(Unit) {
-        viewModel.message.collect { msg ->
-            notificationHostState.show(
-                context.getString(
-                    msg.res,
-                    *msg.args.toTypedArray()
-                ), type = msg.type.toNotificationType()
-            )
+    val onDownloadCurrent: () -> Unit = {
+        if (isGif) {
+            activeOverlay = ViewerOverlay.GIF_EXPORT
+        } else {
+            activeOverlay = null
+            pages.getOrNull(currentIndex)?.let(viewModel::download)
         }
     }
+    val notificationHostState = rememberNotificationHostState()
+    UiMessageEffect(viewModel.message, notificationHostState)
 
     Box(
         modifier = Modifier
@@ -234,7 +215,7 @@ fun ViewerRoute(
         }
 
         AnimatedVisibility(
-            visible = barsShown,
+            visible = barsVisible,
             enter = slideInVertically { -it } + fadeIn(),
             exit = slideOutVertically { -it } + fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter),
@@ -302,44 +283,12 @@ fun ViewerRoute(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.viewer_menu_download_original)) },
                             leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
-                            onClick = {
-                                if (isGif) {
-                                    activeOverlay = ViewerOverlay.GIF_EXPORT
-                                } else {
-                                    activeOverlay = null
-                                    pages.getOrNull(currentIndex)?.let(viewModel::download)
-                                }
-                            },
+                            onClick = onDownloadCurrent,
                         )
                         val reverseImageUrl = pages.getOrNull(currentIndex)?.let { it.displayUrl ?: it.originalUrl }
                             ?: illust?.image_urls?.large
                             ?: illust?.image_urls?.medium
-                        if (!reverseImageUrl.isNullOrBlank()) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.viewer_menu_search_saucenao)) },
-                                leadingIcon = { Icon(Icons.Filled.ImageSearch, contentDescription = null) },
-                                onClick = {
-                                    activeOverlay = null
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(ImageReverseSearch.saucenaoUrl(reverseImageUrl))),
-                                        )
-                                    }
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.viewer_menu_search_ascii2d)) },
-                                leadingIcon = { Icon(Icons.Filled.ImageSearch, contentDescription = null) },
-                                onClick = {
-                                    activeOverlay = null
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(ImageReverseSearch.ascii2dUrl(reverseImageUrl))),
-                                        )
-                                    }
-                                },
-                            )
-                        }
+                        ReverseSearchMenuItems(imageUrl = reverseImageUrl, onDismiss = { activeOverlay = null })
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.viewer_menu_report)) },
                             leadingIcon = { Icon(Icons.Filled.Report, contentDescription = null) },
@@ -351,7 +300,7 @@ fun ViewerRoute(
         }
 
         AnimatedVisibility(
-            visible = barsShown,
+            visible = barsVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter),
@@ -377,7 +326,7 @@ fun ViewerRoute(
         }
 
         AnimatedVisibility(
-            visible = barsShown,
+            visible = barsVisible,
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -389,13 +338,7 @@ fun ViewerRoute(
                 isGif = isGif,
                 isOriginal = isOriginal,
                 onBookmark = viewModel::toggleBookmark,
-                onDownload = {
-                    if (isGif) {
-                        activeOverlay = ViewerOverlay.GIF_EXPORT
-                    } else {
-                        pages.getOrNull(currentIndex)?.let(viewModel::download)
-                    }
-                },
+                onDownload = onDownloadCurrent,
                 onWallpaper = { if (!isGif) activeOverlay = ViewerOverlay.WALLPAPER_CONFIRM },
                 onOriginal = viewModel::toggleOriginal,
             )
@@ -411,16 +354,8 @@ fun ViewerRoute(
     }
 
     BookmarkEditSheet(
-        visible = editorOpen,
-        restrict = editorRestrict,
-        savedTags = editorSavedTags,
-        allTags = editorAllTags,
-        tagsLoading = editorTagsLoading,
+        editor = viewModel.bookmarkEditor,
         saving = editorSaving,
-        onDismiss = viewModel.bookmarkEditor::close,
-        onRestrictChange = viewModel.bookmarkEditor::setRestrict,
-        onToggleTag = viewModel.bookmarkEditor::toggleTag,
-        onCreateTag = viewModel.bookmarkEditor::createTag,
         onConfirm = viewModel::saveBookmarkEditor,
     )
 
@@ -438,29 +373,15 @@ fun ViewerRoute(
         )
 
         ViewerOverlay.GIF_EXPORT -> ModalBottomSheet(onDismissRequest = { activeOverlay = null }) {
-            GifExportOption(
-                icon = Icons.Filled.Gif,
-                title = stringResource(R.string.viewer_gif_export_gif),
-                subtitle = stringResource(R.string.viewer_gif_export_gif_desc),
-            ) {
-                activeOverlay = null
-                viewModel.downloadGif(UgoiraExportFormat.GIF)
-            }
-            GifExportOption(
-                icon = Icons.Filled.Videocam,
-                title = stringResource(R.string.viewer_gif_export_mp4),
-                subtitle = stringResource(R.string.viewer_gif_export_mp4_desc),
-            ) {
-                activeOverlay = null
-                viewModel.downloadGif(UgoiraExportFormat.MP4)
-            }
-            GifExportOption(
-                icon = Icons.Filled.FolderZip,
-                title = stringResource(R.string.viewer_gif_export_zip),
-                subtitle = stringResource(R.string.viewer_gif_export_zip_desc),
-            ) {
-                activeOverlay = null
-                viewModel.downloadGif(UgoiraExportFormat.ZIP)
+            GIF_EXPORT_OPTIONS.forEach { opt ->
+                GifExportOption(
+                    icon = opt.icon,
+                    title = stringResource(opt.titleRes),
+                    subtitle = stringResource(opt.descRes),
+                ) {
+                    activeOverlay = null
+                    viewModel.downloadGif(opt.format)
+                }
             }
             Spacer(modifier = Modifier.navigationBarsPadding())
         }
@@ -468,6 +389,19 @@ fun ViewerRoute(
         ViewerOverlay.MENU, null -> Unit
     }
 }
+
+private data class GifExportOptionSpec(
+    val format: UgoiraExportFormat,
+    val icon: ImageVector,
+    val titleRes: Int,
+    val descRes: Int,
+)
+
+private val GIF_EXPORT_OPTIONS = listOf(
+    GifExportOptionSpec(UgoiraExportFormat.GIF, Icons.Filled.Gif, R.string.viewer_gif_export_gif, R.string.viewer_gif_export_gif_desc),
+    GifExportOptionSpec(UgoiraExportFormat.MP4, Icons.Filled.Videocam, R.string.viewer_gif_export_mp4, R.string.viewer_gif_export_mp4_desc),
+    GifExportOptionSpec(UgoiraExportFormat.ZIP, Icons.Filled.FolderZip, R.string.viewer_gif_export_zip, R.string.viewer_gif_export_zip_desc),
+)
 
 private enum class ViewerOverlay {
     MENU,
@@ -477,7 +411,7 @@ private enum class ViewerOverlay {
 
 @Composable
 private fun GifExportOption(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
@@ -557,24 +491,7 @@ private fun ViewerActionBar(
     onWallpaper: () -> Unit,
     onOriginal: () -> Unit,
 ) {
-    val favoriteBounce = remember { Animatable(1f) }
-    var wasBookmarked by remember(illustId) { mutableStateOf(isBookmarked) }
-    val haptic = rememberHapticCue()
-    LaunchedEffect(isBookmarked) {
-        val becameBookmarked = isBookmarked && !wasBookmarked
-        wasBookmarked = isBookmarked
-        if (becameBookmarked) {
-            haptic(PixivHaptics.HapticCue.SUCCESS)
-            favoriteBounce.snapTo(0.6f)
-            favoriteBounce.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-            )
-        }
-    }
+    val favoriteScale = rememberFavoriteBounceScale(illustId, isBookmarked)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -603,8 +520,8 @@ private fun ViewerActionBar(
                     contentDescription = stringResource(if (isBookmarked) R.string.viewer_cd_unbookmark else R.string.viewer_cd_bookmark),
                     tint = if (isBookmarked) MaterialTheme.extendedColors.favoriteOnScrim else Color.White,
                     modifier = Modifier.graphicsLayer {
-                        scaleX = favoriteBounce.value
-                        scaleY = favoriteBounce.value
+                        scaleX = favoriteScale
+                        scaleY = favoriteScale
                     },
                 )
             }

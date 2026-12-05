@@ -4,10 +4,6 @@ import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.parser.NovelParser
 
-private val TITLE_PATTERN = Regex(
-    """^(序章|第[\d零一二三四五六七八九十百千万]+[章卷]|终章|简章|后记|完本感言|上架感言|番外)(.*)$"""
-)
-
 /** 段末不在本集合内时视为硬换行，与下一行合并。 */
 private val PARAGRAPH_ENDS = """’－。.!!?？"”～~）)…】」—』=-·．※》""".toSet()
 
@@ -73,12 +69,7 @@ private fun formatNovelDocument(
 
     for (block in document.blocks) {
         when (block) {
-            is NovelBlock.Image -> {
-                flush()
-                newBlocks.add(block)
-            }
-
-            is NovelBlock.Separator -> {
+            is NovelBlock.Image, is NovelBlock.Separator -> {
                 flush()
                 newBlocks.add(block)
             }
@@ -91,36 +82,22 @@ private fun formatNovelDocument(
             is NovelBlock.Heading -> {
                 flush()
                 val text = block.text.trim()
-                val m = TITLE_PATTERN.matchEntire(text)
-                if (m != null) {
-                    newBlocks.add(
-                        NovelBlock.Heading(
-                            formatText(
-                                renumberTitle(m.groupValues[1], m.groupValues[2].trim()) ?: text,
-                                toSimplified
-                            ),
-                            block.level
-                        )
-                    )
+                val m = CHAPTER_NUM_REGEX.matchEntire(text)
+                val formatted = if (m != null) {
+                    renumberTitle(m.groupValues[1], m.groupValues[2].trim()) ?: text
                 } else {
-                    newBlocks.add(NovelBlock.Heading(formatText(text, toSimplified), block.level))
+                    text
                 }
+                newBlocks.add(NovelBlock.Heading(formatText(formatted, toSimplified), block.level))
             }
 
             is NovelBlock.Paragraph -> {
                 val text = stripIndent(block.text).trim()
-                val m = TITLE_PATTERN.matchEntire(text)
+                val m = CHAPTER_NUM_REGEX.matchEntire(text)
                 if (m != null) {
                     flush()
-                    newBlocks.add(
-                        NovelBlock.Heading(
-                            formatText(
-                                renumberTitle(m.groupValues[1], m.groupValues[2].trim()) ?: text,
-                                toSimplified
-                            ),
-                            2
-                        )
-                    )
+                    val renumbered = renumberTitle(m.groupValues[1], m.groupValues[2].trim()) ?: text
+                    newBlocks.add(NovelBlock.Heading(formatText(renumbered, toSimplified), 2))
                 } else if (text.isNotBlank()) {
                     line += text
                     if (line.lastOrNull() in PARAGRAPH_ENDS) flush()

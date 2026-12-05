@@ -20,6 +20,7 @@ import com.pixiv.reader.core.network.feed.FeedSnapshotStore
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SeriesDetailInfo
 import com.pixiv.reader.core.network.session.SeriesDetailLoader
+import com.pixiv.reader.core.network.session.toDetailInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -88,9 +89,6 @@ class NovelFeedViewModel @Inject constructor(
     private val _isWatchlistRefreshing = MutableStateFlow(false)
     val isWatchlistRefreshing: StateFlow<Boolean> = _isWatchlistRefreshing.asStateFlow()
 
-    val novelDefaultTab: StateFlow<NovelDefaultTab> = userPreferences.novelDefaultTab
-        .stateIn(viewModelScope, SharingStarted.Eagerly, NovelDefaultTab.RECOMMEND)
-
     val novelDefaultLanguage: StateFlow<NovelLanguageFilter> = userPreferences.novelDefaultLanguage
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NovelLanguageFilter.ALL)
 
@@ -119,104 +117,70 @@ class NovelFeedViewModel @Inject constructor(
         viewModelScope.launch { feed.loadMore() }
     }
 
-    fun pullRefresh() {
-        if (_isRefreshing.value) return
+    private fun runRefreshing(flag: MutableStateFlow<Boolean>, block: suspend () -> Unit) {
+        if (flag.value) return
         viewModelScope.launch {
-            _isRefreshing.value = true
+            flag.value = true
             try {
-                loadFeedInitial(refresh = true)
+                block()
             } finally {
-                _isRefreshing.value = false
+                flag.value = false
             }
         }
+    }
+
+    fun pullRefresh() = runRefreshing(_isRefreshing) { loadFeedInitial(refresh = true) }
+
+    private suspend fun loadFollowPage(reset: Boolean) {
+        if (reset) follow.reset()
+        follow.loadInitial(
+            fetch = { pixivRepository.api.getFollowingNovels("public") },
+            fetchNext = fetchNextFeedPage,
+        )
     }
 
     fun ensureFollowLoaded() {
         if (followInitialized) return
         followInitialized = true
-        viewModelScope.launch {
-            follow.loadInitial(
-                fetch = { pixivRepository.api.getFollowingNovels("public") },
-                fetchNext = { pixivRepository.api.getNextNovels(it) },
-            )
-        }
+        viewModelScope.launch { loadFollowPage(reset = false) }
     }
 
     fun refreshFollow() {
         followInitialized = true
-        viewModelScope.launch {
-            follow.reset()
-            follow.loadInitial(
-                fetch = { pixivRepository.api.getFollowingNovels("public") },
-                fetchNext = { pixivRepository.api.getNextNovels(it) },
-            )
-        }
+        viewModelScope.launch { loadFollowPage(reset = true) }
     }
 
     fun loadMoreFollow() {
         viewModelScope.launch { follow.loadMore() }
     }
 
-    fun pullRefreshFollow() {
-        if (_isFollowRefreshing.value) return
-        viewModelScope.launch {
-            _isFollowRefreshing.value = true
-            try {
-                follow.reset()
-                follow.loadInitial(
-                    fetch = { pixivRepository.api.getFollowingNovels("public") },
-                    fetchNext = { pixivRepository.api.getNextNovels(it) },
-                )
-            } finally {
-                _isFollowRefreshing.value = false
-            }
-        }
+    fun pullRefreshFollow() = runRefreshing(_isFollowRefreshing) { loadFollowPage(reset = true) }
+
+    private suspend fun loadWatchlistPage(reset: Boolean, step: String) {
+        if (reset) watchlist.reset()
+        watchlist.loadInitial(
+            fetch = { pixivRepository.api.getWatchlistNovel() },
+            fetchNext = { pixivRepository.api.getNextWatchlist(it) },
+        )
+        logWatchlistPage(step)
+        loadWatchlistInfos()
     }
 
     fun ensureWatchlistLoaded() {
         if (watchlistInitialized) return
         watchlistInitialized = true
         Log.d(TAG, "ensureWatchlistLoaded: 首次进入追更 Tab，开始加载")
-        viewModelScope.launch {
-            watchlist.loadInitial(
-                fetch = { pixivRepository.api.getWatchlistNovel() },
-                fetchNext = { pixivRepository.api.getNextWatchlist(it) },
-            )
-            logWatchlistPage("首载完成")
-            loadWatchlistInfos()
-        }
+        viewModelScope.launch { loadWatchlistPage(reset = false, step = "首载完成") }
     }
 
     fun refreshWatchlist() {
         watchlistInitialized = true
         Log.d(TAG, "refreshWatchlist: 重拉第一页")
-        viewModelScope.launch {
-            watchlist.reset()
-            watchlist.loadInitial(
-                fetch = { pixivRepository.api.getWatchlistNovel() },
-                fetchNext = { pixivRepository.api.getNextWatchlist(it) },
-            )
-            logWatchlistPage("重拉第一页完成")
-            loadWatchlistInfos()
-        }
+        viewModelScope.launch { loadWatchlistPage(reset = true, step = "重拉第一页完成") }
     }
 
-    fun pullRefreshWatchlist() {
-        if (_isWatchlistRefreshing.value) return
-        viewModelScope.launch {
-            _isWatchlistRefreshing.value = true
-            try {
-                watchlist.reset()
-                watchlist.loadInitial(
-                    fetch = { pixivRepository.api.getWatchlistNovel() },
-                    fetchNext = { pixivRepository.api.getNextWatchlist(it) },
-                )
-                logWatchlistPage("下拉刷新完成")
-                loadWatchlistInfos()
-            } finally {
-                _isWatchlistRefreshing.value = false
-            }
-        }
+    fun pullRefreshWatchlist() = runRefreshing(_isWatchlistRefreshing) {
+        loadWatchlistPage(reset = true, step = "下拉刷新完成")
     }
 
     fun loadMoreWatchlist() {
@@ -264,13 +228,7 @@ class NovelFeedViewModel @Inject constructor(
                         "first=${resp.novel_series_first_novel?.id} " +
                         "latest=${resp.novel_series_latest_novel?.id}",
             )
-            SeriesDetailInfo(
-                coverUrl = resp.novel_series_first_novel?.image_urls?.medium,
-                caption = resp.novel_series_detail?.caption,
-                isConcluded = resp.novel_series_detail?.is_concluded,
-                totalChars = resp.novel_series_detail?.total_character_count ?: 0,
-                updatedAt = resp.novel_series_latest_novel?.create_date,
-            )
+            resp.toDetailInfo()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -27,8 +27,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -184,10 +184,8 @@ fun SimulationPageContent(
         currentSpreads.isNotEmpty() && currentIndex.intValue > 0
 
     /** 书页几何快照（页宽 = 双页半屏 / 单页整屏，页高 = 排版页高）。 */
-    fun currentGeom(): BookGeometry = BookGeometry(
-        pageWidth = if (columns >= 2) pageW / 2f else pageW,
-        pageHeight = pageH,
-    )
+    fun geomFor(w: Float, h: Float): BookGeometry = BookGeometry(if (columns >= 2) w / 2f else w, h)
+    fun currentGeom(): BookGeometry = geomFor(pageW, pageH)
 
     /**
      * 被翻页角点 B：双页按方向取对侧叶缘；**单页向前（回看）取书脊侧角 (0, cy)**——
@@ -278,12 +276,29 @@ fun SimulationPageContent(
     /** 点击翻页（九宫格左右区）：从静止位起手直接播完整翻过动画。 */
     fun startTapTurn(direction: TurnDirection, tapPoint: Offset, w: Float, h: Float) {
         if (currentSpreads.isEmpty()) return
-        val geom = BookGeometry(if (columns >= 2) w / 2f else w, h)
+        val geom = geomFor(w, h)
         val topCorner = tapPoint.y < h / 2f
         val t = TurnState(direction, topCorner, touch = Offset.Zero, press = Offset.Zero)
         // A = B 起手：首帧无折叠（静态），动画随拖动点远离角点连续展开
         turn = t.copy(touch = turnCornerFor(t, geom))
         scope.launch { settleTurn(complete = true) }
+    }
+
+    fun handleSideTap(direction: TurnDirection, offset: Offset, w: Float, h: Float) {
+        if (currentBarsVisible) {
+            currentOnCloseBars()
+        } else if (phase == Phase.IDLE) {
+            val canTurn = if (direction == TurnDirection.FORWARD) canTurnForward() else canTurnBackward()
+            if (canTurn) startTapTurn(direction, offset, w, h)
+            else if (direction == TurnDirection.FORWARD) currentOnNextChapter()
+            else currentOnPrevChapter()
+        }
+    }
+
+    fun finishDrag() {
+        val complete = judgeSettle()
+        velocitySamples.clear()
+        scope.launch { settleTurn(complete) }
     }
 
     BoxWithConstraints(
@@ -297,30 +312,8 @@ fun SimulationPageContent(
                     // 左右半区翻页（工具栏显示时仅关闭，防误翻）
                     when (readerTapZone(offset.x, offset.y, w, h)) {
                         ReaderTapZone.CENTER -> currentOnToggleBars()
-                        ReaderTapZone.LEFT -> {
-                            if (currentBarsVisible) {
-                                currentOnCloseBars()
-                            } else if (phase == Phase.IDLE) {
-                                // 首跨页向前区：转交章节切换（系列上一章尾页）
-                                if (canTurnBackward()) {
-                                    startTapTurn(TurnDirection.BACKWARD, offset, w, h)
-                                } else {
-                                    currentOnPrevChapter()
-                                }
-                            }
-                        }
-                        ReaderTapZone.RIGHT -> {
-                            if (currentBarsVisible) {
-                                currentOnCloseBars()
-                            } else if (phase == Phase.IDLE) {
-                                // 末跨页向后区：转交章节切换（系列下一章开头）
-                                if (canTurnForward()) {
-                                    startTapTurn(TurnDirection.FORWARD, offset, w, h)
-                                } else {
-                                    currentOnNextChapter()
-                                }
-                            }
-                        }
+                        ReaderTapZone.LEFT -> handleSideTap(TurnDirection.BACKWARD, offset, w, h)
+                        ReaderTapZone.RIGHT -> handleSideTap(TurnDirection.FORWARD, offset, w, h)
                     }
                 })
             }
@@ -350,7 +343,7 @@ fun SimulationPageContent(
                                     return@detectDragGestures
                                 }
                         }
-                        val geom = BookGeometry(if (columns >= 2) w / 2f else w, h)
+                        val geom = geomFor(w, h)
                         val topCorner = pos.y < h / 2f
                         val corner = turnCornerFor(
                             TurnState(direction, topCorner, touch = Offset.Zero, press = pos),
@@ -372,9 +365,7 @@ fun SimulationPageContent(
                         if (phase != Phase.DRAGGING) return@detectDragGestures
                         change.consume()
                         val t = turn ?: return@detectDragGestures
-                        val w = size.width.toFloat()
-                        val h = size.height.toFloat()
-                        val geom = BookGeometry(if (columns >= 2) w / 2f else w, h)
+                        val geom = geomFor(size.width.toFloat(), size.height.toFloat())
                         val corner = turnCornerFor(t, geom)
                         // 相对位移驱动：A = 角点 + （手指 - 按下点）。
                         // 向后（去下一页）角点在右缘：往左拖展开；
@@ -393,17 +384,8 @@ fun SimulationPageContent(
                         }
                         turn = t.copy(touch = a)
                     },
-                    onDragEnd = {
-                        val complete = judgeSettle()
-                        velocitySamples.clear()
-                        scope.launch { settleTurn(complete) }
-                    },
-                    onDragCancel = {
-                        // 手势被系统打断：无可靠速度，仅按当前进度判定
-                        val complete = judgeSettle()
-                        velocitySamples.clear()
-                        scope.launch { settleTurn(complete) }
-                    },
+                    onDragEnd = { finishDrag() },
+                    onDragCancel = { finishDrag() },
                 )
             },
     ) {
@@ -480,15 +462,9 @@ fun SimulationPageContent(
             // 背面终位槽位偏移（单页两方向 = 书脊左侧屏外）
             var backSlotOffsetXDp = 0.dp
             when {
-                columns <= 1 -> if (forward) {
+                columns <= 1 -> {
                     frontPage = spreads.getOrNull(i)?.left
-                    backPage = spreads.getOrNull(i + 1)?.left
-                    frontAlign = Alignment.CenterStart
-                    backAlign = Alignment.CenterStart
-                    backSlotOffsetXDp = -slotWidthDp
-                } else {
-                    frontPage = spreads.getOrNull(i)?.left
-                    backPage = spreads.getOrNull(i)?.left
+                    backPage = spreads.getOrNull(if (forward) i + 1 else i)?.left
                     frontAlign = Alignment.CenterStart
                     backAlign = Alignment.CenterStart
                     backSlotOffsetXDp = -slotWidthDp
@@ -576,119 +552,77 @@ fun SimulationPageContent(
                 val dragScreen = toScreen(turnV.touch)
                 val foldLine = foldResult.fold
                 val slotOffsetPx = with(density) { backSlotOffsetXDp.toPx() }
-                if (columns <= 1) {
-                    // ── 单页（手机端）：独立渲染路径，与双页（平板）互不影响 ──
-                    SingleFoldBackLayer(
-                        foldLine = foldLine,
-                        flapPath = flapPath,
-                        backPage = backPage,
-                        pageHeight = pageHeight,
-                        slotWidthDp = slotWidthDp,
-                        slotTranslatePx = slotOffsetPx,
-                        contentTopInset = contentTopInset,
-                        onOpenImage = onOpenImage,
-                        backgroundColor = backgroundColor,
-                        shadowBrush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = 0.22f),
-                                Color.Transparent,
-                            ),
-                            start = midScreen,
-                            end = dragScreen,
-                        ),
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    // ── 双页（平板端）：保持现状，不在手机端修复中改动 ──
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .drawWithContent {
-                                clipPath(flapPath) {
-                                    // 先铺纸底，保证背面不透明
-                                    drawRect(backgroundColor)
-                                    // 背面文字随折叠逐渐露出（规则十六）：折回区反射到哪里，
-                                    // 就显示背面内容对应的那一条——掀角初期只有自由边一角，
-                                    // 翻过书脊后逐渐铺满对页槽位
-                                    if (backPage != null) {
-                                        // reflect(折痕)∘reflect(书脊) 的复合 = 绕「折痕×书脊交点」
-                                        // 旋转 2(θ折痕 − 90°)；折痕平行书脊（纯横向折叠）时退化为平移。
-                                        // 槽位平移（内容槽 0..W → 终位阅读位）先于复合变换应用
-                                        withTransform({
-                                            if (foldResult.fold.parallelToSpine) {
-                                                translate(
-                                                    left = 2f * (foldResult.fold.midPoint.x - spineScreenX),
-                                                    top = 0f,
-                                                )
-                                            } else {
-                                                rotate(
-                                                    degrees = 2f * (foldResult.fold.angleDeg - 90f),
-                                                    pivot = Offset(spineScreenX, foldResult.fold.spineHitY ?: 0f),
-                                                )
-                                            }
-                                        }) {
-                                            withTransform({
-                                                translate(left = slotOffsetPx, top = 0f)
-                                            }) {
-                                                this@drawWithContent.drawContent()
-                                            }
-                                        }
+                val shadowBrush = Brush.linearGradient(
+                    colors = listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent),
+                    start = midScreen,
+                    end = dragScreen,
+                )
+                FoldBackLayer(
+                    flapPath = flapPath,
+                    backPage = backPage,
+                    backAlign = if (columns <= 1) Alignment.TopStart else backAlign,
+                    pageHeight = pageHeight,
+                    slotWidthDp = slotWidthDp,
+                    contentTopInset = contentTopInset,
+                    onOpenImage = onOpenImage,
+                    backgroundColor = backgroundColor,
+                    shadowBrush = shadowBrush,
+                    modifier = Modifier.fillMaxSize(),
+                    drawTransformedContent = { drawPage ->
+                        if (columns <= 1) {
+                            // 单页（手机端）：槽位平移 → reflect(书脊 x=0) → reflect(折痕)
+                            withTransform({
+                                rotate(degrees = foldLine.angleDeg, pivot = foldLine.midPoint)
+                                scale(scaleX = 1f, scaleY = -1f, pivot = foldLine.midPoint)
+                                rotate(degrees = -foldLine.angleDeg, pivot = foldLine.midPoint)
+                            }) {
+                                withTransform({
+                                    rotate(degrees = 90f, pivot = Offset.Zero)
+                                    scale(scaleX = 1f, scaleY = -1f, pivot = Offset.Zero)
+                                    rotate(degrees = -90f, pivot = Offset.Zero)
+                                }) {
+                                    withTransform({ translate(left = slotOffsetPx, top = 0f) }) {
+                                        drawPage()
                                     }
-                                    // 折痕阴影：由折痕向翻起边缘（反射后的角点 = A）渐隐
-                                    drawRect(
-                                        brush = Brush.linearGradient(
-                                            colors = listOf(
-                                                Color.Black.copy(alpha = 0.22f),
-                                                Color.Transparent,
-                                            ),
-                                            start = midScreen,
-                                            end = dragScreen,
-                                        ),
+                                }
+                            }
+                        } else {
+                            // 双页（平板端）：reflect(折痕)∘reflect(书脊) = 绕「折痕×书脊交点」旋转 2(θ−90°)
+                            withTransform({
+                                if (foldLine.parallelToSpine) {
+                                    translate(left = 2f * (foldLine.midPoint.x - spineScreenX), top = 0f)
+                                } else {
+                                    rotate(
+                                        degrees = 2f * (foldLine.angleDeg - 90f),
+                                        pivot = Offset(spineScreenX, foldLine.spineHitY ?: 0f),
                                     )
                                 }
-                            },
-                    ) {
-                        if (backPage != null) {
-                            Box(
-                                modifier = Modifier
-                                    .align(backAlign)
-                                    .fillMaxHeight()
-                                    .width(slotWidthDp),
-                            ) {
-                                RenderReaderPage(
-                                    backPage,
-                                    pageHeight,
-                                    onOpenImage,
-                                    Modifier
-                                        .fillMaxSize()
-                                        .pageInsets(contentTopInset),
-                                )
+                            }) {
+                                withTransform({ translate(left = slotOffsetPx, top = 0f) }) {
+                                    drawPage()
+                                }
                             }
                         }
-                    }
-                }
+                    },
+                )
             }
         }
     }
 }
 
-/**
- * 单页（手机端）仿真翻页的背面层，独立于双页实现：内容槽在屏内布局，绘制时先平移
- * [slotTranslatePx] 到终位阅读位，再经 reflect(书脊) 与 reflect(折痕) 两次精确反射映射到
- * 当前折回区；[backPage] 为 null（边界无对应页）时只画纸背 + 阴影。
- */
+/** 仿真翻页背面层（单/双页共用裁剪、纸底与阴影壳，仅几何反射变换按单双页分派）。 */
 @Composable
-private fun SingleFoldBackLayer(
-    foldLine: FoldLine,
+private fun FoldBackLayer(
     flapPath: Path,
     backPage: ReaderPage?,
+    backAlign: Alignment,
     pageHeight: Dp,
     slotWidthDp: Dp,
-    slotTranslatePx: Float,
     contentTopInset: Dp,
     onOpenImage: (String) -> Unit,
     backgroundColor: Color,
     shadowBrush: Brush,
+    drawTransformedContent: DrawScope.(drawPage: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -696,35 +630,21 @@ private fun SingleFoldBackLayer(
             .fillMaxSize()
             .drawWithContent {
                 clipPath(flapPath) {
-                    // 先铺纸底，保证背面不透明
                     drawRect(backgroundColor)
                     if (backPage != null) {
-                        // 双面共享几何（规则九）：两次精确反射的复合
-                        // reflect(折痕) ∘ reflect(书脊 x=0)——
-                        // 点序：槽位平移 → reflect(书脊) → reflect(折痕)
-                        withTransform({
-                            rotate(degrees = foldLine.angleDeg, pivot = foldLine.midPoint)
-                            scale(scaleX = 1f, scaleY = -1f, pivot = foldLine.midPoint)
-                            rotate(degrees = -foldLine.angleDeg, pivot = foldLine.midPoint)
-                        }) {
-                            withTransform({
-                                rotate(degrees = 90f, pivot = Offset(0f, 0f))
-                                scale(scaleX = 1f, scaleY = -1f, pivot = Offset(0f, 0f))
-                                rotate(degrees = -90f, pivot = Offset(0f, 0f))
-                            }) {
-                                withTransform({ translate(left = slotTranslatePx, top = 0f) }) {
-                                    this@drawWithContent.drawContent()
-                                }
-                            }
-                        }
+                        drawTransformedContent { this@drawWithContent.drawContent() }
                     }
-                    // 折痕阴影：由折痕向翻起边缘（反射后的角点 = A）渐隐
                     drawRect(brush = shadowBrush)
                 }
             },
     ) {
         if (backPage != null) {
-            Box(modifier = Modifier.fillMaxHeight().width(slotWidthDp)) {
+            Box(
+                modifier = Modifier
+                    .align(backAlign)
+                    .fillMaxHeight()
+                    .width(slotWidthDp),
+            ) {
                 RenderReaderPage(
                     backPage,
                     pageHeight,

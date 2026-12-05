@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.reader.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -50,11 +51,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
-import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -64,29 +63,18 @@ import com.pixiv.reader.core.ui.theme.SettingAccentGreen
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
 import com.pixiv.reader.core.ui.theme.SettingAccentViolet
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.reader.R
+import com.pixiv.reader.feature.reader.state.ReaderPrefsState
 import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderSettingsSheet(
-    fontSize: Float,
-    lineHeight: Float,
-    fontFamilyKey: String,
-    fontWeight: Int,
-    paragraphIndent: Int,
-    paragraphSpacing: Float,
-    letterSpacing: Float,
-    theme: ReaderThemeMode,
-    pageMode: ReaderPageMode,
-    dualPageMode: ReaderDualPageMode,
-    brightness: Float,
-    followSystem: Boolean,
-    hasCustomFont: Boolean,
-    chineseConvert: Int,
+    prefs: ReaderPrefsState,
+    effectiveTheme: ReaderThemeMode,
     showChineseConvert: Boolean,
     onChineseConvertChange: (Int) -> Unit,
     onFontSizeChange: (Float) -> Unit,
@@ -105,6 +93,7 @@ fun ReaderSettingsSheet(
     onClearFont: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val hasCustomFont = prefs.customFontPath.isNotBlank()
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -118,16 +107,10 @@ fun ReaderSettingsSheet(
             Text(
                 stringResource(R.string.reader_settings_title),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
             )
 
-            SectionTitle(
-                text = stringResource(R.string.reader_settings_section_typography),
-                modifier = Modifier.padding(top = 18.dp),
-                icon = Icons.Filled.FormatSize,
-                accent = SettingAccentAmber,
-                style = MaterialTheme.typography.labelLarge,
-            )
+            SettingsSectionTitle(R.string.reader_settings_section_typography, Icons.Filled.FormatSize, SettingAccentAmber)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus)) {
                 TypographyCard(
                     title = stringResource(R.string.reader_settings_font_size),
@@ -141,18 +124,18 @@ fun ReaderSettingsSheet(
                         horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
                     ) {
                         OutlinedIconButton(
-                            onClick = { onFontSizeChange((fontSize - 1f).coerceAtLeast(14f)) },
+                            onClick = { onFontSizeChange((prefs.fontSize - 1f).coerceAtLeast(14f)) },
                             modifier = Modifier.size(30.dp),
                         ) {
                             Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(Sizes.s16))
                         }
                         Text(
-                            "${fontSize.roundToInt()}sp",
+                            "${prefs.fontSize.roundToInt()}sp",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
                         OutlinedIconButton(
-                            onClick = { onFontSizeChange((fontSize + 1f).coerceAtMost(24f)) },
+                            onClick = { onFontSizeChange((prefs.fontSize + 1f).coerceAtMost(24f)) },
                             modifier = Modifier.size(30.dp),
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(Sizes.s16))
@@ -160,17 +143,16 @@ fun ReaderSettingsSheet(
                     }
                 }
                 FontWeightCard(
-                    fontWeight = fontWeight,
+                    fontWeight = prefs.fontWeight,
                     onFontWeightChange = onFontWeightChange,
                     modifier = Modifier.weight(1f),
                 )
             }
-            val customWeight = fontWeight !in FONT_WEIGHT_PRESETS
-            AnimatedVisibility(visible = customWeight) {
+            AnimatedVisibility(visible = prefs.fontWeight !in FONT_WEIGHT_PRESETS) {
                 SliderCard(
                     title = stringResource(R.string.reader_settings_font_weight_custom_desc),
-                    valueText = fontWeight.toString(),
-                    value = fontWeight.toFloat(),
+                    valueText = prefs.fontWeight.toString(),
+                    value = prefs.fontWeight.toFloat(),
                     valueRange = 100f..900f,
                     onValueChange = { onFontWeightChange(it.roundToInt()) },
                     minLabel = "100",
@@ -182,8 +164,8 @@ fun ReaderSettingsSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus)) {
                 SliderCard(
                     title = stringResource(R.string.reader_settings_indent),
-                    valueText = stringResource(R.string.reader_settings_indent_value, paragraphIndent),
-                    value = paragraphIndent.toFloat(),
+                    valueText = stringResource(R.string.reader_settings_indent_value, prefs.paragraphIndent),
+                    value = prefs.paragraphIndent.toFloat(),
                     valueRange = 0f..4f,
                     steps = 3,
                     onValueChange = { onParagraphIndentChange(it.roundToInt()) },
@@ -193,8 +175,8 @@ fun ReaderSettingsSheet(
                 )
                 SliderCard(
                     title = stringResource(R.string.reader_settings_paragraph_spacing),
-                    valueText = formatEm(paragraphSpacing),
-                    value = paragraphSpacing,
+                    valueText = formatEm(prefs.paragraphSpacing),
+                    value = prefs.paragraphSpacing,
                     valueRange = 0f..2f,
                     steps = 19,
                     onValueChange = { onParagraphSpacingChange(roundStep(it, 0.1f)) },
@@ -206,8 +188,8 @@ fun ReaderSettingsSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus)) {
                 SliderCard(
                     title = stringResource(R.string.reader_settings_line_spacing),
-                    valueText = String.format(Locale.US, "%.2f", lineHeight),
-                    value = lineHeight,
+                    valueText = String.format(Locale.US, "%.2f", prefs.lineHeight),
+                    value = prefs.lineHeight,
                     valueRange = -1f..1f,
                     steps = 39,
                     onValueChange = { onLineHeightChange(roundStep(it, 0.05f)) },
@@ -217,8 +199,8 @@ fun ReaderSettingsSheet(
                 )
                 SliderCard(
                     title = stringResource(R.string.reader_settings_letter_spacing),
-                    valueText = formatEm(letterSpacing),
-                    value = letterSpacing,
+                    valueText = formatEm(prefs.letterSpacing),
+                    value = prefs.letterSpacing,
                     valueRange = -0.5f..0.5f,
                     steps = 19,
                     onValueChange = { onLetterSpacingChange(roundStep(it, 0.05f)) },
@@ -230,12 +212,12 @@ fun ReaderSettingsSheet(
 
             SliderCard(
                 title = stringResource(R.string.reader_settings_brightness),
-                valueText = if (brightness >= 1f) {
+                valueText = if (prefs.brightness >= 1f) {
                     stringResource(R.string.reader_settings_brightness_auto)
                 } else {
-                    "${(brightness * 100).roundToInt()}%"
+                    "${(prefs.brightness * 100).roundToInt()}%"
                 },
-                value = brightness,
+                value = prefs.brightness,
                 valueRange = 0.05f..1f,
                 onValueChange = onBrightnessChange,
                 minLabel = "5%",
@@ -243,19 +225,11 @@ fun ReaderSettingsSheet(
                 modifier = Modifier.fillMaxWidth().padding(top = Spacing.smPlus),
             )
 
-            SectionTitle(
-                text = stringResource(R.string.reader_settings_section_font),
-                modifier = Modifier.padding(top = 18.dp),
-                icon = Icons.Filled.FontDownload,
-                accent = SettingAccentBlue,
-                style = MaterialTheme.typography.labelLarge,
-            )
+            SettingsSectionTitle(R.string.reader_settings_section_font, Icons.Filled.FontDownload, SettingAccentBlue)
             SettingSegmentedRow(
                 options = READER_FONT_FAMILY_KEYS,
-                selected = fontFamilyKey,
-                labelRes = { key ->
-                    READER_FONT_FAMILY_NAME_RES[READER_FONT_FAMILY_KEYS.indexOf(key)]
-                },
+                selected = prefs.fontFamily,
+                labelRes = { key -> READER_FONT_FAMILY_NAME_RES[READER_FONT_FAMILY_KEYS.indexOf(key)] },
                 onSelect = onFontFamilyChange,
             )
             Row(
@@ -273,20 +247,12 @@ fun ReaderSettingsSheet(
                 }
             }
 
-            SectionTitle(
-                text = stringResource(R.string.reader_settings_section_theme),
-                modifier = Modifier.padding(top = 18.dp),
-                icon = Icons.Filled.Palette,
-                accent = SettingAccentViolet,
-                style = MaterialTheme.typography.labelLarge,
-            )
+            SettingsSectionTitle(R.string.reader_settings_section_theme, Icons.Filled.Palette, SettingAccentViolet)
             SettingSegmentedRow(
                 options = ReaderThemeMode.entries.toList(),
-                selected = theme,
-                enabled = { !followSystem },
-                labelRes = { mode ->
-                    READER_THEME_NAME_RES[ReaderThemeMode.entries.indexOf(mode)]
-                },
+                selected = effectiveTheme,
+                enabled = { !prefs.followSystem },
+                labelRes = { mode -> READER_THEME_NAME_RES[ReaderThemeMode.entries.indexOf(mode)] },
                 onSelect = onThemeChange,
             )
             Row(
@@ -301,55 +267,31 @@ fun ReaderSettingsSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(checked = followSystem, onCheckedChange = onFollowSystemChange)
+                Switch(checked = prefs.followSystem, onCheckedChange = onFollowSystemChange)
             }
 
-            SectionTitle(
-                text = stringResource(R.string.reader_settings_section_page_mode),
-                modifier = Modifier.padding(top = 18.dp),
-                icon = Icons.Filled.SwapVert,
-                accent = SettingAccentTeal,
-                style = MaterialTheme.typography.labelLarge,
-            )
+            SettingsSectionTitle(R.string.reader_settings_section_page_mode, Icons.Filled.SwapVert, SettingAccentTeal)
             SettingSegmentedRow(
                 options = ReaderPageMode.entries.toList(),
-                selected = pageMode,
-                labelRes = { mode ->
-                    READER_PAGE_MODE_NAME_RES[ReaderPageMode.entries.indexOf(mode)]
-                },
+                selected = prefs.pageMode,
+                labelRes = { mode -> READER_PAGE_MODE_NAME_RES[ReaderPageMode.entries.indexOf(mode)] },
                 onSelect = onPageModeChange,
             )
 
-            SectionTitle(
-                text = stringResource(R.string.reader_settings_dual_page),
-                modifier = Modifier.padding(top = 18.dp),
-                icon = Icons.AutoMirrored.Filled.MenuBook,
-                accent = SettingAccentGreen,
-                style = MaterialTheme.typography.labelLarge,
-            )
+            SettingsSectionTitle(R.string.reader_settings_dual_page, Icons.AutoMirrored.Filled.MenuBook, SettingAccentGreen)
             SettingSegmentedRow(
                 options = ReaderDualPageMode.entries.toList(),
-                selected = dualPageMode,
-                labelRes = { mode ->
-                    READER_DUAL_PAGE_NAME_RES[ReaderDualPageMode.entries.indexOf(mode)]
-                },
+                selected = prefs.dualPageMode,
+                labelRes = { mode -> READER_DUAL_PAGE_NAME_RES[ReaderDualPageMode.entries.indexOf(mode)] },
                 onSelect = onDualPageModeChange,
             )
 
             if (showChineseConvert) {
-                SectionTitle(
-                    text = stringResource(R.string.reader_settings_chinese_convert),
-                    modifier = Modifier.padding(top = 18.dp),
-                    icon = Icons.Filled.Translate,
-                    accent = SettingAccentPink,
-                    style = MaterialTheme.typography.labelLarge,
-                )
+                SettingsSectionTitle(R.string.reader_settings_chinese_convert, Icons.Filled.Translate, SettingAccentPink)
                 SettingSegmentedRow(
                     options = CHINESE_CONVERT_OPTIONS.map { it.first },
-                    selected = chineseConvert,
-                    labelRes = { value ->
-                        CHINESE_CONVERT_OPTIONS.first { it.first == value }.second
-                    },
+                    selected = prefs.chineseConvert,
+                    labelRes = { value -> CHINESE_CONVERT_OPTIONS.first { it.first == value }.second },
                     onSelect = onChineseConvertChange,
                 )
             }
@@ -357,7 +299,25 @@ fun ReaderSettingsSheet(
     }
 }
 
+@Composable
+private fun SettingsSectionTitle(@StringRes titleRes: Int, icon: ImageVector, accent: Color) {
+    SectionTitle(
+        text = stringResource(titleRes),
+        modifier = Modifier.padding(top = 18.dp),
+        icon = icon,
+        accent = accent,
+        style = MaterialTheme.typography.labelLarge,
+    )
+}
+
 private val FONT_WEIGHT_PRESETS = intArrayOf(300, 400, 700)
+
+private val FONT_WEIGHT_MENU_ITEMS = listOf(
+    300 to R.string.reader_settings_font_weight_thin,
+    400 to R.string.reader_settings_font_weight_normal,
+    700 to R.string.reader_settings_font_weight_bold,
+    500 to R.string.reader_settings_font_weight_custom,
+)
 
 @Composable
 private fun FontWeightCard(
@@ -395,35 +355,22 @@ private fun FontWeightCard(
                 shape = AppShapes.large,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.reader_settings_font_weight_thin)) },
-                    onClick = { onFontWeightChange(300); menuOpen = false },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.reader_settings_font_weight_normal)) },
-                    onClick = { onFontWeightChange(400); menuOpen = false },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.reader_settings_font_weight_bold)) },
-                    onClick = { onFontWeightChange(700); menuOpen = false },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.reader_settings_font_weight_custom)) },
-                    onClick = { onFontWeightChange(500); menuOpen = false },
-                )
+                FONT_WEIGHT_MENU_ITEMS.forEach { (weight, labelRes) ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(labelRes)) },
+                        onClick = { onFontWeightChange(weight); menuOpen = false },
+                    )
+                }
             }
         }
     }
 }
 
-/** [icon] 留作无分组标题的独立卡备用，避免与 [SectionTitle] 形成同组双图标。 */
 @Composable
 private fun TypographyCard(
     title: String,
     modifier: Modifier = Modifier,
     valueText: String? = null,
-    icon: ImageVector? = null,
-    accent: Color = Color.Unspecified,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -437,25 +384,11 @@ private fun TypographyCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-            ) {
-                if (icon != null) {
-                    AccentIconBadge(
-                        icon = icon,
-                        accent = accent,
-                        size = Sizes.s28,
-                        cornerRadius = 9.dp,
-                        iconSize = Sizes.s16,
-                    )
-                }
-                Text(
-                    title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                title,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (valueText != null) {
                 Text(
                     valueText,
