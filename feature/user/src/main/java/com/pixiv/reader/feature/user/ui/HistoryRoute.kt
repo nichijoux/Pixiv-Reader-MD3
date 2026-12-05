@@ -9,18 +9,14 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,31 +25,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.reader.feature.user.state.HistoryFilter
-import com.pixiv.reader.feature.user.state.HistoryViewModel
-import com.pixiv.reader.feature.user.R
-import com.pixiv.reader.feature.user.data.restoreIllust
-import com.pixiv.reader.feature.user.data.restoreNovelCardData
-import com.google.gson.Gson
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
+import com.pixiv.reader.core.ui.component.card.CreatorProfile
+import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
+import com.pixiv.reader.core.ui.component.card.NovelCard
+import com.pixiv.reader.core.ui.component.feedback.EmptyBox
+import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.layout.TopBarClearButton
-import com.pixiv.reader.core.ui.component.input.ConfirmDialog
-import com.pixiv.reader.core.ui.component.card.CreatorProfile
-import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
-import com.pixiv.reader.core.ui.component.feedback.EmptyBox
-import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
-import com.pixiv.reader.core.ui.component.card.NovelCard
+import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.core.ui.theme.Sizes
-
-/** Gson 线程安全但创建有开销，整个模块共享一个实例。 */
-private val PAYLOAD_GSON = Gson()
+import com.pixiv.reader.feature.user.R
+import com.pixiv.reader.feature.user.data.restoreIllust
+import com.pixiv.reader.feature.user.data.restoreNovelCardData
+import com.pixiv.reader.feature.user.state.HistoryFilter
+import com.pixiv.reader.feature.user.state.HistoryViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,7 +101,6 @@ fun HistoryRoute(
                             )
                             HistoryFilter.USER -> UserHistoryList(
                                 entries = pageHistory,
-                                viewModel = viewModel,
                                 onOpenUser = onOpenUser,
                                 context = context,
                             )
@@ -132,6 +122,30 @@ fun HistoryRoute(
             },
             onDismiss = { showClearConfirm = false },
         )
+    }
+}
+
+@Composable
+internal fun <T> UserCardLazyColumn(
+    items: List<T>,
+    key: (T) -> Any,
+    itemContent: @Composable LazyItemScope.(item: T, modifier: Modifier) -> Unit,
+) {
+    val motionScheme: MotionScheme = MaterialTheme.motionScheme
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = Spacing.lg,
+            top = Spacing.lg,
+            end = Spacing.lg,
+            bottom = Spacing.lg + navBarBottom,
+        ),
+        verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
+    ) {
+        items(items, key = key) { item ->
+            itemContent(item, animateFeedItem(Modifier, motionScheme))
+        }
     }
 }
 
@@ -176,40 +190,22 @@ private fun NovelHistoryList(
         EmptyBox(stringResource(R.string.history_empty_novel))
         return
     }
-    // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
-    val motionScheme = MaterialTheme.motionScheme
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = Spacing.lg,
-            top = Spacing.lg,
-            end = Spacing.lg,
-            bottom = Spacing.lg + navBarBottom,
-        ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-    ) {
-        items(entries, key = { it.id }) { entry ->
-            val card = restoreNovelCardData(
-                entry.payloadJson,
-                PAYLOAD_GSON,
-                entry.targetId,
-                entry.title ?: context.getString(R.string.untitled),
-                entry.coverUrl,
-            )
-            NovelCard(
-                novel = card,
-                onClick = { onOpenNovel(entry.targetId) },
-                onOpenAuthor = { card.authorId.takeIf { it != 0L }?.let(onOpenUser) },
-                onToggleFavorite = { fav -> viewModel.toggleNovelFavorite(entry.targetId, fav) },
-                onTagClick = {},
-                onSeriesClick = { card.seriesId?.let(onOpenSeries) },
-                modifier = Modifier.animateItem(
-                    fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                    placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                ),
-            )
-        }
+    UserCardLazyColumn(items = entries, key = { it.id }) { entry, itemModifier ->
+        val card = restoreNovelCardData(
+            entry.payloadJson,
+            fallbackId = entry.targetId,
+            fallbackTitle = entry.title ?: context.getString(R.string.untitled),
+            fallbackCoverUrl = entry.coverUrl,
+        )
+        NovelCard(
+            novel = card,
+            onClick = { onOpenNovel(entry.targetId) },
+            onOpenAuthor = { card.authorId.takeIf { it != 0L }?.let(onOpenUser) },
+            onToggleFavorite = { fav -> viewModel.toggleNovelFavorite(entry.targetId, fav) },
+            onTagClick = {},
+            onSeriesClick = { card.seriesId?.let(onOpenSeries) },
+            modifier = itemModifier,
+        )
     }
 }
 
@@ -218,39 +214,20 @@ private fun NovelHistoryList(
 @Composable
 private fun UserHistoryList(
     entries: List<BrowseHistoryEntity>,
-    viewModel: HistoryViewModel,
     onOpenUser: (Long) -> Unit,
     context: Context,
 ) {
-    val users = entries
-    if (users.isEmpty()) {
+    if (entries.isEmpty()) {
         EmptyBox(stringResource(R.string.history_empty_user))
         return
     }
-    // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
-    val motionScheme = MaterialTheme.motionScheme
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = Spacing.lg,
-            top = Spacing.lg,
-            end = Spacing.lg,
-            bottom = Spacing.lg + navBarBottom,
-        ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-    ) {
-        items(users, key = { it.id }) { entry ->
-            CreatorProfileCard(
-                profile = entry.toCreatorProfile(context),
-                onToggleFollow = {},
-                onClick = { onOpenUser(entry.targetId) },
-                modifier = Modifier.animateItem(
-                    fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                    placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                ),
-            )
-        }
+    UserCardLazyColumn(items = entries, key = { it.id }) { entry, itemModifier ->
+        CreatorProfileCard(
+            profile = entry.toCreatorProfile(context),
+            onToggleFollow = {},
+            onClick = { onOpenUser(entry.targetId) },
+            modifier = itemModifier,
+        )
     }
 }
 

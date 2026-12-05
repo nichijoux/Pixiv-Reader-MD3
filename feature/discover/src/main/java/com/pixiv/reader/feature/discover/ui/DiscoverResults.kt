@@ -9,17 +9,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.api.model.Novel
-import com.pixiv.api.model.UserPreview
+import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.toCardData
@@ -36,6 +37,58 @@ import com.pixiv.reader.feature.discover.state.DiscoverViewModel
 import com.pixiv.reader.feature.discover.state.SearchType
 
 @Composable
+private fun <T> SearchPagedSection(
+    paged: PagedState<T>,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+    skeleton: @Composable () -> Unit,
+    content: @Composable (items: List<T>, hasMore: Boolean, isLoadingMore: Boolean, error: String?) -> Unit,
+) {
+    val items by paged.items.collectAsStateWithLifecycle()
+    val isLoading by paged.isLoading.collectAsStateWithLifecycle()
+    val isLoadingMore by paged.isLoadingMore.collectAsStateWithLifecycle()
+    val hasMore by paged.hasMore.collectAsStateWithLifecycle()
+    val error by paged.error.collectAsStateWithLifecycle()
+
+    when {
+        (isLoading || isLoadingMore) && items.isEmpty() -> skeleton()
+        error != null && items.isEmpty() -> ErrorBox(
+            message = error.orEmpty(),
+            onRetry = { if (hasMore) onLoadMore() else onRetry() },
+        )
+        items.isEmpty() -> EmptySearchResults(hasMore, onLoadMore)
+        else -> content(items, hasMore, isLoadingMore, error)
+    }
+}
+
+@Composable
+private fun <T> SearchPagedColumn(
+    paged: PagedState<T>,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+    skeleton: @Composable () -> Unit,
+    topPadding: Dp,
+    bottomPadding: Dp,
+    key: (Int, T) -> Any,
+    itemContent: @Composable (T) -> Unit,
+) {
+    SearchPagedSection(paged, onRetry, onLoadMore, skeleton) { items, hasMore, isLoadingMore, error ->
+        val listState = rememberLazyListState()
+        LazyListPrefetchEffect(listState, items.size, hasMore, isLoadingMore, error, onLoadMore)
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = Spacing.lg, top = topPadding, end = Spacing.lg, bottom = bottomPadding + navBarBottom),
+            verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
+        ) {
+            itemsIndexed(items, key = key) { _, item -> itemContent(item) }
+            loadMoreFooter(hasMore, isLoadingMore, onLoadMore, error)
+        }
+    }
+}
+
+@Composable
 internal fun IllustSearchResults(
     viewModel: DiscoverViewModel,
     onOpenIllust: (Long) -> Unit,
@@ -44,21 +97,14 @@ internal fun IllustSearchResults(
     selectedIds: Set<Long> = emptySet(),
     onToggleSelect: ((Long) -> Unit)? = null,
 ) {
-    val items by viewModel.illustPaged.items.collectAsStateWithLifecycle()
-    val isLoading by viewModel.illustPaged.isLoading.collectAsStateWithLifecycle()
-    val isLoadingMore by viewModel.illustPaged.isLoadingMore.collectAsStateWithLifecycle()
-    val hasMore by viewModel.illustPaged.hasMore.collectAsStateWithLifecycle()
-    val error by viewModel.illustPaged.error.collectAsStateWithLifecycle()
-    val uniqueItems = remember(items) { items.distinctBy { it.id } }
-
-    when {
-        (isLoading || isLoadingMore) && items.isEmpty() -> IllustWaterfallSkeleton()
-        error != null && items.isEmpty() -> ErrorBox(
-            message = error.orEmpty(),
-            onRetry = { if (hasMore) viewModel.loadMore(SearchType.ILLUST) else viewModel.retry() },
-        )
-        uniqueItems.isEmpty() -> EmptySearchResults(hasMore) { viewModel.loadMore(SearchType.ILLUST) }
-        else -> IllustWaterfallGrid(
+    SearchPagedSection(
+        paged = viewModel.illustPaged,
+        onRetry = viewModel::retry,
+        onLoadMore = { viewModel.loadMore(SearchType.ILLUST) },
+        skeleton = { IllustWaterfallSkeleton() },
+    ) { items, hasMore, isLoadingMore, error ->
+        val uniqueItems = remember(items) { items.distinctBy { it.id } }
+        IllustWaterfallGrid(
             illusts = uniqueItems,
             onItemClick = onOpenIllust,
             onLoadMore = { viewModel.loadMore(SearchType.ILLUST) },
@@ -81,85 +127,28 @@ internal fun NovelSearchResults(
     onOpenUser: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
 ) {
-    val items by viewModel.novelPaged.items.collectAsStateWithLifecycle()
-    val isLoading by viewModel.novelPaged.isLoading.collectAsStateWithLifecycle()
-    val isLoadingMore by viewModel.novelPaged.isLoadingMore.collectAsStateWithLifecycle()
-    val hasMore by viewModel.novelPaged.hasMore.collectAsStateWithLifecycle()
-    val error by viewModel.novelPaged.error.collectAsStateWithLifecycle()
-
-    when {
-        (isLoading || isLoadingMore) && items.isEmpty() -> NovelSearchSkeleton()
-        error != null && items.isEmpty() -> ErrorBox(
-            message = error.orEmpty(),
-            onRetry = { if (hasMore) viewModel.loadMore(SearchType.NOVEL) else viewModel.retry() },
+    SearchPagedColumn(
+        paged = viewModel.novelPaged,
+        onRetry = viewModel::retry,
+        onLoadMore = { viewModel.loadMore(SearchType.NOVEL) },
+        skeleton = { NovelSearchSkeleton() },
+        topPadding = Spacing.xs,
+        bottomPadding = Spacing.xl,
+        // 相邻分页可能返回同一小说，附带索引避免 key 冲突
+        key = { index, novel -> "novel_${novel.id}_$index" },
+    ) { novel ->
+        NovelCard(
+            novel = novel.toCardData(),
+            onClick = { onOpenNovel(novel.id) },
+            onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
+            onToggleFavorite = { viewModel.toggleNovelFavorite(novel.id, it) },
+            onTagClick = { tag ->
+                viewModel.onQueryChange(tag)
+                viewModel.search()
+            },
+            onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
         )
-        items.isEmpty() -> EmptySearchResults(hasMore) { viewModel.loadMore(SearchType.NOVEL) }
-        else -> {
-            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-            LazyListPrefetchEffect(
-                state = listState,
-                itemCount = items.size,
-                hasMore = hasMore,
-                isLoadingMore = isLoadingMore,
-                error = error,
-                onLoadMore = { viewModel.loadMore(SearchType.NOVEL) },
-            )
-            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
-                verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-            ) {
-                // 相邻分页可能返回同一小说，附带索引避免 key 冲突
-                itemsIndexed(items, key = { index, novel -> "novel_${novel.id}_$index" }) { _, novel ->
-                    NovelRow(
-                        novel = novel,
-                        onClick = { onOpenNovel(novel.id) },
-                        onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
-                        onToggleFavorite = { nowFavorite ->
-                            viewModel.toggleNovelFavorite(
-                                novel.id,
-                                nowFavorite
-                            )
-                        },
-                        onTagClick = { tag ->
-                            viewModel.onQueryChange(tag)
-                            viewModel.search()
-                        },
-                        onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
-                    )
-                }
-                loadMoreFooter(
-                    hasMore = hasMore,
-                    isLoadingMore = isLoadingMore,
-                    onLoadMore = { viewModel.loadMore(SearchType.NOVEL) },
-                    error = error,
-                )
-            }
-        }
     }
-}
-
-@Composable
-private fun NovelRow(
-    novel: Novel,
-    onClick: () -> Unit,
-    onOpenAuthor: () -> Unit,
-    onToggleFavorite: (Boolean) -> Unit,
-    onTagClick: (String) -> Unit,
-    onSeriesClick: (Long) -> Unit = {},
-    modifier: Modifier = Modifier,
-) {
-    NovelCard(
-        novel = novel.toCardData(),
-        onClick = onClick,
-        onOpenAuthor = onOpenAuthor,
-        onToggleFavorite = onToggleFavorite,
-        onTagClick = onTagClick,
-        onSeriesClick = onSeriesClick,
-        modifier = modifier,
-    )
 }
 
 @Composable
@@ -167,59 +156,21 @@ internal fun UserSearchResults(
     viewModel: DiscoverViewModel,
     onOpenUser: (Long) -> Unit,
 ) {
-    val items by viewModel.userPaged.items.collectAsStateWithLifecycle()
-    val isLoading by viewModel.userPaged.isLoading.collectAsStateWithLifecycle()
-    val isLoadingMore by viewModel.userPaged.isLoadingMore.collectAsStateWithLifecycle()
-    val hasMore by viewModel.userPaged.hasMore.collectAsStateWithLifecycle()
-    val error by viewModel.userPaged.error.collectAsStateWithLifecycle()
-
-    when {
-        (isLoading || isLoadingMore) && items.isEmpty() -> UserSearchSkeleton()
-        error != null && items.isEmpty() -> ErrorBox(
-            message = error.orEmpty(),
-            onRetry = { if (hasMore) viewModel.loadMore(SearchType.USER) else viewModel.retry() },
+    SearchPagedColumn(
+        paged = viewModel.userPaged,
+        onRetry = viewModel::retry,
+        onLoadMore = { viewModel.loadMore(SearchType.USER) },
+        skeleton = { UserSearchSkeleton() },
+        topPadding = Spacing.lg,
+        bottomPadding = Spacing.lg,
+        // 重复用户及缺失 user 字段的条目需要按索引生成唯一键
+        key = { index, preview -> "user_${preview.user?.id}_$index" },
+    ) { preview ->
+        CreatorProfileCard(
+            profile = preview.toCreatorProfile(),
+            onToggleFollow = { followed -> preview.user?.id?.let { viewModel.toggleFollowUser(it, followed) } },
+            onClick = { preview.user?.id?.let(onOpenUser) },
         )
-        items.isEmpty() -> EmptySearchResults(hasMore) { viewModel.loadMore(SearchType.USER) }
-        else -> {
-            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-            LazyListPrefetchEffect(
-                state = listState,
-                itemCount = items.size,
-                hasMore = hasMore,
-                isLoadingMore = isLoadingMore,
-                error = error,
-                onLoadMore = { viewModel.loadMore(SearchType.USER) },
-            )
-            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = Spacing.lg,
-                    top = Spacing.lg,
-                    end = Spacing.lg,
-                    bottom = Spacing.lg + navBarBottom,
-                ),
-                verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-            ) {
-                // 重复用户及缺失 user 字段的条目需要按索引生成唯一键
-                itemsIndexed(items, key = { index, preview -> "user_${preview.user?.id}_$index" }) { _, preview ->
-                    UserRow(
-                        preview = preview,
-                        onClick = { preview.user?.id?.let(onOpenUser) },
-                        onToggleFollow = { followed ->
-                            preview.user?.id?.let { viewModel.toggleFollowUser(it, followed) }
-                        },
-                    )
-                }
-                loadMoreFooter(
-                    hasMore = hasMore,
-                    isLoadingMore = isLoadingMore,
-                    onLoadMore = { viewModel.loadMore(SearchType.USER) },
-                    error = error,
-                )
-            }
-        }
     }
 }
 
@@ -229,24 +180,7 @@ private fun EmptySearchResults(hasMore: Boolean, onContinue: () -> Unit) {
         EmptyBox(stringResource(R.string.search_empty_result))
     } else {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            TextButton(onClick = onContinue) {
-                Text(stringResource(R.string.search_continue))
-            }
+            TextButton(onClick = onContinue) { Text(stringResource(R.string.search_continue)) }
         }
     }
-}
-
-@Composable
-private fun UserRow(
-    preview: UserPreview,
-    onClick: () -> Unit,
-    onToggleFollow: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    CreatorProfileCard(
-        profile = preview.toCreatorProfile(),
-        onToggleFollow = onToggleFollow,
-        onClick = onClick,
-        modifier = modifier,
-    )
 }

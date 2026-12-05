@@ -58,8 +58,8 @@ fun DiscoverRoute(
 
     var showFilter by remember { mutableStateOf(false) }
 
-    val submitSearch: () -> Unit = {
-        val link = PixivUrlParser.parse(query)
+    fun openLinkOrSearch(input: String) {
+        val link = PixivUrlParser.parse(input)
         when (link?.type) {
             PixivLinkType.NOVEL -> onOpenNovel(link.id)
             PixivLinkType.SERIES -> onOpenSeries(link.id)
@@ -69,6 +69,8 @@ fun DiscoverRoute(
         }
     }
 
+    val submitSearch: () -> Unit = { openLinkOrSearch(query) }
+
     LaunchedEffect(initialQuery, initialTagType) {
         if (!initialQuery.isNullOrBlank()) {
             when (initialTagType) {
@@ -77,14 +79,7 @@ fun DiscoverRoute(
                 null -> {}
             }
             viewModel.onQueryChange(initialQuery)
-            val link = PixivUrlParser.parse(initialQuery)
-            when (link?.type) {
-                PixivLinkType.NOVEL -> onOpenNovel(link.id)
-                PixivLinkType.SERIES -> onOpenSeries(link.id)
-                PixivLinkType.ILLUST -> onOpenIllust(link.id)
-                PixivLinkType.USER -> onOpenUser(link.id)
-                null -> viewModel.search()
-            }
+            openLinkOrSearch(initialQuery)
         }
     }
 

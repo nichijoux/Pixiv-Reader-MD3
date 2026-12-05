@@ -31,6 +31,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -111,92 +112,41 @@ class MeViewModel @Inject constructor(
     private val _updateDialog = MutableStateFlow<AppRelease?>(null)
     val updateDialog: StateFlow<AppRelease?> = _updateDialog.asStateFlow()
 
-    val themeMode: StateFlow<ThemeMode> =
-        userPreferences.themeMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.FOLLOW_SYSTEM)
+    private fun <T> Flow<T>.asPrefState(initial: T): StateFlow<T> =
+        stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 
-    val dynamicColor: StateFlow<Boolean> =
-        userPreferences.dynamicColor.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    private fun launchPref(block: suspend UserPreferences.() -> Unit) {
+        viewModelScope.launch { userPreferences.block() }
+    }
 
-    val colorStyleEnabled: StateFlow<Boolean> =
-        userPreferences.colorStyleEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    private fun launchPrefSafe(block: suspend UserPreferences.() -> Unit) {
+        viewModelScope.launch { runCatching { userPreferences.block() } }
+    }
 
-    val bottomNavBarStyle: StateFlow<BottomNavBarStyle> =
-        userPreferences.bottomNavBarStyle.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            BottomNavBarStyle.DOCKED,
-        )
-
-    val appFontScale: StateFlow<Float> =
-        userPreferences.appFontScale.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 1f)
-    val appFontFollowsSystem: StateFlow<Boolean> =
-        userPreferences.appFontFollowsSystem.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-
-    val appLanguage: StateFlow<String> =
-        userPreferences.appLanguage.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "system")
-
-    val autoUpdate: StateFlow<Boolean> =
-        userPreferences.autoUpdate.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-
-    val novelDefaultTab: StateFlow<NovelDefaultTab> =
-        userPreferences.novelDefaultTab.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NovelDefaultTab.RECOMMEND)
-
-    val novelDefaultLanguage: StateFlow<NovelLanguageFilter> =
-        userPreferences.novelDefaultLanguage.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NovelLanguageFilter.ALL)
-
-    val viewerOrientation: StateFlow<ViewerOrientation> =
-        userPreferences.viewerOrientation.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ViewerOrientation.HORIZONTAL)
-
-    val followSortMode: StateFlow<FollowSortMode> =
-        userPreferences.followSortMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FollowSortMode.FOLLOW_TIME)
-
-    val novelExportDir: StateFlow<String> =
-        userPreferences.novelExportDir.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
-
+    val themeMode: StateFlow<ThemeMode> = userPreferences.themeMode.asPrefState(ThemeMode.FOLLOW_SYSTEM)
+    val dynamicColor: StateFlow<Boolean> = userPreferences.dynamicColor.asPrefState(true)
+    val colorStyleEnabled: StateFlow<Boolean> = userPreferences.colorStyleEnabled.asPrefState(false)
+    val bottomNavBarStyle: StateFlow<BottomNavBarStyle> = userPreferences.bottomNavBarStyle.asPrefState(BottomNavBarStyle.DOCKED)
+    val appFontScale: StateFlow<Float> = userPreferences.appFontScale.asPrefState(1f)
+    val appFontFollowsSystem: StateFlow<Boolean> = userPreferences.appFontFollowsSystem.asPrefState(true)
+    val appLanguage: StateFlow<String> = userPreferences.appLanguage.asPrefState("system")
+    val autoUpdate: StateFlow<Boolean> = userPreferences.autoUpdate.asPrefState(true)
+    val novelDefaultTab: StateFlow<NovelDefaultTab> = userPreferences.novelDefaultTab.asPrefState(NovelDefaultTab.RECOMMEND)
+    val novelDefaultLanguage: StateFlow<NovelLanguageFilter> = userPreferences.novelDefaultLanguage.asPrefState(NovelLanguageFilter.ALL)
+    val viewerOrientation: StateFlow<ViewerOrientation> = userPreferences.viewerOrientation.asPrefState(ViewerOrientation.HORIZONTAL)
+    val followSortMode: StateFlow<FollowSortMode> = userPreferences.followSortMode.asPrefState(FollowSortMode.FOLLOW_TIME)
+    val novelExportDir: StateFlow<String> = userPreferences.novelExportDir.asPrefState("")
     /** 占位符 {title}/{author}/{id}/{series}，缺失项渲染为空。 */
-    val novelFileNameTemplate: StateFlow<String> =
-        userPreferences.novelFileNameTemplate.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            NovelFileNameTemplate.DEFAULT_SINGLE,
-        )
-
-    val novelFileNameTemplateSeries: StateFlow<String> =
-        userPreferences.novelFileNameTemplateSeries.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            NovelFileNameTemplate.DEFAULT_SERIES,
-        )
-
+    val novelFileNameTemplate: StateFlow<String> = userPreferences.novelFileNameTemplate.asPrefState(NovelFileNameTemplate.DEFAULT_SINGLE)
+    val novelFileNameTemplateSeries: StateFlow<String> = userPreferences.novelFileNameTemplateSeries.asPrefState(NovelFileNameTemplate.DEFAULT_SERIES)
     /** 打开 App / 回前台时检测剪贴板并提示跳转。 */
-    val clipboardLinkPrompt: StateFlow<Boolean> =
-        userPreferences.clipboardLinkPrompt.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            true,
-        )
-
-    val hideR18: StateFlow<Boolean> =
-        userPreferences.hideR18.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
-    val hideAi: StateFlow<Boolean> =
-        userPreferences.hideAi.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
-    val appLockEnabled: StateFlow<Boolean> =
-        userPreferences.appLockEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
-    val privacyScreenEnabled: StateFlow<Boolean> =
-        userPreferences.privacyScreenEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
-    val illustFolderByAuthor: StateFlow<Boolean> =
-        userPreferences.illustFolderByAuthor.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
-    val illustFileNameTemplate: StateFlow<String> =
-        userPreferences.illustFileNameTemplate.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            IllustFileNameTemplate.DEFAULT,
-        )
+    val clipboardLinkPrompt: StateFlow<Boolean> = userPreferences.clipboardLinkPrompt.asPrefState(true)
+    val hideR18: StateFlow<Boolean> = userPreferences.hideR18.asPrefState(false)
+    val hideAi: StateFlow<Boolean> = userPreferences.hideAi.asPrefState(false)
+    val appLockEnabled: StateFlow<Boolean> = userPreferences.appLockEnabled.asPrefState(false)
+    val privacyScreenEnabled: StateFlow<Boolean> = userPreferences.privacyScreenEnabled.asPrefState(false)
+    val illustFolderByAuthor: StateFlow<Boolean> = userPreferences.illustFolderByAuthor.asPrefState(false)
+    val illustFileNameTemplate: StateFlow<String> = userPreferences.illustFileNameTemplate.asPrefState(IllustFileNameTemplate.DEFAULT)
 
     private val _cacheSize = MutableStateFlow(context.getString(R.string.me_cache_calculating))
     val cacheSize: StateFlow<String> = _cacheSize.asStateFlow()
@@ -205,30 +155,13 @@ class MeViewModel @Inject constructor(
         refreshCacheSize()
     }
 
-    fun setThemeMode(value: ThemeMode) {
-        viewModelScope.launch { userPreferences.setThemeMode(value) }
-    }
-
-    fun setDynamicColor(value: Boolean) {
-        viewModelScope.launch { userPreferences.setDynamicColor(value) }
-    }
-
+    fun setThemeMode(value: ThemeMode) = launchPref { setThemeMode(value) }
+    fun setDynamicColor(value: Boolean) = launchPref { setDynamicColor(value) }
     /** MainActivity 经 CompositionLocal 下发，落盘后全局即时生效。 */
-    fun setColorStyleEnabled(value: Boolean) {
-        viewModelScope.launch { userPreferences.setColorStyleEnabled(value) }
-    }
-
-    fun setBottomNavBarStyle(value: BottomNavBarStyle) {
-        viewModelScope.launch { userPreferences.setBottomNavBarStyle(value) }
-    }
-
-    fun setAppFontScale(value: Float) {
-        viewModelScope.launch { userPreferences.setAppFontScale(value) }
-    }
-
-    fun setAppFontFollowsSystem(value: Boolean) {
-        viewModelScope.launch { userPreferences.setAppFontFollowsSystem(value) }
-    }
+    fun setColorStyleEnabled(value: Boolean) = launchPref { setColorStyleEnabled(value) }
+    fun setBottomNavBarStyle(value: BottomNavBarStyle) = launchPref { setBottomNavBarStyle(value) }
+    fun setAppFontScale(value: Float) = launchPref { setAppFontScale(value) }
+    fun setAppFontFollowsSystem(value: Boolean) = launchPref { setAppFontFollowsSystem(value) }
 
     /** 落盘结束后回调写入是否成功（取消则正常向上传播，不回调）。 */
     fun setAppLanguage(value: String, onDone: (Boolean) -> Unit = {}) {
@@ -245,86 +178,30 @@ class MeViewModel @Inject constructor(
         }
     }
 
-    fun setAutoUpdate(value: Boolean) {
-        viewModelScope.launch { userPreferences.setAutoUpdate(value) }
-    }
-
-    fun setAppLockEnabled(value: Boolean) {
-        viewModelScope.launch { userPreferences.setAppLockEnabled(value) }
-    }
-
-    fun setPrivacyScreenEnabled(value: Boolean) {
-        viewModelScope.launch { userPreferences.setPrivacyScreenEnabled(value) }
-    }
-
+    fun setAutoUpdate(value: Boolean) = launchPref { setAutoUpdate(value) }
+    fun setAppLockEnabled(value: Boolean) = launchPref { setAppLockEnabled(value) }
+    fun setPrivacyScreenEnabled(value: Boolean) = launchPref { setPrivacyScreenEnabled(value) }
     /** 空串 = 恢复默认应用私有目录。 */
-    fun setNovelExportDir(uri: String) {
-        viewModelScope.launch { runCatching { userPreferences.setNovelExportDir(uri) } }
+    fun setNovelExportDir(uri: String) = launchPrefSafe { setNovelExportDir(uri) }
+    fun resetNovelExportDir() = launchPrefSafe { setNovelExportDir("") }
+    fun setNovelFileNameTemplates(single: String, series: String) = launchPrefSafe {
+        setNovelFileNameTemplate(single)
+        setNovelFileNameTemplateSeries(series)
     }
-
-    fun resetNovelExportDir() {
-        viewModelScope.launch { runCatching { userPreferences.setNovelExportDir("") } }
+    fun resetNovelFileNameTemplates() = launchPrefSafe {
+        setNovelFileNameTemplate(NovelFileNameTemplate.DEFAULT_SINGLE)
+        setNovelFileNameTemplateSeries(NovelFileNameTemplate.DEFAULT_SERIES)
     }
-
-    fun setNovelFileNameTemplates(single: String, series: String) {
-        viewModelScope.launch {
-            runCatching {
-                userPreferences.setNovelFileNameTemplate(single)
-                userPreferences.setNovelFileNameTemplateSeries(series)
-            }
-        }
-    }
-
-    fun resetNovelFileNameTemplates() {
-        viewModelScope.launch {
-            runCatching {
-                userPreferences.setNovelFileNameTemplate(NovelFileNameTemplate.DEFAULT_SINGLE)
-                userPreferences.setNovelFileNameTemplateSeries(NovelFileNameTemplate.DEFAULT_SERIES)
-            }
-        }
-    }
-
-    fun setNovelDefaultTab(value: NovelDefaultTab) {
-        viewModelScope.launch { userPreferences.setNovelDefaultTab(value) }
-    }
-
-    fun setNovelDefaultLanguage(value: NovelLanguageFilter) {
-        viewModelScope.launch { userPreferences.setNovelDefaultLanguage(value) }
-    }
-
-    fun setClipboardLinkPrompt(value: Boolean) {
-        viewModelScope.launch { runCatching { userPreferences.setClipboardLinkPrompt(value) } }
-    }
-
-    fun setHideR18(value: Boolean) {
-        viewModelScope.launch { runCatching { userPreferences.setHideR18(value) } }
-    }
-
-    fun setHideAi(value: Boolean) {
-        viewModelScope.launch { runCatching { userPreferences.setHideAi(value) } }
-    }
-
-    fun setIllustFolderByAuthor(value: Boolean) {
-        viewModelScope.launch { runCatching { userPreferences.setIllustFolderByAuthor(value) } }
-    }
-
-    fun setIllustFileNameTemplate(template: String) {
-        viewModelScope.launch { runCatching { userPreferences.setIllustFileNameTemplate(template) } }
-    }
-
-    fun resetIllustFileNameTemplate() {
-        viewModelScope.launch {
-            runCatching { userPreferences.setIllustFileNameTemplate(IllustFileNameTemplate.DEFAULT) }
-        }
-    }
-
-    fun setViewerOrientation(value: ViewerOrientation) {
-        viewModelScope.launch { userPreferences.setViewerOrientation(value) }
-    }
-
-    fun setFollowSortMode(value: FollowSortMode) {
-        viewModelScope.launch { userPreferences.setFollowSortMode(value) }
-    }
+    fun setNovelDefaultTab(value: NovelDefaultTab) = launchPref { setNovelDefaultTab(value) }
+    fun setNovelDefaultLanguage(value: NovelLanguageFilter) = launchPref { setNovelDefaultLanguage(value) }
+    fun setClipboardLinkPrompt(value: Boolean) = launchPrefSafe { setClipboardLinkPrompt(value) }
+    fun setHideR18(value: Boolean) = launchPrefSafe { setHideR18(value) }
+    fun setHideAi(value: Boolean) = launchPrefSafe { setHideAi(value) }
+    fun setIllustFolderByAuthor(value: Boolean) = launchPrefSafe { setIllustFolderByAuthor(value) }
+    fun setIllustFileNameTemplate(template: String) = launchPrefSafe { setIllustFileNameTemplate(template) }
+    fun resetIllustFileNameTemplate() = launchPrefSafe { setIllustFileNameTemplate(IllustFileNameTemplate.DEFAULT) }
+    fun setViewerOrientation(value: ViewerOrientation) = launchPref { setViewerOrientation(value) }
+    fun setFollowSortMode(value: FollowSortMode) = launchPref { setFollowSortMode(value) }
 
     /** 启动自动检查（已最新/失败均静默）与手动点击（三态全反馈）走不同提示分支。 */
     fun checkUpdate(auto: Boolean = false) {

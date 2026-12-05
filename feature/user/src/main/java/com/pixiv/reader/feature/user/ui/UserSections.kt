@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -21,7 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.MangaSeriesItem
 import com.pixiv.api.model.Novel
@@ -29,17 +29,17 @@ import com.pixiv.api.model.NovelSeriesItem
 import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.session.SeriesDetailInfo
-import com.pixiv.reader.core.ui.component.list.PagedFeed
-import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
-import com.pixiv.reader.core.ui.component.list.LoadMoreItem
-import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.SeriesCard
 import com.pixiv.reader.core.ui.component.card.SeriesCardData
 import com.pixiv.reader.core.ui.component.card.toCardData
 import com.pixiv.reader.core.ui.component.card.toCreatorProfile
+import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
+import com.pixiv.reader.core.ui.component.list.LoadMoreItem
+import com.pixiv.reader.core.ui.component.list.PagedFeed
+import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
 
@@ -78,21 +78,18 @@ internal fun SectionIllust(
 }
 
 @Composable
-internal fun SectionNovel(
-    paged: PagedState<Novel>,
-    onOpenNovel: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenSeries: (Long) -> Unit,
-    onToggleFavorite: (Long, Boolean) -> Unit,
-    onTagClick: (String) -> Unit,
+private fun <T> PagedUserColumn(
+    paged: PagedState<T>,
+    @StringRes emptyTextRes: Int,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
+    itemKey: (Int, T) -> Any,
+    loadMoreKey: String = "load_more",
+    itemContent: @Composable LazyItemScope.(T) -> Unit,
 ) {
-    // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
-    val motionScheme = MaterialTheme.motionScheme
     PagedFeed(
         paged = paged,
-        emptyText = stringResource(R.string.user_empty_novel),
+        emptyText = stringResource(emptyTextRes),
         onRetry = onRetry,
     ) { state ->
         LazyColumn(
@@ -106,27 +103,50 @@ internal fun SectionNovel(
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
         ) {
-            items(state.items, key = { it.id }) { novel ->
-                NovelCard(
-                    novel = novel.toCardData(),
-                    onClick = { onOpenNovel(novel.id) },
-                    onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
-                    onToggleFavorite = { fav -> onToggleFavorite(novel.id, fav) },
-                    onTagClick = onTagClick,
-                    onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                        placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                    ),
-                )
+            itemsIndexed(state.items, key = itemKey) { _, item ->
+                itemContent(item)
             }
-            loadMoreFooter(
-                hasMore = state.hasMore,
-                isLoadingMore = state.isLoadingMore,
-                onLoadMore = onLoadMore,
-                error = state.error,
-            )
+            if (state.hasMore) {
+                item(key = loadMoreKey) {
+                    LoadMoreItem(
+                        isLoadingMore = state.isLoadingMore,
+                        onLoadMore = onLoadMore,
+                        error = state.error,
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+internal fun SectionNovel(
+    paged: PagedState<Novel>,
+    onOpenNovel: (Long) -> Unit,
+    onOpenUser: (Long) -> Unit,
+    onOpenSeries: (Long) -> Unit,
+    onToggleFavorite: (Long, Boolean) -> Unit,
+    onTagClick: (String) -> Unit,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    PagedUserColumn(
+        paged = paged,
+        emptyTextRes = R.string.user_empty_novel,
+        onRetry = onRetry,
+        onLoadMore = onLoadMore,
+        itemKey = { _, novel -> novel.id },
+    ) { novel ->
+        NovelCard(
+            novel = novel.toCardData(),
+            onClick = { onOpenNovel(novel.id) },
+            onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
+            onToggleFavorite = { fav -> onToggleFavorite(novel.id, fav) },
+            onTagClick = onTagClick,
+            onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
+            modifier = animateFeedItem(Modifier, motionScheme),
+        )
     }
 }
 
@@ -144,6 +164,7 @@ internal fun SectionSeries(
     onLoadMoreManga: () -> Unit,
 ) {
     var mangaTab by rememberSaveable { mutableStateOf(false) }
+    val motionScheme = MaterialTheme.motionScheme
     Column(modifier = Modifier.fillMaxSize()) {
         PillSegmentedRow(
             options = listOf(
@@ -157,51 +178,13 @@ internal fun SectionSeries(
                 .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
         )
         if (!mangaTab) {
-            NovelSeriesList(
+            PagedUserColumn(
                 paged = paged,
-                infos = infos,
-                onOpenSeries = onOpenSeries,
+                emptyTextRes = R.string.user_empty_series,
                 onRetry = onRetry,
                 onLoadMore = onLoadMore,
-            )
-        } else {
-            MangaSeriesList(
-                paged = mangaPaged,
-                onOpenMangaSeries = onOpenMangaSeries,
-                onRetry = onRetryManga,
-                onLoadMore = onLoadMoreManga,
-            )
-        }
-    }
-}
-
-@Composable
-private fun NovelSeriesList(
-    paged: PagedState<NovelSeriesItem>,
-    infos: Map<Long, SeriesDetailInfo>,
-    onOpenSeries: (Long) -> Unit,
-    onRetry: () -> Unit,
-    onLoadMore: () -> Unit,
-) {
-    // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
-    val motionScheme = MaterialTheme.motionScheme
-    PagedFeed(
-        paged = paged,
-        emptyText = stringResource(R.string.user_empty_series),
-        onRetry = onRetry,
-    ) { state ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            // Scaffold 已不垫内容，尾部需自行避开系统导航栏
-            contentPadding = PaddingValues(
-                start = Spacing.lg,
-                end = Spacing.lg,
-                top = Spacing.xs,
-                bottom = Spacing.xl + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-            ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-        ) {
-            items(state.items, key = { it.id }) { series ->
+                itemKey = { _, series -> series.id },
+            ) { series ->
                 val info = infos[series.id]
                 SeriesCard(
                     data = SeriesCardData(
@@ -217,47 +200,19 @@ private fun NovelSeriesList(
                         authorAvatarUrl = series.user?.profile_image_urls?.best(),
                     ),
                     onClick = { onOpenSeries(series.id) },
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                        placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                    ),
+                    modifier = animateFeedItem(Modifier, motionScheme),
                 )
             }
-            loadMoreFooter(
-                hasMore = state.hasMore,
-                isLoadingMore = state.isLoadingMore,
-                onLoadMore = onLoadMore,
-                error = state.error,
-            )
-        }
-    }
-}
-
-@Composable
-private fun MangaSeriesList(
-    paged: PagedState<MangaSeriesItem>,
-    onOpenMangaSeries: (Long) -> Unit,
-    onRetry: () -> Unit,
-    onLoadMore: () -> Unit,
-) {
-    // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
-    val motionScheme = MaterialTheme.motionScheme
-    PagedFeed(
-        paged = paged,
-        emptyText = stringResource(R.string.user_empty_manga_series),
-        onRetry = onRetry,
-    ) { state ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = Spacing.lg,
-                end = Spacing.lg,
-                top = Spacing.xs,
-                bottom = Spacing.xl + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-            ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-        ) {
-            items(state.items, key = { it.id }) { series ->
+        } else {
+            PagedUserColumn(
+                paged = mangaPaged,
+                emptyTextRes = R.string.user_empty_manga_series,
+                onRetry = onRetryManga,
+                onLoadMore = onLoadMoreManga,
+                itemKey = { _, series -> series.id },
+                // 独立 key 与小说系列列表的 footer 区分（历史行为）
+                loadMoreKey = "load_more_manga",
+            ) { series ->
                 SeriesCard(
                     data = SeriesCardData(
                         title = series.title.orEmpty(),
@@ -269,21 +224,8 @@ private fun MangaSeriesList(
                         authorAvatarUrl = series.user?.profile_image_urls?.best(),
                     ),
                     onClick = { onOpenMangaSeries(series.id) },
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                        placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                    ),
+                    modifier = animateFeedItem(Modifier, motionScheme),
                 )
-            }
-            // 独立 key 与小说系列列表的 footer 区分（历史行为）
-            if (state.hasMore) {
-                item(key = "load_more_manga") {
-                    LoadMoreItem(
-                        isLoadingMore = state.isLoadingMore,
-                        onLoadMore = onLoadMore,
-                        error = state.error,
-                    )
-                }
             }
         }
     }
@@ -297,39 +239,19 @@ internal fun SectionRelatedUsers(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
 ) {
-    PagedFeed(
+    PagedUserColumn(
         paged = paged,
-        emptyText = stringResource(R.string.user_empty_related),
+        emptyTextRes = R.string.user_empty_related,
         onRetry = onRetry,
-    ) { state ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = Spacing.lg,
-                end = Spacing.lg,
-                top = Spacing.xs,
-                bottom = Spacing.xl + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-            ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-        ) {
-            itemsIndexed(
-                items = state.items,
-                key = { index, preview -> "related_user_${preview.user?.id}_$index" },
-            ) { _, preview ->
-                val userId = preview.user?.id ?: return@itemsIndexed
-                CreatorProfileCard(
-                    profile = preview.toCreatorProfile(),
-                    onToggleFollow = { followed -> onToggleFollow(userId, followed) },
-                    onClick = { onOpenUser(userId) },
-                )
-            }
-            loadMoreFooter(
-                hasMore = state.hasMore,
-                isLoadingMore = state.isLoadingMore,
-                onLoadMore = onLoadMore,
-                error = state.error,
-            )
-        }
+        onLoadMore = onLoadMore,
+        itemKey = { index, preview -> "related_user_${preview.user?.id}_$index" },
+    ) { preview ->
+        val userId = preview.user?.id ?: return@PagedUserColumn
+        CreatorProfileCard(
+            profile = preview.toCreatorProfile(),
+            onToggleFollow = { followed -> onToggleFollow(userId, followed) },
+            onClick = { onOpenUser(userId) },
+        )
     }
 }
 

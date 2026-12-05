@@ -440,44 +440,27 @@ private fun DiscoverEntries(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Surface(
-                        onClick = {
-                            reverseSearchOpen = false
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ImageReverseSearch.SAUCENAO_HOME)))
-                            }
-                        },
-                        shape = AppShapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                    listOf(
+                        "SauceNAO" to ImageReverseSearch.SAUCENAO_HOME,
+                        "Ascii2D" to ImageReverseSearch.ASCII2D_HOME,
+                    ).forEachIndexed { idx, (label, url) ->
+                        Surface(
+                            onClick = {
+                                reverseSearchOpen = false
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                            },
+                            shape = AppShapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth().then(if (idx == 0) Modifier.padding(top = Spacing.sm) else Modifier),
                         ) {
-                            Text("SauceNAO", style = MaterialTheme.typography.titleSmall)
-                            Icon(Icons.Filled.ChevronRight, contentDescription = null)
-                        }
-                    }
-                    Surface(
-                        onClick = {
-                            reverseSearchOpen = false
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ImageReverseSearch.ASCII2D_HOME)))
+                            Row(
+                                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(label, style = MaterialTheme.typography.titleSmall)
+                                Icon(Icons.Filled.ChevronRight, contentDescription = null)
                             }
-                        },
-                        shape = AppShapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text("Ascii2D", style = MaterialTheme.typography.titleSmall)
-                            Icon(Icons.Filled.ChevronRight, contentDescription = null)
                         }
                     }
                 }

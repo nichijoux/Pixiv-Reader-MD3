@@ -1,13 +1,16 @@
 package com.pixiv.reader.feature.user.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,7 +31,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Comment
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material.icons.filled.Shield
@@ -56,10 +58,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -163,27 +167,14 @@ fun BlockedRoute(
                             AddTagPillButton(onClick = { showAddTagDialog = true })
                         }
                         MeGroupCard {
-                            Column(modifier = Modifier.padding(Spacing.lg)) {
-                                Text(
-                                    text = stringResource(R.string.blocked_local_tags_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(Spacing.md))
-                                if (localTags.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.blocked_local_tags_empty),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                } else {
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                    ) {
-                                        localTags.forEach { tag ->
-                                            TagPill(text = tag, onRemove = { pendingDeleteTag = tag })
-                                        }
+                            BlockedSectionBody(
+                                descRes = R.string.blocked_local_tags_desc,
+                                isEmpty = localTags.isEmpty(),
+                                emptyRes = R.string.blocked_local_tags_empty,
+                            ) {
+                                BlockedTagFlowRow {
+                                    localTags.forEach { tag ->
+                                        TagPill(text = tag, onRemove = { pendingDeleteTag = tag })
                                     }
                                 }
                             }
@@ -199,75 +190,52 @@ fun BlockedRoute(
                             accent = SettingAccentOrange,
                         )
                         MeGroupCard {
-                            Column(modifier = Modifier.padding(Spacing.lg)) {
-                                Text(
-                                    text = stringResource(R.string.blocked_local_works_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (localBlockedWorks.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.blocked_local_works_empty),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = Spacing.md),
-                                    )
-                                } else {
-                                    Spacer(Modifier.height(Spacing.smPlus))
-                                    val sortedWorks = remember(localBlockedWorks) { localBlockedWorks.sorted() }
-                                    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-                                    val badgeAlpha = if (dark) 0.18f else 0.12f
-                                    // 键格式 "illust:123" / "novel:456"
-                                    sortedWorks.forEachIndexed { index, key ->
-                                        val parts = key.split(':')
-                                        val type = parts.getOrNull(0).orEmpty()
-                                        val id = parts.getOrNull(1).orEmpty()
-                                        val isNovel = type == "novel"
-                                        val typeLabel = when (type) {
-                                            "illust" -> stringResource(CoreUiR.string.card_target_illust)
-                                            "novel" -> stringResource(CoreUiR.string.card_target_novel)
-                                            else -> type
-                                        }
-                                        val typeAccent = resolveAccent(if (isNovel) SettingAccentTeal else SettingAccentBlue)
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = Spacing.xs),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = typeLabel,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Medium,
-                                                color = typeAccent,
-                                                modifier = Modifier
-                                                    .clip(AppShapes.pill)
-                                                    .background(typeAccent.copy(alpha = badgeAlpha))
-                                                    .padding(horizontal = Spacing.smPlus, vertical = Spacing.xs),
-                                            )
-                                            Text(
-                                                text = "ID $id",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                modifier = Modifier
-                                                    .padding(start = Spacing.md)
-                                                    .weight(1f),
-                                            )
-                                            TextButton(
-                                                onClick = { viewModel.removeLocalBlockedWork(key) },
-                                                shape = AppShapes.pill,
-                                            ) {
-                                                Text(
-                                                    stringResource(R.string.blocked_unblock),
-                                                    color = MaterialTheme.colorScheme.error,
-                                                )
-                                            }
-                                        }
-                                        if (index != sortedWorks.lastIndex) {
-                                            HorizontalDivider(
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                            )
-                                        }
+                            BlockedSectionBody(
+                                descRes = R.string.blocked_local_works_desc,
+                                isEmpty = localBlockedWorks.isEmpty(),
+                                emptyRes = R.string.blocked_local_works_empty,
+                                contentTopSpace = Spacing.smPlus,
+                            ) {
+                                val sortedWorks = remember(localBlockedWorks) { localBlockedWorks.sorted() }
+                                val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                                val badgeAlpha = if (dark) 0.18f else 0.12f
+                                // 键格式 "illust:123" / "novel:456"
+                                sortedWorks.forEachIndexed { index, key ->
+                                    val parts = key.split(':')
+                                    val type = parts.getOrNull(0).orEmpty()
+                                    val id = parts.getOrNull(1).orEmpty()
+                                    val typeLabel = when (type) {
+                                        "illust" -> stringResource(CoreUiR.string.card_target_illust)
+                                        "novel" -> stringResource(CoreUiR.string.card_target_novel)
+                                        else -> type
                                     }
+                                    val typeAccent = resolveAccent(if (type == "novel") SettingAccentTeal else SettingAccentBlue)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = Spacing.xs),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = typeLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = typeAccent,
+                                            modifier = Modifier
+                                                .clip(AppShapes.pill)
+                                                .background(typeAccent.copy(alpha = badgeAlpha))
+                                                .padding(horizontal = Spacing.smPlus, vertical = Spacing.xs),
+                                        )
+                                        Text(
+                                            text = "ID $id",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier
+                                                .padding(start = Spacing.md)
+                                                .weight(1f),
+                                        )
+                                        UnblockTextButton(onClick = { viewModel.removeLocalBlockedWork(key) })
+                                    }
+                                    if (index != sortedWorks.lastIndex) BlockedDivider()
                                 }
                             }
                         }
@@ -282,74 +250,52 @@ fun BlockedRoute(
                             accent = SettingAccentBlue,
                         )
                         MeGroupCard {
-                            Column(modifier = Modifier.padding(Spacing.lg)) {
-                                Text(
-                                    text = stringResource(R.string.blocked_local_users_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (localBlockedUsers.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.blocked_local_users_empty),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = Spacing.md),
-                                    )
-                                } else {
-                                    Spacer(Modifier.height(Spacing.smPlus))
-                                    val sortedUsers = remember(localBlockedUsers) {
-                                        localBlockedUsers.entries.sortedBy { it.key }
-                                    }
-                                    sortedUsers.forEachIndexed { index, (uid, name) ->
-                                        Row(
+                            BlockedSectionBody(
+                                descRes = R.string.blocked_local_users_desc,
+                                isEmpty = localBlockedUsers.isEmpty(),
+                                emptyRes = R.string.blocked_local_users_empty,
+                                contentTopSpace = Spacing.smPlus,
+                            ) {
+                                val sortedUsers = remember(localBlockedUsers) {
+                                    localBlockedUsers.entries.sortedBy { it.key }
+                                }
+                                sortedUsers.forEachIndexed { index, (uid, name) ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(AppShapes.large)
+                                            .clickable { onOpenUser(uid) }
+                                            .padding(vertical = Spacing.xs),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        UserAvatar(
+                                            name = name.ifBlank { "ID" },
+                                            avatarUrl = null,
+                                            modifier = Modifier.size(Sizes.s36),
+                                        )
+                                        Column(
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(AppShapes.large)
-                                                .clickable { onOpenUser(uid) }
-                                                .padding(vertical = Spacing.xs),
-                                            verticalAlignment = Alignment.CenterVertically,
+                                                .padding(start = Spacing.md)
+                                                .weight(1f),
                                         ) {
-                                            UserAvatar(
-                                                name = name.ifBlank { "ID" },
-                                                avatarUrl = null,
-                                                modifier = Modifier.size(Sizes.s36),
+                                            Text(
+                                                text = name.ifBlank { "ID $uid" },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
-                                            Column(
-                                                modifier = Modifier
-                                                    .padding(start = Spacing.md)
-                                                    .weight(1f),
-                                            ) {
+                                            if (name.isNotBlank()) {
                                                 Text(
-                                                    text = name.ifBlank { "ID $uid" },
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = FontWeight.Medium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                if (name.isNotBlank()) {
-                                                    Text(
-                                                        text = "ID $uid",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                }
-                                            }
-                                            TextButton(
-                                                onClick = { viewModel.removeLocalBlockedUser(uid) },
-                                                shape = AppShapes.pill,
-                                            ) {
-                                                Text(
-                                                    stringResource(R.string.blocked_unblock),
-                                                    color = MaterialTheme.colorScheme.error,
+                                                    text = "ID $uid",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                             }
                                         }
-                                        if (index != sortedUsers.lastIndex) {
-                                            HorizontalDivider(
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                            )
-                                        }
+                                        UnblockTextButton(onClick = { viewModel.removeLocalBlockedUser(uid) })
                                     }
+                                    if (index != sortedUsers.lastIndex) BlockedDivider()
                                 }
                             }
                         }
@@ -379,35 +325,19 @@ fun BlockedRoute(
                                 accent = SettingAccentTeal,
                                 onCheckedChange = viewModel::setFilterSpamComments,
                             )
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = Spacing.lg),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                            )
-                            Column(modifier = Modifier.padding(Spacing.lg)) {
-                                Text(
-                                    text = stringResource(R.string.blocked_comment_rules_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(Spacing.md))
-                                if (commentFilterRules.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.blocked_comment_rules_empty),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                } else {
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                    ) {
-                                        commentFilterRules.forEach { rule ->
-                                            TagPill(
-                                                text = rule,
-                                                prefix = "",
-                                                onRemove = { viewModel.removeCommentFilterRule(rule) },
-                                            )
-                                        }
+                            BlockedDivider(modifier = Modifier.padding(horizontal = Spacing.lg))
+                            BlockedSectionBody(
+                                descRes = R.string.blocked_comment_rules_desc,
+                                isEmpty = commentFilterRules.isEmpty(),
+                                emptyRes = R.string.blocked_comment_rules_empty,
+                            ) {
+                                BlockedTagFlowRow {
+                                    commentFilterRules.forEach { rule ->
+                                        TagPill(
+                                            text = rule,
+                                            prefix = "",
+                                            onRemove = { viewModel.removeCommentFilterRule(rule) },
+                                        )
                                     }
                                 }
                             }
@@ -423,74 +353,50 @@ fun BlockedRoute(
                             accent = SettingAccentViolet,
                         )
                         MeGroupCard {
-                            Column(modifier = Modifier.padding(Spacing.lg)) {
-                                Text(
-                                    text = stringResource(R.string.blocked_server_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (mutedTags.isEmpty() && mutedUsers.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.blocked_server_empty),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = Spacing.md),
-                                    )
-                                } else {
-                                    if (mutedTags.isNotEmpty()) {
-                                        Spacer(Modifier.height(Spacing.md))
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                        ) {
-                                            mutedTags.forEach { tag ->
-                                                TagPill(
-                                                    text = tag.translated_name ?: tag.tag_name.orEmpty(),
-                                                    onRemove = null,
-                                                )
-                                            }
+                            BlockedSectionBody(
+                                descRes = R.string.blocked_server_desc,
+                                isEmpty = mutedTags.isEmpty() && mutedUsers.isEmpty(),
+                                emptyRes = R.string.blocked_server_empty,
+                                contentTopSpace = null,
+                            ) {
+                                if (mutedTags.isNotEmpty()) {
+                                    Spacer(Modifier.height(Spacing.md))
+                                    BlockedTagFlowRow {
+                                        mutedTags.forEach { tag ->
+                                            TagPill(
+                                                text = tag.translated_name ?: tag.tag_name.orEmpty(),
+                                                onRemove = null,
+                                            )
                                         }
                                     }
-                                    if (mutedUsers.isNotEmpty()) {
-                                        Spacer(Modifier.height(Spacing.md))
-                                        mutedUsers.forEachIndexed { index, muted ->
-                                            val u = muted.user
-                                            Row(
+                                }
+                                if (mutedUsers.isNotEmpty()) {
+                                    Spacer(Modifier.height(Spacing.md))
+                                    mutedUsers.forEachIndexed { index, muted ->
+                                        val u = muted.user
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = Spacing.xs),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            UserAvatar(
+                                                name = u?.name,
+                                                avatarUrl = u?.profile_image_urls?.best(),
+                                                modifier = Modifier.size(Sizes.s36),
+                                            )
+                                            Text(
+                                                text = u?.name.orEmpty(),
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(vertical = Spacing.xs),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                UserAvatar(
-                                                    name = u?.name,
-                                                    avatarUrl = u?.profile_image_urls?.best(),
-                                                    modifier = Modifier.size(Sizes.s36),
-                                                )
-                                                Text(
-                                                    text = u?.name.orEmpty(),
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier
-                                                        .padding(start = Spacing.md)
-                                                        .weight(1f),
-                                                )
-                                                TextButton(
-                                                    onClick = { viewModel.unblockUser(muted) },
-                                                    shape = AppShapes.pill,
-                                                ) {
-                                                    Text(
-                                                        stringResource(R.string.blocked_unblock),
-                                                        color = MaterialTheme.colorScheme.error,
-                                                    )
-                                                }
-                                            }
-                                            if (index != mutedUsers.lastIndex) {
-                                                HorizontalDivider(
-                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                                )
-                                            }
+                                                    .padding(start = Spacing.md)
+                                                    .weight(1f),
+                                            )
+                                            UnblockTextButton(onClick = { viewModel.unblockUser(muted) })
                                         }
+                                        if (index != mutedUsers.lastIndex) BlockedDivider()
                                     }
                                 }
                             }
@@ -502,7 +408,11 @@ fun BlockedRoute(
     }
 
     if (showAddTagDialog) {
-        AddBlockedTagDialog(
+        BlockedInputDialog(
+            titleRes = R.string.blocked_add_tag_title,
+            placeholderRes = R.string.blocked_local_tags_input_hint,
+            icon = Icons.Filled.Tag,
+            showClearButton = true,
             onAdd = { tag ->
                 viewModel.addLocalTag(tag)
                 showAddTagDialog = false
@@ -536,7 +446,11 @@ fun BlockedRoute(
         )
     }
     if (showAddCommentRuleDialog) {
-        AddCommentRuleDialog(
+        BlockedInputDialog(
+            titleRes = R.string.blocked_comment_add_rule_title,
+            placeholderRes = R.string.blocked_comment_rule_hint,
+            icon = Icons.Filled.FilterAlt,
+            showClearButton = false,
             onAdd = { rule ->
                 viewModel.addCommentFilterRule(rule)
                 showAddCommentRuleDialog = false
@@ -547,39 +461,108 @@ fun BlockedRoute(
 }
 
 @Composable
-private fun AddCommentRuleDialog(
+private fun BlockedSectionBody(
+    @StringRes descRes: Int,
+    isEmpty: Boolean,
+    @StringRes emptyRes: Int,
+    contentTopSpace: Dp? = Spacing.md,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = Modifier.padding(Spacing.lg)) {
+        Text(
+            text = stringResource(descRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (isEmpty) {
+            Text(
+                text = stringResource(emptyRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = Spacing.md),
+            )
+        } else {
+            if (contentTopSpace != null) Spacer(Modifier.height(contentTopSpace))
+            content()
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BlockedTagFlowRow(content: @Composable FlowRowScope.() -> Unit) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        content = content,
+    )
+}
+
+@Composable
+private fun BlockedDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+    )
+}
+
+@Composable
+private fun UnblockTextButton(onClick: () -> Unit) {
+    TextButton(onClick = onClick, shape = AppShapes.pill) {
+        Text(
+            stringResource(R.string.blocked_unblock),
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+@Composable
+private fun BlockedInputDialog(
+    @StringRes titleRes: Int,
+    @StringRes placeholderRes: Int,
+    icon: ImageVector,
+    showClearButton: Boolean,
     onAdd: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var draft by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    val submit = {
+        val cleaned = draft.trim()
+        if (cleaned.isNotEmpty()) onAdd(cleaned)
+    }
     ConfirmDialog(
-        title = stringResource(R.string.blocked_comment_add_rule_title),
+        title = stringResource(titleRes),
         confirmText = stringResource(R.string.blocked_add_tag_action),
         confirmEnabled = draft.isNotBlank(),
-        onConfirm = {
-            val cleaned = draft.trim()
-            if (cleaned.isNotEmpty()) onAdd(cleaned)
-        },
+        onConfirm = submit,
         onDismiss = onDismiss,
         variant = ConfirmDialogVariant.WARNING,
-        icon = Icons.Filled.FilterAlt,
+        icon = icon,
         accent = SettingAccentTeal,
         bodyContent = {
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
-                placeholder = { Text(stringResource(R.string.blocked_comment_rule_hint)) },
+                placeholder = { Text(stringResource(placeholderRes)) },
                 singleLine = true,
                 shape = AppShapes.card,
+                trailingIcon = if (showClearButton && draft.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { draft = "" }) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = null,
+                                modifier = Modifier.size(Sizes.s18),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        val cleaned = draft.trim()
-                        if (cleaned.isNotEmpty()) onAdd(cleaned)
-                    },
-                ),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
@@ -627,61 +610,6 @@ private fun AddTagPillButton(onClick: () -> Unit) {
             )
         }
     }
-}
-
-@Composable
-private fun AddBlockedTagDialog(
-    onAdd: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var draft by rememberSaveable { mutableStateOf("") }
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-    ConfirmDialog(
-        title = stringResource(R.string.blocked_add_tag_title),
-        confirmText = stringResource(R.string.blocked_add_tag_action),
-        confirmEnabled = draft.isNotBlank(),
-        onConfirm = {
-            val cleaned = draft.trim()
-            if (cleaned.isNotEmpty()) onAdd(cleaned)
-        },
-        onDismiss = onDismiss,
-        variant = ConfirmDialogVariant.WARNING,
-        icon = Icons.Filled.Tag,
-        accent = SettingAccentTeal,
-        bodyContent = {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                placeholder = { Text(stringResource(R.string.blocked_local_tags_input_hint)) },
-                singleLine = true,
-                shape = AppShapes.card,
-                trailingIcon = if (draft.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { draft = "" }) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = null,
-                                modifier = Modifier.size(Sizes.s18),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        val cleaned = draft.trim()
-                        if (cleaned.isNotEmpty()) onAdd(cleaned)
-                    },
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
-            )
-        },
-    )
 }
 
 @Composable

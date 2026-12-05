@@ -30,9 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +55,7 @@ import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.SectionSpacer
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
+import com.pixiv.reader.core.ui.component.list.ScrollToTopEffect
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentGreen
@@ -145,13 +144,7 @@ fun MeRoute(
                 .consumeWindowInsets(padding),
         ) {
             val listState = rememberLazyListState()
-            var lastScrollKey by remember { mutableIntStateOf(reselectKey) }
-            LaunchedEffect(reselectKey) {
-                if (reselectKey != lastScrollKey) {
-                    lastScrollKey = reselectKey
-                    listState.animateScrollToItem(0)
-                }
-            }
+            ScrollToTopEffect(reselectKey) { listState.animateScrollToItem(0) }
             val fanboxTitle = stringResource(R.string.me_fanbox_title)
             val navBarBottomPadding = LocalNavBarBottomPadding.current
             val systemNavBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

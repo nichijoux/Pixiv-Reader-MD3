@@ -348,17 +348,11 @@ class DiscoverViewModel @Inject constructor(
                             heightMin = res?.heightMin,
                             heightMax = res?.heightMax,
                         )
-                        resp.copy(illusts = resp.illusts.filter {
-                            (f.aiType != AiFilter.AI_ONLY || it.illust_ai_type == 2) &&
-                                r18Accept(it.x_restrict, f.r18Mode)
-                        })
+                        resp.copy(illusts = resp.illusts.filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) })
                     },
                     fetchNext = { url ->
                         val resp = pixivRepository.api.getNextIllusts(url)
-                        resp.copy(illusts = resp.illusts.filter {
-                            (f.aiType != AiFilter.AI_ONLY || it.illust_ai_type == 2) &&
-                                r18Accept(it.x_restrict, f.r18Mode)
-                        })
+                        resp.copy(illusts = resp.illusts.filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) })
                     },
                 )
                 illustPaged.loadMoreWhenSearchIsEmpty()
@@ -388,17 +382,11 @@ class DiscoverViewModel @Inject constructor(
                             readingTimeMin = body.readMin,
                             readingTimeMax = body.readMax,
                         )
-                        resp.copy(novels = resp.novels.filter {
-                            (f.aiType != AiFilter.AI_ONLY || it.novel_ai_type == 2) &&
-                                r18Accept(it.x_restrict, f.r18Mode)
-                        })
+                        resp.copy(novels = resp.novels.filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) })
                     },
                     fetchNext = { url ->
                         val resp = pixivRepository.api.getNextNovels(url)
-                        resp.copy(novels = resp.novels.filter {
-                            (f.aiType != AiFilter.AI_ONLY || it.novel_ai_type == 2) &&
-                                r18Accept(it.x_restrict, f.r18Mode)
-                        })
+                        resp.copy(novels = resp.novels.filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) })
                     },
                 )
                 novelPaged.loadMoreWhenSearchIsEmpty()
@@ -435,9 +423,7 @@ class DiscoverViewModel @Inject constructor(
                 // runCatching 会吞掉 CancellationException，需防止已取消请求回写结果或误清加载态
                 currentCoroutineContext().ensureActive()
                 _popularIllusts.value = result.getOrNull()?.illusts.orEmpty().take(10)
-                    .filter { i ->
-                        (f.aiType != AiFilter.AI_ONLY || i.illust_ai_type == 2) && r18Accept(i.x_restrict, f.r18Mode)
-                    }
+                    .filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) }
                     .distinctBy { it.id }
                 _popularIllustsLoading.value = false
             }
@@ -453,15 +439,16 @@ class DiscoverViewModel @Inject constructor(
                 }
                 currentCoroutineContext().ensureActive()
                 _popularNovels.value = result.getOrNull()?.novels.orEmpty().take(10)
-                    .filter { n ->
-                        (f.aiType != AiFilter.AI_ONLY || n.novel_ai_type == 2) && r18Accept(n.x_restrict, f.r18Mode)
-                    }
+                    .filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) }
                     .distinctBy { it.id }
                 _popularNovelsLoading.value = false
             }
             SearchType.USER -> Unit
         }
     }
+
+    private fun matchesClientFilter(aiType: Int, xRestrict: Int?, f: SearchFilters): Boolean =
+        (f.aiType != AiFilter.AI_ONLY || aiType == 2) && r18Accept(xRestrict, f.r18Mode)
 
     private fun durationRange(bucket: String?, today: LocalDate = LocalDate.now()): Pair<String?, String?>? =
         when (bucket) {

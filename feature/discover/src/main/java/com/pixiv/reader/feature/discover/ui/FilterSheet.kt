@@ -134,7 +134,6 @@ internal fun FilterBottomSheet(
                     draft = draft,
                     type = type,
                     isPremium = isPremium,
-                    toolOptions = toolOptions,
                     genreOptions = genreOptions,
                     langOptions = langOptions,
                     onDraftChange = { draft = it },
@@ -213,7 +212,6 @@ private fun MainFilterContent(
     draft: SearchFilters,
     type: SearchType,
     isPremium: Boolean,
-    toolOptions: List<String>,
     genreOptions: List<SearchGenreOption>,
     langOptions: List<SearchLangOption>,
     onDraftChange: (SearchFilters) -> Unit,
@@ -224,108 +222,79 @@ private fun MainFilterContent(
 ) {
     // onClick 非组合上下文，所有 picker 文案需在组合期提前构造
     val isNovel = type == SearchType.NOVEL
-    val targetPicker = Picker.Simple(
-        stringResource(R.string.filter_row_target),
-        targetLabels(type),
-        targetLabels(type).indexOf(targetSummary(draft.searchTarget)).coerceAtLeast(0),
-        onSelect = { idx -> onDraftChange(draft.copy(searchTarget = (if (isNovel) NOVEL_TARGETS else ILLUST_TARGETS)[idx])) },
+    val targetOptions = targetSpecs(type)
+    val targetPicker = simpleOptionPicker(
+        titleRes = R.string.filter_row_target,
+        options = targetOptions,
+        current = draft.searchTarget,
+        onSelect = { onDraftChange(draft.copy(searchTarget = it)) },
     )
-    val sortPicker = Picker.Simple(
-        stringResource(R.string.filter_row_sort),
-        sortLabels(isPremium),
-        sortLabels(isPremium).indexOf(sortSummary(draft.sort)).coerceAtLeast(0),
-        onSelect = { idx ->
-            val s = sortValues(isPremium)[idx]
+    val sortOptions = sortSpecs(isPremium)
+    val sortPicker = simpleOptionPicker(
+        titleRes = R.string.filter_row_sort,
+        options = sortOptions,
+        current = draft.sort,
+        onSelect = { s ->
             // 时间排序与标题简介匹配互斥（400）：选时间排序时匹配方式回退默认
             onDraftChange(
-                if (s == "date_desc" || s == "date_asc") {
-                    draft.copy(sort = s, searchTarget = "partial_match_for_tags")
-                } else {
-                    draft.copy(sort = s)
-                },
+                if (s == "date_desc" || s == "date_asc") draft.copy(sort = s, searchTarget = "partial_match_for_tags")
+                else draft.copy(sort = s),
             )
         },
     )
-    val contentTypePicker = Picker.Simple(
-        stringResource(R.string.filter_row_content_type),
-        CONTENT_TYPE_LABELS(),
-        contentTypeIndex(draft.contentType),
-        onSelect = { idx -> onDraftChange(draft.copy(contentType = CONTENT_TYPE_VALUES[idx])) },
+    val contentTypePicker = simpleOptionPicker(
+        titleRes = R.string.filter_row_content_type,
+        options = CONTENT_TYPE_SPECS,
+        current = draft.contentType,
+        onSelect = { onDraftChange(draft.copy(contentType = it)) },
     )
     val bookmarkPicker = Picker.Simple(
-        stringResource(R.string.filter_row_bookmark),
-        BOOKMARK_LABELS(),
-        BOOKMARK_VALUES.indexOf(draft.bookmarkNumMin ?: 0).coerceAtLeast(0),
+        title = stringResource(R.string.filter_row_bookmark),
+        labels = BOOKMARK_VALUES.map { bookmarkSummary(it.takeIf { v -> v > 0 }) },
+        selected = BOOKMARK_VALUES.indexOf(draft.bookmarkNumMin ?: 0).coerceAtLeast(0),
         onSelect = { idx -> onDraftChange(draft.copy(bookmarkNumMin = BOOKMARK_VALUES[idx].takeIf { it > 0 })) },
     )
     val keywordBookmarkPicker = Picker.Simple(
-        stringResource(R.string.filter_row_keyword_bookmark),
-        KEYWORD_USERS_LABELS(),
-        KEYWORD_USERS_VALUES.indexOf(draft.keywordUsersBucket ?: 0).coerceAtLeast(0),
+        title = stringResource(R.string.filter_row_keyword_bookmark),
+        labels = KEYWORD_USERS_VALUES.map { keywordBookmarkSummary(it.takeIf { v -> v > 0 }) },
+        selected = KEYWORD_USERS_VALUES.indexOf(draft.keywordUsersBucket ?: 0).coerceAtLeast(0),
         onSelect = { idx -> onDraftChange(draft.copy(keywordUsersBucket = KEYWORD_USERS_VALUES[idx].takeIf { it > 0 })) },
     )
-    val genrePicker = Picker.Simple(
-        stringResource(R.string.filter_row_genre),
-        listOf(stringResource(R.string.filter_all_summary)) + genreOptions.map { it.label ?: "" },
-        if (draft.genre == null) 0 else genreOptions.indexOfFirst { it.id == draft.genre }
-            .let { if (it < 0) 0 else it + 1 },
-        onSelect = { idx ->
-            onDraftChange(
-                draft.copy(
-                    genre = if (idx == 0) null else genreOptions.getOrNull(
-                        idx - 1
-                    )?.id
-                )
-            )
-        },
+    val genrePicker = allPlusOptionPicker(
+        titleRes = R.string.filter_row_genre,
+        options = genreOptions,
+        labelOf = { it.label ?: "" },
+        currentMatch = { it.id == draft.genre },
+        hasCurrent = draft.genre != null,
+        onSelect = { onDraftChange(draft.copy(genre = it?.id)) },
     )
-    val langPicker = Picker.Simple(
-        stringResource(R.string.filter_row_lang),
-        listOf(stringResource(R.string.filter_all_summary)) + langOptions.map {
-            it.name ?: it.code ?: ""
-        },
-        if (draft.lang == null) 0 else langOptions.indexOfFirst { it.code == draft.lang }
-            .let { if (it < 0) 0 else it + 1 },
-        onSelect = { idx ->
-            onDraftChange(
-                draft.copy(
-                    lang = if (idx == 0) null else langOptions.getOrNull(
-                        idx - 1
-                    )?.code
-                )
-            )
-        },
+    val langPicker = allPlusOptionPicker(
+        titleRes = R.string.filter_row_lang,
+        options = langOptions,
+        labelOf = { it.name ?: it.code ?: "" },
+        currentMatch = { it.code == draft.lang },
+        hasCurrent = draft.lang != null,
+        onSelect = { onDraftChange(draft.copy(lang = it?.code)) },
     )
-    val ratioPicker = Picker.Simple(
-        stringResource(R.string.filter_row_ratio),
-        RATIO_LABELS(),
-        ratioIndex(draft.ratioPattern),
-        onSelect = { idx -> onDraftChange(draft.copy(ratioPattern = if (idx == 0) null else RATIO_VALUES[idx - 1])) },
+    val ratioPicker = simpleOptionPicker(
+        titleRes = R.string.filter_row_ratio,
+        options = RATIO_SPECS,
+        current = draft.ratioPattern,
+        onSelect = { onDraftChange(draft.copy(ratioPattern = it)) },
     )
-    val resolutionPicker = Picker.Simple(
-        stringResource(R.string.filter_row_resolution),
-        RESOLUTION_LABELS(),
-        resolutionIndex(draft.resolutionBucket),
-        onSelect = { idx -> onDraftChange(draft.copy(resolutionBucket = if (idx == 0) null else RESOLUTION_VALUES[idx - 1])) },
+    val resolutionPicker = simpleOptionPicker(
+        titleRes = R.string.filter_row_resolution,
+        options = RESOLUTION_SPECS,
+        current = draft.resolutionBucket,
+        onSelect = { onDraftChange(draft.copy(resolutionBucket = it)) },
     )
 
     Column(modifier = Modifier.padding(bottom = Spacing.xl)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = Spacing.lgPlus, end = Spacing.md),
-        ) {
-            Text(
-                text = stringResource(R.string.filter_title_default),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close))
-            }
-        }
+        PickerSheetHeader(
+            title = stringResource(R.string.filter_title_default),
+            onClose = onDismiss,
+            modifier = Modifier.padding(start = Spacing.lgPlus, end = Spacing.md),
+        )
 
         Column(
             modifier = Modifier
@@ -519,6 +488,28 @@ private fun FilterRow(title: String, value: String, onClick: () -> Unit) {
 }
 
 @Composable
+private fun PickerSheetHeader(
+    title: String,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier.padding(horizontal = Spacing.lgPlus),
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onClose) {
+            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close))
+        }
+    }
+}
+
+@Composable
 private fun PickerListContent(
     title: String,
     labels: List<String>,
@@ -527,25 +518,8 @@ private fun PickerListContent(
     onSelect: (Int) -> Unit,
     onClose: () -> Unit,
 ) {
-    Column(modifier = Modifier
-        .fillMaxWidth()
-        .padding(bottom = Spacing.xl)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.lgPlus),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onClose) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close))
-            }
-        }
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.xl)) {
+        PickerSheetHeader(title = title, onClose = onClose)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -596,32 +570,15 @@ private fun DurationPickerContent(
     onOpenCustom: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val labels = listOf(
-        stringResource(R.string.filter_duration_all),
-        stringResource(R.string.filter_duration_24h),
-        stringResource(R.string.filter_duration_week),
-        stringResource(R.string.filter_duration_month),
-        stringResource(R.string.filter_duration_half_year),
-        stringResource(R.string.filter_duration_year),
-        stringResource(R.string.filter_duration_custom),
-    )
-    val selected = when {
-        durationBucket == null && hasCustom -> 6
-        durationBucket == "Last24Hours" -> 1
-        durationBucket == "LastWeek" -> 2
-        durationBucket == "LastMonth" -> 3
-        durationBucket == "LastHalfYear" -> 4
-        durationBucket == "LastYear" -> 5
-        else -> 0
-    }
+    val labels = DURATION_SPECS.map { stringResource(it.labelRes) } + stringResource(R.string.filter_duration_custom)
+    val customIdx = DURATION_SPECS.size
+    val selected = if (durationBucket == null && hasCustom) customIdx else DURATION_SPECS.indexOfValue(durationBucket)
     PickerListContent(
         title = stringResource(R.string.filter_row_duration),
         labels = labels,
         selected = selected,
         headerIndices = emptySet(),
-        onSelect = { idx ->
-            if (idx == 6) onOpenCustom() else onPick(DURATION_VALUES[idx])
-        },
+        onSelect = { idx -> if (idx == customIdx) onOpenCustom() else onPick(DURATION_SPECS[idx].value) },
         onClose = onClose,
     )
 }
@@ -640,25 +597,8 @@ private fun DateRangeContent(
     var draftStart by remember { mutableStateOf(startDate) }
     var draftEnd by remember { mutableStateOf(endDate) }
 
-    Column(modifier = Modifier
-        .fillMaxWidth()
-        .padding(bottom = Spacing.xl)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.lgPlus),
-        ) {
-            Text(
-                text = stringResource(R.string.filter_date_range),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onClose) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close))
-            }
-        }
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.xl)) {
+        PickerSheetHeader(title = stringResource(R.string.filter_date_range), onClose = onClose)
         Column(modifier = Modifier.padding(horizontal = Spacing.lgPlus)) {
             DateFieldRow(stringResource(R.string.filter_date_start), draftStart) {
                 pickingSlot = DateSlot.START
@@ -734,17 +674,13 @@ private fun BodyLengthPickerContent(
     var customUnit by remember { mutableStateOf<Int?>(null) }
     val labels = buildList {
         add(stringResource(R.string.filter_body_length_all))
-        add(stringResource(R.string.filter_body_length_section_char))
-        CHAR_BUCKETS.forEach { add(stringResource(it.labelRes)) }
-        add(stringResource(R.string.filter_body_length_custom_char))
-        add(stringResource(R.string.filter_body_length_section_word))
-        WORD_BUCKETS.forEach { add(stringResource(it.labelRes)) }
-        add(stringResource(R.string.filter_body_length_custom_word))
-        add(stringResource(R.string.filter_body_length_section_time))
-        TIME_BUCKETS.forEach { add(stringResource(it.labelRes)) }
-        add(stringResource(R.string.filter_reading_time_custom))
+        BODY_LENGTH_UNITS.forEach { spec ->
+            add(stringResource(spec.sectionRes))
+            spec.buckets.forEach { add(stringResource(it.labelRes)) }
+            add(stringResource(spec.customLabelRes))
+        }
     }
-    val headers = setOf(1, 7, 13)
+    val headers = BODY_LENGTH_UNITS.indices.map { 1 + it * BODY_LENGTH_STRIDE }.toSet()
 
     PickerListContent(
         title = stringResource(R.string.filter_row_body_length),
@@ -786,11 +722,7 @@ private fun BodyLengthRangeDialog(
     val invalidMax = maxInput.isNotBlank() && max == null
     val reversed = min != null && max != null && min > max
     val valid = !invalidMin && !invalidMax && !reversed && (min != null || max != null)
-    val title = when (unit) {
-        0 -> R.string.filter_body_length_custom_char
-        1 -> R.string.filter_body_length_custom_word
-        else -> R.string.filter_reading_time_custom
-    }
+    val title = BODY_LENGTH_UNITS.getOrElse(unit) { BODY_LENGTH_UNITS.last() }.customLabelRes
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -844,23 +776,11 @@ private fun BodyLengthRangeDialog(
     )
 }
 
-private fun bodyLengthSelectedIdx(unit: Int?, min: Int?, max: Int?): Int = when (unit) {
-    0 -> {
-        val b = CHAR_BUCKETS.indexOfFirst { it.min == min && it.max == max }
-        if (b >= 0) 2 + b else 6
-    }
-
-    1 -> {
-        val b = WORD_BUCKETS.indexOfFirst { it.min == min && it.max == max }
-        if (b >= 0) 8 + b else 12
-    }
-
-    2 -> {
-        val b = TIME_BUCKETS.indexOfFirst { it.min == min && it.max == max }
-        if (b >= 0) 14 + b else 18
-    }
-
-    else -> 0
+private fun bodyLengthSelectedIdx(unit: Int?, min: Int?, max: Int?): Int {
+    val spec = unit?.let { BODY_LENGTH_UNITS.getOrNull(it) } ?: return 0
+    val base = 1 + unit * BODY_LENGTH_STRIDE
+    val b = spec.buckets.indexOfFirst { it.min == min && it.max == max }
+    return if (b >= 0) base + 1 + b else base + 1 + spec.buckets.size
 }
 
 private fun handleBodyLengthPick(
@@ -868,27 +788,30 @@ private fun handleBodyLengthPick(
     onPick: (Int, Int?, Int?) -> Unit,
     onPickCustom: (Int) -> Unit,
 ) {
-    when (idx) {
-        0 -> onPick(-1, null, null) // -1 表示不限（清空 unit）
-        in 2..5 -> {
-            val b = CHAR_BUCKETS[idx - 2]
-            onPick(0, b.min, b.max)
-        }
-
-        6 -> onPickCustom(0)
-        in 8..11 -> {
-            val b = WORD_BUCKETS[idx - 8]
-            onPick(1, b.min, b.max)
-        }
-
-        12 -> onPickCustom(1)
-        in 14..17 -> {
-            val b = TIME_BUCKETS[idx - 14]
-            onPick(2, b.min, b.max)
-        }
-
-        18 -> onPickCustom(2)
+    if (idx == 0) {
+        onPick(-1, null, null) // -1 表示不限（清空 unit）
+        return
     }
+    val unit = (idx - 1) / BODY_LENGTH_STRIDE
+    val offset = (idx - 1) % BODY_LENGTH_STRIDE
+    val spec = BODY_LENGTH_UNITS.getOrNull(unit) ?: return
+    when {
+        offset in 1..spec.buckets.size -> {
+            val b = spec.buckets[offset - 1]
+            onPick(unit, b.min, b.max)
+        }
+        offset == spec.buckets.size + 1 -> onPickCustom(unit)
+    }
+}
+
+@Composable
+private fun OtherSectionTitle(textRes: Int) {
+    SectionTitle(
+        text = stringResource(textRes),
+        modifier = Modifier.padding(top = Spacing.lg),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+    )
 }
 
 @Composable
@@ -908,73 +831,47 @@ private fun OtherPickerContent(
     val isNovel = type == SearchType.NOVEL
 
     if (showToolPicker) {
-        val labels = listOf(stringResource(R.string.filter_all_summary)) + toolOptions
-        val selected =
-            tool?.let { toolOptions.indexOf(it).let { i -> if (i < 0) 0 else i + 1 } } ?: 0
+        val toolPicker = allPlusOptionPicker(
+            titleRes = R.string.filter_row_tool,
+            options = toolOptions,
+            labelOf = { it },
+            currentMatch = { it == tool },
+            hasCurrent = tool != null,
+            onSelect = { tool = it; showToolPicker = false },
+        )
         PickerListContent(
-            title = stringResource(R.string.filter_row_tool),
-            labels = labels,
-            selected = selected,
+            title = toolPicker.title,
+            labels = toolPicker.labels,
+            selected = toolPicker.selected,
             headerIndices = emptySet(),
-            onSelect = { idx ->
-                tool = if (idx == 0) null else toolOptions.getOrNull(idx - 1); showToolPicker =
-                false
-            },
+            onSelect = toolPicker.onSelect,
             onClose = { showToolPicker = false },
         )
         return
     }
 
-    Column(modifier = Modifier
-        .fillMaxWidth()
-        .padding(bottom = Spacing.xl)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.lgPlus),
-        ) {
-            Text(
-                text = stringResource(R.string.filter_row_other),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onClose) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close))
-            }
-        }
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.xl)) {
+        PickerSheetHeader(title = stringResource(R.string.filter_row_other), onClose = onClose)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Spacing.lgPlus)
                 .verticalScroll(rememberScrollState()),
         ) {
-            SectionTitle(
-                text = stringResource(R.string.filter_ai),
-                modifier = Modifier.padding(top = Spacing.lg),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            val aiOptions = listOf(
-                AiFilter.ALL to R.string.filter_all,
-                AiFilter.HUMAN_ONLY to R.string.filter_ai_human,
-                AiFilter.AI_ONLY to R.string.filter_ai_only,
-            )
+            OtherSectionTitle(R.string.filter_ai)
             PillSegmentedRow(
-                options = aiOptions,
+                options = listOf(
+                    AiFilter.ALL to R.string.filter_all,
+                    AiFilter.HUMAN_ONLY to R.string.filter_ai_human,
+                    AiFilter.AI_ONLY to R.string.filter_ai_only,
+                ),
                 selected = ai,
                 onSelect = { ai = it },
                 modifier = Modifier.fillMaxWidth(),
             )
 
             if (!isNovel) {
-                SectionTitle(
-                    text = stringResource(R.string.filter_row_tool),
-                    modifier = Modifier.padding(top = Spacing.lg),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                OtherSectionTitle(R.string.filter_row_tool)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -985,7 +882,7 @@ private fun OtherPickerContent(
                     Text(
                         text = stringResource(R.string.filter_row_tool),
                         style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = tool ?: stringResource(R.string.filter_all_summary),
@@ -996,35 +893,18 @@ private fun OtherPickerContent(
             }
 
             if (isNovel) {
-                SectionTitle(
-                    text = stringResource(R.string.filter_row_novel_switches),
-                    modifier = Modifier.padding(top = Spacing.lg),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                SwitchRow(
-                    stringResource(R.string.filter_original_only),
-                    originalOnly
-                ) { originalOnly = it }
-                SwitchRow(
-                    stringResource(R.string.filter_replaceable_only),
-                    replaceableOnly
-                ) { replaceableOnly = it }
+                OtherSectionTitle(R.string.filter_row_novel_switches)
+                SwitchRow(stringResource(R.string.filter_original_only), originalOnly) { originalOnly = it }
+                SwitchRow(stringResource(R.string.filter_replaceable_only), replaceableOnly) { replaceableOnly = it }
             }
 
-            SectionTitle(
-                text = stringResource(R.string.filter_r18),
-                modifier = Modifier.padding(top = Spacing.lg),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            val r18Options = listOf(
-                R18Filter.ALL to R.string.filter_all,
-                R18Filter.SAFE_ONLY to R.string.filter_r18_safe,
-                R18Filter.R18_ONLY to R.string.filter_r18_only,
-            )
+            OtherSectionTitle(R.string.filter_r18)
             PillSegmentedRow(
-                options = r18Options,
+                options = listOf(
+                    R18Filter.ALL to R.string.filter_all,
+                    R18Filter.SAFE_ONLY to R.string.filter_r18_safe,
+                    R18Filter.R18_ONLY to R.string.filter_r18_only,
+                ),
                 selected = r18,
                 onSelect = { r18 = it },
                 modifier = Modifier.fillMaxWidth(),
@@ -1057,99 +937,71 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
             .clickable { onChange(!checked) }
             .padding(vertical = Spacing.smPlus),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f)
-        )
+        Text(text = label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 
+private data class OptionSpec<out T>(val value: T, val labelRes: Int)
+
+private fun <T> List<OptionSpec<T>>.indexOfValue(value: T): Int =
+    indexOfFirst { it.value == value }.coerceAtLeast(0)
+
 @Composable
-internal fun targetSummary(target: String): String = stringResource(
-    when (target) {
-        "exact_match_for_tags" -> R.string.filter_match_exact
-        "title_and_caption" -> R.string.filter_match_title
-        "text" -> R.string.filter_match_text
-        "keyword" -> R.string.filter_match_keyword
-        else -> R.string.filter_match_partial
-    },
+private fun <T> List<OptionSpec<T>>.labelFor(value: T, fallbackRes: Int): String =
+    stringResource(firstOrNull { it.value == value }?.labelRes ?: fallbackRes)
+
+@Composable
+private fun <T> simpleOptionPicker(
+    titleRes: Int,
+    options: List<OptionSpec<T>>,
+    current: T,
+    onSelect: (T) -> Unit,
+): Picker.Simple = Picker.Simple(
+    title = stringResource(titleRes),
+    labels = options.map { stringResource(it.labelRes) },
+    selected = options.indexOfValue(current),
+    onSelect = { idx -> onSelect(options[idx].value) },
 )
 
 @Composable
-private fun targetLabels(type: SearchType): List<String> {
-    val isNovel = type == SearchType.NOVEL
-    return (if (isNovel) NOVEL_TARGETS else ILLUST_TARGETS).map {
-        stringResource(
-            when (it) {
-                "exact_match_for_tags" -> R.string.filter_match_exact
-                "title_and_caption" -> R.string.filter_match_title
-                "text" -> R.string.filter_match_text
-                "keyword" -> R.string.filter_match_keyword
-                else -> R.string.filter_match_partial
-            },
-        )
-    }
-}
-
-@Composable
-internal fun sortSummary(sort: String): String = stringResource(
-    when (sort) {
-        "popular_preview" -> R.string.filter_sort_preview
-        "date_desc" -> R.string.filter_latest
-        "date_asc" -> R.string.filter_oldest
-        "popular_male_desc" -> R.string.filter_sort_male
-        "popular_female_desc" -> R.string.filter_sort_female
-        else -> R.string.filter_popular
-    },
-)
-
-private fun sortValues(isPremium: Boolean): List<String> = buildList {
-    add("popular_preview")
-    add("date_desc")
-    add("date_asc")
-    add("popular_desc")
-    if (isPremium) {
-        add("popular_male_desc")
-        add("popular_female_desc")
-    }
-}
-
-@Composable
-private fun sortLabels(isPremium: Boolean): List<String> = buildList {
-    add(stringResource(R.string.filter_sort_preview))
-    add(stringResource(R.string.filter_latest))
-    add(stringResource(R.string.filter_oldest))
-    add(stringResource(R.string.filter_popular))
-    if (isPremium) {
-        add(stringResource(R.string.filter_sort_male))
-        add(stringResource(R.string.filter_sort_female))
-    }
-}
-
-@Composable
-internal fun contentTypeSummary(value: String?): String = stringResource(
-    when (value) {
-        "illust_and_ugoira" -> R.string.filter_content_illust_ugoira
-        "illust" -> R.string.filter_content_illust
-        "ugoira" -> R.string.filter_content_ugoira
-        "manga" -> R.string.filter_content_manga
-        else -> R.string.filter_content_default
-    },
+private fun <T> allPlusOptionPicker(
+    titleRes: Int,
+    options: List<T>,
+    labelOf: (T) -> String,
+    currentMatch: (T) -> Boolean,
+    hasCurrent: Boolean,
+    onSelect: (T?) -> Unit,
+): Picker.Simple = Picker.Simple(
+    title = stringResource(titleRes),
+    labels = listOf(stringResource(R.string.filter_all_summary)) + options.map(labelOf),
+    selected = if (!hasCurrent) 0 else options.indexOfFirst(currentMatch).let { if (it < 0) 0 else it + 1 },
+    onSelect = { idx -> onSelect(if (idx == 0) null else options.getOrNull(idx - 1)) },
 )
 
 @Composable
-internal fun durationSummary(f: SearchFilters): String = when (f.durationBucket) {
-    "Last24Hours" -> stringResource(R.string.filter_duration_24h)
-    "LastWeek" -> stringResource(R.string.filter_duration_week)
-    "LastMonth" -> stringResource(R.string.filter_duration_month)
-    "LastHalfYear" -> stringResource(R.string.filter_duration_half_year)
-    "LastYear" -> stringResource(R.string.filter_duration_year)
-    else -> if (f.startDate != null || f.endDate != null) {
-        "${f.startDate ?: "—"} → ${f.endDate ?: "—"}"
-    } else stringResource(R.string.filter_duration_all)
-}
+internal fun targetSummary(target: String): String =
+    ALL_TARGET_SPECS.labelFor(target, R.string.filter_match_partial)
+
+private fun targetSpecs(type: SearchType): List<OptionSpec<String>> =
+    if (type == SearchType.NOVEL) NOVEL_TARGET_SPECS else ILLUST_TARGET_SPECS
+
+@Composable
+internal fun sortSummary(sort: String): String =
+    ALL_SORT_SPECS.labelFor(sort, R.string.filter_popular)
+
+private fun sortSpecs(isPremium: Boolean): List<OptionSpec<String>> =
+    if (isPremium) ALL_SORT_SPECS else ALL_SORT_SPECS.take(4)
+
+@Composable
+internal fun contentTypeSummary(value: String?): String =
+    CONTENT_TYPE_SPECS.labelFor(value, R.string.filter_content_default)
+
+@Composable
+internal fun durationSummary(f: SearchFilters): String =
+    DURATION_SPECS.firstOrNull { it.value != null && it.value == f.durationBucket }?.let { stringResource(it.labelRes) }
+        ?: if (f.startDate != null || f.endDate != null) "${f.startDate ?: "—"} → ${f.endDate ?: "—"}"
+        else stringResource(R.string.filter_duration_all)
 
 @Composable
 internal fun bookmarkSummary(min: Int?): String =
@@ -1162,63 +1014,28 @@ internal fun keywordBookmarkSummary(bucket: Int?): String =
     else stringResource(R.string.filter_keyword_bucket_fmt, bucket)
 
 @Composable
-internal fun genreSummary(genre: Int?, options: List<SearchGenreOption>): String {
-    if (genre == null) return stringResource(R.string.filter_all_summary)
-    return options.firstOrNull { it.id == genre }?.label
-        ?: stringResource(R.string.filter_all_summary)
-}
+internal fun genreSummary(genre: Int?, options: List<SearchGenreOption>): String =
+    genre?.let { id -> options.firstOrNull { it.id == id }?.label } ?: stringResource(R.string.filter_all_summary)
 
 @Composable
-internal fun langSummary(lang: String?, options: List<SearchLangOption>): String {
-    if (lang == null) return stringResource(R.string.filter_all_summary)
-    return options.firstOrNull { it.code == lang }?.name ?: lang
-}
+internal fun langSummary(lang: String?, options: List<SearchLangOption>): String =
+    lang?.let { code -> options.firstOrNull { it.code == code }?.name ?: code } ?: stringResource(R.string.filter_all_summary)
 
 @Composable
-internal fun ratioSummary(pattern: String?): String = stringResource(
-    when (pattern) {
-        "landscape" -> R.string.filter_ratio_landscape
-        "portrait" -> R.string.filter_ratio_portrait
-        "square" -> R.string.filter_ratio_square
-        else -> R.string.filter_all_summary
-    },
-)
+internal fun ratioSummary(pattern: String?): String =
+    RATIO_SPECS.labelFor(pattern, R.string.filter_all_summary)
 
 @Composable
-internal fun resolutionSummary(bucket: String?): String = stringResource(
-    when (bucket) {
-        "Above3000" -> R.string.filter_resolution_above_3000
-        "Between1000And2999" -> R.string.filter_resolution_1000_2999
-        "Below1000" -> R.string.filter_resolution_below_1000
-        else -> R.string.filter_all_summary
-    },
-)
+internal fun resolutionSummary(bucket: String?): String =
+    RESOLUTION_SPECS.labelFor(bucket, R.string.filter_all_summary)
 
 @Composable
 internal fun bodyLengthSummary(f: SearchFilters): String {
     val unit = f.bodyLengthUnit ?: return stringResource(R.string.filter_body_length_all)
-    return when (unit) {
-        0 -> CHAR_BUCKETS.firstOrNull { it.min == f.bodyLengthMin && it.max == f.bodyLengthMax }
-            ?.let { stringResource(it.labelRes) }
-            ?: stringResource(
-                R.string.filter_body_length_custom_char_fmt,
-                rangeText(f.bodyLengthMin, f.bodyLengthMax)
-            )
-
-        1 -> WORD_BUCKETS.firstOrNull { it.min == f.bodyLengthMin && it.max == f.bodyLengthMax }
-            ?.let { stringResource(it.labelRes) }
-            ?: stringResource(
-                R.string.filter_body_length_custom_word_fmt,
-                rangeText(f.bodyLengthMin, f.bodyLengthMax)
-            )
-
-        else -> TIME_BUCKETS.firstOrNull { it.min == f.bodyLengthMin && it.max == f.bodyLengthMax }
-            ?.let { stringResource(it.labelRes) }
-            ?: stringResource(
-                R.string.filter_reading_time_custom_fmt,
-                rangeText(f.bodyLengthMin, f.bodyLengthMax)
-            )
-    }
+    val spec = BODY_LENGTH_UNITS.getOrElse(unit) { BODY_LENGTH_UNITS.last() }
+    return spec.buckets.firstOrNull { it.min == f.bodyLengthMin && it.max == f.bodyLengthMax }
+        ?.let { stringResource(it.labelRes) }
+        ?: stringResource(spec.customFmtRes, rangeText(f.bodyLengthMin, f.bodyLengthMax))
 }
 
 private fun rangeText(min: Int?, max: Int?): String = when {
@@ -1231,123 +1048,126 @@ private fun rangeText(min: Int?, max: Int?): String = when {
 @Composable
 private fun otherSummary(f: SearchFilters, type: SearchType): String {
     val isNovel = type == SearchType.NOVEL
-    val flags = mutableListOf<String>()
-    when (f.aiType) {
-        AiFilter.HUMAN_ONLY -> flags += stringResource(R.string.filter_ai_human)
-        AiFilter.AI_ONLY -> flags += stringResource(R.string.filter_ai_only)
-        else -> {}
+    val flags = buildList {
+        when (f.aiType) {
+            AiFilter.HUMAN_ONLY -> add(stringResource(R.string.filter_ai_human))
+            AiFilter.AI_ONLY -> add(stringResource(R.string.filter_ai_only))
+            else -> {}
+        }
+        when (f.r18Mode) {
+            R18Filter.SAFE_ONLY -> add(stringResource(R.string.filter_r18_safe))
+            R18Filter.R18_ONLY -> add(stringResource(R.string.filter_r18_only))
+            else -> {}
+        }
+        if (!isNovel && f.tool != null) add(f.tool)
+        if (isNovel && f.isOriginalOnly == true) add(stringResource(R.string.filter_original_only))
+        if (isNovel && f.isReplaceableOnly == true) add(stringResource(R.string.filter_replaceable_only))
     }
-    when (f.r18Mode) {
-        R18Filter.SAFE_ONLY -> flags += stringResource(R.string.filter_r18_safe)
-        R18Filter.R18_ONLY -> flags += stringResource(R.string.filter_r18_only)
-        else -> {}
-    }
-    if (!isNovel && f.tool != null) flags += f.tool
-    if (isNovel && f.isOriginalOnly == true) flags += stringResource(R.string.filter_original_only)
-    if (isNovel && f.isReplaceableOnly == true) flags += stringResource(R.string.filter_replaceable_only)
     return if (flags.isEmpty()) stringResource(R.string.filter_other_none) else flags.joinToString(" · ")
 }
 
-private val ILLUST_TARGETS =
-    listOf("partial_match_for_tags", "exact_match_for_tags", "title_and_caption")
-private val NOVEL_TARGETS =
-    listOf("partial_match_for_tags", "exact_match_for_tags", "text", "keyword")
+private val ILLUST_TARGET_SPECS = listOf(
+    OptionSpec("partial_match_for_tags", R.string.filter_match_partial),
+    OptionSpec("exact_match_for_tags", R.string.filter_match_exact),
+    OptionSpec("title_and_caption", R.string.filter_match_title),
+)
+private val NOVEL_TARGET_SPECS = listOf(
+    OptionSpec("partial_match_for_tags", R.string.filter_match_partial),
+    OptionSpec("exact_match_for_tags", R.string.filter_match_exact),
+    OptionSpec("text", R.string.filter_match_text),
+    OptionSpec("keyword", R.string.filter_match_keyword),
+)
+private val ALL_TARGET_SPECS = ILLUST_TARGET_SPECS + NOVEL_TARGET_SPECS.drop(2)
 
-private val CONTENT_TYPE_VALUES = listOf(
-    null, "illust_and_ugoira", "illust", "ugoira", "manga",
+private val ALL_SORT_SPECS = listOf(
+    OptionSpec("popular_preview", R.string.filter_sort_preview),
+    OptionSpec("date_desc", R.string.filter_latest),
+    OptionSpec("date_asc", R.string.filter_oldest),
+    OptionSpec("popular_desc", R.string.filter_popular),
+    OptionSpec("popular_male_desc", R.string.filter_sort_male),
+    OptionSpec("popular_female_desc", R.string.filter_sort_female),
 )
 
-@Composable
-private fun CONTENT_TYPE_LABELS(): List<String> = listOf(
-    stringResource(R.string.filter_content_default),
-    stringResource(R.string.filter_content_illust_ugoira),
-    stringResource(R.string.filter_content_illust),
-    stringResource(R.string.filter_content_ugoira),
-    stringResource(R.string.filter_content_manga),
+private val CONTENT_TYPE_SPECS = listOf(
+    OptionSpec(null, R.string.filter_content_default),
+    OptionSpec("illust_and_ugoira", R.string.filter_content_illust_ugoira),
+    OptionSpec("illust", R.string.filter_content_illust),
+    OptionSpec("ugoira", R.string.filter_content_ugoira),
+    OptionSpec("manga", R.string.filter_content_manga),
 )
-
-private fun contentTypeIndex(value: String?): Int = when (value) {
-    "illust_and_ugoira" -> 1
-    "illust" -> 2
-    "ugoira" -> 3
-    "manga" -> 4
-    else -> 0
-}
 
 private val BOOKMARK_VALUES =
     listOf(0, 100, 500, 1000, 2000, 5000, 7500, 10000, 20000, 30000, 50000, 100000)
 
-@Composable
-private fun BOOKMARK_LABELS(): List<String> = BOOKMARK_VALUES.map {
-    if (it == 0) stringResource(R.string.filter_unlimited) else stringResource(
-        R.string.filter_bookmark_min_fmt,
-        it
-    )
-}
-
 private val KEYWORD_USERS_VALUES =
     listOf(0, 500, 1000, 2000, 5000, 7500, 10000, 20000, 50000, 100000)
 
-@Composable
-private fun KEYWORD_USERS_LABELS(): List<String> = KEYWORD_USERS_VALUES.map {
-    if (it == 0) stringResource(R.string.filter_unlimited)
-    else stringResource(R.string.filter_keyword_bucket_fmt, it)
-}
-
-private val RATIO_VALUES = listOf("landscape", "portrait", "square")
-
-@Composable
-private fun RATIO_LABELS(): List<String> = listOf(
-    stringResource(R.string.filter_all_summary),
-    stringResource(R.string.filter_ratio_landscape),
-    stringResource(R.string.filter_ratio_portrait),
-    stringResource(R.string.filter_ratio_square),
+private val RATIO_SPECS = listOf(
+    OptionSpec(null, R.string.filter_all_summary),
+    OptionSpec("landscape", R.string.filter_ratio_landscape),
+    OptionSpec("portrait", R.string.filter_ratio_portrait),
+    OptionSpec("square", R.string.filter_ratio_square),
 )
 
-private fun ratioIndex(pattern: String?): Int = when (pattern) {
-    "landscape" -> 1
-    "portrait" -> 2
-    "square" -> 3
-    else -> 0
-}
-
-private val RESOLUTION_VALUES = listOf("Above3000", "Between1000And2999", "Below1000")
-
-@Composable
-private fun RESOLUTION_LABELS(): List<String> = listOf(
-    stringResource(R.string.filter_all_summary),
-    stringResource(R.string.filter_resolution_above_3000),
-    stringResource(R.string.filter_resolution_1000_2999),
-    stringResource(R.string.filter_resolution_below_1000),
+private val RESOLUTION_SPECS = listOf(
+    OptionSpec(null, R.string.filter_all_summary),
+    OptionSpec("Above3000", R.string.filter_resolution_above_3000),
+    OptionSpec("Between1000And2999", R.string.filter_resolution_1000_2999),
+    OptionSpec("Below1000", R.string.filter_resolution_below_1000),
 )
 
-private fun resolutionIndex(bucket: String?): Int = when (bucket) {
-    "Above3000" -> 1
-    "Between1000And2999" -> 2
-    "Below1000" -> 3
-    else -> 0
-}
-
-private val DURATION_VALUES =
-    listOf(null, "Last24Hours", "LastWeek", "LastMonth", "LastHalfYear", "LastYear")
+private val DURATION_SPECS = listOf(
+    OptionSpec(null, R.string.filter_duration_all),
+    OptionSpec("Last24Hours", R.string.filter_duration_24h),
+    OptionSpec("LastWeek", R.string.filter_duration_week),
+    OptionSpec("LastMonth", R.string.filter_duration_month),
+    OptionSpec("LastHalfYear", R.string.filter_duration_half_year),
+    OptionSpec("LastYear", R.string.filter_duration_year),
+)
 
 private data class RangeSpec(val min: Int?, val max: Int?, val labelRes: Int)
 
-private val CHAR_BUCKETS = listOf(
-    RangeSpec(null, 4999, R.string.filter_char_micro),
-    RangeSpec(5000, 19999, R.string.filter_char_short),
-    RangeSpec(20000, 79999, R.string.filter_char_medium),
-    RangeSpec(80000, null, R.string.filter_char_long),
+private data class BodyLengthUnitSpec(
+    val sectionRes: Int,
+    val customLabelRes: Int,
+    val customFmtRes: Int,
+    val buckets: List<RangeSpec>,
 )
-private val WORD_BUCKETS = listOf(
-    RangeSpec(null, 4999, R.string.filter_word_below_5000),
-    RangeSpec(5000, 19999, R.string.filter_word_5000_19999),
-    RangeSpec(20000, 79999, R.string.filter_word_20000_79999),
-    RangeSpec(80000, null, R.string.filter_word_above_80000),
-)
-private val TIME_BUCKETS = listOf(
-    RangeSpec(null, 9, R.string.filter_time_under_10),
-    RangeSpec(10, 59, R.string.filter_time_10_59),
-    RangeSpec(60, 179, R.string.filter_time_60_179),
-    RangeSpec(180, null, R.string.filter_time_above_180),
+
+private const val BODY_LENGTH_STRIDE = 6
+
+private val BODY_LENGTH_UNITS = listOf(
+    BodyLengthUnitSpec(
+        sectionRes = R.string.filter_body_length_section_char,
+        customLabelRes = R.string.filter_body_length_custom_char,
+        customFmtRes = R.string.filter_body_length_custom_char_fmt,
+        buckets = listOf(
+            RangeSpec(null, 4999, R.string.filter_char_micro),
+            RangeSpec(5000, 19999, R.string.filter_char_short),
+            RangeSpec(20000, 79999, R.string.filter_char_medium),
+            RangeSpec(80000, null, R.string.filter_char_long),
+        ),
+    ),
+    BodyLengthUnitSpec(
+        sectionRes = R.string.filter_body_length_section_word,
+        customLabelRes = R.string.filter_body_length_custom_word,
+        customFmtRes = R.string.filter_body_length_custom_word_fmt,
+        buckets = listOf(
+            RangeSpec(null, 4999, R.string.filter_word_below_5000),
+            RangeSpec(5000, 19999, R.string.filter_word_5000_19999),
+            RangeSpec(20000, 79999, R.string.filter_word_20000_79999),
+            RangeSpec(80000, null, R.string.filter_word_above_80000),
+        ),
+    ),
+    BodyLengthUnitSpec(
+        sectionRes = R.string.filter_body_length_section_time,
+        customLabelRes = R.string.filter_reading_time_custom,
+        customFmtRes = R.string.filter_reading_time_custom_fmt,
+        buckets = listOf(
+            RangeSpec(null, 9, R.string.filter_time_under_10),
+            RangeSpec(10, 59, R.string.filter_time_10_59),
+            RangeSpec(60, 179, R.string.filter_time_60_179),
+            RangeSpec(180, null, R.string.filter_time_above_180),
+        ),
+    ),
 )

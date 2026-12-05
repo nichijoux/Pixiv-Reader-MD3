@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
@@ -17,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -41,14 +40,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Notes
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
@@ -94,7 +91,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -125,7 +121,7 @@ import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
-import com.google.gson.Gson
+import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -134,9 +130,6 @@ import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.resolveAccent
 import java.io.File
 import kotlinx.coroutines.launch
-
-/** Gson 线程安全但创建有开销，整个模块共享一个实例。 */
-private val PAYLOAD_GSON = Gson()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -159,6 +152,13 @@ fun DownloadsRoute(
         scope.launch { notificationHostState.show(openFailedMessage, NotificationType.Error) }
     }
     var pendingDelete by remember { mutableStateOf<DownloadEntryEntity?>(null) }
+    val requestDelete: (DownloadEntryEntity) -> Unit = { entry ->
+        if (entry.activeBatchId != null) {
+            scope.launch { notificationHostState.show(deleteBlockedMessage, NotificationType.Info) }
+        } else {
+            pendingDelete = entry
+        }
+    }
     var queueFilter by rememberSaveable { mutableStateOf(DownloadQueueFilter.ALL) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchDialogOpen by rememberSaveable { mutableStateOf(false) }
@@ -346,13 +346,7 @@ fun DownloadsRoute(
                                     if (!openWithSystemApp(context, entry)) showOpenFailed()
                                 },
                                 onRetry = onRetry,
-                                onDelete = { entry ->
-                                    if (entry.activeBatchId != null) {
-                                        scope.launch { notificationHostState.show(deleteBlockedMessage, NotificationType.Info) }
-                                    } else {
-                                        pendingDelete = entry
-                                    }
-                                },
+                                onDelete = requestDelete,
                             )
                             DownloadFilter.NOVEL -> NovelDownloadList(
                                 entries = visibleEntries,
@@ -370,13 +364,7 @@ fun DownloadsRoute(
                                     }
                                 },
                                 onRetry = onRetry,
-                                onDelete = { entry ->
-                                    if (entry.activeBatchId != null) {
-                                        scope.launch { notificationHostState.show(deleteBlockedMessage, NotificationType.Info) }
-                                    } else {
-                                        pendingDelete = entry
-                                    }
-                                },
+                                onDelete = requestDelete,
                             )
                         }
                     },
@@ -443,7 +431,7 @@ private fun DownloadEntryEntity.matchesDownloadQuery(query: String): Boolean {
         authorName?.contains(query, ignoreCase = true) == true || authorId?.toString() == query
     ) return true
     if (targetType != "novel" || payloadJson == null) return false
-    val card = restoreNovelCardData(payloadJson, PAYLOAD_GSON, targetId, title, coverUrl)
+    val card = restoreNovelCardData(payloadJson, fallbackId = targetId, fallbackTitle = title, fallbackCoverUrl = coverUrl)
     return card.title.contains(query, ignoreCase = true) || card.authorName.contains(query, ignoreCase = true)
 }
 
@@ -712,12 +700,7 @@ private fun IllustDownloadList(
         verticalItemSpacing = 8.dp,
     ) {
         items(entries, key = { "${it.targetType}_${it.targetId}_${it.format}" }) { entry ->
-            Column(
-                modifier = Modifier.animateItem(
-                    fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                    placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                ),
-            ) {
+            Column(modifier = animateFeedItem(Modifier, motionScheme)) {
                 Box {
                     IllustCard(
                         illust = restoreIllust(
@@ -739,16 +722,7 @@ private fun IllustDownloadList(
                             else -> DownloadBadge.None
                         },
                     )
-                    if (entry.status == DownloadEntryEntity.STATUS_FAILED) {
-                        RetryOverlay(
-                            modifier = Modifier.align(Alignment.TopStart),
-                            onRetry = { onRetry(entry) },
-                        )
-                    }
-                    DeleteOverlay(
-                        modifier = Modifier.align(Alignment.TopEnd),
-                        onDelete = { onDelete(entry) },
-                    )
+                    DownloadCardOverlays(entry = entry, onRetry = onRetry, onDelete = onDelete)
                 }
                 // 待同步：断网排队，联网自动开始
                 if (entry.status == DownloadEntryEntity.STATUS_PENDING) {
@@ -794,19 +768,13 @@ private fun NovelDownloadList(
         verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
     ) {
         items(entries, key = { "${it.targetType}_${it.targetId}_${it.format}_${it.scopeKey}" }) { entry ->
-            Column(
-                modifier = Modifier.animateItem(
-                    fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                    placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                ),
-            ) {
+            Column(modifier = animateFeedItem(Modifier, motionScheme)) {
                 Box {
                     val card = restoreNovelCardData(
                         entry.payloadJson,
-                        PAYLOAD_GSON,
-                        entry.targetId,
-                        entry.title ?: context.getString(R.string.untitled),
-                        entry.coverUrl,
+                        fallbackId = entry.targetId,
+                        fallbackTitle = entry.title ?: context.getString(R.string.untitled),
+                        fallbackCoverUrl = entry.coverUrl,
                         // 快照缺键回填实体旧字段（旧条目 payloadJson 为 null 时的结构字段快照）
                         fallbackAuthorName = entry.authorName,
                         fallbackAuthorAvatarUrl = entry.authorAvatarUrl,
@@ -826,16 +794,7 @@ private fun NovelDownloadList(
                         showFavoriteCount = false,
                         coverBadge = { DownloadFormatBadge(entry.format) },
                     )
-                    if (entry.status == DownloadEntryEntity.STATUS_FAILED) {
-                        RetryOverlay(
-                            modifier = Modifier.align(Alignment.TopStart),
-                            onRetry = { onRetry(entry) },
-                        )
-                    }
-                    DeleteOverlay(
-                        modifier = Modifier.align(Alignment.TopEnd),
-                        onDelete = { onDelete(entry) },
-                    )
+                    DownloadCardOverlays(entry = entry, onRetry = onRetry, onDelete = onDelete)
                 }
                 DownloadStatusRow(entry)
             }
@@ -879,28 +838,24 @@ private fun DownloadStatusRow(
 }
 
 @Composable
-private fun DeleteOverlay(
-    modifier: Modifier = Modifier,
-    onDelete: () -> Unit,
+private fun BoxScope.DownloadCardOverlays(
+    entry: DownloadEntryEntity,
+    onRetry: (DownloadEntryEntity) -> Unit,
+    onDelete: (DownloadEntryEntity) -> Unit,
 ) {
+    if (entry.status == DownloadEntryEntity.STATUS_FAILED) {
+        OverlayCircleButton(
+            icon = Icons.Filled.Refresh,
+            contentDescription = stringResource(R.string.downloads_retry),
+            onClick = { onRetry(entry) },
+            modifier = Modifier.align(Alignment.TopStart),
+        )
+    }
     OverlayCircleButton(
         icon = Icons.Filled.Close,
         contentDescription = stringResource(R.string.cd_delete),
-        onClick = onDelete,
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun RetryOverlay(
-    modifier: Modifier = Modifier,
-    onRetry: () -> Unit,
-) {
-    OverlayCircleButton(
-        icon = Icons.Filled.Refresh,
-        contentDescription = stringResource(R.string.downloads_retry),
-        onClick = onRetry,
-        modifier = modifier,
+        onClick = { onDelete(entry) },
+        modifier = Modifier.align(Alignment.TopEnd),
     )
 }
 

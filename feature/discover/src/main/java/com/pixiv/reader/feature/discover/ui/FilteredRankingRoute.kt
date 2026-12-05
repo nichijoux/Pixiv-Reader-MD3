@@ -32,13 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.Illust
-import com.pixiv.reader.core.comment.state.CommentListViewModel
-import com.pixiv.reader.core.comment.state.CommentTarget
-import com.pixiv.reader.core.comment.ui.CommentPane
-import com.pixiv.reader.core.network.illust.IllustViewModel
+import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
 import com.pixiv.reader.core.ui.component.card.IllustCard
-import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
-import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
@@ -78,27 +73,39 @@ private fun FilteredRankingScreen(
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
     val paneEnabled = isDetailPaneEnabled(subtractRail = false)
     var selected by remember { mutableStateOf<Illust?>(null) }
-    val detailVm: IllustViewModel = hiltViewModel()
-    val commentVm: CommentListViewModel = hiltViewModel()
-    val detailStrings = IllustDetailStrings(
-        loadRetry = stringResource(R.string.ranking_illust_load_retry),
-        fullscreen = stringResource(R.string.ranking_detail_fullscreen),
-        statView = stringResource(R.string.ranking_detail_stat_view),
-        statBookmark = stringResource(R.string.ranking_detail_stat_bookmark),
-        statPages = stringResource(R.string.ranking_detail_stat_pages),
-        expand = stringResource(R.string.ranking_detail_expand),
-        collapse = stringResource(R.string.ranking_detail_collapse),
-        follow = stringResource(R.string.ranking_detail_follow),
-        followed = stringResource(R.string.ranking_detail_followed),
-        related = stringResource(R.string.ranking_detail_related),
-        bookmark = stringResource(R.string.ranking_detail_bookmark),
-        bookmarked = stringResource(R.string.ranking_detail_bookmarked),
-        download = stringResource(R.string.ranking_detail_download),
-        comments = stringResource(R.string.ranking_detail_comments),
-    )
 
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
+
+    val rankingListContent: @Composable (Modifier, (Illust) -> Unit) -> Unit = { listModifier, onClickItem ->
+        RankingList(
+            modes = viewModel.modes,
+            onModeSelect = viewModel::onPageSelected,
+            stateFor = viewModel::stateFor,
+            // 日期变更时换复合键，让 RankingList 绑定对应日期的 PagedState
+            stateKey = selectedDate.orEmpty(),
+            onRetry = viewModel::retry,
+            onLoadMore = viewModel::loadMore,
+            modifier = listModifier,
+            emptyText = filteredEmptyText,
+            filter = filter,
+            filterKey = filterKey,
+            filteredEmptyText = filteredEmptyText,
+            skeleton = { RankingIllustSkeleton(gridMinColumnWidth = RANKING_GRID_MIN_COLUMN_WIDTH) },
+            gridMinColumnWidth = RANKING_GRID_MIN_COLUMN_WIDTH,
+            listHeader = { EraHeader(selectedDate, eraChips, viewModel) },
+        ) { item, rank ->
+            IllustCard(
+                rank = rank,
+                coverHeight = 220.dp,
+                illust = item,
+                onClick = { onClickItem(item) },
+                onToggleFavorite = { fav -> viewModel.toggleIllustFavorite(item.id, fav) },
+                onOpenAuthor = { item.user?.id?.let(onOpenUser) },
+                onTagClick = onSearchTag,
+            )
+        }
+    }
 
     Scaffold(
         snackbarHost = {
@@ -134,81 +141,21 @@ private fun FilteredRankingScreen(
                 modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 listContent = { listMax ->
                     AdaptiveContentBox(maxWidth = listMax) {
-                        RankingList(
-                            modes = viewModel.modes,
-                            onModeSelect = viewModel::onPageSelected,
-                            stateFor = viewModel::stateFor,
-                            // 日期变更时换复合键，让 RankingList 绑定对应日期的 PagedState
-                            stateKey = selectedDate.orEmpty(),
-                            onRetry = viewModel::retry,
-                            onLoadMore = viewModel::loadMore,
-                            emptyText = filteredEmptyText,
-                            filter = filter,
-                            filterKey = filterKey,
-                            filteredEmptyText = filteredEmptyText,
-                            skeleton = { RankingIllustSkeleton(gridMinColumnWidth = RANKING_GRID_MIN_COLUMN_WIDTH) },
-                            gridMinColumnWidth = RANKING_GRID_MIN_COLUMN_WIDTH,
-                            listHeader = { EraHeader(selectedDate, eraChips, viewModel) },
-                        ) { item, rank ->
-                            IllustCard(
-                                rank = rank,
-                                coverHeight = 220.dp,
-                                illust = item,
-                                onClick = { selected = item },
-                                onToggleFavorite = { fav -> viewModel.toggleIllustFavorite(item.id, fav) },
-                                onOpenAuthor = { item.user?.id?.let(onOpenUser) },
-                                onTagClick = onSearchTag,
-                            )
-                        }
+                        rankingListContent(Modifier) { selected = it }
                     }
                 },
                 detailPane = {
-                    IllustDetailPane(
+                    IllustDetailWithCommentsPane(
                         selectedId = selected?.id,
-                        strings = detailStrings,
                         placeholder = stringResource(R.string.ranking_preview_placeholder),
                         onOpenUser = onOpenUser,
                         onOpenViewer = onOpenViewer,
-                        comments = { onBackToDetail ->
-                            CommentPane(
-                                commentVm = commentVm,
-                                onOpenUser = onOpenUser,
-                                onBackToDetail = onBackToDetail,
-                            )
-                        },
-                        onOpenComments = { selected?.let { commentVm.switchTo(CommentTarget.ILLUST, it.id) } },
-                        viewModel = detailVm,
                         onSearchTag = onSearchTag,
                     )
                 },
             )
         } else {
-            RankingList(
-                modes = viewModel.modes,
-                onModeSelect = viewModel::onPageSelected,
-                stateFor = viewModel::stateFor,
-                stateKey = selectedDate.orEmpty(),
-                onRetry = viewModel::retry,
-                onLoadMore = viewModel::loadMore,
-                modifier = Modifier.padding(padding),
-                emptyText = filteredEmptyText,
-                filter = filter,
-                filterKey = filterKey,
-                filteredEmptyText = filteredEmptyText,
-                skeleton = { RankingIllustSkeleton(gridMinColumnWidth = RANKING_GRID_MIN_COLUMN_WIDTH) },
-                gridMinColumnWidth = RANKING_GRID_MIN_COLUMN_WIDTH,
-                listHeader = { EraHeader(selectedDate, eraChips, viewModel) },
-            ) { item, rank ->
-                IllustCard(
-                    rank = rank,
-                    coverHeight = 220.dp,
-                    illust = item,
-                    onClick = { onOpenIllust(item.id) },
-                    onToggleFavorite = { fav -> viewModel.toggleIllustFavorite(item.id, fav) },
-                    onOpenAuthor = { item.user?.id?.let(onOpenUser) },
-                    onTagClick = onSearchTag,
-                )
-            }
+            rankingListContent(Modifier.padding(padding)) { onOpenIllust(it.id) }
         }
     }
 }

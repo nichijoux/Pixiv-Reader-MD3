@@ -5,6 +5,9 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.ImageUrls
 import com.pixiv.reader.core.ui.component.card.NovelCardData
 
+/** Gson 线程安全但创建有开销，整个模块共享一个实例。 */
+internal val USER_PAYLOAD_GSON = Gson()
+
 /**
  * 快照是手写的 org.json 扁平字段，须逐字段映射（不能直接反序列化 Illust）：
  * 缺宽高会让卡片固定高度裁剪中间，故解析失败一律回退 fallback 最小数据。
@@ -25,10 +28,10 @@ internal fun restoreIllust(
             id = parsed.optLong("id", fallbackId),
             title = parsed.optString("title").ifEmpty { fallbackTitle.orEmpty() },
             image_urls = ImageUrls(medium = parsed.optString("coverUrl").ifEmpty { fallbackCoverUrl.orEmpty() }),
-            width = parsed.optInt("width") ?: 0,
-            height = parsed.optInt("height") ?: 0,
+            width = parsed.optInt("width"),
+            height = parsed.optInt("height"),
             total_bookmarks = parsed.optInt("bookmarks").takeIf { it != 0 },
-            page_count = parsed.optInt("pageCount") ?: 0,
+            page_count = parsed.optInt("pageCount"),
             is_bookmarked = if (parsed.has("isBookmarked")) parsed.optBoolean("isBookmarked") else null,
         )
     }
@@ -44,7 +47,7 @@ internal fun restoreIllust(
 /** 稍后再看存的是完整 Illust 的 Gson 快照（字段全可空/基本类型，缺失落 JVM 默认值），可直接反序列化。 */
 internal fun restoreIllust(
     payloadJson: String?,
-    gson: Gson,
+    gson: Gson = USER_PAYLOAD_GSON,
     fallbackId: Long,
     fallbackTitle: String?,
     fallbackCoverUrl: String?,
@@ -62,7 +65,7 @@ internal fun restoreIllust(
  */
 internal fun restoreNovelCardData(
     payloadJson: String?,
-    gson: Gson,
+    gson: Gson = USER_PAYLOAD_GSON,
     fallbackId: Long,
     fallbackTitle: String?,
     fallbackCoverUrl: String?,

@@ -1,9 +1,11 @@
 package com.pixiv.reader.feature.user.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -36,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
@@ -45,11 +48,10 @@ import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
 import com.pixiv.reader.core.ui.component.input.PixivSheetHeader
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun NovelFileNameTemplateDialog(
     initialSingle: String,
@@ -62,53 +64,33 @@ internal fun NovelFileNameTemplateDialog(
     var activeScope by rememberSaveable { mutableIntStateOf(0) }
     var singleTemplate by rememberSaveable { mutableStateOf(initialSingle) }
     var seriesTemplate by rememberSaveable { mutableStateOf(initialSeries) }
-    var showHelp by rememberSaveable { mutableStateOf(false) }
     val editingSeries = activeScope == 1
     val activeTemplate = if (editingSeries) seriesTemplate else singleTemplate
 
-    fun appendToken(token: String) {
-        if (editingSeries) seriesTemplate += token else singleTemplate += token
-    }
-
     // 预览必须与真实导出走同一函数、同一回退默认，否则用户看到的文件名与实际不符。
-    val preview = if (editingSeries) {
-        renderNovelFileName(
-            template = seriesTemplate,
-            title = stringResource(R.string.me_file_name_preview_title),
-            author = stringResource(R.string.me_file_name_preview_author),
-            id = 123456L,
-            seriesTitle = stringResource(R.string.me_file_name_preview_series),
-            publishDate = "2024-05-01",
-            favoriteCount = 8888,
-            fallbackTemplate = NovelFileNameTemplate.DEFAULT_SERIES,
-        )
-    } else {
-        renderNovelFileName(
-            template = singleTemplate,
-            title = stringResource(R.string.me_file_name_preview_title),
-            author = stringResource(R.string.me_file_name_preview_author),
-            id = 123456L,
-            seriesTitle = null,
-            publishDate = "2024-05-01",
-            favoriteCount = 8888,
-            fallbackTemplate = NovelFileNameTemplate.DEFAULT_SINGLE,
-        )
-    }
+    val preview = renderNovelFileName(
+        template = activeTemplate,
+        title = stringResource(R.string.me_file_name_preview_title),
+        author = stringResource(R.string.me_file_name_preview_author),
+        id = 123456L,
+        seriesTitle = if (editingSeries) stringResource(R.string.me_file_name_preview_series) else null,
+        publishDate = "2024-05-01",
+        favoriteCount = 8888,
+        fallbackTemplate = if (editingSeries) NovelFileNameTemplate.DEFAULT_SERIES else NovelFileNameTemplate.DEFAULT_SINGLE,
+    )
 
-    PixivBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Spacing.lgPlus)
-                .padding(bottom = Spacing.lgPlus),
-        ) {
-            PixivSheetHeader(
-                title = stringResource(R.string.me_novel_file_name_template),
-                icon = Icons.Filled.Description,
-                accent = SettingAccentOrange,
-            )
+    FileNameTemplateSheet(
+        titleRes = R.string.me_novel_file_name_template,
+        icon = Icons.Filled.Description,
+        helpDescRes = R.string.me_file_name_placeholder_desc,
+        tokens = NovelFileNameTemplate.ALL,
+        onAppendToken = { token ->
+            if (editingSeries) seriesTemplate += token else singleTemplate += token
+        },
+        onSave = { onSave(singleTemplate, seriesTemplate) },
+        onReset = onReset,
+        onDismiss = onDismiss,
+        inputContent = {
             PillSegmentedRow(
                 options = listOf(
                     false to R.string.me_file_name_scope_single,
@@ -137,6 +119,59 @@ internal fun NovelFileNameTemplateDialog(
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
             )
+        },
+        previewContent = {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = Spacing.md),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                Text(
+                    text = stringResource(R.string.me_file_name_preview),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "$preview.txt",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun FileNameTemplateSheet(
+    @StringRes titleRes: Int,
+    icon: ImageVector,
+    @StringRes helpDescRes: Int,
+    tokens: List<String>,
+    onAppendToken: (String) -> Unit,
+    onSave: () -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+    inputContent: @Composable ColumnScope.() -> Unit,
+    previewContent: @Composable ColumnScope.() -> Unit,
+) {
+    var showHelp by rememberSaveable { mutableStateOf(false) }
+
+    PixivBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.lgPlus)
+                .padding(bottom = Spacing.lgPlus),
+        ) {
+            PixivSheetHeader(
+                title = stringResource(titleRes),
+                icon = icon,
+                accent = SettingAccentOrange,
+            )
+            inputContent()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -159,7 +194,7 @@ internal fun NovelFileNameTemplateDialog(
             }
             AnimatedVisibility(visible = showHelp) {
                 Text(
-                    text = stringResource(R.string.me_file_name_placeholder_desc),
+                    text = stringResource(helpDescRes),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = Spacing.xs),
@@ -169,9 +204,9 @@ internal fun NovelFileNameTemplateDialog(
                 modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
             ) {
-                NovelFileNameTemplate.ALL.forEach { token ->
+                tokens.forEach { token ->
                     SuggestionChip(
-                        onClick = { appendToken(token) },
+                        onClick = { onAppendToken(token) },
                         label = { Text(token) },
                         shape = AppShapes.pill,
                         colors = SuggestionChipDefaults.suggestionChipColors(
@@ -181,22 +216,7 @@ internal fun NovelFileNameTemplateDialog(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = Spacing.md),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                Text(
-                    text = stringResource(R.string.me_file_name_preview),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "$preview.txt",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-            }
+            previewContent()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -214,7 +234,7 @@ internal fun NovelFileNameTemplateDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Button(onClick = { onSave(singleTemplate, seriesTemplate) }, shape = AppShapes.pill) {
+                Button(onClick = onSave, shape = AppShapes.pill) {
                     Text(
                         text = stringResource(R.string.me_save),
                         fontWeight = FontWeight.SemiBold,

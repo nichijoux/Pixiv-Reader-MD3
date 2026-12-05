@@ -45,13 +45,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
 import com.pixiv.reader.core.comment.state.CommentListViewModel
-import com.pixiv.reader.core.comment.state.CommentTarget
-import com.pixiv.reader.core.comment.ui.CommentPane
+import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
 import com.pixiv.reader.core.network.illust.IllustViewModel
 import com.pixiv.reader.core.network.novel.NovelViewModel
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
-import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
@@ -329,19 +326,9 @@ fun UserRoute(
                                 pagerModifier = Modifier.weight(1f),
                                 pageContent = { _, tab ->
                                     when (tab) {
-                                        UserSection.ILLUST -> SectionIllust(
-                                            paged = viewModel.illustPaged,
+                                        UserSection.ILLUST, UserSection.MANGA -> SectionIllust(
+                                            paged = if (tab == UserSection.ILLUST) viewModel.illustPaged else viewModel.mangaPaged,
                                             // 平板（pane 启用）→ 右栏详情；手机 → 全屏路由
-                                            onOpenIllust = { id ->
-                                                if (detailPaneEnabled) selectedIllustId = id else onOpenIllust(id)
-                                            },
-                                            onOpenUser = onOpenUser,
-                                            onToggleFavorite = viewModel::toggleIllustFavorite,
-                                            onRetry = viewModel::load,
-                                            onLoadMore = viewModel::loadMore,
-                                        )
-                                        UserSection.MANGA -> SectionIllust(
-                                            paged = viewModel.mangaPaged,
                                             onOpenIllust = { id ->
                                                 if (detailPaneEnabled) selectedIllustId = id else onOpenIllust(id)
                                             },
@@ -436,36 +423,13 @@ fun UserRoute(
                             selectedSeriesId = id
                         },
                     )
-                    lastIllustId != null -> IllustDetailPane(
+                    lastIllustId != null -> IllustDetailWithCommentsPane(
                         selectedId = lastIllustId,
-                        strings = IllustDetailStrings(
-                            loadRetry = stringResource(R.string.user_illust_load_retry),
-                            fullscreen = stringResource(R.string.user_illust_fullscreen),
-                            statView = stringResource(R.string.user_illust_stat_view),
-                            statBookmark = stringResource(R.string.user_illust_stat_bookmark),
-                            statPages = stringResource(R.string.user_illust_stat_pages),
-                            expand = stringResource(R.string.user_illust_expand),
-                            collapse = stringResource(R.string.user_illust_collapse),
-                            follow = stringResource(R.string.user_illust_follow),
-                            followed = stringResource(R.string.user_illust_followed),
-                            related = stringResource(R.string.user_illust_related),
-                            bookmark = stringResource(R.string.user_illust_bookmark),
-                            bookmarked = stringResource(R.string.user_illust_bookmarked),
-                            download = stringResource(R.string.user_illust_download),
-                            comments = stringResource(R.string.user_illust_comments),
-                        ),
                         placeholder = stringResource(R.string.user_pane_placeholder),
                         onOpenUser = onOpenUser,
                         onOpenViewer = onOpenViewer,
-                        comments = { onBackToDetail ->
-                            CommentPane(
-                                commentVm = commentVm,
-                                onOpenUser = onOpenUser,
-                                onBackToDetail = onBackToDetail,
-                            )
-                        },
-                        onOpenComments = { selectedIllustId?.let { commentVm.switchTo(CommentTarget.ILLUST, it) } },
-                        viewModel = illustDetailVm,
+                        detailVm = illustDetailVm,
+                        commentVm = commentVm,
                     )
                 }
             },

@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,23 +24,53 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.reader.feature.user.state.UserBookmarksViewModel
-import com.pixiv.reader.feature.user.R
+import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.list.PagedFeed
-import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
+import com.pixiv.reader.core.ui.component.list.PagedUiState
 import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.feature.user.R
+import com.pixiv.reader.feature.user.state.UserBookmarksViewModel
+import com.pixiv.reader.feature.user.state.UserRestrictedPagedViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserBookmarksRoute(
     onBack: () -> Unit,
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
     viewModel: UserBookmarksViewModel = hiltViewModel(),
+) {
+    UserRestrictedListScaffold(
+        titleRes = R.string.user_bookmarks_title,
+        emptyTextRes = R.string.user_bookmarks_empty,
+        onBack = onBack,
+        viewModel = viewModel,
+    ) { state, navBarBottom ->
+        IllustWaterfallGrid(
+            illusts = state.items,
+            onItemClick = onOpenIllust,
+            onLoadMore = viewModel::loadMore,
+            hasMore = state.hasMore,
+            isLoadingMore = state.isLoadingMore,
+            error = state.error,
+            contentPadding = PaddingValues(start = Spacing.md, end = Spacing.md, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
+            onOpenUser = onOpenUser,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun <T> UserRestrictedListScaffold(
+    @StringRes titleRes: Int,
+    @StringRes emptyTextRes: Int,
+    onBack: () -> Unit,
+    viewModel: UserRestrictedPagedViewModel<T>,
+    content: @Composable (state: PagedUiState<T>, navBarBottom: Dp) -> Unit,
 ) {
     val restrict by viewModel.restrict.collectAsStateWithLifecycle()
 
@@ -48,7 +79,7 @@ fun UserBookmarksRoute(
             TopAppBar(
                 title = {
                     Text(
-                        text = stringResource(R.string.user_bookmarks_title),
+                        text = stringResource(titleRes),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -83,21 +114,11 @@ fun UserBookmarksRoute(
                 }
                 PagedFeed(
                     paged = viewModel.paged,
-                    emptyText = stringResource(R.string.user_bookmarks_empty),
+                    emptyText = stringResource(emptyTextRes),
                     onRetry = viewModel::load,
                     modifier = Modifier.weight(1f),
                 ) { state ->
-                    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                    IllustWaterfallGrid(
-                        illusts = state.items,
-                        onItemClick = onOpenIllust,
-                        onLoadMore = viewModel::loadMore,
-                        hasMore = state.hasMore,
-                        isLoadingMore = state.isLoadingMore,
-                        error = state.error,
-                        contentPadding = PaddingValues(start = Spacing.md, end = Spacing.md, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
-                        onOpenUser = onOpenUser,
-                    )
+                    content(state, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
                 }
             }
         }

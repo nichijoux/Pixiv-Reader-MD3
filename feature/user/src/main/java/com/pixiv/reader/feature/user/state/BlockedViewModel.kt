@@ -12,6 +12,7 @@ import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.feature.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -34,22 +35,24 @@ class BlockedViewModel @Inject constructor(
     private val _mutedTags = MutableStateFlow<List<MuteTag>>(emptyList())
     val mutedTags: StateFlow<List<MuteTag>> = _mutedTags.asStateFlow()
 
-    val localTags: StateFlow<List<String>> =
-        userPreferences.mutedTags.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val localTags: StateFlow<List<String>> = userPreferences.mutedTags.asPrefState(emptyList())
 
     /** 键形式为 `type:id`（`illust:123` / `novel:456`），与卡片长按屏蔽写入一致。 */
-    val localBlockedWorks: StateFlow<Set<String>> =
-        userPreferences.blockedTargets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    val localBlockedWorks: StateFlow<Set<String>> = userPreferences.blockedTargets.asPrefState(emptySet())
 
     /** 纯本地屏蔽画师映射（userId -> userName），不消耗官方拉黑名额。 */
-    val localBlockedUsers: StateFlow<Map<Long, String>> =
-        userPreferences.blockedUsers.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    val localBlockedUsers: StateFlow<Map<Long, String>> = userPreferences.blockedUsers.asPrefState(emptyMap())
 
-    val filterSpamComments: StateFlow<Boolean> =
-        userPreferences.filterSpamComments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val filterSpamComments: StateFlow<Boolean> = userPreferences.filterSpamComments.asPrefState(false)
 
-    val commentFilterRules: StateFlow<List<String>> =
-        userPreferences.commentFilterRules.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val commentFilterRules: StateFlow<List<String>> = userPreferences.commentFilterRules.asPrefState(emptyList())
+
+    private fun <T> Flow<T>.asPrefState(initial: T): StateFlow<T> =
+        stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
+
+    private fun launchPrefSafe(block: suspend UserPreferences.() -> Unit) {
+        viewModelScope.launch { runCatching { userPreferences.block() } }
+    }
 
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -76,61 +79,32 @@ class BlockedViewModel @Inject constructor(
     /** 原子追加：读改写会覆盖并发写入或未订阅时的初始空列表。 */
     fun addLocalTag(tag: String) {
         val t = tag.trim()
-        if (t.isBlank()) return
-        viewModelScope.launch {
-            runCatching { userPreferences.addMutedTag(t) }
-        }
+        if (t.isNotBlank()) launchPrefSafe { addMutedTag(t) }
     }
 
-    fun removeLocalTag(tag: String) {
-        viewModelScope.launch {
-            runCatching { userPreferences.removeMutedTag(tag) }
-        }
-    }
+    fun removeLocalTag(tag: String) = launchPrefSafe { removeMutedTag(tag) }
 
-    fun clearLocalTags() {
-        viewModelScope.launch {
-            runCatching { userPreferences.setMutedTags(emptyList()) }
-        }
-    }
+    fun clearLocalTags() = launchPrefSafe { setMutedTags(emptyList()) }
 
     // ── 本地屏蔽作品（就地屏蔽） ──
 
     fun removeLocalBlockedWork(key: String) {
         val parts = key.split(':')
         if (parts.size != 2) return
-        val type = parts[0]
         val id = parts[1].toLongOrNull() ?: return
-        viewModelScope.launch {
-            runCatching { userPreferences.removeBlockedTarget(type, id) }
-        }
+        launchPrefSafe { removeBlockedTarget(parts[0], id) }
     }
 
-    fun removeLocalBlockedUser(userId: Long) {
-        viewModelScope.launch {
-            runCatching { userPreferences.removeBlockedUser(userId) }
-        }
-    }
+    fun removeLocalBlockedUser(userId: Long) = launchPrefSafe { removeBlockedUser(userId) }
 
-    fun setFilterSpamComments(enabled: Boolean) {
-        viewModelScope.launch {
-            runCatching { userPreferences.setFilterSpamComments(enabled) }
-        }
-    }
+    fun setFilterSpamComments(enabled: Boolean) = launchPrefSafe { setFilterSpamComments(enabled) }
 
     fun addCommentFilterRule(rule: String) {
         val r = rule.trim()
-        if (r.isBlank()) return
-        viewModelScope.launch {
-            runCatching { userPreferences.addCommentFilterRule(r) }
-        }
+        if (r.isNotBlank()) launchPrefSafe { addCommentFilterRule(r) }
     }
 
-    fun removeCommentFilterRule(rule: String) {
-        viewModelScope.launch {
-            runCatching { userPreferences.removeCommentFilterRule(rule) }
-        }
-    }
+    fun removeCommentFilterRule(rule: String) = launchPrefSafe { removeCommentFilterRule(rule) }
 
     fun unblockUser(muted: MuteUser) {
         val uid = muted.user?.id ?: return
