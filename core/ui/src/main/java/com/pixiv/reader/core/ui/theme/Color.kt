@@ -107,8 +107,6 @@ val SuccessLight = Color(0xFF2E7D32)
 
 val SuccessDark = Color(0xFF81C784)
 
-val PixivBlue = Color(0xFF0096FA)
-
 /**
  * 设置行/导航点缀色组（tone-40 档）。容器底 = 12% alpha、图标 tint = 色值本身；
  * 与 [DarkSettingAccent*] 由 [resolveAccent] 随明暗映射，12%/18% 淡底上均 ≥4.0:1。

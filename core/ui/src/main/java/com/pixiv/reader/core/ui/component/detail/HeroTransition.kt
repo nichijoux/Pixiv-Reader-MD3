@@ -169,32 +169,3 @@ fun Modifier.heroReturnChrome(): Modifier {
             .graphicsLayer { alpha = if (isTransitionActive) opacity else 1f }
     }
 }
-
-/** 详情加载期一次性消费 [HeroSeed] 渲染占位衔接 morph；无种子（深链/平板直切）时不渲染。 */
-@Composable
-fun HeroSeedCover(
-    key: String,
-    modifier: Modifier = Modifier,
-    height: Dp? = null,
-    contentScale: ContentScale = ContentScale.Crop,
-) {
-    // remember 缓存 consume 结果：种子取出即删，避免重组二次消费拿到 null
-    val seed = remember(key) { HeroSeedStore.consume(key) } ?: return
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (height != null) Modifier.height(height)
-                // 1.5f 与 IllustPagePager 通用兜底一致，避免接棒高度跳变
-                else Modifier.aspectRatio(seed.aspectRatio ?: 1.5f),
-            )
-            .heroBoundsModifier(key),
-    ) {
-        PixivImage(
-            url = seed.coverUrl.ifBlank { null },
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = contentScale,
-        )
-    }
-}

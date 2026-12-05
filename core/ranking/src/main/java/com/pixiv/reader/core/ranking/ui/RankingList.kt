@@ -38,7 +38,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.ranking.state.RankingModeInfo
@@ -121,35 +120,31 @@ fun <T> RankingList(
                     listHeader()
                 }
             }
+            val selectedTabIndex = pagerState.currentPage.coerceIn(0, (modes.size - 1).coerceAtLeast(0))
+            val tabsContent: @Composable () -> Unit = {
+                for (index in modes.indices) {
+                    Tab(
+                        selected = pagerState.currentPage == index,
+                        onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                        text = { Text(stringResource(modes[index].labelRes)) },
+                    )
+                }
+            }
             if (modes.size <= CENTERED_TAB_MAX) {
                 PrimaryTabRow(
                     modifier = Modifier.heroReturnChrome(),
-                    selectedTabIndex = pagerState.currentPage.coerceIn(0, (modes.size - 1).coerceAtLeast(0)),
+                    selectedTabIndex = selectedTabIndex,
                     containerColor = MaterialTheme.colorScheme.surface,
-                ) {
-                    for (index in modes.indices) {
-                        Tab(
-                            selected = pagerState.currentPage == index,
-                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                            text = { Text(stringResource(modes[index].labelRes)) },
-                        )
-                    }
-                }
+                    tabs = tabsContent,
+                )
             } else {
                 PrimaryScrollableTabRow(
                     modifier = Modifier.heroReturnChrome(),
-                    selectedTabIndex = pagerState.currentPage.coerceIn(0, (modes.size - 1).coerceAtLeast(0)),
+                    selectedTabIndex = selectedTabIndex,
                     edgePadding = Spacing.sm,
                     containerColor = MaterialTheme.colorScheme.surface,
-                ) {
-                    for (index in modes.indices) {
-                        Tab(
-                            selected = pagerState.currentPage == index,
-                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                            text = { Text(stringResource(modes[index].labelRes)) },
-                        )
-                    }
-                }
+                    tabs = tabsContent,
+                )
             }
             HorizontalPager(
                 state = pagerState,
@@ -189,11 +184,10 @@ fun <T> RankingList(
                                 FeedPhase.CONTENT -> RankingPage(
                                     modeValue = mode.value,
                                     items = items,
-                                    isLoading = isLoading || (hasMore && !isActivated && items.isEmpty()),
+                                    canContinue = canContinue,
                                     isLoadingMore = isLoadingMore,
                                     hasMore = hasMore,
                                     error = error,
-                                    onRetry = onRetry,
                                     onLoadMore = onLoadMore,
                                     emptyText = emptyText,
                                     filter = filter,
@@ -226,11 +220,10 @@ fun <T> RankingList(
 private fun <T> RankingPage(
     modeValue: String,
     items: List<T>,
-    isLoading: Boolean,
+    canContinue: Boolean,
     isLoadingMore: Boolean,
     hasMore: Boolean,
     error: String?,
-    onRetry: (String) -> Unit,
     onLoadMore: (String) -> Unit,
     emptyText: String,
     filter: ((T) -> Boolean)?,
@@ -240,118 +233,87 @@ private fun <T> RankingPage(
     itemContent: @Composable (T, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val canContinue = hasMore && !isLoading
-    when (feedPhase(loading = isLoading, hasItems = items.isNotEmpty() || canContinue, hasError = error != null)) {
-        FeedPhase.LOADING -> LoadingBox(modifier)
-        FeedPhase.ERROR -> ErrorBox(
-            message = error,
-            onRetry = { onRetry(modeValue) },
-            modifier = modifier,
-        )
-        FeedPhase.EMPTY -> EmptyBox(emptyText, modifier)
-        FeedPhase.CONTENT -> {
-            val contentFilter = LocalContentFilter.current
-            // 名次取该项在原始 items 中的位置 + 1（过滤只隐藏不匹配项，不重排）。
-            // 结果随 (items, filterKey, contentFilter) 记忆：filter 谓词本身不稳定，避免每次重组全量重算
-            val visibleIndexed = remember(items, filterKey, contentFilter) {
-                items.withIndex().filter { (_, item) ->
-                    contentFilter.acceptsAny(item) && (filter == null || filter(item))
-                }.toList()
+    val contentFilter = LocalContentFilter.current
+    // 名次取该项在原始 items 中的位置 + 1（过滤只隐藏不匹配项，不重排）。
+    // 结果随 (items, filterKey, contentFilter) 记忆：filter 谓词本身不稳定，避免每次重组全量重算
+    val visibleIndexed = remember(items, filterKey, contentFilter) {
+        items.withIndex().filter { (_, item) ->
+            contentFilter.acceptsAny(item) && (filter == null || filter(item))
+        }.toList()
+    }
+    if (visibleIndexed.isNotEmpty()) {
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val listPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl + navBarBottom)
+        if (gridMinColumnWidth != null) {
+            val gridState = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
+            LazyStaggeredGridPrefetchEffect(
+                state = gridState,
+                itemCount = visibleIndexed.size,
+                hasMore = canContinue,
+                isLoadingMore = isLoadingMore,
+                error = error,
+                onLoadMore = { onLoadMore(modeValue) },
+            )
+            LazyVerticalStaggeredGrid(
+                state = gridState,
+                columns = StaggeredGridCells.Adaptive(gridMinColumnWidth),
+                modifier = modifier.fillMaxSize(),
+                contentPadding = listPadding,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalItemSpacing = Spacing.sm,
+            ) {
+                // key 用原始榜单索引：过滤只隐藏不改序、分页只追加，列表内稳定唯一
+                itemsIndexed(visibleIndexed, key = { _, indexed -> indexed.index }) { _, (index, item) ->
+                    Box(modifier = Modifier.fillMaxWidth()) { itemContent(item, index + 1) }
+                }
+                if (canContinue) {
+                    item(key = "load_more", span = StaggeredGridItemSpan.FullLine) {
+                        LoadMoreItem(isLoadingMore, { onLoadMore(modeValue) }, hasMore = hasMore, error = error)
+                    }
+                }
             }
-            if (visibleIndexed.isNotEmpty()) {
-                val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                if (gridMinColumnWidth != null) {
-                    val gridState = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
-                    LazyStaggeredGridPrefetchEffect(
-                        state = gridState,
-                        itemCount = visibleIndexed.size,
-                        hasMore = canContinue,
-                        isLoadingMore = isLoadingMore,
-                        error = error,
-                        onLoadMore = { onLoadMore(modeValue) },
-                    )
-                    LazyVerticalStaggeredGrid(
-                        state = gridState,
-                        columns = StaggeredGridCells.Adaptive(gridMinColumnWidth),
-                        modifier = modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        verticalItemSpacing = Spacing.sm,
-                    ) {
-                        // key 用原始榜单索引：过滤只隐藏不改序、分页只追加，列表内稳定唯一
-                        itemsIndexed(visibleIndexed, key = { _, indexed -> indexed.index }) { _, (index, item) ->
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                itemContent(item, index + 1)
-                            }
-                        }
-                        if (canContinue) {
-                            item(key = "load_more", span = StaggeredGridItemSpan.FullLine) {
-                                LoadMoreItem(
-                                    isLoadingMore = isLoadingMore,
-                                    onLoadMore = { onLoadMore(modeValue) },
-                                    hasMore = hasMore,
-                                    error = error,
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-                    LazyListPrefetchEffect(
-                        state = listState,
-                        itemCount = visibleIndexed.size,
-                        hasMore = canContinue,
-                        isLoadingMore = isLoadingMore,
-                        error = error,
-                        onLoadMore = { onLoadMore(modeValue) },
-                    )
-                    LazyColumn(
-                        state = listState,
-                        modifier = modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
-                    ) {
-                        itemsIndexed(visibleIndexed, key = { _, indexed -> indexed.index }) { _, (index, item) ->
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                itemContent(item, index + 1)
-                            }
-                        }
-                        if (canContinue) {
-                            item(key = "load_more") {
-                                LoadMoreItem(
-                                    isLoadingMore = isLoadingMore,
-                                    onLoadMore = { onLoadMore(modeValue) },
-                                    hasMore = hasMore,
-                                    error = error,
-                                )
-                            }
-                        }
-                    }
+        } else {
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            LazyListPrefetchEffect(
+                state = listState,
+                itemCount = visibleIndexed.size,
+                hasMore = canContinue,
+                isLoadingMore = isLoadingMore,
+                error = error,
+                onLoadMore = { onLoadMore(modeValue) },
+            )
+            LazyColumn(state = listState, modifier = modifier.fillMaxSize(), contentPadding = listPadding) {
+                itemsIndexed(visibleIndexed, key = { _, indexed -> indexed.index }) { _, (index, item) ->
+                    Box(modifier = Modifier.fillMaxWidth()) { itemContent(item, index + 1) }
                 }
-            } else if (canContinue) {
-                // 受上限保护的自动续页入口：跳过连续被过滤的空页
-                LazyColumn(
-                    modifier = modifier.fillMaxSize(),
-                ) {
+                if (canContinue) {
                     item(key = "load_more") {
-                        LoadMoreItem(
-                            isLoadingMore = isLoadingMore,
-                            onLoadMore = { onLoadMore(modeValue) },
-                            hasMore = hasMore,
-                            error = error,
-                            itemCount = items.size,
-                            autoContinueWhenEmpty = true,
-                        )
+                        LoadMoreItem(isLoadingMore, { onLoadMore(modeValue) }, hasMore = hasMore, error = error)
                     }
                 }
-            } else {
-                val emptyMessage = filteredEmptyText
-                    ?: if (contentFilter.isActive && items.isNotEmpty()) {
-                        stringResource(CoreUiR.string.content_filtered_empty)
-                    } else {
-                        emptyText
-                    }
-                EmptyBox(emptyMessage, modifier)
             }
         }
+    } else if (canContinue) {
+        // 受上限保护的自动续页入口：跳过连续被过滤的空页
+        LazyColumn(modifier = modifier.fillMaxSize()) {
+            item(key = "load_more") {
+                LoadMoreItem(
+                    isLoadingMore = isLoadingMore,
+                    onLoadMore = { onLoadMore(modeValue) },
+                    hasMore = hasMore,
+                    error = error,
+                    itemCount = items.size,
+                    autoContinueWhenEmpty = true,
+                )
+            }
+        }
+    } else {
+        val emptyMessage = filteredEmptyText
+            ?: if (contentFilter.isActive && items.isNotEmpty()) {
+                stringResource(CoreUiR.string.content_filtered_empty)
+            } else {
+                emptyText
+            }
+        EmptyBox(emptyMessage, modifier)
     }
 }

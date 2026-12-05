@@ -79,30 +79,3 @@ fun pixivHeroNavPopExit(motionScheme: MotionScheme): ExitTransition {
     return scaleOut(animationSpec = scaleSpec, targetScale = 0.97f) +
         fadeOut(animationSpec = fadeSpec)
 }
-
-/** 平级主 Tab 切换（direction: +1 向右切 / -1 向左切），与底栏滑块同向微移。 */
-fun pixivTabSlideEnter(motionScheme: MotionScheme, direction: Int): EnterTransition {
-    val slideSpec = motionScheme.defaultEffectsSpec<IntOffset>()
-    val scaleSpec = motionScheme.defaultEffectsSpec<Float>()
-    val fadeSpec = motionScheme.defaultEffectsSpec<Float>()
-    return slideInHorizontally(animationSpec = slideSpec) { (it * 0.05f * direction).toInt() } +
-        scaleIn(animationSpec = scaleSpec, initialScale = 0.985f) +
-        fadeIn(animationSpec = fadeSpec)
-}
-
-fun pixivTabSlideExit(motionScheme: MotionScheme, direction: Int): ExitTransition {
-    val slideSpec = motionScheme.fastEffectsSpec<IntOffset>()
-    val fadeSpec = motionScheme.fastEffectsSpec<Float>()
-    return slideOutHorizontally(animationSpec = slideSpec) { (-it * 0.04f * direction).toInt() } +
-        fadeOut(animationSpec = fadeSpec)
-}
-
-fun pixivTabFadeIn(motionScheme: MotionScheme): EnterTransition {
-    val fadeSpec = motionScheme.defaultEffectsSpec<Float>()
-    return fadeIn(animationSpec = fadeSpec)
-}
-
-fun pixivTabFadeOut(motionScheme: MotionScheme): ExitTransition {
-    val fadeSpec = motionScheme.defaultEffectsSpec<Float>()
-    return fadeOut(animationSpec = fadeSpec)
-}

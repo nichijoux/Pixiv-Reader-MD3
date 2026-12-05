@@ -29,7 +29,7 @@ import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 @Composable
 fun IllustDetailPane(
     selectedId: Long?,
-    strings: IllustDetailStrings,
+    strings: IllustDetailStrings = defaultIllustDetailStrings(),
     placeholder: String,
     onOpenUser: (Long) -> Unit,
     onOpenViewer: (Long, Int) -> Unit,

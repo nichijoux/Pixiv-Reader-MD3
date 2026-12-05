@@ -6,7 +6,9 @@ import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
+import com.pixiv.reader.core.ui.component.list.FilteredAutoLoadMoreEffect
 import com.pixiv.reader.core.ui.component.list.LazyStaggeredGridPrefetchEffect
+import com.pixiv.reader.core.ui.component.list.ScrollToTopEffect
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 
 import androidx.compose.foundation.layout.Arrangement
@@ -77,29 +79,19 @@ fun IllustWaterfallGrid(
     val visibleIllusts = remember(illusts, contentFilter) {
         if (!contentFilter.isActive) illusts else illusts.filter { contentFilter.accepts(it) }
     }
-    var autoLoadPages by remember(contentFilter) { mutableIntStateOf(0) }
-    LaunchedEffect(illusts.size, visibleIllusts.size, hasMore, isLoadingMore, error, contentFilter) {
-        if (contentFilter.isActive &&
-            illusts.isNotEmpty() &&
-            visibleIllusts.isEmpty() &&
-            hasMore &&
-            !isLoadingMore &&
-            error == null &&
-            autoLoadPages < MAX_FILTER_AUTO_LOAD_PAGES
-        ) {
-            autoLoadPages++
-            onLoadMore()
-        }
-    }
+    FilteredAutoLoadMoreEffect(
+        contentFilter = contentFilter,
+        rawCount = illusts.size,
+        visibleCount = visibleIllusts.size,
+        hasMore = hasMore,
+        isLoadingMore = isLoadingMore,
+        error = error,
+        onLoadMore = onLoadMore,
+        maxPages = MAX_FILTER_AUTO_LOAD_PAGES,
+    )
 
     val gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState()
-    var lastScrollKey by remember { mutableIntStateOf(scrollToTopKey) }
-    LaunchedEffect(scrollToTopKey) {
-        if (scrollToTopKey != lastScrollKey) {
-            lastScrollKey = scrollToTopKey
-            gridState.animateScrollToItem(0)
-        }
-    }
+    ScrollToTopEffect(scrollToTopKey) { gridState.animateScrollToItem(0) }
     // 距底部 8 项时提前静默拉取下一页数据，避免滑到最底撞墙等待
     LazyStaggeredGridPrefetchEffect(
         state = gridState,

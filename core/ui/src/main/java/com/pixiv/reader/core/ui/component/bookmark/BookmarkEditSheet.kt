@@ -36,8 +36,10 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.BookmarkTag
+import com.pixiv.reader.core.network.favorite.BookmarkEditor
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
@@ -47,6 +49,33 @@ import com.pixiv.reader.core.ui.component.list.isolateVerticalNestedScroll
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.Spacing
+
+/** 直接绑定 [BookmarkEditor] 的便捷重载，省去调用方重复采集 6 条流与转发回调。 */
+@Composable
+fun BookmarkEditSheet(
+    editor: BookmarkEditor,
+    saving: Boolean,
+    onConfirm: () -> Unit,
+) {
+    val open by editor.isOpen.collectAsStateWithLifecycle()
+    val restrict by editor.restrict.collectAsStateWithLifecycle()
+    val savedTags by editor.savedTags.collectAsStateWithLifecycle()
+    val allTags by editor.allTags.collectAsStateWithLifecycle()
+    val tagsLoading by editor.tagsLoading.collectAsStateWithLifecycle()
+    BookmarkEditSheet(
+        visible = open,
+        restrict = restrict,
+        savedTags = savedTags,
+        allTags = allTags,
+        tagsLoading = tagsLoading,
+        saving = saving,
+        onDismiss = editor::close,
+        onRestrictChange = editor::setRestrict,
+        onToggleTag = editor::toggleTag,
+        onCreateTag = editor::createTag,
+        onConfirm = onConfirm,
+    )
+}
 
 /** 收藏编辑弹层（[visible] 为 false 时内部跳过组合，调用方可常驻挂载）。 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)

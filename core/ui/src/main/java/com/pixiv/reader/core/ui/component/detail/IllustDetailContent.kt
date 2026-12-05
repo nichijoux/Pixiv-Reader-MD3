@@ -117,6 +117,11 @@ import com.pixiv.reader.core.ui.component.text.CaptionTranslateBlock
 import com.pixiv.reader.core.ui.component.text.HtmlCaptionText
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.ImageSearch
+import com.pixiv.reader.core.common.parse.ImageReverseSearch
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
@@ -126,7 +131,75 @@ import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.extendedColors
 
-/** core:ui 不依赖 feature 资源，详情文案由调用方经此注入。 */
+/** 收藏心形弹跳动效 + 成功触觉；[targetKey] 切换时重置旧态防跨作品误播。 */
+@Composable
+fun rememberFavoriteBounceScale(targetKey: Any?, isBookmarked: Boolean): Float {
+    val bounce = remember { Animatable(1f) }
+    var wasBookmarked by remember(targetKey) { mutableStateOf(isBookmarked) }
+    val haptic = rememberHapticCue()
+    LaunchedEffect(isBookmarked) {
+        val becameBookmarked = isBookmarked && !wasBookmarked
+        wasBookmarked = isBookmarked
+        if (becameBookmarked) {
+            haptic(PixivHaptics.HapticCue.SUCCESS)
+            bounce.snapTo(0.6f)
+            bounce.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+            )
+        }
+    }
+    return bounce.value
+}
+
+/** 通用以图搜图菜单项（SauceNAO / Ascii2D），供作品详情与全屏查看器复用。 */
+@Composable
+fun ReverseSearchMenuItems(
+    imageUrl: String?,
+    onDismiss: () -> Unit,
+) {
+    if (imageUrl.isNullOrBlank()) return
+    val context = LocalContext.current
+    val items = listOf(
+        R.string.menu_search_saucenao to ImageReverseSearch.saucenaoUrl(imageUrl),
+        R.string.menu_search_ascii2d to ImageReverseSearch.ascii2dUrl(imageUrl),
+    )
+    items.forEach { (labelRes, targetUrl) ->
+        DropdownMenuItem(
+            text = { Text(stringResource(labelRes)) },
+            leadingIcon = { Icon(Icons.Filled.ImageSearch, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+fun defaultIllustDetailStrings(): IllustDetailStrings = IllustDetailStrings(
+    loadRetry = stringResource(R.string.detail_load_retry),
+    fullscreen = stringResource(R.string.detail_action_fullscreen),
+    statView = stringResource(R.string.detail_stat_view),
+    statBookmark = stringResource(R.string.detail_stat_bookmark),
+    statPages = stringResource(R.string.detail_stat_pages),
+    expand = stringResource(R.string.detail_expand),
+    collapse = stringResource(R.string.detail_collapse),
+    follow = stringResource(R.string.follow),
+    followed = stringResource(R.string.following),
+    related = stringResource(R.string.detail_section_related),
+    bookmark = stringResource(R.string.favorite),
+    bookmarked = stringResource(R.string.detail_bookmarked),
+    download = stringResource(R.string.detail_download),
+    comments = stringResource(R.string.detail_comments),
+)
+
+/** core:ui 不依赖 feature 资源，默认经 [defaultIllustDetailStrings] 提供文案，也可由调用方覆写。 */
 data class IllustDetailStrings(
     val loadRetry: String,
     val fullscreen: String,
@@ -155,7 +228,7 @@ fun IllustDetailContent(
     pages: List<IllustPageInfo>,
     ugoiraState: UgoiraState,
     relatedItems: List<Illust>,
-    strings: IllustDetailStrings,
+    strings: IllustDetailStrings = defaultIllustDetailStrings(),
     onPageChange: (Int) -> Unit,
     onOpenViewer: (Int) -> Unit,
     onOpenUser: (Long) -> Unit,
@@ -242,6 +315,15 @@ fun IllustDetailContent(
 
     val pullUpConnection = remember(currentIllustId, gateState) {
         object : NestedScrollConnection {
+            fun applyPullConsumed(consumedY: Float): Offset {
+                if (consumedY == 0f) return Offset.Zero
+                scope.launch { visualPullPx.snapTo(gateState.pullPx) }
+                val nowReady = gateState.isReady
+                if (nowReady && !wasReady) haptic(PixivHaptics.HapticCue.TOGGLE)
+                wasReady = nowReady
+                return Offset(0f, consumedY)
+            }
+
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (relatedExpanded || !latestCanShowRelated || source != NestedScrollSource.UserInput) {
                     return Offset.Zero
@@ -252,16 +334,7 @@ fun IllustDetailContent(
                 } else {
                     gateState.onOverscrollUp(available.y, atBottom = !gridState.canScrollForward)
                 }
-                if (consumedY != 0f) {
-                    scope.launch { visualPullPx.snapTo(gateState.pullPx) }
-                    val nowReady = gateState.isReady
-                    if (nowReady && !wasReady) {
-                        haptic(PixivHaptics.HapticCue.TOGGLE)
-                    }
-                    wasReady = nowReady
-                    return Offset(0f, consumedY)
-                }
-                return Offset.Zero
+                return applyPullConsumed(consumedY)
             }
 
             override fun onPostScroll(
@@ -275,22 +348,10 @@ fun IllustDetailContent(
                 if (consumed.y < -0.5f) {
                     gateState.onListScrolledForward()
                     wasReady = false
-                    if (visualPullPx.value > 0f) {
-                        scope.launch { visualPullPx.snapTo(0f) }
-                    }
+                    if (visualPullPx.value > 0f) scope.launch { visualPullPx.snapTo(0f) }
                     return Offset.Zero
                 }
-                val consumedY = gateState.onOverscrollUp(available.y, atBottom = !gridState.canScrollForward)
-                if (consumedY != 0f) {
-                    scope.launch { visualPullPx.snapTo(gateState.pullPx) }
-                    val nowReady = gateState.isReady
-                    if (nowReady && !wasReady) {
-                        haptic(PixivHaptics.HapticCue.TOGGLE)
-                    }
-                    wasReady = nowReady
-                    return Offset(0f, consumedY)
-                }
-                return Offset.Zero
+                return applyPullConsumed(gateState.onOverscrollUp(available.y, atBottom = !gridState.canScrollForward))
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
@@ -652,8 +713,8 @@ fun IllustPagePager(
                         .build()
                 }
             }
-            // 占位态 pages 为空，跳过 HorizontalPager 防索引越界，在同一 hero 容器内直接展示种子
-            if (placeholderOnly) {
+            @Composable
+            fun PreviewUnderlay() {
                 if (previewRequest != null) {
                     AsyncImage(
                         model = previewRequest,
@@ -663,6 +724,10 @@ fun IllustPagePager(
                         onSuccess = { page0PreviewLoaded = true },
                     )
                 }
+            }
+            // 占位态 pages 为空，跳过 HorizontalPager 防索引越界，在同一 hero 容器内直接展示种子
+            if (placeholderOnly) {
+                PreviewUnderlay()
             } else {
                 HorizontalPager(
                     state = pagerState,
@@ -673,15 +738,7 @@ fun IllustPagePager(
                     if (index == currentPage) {
                         Box {
                             // 仅第 1 页用已缓存的 medium 封面垫底，大图就绪前无空窗且避免多 P 后续页闪出封面图
-                            if (index == 0 && previewRequest != null) {
-                                AsyncImage(
-                                    model = previewRequest,
-                                    contentDescription = null,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Fit,
-                                    onSuccess = { page0PreviewLoaded = true },
-                                )
-                            }
+                            if (index == 0) PreviewUnderlay()
                             val displayRequest = remember(context, p.displayUrl) {
                                 ImageRequest.Builder(context)
                                     .data(p.displayUrl)
@@ -1025,25 +1082,7 @@ private fun ActionButtonsRow(
     onOpenComments: () -> Unit,
     strings: IllustDetailStrings,
 ) {
-    val favoriteBounce = remember { Animatable(1f) }
-    // key 为 illustId：平板 pane 切换作品不重建组合，须重置上一次收藏态防跨作品误播弹跳与触觉
-    var wasBookmarked by remember(illustId) { mutableStateOf(isBookmarked) }
-    val haptic = rememberHapticCue()
-    LaunchedEffect(isBookmarked) {
-        val becameBookmarked = isBookmarked && !wasBookmarked
-        wasBookmarked = isBookmarked
-        if (becameBookmarked) {
-            haptic(PixivHaptics.HapticCue.SUCCESS)
-            favoriteBounce.snapTo(0.6f)
-            favoriteBounce.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-            )
-        }
-    }
+    val favoriteBounceScale = rememberFavoriteBounceScale(illustId, isBookmarked)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1060,8 +1099,8 @@ private fun ActionButtonsRow(
             activeIconTint = MaterialTheme.extendedColors.favorite,
             accent = MaterialTheme.extendedColors.favorite,
             iconModifier = Modifier.graphicsLayer {
-                scaleX = favoriteBounce.value
-                scaleY = favoriteBounce.value
+                scaleX = favoriteBounceScale
+                scaleY = favoriteBounceScale
             },
         )
         VerticalActionButton(

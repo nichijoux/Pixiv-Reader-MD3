@@ -124,17 +124,14 @@ fun DetailActionBottomBar(
                 alpha = (1f - hiddenFraction).coerceIn(0f, 1f)
             }
 
+        val navInsetModifier = if (navigationBarInset) {
+            Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
+        } else {
+            Modifier
+        }
         when (currentStyle) {
-            BottomNavBarStyle.DOCKED -> DockedDetailActionBar(
-                actions = actions,
-                navigationBarInset = navigationBarInset,
-                modifier = animatedModifier,
-            )
-            BottomNavBarStyle.FLOATING_CAPSULE -> FloatingDetailActionBar(
-                actions = actions,
-                navigationBarInset = navigationBarInset,
-                modifier = animatedModifier,
-            )
+            BottomNavBarStyle.DOCKED -> DockedDetailActionBar(actions, navInsetModifier, animatedModifier)
+            BottomNavBarStyle.FLOATING_CAPSULE -> FloatingDetailActionBar(actions, navInsetModifier, animatedModifier)
         }
     }
 }
@@ -142,7 +139,7 @@ fun DetailActionBottomBar(
 @Composable
 private fun DockedDetailActionBar(
     actions: List<DetailBottomAction>,
-    navigationBarInset: Boolean,
+    navInsetModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -160,33 +157,18 @@ private fun DockedDetailActionBar(
                     .align(Alignment.TopCenter),
             )
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (navigationBarInset) {
-                            Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
-                        } else {
-                            Modifier
-                        },
-                    ),
+                modifier = Modifier.fillMaxWidth().then(navInsetModifier),
                 contentAlignment = Alignment.Center,
             ) {
-                Row(
+                DetailActionItemsRow(
+                    actions = actions,
+                    floating = false,
                     modifier = Modifier
                         .widthIn(max = MAX_CONTENT_WIDTH_DP.dp)
                         .fillMaxWidth()
                         .height(NavBarHeight)
                         .padding(horizontal = Spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    actions.forEach { action ->
-                        DetailBottomActionItem(
-                            action = action,
-                            floating = false,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+                )
             }
         }
     }
@@ -195,20 +177,14 @@ private fun DockedDetailActionBar(
 @Composable
 private fun FloatingDetailActionBar(
     actions: List<DetailBottomAction>,
-    navigationBarInset: Boolean,
+    navInsetModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (navigationBarInset) {
-                    Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
-                } else {
-                    Modifier
-                },
-            )
+            .then(navInsetModifier)
             .padding(horizontal = FloatingNavHorizontalMargin)
             .padding(bottom = FloatingNavBottomMargin),
         contentAlignment = Alignment.BottomCenter,
@@ -223,20 +199,24 @@ private fun FloatingDetailActionBar(
             shadowElevation = 6.dp,
             border = BorderStroke(0.5.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(FloatingNavInnerPadding),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                actions.forEach { action ->
-                    DetailBottomActionItem(
-                        action = action,
-                        floating = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            DetailActionItemsRow(
+                actions = actions,
+                floating = true,
+                modifier = Modifier.fillMaxSize().padding(FloatingNavInnerPadding),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailActionItemsRow(
+    actions: List<DetailBottomAction>,
+    floating: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        actions.forEach { action ->
+            DetailBottomActionItem(action = action, floating = floating, modifier = Modifier.weight(1f))
         }
     }
 }

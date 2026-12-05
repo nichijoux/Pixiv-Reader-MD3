@@ -748,25 +748,6 @@ private fun SlidingIndicatorNavigationBar(
 ) {
     if (items.isEmpty()) return
     val colorScheme = MaterialTheme.colorScheme
-    val colorStyle = LocalColorStyleEnabled.current
-    val selectedIndex = items.indexOfFirst { it.route == selectedRoute }
-    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    val dragScaleSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    val density = LocalDensity.current
-
-    val (sliderState, highlightedIndex) = rememberNavBarSliderState(
-        selectedIndex = selectedIndex,
-        itemCount = items.size,
-        spatialSpec = spatialSpec,
-        haptic = haptic,
-    )
-    val dragScaleProgress = animateFloatAsState(
-        targetValue = if (sliderState.isDragging) 1f else 0f,
-        animationSpec = dragScaleSpec,
-        label = "dockedNavDragScale",
-    )
-    val indicatorColors = rememberNavIndicatorColors(items, colorStyle)
-
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = colorScheme.surfaceContainer,
@@ -780,120 +761,16 @@ private fun SlidingIndicatorNavigationBar(
                     .background(colorScheme.outlineVariant.copy(alpha = 0.35f))
                     .align(Alignment.TopCenter),
             )
-            BoxWithConstraints(
+            NavBarSliderTrack(
+                items = items,
+                selectedRoute = selectedRoute,
+                onSelect = onSelect,
+                haptic = haptic,
+                floating = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(NavigationBarDefaults.windowInsets),
-            ) {
-                val itemWidth = maxWidth / items.size
-                val itemWidthPx = with(density) { itemWidth.toPx() }
-                val indicatorWidth = NavIndicatorWidth
-                val baseOffsetPx = with(density) { ((itemWidth - indicatorWidth) / 2).toPx() }
-                val scrubModifier = rememberNavBarScrubModifier(
-                    sliderState = sliderState,
-                    items = items,
-                    selectedIndex = selectedIndex,
-                    itemWidthPx = itemWidthPx,
-                    spatialSpec = spatialSpec,
-                    onSelect = onSelect,
-                    haptic = haptic,
-                )
-
-                Box(modifier = Modifier.fillMaxWidth().then(scrubModifier)) {
-                    if (selectedIndex >= 0 || sliderState.isDragging) {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = NavIndicatorTopPadding)
-                                .size(width = indicatorWidth, height = NavIndicatorHeight)
-                                .graphicsLayer {
-                                    translationX = baseOffsetPx + sliderState.position.value * itemWidthPx
-                                    val scaleProgress = dragScaleProgress.value
-                                    scaleX = 1f + 0.08f * scaleProgress
-                                    scaleY = 1f + 0.06f * scaleProgress
-                                }
-                                .drawBehind {
-                                    val color = interpolateNavIndicatorColor(
-                                        position = sliderState.position.value,
-                                        colors = indicatorColors,
-                                    )
-                                    val radius = size.height / 2f
-                                    drawRoundRect(
-                                        color = color,
-                                        cornerRadius = CornerRadius(radius, radius),
-                                    )
-                                },
-                        )
-                    }
-
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        items.forEachIndexed { index, item ->
-                            val semanticSelected = item.route == selectedRoute
-                            val visualSelected = index == highlightedIndex
-                            val selectedIconTint: Color
-                            val selectedLabelTint: Color
-                            if (colorStyle) {
-                                val accent = resolveAccent(
-                                    if (item.accent == Color.Unspecified) colorScheme.primary else item.accent,
-                                )
-                                selectedIconTint = accent
-                                selectedLabelTint = accent
-                            } else {
-                                selectedIconTint = colorScheme.onSecondaryContainer
-                                selectedLabelTint = colorScheme.onSurface
-                            }
-                            val tourModifier = item.tourTarget?.let { target ->
-                                Modifier.appTourTarget(
-                                    target = target,
-                                    shape = RevealShape.RoundRect(16.dp),
-                                    padding = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
-                                )
-                            } ?: Modifier
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(NavBarHeight)
-                                    .then(tourModifier)
-                                    .semantics(mergeDescendants = true) {
-                                        selected = semanticSelected
-                                        role = Role.Tab
-                                        onClick {
-                                            if (!semanticSelected) {
-                                                haptic(PixivHaptics.HapticCue.SELECT)
-                                            }
-                                            onSelect(item.route)
-                                            true
-                                        }
-                                    }
-                                    .padding(top = NavIndicatorTopPadding),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Top,
-                            ) {
-                                Box(
-                                    modifier = Modifier.height(NavIndicatorHeight),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    NavBarIcon(
-                                        selected = visualSelected,
-                                        icon = item.icon,
-                                        selectedIcon = item.selectedIcon,
-                                        label = item.label,
-                                        tint = if (visualSelected) selectedIconTint else colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Text(
-                                    text = item.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (visualSelected) selectedLabelTint else colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = Spacing.xxs),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            )
         }
     }
 }
@@ -917,25 +794,6 @@ private fun FloatingCapsuleNavigationBar(
 ) {
     if (items.isEmpty()) return
     val colorScheme = MaterialTheme.colorScheme
-    val colorStyle = LocalColorStyleEnabled.current
-    val selectedIndex = items.indexOfFirst { it.route == selectedRoute }
-    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    val dragScaleSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    val density = LocalDensity.current
-
-    val (sliderState, highlightedIndex) = rememberNavBarSliderState(
-        selectedIndex = selectedIndex,
-        itemCount = items.size,
-        spatialSpec = spatialSpec,
-        haptic = haptic,
-    )
-    val dragScaleProgress = animateFloatAsState(
-        targetValue = if (sliderState.isDragging) 1f else 0f,
-        animationSpec = dragScaleSpec,
-        label = "floatingNavDragScale",
-    )
-    val indicatorColors = rememberNavIndicatorColors(items, colorStyle)
-
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -954,105 +812,146 @@ private fun FloatingCapsuleNavigationBar(
             shadowElevation = 6.dp,
             border = BorderStroke(0.5.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
         ) {
-            BoxWithConstraints(
+            NavBarSliderTrack(
+                items = items,
+                selectedRoute = selectedRoute,
+                onSelect = onSelect,
+                haptic = haptic,
+                floating = true,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(FloatingNavInnerPadding),
-            ) {
-                val itemWidth = maxWidth / items.size
-                val indicatorHeight = maxHeight
-                val itemWidthPx = with(density) { itemWidth.toPx() }
-                val scrubModifier = rememberNavBarScrubModifier(
-                    sliderState = sliderState,
-                    items = items,
-                    selectedIndex = selectedIndex,
-                    itemWidthPx = itemWidthPx,
-                    spatialSpec = spatialSpec,
-                    onSelect = onSelect,
-                    haptic = haptic,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NavBarSliderTrack(
+    items: List<AdaptiveNavItem>,
+    selectedRoute: String?,
+    onSelect: (String) -> Unit,
+    haptic: (PixivHaptics.HapticCue) -> Unit,
+    floating: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val colorStyle = LocalColorStyleEnabled.current
+    val selectedIndex = items.indexOfFirst { it.route == selectedRoute }
+    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val dragScaleSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val density = LocalDensity.current
+
+    val (sliderState, highlightedIndex) = rememberNavBarSliderState(
+        selectedIndex = selectedIndex,
+        itemCount = items.size,
+        spatialSpec = spatialSpec,
+        haptic = haptic,
+    )
+    val dragScaleProgress = animateFloatAsState(
+        targetValue = if (sliderState.isDragging) 1f else 0f,
+        animationSpec = dragScaleSpec,
+        label = if (floating) "floatingNavDragScale" else "dockedNavDragScale",
+    )
+    val indicatorColors = rememberNavIndicatorColors(items, colorStyle)
+
+    BoxWithConstraints(modifier = modifier) {
+        val itemWidth = maxWidth / items.size
+        val itemWidthPx = with(density) { itemWidth.toPx() }
+        val indicatorWidth = if (floating) itemWidth else NavIndicatorWidth
+        val indicatorHeight = if (floating) maxHeight else NavIndicatorHeight
+        val baseOffsetPx = if (floating) 0f else with(density) { ((itemWidth - indicatorWidth) / 2).toPx() }
+        val dragScaleX = if (floating) 0.05f else 0.08f
+        val dragScaleY = if (floating) 0.03f else 0.06f
+        val scrubModifier = rememberNavBarScrubModifier(
+            sliderState = sliderState,
+            items = items,
+            selectedIndex = selectedIndex,
+            itemWidthPx = itemWidthPx,
+            spatialSpec = spatialSpec,
+            onSelect = onSelect,
+            haptic = haptic,
+        )
+
+        Box(modifier = (if (floating) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).then(scrubModifier)) {
+            if (selectedIndex >= 0 || sliderState.isDragging) {
+                Box(
+                    modifier = Modifier
+                        .then(if (floating) Modifier else Modifier.padding(top = NavIndicatorTopPadding))
+                        .size(width = indicatorWidth, height = indicatorHeight)
+                        .graphicsLayer {
+                            translationX = baseOffsetPx + sliderState.position.value * itemWidthPx
+                            val scaleProgress = dragScaleProgress.value
+                            scaleX = 1f + dragScaleX * scaleProgress
+                            scaleY = 1f + dragScaleY * scaleProgress
+                        }
+                        .drawBehind {
+                            val color = interpolateNavIndicatorColor(sliderState.position.value, indicatorColors)
+                            val radius = size.height / 2f
+                            drawRoundRect(color = color, cornerRadius = CornerRadius(radius, radius))
+                        },
                 )
+            }
 
-                Box(modifier = Modifier.fillMaxSize().then(scrubModifier)) {
-                    if (selectedIndex >= 0 || sliderState.isDragging) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = itemWidth, height = indicatorHeight)
-                                .graphicsLayer {
-                                    translationX = sliderState.position.value * itemWidthPx
-                                    val scaleProgress = dragScaleProgress.value
-                                    scaleX = 1f + 0.05f * scaleProgress
-                                    scaleY = 1f + 0.03f * scaleProgress
-                                }
-                                .drawBehind {
-                                    val color = interpolateNavIndicatorColor(
-                                        position = sliderState.position.value,
-                                        colors = indicatorColors,
-                                    )
-                                    val radius = size.height / 2f
-                                    drawRoundRect(
-                                        color = color,
-                                        cornerRadius = CornerRadius(radius, radius),
-                                    )
-                                },
+            Row(modifier = if (floating) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
+                items.forEachIndexed { index, item ->
+                    val semanticSelected = item.route == selectedRoute
+                    val visualSelected = index == highlightedIndex
+                    val selectedIconTint: Color
+                    val selectedLabelTint: Color
+                    if (colorStyle) {
+                        val accent = resolveAccent(
+                            if (item.accent == Color.Unspecified) colorScheme.primary else item.accent,
                         )
+                        selectedIconTint = accent
+                        selectedLabelTint = accent
+                    } else {
+                        selectedIconTint = colorScheme.onSecondaryContainer
+                        // 悬浮胶囊中标签位于 secondaryContainer 滑块内，单色模式用 onSecondaryContainer 保对比度
+                        selectedLabelTint = if (floating) colorScheme.onSecondaryContainer else colorScheme.onSurface
                     }
-
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        items.forEachIndexed { index, item ->
-                            val semanticSelected = item.route == selectedRoute
-                            val visualSelected = index == highlightedIndex
-                            val selectedTint = if (colorStyle) {
-                                resolveAccent(
-                                    if (item.accent == Color.Unspecified) colorScheme.primary else item.accent,
-                                )
-                            } else {
-                                // 悬浮胶囊中标签位于 secondaryContainer 滑块内，单色模式用 onSecondaryContainer 保对比度
-                                colorScheme.onSecondaryContainer
+                    val tourModifier = item.tourTarget?.let { target ->
+                        Modifier.appTourTarget(
+                            target = target,
+                            shape = RevealShape.RoundRect(if (floating) 24.dp else 16.dp),
+                            padding = PaddingValues(2.dp),
+                        )
+                    } ?: Modifier
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(if (floating) Modifier.fillMaxHeight() else Modifier.height(NavBarHeight))
+                            .then(tourModifier)
+                            .semantics(mergeDescendants = true) {
+                                selected = semanticSelected
+                                role = Role.Tab
+                                onClick {
+                                    if (!semanticSelected) haptic(PixivHaptics.HapticCue.SELECT)
+                                    onSelect(item.route)
+                                    true
+                                }
                             }
-                            val tourModifier = item.tourTarget?.let { target ->
-                                Modifier.appTourTarget(
-                                    target = target,
-                                    shape = RevealShape.RoundRect(24.dp),
-                                    padding = PaddingValues(2.dp),
-                                )
-                            } ?: Modifier
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .then(tourModifier)
-                                    .semantics(mergeDescendants = true) {
-                                        selected = semanticSelected
-                                        role = Role.Tab
-                                        onClick {
-                                            if (!semanticSelected) {
-                                                haptic(PixivHaptics.HapticCue.SELECT)
-                                            }
-                                            onSelect(item.route)
-                                            true
-                                        }
-                                    },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                NavBarIcon(
-                                    selected = visualSelected,
-                                    icon = item.icon,
-                                    selectedIcon = item.selectedIcon,
-                                    label = item.label,
-                                    tint = if (visualSelected) selectedTint else colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = item.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (visualSelected) selectedTint else colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = Spacing.xxs),
-                                )
+                            .then(if (floating) Modifier else Modifier.padding(top = NavIndicatorTopPadding)),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = if (floating) Arrangement.Center else Arrangement.Top,
+                    ) {
+                        val iconTint = if (visualSelected) selectedIconTint else colorScheme.onSurfaceVariant
+                        if (floating) {
+                            NavBarIcon(visualSelected, item.icon, item.selectedIcon, item.label, iconTint)
+                        } else {
+                            Box(modifier = Modifier.height(NavIndicatorHeight), contentAlignment = Alignment.Center) {
+                                NavBarIcon(visualSelected, item.icon, item.selectedIcon, item.label, iconTint)
                             }
                         }
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (visualSelected) selectedLabelTint else colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = Spacing.xxs),
+                        )
                     }
                 }
             }

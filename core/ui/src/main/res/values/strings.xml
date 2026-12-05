@@ -94,4 +94,18 @@
     <string name="translate_loading">翻译中…</string>
     <string name="translate_result_label">译文</string>
     <string name="translate_open_browser">翻译失败，浏览器打开</string>
+    <!-- 作品详情通用默认文案 -->
+    <string name="detail_load_retry">加载失败，重试</string>
+    <string name="detail_action_fullscreen">全屏</string>
+    <string name="detail_stat_view">浏览</string>
+    <string name="detail_stat_bookmark">收藏</string>
+    <string name="detail_stat_pages">页数</string>
+    <string name="detail_expand">展开</string>
+    <string name="detail_collapse">收起</string>
+    <string name="detail_section_related">相关作品</string>
+    <string name="detail_bookmarked">已收藏</string>
+    <string name="detail_download">下载</string>
+    <string name="detail_comments">评论</string>
+    <string name="menu_search_saucenao">以图搜图 (SauceNAO)</string>
+    <string name="menu_search_ascii2d">以图搜图 (Ascii2D)</string>
 </resources>

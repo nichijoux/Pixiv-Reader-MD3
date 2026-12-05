@@ -4,13 +4,17 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridItemScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,8 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.ui.R
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 
 /** 过滤后空页最多连续自动翻页次数，防止全屏蔽列表无限触发请求。 */
 private const val MAX_AUTO_CONTINUE_PAGES = 10
@@ -166,23 +174,17 @@ fun LazyListPrefetchEffect(
     onLoadMore: () -> Unit,
     headerCount: Int = 0,
     prefetchDistance: Int = DEFAULT_LIST_PREFETCH_DISTANCE,
-) {
-    val latestOnLoadMore by rememberUpdatedState(onLoadMore)
-    val shouldLoadMore by remember(state, itemCount, headerCount, prefetchDistance) {
-        derivedStateOf {
-            val lastVisible = state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            shouldPrefetchNextPage(lastVisible, itemCount, prefetchDistance, headerCount)
-        }
-    }
-    var lastTriggeredCount by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(shouldLoadMore, hasMore, isLoadingMore, error, itemCount) {
-        if (itemCount < lastTriggeredCount) lastTriggeredCount = -1
-        if (shouldLoadMore && hasMore && !isLoadingMore && error == null && itemCount > lastTriggeredCount) {
-            lastTriggeredCount = itemCount
-            latestOnLoadMore()
-        }
-    }
-}
+) = PrefetchNextPageEffect(
+    stateKey = state,
+    lastVisibleIndex = { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 },
+    itemCount = itemCount,
+    hasMore = hasMore,
+    isLoadingMore = isLoadingMore,
+    error = error,
+    onLoadMore = onLoadMore,
+    headerCount = headerCount,
+    prefetchDistance = prefetchDistance,
+)
 
 /** [LazyVerticalStaggeredGrid] 提前分页触发器（双列/多列瀑布流默认提前 8 项续页）。 */
 @Composable
@@ -195,13 +197,33 @@ fun LazyStaggeredGridPrefetchEffect(
     onLoadMore: () -> Unit,
     headerCount: Int = 0,
     prefetchDistance: Int = DEFAULT_GRID_PREFETCH_DISTANCE,
+) = PrefetchNextPageEffect(
+    stateKey = state,
+    lastVisibleIndex = { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 },
+    itemCount = itemCount,
+    hasMore = hasMore,
+    isLoadingMore = isLoadingMore,
+    error = error,
+    onLoadMore = onLoadMore,
+    headerCount = headerCount,
+    prefetchDistance = prefetchDistance,
+)
+
+@Composable
+private fun PrefetchNextPageEffect(
+    stateKey: Any,
+    lastVisibleIndex: () -> Int,
+    itemCount: Int,
+    hasMore: Boolean,
+    isLoadingMore: Boolean,
+    error: String?,
+    onLoadMore: () -> Unit,
+    headerCount: Int,
+    prefetchDistance: Int,
 ) {
     val latestOnLoadMore by rememberUpdatedState(onLoadMore)
-    val shouldLoadMore by remember(state, itemCount, headerCount, prefetchDistance) {
-        derivedStateOf {
-            val lastVisible = state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            shouldPrefetchNextPage(lastVisible, itemCount, prefetchDistance, headerCount)
-        }
+    val shouldLoadMore by remember(stateKey, itemCount, headerCount, prefetchDistance) {
+        derivedStateOf { shouldPrefetchNextPage(lastVisibleIndex(), itemCount, prefetchDistance, headerCount) }
     }
     var lastTriggeredCount by remember { mutableIntStateOf(-1) }
     LaunchedEffect(shouldLoadMore, hasMore, isLoadingMore, error, itemCount) {
@@ -212,3 +234,78 @@ fun LazyStaggeredGridPrefetchEffect(
         }
     }
 }
+
+/** 整页被过滤规则清空时自动受限补拉（最多 [maxPages] 页），防止全屏蔽列表无限请求。 */
+@Composable
+fun FilteredAutoLoadMoreEffect(
+    contentFilter: ContentFilterConfig,
+    rawCount: Int,
+    visibleCount: Int,
+    hasMore: Boolean,
+    isLoadingMore: Boolean,
+    error: String?,
+    onLoadMore: () -> Unit,
+    maxPages: Int = 3,
+) {
+    val latestOnLoadMore by rememberUpdatedState(onLoadMore)
+    var autoLoadPages by remember(contentFilter) { mutableIntStateOf(0) }
+    LaunchedEffect(rawCount, visibleCount, hasMore, isLoadingMore, error, contentFilter) {
+        if (contentFilter.isActive && rawCount > 0 && visibleCount == 0 &&
+            hasMore && !isLoadingMore && error == null && autoLoadPages < maxPages
+        ) {
+            autoLoadPages++
+            latestOnLoadMore()
+        }
+    }
+}
+
+/** 重复点击当前 Tab 时滚回顶部；首次进入不触发。 */
+@Composable
+fun ScrollToTopEffect(scrollKey: Int, scrollToTop: suspend () -> Unit) {
+    val latestScroll by rememberUpdatedState(scrollToTop)
+    var lastKey by remember { mutableIntStateOf(scrollKey) }
+    LaunchedEffect(scrollKey) {
+        if (scrollKey != lastKey) {
+            lastKey = scrollKey
+            latestScroll()
+        }
+    }
+}
+
+/** 下拉刷新从 true 回到 false 时触发一次 SUCCESS 触觉反馈。 */
+@Composable
+fun RefreshHapticEffect(isRefreshing: Boolean) {
+    val haptic = rememberHapticCue()
+    var wasRefreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(isRefreshing) {
+        if (wasRefreshing && !isRefreshing) haptic(PixivHaptics.HapticCue.SUCCESS)
+        wasRefreshing = isRefreshing
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+fun LazyItemScope.animateFeedItem(modifier: Modifier, motionScheme: MotionScheme): Modifier =
+    with(this) {
+        modifier.animateItem(
+            fadeInSpec = motionScheme.fastEffectsSpec(),
+            placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
+        )
+    }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+fun LazyGridItemScope.animateFeedItem(modifier: Modifier, motionScheme: MotionScheme): Modifier =
+    with(this) {
+        modifier.animateItem(
+            fadeInSpec = motionScheme.fastEffectsSpec(),
+            placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
+        )
+    }
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
+fun LazyStaggeredGridItemScope.animateFeedItem(modifier: Modifier, motionScheme: MotionScheme): Modifier =
+    with(this) {
+        modifier.animateItem(
+            fadeInSpec = motionScheme.fastEffectsSpec(),
+            placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
+        )
+    }

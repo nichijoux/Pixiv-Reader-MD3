@@ -85,9 +85,6 @@ class CommentListViewModel @Inject constructor(
     private val target: CommentTarget = CommentTarget.from(savedStateHandle.get<String>("type"))
     private val targetId: Long = savedStateHandle.get<Long>("targetId") ?: 0L
 
-    /** pane 场景经 [switchTo] 切换。 */
-    val commentTarget: CommentTarget get() = _type.value
-
     /** 当前登录用户 id（未登录为 0），用于判定「自己的评论」以暴露删除入口。 */
     val ownUid: Long get() = sessionRepository.session.loggedInUid
 

@@ -37,7 +37,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pixiv.api.model.WatchlistSeries
 import com.pixiv.reader.core.common.format.formatCountForNovel
+import com.pixiv.reader.core.network.session.SeriesDetailInfo
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -56,6 +58,22 @@ data class SeriesCardData(
     val authorName: String? = null,
     val authorAvatarUrl: String? = null,
     val updatedAt: String? = null,
+)
+
+fun WatchlistSeries.toSeriesCardData(
+    info: SeriesDetailInfo?,
+    maskedTitle: String,
+): SeriesCardData = SeriesCardData(
+    title = if (isMasked) mask_text ?: maskedTitle else title,
+    caption = info?.caption,
+    coverUrl = info?.coverUrl,
+    partsCount = published_content_count,
+    totalChars = info?.totalChars ?: 0,
+    isConcluded = info?.isConcluded,
+    watchlisted = true,
+    authorName = user?.name,
+    authorAvatarUrl = user?.profile_image_urls?.best(),
+    updatedAt = (info?.updatedAt ?: last_published_content_datetime)?.take(10),
 )
 
 @OptIn(ExperimentalLayoutApi::class)

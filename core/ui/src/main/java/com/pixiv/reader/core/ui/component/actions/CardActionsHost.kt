@@ -246,44 +246,31 @@ fun CardActionsHost(
                 val isBlocked = c.keyOf(target.targetType, target.targetId) in blockedIds
                 val validAuthorId = target.authorId?.takeIf { it > 0L }
                 val isAuthorBlocked = validAuthorId != null && validAuthorId in blockedUserIds
+                fun toggleAndNotify(msgRes: Int, action: () -> Unit) {
+                    action()
+                    notificationHostState.show(context.getString(msgRes), type = NotificationType.Success)
+                    menuTarget = null
+                }
                 CardActionSheet(
                     target = target,
                     inReadLater = inReadLater,
                     isBlocked = isBlocked,
                     isAuthorBlocked = isAuthorBlocked,
                     onToggleReadLater = {
-                        c.toggleReadLater(target)
-                        notificationHostState.show(
-                            context.getString(
-                                if (inReadLater) R.string.card_msg_read_later_removed
-                                else R.string.card_msg_read_later_added,
-                            ),
-                            type = NotificationType.Success,
-                        )
-                        menuTarget = null
+                        toggleAndNotify(
+                            if (inReadLater) R.string.card_msg_read_later_removed else R.string.card_msg_read_later_added,
+                        ) { c.toggleReadLater(target) }
                     },
                     onToggleBlock = {
-                        c.toggleBlock(target.targetType, target.targetId)
-                        notificationHostState.show(
-                            context.getString(
-                                if (isBlocked) R.string.card_msg_unblocked
-                                else R.string.card_msg_blocked,
-                            ),
-                            type = NotificationType.Success,
-                        )
-                        menuTarget = null
+                        toggleAndNotify(
+                            if (isBlocked) R.string.card_msg_unblocked else R.string.card_msg_blocked,
+                        ) { c.toggleBlock(target.targetType, target.targetId) }
                     },
                     onToggleBlockAuthor = validAuthorId?.let { authorId ->
                         {
-                            c.toggleBlockUser(authorId, target.authorName)
-                            notificationHostState.show(
-                                context.getString(
-                                    if (isAuthorBlocked) R.string.card_msg_author_unblocked
-                                    else R.string.card_msg_author_blocked,
-                                ),
-                                type = NotificationType.Success,
-                            )
-                            menuTarget = null
+                            toggleAndNotify(
+                                if (isAuthorBlocked) R.string.card_msg_author_unblocked else R.string.card_msg_author_blocked,
+                            ) { c.toggleBlockUser(authorId, target.authorName) }
                         }
                     },
                     onDismiss = { menuTarget = null },

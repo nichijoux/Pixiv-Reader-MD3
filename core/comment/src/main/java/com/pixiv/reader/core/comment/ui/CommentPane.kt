@@ -22,14 +22,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pixiv.reader.core.comment.R
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.comment.state.CommentSortOrder
-import com.pixiv.reader.core.comment.R
-import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.comment.state.CommentTarget
+import com.pixiv.reader.core.network.illust.IllustViewModel
+import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
+import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
+import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
 import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.Spacing
 
 /**
  * 评论 pane（Master-Detail 右栏内嵌评论区，首页 / 作品页 / 小说页共用）。
@@ -43,25 +50,7 @@ fun CommentPane(
     onOpenUser: (Long) -> Unit,
     onBackToDetail: () -> Unit,
 ) {
-    val comments by commentVm.sortedComments.collectAsStateWithLifecycle()
-    val rawComments by commentVm.commentsPaged.items.collectAsStateWithLifecycle()
     val sortOrder by commentVm.sortOrder.collectAsStateWithLifecycle()
-    val isLoading by commentVm.commentsPaged.isLoading.collectAsStateWithLifecycle()
-    val isLoadingMore by commentVm.commentsPaged.isLoadingMore.collectAsStateWithLifecycle()
-    val hasMore by commentVm.commentsPaged.hasMore.collectAsStateWithLifecycle()
-    val error by commentVm.commentsPaged.error.collectAsStateWithLifecycle()
-    val replies by commentVm.replies.collectAsStateWithLifecycle()
-    val repliesLoading by commentVm.repliesLoading.collectAsStateWithLifecycle()
-    val repliesFailed by commentVm.repliesFailed.collectAsStateWithLifecycle()
-    val expandedReplies by commentVm.expandedReplies.collectAsStateWithLifecycle()
-    val draft by commentVm.commentDraft.collectAsStateWithLifecycle()
-    val replyTarget by commentVm.replyTarget.collectAsStateWithLifecycle()
-    val stamps by commentVm.stamps.collectAsStateWithLifecycle()
-    val filteredCount by commentVm.filteredCount.collectAsStateWithLifecycle()
-    val showFilteredComments by commentVm.showFilteredComments.collectAsStateWithLifecycle()
-    val translations by commentVm.translations.collectAsStateWithLifecycle()
-    val translatingIds by commentVm.translatingIds.collectAsStateWithLifecycle()
-
     Column(modifier = Modifier.fillMaxSize()) {
         // 顶部返回条：切回详情
         Row(
@@ -85,59 +74,123 @@ fun CommentPane(
             )
             Spacer(Modifier.weight(1f))
             // IconButton 自行消费点击，不会穿透到整行的返回点击
-            IconButton(onClick = commentVm::toggleSortOrder) {
-                Icon(
-                    if (sortOrder == CommentSortOrder.NEWEST_FIRST) {
-                        Icons.Filled.ArrowDownward
-                    } else {
-                        Icons.Filled.ArrowUpward
-                    },
-                    contentDescription = stringResource(
-                        if (sortOrder == CommentSortOrder.NEWEST_FIRST) {
-                            R.string.comment_sort_newest_first
-                        } else {
-                            R.string.comment_sort_oldest_first
-                        }
-                    ),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
+            CommentSortButton(
+                sortOrder = sortOrder,
+                onToggle = commentVm::toggleSortOrder,
+                tint = MaterialTheme.colorScheme.primary,
+            )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        CommentListContent(
-            comments = comments,
-            rawCommentCount = rawComments.size,
-            isLoading = isLoading,
-            isLoadingMore = isLoadingMore,
-            hasMore = hasMore,
-            sortOrder = sortOrder,
-            error = error,
-            replies = replies,
-            repliesLoading = repliesLoading,
-            repliesFailed = repliesFailed,
-            expandedReplies = expandedReplies,
-            draft = draft,
-            replyTarget = replyTarget,
-            stamps = stamps,
-            emptyText = stringResource(R.string.core_comment_empty),
-            onLoadComments = commentVm::loadComments,
-            onLoadMoreComments = commentVm::loadMoreComments,
-            onOpenUser = onOpenUser,
-            onReply = { target, topId -> commentVm.setReplyTarget(target, topId) },
-            onLoadReplies = commentVm::loadReplies,
-            onRetryReplies = commentVm::retryReplies,
-            onToggleRepliesExpanded = commentVm::toggleRepliesExpanded,
-            onDraftChange = commentVm::onCommentDraftChange,
-            onPost = { commentVm.postComment() },
-            onStampPick = { stampId -> commentVm.postComment(stampId) },
-            ownUid = commentVm.ownUid,
-            onDeleteComment = commentVm::deleteComment,
-            filteredCount = filteredCount,
-            showFilteredComments = showFilteredComments,
-            onToggleShowFiltered = commentVm::toggleShowFilteredComments,
-            translations = translations,
-            translatingIds = translatingIds,
-            onTranslateComment = commentVm::toggleTranslateComment,
+        BoundCommentListContent(viewModel = commentVm, onOpenUser = onOpenUser)
+    }
+}
+
+/** 作品详情 + 内嵌评论右栏（Master-Detail 宿主共用），自动托管 [IllustViewModel] 与 [CommentListViewModel]。 */
+@Composable
+fun IllustDetailWithCommentsPane(
+    selectedId: Long?,
+    placeholder: String,
+    onOpenUser: (Long) -> Unit,
+    onOpenViewer: (Long, Int) -> Unit,
+    onSearchTag: (String) -> Unit = {},
+    onOpenBookmarkUsers: ((Long) -> Unit)? = null,
+    strings: IllustDetailStrings = defaultIllustDetailStrings(),
+    detailVm: IllustViewModel = hiltViewModel(),
+    commentVm: CommentListViewModel = hiltViewModel(),
+) {
+    IllustDetailPane(
+        selectedId = selectedId,
+        strings = strings,
+        placeholder = placeholder,
+        onOpenUser = onOpenUser,
+        onOpenViewer = onOpenViewer,
+        comments = { onBackToDetail ->
+            CommentPane(commentVm = commentVm, onOpenUser = onOpenUser, onBackToDetail = onBackToDetail)
+        },
+        onOpenComments = { selectedId?.let { commentVm.switchTo(CommentTarget.ILLUST, it) } },
+        viewModel = detailVm,
+        onSearchTag = onSearchTag,
+        onOpenBookmarkUsers = onOpenBookmarkUsers,
+    )
+}
+
+@Composable
+internal fun CommentSortButton(
+    sortOrder: CommentSortOrder,
+    onToggle: () -> Unit,
+    tint: Color = Color.Unspecified,
+) {
+    val newest = sortOrder == CommentSortOrder.NEWEST_FIRST
+    IconButton(onClick = onToggle) {
+        Icon(
+            imageVector = if (newest) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward,
+            contentDescription = stringResource(
+                if (newest) R.string.comment_sort_newest_first else R.string.comment_sort_oldest_first,
+            ),
+            tint = if (tint == Color.Unspecified) androidx.compose.material3.LocalContentColor.current else tint,
         )
     }
+}
+
+@Composable
+internal fun BoundCommentListContent(
+    viewModel: CommentListViewModel,
+    onOpenUser: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val comments by viewModel.sortedComments.collectAsStateWithLifecycle()
+    val rawComments by viewModel.commentsPaged.items.collectAsStateWithLifecycle()
+    val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
+    val isLoading by viewModel.commentsPaged.isLoading.collectAsStateWithLifecycle()
+    val isLoadingMore by viewModel.commentsPaged.isLoadingMore.collectAsStateWithLifecycle()
+    val hasMore by viewModel.commentsPaged.hasMore.collectAsStateWithLifecycle()
+    val error by viewModel.commentsPaged.error.collectAsStateWithLifecycle()
+    val replies by viewModel.replies.collectAsStateWithLifecycle()
+    val repliesLoading by viewModel.repliesLoading.collectAsStateWithLifecycle()
+    val repliesFailed by viewModel.repliesFailed.collectAsStateWithLifecycle()
+    val expandedReplies by viewModel.expandedReplies.collectAsStateWithLifecycle()
+    val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
+    val replyTarget by viewModel.replyTarget.collectAsStateWithLifecycle()
+    val stamps by viewModel.stamps.collectAsStateWithLifecycle()
+    val filteredCount by viewModel.filteredCount.collectAsStateWithLifecycle()
+    val showFilteredComments by viewModel.showFilteredComments.collectAsStateWithLifecycle()
+    val translations by viewModel.translations.collectAsStateWithLifecycle()
+    val translatingIds by viewModel.translatingIds.collectAsStateWithLifecycle()
+
+    CommentListContent(
+        comments = comments,
+        rawCommentCount = rawComments.size,
+        isLoading = isLoading,
+        isLoadingMore = isLoadingMore,
+        hasMore = hasMore,
+        sortOrder = sortOrder,
+        error = error,
+        replies = replies,
+        repliesLoading = repliesLoading,
+        repliesFailed = repliesFailed,
+        expandedReplies = expandedReplies,
+        draft = draft,
+        replyTarget = replyTarget,
+        stamps = stamps,
+        emptyText = stringResource(R.string.core_comment_empty),
+        onLoadComments = viewModel::loadComments,
+        onLoadMoreComments = viewModel::loadMoreComments,
+        onOpenUser = onOpenUser,
+        onReply = { target, topId -> viewModel.setReplyTarget(target, topId) },
+        onLoadReplies = viewModel::loadReplies,
+        onRetryReplies = viewModel::retryReplies,
+        onToggleRepliesExpanded = viewModel::toggleRepliesExpanded,
+        onDraftChange = viewModel::onCommentDraftChange,
+        onPost = { viewModel.postComment() },
+        onStampPick = { stampId -> viewModel.postComment(stampId) },
+        ownUid = viewModel.ownUid,
+        onDeleteComment = viewModel::deleteComment,
+        filteredCount = filteredCount,
+        showFilteredComments = showFilteredComments,
+        onToggleShowFiltered = viewModel::toggleShowFilteredComments,
+        translations = translations,
+        translatingIds = translatingIds,
+        onTranslateComment = viewModel::toggleTranslateComment,
+        modifier = modifier,
+    )
 }

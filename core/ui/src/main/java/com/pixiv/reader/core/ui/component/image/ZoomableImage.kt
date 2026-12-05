@@ -9,8 +9,6 @@ import coil.compose.AsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableState
 import me.saket.telephoto.zoomable.zoomable
 
-private const val ZOOMED_EPSILON = 0.01f
-
 /** 基于 telephoto 的可缩放图片；放大时通过 [onZoomChanged] 回调 true 供外层 Pager 禁用翻页。 */
 @Composable
 fun ZoomableImage(

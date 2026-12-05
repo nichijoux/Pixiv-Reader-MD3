@@ -95,4 +95,18 @@
     <string name="translate_loading">Translating…</string>
     <string name="translate_result_label">Translation</string>
     <string name="translate_open_browser">Failed · Open in browser</string>
+    <!-- Artwork detail shared defaults -->
+    <string name="detail_load_retry">Load failed · retry</string>
+    <string name="detail_action_fullscreen">Fullscreen</string>
+    <string name="detail_stat_view">Views</string>
+    <string name="detail_stat_bookmark">Bookmarks</string>
+    <string name="detail_stat_pages">Pages</string>
+    <string name="detail_expand">Show more</string>
+    <string name="detail_collapse">Collapse</string>
+    <string name="detail_section_related">Related works</string>
+    <string name="detail_bookmarked">Bookmarked</string>
+    <string name="detail_download">Download</string>
+    <string name="detail_comments">Comments</string>
+    <string name="menu_search_saucenao">Reverse search (SauceNAO)</string>
+    <string name="menu_search_ascii2d">Reverse search (Ascii2D)</string>
 </resources>

@@ -196,36 +196,24 @@ fun CommentInput(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Surface(
-                modifier = Modifier
-                    .widthIn(max = FloatingInputMaxWidth)
-                    .fillMaxWidth(),
+                modifier = Modifier.widthIn(max = FloatingInputMaxWidth).fillMaxWidth(),
                 shape = FloatingCapsuleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 6.dp,
                 border = floatingBorder,
             ) {
                 CommentInputRow(
-                    draft = draft,
-                    onDraftChange = onDraftChange,
-                    handle = handle,
-                    mentionName = mentionName,
-                    panelExpanded = panelExpanded,
-                    floating = true,
-                    onTogglePanel = togglePanel,
-                    onFieldActivated = onFieldActivated,
-                    onSend = onSend,
+                    draft, onDraftChange, handle, mentionName, panelExpanded,
+                    floating = true, onTogglePanel = togglePanel,
+                    onFieldActivated = onFieldActivated, onSend = onSend,
                 )
             }
             AnimatedVisibility(
                 visible = panelExpanded,
-                enter = expandVertically(
-                    animationSpec = motion.defaultSpatialSpec(),
-                    expandFrom = Alignment.Bottom,
-                ) + fadeIn(motion.fastEffectsSpec()),
-                exit = shrinkVertically(
-                    animationSpec = motion.fastSpatialSpec(),
-                    shrinkTowards = Alignment.Bottom,
-                ) + fadeOut(motion.fastEffectsSpec()),
+                enter = expandVertically(motion.defaultSpatialSpec(), expandFrom = Alignment.Bottom) +
+                    fadeIn(motion.fastEffectsSpec()),
+                exit = shrinkVertically(motion.fastSpatialSpec(), shrinkTowards = Alignment.Bottom) +
+                    fadeOut(motion.fastEffectsSpec()),
             ) {
                 Surface(
                     modifier = Modifier
@@ -240,13 +228,8 @@ fun CommentInput(
                 ) {
                     CommentEmojiPanel(
                         stamps = stamps,
-                        onStampPick = { stamp ->
-                            onStampPick?.invoke(stamp)
-                            panelExpanded = false
-                        },
-                        onEmojiPick = { tag ->
-                            handle.insertEmote(tag)?.let(onDraftChange)
-                        },
+                        onStampPick = { onStampPick?.invoke(it); panelExpanded = false },
+                        onEmojiPick = { handle.insertEmote(it)?.let(onDraftChange) },
                         floating = true,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -260,12 +243,7 @@ fun CommentInput(
             shadowElevation = 3.dp,
         ) {
             // 顺序：先导航栏后键盘，IME 打开时导航栏 inset 被消费，不会双重垫高
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding(),
-            ) {
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -273,15 +251,9 @@ fun CommentInput(
                         .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                 )
                 CommentInputRow(
-                    draft = draft,
-                    onDraftChange = onDraftChange,
-                    handle = handle,
-                    mentionName = mentionName,
-                    panelExpanded = panelExpanded,
-                    floating = false,
-                    onTogglePanel = togglePanel,
-                    onFieldActivated = onFieldActivated,
-                    onSend = onSend,
+                    draft, onDraftChange, handle, mentionName, panelExpanded,
+                    floating = false, onTogglePanel = togglePanel,
+                    onFieldActivated = onFieldActivated, onSend = onSend,
                 )
                 AnimatedVisibility(
                     visible = panelExpanded,
@@ -290,17 +262,10 @@ fun CommentInput(
                 ) {
                     CommentEmojiPanel(
                         stamps = stamps,
-                        onStampPick = { stamp ->
-                            onStampPick?.invoke(stamp)
-                            panelExpanded = false
-                        },
-                        onEmojiPick = { tag ->
-                            handle.insertEmote(tag)?.let(onDraftChange)
-                        },
+                        onStampPick = { onStampPick?.invoke(it); panelExpanded = false },
+                        onEmojiPick = { handle.insertEmote(it)?.let(onDraftChange) },
                         floating = false,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(panelHeight),
+                        modifier = Modifier.fillMaxWidth().height(panelHeight),
                     )
                 }
             }

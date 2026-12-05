@@ -266,45 +266,159 @@ private fun CommentRow(
     translatingIds: Set<Long>,
     onTranslateComment: ((Long, String) -> Unit)?,
 ) {
-    val isMine = ownUid > 0L && comment.user?.id == ownUid
+    val bodyText = comment.comment.orEmpty().trim()
+    CommentItemRow(
+        comment = comment,
+        displayBody = comment.comment.orEmpty(),
+        isMine = ownUid > 0L && comment.user?.id == ownUid,
+        avatarSize = Sizes.s36,
+        contentStartPadding = Spacing.smPlus,
+        nameStyle = MaterialTheme.typography.bodyMedium,
+        bodyTopPadding = Spacing.xs,
+        actionsTopPadding = Spacing.xsPlus,
+        rowModifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.smPlus),
+        onOpenUser = onOpenUser,
+        onReply = { onReply(comment) },
+        onDelete = onDeleteComment?.let { cb -> { cb(comment.id) } },
+        translatedText = translations[comment.id],
+        isTranslating = comment.id in translatingIds,
+        onTranslate = if (bodyText.isNotEmpty() && onTranslateComment != null) {
+            { onTranslateComment(comment.id, bodyText) }
+        } else {
+            null
+        },
+    ) {
+        if (comment.has_replies) {
+            LaunchedEffect(comment.id, repliesLoaded) {
+                if (!repliesLoaded && !repliesFailed) onLoadReplies()
+            }
+            if (repliesFailed) {
+                TextButton(onClick = onRetryReplies) { Text(stringResource(UiR.string.retry)) }
+            } else if (repliesLoading && replies.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = Spacing.sm)
+                        .clip(AppShapes.card)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(Spacing.smPlus),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LoadingIndicator()
+                }
+            } else if (replies.isNotEmpty()) {
+                val showAll = expanded || replies.size <= MAX_VISIBLE_REPLIES
+                val visibleReplies = if (showAll) replies else replies.take(MAX_VISIBLE_REPLIES)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = Spacing.sm)
+                        .clip(AppShapes.card)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(horizontal = Spacing.smPlus, vertical = Spacing.sm),
+                ) {
+                    visibleReplies.forEachIndexed { index, reply ->
+                        val parentName = reply.parent_comment?.user?.name
+                        val prefix = if (!parentName.isNullOrBlank()) {
+                            stringResource(R.string.comment_reply_prefix, parentName)
+                        } else {
+                            null
+                        }
+                        val replyTrimmed = reply.comment.orEmpty().trim()
+                        CommentItemRow(
+                            comment = reply,
+                            displayBody = if (prefix != null) prefix + reply.comment.orEmpty() else reply.comment.orEmpty(),
+                            isMine = ownUid > 0L && reply.user?.id == ownUid,
+                            avatarSize = Sizes.s28,
+                            contentStartPadding = Spacing.sm,
+                            nameStyle = MaterialTheme.typography.labelMedium,
+                            bodyTopPadding = Spacing.xxs,
+                            actionsTopPadding = Spacing.xs,
+                            onOpenUser = null,
+                            onReply = { onReply(reply) },
+                            onDelete = onDeleteComment?.let { cb -> { cb(reply.id) } },
+                            translatedText = translations[reply.id],
+                            isTranslating = reply.id in translatingIds,
+                            onTranslate = if (replyTrimmed.isNotEmpty() && onTranslateComment != null) {
+                                { onTranslateComment(reply.id, replyTrimmed) }
+                            } else {
+                                null
+                            },
+                        )
+                        if (index != visibleReplies.lastIndex) Spacer(Modifier.height(8.dp))
+                    }
+                    if (!showAll && replies.size > MAX_VISIBLE_REPLIES) {
+                        Text(
+                            text = stringResource(R.string.comment_reply_expand, replies.size),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(top = Spacing.xsPlus)
+                                .clip(AppShapes.small)
+                                .clickable(onClick = onToggleExpanded)
+                                .padding(vertical = Spacing.xxs),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CommentItemRow(
+    comment: Comment,
+    displayBody: String,
+    isMine: Boolean,
+    avatarSize: androidx.compose.ui.unit.Dp,
+    contentStartPadding: androidx.compose.ui.unit.Dp,
+    nameStyle: androidx.compose.ui.text.TextStyle,
+    bodyTopPadding: androidx.compose.ui.unit.Dp,
+    actionsTopPadding: androidx.compose.ui.unit.Dp,
+    onOpenUser: ((Long) -> Unit)?,
+    onReply: () -> Unit,
+    onDelete: (() -> Unit)?,
+    translatedText: String?,
+    isTranslating: Boolean,
+    onTranslate: (() -> Unit)?,
+    rowModifier: Modifier = Modifier,
+    extraContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {},
+) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    val userClickModifier = if (onOpenUser != null) {
+        Modifier.clickable { comment.user?.id?.let(onOpenUser) }
+    } else {
+        Modifier
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // 仅 isMine 时挂手势，他人评论保持无长按
             .let { base ->
-                if (isMine && onDeleteComment != null) {
-                    base.combinedClickable(
-                        onClick = {},
-                        onLongClick = { showDeleteConfirm = true },
-                    )
+                if (isMine && onDelete != null) {
+                    base.combinedClickable(onClick = {}, onLongClick = { showDeleteConfirm = true })
                 } else {
                     base
                 }
             }
-            .padding(horizontal = Spacing.lg, vertical = Spacing.smPlus),
+            .then(rowModifier),
         verticalAlignment = Alignment.Top,
     ) {
         UserAvatar(
             name = comment.user?.name,
             avatarUrl = comment.user?.profile_image_urls?.best(),
-            modifier = Modifier
-                .size(Sizes.s36)
-                .clickable { comment.user?.id?.let(onOpenUser) },
+            modifier = Modifier.size(avatarSize).then(userClickModifier),
         )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = Spacing.smPlus),
-        ) {
+        Column(modifier = Modifier.weight(1f).padding(start = contentStartPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = comment.user?.name ?: stringResource(R.string.comment_anonymous_user),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = nameStyle,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { comment.user?.id?.let(onOpenUser) },
+                    modifier = userClickModifier,
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
@@ -313,122 +427,43 @@ private fun CommentRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            CommentText(
-                text = comment.comment.orEmpty(),
-                modifier = Modifier.padding(top = Spacing.xs),
-            )
-            translations[comment.id]?.let { translated ->
-                TranslatedCommentBox(
-                    text = translated,
-                    modifier = Modifier.padding(top = Spacing.xs),
-                )
+            CommentText(text = displayBody, modifier = Modifier.padding(top = bodyTopPadding))
+            if (!translatedText.isNullOrBlank()) {
+                TranslatedCommentBox(text = translatedText, modifier = Modifier.padding(top = Spacing.xs))
             }
-            // 贴纸固定 120dp 方形，比例保持
             comment.stamp?.stamp_url?.takeIf { it.isNotBlank() }?.let { stampUrl ->
                 PixivImage(
                     url = stampUrl,
                     contentDescription = stringResource(R.string.comment_stamp_cd),
-                    modifier = Modifier
-                        .padding(top = Spacing.xsPlus)
-                        .size(120.dp)
-                        .clip(AppShapes.small),
+                    modifier = Modifier.padding(top = Spacing.xsPlus).size(120.dp).clip(AppShapes.small),
                     contentScale = ContentScale.Fit,
                 )
             }
-            // 对齐 pixiv HTML `.replybtn`，文本评论并排提供一键翻译
             Row(
-                modifier = Modifier.padding(top = Spacing.xsPlus),
+                modifier = Modifier.padding(top = actionsTopPadding),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ReplyPill(
-                    text = stringResource(R.string.comment_reply),
-                    onClick = { onReply(comment) },
-                )
-                val bodyText = comment.comment.orEmpty().trim()
-                if (bodyText.isNotEmpty() && onTranslateComment != null) {
+                ReplyPill(text = stringResource(R.string.comment_reply), onClick = onReply)
+                if (onTranslate != null) {
                     TranslatePill(
-                        translated = comment.id in translations,
-                        loading = comment.id in translatingIds,
-                        onClick = { onTranslateComment(comment.id, bodyText) },
+                        translated = !translatedText.isNullOrBlank(),
+                        loading = isTranslating,
+                        onClick = onTranslate,
                     )
                 }
             }
-            if (comment.has_replies) {
-                LaunchedEffect(comment.id, repliesLoaded) {
-                    if (!repliesLoaded && !repliesFailed) onLoadReplies()
-                }
-                if (repliesFailed) {
-                    TextButton(onClick = onRetryReplies) { Text(stringResource(UiR.string.retry)) }
-                } else if (repliesLoading && replies.isEmpty()) {
-                    // 加载中占位
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = Spacing.sm)
-                            .clip(AppShapes.card)
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .padding(Spacing.smPlus),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        LoadingIndicator()
-                    }
-                } else if (replies.isNotEmpty()) {
-                    // 最多显示 3 条；超出且未展开时显示「查看全部」入口
-                    val showAll = expanded || replies.size <= MAX_VISIBLE_REPLIES
-                    val visibleReplies = if (showAll) replies else replies.take(MAX_VISIBLE_REPLIES)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = Spacing.sm)
-                            .clip(AppShapes.card)
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .padding(horizontal = Spacing.smPlus, vertical = Spacing.sm),
-                    ) {
-                        visibleReplies.forEachIndexed { index, reply ->
-                            ReplyRow(
-                                reply = reply,
-                                isMine = ownUid > 0L && reply.user?.id == ownUid,
-                                onReply = { onReply(reply) },
-                                onDelete = onDeleteComment?.let { cb -> { cb(reply.id) } },
-                                translatedText = translations[reply.id],
-                                isTranslating = reply.id in translatingIds,
-                                onTranslate = onTranslateComment?.let { cb ->
-                                    val text = reply.comment.orEmpty().trim()
-                                    if (text.isNotEmpty()) ({ cb(reply.id, text) }) else null
-                                },
-                            )
-                            if (index != visibleReplies.lastIndex) {
-                                Spacer(Modifier.height(8.dp))
-                            }
-                        }
-                        if (!showAll && replies.size > MAX_VISIBLE_REPLIES) {
-                            // 「查看全部 N 条回复」入口（点击展开，无收起）
-                            Text(
-                                text = stringResource(R.string.comment_reply_expand, replies.size),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .padding(top = Spacing.xsPlus)
-                                    .clip(AppShapes.small)
-                                    .clickable(onClick = onToggleExpanded)
-                                    .padding(vertical = Spacing.xxs),
-                            )
-                        }
-                    }
-                }
-            }
+            extraContent()
         }
     }
-    if (showDeleteConfirm && onDeleteComment != null) {
+    if (showDeleteConfirm && onDelete != null) {
         ConfirmDialog(
             title = stringResource(R.string.comment_delete_title),
             message = stringResource(R.string.comment_delete_message),
             confirmText = stringResource(UiR.string.common_delete),
             onConfirm = {
                 showDeleteConfirm = false
-                onDeleteComment(comment.id)
+                onDelete()
             },
             onDismiss = { showDeleteConfirm = false },
         )
@@ -564,125 +599,6 @@ private fun FilteredCommentsBanner(
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
-        )
-    }
-}
-
-/** 树形对话第二层：缩进浅色块内、带小头像、可回复；自己的评论长按可删除。 */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun ReplyRow(
-    reply: Comment,
-    isMine: Boolean,
-    onReply: () -> Unit,
-    onDelete: (() -> Unit)?,
-    translatedText: String? = null,
-    isTranslating: Boolean = false,
-    onTranslate: (() -> Unit)? = null,
-) {
-    var showDeleteConfirm by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // 自己的子回复：长按弹删除确认
-            .let { base ->
-                if (isMine && onDelete != null) {
-                    base.combinedClickable(
-                        onClick = {},
-                        onLongClick = { showDeleteConfirm = true },
-                    )
-                } else {
-                    base
-                }
-            },
-        verticalAlignment = Alignment.Top,
-    ) {
-        UserAvatar(
-            name = reply.user?.name,
-            avatarUrl = reply.user?.profile_image_urls?.best(),
-            modifier = Modifier.size(Sizes.s28),
-        )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = Spacing.sm),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = reply.user?.name ?: stringResource(R.string.comment_anonymous_user),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = formatCommentDate(reply.date),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            val parentName = reply.parent_comment?.user?.name
-            val prefix = if (!parentName.isNullOrBlank()) {
-                stringResource(R.string.comment_reply_prefix, parentName)
-            } else {
-                null
-            }
-            CommentText(
-                text = buildString {
-                    if (prefix != null) append(prefix)
-                    append(reply.comment.orEmpty())
-                },
-                modifier = Modifier.padding(top = Spacing.xxs),
-            )
-            if (!translatedText.isNullOrBlank()) {
-                TranslatedCommentBox(
-                    text = translatedText,
-                    modifier = Modifier.padding(top = Spacing.xs),
-                )
-            }
-            // 贴纸子回复同样渲染
-            reply.stamp?.stamp_url?.takeIf { it.isNotBlank() }?.let { stampUrl ->
-                PixivImage(
-                    url = stampUrl,
-                    contentDescription = stringResource(R.string.comment_stamp_cd),
-                    modifier = Modifier
-                        .padding(top = Spacing.xsPlus)
-                        .size(120.dp)
-                        .clip(AppShapes.small),
-                    contentScale = ContentScale.Fit,
-                )
-            }
-            // 回复入口（可回复子评论）
-            Row(
-                modifier = Modifier.padding(top = Spacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ReplyPill(
-                    text = stringResource(R.string.comment_reply),
-                    onClick = onReply,
-                )
-                if (onTranslate != null) {
-                    TranslatePill(
-                        translated = !translatedText.isNullOrBlank(),
-                        loading = isTranslating,
-                        onClick = onTranslate,
-                    )
-                }
-            }
-        }
-    }
-    if (showDeleteConfirm && onDelete != null) {
-        ConfirmDialog(
-            title = stringResource(R.string.comment_delete_title),
-            message = stringResource(R.string.comment_delete_message),
-            confirmText = stringResource(UiR.string.common_delete),
-            onConfirm = {
-                showDeleteConfirm = false
-                onDelete()
-            },
-            onDismiss = { showDeleteConfirm = false },
         )
     }
 }
