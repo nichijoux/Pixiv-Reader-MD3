@@ -2,6 +2,7 @@ package com.pixiv.reader.core.common.format
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IllustFileNameTemplateTest {
@@ -47,6 +48,35 @@ class IllustFileNameTemplateTest {
         )
         assertEquals("作者_合集_999_p1.jpg", p1)
         assertEquals("作者_合集_999_p2.jpg", p2)
+    }
+
+    @Test
+    fun `长标题截断后仍保留作品与页码唯一后缀`() {
+        val title = "长标题".repeat(40)
+        val pageOne = renderIllustFileBaseName(
+            template = IllustFileNameTemplate.DEFAULT,
+            title = title,
+            author = null,
+            authorId = null,
+            id = 123456L,
+            pageIndex = 0,
+            pageCount = 2,
+        )
+        val pageTwo = renderIllustFileBaseName(
+            template = IllustFileNameTemplate.DEFAULT,
+            title = title,
+            author = null,
+            authorId = null,
+            id = 123456L,
+            pageIndex = 1,
+            pageCount = 2,
+        )
+
+        assertTrue(pageOne.length <= 80)
+        assertTrue(pageTwo.length <= 80)
+        assertTrue(pageOne.endsWith("_123456_p1"))
+        assertTrue(pageTwo.endsWith("_123456_p2"))
+        assertFalse(pageOne == pageTwo)
     }
 
     @Test

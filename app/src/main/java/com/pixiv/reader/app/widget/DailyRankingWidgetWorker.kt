@@ -8,6 +8,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.datastore.UserPreferences
+import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -15,6 +16,7 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -54,19 +56,7 @@ class DailyRankingWidgetWorker(
             } else {
                 repository.api.getWalkthrough().illusts
             }
-            val safePool = rawIllusts
-                .filter { illust ->
-                    // 桌面小组件恒跳过 R-18（x_restrict > 0），同时遵守 AI 与本地屏蔽偏好
-                    val isR18 = (illust.x_restrict ?: 0) > 0
-                    val isAi = illust.illust_ai_type == 2
-                    val uid = illust.user?.id ?: 0L
-                    !isR18 &&
-                        (!hideAi || !isAi) &&
-                        uid !in blockedUsers &&
-                        "illust:${illust.id}" !in blockedWorks &&
-                        !(illust.image_urls?.large ?: illust.image_urls?.medium).isNullOrBlank()
-                }
-                .take(MAX_POOL_SIZE)
+            val safePool = selectWidgetRanking(rawIllusts, hideAi, blockedUsers, blockedWorks)
 
             if (safePool.isEmpty()) return@runCatching false
 
@@ -81,22 +71,19 @@ class DailyRankingWidgetWorker(
                 prevCursor.coerceIn(0, safePool.lastIndex)
             }
             val picked = safePool[nextIndex]
-            val imageUrl = picked.image_urls?.large
-                ?: picked.image_urls?.medium
-                ?: return@runCatching false
-
+            val illust = picked.illust
             val coverFile = File(applicationContext.cacheDir, DailyRankingWidgetProvider.COVER_FILE_NAME)
-            downloadScaledCover(repository, imageUrl, coverFile)
+            downloadScaledCover(repository, picked.coverUrl, coverFile)
 
             prefs.edit()
-                .putLong(DailyRankingWidgetProvider.KEY_ILLUST_ID, picked.id)
-                .putString(DailyRankingWidgetProvider.KEY_TITLE, picked.title.orEmpty())
-                .putString(DailyRankingWidgetProvider.KEY_AUTHOR, picked.user?.name.orEmpty())
-                .putInt(DailyRankingWidgetProvider.KEY_RANK, nextIndex + 1)
+                .putLong(DailyRankingWidgetProvider.KEY_ILLUST_ID, illust.id)
+                .putString(DailyRankingWidgetProvider.KEY_TITLE, illust.title.orEmpty())
+                .putString(DailyRankingWidgetProvider.KEY_AUTHOR, illust.user?.name.orEmpty())
+                .putInt(DailyRankingWidgetProvider.KEY_RANK, picked.rank)
                 .putInt(DailyRankingWidgetProvider.KEY_CURSOR, nextIndex)
                 .apply()
             true
-        }
+        }.onFailure { if (it is CancellationException) throw it }
 
         result.onSuccess { updated ->
             if (updated) {
@@ -110,9 +97,9 @@ class DailyRankingWidgetWorker(
     }
 
     /** 通过 imageClient 拉图并按最长边 600px 等比缩放后落盘，防止 RemoteViews 超过 Binder 大小上限。 */
-    private fun downloadScaledCover(repository: PixivRepository, url: String, dest: File) {
+    private suspend fun downloadScaledCover(repository: PixivRepository, url: String, dest: File) {
         val request = Request.Builder().url(url).build()
-        val bytes = repository.imageClient.newCall(request).execute().use { resp ->
+        val bytes = repository.imageClient.newCall(request).executeCancellable { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code}")
             resp.body.bytes()
         }
@@ -146,7 +133,7 @@ class DailyRankingWidgetWorker(
                 finalBitmap.compress(Bitmap.CompressFormat.JPEG, 86, out)
             }
             if (dest.exists()) dest.delete()
-            tmp.renameTo(dest)
+            check(tmp.renameTo(dest)) { "Failed to publish widget cover" }
         } finally {
             finalBitmap.recycle()
         }
@@ -155,7 +142,6 @@ class DailyRankingWidgetWorker(
     companion object {
         private const val TAG = "DailyRankingWidget"
         const val KEY_ADVANCE = "advance"
-        private const val MAX_POOL_SIZE = 20
         private const val MAX_COVER_EDGE = 600
     }
 }

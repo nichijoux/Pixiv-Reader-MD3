@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -147,18 +149,20 @@ class FollowViewModel @Inject constructor(
         userIllustPaged.items, userMangaPaged.items, userNovelPaged.items,
     ) { i, m, n -> Triple(i, m, n) }
 
-    /** 每段独立数据流，各页只 collect 自己那段（滑动切回不重复请求）。 */
+    private val mergedItems = combine(globalPool, userPool, _selectedUserId) { (gi, gn), (ui, um, un), uid ->
+        val illusts = if (uid == null) gi else ui + um
+        val novels = if (uid == null) gn else un
+        FollowFeedMerger.filter(FollowFeedMerger.merge(illusts, novels), FollowType.ALL, uid)
+    }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
+
+    /** 每段独立订阅，共享一次合并排序结果。 */
     val allItems: StateFlow<List<FollowFeedItem>> = itemsOf(FollowType.ALL)
     val novelItems: StateFlow<List<FollowFeedItem>> = itemsOf(FollowType.NOVEL)
     val illustItems: StateFlow<List<FollowFeedItem>> = itemsOf(FollowType.ILLUST)
 
-    private fun itemsOf(type: FollowType): StateFlow<List<FollowFeedItem>> =
-        combine(globalPool, userPool, _selectedUserId) { (gi, gn), (ui, um, un), uid ->
-            val illusts: List<Illust> = if (uid == null) gi else ui + um
-            val novels: List<Novel> = if (uid == null) gn else un
-            // uid 过滤对两种模式均成立：全部模式不过滤；单用户模式数据即该用户作品（一致性校验）
-            FollowFeedMerger.filter(FollowFeedMerger.merge(illusts, novels), type, uid)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private fun itemsOf(type: FollowType): StateFlow<List<FollowFeedItem>> = mergedItems
+        .map { FollowFeedMerger.filter(it, type, userId = null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
         loadAll()

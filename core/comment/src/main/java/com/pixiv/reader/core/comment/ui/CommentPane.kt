@@ -44,6 +44,7 @@ fun CommentPane(
     onBackToDetail: () -> Unit,
 ) {
     val comments by commentVm.sortedComments.collectAsStateWithLifecycle()
+    val rawComments by commentVm.commentsPaged.items.collectAsStateWithLifecycle()
     val sortOrder by commentVm.sortOrder.collectAsStateWithLifecycle()
     val isLoading by commentVm.commentsPaged.isLoading.collectAsStateWithLifecycle()
     val isLoadingMore by commentVm.commentsPaged.isLoadingMore.collectAsStateWithLifecycle()
@@ -51,6 +52,7 @@ fun CommentPane(
     val error by commentVm.commentsPaged.error.collectAsStateWithLifecycle()
     val replies by commentVm.replies.collectAsStateWithLifecycle()
     val repliesLoading by commentVm.repliesLoading.collectAsStateWithLifecycle()
+    val repliesFailed by commentVm.repliesFailed.collectAsStateWithLifecycle()
     val expandedReplies by commentVm.expandedReplies.collectAsStateWithLifecycle()
     val draft by commentVm.commentDraft.collectAsStateWithLifecycle()
     val replyTarget by commentVm.replyTarget.collectAsStateWithLifecycle()
@@ -104,6 +106,7 @@ fun CommentPane(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         CommentListContent(
             comments = comments,
+            rawCommentCount = rawComments.size,
             isLoading = isLoading,
             isLoadingMore = isLoadingMore,
             hasMore = hasMore,
@@ -111,6 +114,7 @@ fun CommentPane(
             error = error,
             replies = replies,
             repliesLoading = repliesLoading,
+            repliesFailed = repliesFailed,
             expandedReplies = expandedReplies,
             draft = draft,
             replyTarget = replyTarget,
@@ -121,6 +125,7 @@ fun CommentPane(
             onOpenUser = onOpenUser,
             onReply = { target, topId -> commentVm.setReplyTarget(target, topId) },
             onLoadReplies = commentVm::loadReplies,
+            onRetryReplies = commentVm::retryReplies,
             onToggleRepliesExpanded = commentVm::toggleRepliesExpanded,
             onDraftChange = commentVm::onCommentDraftChange,
             onPost = { commentVm.postComment() },

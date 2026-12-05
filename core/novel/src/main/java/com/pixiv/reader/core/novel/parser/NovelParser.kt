@@ -105,11 +105,34 @@ object NovelParser {
             root.select("p, h1, h2, h3, h4, h5, h6, figure, img, hr, blockquote, .novel-paragraph")
         }
 
+        val extracted = mutableMapOf<Element, NovelBlock>()
         for (el in targets) {
             val block = parseElement(el) ?: continue
-            if (blocks.lastOrNull() != block) blocks.add(block)
+            if (isCoveredByAncestor(el, block, extracted)) continue
+            blocks.add(block)
+            extracted[el] = block
         }
         return blocks
+    }
+
+    private fun isCoveredByAncestor(
+        el: Element,
+        block: NovelBlock,
+        extracted: Map<Element, NovelBlock>,
+    ): Boolean {
+        var ancestor = el.parent()
+        while (ancestor != null) {
+            val parentBlock = extracted[ancestor]
+            if (parentBlock != null) {
+                if (block is NovelBlock.Image) {
+                    if (parentBlock is NovelBlock.Image && ancestor.selectFirst("img") === el) return true
+                } else if (block !is NovelBlock.Separator) {
+                    return true
+                }
+            }
+            ancestor = ancestor.parent()
+        }
+        return false
     }
 
     private fun parseElement(el: Element): NovelBlock? {

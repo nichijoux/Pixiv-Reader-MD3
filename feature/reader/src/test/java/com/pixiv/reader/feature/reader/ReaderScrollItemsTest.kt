@@ -2,8 +2,12 @@ package com.pixiv.reader.feature.reader
 
 import androidx.compose.ui.text.TextStyle
 import com.pixiv.reader.feature.reader.state.PageElement
+import com.pixiv.reader.feature.reader.ui.ScrollItem
 import com.pixiv.reader.feature.reader.ui.buildScrollItems
+import com.pixiv.reader.feature.reader.ui.scrollIndexForChar
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReaderScrollItemsTest {
@@ -70,6 +74,45 @@ class ReaderScrollItemsTest {
         assertEquals(5, items[1].anchorStart)
         assertEquals(5, items[1].anchorEnd)
         assertEquals(5, items[2].anchorStart)
+    }
+
+    @Test
+    fun `二分定位在重复锚点与字符间隙下保持顺序查找结果`() {
+        val random = Random(0)
+        var cursor = 0
+        val items = buildScrollItems(List(1_000) {
+            if (random.nextBoolean()) {
+                PageElement.Gap(1)
+            } else {
+                val start = cursor + random.nextInt(3)
+                cursor = start + random.nextInt(4)
+                line("正文", start, cursor)
+            }
+        })
+        for (offset in -1..cursor + 1) {
+            val expected = items.indexOfFirst { it.anchorEnd > offset }
+                .takeIf { it >= 0 } ?: items.lastIndex
+            assertEquals("offset=$offset", expected, items.scrollIndexForChar(offset))
+        }
+        assertEquals(0, items.scrollIndexForChar(Int.MIN_VALUE))
+        assertEquals(items.lastIndex, items.scrollIndexForChar(Int.MAX_VALUE))
+        assertEquals(0, emptyList<ScrollItem>().scrollIndexForChar(0))
+    }
+
+    @Test
+    fun `十万行定位仅需对数次访问`() {
+        var accesses = 0
+        val element = PageElement.Gap(1)
+        val items = object : AbstractList<ScrollItem>() {
+            override val size = 100_000
+            override fun get(index: Int): ScrollItem {
+                accesses++
+                return ScrollItem(index.toLong(), element, index, index + 1)
+            }
+        }
+
+        assertEquals(99_999, items.scrollIndexForChar(99_999))
+        assertTrue("accesses=$accesses", accesses <= 17)
     }
 
     @Test

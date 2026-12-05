@@ -24,6 +24,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import com.pixiv.reader.core.common.R as CoreR
 
+internal suspend fun unbookmarkIllusts(
+    ids: Set<Long>,
+    toggle: suspend (Long, Boolean) -> Result<Unit>,
+): Int = ids.count { toggle(it, false).isSuccess }
+
 enum class BookmarkType(@param:StringRes val labelRes: Int) {
     ILLUST(R.string.bookmark_type_illust),
     NOVEL(R.string.bookmark_type_novel),
@@ -201,11 +206,9 @@ class BookmarkViewModel @Inject constructor(
         if (selectedIds.isEmpty() || _isBatchOperating.value) return
         viewModelScope.launch {
             _isBatchOperating.value = true
-            var succeeded = 0
             try {
-                for (id in selectedIds) {
-                    val result = favoriteActions.toggleIllustFavorite(id, nowFavorite = true)
-                    if (result.isSuccess) succeeded++
+                val succeeded = unbookmarkIllusts(selectedIds) { id, target ->
+                    favoriteActions.toggleIllustFavorite(id, nowFavorite = target)
                 }
                 if (succeeded > 0) {
                     loadTags()

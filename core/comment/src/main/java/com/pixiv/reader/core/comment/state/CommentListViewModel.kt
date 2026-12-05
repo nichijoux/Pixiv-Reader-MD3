@@ -3,6 +3,7 @@ package com.pixiv.reader.core.comment.state
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.pixiv.api.Pageable
 import com.pixiv.api.model.Comment
 import com.pixiv.api.model.Stamp
 import com.pixiv.reader.core.common.MessageType
@@ -25,10 +26,20 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 private const val TAG = "CommentList"
+
+internal suspend fun PagedState<Comment>.reloadComments(
+    fetch: suspend () -> Pageable<Comment>,
+    fetchNext: suspend (String) -> Pageable<Comment>,
+) {
+    reset()
+    loadInitial(fetch, fetchNext)
+}
 
 /** novel / illust 两套评论 API 路径与响应结构；[apiValue] 即接口 type 路径参数（全小写）。 */
 enum class CommentTarget(val apiValue: String) {
@@ -95,54 +106,34 @@ class CommentListViewModel @Inject constructor(
     private val _showFilteredComments = MutableStateFlow(false)
     val showFilteredComments: StateFlow<Boolean> = _showFilteredComments.asStateFlow()
 
-    private val filterConfig = combine(
+    private val commentFilter = combine(
         userPreferences.filterSpamComments,
         userPreferences.commentFilterRules,
-        _showFilteredComments,
-    ) { spam, rules, showAll -> Triple(spam, rules, showAll) }
+    ) { spam, rules ->
+        val matches = CommentSpamFilter.compile(spam, rules)
+        val uid = ownUid
+        return@combine { comment: Comment ->
+            (uid <= 0L || comment.user?.id != uid) && matches(comment.comment)
+        }
+    }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    private val filteredComments = combine(commentsPaged.items, commentFilter) { list, shouldFilter ->
+        list to list.filterNot(shouldFilter)
+    }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     val sortedComments: StateFlow<List<Comment>> =
-        combine(commentsPaged.items, _sortOrder, filterConfig) { list, order, (spam, rules, showAll) ->
-            val filtered = if (showAll || (!spam && rules.isEmpty())) {
-                list
-            } else {
-                val uid = ownUid
-                list.filterNot { c ->
-                    (uid <= 0L || c.user?.id != uid) &&
-                        CommentSpamFilter.shouldFilter(c.comment, spam, rules)
-                }
-            }
-            sortCommentsForDisplay(filtered, order)
+        combine(filteredComments, _sortOrder, _showFilteredComments) { (all, visible), order, showAll ->
+            sortCommentsForDisplay(if (showAll) all else visible, order)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val filteredCount: StateFlow<Int> =
-        combine(commentsPaged.items, filterConfig) { list, (spam, rules, _) ->
-            if (!spam && rules.isEmpty()) {
-                0
-            } else {
-                val uid = ownUid
-                list.count { c ->
-                    (uid <= 0L || c.user?.id != uid) &&
-                        CommentSpamFilter.shouldFilter(c.comment, spam, rules)
-                }
-            }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val filteredCount: StateFlow<Int> = filteredComments
+        .map { (all, visible) -> all.size - visible.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    /** v3 列表只给 has_replies 标志，子回复按需拉取。 */
-    private val _replies = MutableStateFlow<Map<Long, List<Comment>>>(emptyMap())
+    private val replyLoads = CommentReplies(viewModelScope)
     val replies: StateFlow<Map<Long, List<Comment>>> =
-        combine(_replies, filterConfig) { map, (spam, rules, showAll) ->
-            if (showAll || (!spam && rules.isEmpty())) {
-                map
-            } else {
-                val uid = ownUid
-                map.mapValues { (_, list) ->
-                    list.filterNot { c ->
-                        (uid <= 0L || c.user?.id != uid) &&
-                            CommentSpamFilter.shouldFilter(c.comment, spam, rules)
-                    }
-                }
-            }
+        combine(replyLoads.items, commentFilter, _showFilteredComments) { map, shouldFilter, showAll ->
+            if (showAll) map else map.mapValues { (_, list) -> list.filterNot(shouldFilter) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val _translations = MutableStateFlow<Map<Long, String>>(emptyMap())
@@ -151,8 +142,8 @@ class CommentListViewModel @Inject constructor(
     private val _translatingIds = MutableStateFlow<Set<Long>>(emptySet())
     val translatingIds: StateFlow<Set<Long>> = _translatingIds.asStateFlow()
 
-    private val _repliesLoading = MutableStateFlow<Set<Long>>(emptySet())
-    val repliesLoading: StateFlow<Set<Long>> = _repliesLoading.asStateFlow()
+    val repliesLoading: StateFlow<Set<Long>> = replyLoads.loading
+    val repliesFailed: StateFlow<Set<Long>> = replyLoads.failed
 
     private val _expandedReplies = MutableStateFlow<Set<Long>>(emptySet())
     val expandedReplies: StateFlow<Set<Long>> = _expandedReplies.asStateFlow()
@@ -190,8 +181,7 @@ class CommentListViewModel @Inject constructor(
         _type.value = newTarget
         _targetId.value = newTargetId
         commentsPaged.reset()
-        _replies.value = emptyMap()
-        _repliesLoading.value = emptySet()
+        replyLoads.clear()
         _expandedReplies.value = emptySet()
         _translations.value = emptyMap()
         _translatingIds.value = emptySet()
@@ -242,7 +232,7 @@ class CommentListViewModel @Inject constructor(
                         }
                     }
             } finally {
-                _translatingIds.value = _translatingIds.value - commentId
+                if (gen == targetGeneration) _translatingIds.value = _translatingIds.value - commentId
             }
         }
     }
@@ -265,14 +255,16 @@ class CommentListViewModel @Inject constructor(
     }
 
     fun loadComments() {
+        val type = _type.value
+        val workId = _targetId.value
         viewModelScope.launch {
-            Log.d(TAG, "加载评论 type=${_type.value} targetId=${_targetId.value}")
-            commentsPaged.loadInitial(
+            Log.d(TAG, "加载评论 type=$type targetId=$workId")
+            commentsPaged.reloadComments(
                 fetch = {
-                    if (_type.value == CommentTarget.ILLUST) {
-                        pixivRepository.api.getIllustComments(_targetId.value)
+                    if (type == CommentTarget.ILLUST) {
+                        pixivRepository.api.getIllustComments(workId)
                     } else {
-                        pixivRepository.api.getNovelComments(_targetId.value)
+                        pixivRepository.api.getNovelComments(workId)
                     }
                 },
                 fetchNext = { pixivRepository.api.getNextComments(it) },
@@ -295,26 +287,14 @@ class CommentListViewModel @Inject constructor(
         }
     }
 
-    /** 结果仅回填到发起请求时的评论区（代次不符则丢弃）。 */
     fun loadReplies(parentId: Long) {
-        if (_replies.value.containsKey(parentId) || _repliesLoading.value.contains(parentId)) return
-        val generation = targetGeneration
         val apiType = _type.value.apiValue
-        _repliesLoading.value += parentId
-        viewModelScope.launch {
-            try {
-                val resp = pixivRepository.api.getCommentReplies(apiType, parentId)
-                // 切换作品后，旧回复不得回填新作品的缓存。
-                if (generation == targetGeneration) {
-                    _replies.value += (parentId to resp.comments)
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-            } finally {
-                // 只结束本次加载，避免清除新作品中恰好同 id 的加载状态。
-                if (generation == targetGeneration) _repliesLoading.value -= parentId
-            }
-        }
+        replyLoads.load(parentId) { pixivRepository.api.getCommentReplies(apiType, parentId).comments }
+    }
+
+    fun retryReplies(parentId: Long) {
+        replyLoads.invalidate(parentId)
+        loadReplies(parentId)
     }
 
     fun toggleRepliesExpanded(parentId: Long) {
@@ -380,8 +360,7 @@ class CommentListViewModel @Inject constructor(
                     // 刷新并自动展开该顶层评论，保证新子回复即时可见
                     if (repliedTopId != null) {
                         _expandedReplies.value += repliedTopId
-                        _replies.value -= repliedTopId
-                        loadReplies(repliedTopId)
+                        retryReplies(repliedTopId)
                     }
                     trySendMessage(UiMessage(CoreR.string.core_comment_published))
                 }
@@ -412,7 +391,7 @@ class CommentListViewModel @Inject constructor(
                     if (generation != targetGeneration) return@onSuccess
                     sendMessage(UiMessage(CoreR.string.core_comment_deleted))
                     // 删除子回复后展开区不得再用旧缓存
-                    _replies.value = emptyMap()
+                    replyLoads.clear()
                     loadComments()
                 }
                 .onFailure {

@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -76,6 +77,7 @@ import com.pixiv.reader.core.ui.theme.Sizes
 @Composable
 fun CommentListContent(
     comments: List<Comment>,
+    rawCommentCount: Int,
     isLoading: Boolean,
     isLoadingMore: Boolean,
     hasMore: Boolean,
@@ -83,6 +85,7 @@ fun CommentListContent(
     error: String?,
     replies: Map<Long, List<Comment>>,
     repliesLoading: Set<Long>,
+    repliesFailed: Set<Long>,
     expandedReplies: Set<Long>,
     draft: String,
     replyTarget: Comment?,
@@ -93,6 +96,7 @@ fun CommentListContent(
     onOpenUser: (Long) -> Unit,
     onReply: (Comment, Long) -> Unit,
     onLoadReplies: (Long) -> Unit,
+    onRetryReplies: (Long) -> Unit,
     onToggleRepliesExpanded: (Long) -> Unit,
     onDraftChange: (String) -> Unit,
     onPost: () -> Unit,
@@ -110,18 +114,24 @@ fun CommentListContent(
     val listState = rememberLazyListState()
     // 切换排序后列表整体翻转，滚回顶部避免视口内容跳变（首组合同样触发一次，无害）
     LaunchedEffect(sortOrder) { listState.scrollToItem(0) }
-    // derivedStateOf 捕获的 lambda 须随 comments 重建：分页追加产生新列表实例，无 key 的 remember 会一直读首次
-    // 组合的旧列表（lastIndex 恒旧，触底判定失效）
+    val pagingGate = remember { CommentPagingGate() }
     val shouldLoadMore by remember(comments) {
         derivedStateOf {
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             last >= comments.lastIndex - 3
         }
     }
-    LaunchedEffect(shouldLoadMore) {
-        if (shouldLoadMore && hasMore && !isLoading && !isLoadingMore) {
-            onLoadMoreComments()
-        }
+    LaunchedEffect(shouldLoadMore, hasMore, isLoading, isLoadingMore, error, rawCommentCount, comments.size) {
+        if (pagingGate.shouldLoad(
+                nearEnd = shouldLoadMore,
+                loading = isLoading,
+                loadingMore = isLoadingMore,
+                hasMore = hasMore,
+                error = error,
+                rawCount = rawCommentCount,
+                shownCount = comments.size,
+            )
+        ) onLoadMoreComments()
     }
     // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
     val motionScheme = MaterialTheme.motionScheme
@@ -129,7 +139,11 @@ fun CommentListContent(
     val inputBarPadding = if (navBarStyle == BottomNavBarStyle.FLOATING_CAPSULE) 84.dp else 76.dp
 
     Box(modifier = modifier.fillMaxSize()) {
-        when (feedPhase(loading = isLoading, hasItems = comments.isNotEmpty() || filteredCount > 0, hasError = error != null)) {
+        when (feedPhase(
+            loading = isLoading,
+            hasItems = rawCommentCount > 0 || comments.isNotEmpty() || (hasMore && !isLoading && error == null),
+            hasError = error != null,
+        )) {
             FeedPhase.LOADING -> CommentSkeleton(Modifier.fillMaxSize())
             FeedPhase.ERROR -> ErrorBox(
                 message = error,
@@ -177,9 +191,12 @@ fun CommentListContent(
                                 onReply = { target -> onReply(target, comment.id) },
                                 onDeleteComment = onDeleteComment,
                                 replies = replies[comment.id].orEmpty(),
+                                repliesLoaded = replies.containsKey(comment.id),
                                 repliesLoading = repliesLoading.contains(comment.id),
+                                repliesFailed = repliesFailed.contains(comment.id),
                                 expanded = expandedReplies.contains(comment.id),
                                 onLoadReplies = { onLoadReplies(comment.id) },
+                                onRetryReplies = { onRetryReplies(comment.id) },
                                 onToggleExpanded = { onToggleRepliesExpanded(comment.id) },
                                 translations = translations,
                                 translatingIds = translatingIds,
@@ -190,13 +207,22 @@ fun CommentListContent(
                         }
                     }
                 }
-                if (isLoadingMore) {
-                    item {
-                        Row(
+                if (hasMore) {
+                    item(key = "load_more") {
+                        Box(
                             modifier = Modifier.fillMaxWidth().padding(Spacing.lg),
-                            horizontalArrangement = Arrangement.Center,
+                            contentAlignment = Alignment.Center,
                         ) {
-                            LoadingIndicator()
+                            if (isLoadingMore) {
+                                LoadingIndicator()
+                            } else {
+                                TextButton(onClick = {
+                                    pagingGate.onManualLoad(rawCommentCount, comments.size)
+                                    onLoadMoreComments()
+                                }) {
+                                    Text(stringResource(if (error != null) UiR.string.retry else UiR.string.load_more))
+                                }
+                            }
                         }
                     }
                 }
@@ -229,9 +255,12 @@ private fun CommentRow(
     onReply: (Comment) -> Unit,
     onDeleteComment: ((Long) -> Unit)?,
     replies: List<Comment>,
+    repliesLoaded: Boolean,
     repliesLoading: Boolean,
+    repliesFailed: Boolean,
     expanded: Boolean,
     onLoadReplies: () -> Unit,
+    onRetryReplies: () -> Unit,
     onToggleExpanded: () -> Unit,
     translations: Map<Long, String>,
     translatingIds: Set<Long>,
@@ -325,9 +354,13 @@ private fun CommentRow(
                     )
                 }
             }
-            // v3 列表只给 has_replies 标志，子回复按需拉取；未加载时自动触发加载
             if (comment.has_replies) {
-                if (repliesLoading && replies.isEmpty()) {
+                LaunchedEffect(comment.id, repliesLoaded) {
+                    if (!repliesLoaded && !repliesFailed) onLoadReplies()
+                }
+                if (repliesFailed) {
+                    TextButton(onClick = onRetryReplies) { Text(stringResource(UiR.string.retry)) }
+                } else if (repliesLoading && replies.isEmpty()) {
                     // 加载中占位
                     Box(
                         modifier = Modifier
@@ -340,7 +373,6 @@ private fun CommentRow(
                     ) {
                         LoadingIndicator()
                     }
-                    LaunchedEffect(comment.id) { onLoadReplies() }
                 } else if (replies.isNotEmpty()) {
                     // 最多显示 3 条；超出且未展开时显示「查看全部」入口
                     val showAll = expanded || replies.size <= MAX_VISIBLE_REPLIES
@@ -385,9 +417,6 @@ private fun CommentRow(
                             )
                         }
                     }
-                } else {
-                    // has_replies 但尚未加载 → 触发加载
-                    LaunchedEffect(comment.id) { onLoadReplies() }
                 }
             }
         }

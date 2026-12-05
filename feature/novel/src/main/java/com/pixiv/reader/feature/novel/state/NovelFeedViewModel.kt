@@ -3,6 +3,7 @@ package com.pixiv.reader.feature.novel.state
 import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.google.gson.reflect.TypeToken
+import com.pixiv.api.Pageable
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.WatchlistSeries
 import com.pixiv.reader.core.common.config.NovelDefaultTab
@@ -49,6 +50,13 @@ class NovelFeedViewModel @Inject constructor(
     }
 
     private val novelListType = object : TypeToken<List<Novel>>() {}.type
+    private val fetchFeedPage: suspend () -> Pageable<Novel> = {
+        pixivRepository.api.getRecommendedNovels().also { page ->
+            snapshotStore.save(FeedSnapshotStore.KEY_NOVEL_FEED, page.items, novelListType, page.nextPageUrl)
+        }
+    }
+    private val fetchNextFeedPage: suspend (String) -> Pageable<Novel> =
+        { pixivRepository.api.getNextNovels(it) }
 
     val feed = PagedState<Novel>(keySelector = { it.id })
     val recentReading = readingProgressDao.observeRecentUnfinished(limit = 20)
@@ -100,21 +108,11 @@ class NovelFeedViewModel @Inject constructor(
     }
 
     fun refresh() {
-        viewModelScope.launch {
-            feed.reset()
-            loadFeedInitial()
-        }
+        viewModelScope.launch { loadFeedInitial(refresh = true) }
     }
 
-    private suspend fun loadFeedInitial() {
-        feed.loadInitial(
-            fetch = {
-                pixivRepository.api.getRecommendedNovels().also { page ->
-                    snapshotStore.save(FeedSnapshotStore.KEY_NOVEL_FEED, page.items, novelListType, page.nextPageUrl)
-                }
-            },
-            fetchNext = { pixivRepository.api.getNextNovels(it) },
-        )
+    private suspend fun loadFeedInitial(refresh: Boolean = false) {
+        feed.loadFirstPage(refresh, fetchFeedPage, fetchNextFeedPage)
     }
 
     fun loadMore() {
@@ -126,15 +124,7 @@ class NovelFeedViewModel @Inject constructor(
         viewModelScope.launch {
             _isRefreshing.value = true
             try {
-                feed.reset()
-                feed.loadInitial(
-                    fetch = {
-                        pixivRepository.api.getRecommendedNovels().also { page ->
-                            snapshotStore.save(FeedSnapshotStore.KEY_NOVEL_FEED, page.items, novelListType, page.nextPageUrl)
-                        }
-                    },
-                    fetchNext = { pixivRepository.api.getNextNovels(it) },
-                )
+                loadFeedInitial(refresh = true)
             } finally {
                 _isRefreshing.value = false
             }

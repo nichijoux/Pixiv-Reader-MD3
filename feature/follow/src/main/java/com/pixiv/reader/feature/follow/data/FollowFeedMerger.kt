@@ -43,9 +43,11 @@ object FollowFeedMerger {
      * 按 createDate 倒序；null 排最后，同时间保持插画在前（稳定排序）。
      */
     fun merge(illusts: List<Illust>, novels: List<Novel>): List<FollowFeedItem> {
-        val items = illusts.map(FollowFeedItem::IllustItem) +
-                novels.map(FollowFeedItem::NovelItem)
-        return items.sortedWith(compareByDescending { it.createDate ?: "" })
+        val items = ArrayList<FollowFeedItem>(illusts.size + novels.size)
+        illusts.mapTo(items, FollowFeedItem::IllustItem)
+        novels.mapTo(items, FollowFeedItem::NovelItem)
+        items.sortWith(compareByDescending { it.createDate ?: "" })
+        return items
     }
 
     /**
@@ -55,7 +57,7 @@ object FollowFeedMerger {
         items: List<FollowFeedItem>,
         type: FollowType,
         userId: Long?,
-    ): List<FollowFeedItem> = items.filter { item ->
+    ): List<FollowFeedItem> = if (type == FollowType.ALL && userId == null) items else items.filter { item ->
         val typeOk = when (type) {
             FollowType.ALL -> true
             FollowType.NOVEL -> item is FollowFeedItem.NovelItem

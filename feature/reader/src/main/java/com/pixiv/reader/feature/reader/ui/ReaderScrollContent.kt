@@ -37,6 +37,17 @@ internal fun buildScrollItems(elements: List<PageElement>): List<ScrollItem> {
     }
 }
 
+// 图片与段距会重复锚点，需查找第一个严格大于目标偏移的结束位置。
+internal fun List<ScrollItem>.scrollIndexForChar(offset: Int): Int {
+    var low = 0
+    var high = size
+    while (low < high) {
+        val mid = (low + high) ushr 1
+        if (this[mid].anchorEnd <= offset) low = mid + 1 else high = mid
+    }
+    return low.coerceIn(0, lastIndex.coerceAtLeast(0))
+}
+
 @Composable
 internal fun ScrollReaderContent(
     elements: List<PageElement>,
@@ -59,9 +70,7 @@ internal fun ScrollReaderContent(
 
     LaunchedEffect(items, restoreCharOffset) {
         if (restored || items.isEmpty()) return@LaunchedEffect
-        val index = items.indexOfFirst { it.anchorEnd > restoreCharOffset }
-            .let { if (it >= 0) it else items.size - 1 }
-        listState.scrollToItem(index.coerceAtLeast(0))
+        listState.scrollToItem(items.scrollIndexForChar(restoreCharOffset))
         anchorChar = restoreCharOffset
         restored = true
     }
@@ -69,9 +78,7 @@ internal fun ScrollReaderContent(
     // 排版重排后按当前字符锚点恢复位置
     LaunchedEffect(items) {
         if (!restored || items.isEmpty()) return@LaunchedEffect
-        val index = items.indexOfFirst { it.anchorEnd > anchorChar }
-            .let { if (it >= 0) it else items.size - 1 }
-            .coerceAtLeast(0)
+        val index = items.scrollIndexForChar(anchorChar)
         if (listState.firstVisibleItemIndex != index) {
             listState.scrollToItem(index)
         }
@@ -81,9 +88,7 @@ internal fun ScrollReaderContent(
     LaunchedEffect(jumpToChar, items.isNotEmpty()) {
         val j = jumpToChar ?: return@LaunchedEffect
         if (items.isEmpty()) return@LaunchedEffect
-        val index = items.indexOfFirst { it.anchorEnd > j }
-            .let { if (it >= 0) it else items.size - 1 }
-        listState.scrollToItem(index.coerceAtLeast(0))
+        listState.scrollToItem(items.scrollIndexForChar(j))
         anchorChar = j
         currentOnJumpHandled()
     }

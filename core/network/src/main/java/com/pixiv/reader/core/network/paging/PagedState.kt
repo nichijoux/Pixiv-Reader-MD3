@@ -29,14 +29,21 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
     val isStale: StateFlow<Boolean> = _isStale.asStateFlow()
 
     private var next: String? = null
-    private var initialFetch: (suspend () -> Pageable<T>)? = null
     private var nextFetch: (suspend (String) -> Pageable<T>)? = null
 
     /**
-     * 加载代次：[reset] 自增使旧代次作废——旧请求完成时丢弃结果且不复位 isLoading，
-     * 防止下拉刷新（reset + 重新 loadInitial）期间旧请求返回覆盖新数据。
+     * 首载刷新和 [reset] 均作废旧代次，避免旧续页覆盖新数据或复位新请求的加载状态。
      */
     private var generation = 0
+
+    suspend fun loadFirstPage(
+        refresh: Boolean,
+        fetch: suspend () -> Pageable<T>,
+        fetchNext: suspend (String) -> Pageable<T>,
+    ) {
+        if (refresh) reset()
+        loadInitial(fetch, fetchNext)
+    }
 
     /** 加载中重复调用直接忽略；失败置 error 并停用加载更多。 */
     suspend fun loadInitial(
@@ -44,10 +51,10 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
         fetchNext: suspend (String) -> Pageable<T>,
     ) {
         if (_isLoading.value) return
-        val gen = generation
-        initialFetch = fetch
+        val gen = ++generation
         nextFetch = fetchNext
         _isLoading.value = true
+        _isLoadingMore.value = false
         _error.value = null
         try {
             val page = fetch()
@@ -71,7 +78,7 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
     /** 用上次返回的 next_url 追加；失败仅报错，不清空已有数据。 */
     suspend fun loadMore() {
         val url = next ?: return
-        if (_isLoading.value || _isLoadingMore.value) return
+        if (!_hasMore.value || _isLoading.value || _isLoadingMore.value) return
         val gen = generation
         val fetcher = nextFetch ?: return
         _isLoadingMore.value = true

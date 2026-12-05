@@ -2,6 +2,7 @@ package com.pixiv.api.network
 
 import com.pixiv.api.auth.AuthRefresher
 import com.pixiv.api.auth.SessionManager
+import com.pixiv.api.auth.SessionSnapshot
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
@@ -19,12 +20,14 @@ class TokenInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
+        val snapshot = request.tag(SessionSnapshot::class.java) ?: session.snapshot()
         var response = chain.proceed(request)
 
-        if (isTokenExpired(response)) {
+        if (isTokenExpired(response, snapshot)) {
             response.close()
             val newBearer = refresher.refreshAndGetBearerBlocking(
-                tokenForThisRequest = request.header("authorization")
+                tokenForThisRequest = request.header("authorization"),
+                expectedSession = snapshot,
             ) ?: throw IOException("access token expired and refresh failed")
             response = chain.proceed(
                 request.newBuilder()
@@ -35,14 +38,12 @@ class TokenInterceptor(
         return response
     }
 
-    private fun isTokenExpired(response: Response): Boolean {
+    private fun isTokenExpired(response: Response, snapshot: SessionSnapshot): Boolean {
         if (response.code != 400) return false
         // peekBody 不消费原响应流，可以安全 close 后重放
         val body = runCatching { response.peekBody(1024 * 1024).string() }.getOrNull() ?: return false
         if (body.contains(TOKEN_ERROR_OAUTH)) return true
-        if (body.contains(TOKEN_ERROR_INVALID_REFRESH)) {
-            session.logout()
-            // 清完会话必须通知可观察层：否则 UI 仍以为已登录，后续请求全部失败而无提示
+        if (body.contains(TOKEN_ERROR_INVALID_REFRESH) && session.logoutIfCurrent(snapshot)) {
             onInvalidRefreshToken()
         }
         return false

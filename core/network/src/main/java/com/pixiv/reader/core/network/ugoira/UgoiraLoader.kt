@@ -2,6 +2,7 @@ package com.pixiv.reader.core.network.ugoira
 
 import android.content.Context
 import android.util.Log
+import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -85,7 +86,7 @@ class UgoiraLoader @Inject constructor(
         // 解压阶段独立 try：zip 损坏（包括旧版下载残留的半截文件）或缺 entry 时删除该 zip，
         // 下次 prepare 重新下载——避免损坏 zip 被"exists && length>0"判定永久缓存，
         // 否则该动图每次进入都加载失败（直到用户手动清缓存）。
-        // 已解压出的帧文件保留（zip 重下后跳过已存在帧），天然断点续解压。
+        // 已解压帧按 ZIP 长度与 CRC 校验后复用，失败残留帧会重新生成。
         try {
             UgoiraFrameExtractor.unzip(zipFile, dir, frames)
         } catch (e: Exception) {
@@ -103,7 +104,7 @@ class UgoiraLoader @Inject constructor(
         val temporary = File.createTempFile("data-", ".part", zipFile.parentFile)
         try {
             val request = Request.Builder().url(zipUrl).build()
-            pixivRepository.imageClient.newCall(request).execute().use { response ->
+            pixivRepository.imageClient.newCall(request).executeCancellable { response ->
                 if (!response.isSuccessful) throw IOException("ugoira zip HTTP ${response.code}")
                 val body = response.body ?: throw IOException("ugoira zip empty body")
                 val total = body.contentLength()

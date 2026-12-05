@@ -338,6 +338,25 @@ class DownloadCompletionNotifierTest {
     }
 
     @Test
+    fun `进度恢复为已展示值后不再投递过期的尾随进度`() = runTest {
+        val sink = FakeSink()
+        val notifier = DownloadCompletionNotifier(
+            downloadEntryDao = FakeDao(emptyList<List<DownloadStatusRow>>()),
+            notificationSink = sink,
+            nowMs = { testScheduler.currentTime },
+        )
+        notifier.handleSnapshot(listOf(row(20, "downloading", progress = 20)), backgroundScope)
+        advanceTimeBy(100)
+        notifier.handleSnapshot(listOf(row(20, "downloading", progress = 30)), backgroundScope)
+        advanceTimeBy(100)
+        notifier.handleSnapshot(listOf(row(20, "downloading", progress = 20)), backgroundScope)
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(listOf(20), sink.shownProgress.map { it.progress })
+    }
+
+    @Test
     fun `多任务聚合计算平均进度且单任务失败时其余任务继续显示`() = runTest {
         val flow = MutableSharedFlow<List<DownloadStatusRow>>()
         val sink = FakeSink()

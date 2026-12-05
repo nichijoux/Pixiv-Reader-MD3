@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,27 +59,33 @@ abstract class MessageViewModel : ViewModel() {
         addedRes: Int?,
         removedRes: Int?,
         failedMessage: ((Throwable) -> UiMessage)? = null,
+        isCurrent: () -> Boolean = { true },
         action: suspend (target: Boolean) -> Result<Unit>,
     ) {
-        if (state.value.inFlight) return
+        if (state.value.inFlight || !isCurrent()) return
+        val target = !state.value.isOn
+        state.value = if (target) ToggleUiState.TURNING_ON else ToggleUiState.TURNING_OFF
         viewModelScope.launch {
-            // 先写 TURNING_*：UI 保留旧文案并禁用按钮
-            val target = !state.value.isOn
-            state.value = if (target) ToggleUiState.TURNING_ON else ToggleUiState.TURNING_OFF
-            action(target)
-                .onSuccess {
-                    state.value = if (target) ToggleUiState.ON else ToggleUiState.OFF
-                    val successRes = if (target) addedRes else removedRes
-                    successRes?.let { sendMessage(UiMessage(it)) }
-                }
-                .onFailure {
-                    // 回滚原终态，UI 无感
-                    state.value = if (target) ToggleUiState.OFF else ToggleUiState.ON
-                    sendMessage(
-                        failedMessage?.invoke(it)
-                            ?: UiMessage(CoreR.string.core_msg_action_failed, listOf(it.message ?: "")),
-                    )
-                }
+            val result = try {
+                action(target)
+            } catch (e: CancellationException) {
+                if (isCurrent()) state.value = if (target) ToggleUiState.OFF else ToggleUiState.ON
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            if (!isCurrent()) return@launch
+            result.onSuccess {
+                state.value = if (target) ToggleUiState.ON else ToggleUiState.OFF
+                val successRes = if (target) addedRes else removedRes
+                successRes?.let { sendMessage(UiMessage(it)) }
+            }.onFailure {
+                state.value = if (target) ToggleUiState.OFF else ToggleUiState.ON
+                sendMessage(
+                    failedMessage?.invoke(it)
+                        ?: UiMessage(CoreR.string.core_msg_action_failed, listOf(it.message ?: "")),
+                )
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ package com.pixiv.reader.feature.manga
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.paging.PagedState
@@ -39,107 +40,59 @@ class MangaViewModel @Inject constructor(
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
     init {
-        loadIllust()
+        viewModelScope.launch { loadInitial(MangaContentType.ILLUST) }
     }
 
     fun selectTab(tab: MangaContentType) {
         _tab.value = tab
-        when (tab) {
-            MangaContentType.MANGA -> if (recommendPaged.items.value.isEmpty()) loadManga()
-            MangaContentType.ILLUST -> if (illustPaged.items.value.isEmpty()) loadIllust()
-            MangaContentType.UGOIRA -> if (ugoiraPaged.items.value.isEmpty()) loadUgoira()
+        if (pagedFor(tab).items.value.isEmpty()) {
+            viewModelScope.launch { loadInitial(tab) }
         }
     }
 
     fun loadMore() {
-        viewModelScope.launch {
-            when (_tab.value) {
-                MangaContentType.MANGA -> recommendPaged.loadMore()
-                MangaContentType.ILLUST -> illustPaged.loadMore()
-                MangaContentType.UGOIRA -> ugoiraPaged.loadMore()
-            }
-        }
+        val paged = pagedFor(_tab.value)
+        viewModelScope.launch { paged.loadMore() }
     }
 
     fun retry() {
-        when (_tab.value) {
-            MangaContentType.MANGA -> loadManga()
-            MangaContentType.ILLUST -> loadIllust()
-            MangaContentType.UGOIRA -> loadUgoira()
-        }
+        val target = _tab.value
+        viewModelScope.launch { loadInitial(target) }
     }
 
-    private fun loadManga() {
-        viewModelScope.launch {
-            recommendPaged.loadInitial(
-                fetch = { pixivRepository.api.getRecommendedManga() },
-                fetchNext = { pixivRepository.api.getNextIllusts(it) },
-            )
-        }
+    private fun pagedFor(type: MangaContentType): PagedState<Illust> = when (type) {
+        MangaContentType.MANGA -> recommendPaged
+        MangaContentType.ILLUST -> illustPaged
+        MangaContentType.UGOIRA -> ugoiraPaged
     }
 
-    private fun loadIllust() {
-        viewModelScope.launch {
-            illustPaged.loadInitial(
-                fetch = { pixivRepository.api.getRecommendedIllusts(includeRanking = true) },
-                fetchNext = { pixivRepository.api.getNextIllusts(it) },
-            )
+    private suspend fun loadInitial(type: MangaContentType, refresh: Boolean = false) {
+        val fetch: suspend () -> Pageable<Illust> = {
+            when (type) {
+                MangaContentType.MANGA -> pixivRepository.api.getRecommendedManga()
+                MangaContentType.ILLUST -> pixivRepository.api.getRecommendedIllusts(includeRanking = true)
+                MangaContentType.UGOIRA -> pixivRepository.api.searchIllusts(
+                    word = UGOIRA_TAG,
+                    // 显式最新排序，避免服务端默认排序导致刷新重复旧序。
+                    sort = "date_desc",
+                    contentType = UGOIRA_CONTENT_TYPE,
+                )
+            }
         }
-    }
-
-    private fun loadUgoira() {
-        viewModelScope.launch {
-            ugoiraPaged.loadInitial(
-                fetch = {
-                    pixivRepository.api.searchIllusts(
-                        word = UGOIRA_TAG,
-                        // 显式最新排序（与发现页一致）：不传时服务端默认排序不确定，刷新可能返回稳定旧序
-                        sort = "date_desc",
-                        contentType = UGOIRA_CONTENT_TYPE,
-                    )
-                },
-                fetchNext = { pixivRepository.api.getNextIllusts(it) },
-            )
-        }
+        pagedFor(type).loadFirstPage(
+            refresh = refresh,
+            fetch = fetch,
+            fetchNext = { pixivRepository.api.getNextIllusts(it) },
+        )
     }
 
     fun pullRefresh() {
         if (_isRefreshing.value) return
+        val target = _tab.value
         viewModelScope.launch {
             _isRefreshing.value = true
             try {
-                when (_tab.value) {
-                    MangaContentType.MANGA -> {
-                        recommendPaged.reset()
-                        recommendPaged.loadInitial(
-                            fetch = { pixivRepository.api.getRecommendedManga() },
-                            fetchNext = { pixivRepository.api.getNextIllusts(it) },
-                        )
-                    }
-
-                    MangaContentType.ILLUST -> {
-                        illustPaged.reset()
-                        illustPaged.loadInitial(
-                            fetch = { pixivRepository.api.getRecommendedIllusts(includeRanking = true) },
-                            fetchNext = { pixivRepository.api.getNextIllusts(it) },
-                        )
-                    }
-
-                    MangaContentType.UGOIRA -> {
-                        ugoiraPaged.reset()
-                        ugoiraPaged.loadInitial(
-                            fetch = {
-                                pixivRepository.api.searchIllusts(
-                                    word = UGOIRA_TAG,
-                                    // 显式最新排序（与发现页一致）：不传时服务端默认排序不确定，刷新可能返回稳定旧序
-                                    sort = "date_desc",
-                                    contentType = UGOIRA_CONTENT_TYPE,
-                                )
-                            },
-                            fetchNext = { pixivRepository.api.getNextIllusts(it) },
-                        )
-                    }
-                }
+                loadInitial(target, refresh = true)
             } finally {
                 _isRefreshing.value = false
             }

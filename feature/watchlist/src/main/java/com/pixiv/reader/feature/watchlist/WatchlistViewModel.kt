@@ -2,6 +2,7 @@ package com.pixiv.reader.feature.watchlist
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.pixiv.api.Pageable
 import com.pixiv.api.model.WatchlistSeries
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
@@ -16,7 +17,6 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -71,8 +71,7 @@ class WatchlistViewModel @Inject constructor(
     }
 
     fun retry(type: String) {
-        loadedTypes -= type
-        ensureLoaded(type)
+        ensureLoaded(type, force = true)
     }
 
     fun loadMore(type: String) {
@@ -80,7 +79,7 @@ class WatchlistViewModel @Inject constructor(
     }
 
     /**
-     * 行内取消追更（经 [FavoriteActions] 统一收口，断网自动入队），成功后重载当前类型列表。
+     * 行内取消追更成功后重载请求所属类型，避免切换分段后刷新错误列表。
      */
     fun removeWatchlist(series: WatchlistSeries) {
         val type = _type.value
@@ -97,11 +96,11 @@ class WatchlistViewModel @Inject constructor(
         }
     }
 
-    private fun ensureLoaded(type: String) {
-        if (type in loadedTypes) return
+    private fun ensureLoaded(type: String, force: Boolean = false) {
+        if (!force && type in loadedTypes) return
         loadedTypes += type
         viewModelScope.launch {
-            stateFor(type).loadInitial(
+            stateFor(type).reloadWatchlist(
                 fetch = {
                     if (type == TYPE_MANGA) pixivRepository.api.getWatchlistManga()
                     else pixivRepository.api.getWatchlistNovel()
@@ -159,6 +158,14 @@ class WatchlistViewModel @Inject constructor(
             updatedAt = resp.novel_series_latest_novel?.create_date,
         )
     }
+}
+
+internal suspend fun PagedState<WatchlistSeries>.reloadWatchlist(
+    fetch: suspend () -> Pageable<WatchlistSeries>,
+    fetchNext: suspend (String) -> Pageable<WatchlistSeries>,
+) {
+    reset()
+    loadInitial(fetch, fetchNext)
 }
 
 enum class WatchlistSegment(val routeValue: String) {

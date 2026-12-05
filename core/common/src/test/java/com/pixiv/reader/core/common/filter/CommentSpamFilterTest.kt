@@ -16,6 +16,39 @@ class CommentSpamFilterTest {
     }
 
     @Test
+    fun `compiled rules preserve matching semantics across repeated comments`() {
+        val matches = CommentSpamFilter.compile(
+            filterSpam = true,
+            customRules = listOf("  Spoiler  ", " ", "", "//", "/[invalid/", """/qq\s*\d{6,}/"""),
+        )
+
+        repeat(3) {
+            assertTrue(matches("contains SPOILER"))
+            assertTrue(matches("Contact QQ 123456789"))
+            assertTrue(matches("contains /[invalid/"))
+            assertTrue(matches("contains //"))
+            assertTrue(matches("https://example.com"))
+            assertFalse(matches("[invalid"))
+            assertFalse(matches("普通评论"))
+            assertFalse(matches("   "))
+            assertFalse(matches(null))
+        }
+    }
+
+    @Test
+    fun `compiled matcher keeps a snapshot when source rules change`() {
+        val rules = mutableListOf("spoiler")
+        val matches = CommentSpamFilter.compile(filterSpam = false, customRules = rules)
+        rules.clear()
+        rules.add("ordinary")
+
+        assertTrue(matches("SPOILER"))
+        assertFalse(matches("ordinary"))
+        assertFalse(matches("https://example.com"))
+        assertFalse(CommentSpamFilter.compile(false, listOf("", "  "))("ordinary"))
+    }
+
+    @Test
     fun `custom keyword and regex rules match safely including invalid regex fallback`() {
         assertTrue(CommentSpamFilter.shouldFilter("这是剧透内容", false, listOf("剧透")))
         assertTrue(CommentSpamFilter.shouldFilter("Contact QQ 123456789", false, listOf("""/qq\s*\d{6,}/""")))

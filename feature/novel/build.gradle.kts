@@ -49,4 +49,5 @@ dependencies {
     implementation(libs.android.opencc)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

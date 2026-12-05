@@ -78,6 +78,77 @@ class PagedStateTest {
     }
 
     @Test
+    fun `refresh discards a previous loadMore result even without reset`() = runTest {
+        val state = PagedState<Int>()
+        val oldPage = CompletableDeferred<FakePage<Int>>()
+        state.loadInitial(
+            fetch = { FakePage(listOf(1), "old-next") },
+            fetchNext = { oldPage.await() },
+        )
+        val oldLoad = launch { state.loadMore() }
+        runCurrent()
+
+        state.loadInitial(
+            fetch = { FakePage(listOf(7), "new-next") },
+            fetchNext = { FakePage(listOf(8)) },
+        )
+        assertFalse(state.isLoadingMore.value)
+        oldPage.complete(FakePage(listOf(2)))
+        oldLoad.join()
+
+        assertEquals(listOf(7), state.items.value)
+        state.loadMore()
+        assertEquals(listOf(7, 8), state.items.value)
+    }
+
+    @Test
+    fun `old loadMore failure cannot overwrite an in-flight refresh`() = runTest {
+        val state = PagedState<Int>()
+        val oldPage = CompletableDeferred<FakePage<Int>>()
+        val newPage = CompletableDeferred<FakePage<Int>>()
+        state.loadInitial(
+            fetch = { FakePage(listOf(1), "old-next") },
+            fetchNext = { oldPage.await() },
+        )
+        val oldLoad = launch { state.loadMore() }
+        runCurrent()
+        val refresh = launch {
+            state.loadInitial(fetch = { newPage.await() }, fetchNext = { FakePage(emptyList()) })
+        }
+        runCurrent()
+
+        oldPage.completeExceptionally(IllegalStateException("stale error"))
+        oldLoad.join()
+        assertNull(state.error.value)
+        assertTrue(state.isLoading.value)
+
+        newPage.complete(FakePage(listOf(7)))
+        refresh.join()
+        assertEquals(listOf(7), state.items.value)
+        assertFalse(state.isLoading.value)
+    }
+
+    @Test
+    fun `failed refresh prevents loading an old cursor`() = runTest {
+        val state = PagedState<Int>()
+        var nextCalls = 0
+        state.loadInitial(
+            fetch = { FakePage(listOf(1), "old-next") },
+            fetchNext = { FakePage(listOf(2)) },
+        )
+        state.loadInitial(
+            fetch = { error("refresh failed") },
+            fetchNext = { nextCalls++; FakePage(listOf(3)) },
+        )
+        state.loadMore()
+
+        assertEquals(0, nextCalls)
+        assertEquals(listOf(1), state.items.value)
+        assertEquals("refresh failed", state.error.value)
+        assertFalse(state.hasMore.value)
+    }
+
+    @Test
     fun `reset clears items and re-enables hasMore`() = runTest {
         val state = PagedState<Int>()
         state.loadInitial(

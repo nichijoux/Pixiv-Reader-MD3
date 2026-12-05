@@ -1,9 +1,9 @@
 package com.pixiv.reader.core.network.download
 
 import android.content.Context
-import com.pixiv.reader.core.network.R
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
 import javax.inject.Inject
@@ -12,21 +12,26 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.Request
 import okhttp3.Response
 
 /**
  * 分块下载到 `filesDir/Downloads`（走 `imageClient` 自动带 Referer）；已有本地文件时发 Range 续传：
- * 206 校验 Content-Range 起点后再追加、200 全量重写、416 仅在总长精确匹配时复用否则删坏片重下；
+ * 206 校验续传起点、分段长度与文件总长，200 全量重写，416 仅在总长匹配时复用；
  * 阻塞网络调用绑定协程取消，取消时中断底层 Call 并保留 `.part`。
  */
 @Singleton
-class ProgressDownloader @Inject constructor(
-    @param:ApplicationContext private val context: Context,
-    private val pixivRepository: PixivRepository,
+class ProgressDownloader internal constructor(
+    private val downloadDir: File,
+    private val calls: Call.Factory,
 ) {
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        pixivRepository: PixivRepository,
+    ) : this(File(context.filesDir, "Downloads"), pixivRepository.imageClient)
 
     suspend fun download(
         url: String,
@@ -34,25 +39,25 @@ class ProgressDownloader @Inject constructor(
         onProgress: suspend (done: Long, total: Long) -> Unit = { _, _ -> },
     ): Result<File> = withContext(Dispatchers.IO) {
         try {
-            val file = File(context.filesDir, "Downloads/$name").apply { parentFile?.mkdirs() }
+            val file = File(downloadDir, name).apply { parentFile?.mkdirs() }
             val existing = if (file.exists()) file.length() else 0L
             var needsFullRetry = false
             val request = Request.Builder().url(url).apply {
                 if (existing > 0L) header("Range", "bytes=$existing-")
             }.build()
-            executeCancellable(request) { resp ->
+            calls.newCall(request).executeCancellable { resp ->
                 when (resp.code) {
                     HTTP_PARTIAL -> {
                         val range = parsePartialContentRange(resp.header("Content-Range"))
-                        if (range == null || range.start != existing) {
-                            // 续传起点错位：丢弃坏 .part 并回退全量 200 下载
+                        if (range == null || range.start != existing || range.total == null) {
+                            // 无法确认完整范围时回退全量下载，不把分段结束误认为文件结束。
                             file.delete()
                             needsFullRetry = true
                         } else {
-                            val expectedTotal = range.total
-                                ?: resp.body.contentLength().takeIf { it > 0L }?.let { existing + it }
-                                ?: -1L
-                            writeBody(resp, file, append = true, startOffset = existing, total = expectedTotal, onProgress = onProgress)
+                            writeBody(
+                                resp, file, append = true, startOffset = existing, total = range.total,
+                                expectedBytes = range.end - range.start + 1L, onProgress = onProgress,
+                            )
                         }
                     }
                     HTTP_OK -> {
@@ -75,7 +80,7 @@ class ProgressDownloader @Inject constructor(
             if (needsFullRetry) {
                 currentCoroutineContext().ensureActive()
                 val freshReq = Request.Builder().url(url).build()
-                executeCancellable(freshReq) { resp ->
+                calls.newCall(freshReq).executeCancellable { resp ->
                     if (resp.code != HTTP_OK) {
                         throw HttpDownloadException(
                             code = resp.code,
@@ -96,27 +101,13 @@ class ProgressDownloader @Inject constructor(
         }
     }
 
-    private suspend fun executeCancellable(
-        request: Request,
-        block: suspend (Response) -> Unit,
-    ) {
-        val call = pixivRepository.imageClient.newCall(request)
-        val handle = currentCoroutineContext().job.invokeOnCompletion { cause ->
-            if (cause != null) call.cancel()
-        }
-        try {
-            call.execute().use { resp -> block(resp) }
-        } finally {
-            handle.dispose()
-        }
-    }
-
     private suspend fun writeBody(
         resp: Response,
         file: File,
         append: Boolean,
         startOffset: Long,
         total: Long,
+        expectedBytes: Long = if (total >= 0L) total - startOffset else -1L,
         onProgress: suspend (done: Long, total: Long) -> Unit,
     ) {
         val body = resp.body
@@ -131,6 +122,11 @@ class ProgressDownloader @Inject constructor(
                     output.write(buffer.readByteArray())
                     done += read
                     onProgress(done, total)
+                }
+                if ((expectedBytes >= 0L && done - startOffset != expectedBytes) ||
+                    (total >= 0L && done != total)
+                ) {
+                    throw EOFException("Incomplete download: $done / $total bytes")
                 }
             }
         }

@@ -87,11 +87,16 @@ fun renderIllustFileBaseName(
         .trim()
         .trim('.')
         .ifBlank { "pixiv_$id" }
-    return if (needsPageSuffix) {
+    return if (sanitized.length > 80) {
+        val uniqueSuffix = "_$id" + if (pageCount > 1) "_p$pageLabel" else ""
+        sanitized.removeSuffix(uniqueSuffix)
+            .take((80 - uniqueSuffix.length).coerceAtLeast(0))
+            .trimEnd('_', '.', ' ') + uniqueSuffix
+    } else if (needsPageSuffix) {
         val suffix = "_p$pageLabel"
         sanitized.take((80 - suffix.length).coerceAtLeast(1)) + suffix
     } else {
-        sanitized.take(80)
+        sanitized
     }
 }
 

@@ -25,16 +25,26 @@ object CommentSpamFilter {
         text: String?,
         filterSpam: Boolean,
         customRules: List<String>,
-    ): Boolean {
-        val content = text?.trim().orEmpty()
-        if (content.isEmpty()) return false
-        if (filterSpam && matchesBuiltInSpam(content)) return true
-        for (raw in customRules) {
-            val rule = raw.trim()
-            if (rule.isEmpty()) continue
-            if (matchesRule(content, rule)) return true
+    ): Boolean = compile(filterSpam, customRules)(text)
+
+    /** 同一规则快照复用匹配器，避免逐条评论重复编译正则。 */
+    fun compile(filterSpam: Boolean, customRules: List<String>): (String?) -> Boolean {
+        val rules = customRules.mapNotNull { raw ->
+            val rule = raw.trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val regex = if (rule.length >= 3 && rule.startsWith("/") && rule.endsWith("/")) {
+                runCatching { Regex(rule.substring(1, rule.length - 1), RegexOption.IGNORE_CASE) }.getOrNull()
+            } else {
+                null
+            }
+            return@mapNotNull { content: String ->
+                regex?.containsMatchIn(content) ?: content.contains(rule, ignoreCase = true)
+            }
         }
-        return false
+        return { text ->
+            val content = text?.trim().orEmpty()
+            content.isNotEmpty() &&
+                ((filterSpam && matchesBuiltInSpam(content)) || rules.any { it(content) })
+        }
     }
 
     private fun matchesBuiltInSpam(content: String): Boolean {
@@ -42,16 +52,5 @@ object CommentSpamFilter {
         if (REPEATED_CHAR_REGEX.containsMatchIn(content)) return true
         val lower = content.lowercase()
         return SPAM_KEYWORDS.any { it in lower }
-    }
-
-    private fun matchesRule(content: String, rule: String): Boolean {
-        if (rule.length >= 3 && rule.startsWith("/") && rule.endsWith("/")) {
-            val pattern = rule.substring(1, rule.length - 1)
-            if (pattern.isNotEmpty()) {
-                val regex = runCatching { Regex(pattern, RegexOption.IGNORE_CASE) }.getOrNull()
-                if (regex != null) return regex.containsMatchIn(content)
-            }
-        }
-        return content.contains(rule, ignoreCase = true)
     }
 }

@@ -60,7 +60,7 @@ class IllustDownloadEnqueuer @Inject constructor(
 
                 val outcome = downloadClaimRegistry.withClaim(artifactKey) {
                     val previous = downloadEntryDao.get(targetType, illust.id, format)
-                    if (previous?.status == DownloadEntryEntity.STATUS_DONE) {
+                    if (isCompleteIllustArtifact(previous, illust.page_count)) {
                         return@withClaim ItemEnqueueOutcome.ALREADY_DONE
                     }
                     if (previous?.activeBatchId != null ||
@@ -139,4 +139,17 @@ class IllustDownloadEnqueuer @Inject constructor(
     }
 
     private enum class ItemEnqueueOutcome { ENQUEUED, ALREADY_DONE, BUSY }
+}
+
+internal fun isCompleteIllustArtifact(entry: DownloadEntryEntity?, expectedPageCount: Int): Boolean {
+    if (entry?.status != DownloadEntryEntity.STATUS_DONE) return false
+    val path = entry.localPath?.takeIf { it.isNotBlank() } ?: return false
+    val file = File(path)
+    return when (entry.targetType) {
+        "illust" -> DownloadIntegrityChecker.checkIllustDir(
+            file, maxOf(expectedPageCount, entry.pageCount),
+        ) == IntegrityResult.COMPLETE
+        "ugoira" -> file.isFile && file.length() > 0L
+        else -> false
+    }
 }

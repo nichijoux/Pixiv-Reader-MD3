@@ -114,6 +114,44 @@ class NovelParserTest {
     }
 
     @Test
+    fun `相邻同文段落保留且图文复合节点只提取一次`() {
+        val html = """
+            <div class="novel-content"><div class="wrapper">
+              <figure><img src="https://example.com/image.jpg" alt="插图"></figure>
+              <blockquote><p>重复引用内容</p></blockquote>
+              <p>相同正文</p><p>相同正文</p>
+            </div></div>
+        """.trimIndent()
+
+        val doc = NovelParser.parse(html)
+
+        assertEquals(
+            listOf("Image", "Quote", "Paragraph", "Paragraph"),
+            doc.blocks.map { it::class.simpleName },
+        )
+        assertEquals(1, doc.blocks.filterIsInstance<NovelBlock.Image>().size)
+        assertEquals(2, doc.blocks.filterIsInstance<NovelBlock.Paragraph>().count { it.text == "相同正文" })
+        assertEquals("重复引用内容\n相同正文\n相同正文", doc.fullText)
+    }
+
+    @Test
+    fun `复合节点保留额外图片且不跳过未提取的图片容器`() {
+        val html = """
+            <div class="novel-content"><div>
+              <figure><img src="first.jpg"><img src="second.jpg"></figure>
+              <div class="novel-image"><img src="third.jpg"></div>
+              <div class="novel-paragraph">正文<img src="fourth.jpg"></div>
+            </div></div>
+        """.trimIndent()
+        val doc = NovelParser.parse(html)
+        assertEquals(
+            listOf("first.jpg", "second.jpg", "third.jpg", "fourth.jpg"),
+            doc.blocks.filterIsInstance<NovelBlock.Image>().map { it.url },
+        )
+        assertEquals("正文", doc.fullText)
+    }
+
+    @Test
     fun `无结构化内容时退化文本兜底`() {
         val html = "<html><body><div>第一段内容\n\n第二段内容</div></body></html>"
         val doc = NovelParser.parse(html)

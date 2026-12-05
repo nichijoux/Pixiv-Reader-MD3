@@ -20,6 +20,7 @@ import com.pixiv.reader.core.common.format.renderNovelFileName
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
+import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.novel.NovelContentLoader
 import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
 import com.pixiv.reader.core.novel.codec.NovelDocumentCodec
@@ -58,6 +59,27 @@ internal fun novelScopeKey(seriesId: Long?, chapterIds: List<Long>?): String = w
 /** 目标 SAF 导出目录失去写入授权或不可用时抛出，供批量下载区分当前目录失权与旧文件失权。 */
 class SafExportPermissionException(message: String, cause: Throwable? = null) :
     IllegalStateException(message, cause)
+
+internal inline fun <T> publishMediaStoreEntry(
+    publish: () -> T,
+    rollback: () -> Unit,
+): T = try {
+    publish()
+} catch (e: Exception) {
+    runCatching(rollback)
+    throw e
+}
+
+internal fun cleanupReplacedMediaStoreEntry(
+    oldPath: String?,
+    newPath: String,
+    delete: (String) -> Int,
+): Boolean {
+    val replaced = oldPath?.takeIf {
+        it.startsWith("content://media/") && newPath.startsWith("content://media/") && it != newPath
+    } ?: return true
+    return runCatching { delete(replaced) > 0 }.getOrDefault(false)
+}
 
 /**
  * 导出目录优先用户 SAF，其次 Android 10+ 走 MediaStore 写 `Download/PixivReader/`，
@@ -174,6 +196,11 @@ class NovelExporter @Inject constructor(
                 chapters.size,
                 scopeKey,
             )
+            if (!cleanupReplacedMediaStoreEntry(existingOwnPath, localPath) { oldPath ->
+                    context.contentResolver.delete(oldPath.toUri(), null, null)
+                }) {
+                Log.w(TAG, "清理旧 MediaStore 导出失败 oldPath=$existingOwnPath newPath=$localPath")
+            }
             cache.deleteRecursively()
             ExportResult(localPath, coverNovel, chapters.size)
         }.onSuccess { result ->
@@ -601,7 +628,7 @@ class NovelExporter @Inject constructor(
     }.getOrNull()
 
     /** 返回列表与全局插图块序严格等长，未解析标记或失败项以 null 占位，防止下游按块序取图整体错位。 */
-    private fun downloadImages(
+    private suspend fun downloadImages(
         chapters: List<Pair<Novel, NovelDocument>>,
     ): List<ExportImage?> {
         val images = mutableListOf<ExportImage?>()
@@ -785,21 +812,19 @@ class NovelExporter @Inject constructor(
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             ?: error(context.getString(R.string.novel_export_create_failed))
         Log.d(TAG, "writeToMediaStore 占位条目插入成功 uri=$uri")
-        try {
-            resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                ?: error(context.getString(R.string.novel_export_write_failed))
-            Log.d(TAG, "writeToMediaStore 写入完成 size=${bytes.size} bytes")
-        } catch (e: Exception) {
-            // 写入失败：回滚占位条目，避免下载管理残留不可打开文件
-            Log.w(TAG, "writeToMediaStore 写入失败 uri=$uri", e)
-            runCatching { resolver.delete(uri, null, null) }
-            throw e
-        }
-        values.clear()
-        values.put(MediaStore.Downloads.IS_PENDING, 0)
-        val updated = resolver.update(uri, values, null, null)
-        Log.d(TAG, "writeToMediaStore IS_PENDING 置 0 完成 updated=$updated uri=$uri")
-        return uri.toString()
+        return publishMediaStoreEntry(
+            publish = {
+                resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: error(context.getString(R.string.novel_export_write_failed))
+                Log.d(TAG, "writeToMediaStore 写入完成 size=${bytes.size} bytes")
+                val published = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                val updated = resolver.update(uri, published, null, null)
+                check(updated > 0) { context.getString(R.string.novel_export_write_failed) }
+                Log.d(TAG, "writeToMediaStore IS_PENDING 置 0 完成 updated=$updated uri=$uri")
+                uri.toString()
+            },
+            rollback = { resolver.delete(uri, null, null) },
+        )
     }
 
     private fun mimeFor(format: NovelExportFormat): String = when (format) {
@@ -810,7 +835,7 @@ class NovelExporter @Inject constructor(
         NovelExportFormat.DOCX -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     }
 
-    private fun buildPdfContents(
+    private suspend fun buildPdfContents(
         chapters: List<Pair<Novel, NovelDocument>>,
         seriesTitle: String?,
     ): List<PdfContent> {
@@ -878,14 +903,15 @@ class NovelExporter @Inject constructor(
     }
 
 
-    private fun downloadImage(url: String): ByteArray? {
-        return runCatching {
-            val request = Request.Builder().url(url).build()
-            pixivRepository.imageClient.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                resp.body?.bytes()
-            }
-        }.getOrNull()
+    private suspend fun downloadImage(url: String): ByteArray? = try {
+        val request = Request.Builder().url(url).build()
+        pixivRepository.imageClient.newCall(request).executeCancellable { response ->
+            if (response.isSuccessful) response.body.bytes() else null
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /** 首次调用由 OpenCC 自动解压词典到 filesDir；转换失败回退原文避免中断导出。 */

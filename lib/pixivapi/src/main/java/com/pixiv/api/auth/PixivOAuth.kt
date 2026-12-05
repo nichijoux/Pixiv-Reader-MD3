@@ -12,39 +12,49 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Token 刷新器：密钥/签名/PKCE 全由 pixiv-login 库处理，这里只加锁避免并发 401 重复刷新。
+ * Token 刷新器：密钥/签名/PKCE 由 pixiv-login 库处理，同会话合并刷新并丢弃跨会话结果。
  */
-class AuthRefresher(
-    private val oauthClient: PixivOAuthClient,
+class AuthRefresher internal constructor(
     private val session: SessionManager,
     private val onInvalidRefreshToken: () -> Unit = {},
+    private val refreshToken: suspend (String) -> PixivOAuthResult,
 ) {
+    constructor(
+        oauthClient: PixivOAuthClient,
+        session: SessionManager,
+        onInvalidRefreshToken: () -> Unit = {},
+    ) : this(session, onInvalidRefreshToken, { oauthClient.refreshTokenSuspend(it) })
 
     private val mutex = Mutex()
 
     /** 返回 "Bearer xxx"，失败返回 null */
-    suspend fun refreshAndGetBearer(tokenForThisRequest: String?): String? = mutex.withLock {
-        val current = session.bearerTokenOrEmpty()
-        if (current.isNotEmpty() && current != tokenForThisRequest) {
-            return current
+    suspend fun refreshAndGetBearer(
+        tokenForThisRequest: String?,
+        expectedSession: SessionSnapshot = session.snapshot(),
+    ): String? = mutex.withLock {
+        val current = session.snapshot()
+        if (current.generation != expectedSession.generation) return@withLock null
+        if (current.bearer.isNotEmpty() && current.bearer != tokenForThisRequest) {
+            return@withLock current.bearer
         }
-        val refreshToken = session.refreshToken() ?: return null
-        when (val result = oauthClient.refreshTokenSuspend(refreshToken)) {
+        val token = current.account?.refresh_token ?: return@withLock null
+        when (val result = refreshToken(token)) {
             is PixivOAuthResult.Success -> {
                 val r = result.response
-                session.applyTokenRefresh(
+                val applied = session.applyTokenRefresh(
+                    expected = current,
                     accessToken = r.accessToken,
                     refreshToken = r.refreshToken,
                     expiresIn = r.expiresIn,
                 )
-                "Bearer ${r.accessToken}"
+                if (applied) "Bearer ${r.accessToken}" else null
             }
             is PixivOAuthResult.Failure -> {
                 if (result is PixivOAuthResult.Failure.ServerRejected &&
                     result.httpCode == 400 &&
-                    result.message.contains("Invalid refresh token")
+                    result.message.contains("Invalid refresh token") &&
+                    session.logoutIfCurrent(current)
                 ) {
-                    session.logout()
                     onInvalidRefreshToken()
                 }
                 null
@@ -53,8 +63,10 @@ class AuthRefresher(
     }
 
     /** 供 OkHttp 拦截器使用：intercept() 是阻塞方法，不能直接调 suspend。 */
-    fun refreshAndGetBearerBlocking(tokenForThisRequest: String?): String? =
-        runBlocking { refreshAndGetBearer(tokenForThisRequest) }
+    fun refreshAndGetBearerBlocking(
+        tokenForThisRequest: String?,
+        expectedSession: SessionSnapshot = session.snapshot(),
+    ): String? = runBlocking { refreshAndGetBearer(tokenForThisRequest, expectedSession) }
 }
 
 /**

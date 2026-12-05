@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Image
@@ -54,12 +55,12 @@ fun ReadLaterRoute(
     onOpenUser: (Long) -> Unit,
     viewModel: ReadLaterViewModel = hiltViewModel(),
 ) {
-    val items by viewModel.items.collectAsStateWithLifecycle()
+    val readLaterTabs = listOf("illust", "novel")
+    val pagerState = rememberPagerState(pageCount = { readLaterTabs.size })
+    val items by viewModel.itemsFor(readLaterTabs[pagerState.currentPage]).collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showClearConfirm by remember { mutableStateOf(false) }
     val gson = remember { Gson() }
-    // 取值必须与 VM 筛选字符串一致（"illust" / "novel"）
-    val readLaterTabs = listOf("illust", "novel")
 
     Scaffold(
         topBar = {
@@ -81,21 +82,22 @@ fun ReadLaterRoute(
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding)) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // 选中态跟 Pager 落页，点击反向滚页，落页回写 VM 筛选（页 0=作品 / 1=小说）
                 SegmentedPager(
                     tabs = readLaterTabs,
-                    onSelect = viewModel::setFilter,
+                    state = pagerState,
+                    onSelect = {},
                     tabLabel = { if (it == "illust") R.string.history_filter_illust else R.string.history_filter_novel },
-                    pageContent = { page, _ ->
+                    pageContent = { page, type ->
+                        val pageItems by viewModel.itemsFor(type).collectAsStateWithLifecycle()
                         when (page) {
                             0 -> ReadLaterIllustList(
-                                entries = items,
+                                entries = pageItems,
                                 gson = gson,
                                 onOpenIllust = onOpenIllust,
                                 onOpenUser = onOpenUser,
                             )
                             else -> ReadLaterNovelList(
-                                entries = items,
+                                entries = pageItems,
                                 gson = gson,
                                 context = context,
                                 onOpenNovel = onOpenNovel,

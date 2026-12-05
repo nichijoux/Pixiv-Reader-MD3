@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,7 +65,8 @@ fun HistoryRoute(
     onOpenSeries: (Long) -> Unit,
     viewModel: HistoryViewModel = hiltViewModel(),
 ) {
-    val history by viewModel.history.collectAsStateWithLifecycle()
+    val pagerState = rememberPagerState(pageCount = { HistoryFilter.entries.size })
+    val history by viewModel.historyFor(HistoryFilter.entries[pagerState.currentPage]).collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showClearConfirm by remember { mutableStateOf(false) }
 
@@ -84,21 +86,22 @@ fun HistoryRoute(
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding)) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // 选中态跟 Pager 落页，点击反向滚页，落页回调同步 VM 筛选
                 SegmentedPager(
                     tabs = HistoryFilter.entries,
-                    onSelect = viewModel::selectFilter,
+                    state = pagerState,
+                    onSelect = {},
                     tabLabel = { it.labelRes },
                     pageContent = { _, tab ->
+                        val pageHistory by viewModel.historyFor(tab).collectAsStateWithLifecycle()
                         when (tab) {
                             HistoryFilter.ILLUST -> IllustHistoryList(
-                                entries = history,
+                                entries = pageHistory,
                                 viewModel = viewModel,
                                 onOpenIllust = onOpenIllust,
                                 onOpenUser = onOpenUser,
                             )
                             HistoryFilter.NOVEL -> NovelHistoryList(
-                                entries = history,
+                                entries = pageHistory,
                                 viewModel = viewModel,
                                 onOpenNovel = onOpenNovel,
                                 onOpenUser = onOpenUser,
@@ -106,7 +109,7 @@ fun HistoryRoute(
                                 context = context,
                             )
                             HistoryFilter.USER -> UserHistoryList(
-                                entries = history,
+                                entries = pageHistory,
                                 viewModel = viewModel,
                                 onOpenUser = onOpenUser,
                                 context = context,

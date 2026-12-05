@@ -2,6 +2,7 @@ package com.pixiv.api.network
 
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.auth.SessionManager
+import com.pixiv.api.auth.SessionSnapshot
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
@@ -23,9 +24,10 @@ class HeaderInterceptor(
 
     private fun Request.Builder.addHeaders(session: SessionManager): Request.Builder {
         val nonce = RequestNonce.build()
-        val token = session.bearerTokenOrEmpty()
-        if (token.isNotEmpty()) {
-            addHeader(PixivConstants.HEADER_AUTH, token)
+        val snapshot = session.snapshot()
+        tag(SessionSnapshot::class.java, snapshot)
+        if (snapshot.bearer.isNotEmpty()) {
+            header(PixivConstants.HEADER_AUTH, snapshot.bearer)
         }
         return addHeader("accept-language", PixivLang.code)
             .addHeader("app-accept-language", PixivLang.code)

@@ -136,11 +136,11 @@ class DownloadCompletionNotifier internal constructor(
             prevStatuses = regularRows.associate { DownloadTaskKey(it) to it.status }
 
             val activeState = buildProgressState(regularRows)
+            trailingFlushJob?.cancel()
+            trailingFlushJob = null
             regularActive = activeState != null
             _hasActiveDownloads.value = regularActive || batchActive
             if (activeState == null) {
-                trailingFlushJob?.cancel()
-                trailingFlushJob = null
                 if (lastShownState != null) {
                     lastShownState = null
                     notificationSink.cancelProgress()
@@ -161,14 +161,11 @@ class DownloadCompletionNotifier internal constructor(
                 (now - lastShownAtMs >= throttleMs)
 
             if (shouldEmitImmediately) {
-                trailingFlushJob?.cancel()
-                trailingFlushJob = null
                 lastShownState = activeState
                 lastShownAtMs = now
                 notificationSink.showProgress(activeState)
             } else if (scope != null) {
                 // 节流窗口内的纯进度变更调度一次尾随刷新，确保最终进度得以展现
-                trailingFlushJob?.cancel()
                 trailingFlushJob = scope.launch {
                     delay(throttleMs)
                     mutex.withLock {
@@ -187,37 +184,33 @@ class DownloadCompletionNotifier internal constructor(
     }
 
     private fun buildProgressState(rows: List<DownloadStatusRow>): DownloadProgressState? {
-        val active = rows.filter {
-            it.status == DownloadEntryEntity.STATUS_DOWNLOADING ||
-                it.status == DownloadEntryEntity.STATUS_PENDING
+        var activeCount = 0
+        var downloadingCount = 0
+        var totalProgress = 0L
+        var primaryTitle = ""
+        var firstActiveTitle = ""
+        for (row in rows) {
+            val downloading = row.status == DownloadEntryEntity.STATUS_DOWNLOADING
+            if (!downloading && row.status != DownloadEntryEntity.STATUS_PENDING) continue
+            activeCount++
+            if (downloading) {
+                downloadingCount++
+                totalProgress += row.progress.coerceIn(0, 100)
+            }
+            val title = row.title.orEmpty()
+            if (title.isNotBlank()) {
+                if (firstActiveTitle.isEmpty()) firstActiveTitle = title
+                if (downloading && primaryTitle.isEmpty()) primaryTitle = title
+            }
         }
-        if (active.isEmpty()) return null
-
-        val downloading = active.filter { it.status == DownloadEntryEntity.STATUS_DOWNLOADING }
-        val pendingCount = active.size - downloading.size
-        val primaryTitle = downloading.firstOrNull { !it.title.isNullOrBlank() }?.title
-            ?: active.firstOrNull { !it.title.isNullOrBlank() }?.title
-            ?: ""
-        val indeterminate = downloading.isEmpty()
-        val progress = if (indeterminate) {
-            0
-        } else {
-            active.sumOf { row ->
-                if (row.status == DownloadEntryEntity.STATUS_DOWNLOADING) {
-                    row.progress.coerceIn(0, 100)
-                } else {
-                    0
-                }
-            } / active.size
-        }
-
+        if (activeCount == 0) return null
         return DownloadProgressState(
-            activeCount = active.size,
-            downloadingCount = downloading.size,
-            pendingCount = pendingCount,
-            primaryTitle = primaryTitle,
-            progress = progress,
-            indeterminate = indeterminate,
+            activeCount = activeCount,
+            downloadingCount = downloadingCount,
+            pendingCount = activeCount - downloadingCount,
+            primaryTitle = primaryTitle.ifEmpty { firstActiveTitle },
+            progress = (totalProgress / activeCount).toInt(),
+            indeterminate = downloadingCount == 0,
         )
     }
 

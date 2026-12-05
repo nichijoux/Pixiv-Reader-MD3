@@ -56,6 +56,20 @@ class FollowFeedMergerTest {
     }
 
     @Test
+    fun `merge 未排序双流保持同时间插画优先与源内顺序`() {
+        val date = "2026-08-12T09:00:00+09:00"
+        val illusts = listOf(illust(1, null), illust(2, date), illust(3, date))
+        val novels = listOf(novel(4, ""), novel(5, date), novel(6, date))
+
+        assertEquals(
+            listOf("illust-2", "illust-3", "novel-5", "novel-6", "illust-1", "novel-4"),
+            FollowFeedMerger.merge(illusts, novels).map { it.title() },
+        )
+        assertEquals(listOf(1L, 2L, 3L), illusts.map { it.id })
+        assertEquals(listOf(4L, 5L, 6L), novels.map { it.id })
+    }
+
+    @Test
     fun `merge 空输入返回空列表`() {
         assertTrue(FollowFeedMerger.merge(emptyList(), emptyList()).isEmpty())
     }

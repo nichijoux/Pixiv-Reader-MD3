@@ -2,6 +2,10 @@ package com.pixiv.api.auth
 
 import com.pixiv.api.model.AccountResponse
 
+class SessionSnapshot internal constructor(val account: AccountResponse?, val generation: Long) {
+    val bearer: String get() = account?.access_token?.let { "Bearer $it" }.orEmpty()
+}
+
 interface SessionManager {
 
     val isLoggedIn: Boolean
@@ -25,22 +29,30 @@ interface SessionManager {
 
     fun saveSession(account: AccountResponse)
 
-    /** 刷新后调用：只换 token，保留 user 元数据。 */
-    fun applyTokenRefresh(accessToken: String, refreshToken: String, expiresIn: Int)
+    fun snapshot(): SessionSnapshot
+
+    /** 仅提交到发起刷新的同一会话，保留 user 元数据；会话已变化时返回 false。 */
+    fun applyTokenRefresh(
+        expected: SessionSnapshot,
+        accessToken: String,
+        refreshToken: String,
+        expiresIn: Int,
+    ): Boolean
+
+    fun logoutIfCurrent(expected: SessionSnapshot): Boolean
 
     fun logout()
 }
 
 /**
- * 默认内存实现。会话会被 OkHttp 拦截器线程（刷新 token）与主线程/协程并发读写，
- * 读写必须同时持 [lock] 且 [account] 加 `@Volatile`，否则会出现「刷新结果晚到、
- * 把刚吐销的账号覆写回来」的复活竞态。
+ * 快照代次区分同一账号的重新登录；刷新提交和条件登出与登录共用锁，避免迟到响应污染新会话。
  */
 open class SimpleSessionManager(
     private val store: SessionStore,
 ) : SessionManager {
 
     private val lock = Any()
+    private var generation = 0L
 
     @Volatile
     private var account: AccountResponse? = null
@@ -65,28 +77,43 @@ open class SimpleSessionManager(
 
     override fun saveSession(account: AccountResponse) {
         synchronized(lock) {
+            generation++
             this.account = account
             store.saveAccount(account)
         }
     }
 
-    override fun applyTokenRefresh(accessToken: String, refreshToken: String, expiresIn: Int) {
-        synchronized(lock) {
-            // 已登出（并发 logout）时丢弃刷新结果：否则会用空 user 重建会话，
-            // 「复活」刚被吐销的账号并让 UI 卡在已登录
-            val current = account ?: return
-            val updated = current.copy(
-                access_token = accessToken,
-                refresh_token = refreshToken,
-                expires_in = expiresIn,
-            )
-            account = updated
-            store.saveAccount(updated)
-        }
+    override fun snapshot(): SessionSnapshot = synchronized(lock) {
+        SessionSnapshot(account, generation)
+    }
+
+    override fun applyTokenRefresh(
+        expected: SessionSnapshot,
+        accessToken: String,
+        refreshToken: String,
+        expiresIn: Int,
+    ): Boolean = synchronized(lock) {
+        val current = account ?: return@synchronized false
+        if (generation != expected.generation || current !== expected.account) return@synchronized false
+        val updated = current.copy(
+            access_token = accessToken,
+            refresh_token = refreshToken,
+            expires_in = expiresIn,
+        )
+        account = updated
+        store.saveAccount(updated)
+        true
+    }
+
+    override fun logoutIfCurrent(expected: SessionSnapshot): Boolean = synchronized(lock) {
+        if (account == null || generation != expected.generation || account !== expected.account) return@synchronized false
+        logout()
+        true
     }
 
     override fun logout() {
         synchronized(lock) {
+            generation++
             account = null
             store.clear()
         }
@@ -94,6 +121,7 @@ open class SimpleSessionManager(
 
     fun restore() {
         synchronized(lock) {
+            generation++
             account = store.loadAccount()
         }
     }

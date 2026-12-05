@@ -41,6 +41,7 @@ fun CommentListRoute(
     viewModel: CommentListViewModel = hiltViewModel(),
 ) {
     val comments by viewModel.sortedComments.collectAsStateWithLifecycle()
+    val rawComments by viewModel.commentsPaged.items.collectAsStateWithLifecycle()
     val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
     val isLoading by viewModel.commentsPaged.isLoading.collectAsStateWithLifecycle()
     val isLoadingMore by viewModel.commentsPaged.isLoadingMore.collectAsStateWithLifecycle()
@@ -48,6 +49,7 @@ fun CommentListRoute(
     val error by viewModel.commentsPaged.error.collectAsStateWithLifecycle()
     val replies by viewModel.replies.collectAsStateWithLifecycle()
     val repliesLoading by viewModel.repliesLoading.collectAsStateWithLifecycle()
+    val repliesFailed by viewModel.repliesFailed.collectAsStateWithLifecycle()
     val expandedReplies by viewModel.expandedReplies.collectAsStateWithLifecycle()
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     val replyTarget by viewModel.replyTarget.collectAsStateWithLifecycle()
@@ -105,6 +107,7 @@ fun CommentListRoute(
         // 沉浸式：列表铺满到屏幕底部，输入条作为 overlay 浮在列表上方
         CommentListContent(
             comments = comments,
+            rawCommentCount = rawComments.size,
             isLoading = isLoading,
             isLoadingMore = isLoadingMore,
             hasMore = hasMore,
@@ -112,6 +115,7 @@ fun CommentListRoute(
             error = error,
             replies = replies,
             repliesLoading = repliesLoading,
+            repliesFailed = repliesFailed,
             expandedReplies = expandedReplies,
             draft = draft,
             replyTarget = replyTarget,
@@ -122,6 +126,7 @@ fun CommentListRoute(
             onOpenUser = onOpenUser,
             onReply = { target, topId -> viewModel.setReplyTarget(target, topId) },
             onLoadReplies = viewModel::loadReplies,
+            onRetryReplies = viewModel::retryReplies,
             onToggleRepliesExpanded = viewModel::toggleRepliesExpanded,
             onDraftChange = viewModel::onCommentDraftChange,
             onPost = { viewModel.postComment() },

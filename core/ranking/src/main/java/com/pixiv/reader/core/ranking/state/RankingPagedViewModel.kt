@@ -3,7 +3,6 @@ package com.pixiv.reader.core.ranking.state
 import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.network.paging.PagedState
-import com.pixiv.reader.core.ranking.state.RankingModeInfo
 import com.pixiv.reader.core.network.message.MessageViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,7 +47,7 @@ abstract class RankingPagedViewModel<T>(
     /** 仅首次进入才加载，数据已驻留则不重复请求。 */
     fun onPageSelected(value: String) {
         currentMode = value
-        ensureLoaded(value)
+        loadInitial(value)
     }
 
     /**
@@ -60,20 +59,19 @@ abstract class RankingPagedViewModel<T>(
     }
 
     /** 始终重拉该段当前日期的第一页。 */
-    fun retry(value: String) {
-        val date = _selectedDate.value
-        initialized += cacheKey(value, date)
-        viewModelScope.launch { loadInitialFor(stateFor(value), value, date) }
-    }
+    fun retry(value: String) = loadInitial(value, force = true)
 
     fun loadMore(value: String) {
-        viewModelScope.launch { stateFor(value).loadMore() }
+        val paged = stateFor(value)
+        viewModelScope.launch { paged.loadMore() }
     }
 
-    private fun ensureLoaded(value: String) {
+    private fun loadInitial(value: String, force: Boolean = false) {
         val date = _selectedDate.value
-        if (!initialized.add(cacheKey(value, date))) return
-        viewModelScope.launch { loadInitialFor(stateFor(value), value, date) }
+        if (!initialized.add(cacheKey(value, date)) && !force) return
+        // 入队前绑定日期与状态，避免协程执行前切换日期而写入其他缓存。
+        val paged = stateFor(value)
+        viewModelScope.launch { loadInitialFor(paged, value, date) }
     }
 
     /** 实现须把 date 透传给接口（null = 最新榜）。 */

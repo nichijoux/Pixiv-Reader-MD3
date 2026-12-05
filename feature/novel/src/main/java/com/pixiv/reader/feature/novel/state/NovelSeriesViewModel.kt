@@ -53,8 +53,8 @@ class NovelSeriesViewModel @Inject constructor(
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
 
-    // 路由场景由 SavedStateHandle 提供（init 自动加载）；pane 场景为 0，由 [switchTo] 显式指定加载目标
-    private var seriesId: Long = savedStateHandle.get<Long>("seriesId") ?: 0L
+    private val requestGate = SeriesRequestGate(savedStateHandle.get<Long>("seriesId") ?: 0L)
+    private val seriesId: Long get() = requestGate.seriesId
 
     private val _detail = MutableStateFlow<NovelSeriesDetail?>(null)
     val detail: StateFlow<NovelSeriesDetail?> = _detail.asStateFlow()
@@ -83,6 +83,9 @@ class NovelSeriesViewModel @Inject constructor(
     val allChapters: StateFlow<List<Novel>> = _allChapters.asStateFlow()
 
     private var exportObserverJob: Job? = null
+    private var chapterLoadJob: Job? = null
+    private var detailLoadJob: Job? = null
+    private var authorFollowJob: Job? = null
 
     init {
         // 同步作者关注状态覆写流，确保详情与列表卡片关注操作后系列头实时同步。
@@ -103,8 +106,12 @@ class NovelSeriesViewModel @Inject constructor(
     /** pane 场景切换加载目标；同 id 且已有详情时不重载（重组 / 重复点击不触发多余请求）。 */
     fun switchTo(id: Long) {
         if (id == seriesId && _detail.value != null) return
-        seriesId = id
+        requestGate.switchTo(id)
+        detailLoadJob?.cancel()
+        authorFollowJob?.cancel()
+        chapterLoadJob?.cancel()
         exportObserverJob?.cancel()
+
         // 分页游标也要重置，否则旧系列数据串页
         _detail.value = null
         _firstNovelCover.value = null
@@ -117,17 +124,18 @@ class NovelSeriesViewModel @Inject constructor(
     }
 
     fun load() {
-        viewModelScope.launch {
+        val request = requestGate.currentToken()
+        detailLoadJob?.cancel()
+        detailLoadJob = viewModelScope.launch {
             paged.loadInitial(
                 fetch = {
-                    pixivRepository.api.getNovelSeries(seriesId).also { resp ->
+                    val resp = pixivRepository.api.getNovelSeries(request.seriesId)
+                    if (requestGate.isCurrent(request)) {
                         _detail.value = resp.novel_series_detail
-                        // 追更态以服务端返回为准（重试 / 重新加载时同步刷新）
                         _watchlistState.value =
                             if (resp.novel_series_detail?.watchlist_added == true) ToggleUiState.ON
                             else ToggleUiState.OFF
-                        // 走进程级缓存：用户主页列表已取过系列详情则零请求
-                        _firstNovelCover.value = seriesDetailCache.getOrFetch(seriesId) {
+                        val info = seriesDetailCache.getOrFetch(request.seriesId) {
                             SeriesDetailInfo(
                                 coverUrl = resp.novel_series_first_novel?.image_urls?.medium
                                     ?: resp.novel_series_first_novel?.image_urls?.square_medium,
@@ -136,15 +144,19 @@ class NovelSeriesViewModel @Inject constructor(
                                 totalChars = resp.novel_series_detail?.total_character_count ?: 0,
                                 updatedAt = resp.novel_series_latest_novel?.create_date,
                             )
-                        }?.coverUrl
-                        val seriesDetail = resp.novel_series_detail
-                        seriesDetail?.user?.id?.let { userId ->
-                            _authorFollowState.value =
-                                if (seriesDetail.user?.is_followed == true) ToggleUiState.ON
-                                else ToggleUiState.OFF
-                            loadAuthorFollowState(userId)
+                        }
+                        if (requestGate.isCurrent(request)) {
+                            _firstNovelCover.value = info?.coverUrl
+                            val seriesDetail = resp.novel_series_detail
+                            seriesDetail?.user?.id?.let { userId ->
+                                _authorFollowState.value =
+                                    if (seriesDetail.user?.is_followed == true) ToggleUiState.ON
+                                    else ToggleUiState.OFF
+                                loadAuthorFollowState(userId, request)
+                            }
                         }
                     }
+                    resp
                 },
                 fetchNext = { pixivRepository.api.getNextNovelSeriesDetail(it) },
             )
@@ -158,55 +170,61 @@ class NovelSeriesViewModel @Inject constructor(
     fun toggleNovelFavorite(novelId: Long, nowFavorite: Boolean) =
         favoriteActions.toggleNovelFavoriteSilent(viewModelScope, novelId, nowFavorite)
 
-    /** best-effort：失败保留内嵌值。 */
-    private fun loadAuthorFollowState(userId: Long) {
-        viewModelScope.launch {
-            runCatching { pixivRepository.api.getUserDetail(userId) }
-                .onSuccess { resp ->
-                    resp.user?.is_followed?.let { followed ->
-                        _authorFollowState.value = if (followed) ToggleUiState.ON else ToggleUiState.OFF
-                        favoriteActions.setUserFollowState(userId, followed)
-                    }
-                }
+    private fun loadAuthorFollowState(userId: Long, request: SeriesRequestToken) {
+        authorFollowJob?.cancel()
+        authorFollowJob = viewModelScope.launch {
+            try {
+                val followed = pixivRepository.api.getUserDetail(userId).user?.is_followed ?: return@launch
+                if (!requestGate.isCurrent(request)) return@launch
+                _authorFollowState.value = if (followed) ToggleUiState.ON else ToggleUiState.OFF
+                favoriteActions.setUserFollowState(userId, followed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // best-effort：失败保留内嵌值。
+            }
         }
     }
 
     fun toggleFollowAuthor() {
+        val request = requestGate.currentToken()
         val userId = _detail.value?.user?.id ?: return
         runToggle(
             _authorFollowState,
             CoreR.string.core_msg_followed_author,
             CoreR.string.core_msg_unfollowed,
+            isCurrent = { requestGate.isCurrent(request) },
         ) { favoriteActions.toggleFollowUser(userId, it) }
     }
 
-    /** 断网自动入队待同步。 */
     fun toggleWatchlist() {
+        val request = requestGate.currentToken()
         runToggle(
             _watchlistState,
             CoreR.string.core_msg_watching_added,
             CoreR.string.core_msg_watching_removed,
-        ) { favoriteActions.toggleNovelWatchlist(seriesId, it) }
+            isCurrent = { requestGate.isCurrent(request) },
+        ) { favoriteActions.toggleNovelWatchlist(request.seriesId, it) }
     }
 
     /** 复用已加载分页数据，避免重复请求。 */
     fun ensureAllChaptersLoaded() {
-        if (_allChapters.value.isNotEmpty()) return
+        val request = requestGate.currentToken()
+        if (_allChapters.value.isNotEmpty() || chapterLoadJob?.isActive == true) return
+
         // 先用已加载分册作快照，弹窗立即有内容
         val initial = paged.items.value
         if (initial.isNotEmpty()) _allChapters.value = initial
         // hasMore=false（如小系列第一页即全量）时直接复用，零额外请求
         if (!paged.hasMore.value) return
 
-        viewModelScope.launch {
-            // LinkedHashMap 按 id 去重合并初始快照与补拉结果，保持原顺序
+        chapterLoadJob = viewModelScope.launch {
             val result = LinkedHashMap<Long, Novel>().apply { initial.forEach { put(it.id, it) } }
             runCatching {
-                // 共享游标分页，防御上限放宽到 200 页（约 2000 章）
-                fetchAllSeriesChapters(pixivRepository, seriesId, maxPages = 200)
+                fetchAllSeriesChapters(pixivRepository, request.seriesId, maxPages = 200)
                     .forEach { result[it.id] = it }
             }.onSuccess {
-                _allChapters.value = result.values.toList()
+                if (requestGate.isCurrent(request)) _allChapters.value = result.values.toList()
             }
         }
     }
@@ -214,14 +232,16 @@ class NovelSeriesViewModel @Inject constructor(
     /** 先写好待同步索引并唯一入队 WorkManager，再按精确复合主键等待终态。 */
     fun export(format: NovelExportFormat, chapterIds: List<Long>) {
         if (_exportState.value.isRunning) return
+        val requestToken = requestGate.currentToken()
+        val targetSeriesId = requestToken.seriesId
         // targetId 用系列首册（全量未加载时用分页已加载的第一本兜底）
         val firstNovel = _allChapters.value.firstOrNull() ?: paged.items.value.firstOrNull()
         val novelId = firstNovel?.id ?: return
-        val scopeKey = novelScopeKey(seriesId, chapterIds.takeIf { it.isNotEmpty() })
+        val scopeKey = novelScopeKey(targetSeriesId, chapterIds.takeIf { it.isNotEmpty() })
         val workTag = DownloadQueue.workTag("novel", novelId, format.name, scopeKey)
         val entry = NovelExportQueue.pendingEntry(
             novelId = novelId,
-            seriesId = seriesId,
+            seriesId = targetSeriesId,
             chapterIds = chapterIds,
             format = format,
             title = _detail.value?.title ?: firstNovel.title,
@@ -235,7 +255,7 @@ class NovelSeriesViewModel @Inject constructor(
         )
         val request = NovelExportQueue.buildRequest(
             novelId = novelId,
-            seriesId = seriesId,
+            seriesId = targetSeriesId,
             chapterIds = chapterIds,
             format = format,
         )
@@ -248,6 +268,7 @@ class NovelSeriesViewModel @Inject constructor(
                 WorkManager.getInstance(context)
                     .enqueueUniqueWork(workTag, ExistingWorkPolicy.KEEP, request)
                     .await()
+                if (!requestGate.isCurrent(requestToken)) return@launch
                 trySendMessage(UiMessage(R.string.novel_msg_export_queued))
                 downloadEntryDao.observeStatus("novel", novelId, format.name, scopeKey).first { status ->
                     status == null ||
@@ -257,9 +278,11 @@ class NovelSeriesViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                trySendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(e.message.orEmpty())))
+                if (requestGate.isCurrent(requestToken)) {
+                    trySendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(e.message.orEmpty())))
+                }
             } finally {
-                _exportState.value = ExportState.Idle
+                if (requestGate.isCurrent(requestToken)) _exportState.value = ExportState.Idle
             }
         }
     }

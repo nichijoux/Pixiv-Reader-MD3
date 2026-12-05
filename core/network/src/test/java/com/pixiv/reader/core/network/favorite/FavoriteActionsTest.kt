@@ -1,0 +1,180 @@
+package com.pixiv.reader.core.network.favorite
+
+import com.pixiv.api.model.NullResponse
+import com.pixiv.api.network.AppApi
+import java.lang.reflect.Proxy
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class FavoriteActionsTest {
+    @Test
+    fun `同用户快速取消再关注且双失败会恢复最初状态`() = runTest {
+        val removeGate = CompletableDeferred<Unit>()
+        val addGate = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        val actions = FavoriteActions(followApi(
+            follow = { id, restrict ->
+                calls += "add:$id:$restrict"
+                addGate.await()
+                error("add failed")
+            },
+            unfollow = { id ->
+                calls += "remove:$id"
+                removeGate.await()
+                error("remove failed")
+            },
+        ))
+        actions.setUserFollowState(1L, true)
+        val remove = async { actions.toggleFollowUser(1L, false) }
+        runCurrent()
+        val add = async { actions.toggleFollowUser(1L, true, restrict = "private") }
+        runCurrent()
+        assertEquals(listOf("remove:1"), calls)
+        assertEquals(false, actions.followedUsers.value[1L])
+
+        removeGate.complete(Unit)
+        runCurrent()
+        assertTrue(remove.await().isFailure)
+        assertEquals(listOf("remove:1", "add:1:private"), calls)
+        addGate.complete(Unit)
+        assertTrue(add.await().isFailure)
+        assertEquals(true, actions.followedUsers.value[1L])
+    }
+
+    @Test
+    fun `后续失败回滚到前一笔成功后的状态`() = runTest {
+        val addGate = CompletableDeferred<Unit>()
+        val removeGate = CompletableDeferred<Unit>()
+        val actions = FavoriteActions(followApi(
+            follow = { _, _ -> addGate.await() },
+            unfollow = { _ -> removeGate.await(); error("failed") },
+        ))
+        actions.setUserFollowState(1L, false)
+        val add = async { actions.toggleFollowUser(1L, true) }
+        runCurrent()
+        val remove = async { actions.toggleFollowUser(1L, false) }
+        runCurrent()
+        assertEquals(true, actions.followedUsers.value[1L])
+        addGate.complete(Unit)
+        runCurrent()
+        assertTrue(add.await().isSuccess)
+        assertEquals(false, actions.followedUsers.value[1L])
+        removeGate.complete(Unit)
+        assertTrue(remove.await().isFailure)
+        assertEquals(true, actions.followedUsers.value[1L])
+    }
+
+    @Test
+    fun `不同用户的关注请求不互相等待`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val started = mutableSetOf<Long>()
+        val actions = FavoriteActions(followApi(follow = { id, _ -> started += id; gate.await() }))
+        actions.setUserFollowState(1L, false)
+        actions.setUserFollowState(2L, false)
+        val first = async { actions.toggleFollowUser(1L, true) }
+        val second = async { actions.toggleFollowUser(2L, true) }
+        runCurrent()
+
+        assertEquals(setOf(1L, 2L), started)
+        assertEquals(mapOf(1L to true, 2L to true), actions.followedUsers.value)
+        gate.complete(Unit)
+        assertTrue(first.await().isSuccess)
+        assertTrue(second.await().isSuccess)
+    }
+
+    @Test
+    fun `取消在途请求会回滚并释放同用户锁`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        val actions = FavoriteActions(followApi(
+            follow = { _, _ -> calls += "add"; gate.await() },
+            unfollow = { _ -> calls += "remove" },
+        ))
+        actions.setUserFollowState(1L, false)
+        val first = async { actions.toggleFollowUser(1L, true) }
+        runCurrent()
+        val second = async { actions.toggleFollowUser(1L, false) }
+        runCurrent()
+        assertEquals(listOf("add"), calls)
+        first.cancelAndJoin()
+
+        assertTrue(first.isCancelled)
+        assertTrue(second.await().isSuccess)
+        assertEquals(listOf("add", "remove"), calls)
+        assertEquals(false, actions.followedUsers.value[1L])
+    }
+
+    @Test
+    fun `取消等待锁的操作不回滚正在执行的关注`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        val actions = FavoriteActions(followApi(
+            follow = { _, _ -> calls += "add"; gate.await() },
+            unfollow = { _ -> calls += "remove" },
+        ))
+        actions.setUserFollowState(1L, false)
+        val first = async { actions.toggleFollowUser(1L, true) }
+        runCurrent()
+        val second = async { actions.toggleFollowUser(1L, false) }
+        runCurrent()
+        second.cancelAndJoin()
+        assertEquals(listOf("add"), calls)
+        assertEquals(true, actions.followedUsers.value[1L])
+        gate.complete(Unit)
+        assertTrue(first.await().isSuccess)
+        assertEquals(true, actions.followedUsers.value[1L])
+        assertTrue(actions.toggleFollowUser(1L, false).isSuccess)
+        assertEquals(listOf("add", "remove"), calls)
+    }
+
+    @Test
+    fun `公开和私密收藏的取消均只调用删除接口`() = runTest {
+        val deleted = mutableListOf<Long>()
+        val api = object : AppApi by unsupportedApi() {
+            override suspend fun bookmarkIllust(illustId: Long, restrict: String, tags: List<String>): NullResponse =
+                throw AssertionError("取消不得调用添加收藏")
+
+            override suspend fun unbookmarkIllust(illustId: Long): NullResponse {
+                deleted += illustId
+                return NullResponse()
+            }
+        }
+        val actions = FavoriteActions(api)
+        for ((id, restrict) in listOf(1L to "public", 2L to "private")) {
+            actions.setIllustBookmarkState(id, true)
+            assertTrue(actions.toggleIllustFavorite(id, false, restrict, listOf("tag")).isSuccess)
+            assertEquals(false, actions.illustBookmarks.value[id])
+        }
+        assertEquals(listOf(1L, 2L), deleted)
+        assertFalse(actions.illustBookmarks.value.values.any { it })
+    }
+
+    private fun followApi(
+        follow: suspend (Long, String) -> Unit = { _, _ -> throw AssertionError("unexpected follow") },
+        unfollow: suspend (Long) -> Unit = { throw AssertionError("unexpected unfollow") },
+    ): AppApi = object : AppApi by unsupportedApi() {
+        override suspend fun followUser(userId: Long, restrict: String): NullResponse {
+            follow(userId, restrict)
+            return NullResponse()
+        }
+
+        override suspend fun unfollowUser(userId: Long): NullResponse {
+            unfollow(userId)
+            return NullResponse()
+        }
+    }
+
+    private fun unsupportedApi(): AppApi = Proxy.newProxyInstance(
+        AppApi::class.java.classLoader,
+        arrayOf(AppApi::class.java),
+    ) { _, method, _ -> throw AssertionError("unexpected API: ${method.name}") } as AppApi
+}
