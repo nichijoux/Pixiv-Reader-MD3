@@ -181,11 +181,8 @@ class BatchDownloadLauncherImpl @Inject constructor(
                     requiredOwnerAccountId = requiredUid,
                 )
                 if (!cancelled) return@withLock
-                val workManager = WorkManager.getInstance(context)
-                runCatching { workManager.cancelUniqueWork(workName(batchId)).await() }
-                runCatching { workManager.cancelAllWorkByTag(batchTag(batchId)).await() }
                 // 仅清理未完成的在途下载行，已完成成品与记录完整保留
-                downloadEntryDao.deleteUnfinishedByBatch(batchId)
+                cancelBatchWorkAndCleanup(WorkManager.getInstance(context), batchId)
             }
         }
 
@@ -312,12 +309,16 @@ class BatchDownloadLauncherImpl @Inject constructor(
                         batchDownloadDao.pauseBatchForAuthIfActive(batch.id, batch.runGeneration, now)
                     }
                     if (!transitioned) return@forEach
-                    runCatching { workManager.cancelUniqueWork(workName(batch.id)).await() }
-                    runCatching { workManager.cancelAllWorkByTag(batchTag(batch.id)).await() }
-                    downloadEntryDao.deleteUnfinishedByBatch(batch.id)
+                    cancelBatchWorkAndCleanup(workManager, batch.id)
                 }
             }
         }
+
+    private suspend fun cancelBatchWorkAndCleanup(workManager: WorkManager, batchId: Long) {
+        runCatching { workManager.cancelUniqueWork(workName(batchId)).await() }
+        runCatching { workManager.cancelAllWorkByTag(batchTag(batchId)).await() }
+        downloadEntryDao.deleteUnfinishedByBatch(batchId)
+    }
 
     private fun initialStatusFor(spec: BatchDownloadSpec): String {
         val networkReady = networkMonitor.isOnline.value &&

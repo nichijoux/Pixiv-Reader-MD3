@@ -84,7 +84,6 @@ import com.pixiv.reader.feature.home.HomeRoute
 import com.pixiv.reader.feature.manga.MangaRoute
 import com.pixiv.reader.feature.novel.ui.NovelRoute
 import com.pixiv.reader.feature.user.ui.MeRoute
-import com.pixiv.reader.feature.user.ui.MeSettingsCategory
 import com.pixiv.reader.feature.watchlist.WatchlistSegment
 
 
@@ -194,36 +193,10 @@ data class SearchLaunch(val query: String, val tagType: TagType = TagType.ILLUST
 
 /** 登录后主壳：跨 Tab 搜索经 pendingSearch 单次消费，深链进入时以 discover_tab 为单条目栈。 */
 @Composable
-fun MainShell(
+internal fun MainShell(
+    navigator: AppNavigator,
     onLogout: () -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenNovel: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenSeries: (Long) -> Unit,
-    onOpenHistory: () -> Unit,
-    onOpenBookmarks: () -> Unit,
-    onOpenWatchlist: (WatchlistSegment) -> Unit,
-    onOpenReadLater: () -> Unit,
-    onOpenPixivision: () -> Unit,
-    onOpenUserRanking: () -> Unit,
-    onOpenAiRanking: () -> Unit,
-    onOpenEraRanking: () -> Unit,
-    onOpenWallpaperRanking: () -> Unit,
-    onOpenNotifications: () -> Unit,
-    onOpenBlocked: () -> Unit,
-    onOpenDownloads: () -> Unit,
-    onOpenMangaRanking: () -> Unit,
-    onOpenIllustRanking: () -> Unit,
-    onOpenNovelRanking: () -> Unit,
-    onOpenFanbox: () -> Unit,
-    onOpenFanboxWeb: (String, String) -> Unit,
-    onOpenComic: () -> Unit,
-    onOpenSettings: (MeSettingsCategory) -> Unit = {},
     tourReplayKey: Int = 0,
-    onOpenViewer: (Long, Int) -> Unit,
-    onOpenReader: (Long) -> Unit,
-    onOpenCover: (String) -> Unit,
-    onExitSearchSession: () -> Unit,
     onboardingComplete: Boolean = true,
     onCompleteOnboarding: () -> Unit = {},
     initialSearch: String? = null,
@@ -309,7 +282,7 @@ fun MainShell(
     // 搜索层打开时优先收起搜索（深链会话直接离开本 main 实例）；非首页主 Tab 返回先回首页
     BackHandler(enabled = discoverOpen) {
         if (hasInitialSearch) {
-            onExitSearchSession()
+            navigator.back()
         } else {
             discoverOpen = false
             activeSearch = null
@@ -369,43 +342,43 @@ fun MainShell(
                         searchBarVisible = !(discoverOpen && searchHeroEnabled),
                         searchBarHeroEnabled = searchHeroEnabled && activeTab == "home_tab",
                         onOpenSearch = { navigateToTab("discover_tab") },
-                        onSearchTag = { tag -> launchTagSearch(tag) },
-                        onOpenIllust = onOpenIllust,
-                        onOpenUser = onOpenUser,
-                        onOpenNotifications = onOpenNotifications,
-                        onOpenViewer = onOpenViewer,
+                        onSearchTag = { launchTagSearch(it) },
+                        onOpenIllust = navigator::openIllust,
+                        onOpenUser = navigator::openUser,
+                        onOpenNotifications = { navigator.open(ROUTE_NOTIFICATION) },
+                        onOpenViewer = navigator::openViewer,
                     )
 
                     "manga_tab" -> MangaRoute(
                         reselectKey = tabReselectKeys["manga_tab"] ?: 0,
-                        onSearchTag = { tag -> launchTagSearch(tag) },
-                        onOpenIllust = onOpenIllust,
-                        onOpenMangaRanking = onOpenMangaRanking,
-                        onOpenIllustRanking = onOpenIllustRanking,
-                        onOpenWatchlist = { onOpenWatchlist(WatchlistSegment.MANGA) },
-                        onOpenUser = onOpenUser,
-                        onOpenViewer = onOpenViewer,
+                        onSearchTag = { launchTagSearch(it) },
+                        onOpenIllust = navigator::openIllust,
+                        onOpenMangaRanking = { navigator.open(ROUTE_MANGA_RANKING) },
+                        onOpenIllustRanking = { navigator.open(ROUTE_ILLUST_RANKING) },
+                        onOpenWatchlist = { navigator.openWatchlist(WatchlistSegment.MANGA) },
+                        onOpenUser = navigator::openUser,
+                        onOpenViewer = navigator::openViewer,
                     )
 
                     "novel_tab" -> NovelRoute(
                         reselectKey = tabReselectKeys["novel_tab"] ?: 0,
-                        onOpenNovel = onOpenNovel,
-                        onOpenUser = onOpenUser,
-                        onOpenNovelRanking = onOpenNovelRanking,
-                        onOpenSeries = onOpenSeries,
-                        onSearchTag = { tag -> launchTagSearch(tag, tagType = TagType.NOVEL) },
-                        onOpenReader = onOpenReader,
-                        onOpenCover = onOpenCover,
+                        onOpenNovel = navigator::openNovel,
+                        onOpenUser = navigator::openUser,
+                        onOpenNovelRanking = { navigator.open(ROUTE_NOVEL_RANKING) },
+                        onOpenSeries = navigator::openSeries,
+                        onSearchTag = { launchTagSearch(it, TagType.NOVEL) },
+                        onOpenReader = navigator::openReader,
+                        onOpenCover = navigator::openCover,
                     )
 
                     "follow_tab" -> FollowRoute(
                         reselectKey = tabReselectKeys["follow_tab"] ?: 0,
-                        onOpenIllust = onOpenIllust,
-                        onOpenNovel = onOpenNovel,
-                        onOpenUser = onOpenUser,
-                        onOpenSeries = onOpenSeries,
-                        onOpenViewer = onOpenViewer,
-                        onSearchTag = { tag -> launchTagSearch(tag, tagType = TagType.NOVEL) },
+                        onOpenIllust = navigator::openIllust,
+                        onOpenNovel = navigator::openNovel,
+                        onOpenUser = navigator::openUser,
+                        onOpenSeries = navigator::openSeries,
+                        onOpenViewer = navigator::openViewer,
+                        onSearchTag = { launchTagSearch(it, TagType.NOVEL) },
                         // feature 间禁止互依，小说与系列 pane 由 app 层槽位注入
                         novelDetailPane = { selectedId, novelVm, commentVm, onOpenSeries ->
                             NovelDetailPaneSlot(
@@ -413,9 +386,9 @@ fun MainShell(
                                 novelVm = novelVm,
                                 commentVm = commentVm,
                                 onOpenSeries = onOpenSeries,
-                                onOpenReader = onOpenReader,
-                                onOpenUser = onOpenUser,
-                                onSearchTag = { tag -> launchTagSearch(tag, tagType = TagType.NOVEL) },
+                                onOpenReader = navigator::openReader,
+                                onOpenUser = navigator::openUser,
+                                onSearchTag = { launchTagSearch(it, TagType.NOVEL) },
                             )
                         },
                         seriesDetailPane = { selectedId, onOpenNovel, onOpenSeries ->
@@ -423,9 +396,9 @@ fun MainShell(
                                 selectedId = selectedId,
                                 onOpenNovel = onOpenNovel,
                                 onOpenSeries = onOpenSeries,
-                                onOpenUser = onOpenUser,
-                                onOpenCover = onOpenCover,
-                                onSearchTag = { tag -> launchTagSearch(tag, tagType = TagType.NOVEL) },
+                                onOpenUser = navigator::openUser,
+                                onOpenCover = navigator::openCover,
+                                onSearchTag = { launchTagSearch(it, TagType.NOVEL) },
                             )
                         },
                     )
@@ -433,18 +406,18 @@ fun MainShell(
                     "me_tab" -> MeRoute(
                         reselectKey = tabReselectKeys["me_tab"] ?: 0,
                         onLogout = onLogout,
-                        onOpenHistory = onOpenHistory,
-                        onOpenBookmarks = onOpenBookmarks,
-                        onOpenWatchlist = { onOpenWatchlist(WatchlistSegment.NOVEL) },
-                        onOpenReadLater = onOpenReadLater,
-                        onOpenPixivision = onOpenPixivision,
-                        onOpenBlocked = onOpenBlocked,
-                        onOpenDownloads = onOpenDownloads,
-                        onOpenUser = onOpenUser,
-                        onOpenFanbox = onOpenFanbox,
-                        onOpenFanboxWeb = onOpenFanboxWeb,
-                        onOpenComic = onOpenComic,
-                        onOpenSettings = onOpenSettings,
+                        onOpenHistory = { navigator.open(ROUTE_HISTORY) },
+                        onOpenBookmarks = { navigator.open(ROUTE_BOOKMARKS) },
+                        onOpenWatchlist = { navigator.openWatchlist(WatchlistSegment.NOVEL) },
+                        onOpenReadLater = { navigator.open(ROUTE_READ_LATER) },
+                        onOpenPixivision = { navigator.open(ROUTE_PIXIVISION) },
+                        onOpenBlocked = { navigator.open(ROUTE_BLOCKED) },
+                        onOpenDownloads = { navigator.open(ROUTE_DOWNLOADS) },
+                        onOpenUser = navigator::openUser,
+                        onOpenFanbox = { navigator.open(ROUTE_FANBOX_HOME) },
+                        onOpenFanboxWeb = navigator::openFanboxWeb,
+                        onOpenComic = { navigator.open(ROUTE_COMIC_HOME) },
+                        onOpenSettings = navigator::openSettings,
                     )
                 }
             }
@@ -479,15 +452,15 @@ fun MainShell(
                             .pointerInput(Unit) {},
                     ) {
                         DiscoverRoute(
-                            onOpenIllust = onOpenIllust,
-                            onOpenNovel = onOpenNovel,
-                            onOpenUser = onOpenUser,
-                            onOpenSeries = onOpenSeries,
-                            onOpenPixivision = onOpenPixivision,
-                            onOpenUserRanking = onOpenUserRanking,
-                            onOpenAiRanking = onOpenAiRanking,
-                            onOpenEraRanking = onOpenEraRanking,
-                            onOpenWallpaperRanking = onOpenWallpaperRanking,
+                            onOpenIllust = navigator::openIllust,
+                            onOpenNovel = navigator::openNovel,
+                            onOpenUser = navigator::openUser,
+                            onOpenSeries = navigator::openSeries,
+                            onOpenPixivision = { navigator.open(ROUTE_PIXIVISION) },
+                            onOpenUserRanking = { navigator.open(ROUTE_USER_RANKING) },
+                            onOpenAiRanking = { navigator.open(ROUTE_AI_RANKING) },
+                            onOpenEraRanking = { navigator.open(ROUTE_ERA_RANKING) },
+                            onOpenWallpaperRanking = { navigator.open(ROUTE_WALLPAPER_RANKING) },
                             initialQuery = activeSearch?.query,
                             initialTagType = activeSearch?.tagType,
                             modifier = Modifier.searchBarHeroBounds(

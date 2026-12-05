@@ -328,17 +328,17 @@ class MainActivity : ComponentActivity() {
             val lastOpenedClip = remember { mutableStateOf<String?>(null) }
             val currentIsLoggedIn by rememberUpdatedState(isLoggedIn)
             val currentClipboardPrompt by rememberUpdatedState(clipboardLinkPrompt)
+            fun triggerClipboardCheck() = checkClipboardLink(context, navController, notificationHostState, lastOpenedClip)
+            fun launchPref(block: suspend () -> Unit) {
+                lifecycleScope.launch { runCatching { block() } }
+            }
+            fun openExternalUrl(url: String) {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            }
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME &&
-                        currentIsLoggedIn && currentClipboardPrompt
-                    ) {
-                        checkClipboardLink(
-                            context,
-                            navController,
-                            notificationHostState,
-                            lastOpenedClip
-                        )
+                    if (event == Lifecycle.Event.ON_RESUME && currentIsLoggedIn && currentClipboardPrompt) {
+                        triggerClipboardCheck()
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
@@ -348,24 +348,12 @@ class MainActivity : ComponentActivity() {
                 if (isLoggedIn && clipboardLinkPrompt &&
                     lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                 ) {
-                    checkClipboardLink(
-                        context,
-                        navController,
-                        notificationHostState,
-                        lastOpenedClip
-                    )
+                    triggerClipboardCheck()
                 }
             }
             LaunchedEffect(Unit) {
                 delay(800.milliseconds)
-                if (currentIsLoggedIn && currentClipboardPrompt) {
-                    checkClipboardLink(
-                        context,
-                        navController,
-                        notificationHostState,
-                        lastOpenedClip
-                    )
-                }
+                if (currentIsLoggedIn && currentClipboardPrompt) triggerClipboardCheck()
             }
             StandardFontSize(fontScale) {
             PixivReaderTheme(
@@ -399,9 +387,7 @@ class MainActivity : ComponentActivity() {
                                             onboardingComplete = onboardingComplete,
                                             onCompleteOnboarding = {
                                                 onboardingComplete = true
-                                                lifecycleScope.launch {
-                                                    runCatching { userPreferences.setOnboardingComplete(true) }
-                                                }
+                                                launchPref { userPreferences.setOnboardingComplete(true) }
                                             },
                                             onLogout = { sessionRepository.logout() },
                                             navController = navController,
@@ -411,21 +397,13 @@ class MainActivity : ComponentActivity() {
                                             },
                                             illustDetailTourComplete = illustDetailTourComplete,
                                             onCompleteIllustDetailTour = {
-                                                lifecycleScope.launch {
-                                                    runCatching { userPreferences.setIllustDetailTourComplete(true) }
-                                                }
+                                                launchPref { userPreferences.setIllustDetailTourComplete(true) }
                                             },
                                             novelDetailTourComplete = novelDetailTourComplete,
                                             onCompleteNovelDetailTour = {
-                                                lifecycleScope.launch {
-                                                    runCatching { userPreferences.setNovelDetailTourComplete(true) }
-                                                }
+                                                launchPref { userPreferences.setNovelDetailTourComplete(true) }
                                             },
-                                            onResetDetailTours = {
-                                                lifecycleScope.launch {
-                                                    runCatching { userPreferences.resetDetailTours() }
-                                                }
-                                            },
+                                            onResetDetailTours = { launchPref { userPreferences.resetDetailTours() } },
                                         )
                                     }
                                 }
@@ -452,18 +430,12 @@ class MainActivity : ComponentActivity() {
                             downloadState = updateDownloadState,
                             onStartDownload = {
                                 if (!updateDownloader.startDownload(release)) {
-                                    runCatching {
-                                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl)))
-                                    }
+                                    openExternalUrl(release.htmlUrl)
                                     updateRelease.value = null
                                 }
                             },
                             onCancelDownload = updateDownloader::cancel,
-                            onOpenBrowser = {
-                                runCatching {
-                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl)))
-                                }
-                            },
+                            onOpenBrowser = { openExternalUrl(release.htmlUrl) },
                             onDismiss = { updateRelease.value = null },
                         )
                     }

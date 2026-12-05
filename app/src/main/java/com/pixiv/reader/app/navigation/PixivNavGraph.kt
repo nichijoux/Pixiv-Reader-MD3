@@ -19,6 +19,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDeepLink
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -164,6 +168,7 @@ fun PixivNavGraph(
 
     // transition lambda 非组合上下文，须在组合期提前捕获 motionScheme
     val motionScheme = MaterialTheme.motionScheme
+    val navigator = androidx.compose.runtime.remember(navController) { AppNavigator(navController) }
     // 插画/小说详情自带封面 sharedBounds hero，走无位移容器淡入微缩，避免与全局侧滑打架
     fun isHeroDetailRoute(route: String?): Boolean = route == ROUTE_ILLUST || route == ROUTE_NOVEL
 
@@ -171,566 +176,278 @@ fun PixivNavGraph(
         navController = navController,
         startDestination = startDestination,
         enterTransition = {
-            if (isHeroDetailRoute(targetState.destination.route)) {
-                pixivHeroNavEnter(motionScheme)
-            } else {
-                pixivNavEnter(motionScheme)
-            }
+            if (isHeroDetailRoute(targetState.destination.route)) pixivHeroNavEnter(motionScheme) else pixivNavEnter(motionScheme)
         },
         exitTransition = {
-            if (isHeroDetailRoute(targetState.destination.route)) {
-                pixivHeroNavExit(motionScheme)
-            } else {
-                pixivNavExit(motionScheme)
-            }
+            if (isHeroDetailRoute(targetState.destination.route)) pixivHeroNavExit(motionScheme) else pixivNavExit(motionScheme)
         },
         popEnterTransition = {
-            if (isHeroDetailRoute(initialState.destination.route)) {
-                pixivHeroNavPopEnter(motionScheme)
-            } else {
-                pixivNavPopEnter(motionScheme)
-            }
+            if (isHeroDetailRoute(initialState.destination.route)) pixivHeroNavPopEnter(motionScheme) else pixivNavPopEnter(motionScheme)
         },
         popExitTransition = {
-            if (isHeroDetailRoute(initialState.destination.route)) {
-                pixivHeroNavPopExit(motionScheme)
-            } else {
-                pixivNavPopExit(motionScheme)
-            }
+            if (isHeroDetailRoute(initialState.destination.route)) pixivHeroNavPopExit(motionScheme) else pixivNavPopExit(motionScheme)
         },
     ) {
         composable(ROUTE_AUTH) {
             // 登录成功统一由底部 LaunchedEffect 按登录态替换栈，避免双路导航
             AuthRoute(onLoginSuccess = {})
         }
-        composable(
+        heroComposable(
             route = MAIN_ROUTE_PATTERN,
-            arguments = listOf(
-                navArgument("search") {
-                    type = NavType.StringType; nullable = true; defaultValue = null
-                },
-                navArgument("sn") {
-                    type = NavType.StringType; nullable = true; defaultValue = null
-                },
-            ),
+            arguments = listOf(nullableStringArg("search"), nullableStringArg("sn")),
         ) { backStackEntry ->
             val initialSearch = backStackEntry.arguments?.getString("search")
             val initialTagType = if (backStackEntry.arguments?.getString("sn") == "1") TagType.NOVEL else TagType.ILLUST
-            // 下发可见性作用域，使内层卡片与顶层详情跨 NavHost 匹配 hero 共享元素
-            CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                MainShell(
-                    onLogout = onLogout,
-                    onOpenIllust = { illustId ->
-                        navController.navigate("illust/$illustId")
-                    },
-                    onOpenNovel = { novelId ->
-                        navController.navigate("novel/$novelId")
-                    },
-                    onOpenUser = { userId ->
-                        navController.navigate("user/$userId")
-                    },
-                    onOpenSeries = { seriesId ->
-                        navController.navigate("novel_series/$seriesId")
-                    },
-                    onOpenHistory = {
-                        navController.navigate(ROUTE_HISTORY)
-                    },
-                    onOpenBookmarks = {
-                        navController.navigate(ROUTE_BOOKMARKS)
-                    },
-                    onOpenWatchlist = { segment ->
-                        navController.navigate("watchlist?type=${segment.routeValue}")
-                    },
-                    onOpenReadLater = {
-                        navController.navigate(ROUTE_READ_LATER)
-                    },
-                    onOpenPixivision = {
-                        navController.navigate(ROUTE_PIXIVISION)
-                    },
-                    onOpenUserRanking = {
-                        navController.navigate(ROUTE_USER_RANKING)
-                    },
-                    onOpenAiRanking = {
-                        navController.navigate(ROUTE_AI_RANKING)
-                    },
-                    onOpenEraRanking = {
-                        navController.navigate(ROUTE_ERA_RANKING)
-                    },
-                    onOpenWallpaperRanking = {
-                        navController.navigate(ROUTE_WALLPAPER_RANKING)
-                    },
-                    onOpenNotifications = {
-                        navController.navigate(ROUTE_NOTIFICATION)
-                    },
-                    onOpenBlocked = {
-                        navController.navigate(ROUTE_BLOCKED)
-                    },
-                    onOpenDownloads = {
-                        navController.navigate(ROUTE_DOWNLOADS)
-                    },
-                    onOpenMangaRanking = {
-                        navController.navigate(ROUTE_MANGA_RANKING)
-                    },
-                    onOpenIllustRanking = {
-                        navController.navigate(ROUTE_ILLUST_RANKING)
-                    },
-                    onOpenNovelRanking = {
-                        navController.navigate(ROUTE_NOVEL_RANKING)
-                    },
-                    onOpenFanbox = {
-                        navController.navigate(ROUTE_FANBOX_HOME)
-                    },
-                    onOpenFanboxWeb = { url, title ->
-                        navController.navigate("fanbox_web?url=${Uri.encode(url)}&title=${Uri.encode(title)}")
-                    },
-                    onOpenComic = {
-                        navController.navigate(ROUTE_COMIC_HOME)
-                    },
-                    onOpenSettings = { category ->
-                        navController.navigate("settings/${category.routeValue}")
-                    },
-                    tourReplayKey = tourReplayKey,
-                    onOpenViewer = { id, page ->
-                        navController.navigate("viewer/$id?page=$page")
-                    },
-                    onOpenReader = { id ->
-                        navController.navigate("reader/$id")
-                    },
-                    onOpenCover = { url ->
-                        navController.navigate("image_preview?url=${Uri.encode(url)}")
-                    },
-                    onExitSearchSession = {
-                        navController.safeBack()
-                    },
-                    onboardingComplete = onboardingComplete,
-                    onCompleteOnboarding = onCompleteOnboarding,
-                    initialSearch = initialSearch,
-                    initialSearchTagType = initialTagType,
+            MainShell(
+                navigator = navigator,
+                onLogout = onLogout,
+                tourReplayKey = tourReplayKey,
+                onboardingComplete = onboardingComplete,
+                onCompleteOnboarding = onCompleteOnboarding,
+                initialSearch = initialSearch,
+                initialSearchTagType = initialTagType,
+            )
+        }
+        heroComposable(
+            route = ROUTE_ILLUST,
+            arguments = listOf(longArg("illustId")),
+            deepLinks = listOf(navDeepLink { uriPattern = "pixiv://illust/{illustId}" }),
+        ) {
+            IllustDetailTourHost(
+                active = !illustDetailTourComplete,
+                onFinish = onCompleteIllustDetailTour,
+            ) {
+                IllustDetailRoute(
+                    onBack = navigator::back,
+                    onOpenIllust = navigator::openIllust,
+                    onOpenViewer = navigator::openViewer,
+                    onOpenUser = navigator::openUser,
+                    onOpenComments = navigator::openIllustComments,
+                    onOpenBookmarkUsers = navigator::openBookmarkUsers,
+                    onSearchTag = navigator::searchIllustTag,
                 )
             }
         }
         composable(
-            route = ROUTE_ILLUST,
-            arguments = listOf(navArgument("illustId") { type = NavType.LongType }),
-            deepLinks = listOf(navDeepLink { uriPattern = "pixiv://illust/{illustId}" }),
-        ) { _ ->
-            CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                IllustDetailTourHost(
-                    active = !illustDetailTourComplete,
-                    onFinish = onCompleteIllustDetailTour,
-                ) {
-                    IllustDetailRoute(
-                        onBack = { navController.safeBack() },
-                        onOpenIllust = { id ->
-                            navController.navigate("illust/$id")
-                        },
-                        onOpenViewer = { id, page ->
-                            navController.navigate("viewer/$id?page=$page")
-                        },
-                        onOpenUser = { userId ->
-                            navController.navigate("user/$userId")
-                        },
-                        onOpenComments = { id ->
-                            navController.navigate("comments/illust/$id")
-                        },
-                        onOpenBookmarkUsers = { id ->
-                            navController.navigate("illust_bookmark_users/$id")
-                        },
-                        onSearchTag = { tag ->
-                            navController.navigateTagSearch(tag)
-                        },
-                    )
-                }
-            }
-        }
-        composable(
             route = ROUTE_ILLUST_BOOKMARK_USERS,
-            arguments = listOf(navArgument("illustId") { type = NavType.LongType }),
+            arguments = listOf(longArg("illustId")),
         ) {
-            IllustBookmarkUsersRoute(
-                onBack = { navController.safeBack() },
-                onOpenUser = { userId -> navController.navigate("user/$userId") },
-            )
+            IllustBookmarkUsersRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
         }
         composable(
             route = ROUTE_VIEWER,
             arguments = listOf(
-                navArgument("illustId") { type = NavType.LongType },
+                longArg("illustId"),
                 navArgument("page") { type = NavType.IntType; defaultValue = 0 },
             ),
         ) {
-            ViewerRoute(onBack = { navController.safeBack() })
+            ViewerRoute(onBack = navigator::back)
         }
         composable(
             route = ROUTE_IMAGE_PREVIEW,
-            arguments = listOf(
-                navArgument("url") {
-                    type = NavType.StringType; nullable = true; defaultValue = null
-                },
-                navArgument("title") {
-                    type = NavType.StringType; nullable = true; defaultValue = null
-                },
-            ),
+            arguments = listOf(nullableStringArg("url"), nullableStringArg("title")),
         ) { backStackEntry ->
             FullscreenImageRoute(
                 url = backStackEntry.arguments?.getString("url"),
                 title = backStackEntry.arguments?.getString("title").orEmpty(),
-                onBack = { navController.safeBack() },
+                onBack = navigator::back,
             )
         }
-        composable(
+        heroComposable(
             route = ROUTE_NOVEL,
-            arguments = listOf(navArgument("novelId") { type = NavType.LongType }),
+            arguments = listOf(longArg("novelId")),
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://novel/{novelId}" }),
         ) { backStackEntry ->
             val novelId = backStackEntry.arguments?.getLong("novelId") ?: 0L
-            CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                NovelDetailTourHost(
-                    active = !novelDetailTourComplete,
-                    onFinish = onCompleteNovelDetailTour,
-                ) {
-                    NovelDetailRoute(
-                        novelId = novelId,
-                        onBack = { navController.safeBack() },
-                        onOpenNovel = { id ->
-                            navController.navigate("novel/$id")
-                        },
-                        onOpenReader = { id ->
-                            navController.navigate("reader/$id")
-                        },
-                        onOpenUser = { userId ->
-                            navController.navigate("user/$userId")
-                        },
-                        onOpenSeries = { seriesId ->
-                            navController.navigate("novel_series/$seriesId")
-                        },
-                        onOpenComments = { id ->
-                            navController.navigate("comments/novel/$id")
-                        },
-                        onSearchTag = { tag ->
-                            navController.navigateTagSearch(tag, TagType.NOVEL)
-                        },
-                    )
-                }
+            NovelDetailTourHost(
+                active = !novelDetailTourComplete,
+                onFinish = onCompleteNovelDetailTour,
+            ) {
+                NovelDetailRoute(
+                    novelId = novelId,
+                    onBack = navigator::back,
+                    onOpenNovel = navigator::openNovel,
+                    onOpenReader = navigator::openReader,
+                    onOpenUser = navigator::openUser,
+                    onOpenSeries = navigator::openSeries,
+                    onOpenComments = navigator::openNovelComments,
+                    onSearchTag = navigator::searchNovelTag,
+                )
             }
         }
         composable(
             route = ROUTE_COMMENTS,
             arguments = listOf(
                 navArgument("type") { type = NavType.StringType },
-                navArgument("targetId") { type = NavType.LongType },
+                longArg("targetId"),
             ),
-        ) { backStackEntry ->
-            val type = backStackEntry.arguments?.getString("type") ?: "novel"
-            val targetId = backStackEntry.arguments?.getLong("targetId") ?: 0L
-            CommentListRoute(
-                onBack = { navController.safeBack() },
-                onOpenUser = { userId ->
-                    navController.navigate("user/$userId")
-                },
-            )
+        ) {
+            CommentListRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
         }
         // 显式方向过渡，覆盖全局默认以适配章节 replace 切换方向
         composable(
             route = ROUTE_READER,
             arguments = listOf(
-                navArgument("novelId") { type = NavType.LongType },
+                longArg("novelId"),
                 navArgument("toEnd") { type = NavType.BoolType; defaultValue = false },
             ),
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://reader/{novelId}" }),
-            enterTransition = {
-                slideInHorizontally(tween(220)) { it } + fadeIn(tween(220))
-            },
-            exitTransition = {
-                slideOutHorizontally(tween(220)) { -it } + fadeOut(tween(220))
-            },
-            popEnterTransition = {
-                slideInHorizontally(tween(220)) { -it } + fadeIn(tween(220))
-            },
-            popExitTransition = {
-                slideOutHorizontally(tween(220)) { it } + fadeOut(tween(220))
-            },
+            enterTransition = { slideInHorizontally(tween(220)) { it } + fadeIn(tween(220)) },
+            exitTransition = { slideOutHorizontally(tween(220)) { -it } + fadeOut(tween(220)) },
+            popEnterTransition = { slideInHorizontally(tween(220)) { -it } + fadeIn(tween(220)) },
+            popExitTransition = { slideOutHorizontally(tween(220)) { it } + fadeOut(tween(220)) },
         ) { backStackEntry ->
             val novelId = backStackEntry.arguments?.getLong("novelId") ?: 0L
             val toEnd = backStackEntry.arguments?.getBoolean("toEnd") ?: false
             ReaderRoute(
                 novelId = novelId,
                 toEnd = toEnd,
-                onBack = { navController.safeBack() },
-                onOpenNovel = { id ->
-                    // 章节切换用 popUpTo(inclusive=true) 替换栈，使返回键直接退出阅读器
-                    navController.navigate("reader/$id") {
-                        popUpTo(ROUTE_READER) { inclusive = true }
-                    }
-                },
-                onOpenNovelToEnd = { id ->
-                    navController.navigate("reader/$id?toEnd=true") {
-                        popUpTo(ROUTE_READER) { inclusive = true }
-                    }
-                },
-                onOpenImage = { url ->
-                    navController.navigate("image_preview?url=${Uri.encode(url)}")
-                },
+                onBack = navigator::back,
+                onOpenNovel = { navigator.replaceReader(it, toEnd = false) },
+                onOpenNovelToEnd = { navigator.replaceReader(it, toEnd = true) },
+                onOpenImage = navigator::openCover,
             )
         }
-        composable(
+        heroComposable(
             route = ROUTE_USER,
-            arguments = listOf(navArgument("userId") { type = NavType.LongType }),
+            arguments = listOf(longArg("userId")),
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://user/{userId}" }),
         ) { backStackEntry ->
             val userId = backStackEntry.arguments?.getLong("userId") ?: 0L
-            CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                UserRoute(
-                    onBack = { navController.safeBack() },
-                    onOpenIllust = { illustId ->
-                        navController.navigate("illust/$illustId")
-                    },
-                    onOpenNovel = { novelId ->
-                        navController.navigate("novel/$novelId")
-                    },
-                    onOpenViewer = { id, page ->
-                        navController.navigate("viewer/$id?page=$page")
-                    },
-                    onOpenCover = { url ->
-                        navController.navigate("image_preview?url=${Uri.encode(url)}")
-                    },
-                    onOpenUser = { target ->
-                        navController.navigate("user/$target")
-                    },
-                    onSearchTag = { tag -> navController.navigateTagSearch(tag) },
-                    onNovelSearchTag = { tag -> navController.navigateTagSearch(tag, TagType.NOVEL) },
-                    onOpenSeries = { seriesId ->
-                        navController.navigate("novel_series/$seriesId")
-                    },
-                    onOpenMangaSeries = { seriesId ->
-                        navController.navigate("illust_series/$seriesId")
-                    },
-                    onOpenUserBookmarks = {
-                        navController.navigate("user_bookmarks/$userId")
-                    },
-                    onOpenUserFollowing = {
-                        navController.navigate("user_following/$userId")
-                    },
-                    onOpenDownloads = {
-                        navController.navigate(ROUTE_DOWNLOADS)
-                    },
-                    novelDetailPane = { selectedId, novelVm, commentVm, onOpenSeries ->
-                        NovelDetailPaneSlot(
-                            selectedId = selectedId,
-                            novelVm = novelVm,
-                            commentVm = commentVm,
-                            onOpenSeries = onOpenSeries,
-                            onOpenReader = { novelId ->
-                                navController.navigate("reader/$novelId")
-                            },
-                            onOpenUser = { target ->
-                                navController.navigate("user/$target")
-                            },
-                            onSearchTag = { tag -> navController.navigateTagSearch(tag, TagType.NOVEL) },
-                        )
-                    },
-                    seriesDetailPane = { selectedId, onOpenNovel, onOpenSeries ->
-                        NovelSeriesPaneSlot(
-                            selectedId = selectedId,
-                            onOpenNovel = onOpenNovel,
-                            onOpenSeries = onOpenSeries,
-                            onOpenUser = { target ->
-                                navController.navigate("user/$target")
-                            },
-                            onOpenCover = { url ->
-                                navController.navigate("image_preview?url=${Uri.encode(url)}")
-                            },
-                            onSearchTag = { tag -> navController.navigateTagSearch(tag, TagType.NOVEL) },
-                        )
-                    },
-                )
-            }
+            UserRoute(
+                onBack = navigator::back,
+                onOpenIllust = navigator::openIllust,
+                onOpenNovel = navigator::openNovel,
+                onOpenViewer = navigator::openViewer,
+                onOpenCover = navigator::openCover,
+                onOpenUser = navigator::openUser,
+                onSearchTag = navigator::searchIllustTag,
+                onNovelSearchTag = navigator::searchNovelTag,
+                onOpenSeries = navigator::openSeries,
+                onOpenMangaSeries = navigator::openMangaSeries,
+                onOpenUserBookmarks = { navigator.open("user_bookmarks/$userId") },
+                onOpenUserFollowing = { navigator.open("user_following/$userId") },
+                onOpenDownloads = { navigator.open(ROUTE_DOWNLOADS) },
+                novelDetailPane = { selectedId, novelVm, commentVm, onOpenSeries ->
+                    NovelDetailPaneSlot(
+                        selectedId = selectedId,
+                        novelVm = novelVm,
+                        commentVm = commentVm,
+                        onOpenSeries = onOpenSeries,
+                        onOpenReader = navigator::openReader,
+                        onOpenUser = navigator::openUser,
+                        onSearchTag = navigator::searchNovelTag,
+                    )
+                },
+                seriesDetailPane = { selectedId, onOpenNovel, onOpenSeries ->
+                    NovelSeriesPaneSlot(
+                        selectedId = selectedId,
+                        onOpenNovel = onOpenNovel,
+                        onOpenSeries = onOpenSeries,
+                        onOpenUser = navigator::openUser,
+                        onOpenCover = navigator::openCover,
+                        onSearchTag = navigator::searchNovelTag,
+                    )
+                },
+            )
         }
-        composable(
-            route = ROUTE_USER_BOOKMARKS,
-            arguments = listOf(navArgument("userId") { type = NavType.LongType }),
-        ) {
+        composable(ROUTE_USER_BOOKMARKS, arguments = listOf(longArg("userId"))) {
             UserBookmarksRoute(
-                onBack = { navController.safeBack() },
-                onOpenIllust = { illustId ->
-                    navController.navigate("illust/$illustId")
-                },
-                onOpenUser = { target ->
-                    navController.navigate("user/$target")
-                },
+                onBack = navigator::back,
+                onOpenIllust = navigator::openIllust,
+                onOpenUser = navigator::openUser,
             )
         }
-        composable(
-            route = ROUTE_USER_FOLLOWING,
-            arguments = listOf(navArgument("userId") { type = NavType.LongType }),
-        ) {
-            UserFollowingRoute(
-                onBack = { navController.safeBack() },
-                onOpenUser = { target ->
-                    navController.navigate("user/$target")
-                },
-            )
+        composable(ROUTE_USER_FOLLOWING, arguments = listOf(longArg("userId"))) {
+            UserFollowingRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
         }
         composable(
             route = ROUTE_NOVEL_SERIES,
-            arguments = listOf(navArgument("seriesId") { type = NavType.LongType }),
+            arguments = listOf(longArg("seriesId")),
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://series/{seriesId}" }),
         ) {
             NovelSeriesRoute(
-                onBack = { navController.safeBack() },                onOpenNovel = { novelId ->
-                    navController.navigate("novel/$novelId")
-                },
-                onOpenCover = { url ->
-                    navController.navigate("image_preview?url=${Uri.encode(url)}")
-                },
-                onOpenUser = { target ->
-                    navController.navigate("user/$target")
-                },
-                onSearchTag = { tag -> navController.navigateTagSearch(tag, TagType.NOVEL) },
-                onOpenSeries = { seriesId ->
-                    navController.navigate("novel_series/$seriesId")
-                },
+                onBack = navigator::back,
+                onOpenNovel = navigator::openNovel,
+                onOpenCover = navigator::openCover,
+                onOpenUser = navigator::openUser,
+                onSearchTag = navigator::searchNovelTag,
+                onOpenSeries = navigator::openSeries,
             )
         }
-        composable(
-            route = ROUTE_MANGA_SERIES,
-            arguments = listOf(navArgument("seriesId") { type = NavType.LongType }),
-        ) {
+        composable(ROUTE_MANGA_SERIES, arguments = listOf(longArg("seriesId"))) {
             MangaSeriesRoute(
-                onBack = { navController.safeBack() },
-                onOpenIllust = { illustId ->
-                    navController.navigate("illust/$illustId")
-                },
-                onOpenUser = { userId ->
-                    navController.navigate("user/$userId")
-                },
+                onBack = navigator::back,
+                onOpenIllust = navigator::openIllust,
+                onOpenUser = navigator::openUser,
             )
         }
         composable(ROUTE_HISTORY) {
             HistoryRoute(
-                onBack = { navController.safeBack() },
-                onOpenIllust = { illustId ->
-                    navController.navigate("illust/$illustId")
-                },
-                onOpenNovel = { novelId ->
-                    navController.navigate("novel/$novelId")
-                },
-                onOpenUser = { userId ->
-                    navController.navigate("user/$userId")
-                },
-                onOpenSeries = { seriesId ->
-                    navController.navigate("novel_series/$seriesId")
-                },
+                onBack = navigator::back,
+                onOpenIllust = navigator::openIllust,
+                onOpenNovel = navigator::openNovel,
+                onOpenUser = navigator::openUser,
+                onOpenSeries = navigator::openSeries,
             )
         }
         composable(
             route = "bookmarks?type={type}&tag={tag}",
-            arguments = listOf(
-                navArgument("type") {
-                    type = NavType.StringType; nullable = true; defaultValue = null
-                },
-                navArgument("tag") {
-                    type = NavType.StringType; nullable = true; defaultValue = null
-                },
-            ),
+            arguments = listOf(nullableStringArg("type"), nullableStringArg("tag")),
         ) {
             BookmarkRoute(
-                onBack = { navController.safeBack() },
-                onOpenIllust = { illustId ->
-                    navController.navigate("illust/$illustId")
-                },
-                onOpenNovel = { novelId ->
-                    navController.navigate("novel/$novelId")
-                },
-                onOpenUser = { target ->
-                    navController.navigate("user/$target")
-                },
-                onOpenSeries = { seriesId ->
-                    navController.navigate("novel_series/$seriesId")
-                },
-                onSearchTag = { tag -> navController.navigateTagSearch(tag) },
-                onNovelSearchTag = { tag -> navController.navigateTagSearch(tag, TagType.NOVEL) },
+                onBack = navigator::back,
+                onOpenIllust = navigator::openIllust,
+                onOpenNovel = navigator::openNovel,
+                onOpenUser = navigator::openUser,
+                onOpenSeries = navigator::openSeries,
+                onSearchTag = navigator::searchIllustTag,
+                onNovelSearchTag = navigator::searchNovelTag,
             )
         }
         composable(
             route = "watchlist?type={type}",
-            arguments = listOf(
-                navArgument("type") {
-                    type = NavType.StringType; nullable = true; defaultValue = null
-                },
-            ),
+            arguments = listOf(nullableStringArg("type")),
         ) { backStackEntry ->
             WatchlistRoute(
                 initialType = WatchlistSegment.parse(backStackEntry.arguments?.getString("type")),
-                onBack = { navController.safeBack() },
-                onOpenSeries = { seriesId ->
-                    navController.navigate("novel_series/$seriesId")
-                },
-                onOpenIllust = { illustId ->
-                    navController.navigate("illust/$illustId")
-                },
+                onBack = navigator::back,
+                onOpenSeries = navigator::openSeries,
+                onOpenIllust = navigator::openIllust,
             )
         }
         composable(ROUTE_READ_LATER) {
             ReadLaterRoute(
-                onBack = { navController.safeBack() },
-                onOpenIllust = { illustId ->
-                    navController.navigate("illust/$illustId")
-                },
-                onOpenNovel = { novelId ->
-                    navController.navigate("novel/$novelId")
-                },
-                onOpenUser = { userId ->
-                    navController.navigate("user/$userId")
-                },
+                onBack = navigator::back,
+                onOpenIllust = navigator::openIllust,
+                onOpenNovel = navigator::openNovel,
+                onOpenUser = navigator::openUser,
             )
         }
         composable(ROUTE_NOTIFICATION) {
             NotificationRoute(
-                onBack = { navController.safeBack() },
-                onOpenUser = { userId ->
-                    navController.navigate("user/$userId")
-                },
-                onOpenIllust = { illustId ->
-                    navController.navigate("illust/$illustId")
-                },
-                onOpenNovel = { novelId ->
-                    navController.navigate("novel/$novelId")
-                },
+                onBack = navigator::back,
+                onOpenUser = navigator::openUser,
+                onOpenIllust = navigator::openIllust,
+                onOpenNovel = navigator::openNovel,
                 onOpenGroup = { groupId, title ->
-                    navController.navigate(
-                        "notification_group/$groupId?title=${Uri.encode(title.orEmpty())}"
-                    )
+                    navigator.open("notification_group/$groupId?title=${Uri.encode(title.orEmpty())}")
                 },
             )
         }
         composable(
             route = ROUTE_NOTIFICATION_GROUP,
-            arguments = listOf(
-                navArgument("groupId") { type = NavType.LongType },
-                navArgument("title") {
-                    type = NavType.StringType; nullable = true; defaultValue = null
-                },
-            ),
+            arguments = listOf(longArg("groupId"), nullableStringArg("title")),
         ) {
             NotificationGroupRoute(
-                onBack = { navController.safeBack() },
-                onOpenUser = { userId ->
-                    navController.navigate("user/$userId")
-                },
-                onOpenIllust = { illustId ->
-                    navController.navigate("illust/$illustId")
-                },
-                onOpenNovel = { novelId ->
-                    navController.navigate("novel/$novelId")
-                },
+                onBack = navigator::back,
+                onOpenUser = navigator::openUser,
+                onOpenIllust = navigator::openIllust,
+                onOpenNovel = navigator::openNovel,
             )
         }
         composable(ROUTE_BLOCKED) {
-            BlockedRoute(
-                onBack = { navController.safeBack() },
-                onOpenUser = { userId -> navController.navigate("user/$userId") },
-            )
+            BlockedRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
         }
         composable(
             route = ROUTE_DOWNLOADS,
@@ -739,16 +456,12 @@ fun PixivNavGraph(
             val context = LocalContext.current
             val retryScope = rememberCoroutineScope()
             DownloadsRoute(
-                onBack = { navController.safeBack() },
-                onOpenIllust = { illustId ->
-                    navController.navigate("illust/$illustId")
-                },
-                onOpenNovel = { novelId ->
-                    navController.navigate("novel/$novelId")
-                },
+                onBack = navigator::back,
+                onOpenIllust = navigator::openIllust,
+                onOpenNovel = navigator::openNovel,
                 onOpenLocalReader = { entry ->
                     val scope = if (entry.scopeKey.isEmpty()) "" else "?scope=${Uri.encode(entry.scopeKey)}"
-                    navController.navigate("local_reader/${entry.targetId}/${Uri.encode(entry.format)}$scope")
+                    navigator.open("local_reader/${entry.targetId}/${Uri.encode(entry.format)}$scope")
                 },
                 onRetry = { entry -> retryScope.launch { retryDownload(context, entry) } },
             )
@@ -756,216 +469,92 @@ fun PixivNavGraph(
         composable(
             route = ROUTE_LOCAL_READER,
             arguments = listOf(
-                navArgument("novelId") { type = NavType.LongType },
+                longArg("novelId"),
                 navArgument("format") { type = NavType.StringType },
-                navArgument("scope") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                },
+                navArgument("scope") { type = NavType.StringType; defaultValue = "" },
             ),
         ) { backStackEntry ->
-            val novelId = backStackEntry.arguments?.getLong("novelId") ?: 0L
             ReaderRoute(
-                novelId = novelId,
-                onBack = { navController.safeBack() },
-                onOpenNovel = { id ->
-                    navController.navigate("reader/$id")
-                },
-                onOpenImage = { url ->
-                    navController.navigate("image_preview?url=${Uri.encode(url)}")
-                },
+                novelId = backStackEntry.arguments?.getLong("novelId") ?: 0L,
+                onBack = navigator::back,
+                onOpenNovel = navigator::openReader,
+                onOpenImage = navigator::openCover,
             )
         }
-        composable(ROUTE_PIXIVISION) {
-            PixivisionRoute(
-                onBack = { navController.safeBack() },
-            )
-        }
+        composable(ROUTE_PIXIVISION) { PixivisionRoute(onBack = navigator::back) }
         composable(ROUTE_USER_RANKING) {
-            UserRankingRoute(
-                onBack = { navController.safeBack() },
-                onOpenUser = { userId ->
-                    navController.navigate("user/$userId")
-                },
+            UserRankingRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
+        }
+        illustRankingComposable(ROUTE_AI_RANKING, navigator) { onBack, onIllust, onUser, onViewer, onTag ->
+            AiRankingRoute(onBack, onIllust, onUser, onViewer, onTag)
+        }
+        illustRankingComposable(ROUTE_ERA_RANKING, navigator) { onBack, onIllust, onUser, onViewer, onTag ->
+            EraRankingRoute(onBack, onIllust, onUser, onViewer, onTag)
+        }
+        illustRankingComposable(ROUTE_WALLPAPER_RANKING, navigator) { onBack, onIllust, onUser, onViewer, onTag ->
+            WallpaperRankingRoute(onBack, onIllust, onUser, onViewer, onTag)
+        }
+        illustRankingComposable(ROUTE_MANGA_RANKING, navigator) { onBack, onIllust, onUser, onViewer, onTag ->
+            MangaRankingRoute(onBack, onIllust, onUser, onViewer, onTag)
+        }
+        illustRankingComposable(ROUTE_ILLUST_RANKING, navigator) { onBack, onIllust, onUser, onViewer, onTag ->
+            IllustRankingRoute(onBack, onIllust, onUser, onViewer, onTag)
+        }
+        heroComposable(ROUTE_NOVEL_RANKING) {
+            NovelRankingRoute(
+                onBack = navigator::back,
+                onOpenNovel = navigator::openNovel,
+                onOpenUser = navigator::openUser,
+                onSearchTag = navigator::searchNovelTag,
+                onOpenSeries = navigator::openSeries,
+                onOpenReader = navigator::openReader,
             )
-        }
-        composable(ROUTE_AI_RANKING) {
-            CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                AiRankingRoute(
-                    onBack = { navController.safeBack() },
-                    onOpenIllust = { illustId ->
-                        navController.navigate("illust/$illustId")
-                    },
-                    onOpenUser = { userId ->
-                        navController.navigate("user/$userId")
-                    },
-                    onOpenViewer = { illustId, page ->
-                        navController.navigate("viewer/$illustId?page=$page")
-                    },
-                    onSearchTag = { tag -> navController.navigateTagSearch(tag) },
-                )
-            }
-        }
-        composable(ROUTE_ERA_RANKING) {
-            CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                EraRankingRoute(
-                    onBack = { navController.safeBack() },
-                    onOpenIllust = { illustId ->
-                        navController.navigate("illust/$illustId")
-                    },
-                    onOpenUser = { userId ->
-                        navController.navigate("user/$userId")
-                    },
-                    onOpenViewer = { illustId, page ->
-                        navController.navigate("viewer/$illustId?page=$page")
-                    },
-                    onSearchTag = { tag -> navController.navigateTagSearch(tag) },
-                )
-            }
-        }
-        composable(ROUTE_WALLPAPER_RANKING) {
-            CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                WallpaperRankingRoute(
-                    onBack = { navController.safeBack() },
-                    onOpenIllust = { illustId ->
-                        navController.navigate("illust/$illustId")
-                    },
-                    onOpenUser = { userId ->
-                        navController.navigate("user/$userId")
-                    },
-                    onOpenViewer = { illustId, page ->
-                        navController.navigate("viewer/$illustId?page=$page")
-                    },
-                    onSearchTag = { tag -> navController.navigateTagSearch(tag) },
-                )
-            }
-        }
-        composable(ROUTE_MANGA_RANKING) {
-            CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                MangaRankingRoute(
-                    onBack = { navController.safeBack() },
-                    onOpenIllust = { illustId ->
-                        navController.navigate("illust/$illustId")
-                    },
-                    onOpenUser = { userId ->
-                        navController.navigate("user/$userId")
-                    },
-                    onOpenViewer = { illustId, page ->
-                        navController.navigate("viewer/$illustId?page=$page")
-                    },
-                    onSearchTag = { tag -> navController.navigateTagSearch(tag) },
-                )
-            }
-        }
-        composable(ROUTE_ILLUST_RANKING) {
-            CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                IllustRankingRoute(
-                    onBack = { navController.safeBack() },
-                    onOpenIllust = { illustId ->
-                        navController.navigate("illust/$illustId")
-                    },
-                    onOpenUser = { userId ->
-                        navController.navigate("user/$userId")
-                    },
-                    onOpenViewer = { illustId, page ->
-                        navController.navigate("viewer/$illustId?page=$page")
-                    },
-                    onSearchTag = { tag -> navController.navigateTagSearch(tag) },
-                )
-            }
-        }
-        composable(ROUTE_NOVEL_RANKING) {
-            CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                NovelRankingRoute(
-                    onBack = { navController.safeBack() },
-                    onOpenNovel = { novelId ->
-                        navController.navigate("novel/$novelId")
-                    },
-                    onOpenUser = { userId ->
-                        navController.navigate("user/$userId")
-                    },
-                    onSearchTag = { tag -> navController.navigateTagSearch(tag, TagType.NOVEL) },
-                    onOpenSeries = { seriesId ->
-                        navController.navigate("novel_series/$seriesId")
-                    },
-                    onOpenReader = { novelId ->
-                        navController.navigate("reader/$novelId")
-                    },
-                )
-            }
         }
         composable(ROUTE_FANBOX_HOME) {
             FanboxHomeRoute(
-                onBack = { navController.safeBack() },
-                onOpenPost = { postId ->
-                    navController.navigate("fanbox_post/$postId")
-                },
-                onOpenWeb = { url, title ->
-                    navController.navigate("fanbox_web?url=${Uri.encode(url)}&title=${Uri.encode(title)}")
-                },
-                onOpenImage = { url, title ->
-                    navController.navigate("image_preview?url=${Uri.encode(url)}&title=${Uri.encode(title)}")
-                },
+                onBack = navigator::back,
+                onOpenPost = { navigator.open("fanbox_post/$it") },
+                onOpenWeb = navigator::openFanboxWeb,
+                onOpenImage = navigator::openImage,
             )
         }
         composable(
             route = ROUTE_FANBOX_POST,
             arguments = listOf(navArgument("postId") { type = NavType.StringType }),
-        ) { _ ->
+        ) {
             FanboxPostRoute(
-                onBack = { navController.safeBack() },
-                onOpenWeb = { url, title ->
-                    navController.navigate("fanbox_web?url=${Uri.encode(url)}&title=${Uri.encode(title)}")
-                },
-                onOpenImage = { url, title ->
-                    navController.navigate("image_preview?url=${Uri.encode(url)}&title=${Uri.encode(title)}")
-                },
+                onBack = navigator::back,
+                onOpenWeb = navigator::openFanboxWeb,
+                onOpenImage = navigator::openImage,
             )
         }
         composable(
             route = ROUTE_FANBOX_WEB,
-            arguments = listOf(
-                navArgument("url") {
-                    type = NavType.StringType; nullable = true; defaultValue = null
-                },
-                navArgument("title") {
-                    type = NavType.StringType; nullable = true; defaultValue = null
-                },
-            ),
+            arguments = listOf(nullableStringArg("url"), nullableStringArg("title")),
         ) { backStackEntry ->
             FanboxWebRoute(
                 url = backStackEntry.arguments?.getString("url"),
                 title = backStackEntry.arguments?.getString("title"),
-                onBack = { navController.safeBack() },
+                onBack = navigator::back,
             )
         }
         composable(ROUTE_COMIC_HOME) {
             ComicHomeRoute(
-                onBack = { navController.safeBack() },
-                onOpenWork = { workId ->
-                    navController.navigate("comic_work/$workId")
-                },
-                onOpenSearch = { navController.navigate(ROUTE_COMIC_SEARCH) },
+                onBack = navigator::back,
+                onOpenWork = navigator::openComicWork,
+                onOpenSearch = { navigator.open(ROUTE_COMIC_SEARCH) },
             )
         }
-        composable(
-            route = ROUTE_COMIC_WORK,
-            arguments = listOf(navArgument("workId") { type = NavType.LongType }),
-        ) { _ ->
+        composable(ROUTE_COMIC_WORK, arguments = listOf(longArg("workId"))) {
             ComicWorkDetailRoute(
-                onBack = { navController.safeBack() },
-                onOpenReader = { episodeId ->
-                    navController.navigate("comic_reader/$episodeId")
-                },
+                onBack = navigator::back,
+                onOpenReader = { navigator.open("comic_reader/$it") },
             )
         }
         // 下一话用 popUpTo 替换栈，避免阅读器无限压栈
-        composable(
-            route = ROUTE_COMIC_READER,
-            arguments = listOf(navArgument("episodeId") { type = NavType.LongType }),
-        ) { _ ->
+        composable(ROUTE_COMIC_READER, arguments = listOf(longArg("episodeId"))) {
             ComicReaderRoute(
-                onBack = { navController.safeBack() },
+                onBack = navigator::back,
                 onOpenNext = { episodeId ->
                     navController.navigate("comic_reader/$episodeId") {
                         popUpTo(ROUTE_COMIC_READER) { inclusive = true }
@@ -974,25 +563,19 @@ fun PixivNavGraph(
             )
         }
         composable(ROUTE_COMIC_SEARCH) {
-            ComicSearchRoute(
-                onBack = { navController.safeBack() },
-                onOpenWork = { workId ->
-                    navController.navigate("comic_work/$workId")
-                },
-            )
+            ComicSearchRoute(onBack = navigator::back, onOpenWork = navigator::openComicWork)
         }
         composable(
             route = ROUTE_SETTINGS,
             arguments = listOf(navArgument("category") { type = NavType.StringType }),
         ) { backStackEntry ->
-            val category = MeSettingsCategory.parse(backStackEntry.arguments?.getString("category"))
             MeSettingsRoute(
-                category = category,
-                onBack = { navController.safeBack() },
+                category = MeSettingsCategory.parse(backStackEntry.arguments?.getString("category")),
+                onBack = navigator::back,
                 onReplayTour = {
                     onResetDetailTours()
                     tourReplayKey++
-                    navController.safeBack()
+                    navigator.back()
                 },
             )
         }
@@ -1022,6 +605,78 @@ fun PixivNavGraph(
             }
             onDeepLinkHandled(pendingDeepLink)
         }
+    }
+}
+
+internal class AppNavigator(val nav: NavHostController) {
+    fun back() = nav.safeBack()
+    fun open(route: String) = nav.navigate(route)
+    fun openIllust(id: Long) = open("illust/$id")
+    fun openNovel(id: Long) = open("novel/$id")
+    fun openUser(id: Long) = open("user/$id")
+    fun openSeries(id: Long) = open("novel_series/$id")
+    fun openMangaSeries(id: Long) = open("illust_series/$id")
+    fun openViewer(id: Long, page: Int) = open("viewer/$id?page=$page")
+    fun openReader(id: Long) = open("reader/$id")
+    fun openIllustComments(id: Long) = open("comments/illust/$id")
+    fun openNovelComments(id: Long) = open("comments/novel/$id")
+    fun openBookmarkUsers(id: Long) = open("illust_bookmark_users/$id")
+    fun openWatchlist(segment: WatchlistSegment) = open("watchlist?type=${segment.routeValue}")
+    fun openCover(url: String) = open("image_preview?url=${Uri.encode(url)}")
+    fun openImage(url: String, title: String) = open("image_preview?url=${Uri.encode(url)}&title=${Uri.encode(title)}")
+    fun openFanboxWeb(url: String, title: String) = open("fanbox_web?url=${Uri.encode(url)}&title=${Uri.encode(title)}")
+    fun openComicWork(workId: Long) = open("comic_work/$workId")
+    fun openSettings(category: MeSettingsCategory) = open("settings/${category.routeValue}")
+    fun searchIllustTag(tag: String) = nav.navigateTagSearch(tag, TagType.ILLUST)
+    fun searchNovelTag(tag: String) = nav.navigateTagSearch(tag, TagType.NOVEL)
+
+    // 章节切换用 popUpTo(inclusive=true) 替换栈，使返回键直接退出阅读器
+    fun replaceReader(id: Long, toEnd: Boolean) {
+        val suffix = if (toEnd) "?toEnd=true" else ""
+        nav.navigate("reader/$id$suffix") { popUpTo(ROUTE_READER) { inclusive = true } }
+    }
+}
+
+private fun longArg(name: String): NamedNavArgument = navArgument(name) { type = NavType.LongType }
+
+private fun nullableStringArg(name: String): NamedNavArgument = navArgument(name) {
+    type = NavType.StringType
+    nullable = true
+    defaultValue = null
+}
+
+private fun NavGraphBuilder.heroComposable(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    deepLinks: List<NavDeepLink> = emptyList(),
+    content: @Composable (NavBackStackEntry) -> Unit,
+) {
+    composable(route = route, arguments = arguments, deepLinks = deepLinks) { entry ->
+        CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
+            content(entry)
+        }
+    }
+}
+
+private fun NavGraphBuilder.illustRankingComposable(
+    route: String,
+    navigator: AppNavigator,
+    content: @Composable (
+        onBack: () -> Unit,
+        onOpenIllust: (Long) -> Unit,
+        onOpenUser: (Long) -> Unit,
+        onOpenViewer: (Long, Int) -> Unit,
+        onSearchTag: (String) -> Unit,
+    ) -> Unit,
+) {
+    heroComposable(route) {
+        content(
+            navigator::back,
+            navigator::openIllust,
+            navigator::openUser,
+            navigator::openViewer,
+            navigator::searchIllustTag,
+        )
     }
 }
 

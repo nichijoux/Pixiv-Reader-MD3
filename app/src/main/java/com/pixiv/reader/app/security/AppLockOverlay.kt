@@ -168,45 +168,23 @@ private fun authenticateDevice(
     onSuccess: () -> Unit,
     onError: (String?) -> Unit,
 ) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val builder = BiometricPrompt.Builder(activity)
             .setTitle(title)
             .setSubtitle(subtitle)
-            .setAllowedAuthenticators(
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setAllowedAuthenticators(
                 BiometricManager.Authenticators.BIOMETRIC_WEAK or
                     BiometricManager.Authenticators.DEVICE_CREDENTIAL,
             )
-        val prompt = builder.build()
-        prompt.authenticate(
+        } else {
+            builder.setDeviceCredentialAllowed(true)
+        }
+        builder.build().authenticate(
             CancellationSignal(),
             activity.mainExecutor,
             object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
-                    onSuccess()
-                }
-
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
-                    onError(errString?.toString()?.takeIf { it.isNotBlank() })
-                }
-            },
-        )
-        return
-    }
-
-    if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
-        val prompt = BiometricPrompt.Builder(activity)
-            .setTitle(title)
-            .setSubtitle(subtitle)
-            .setDeviceCredentialAllowed(true)
-            .build()
-        prompt.authenticate(
-            CancellationSignal(),
-            activity.mainExecutor,
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
-                    onSuccess()
-                }
-
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = onSuccess()
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
                     onError(errString?.toString()?.takeIf { it.isNotBlank() })
                 }

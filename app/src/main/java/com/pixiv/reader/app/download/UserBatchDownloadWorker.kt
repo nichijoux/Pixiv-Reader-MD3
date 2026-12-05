@@ -66,10 +66,28 @@ class UserBatchDownloadWorker(
             return Result.success()
         }
 
-        if (!isOwnerAccountActive(sessionRepo.session.loggedInUid, batch.ownerAccountId)) {
+        suspend fun ensureOwnerOrPause(): Boolean {
+            if (isOwnerAccountActive(sessionRepo.session.loggedInUid, batch.ownerAccountId)) return true
             pauseForAuth(batchDao, entryDao, batchId, expectedGen)
-            return Result.success()
+            return false
         }
+
+        suspend fun deferContinuation(delayMs: Long, errorCode: String? = null) {
+            launcher?.scheduleContinuationIfGeneration(batchId, expectedGen, spec.unmeteredOnly, delayMs, errorCode)
+        }
+
+        suspend fun resetItemAndClean(item: BatchDownloadItemEntity, attemptCount: Int = item.attemptCount) {
+            batchDao.updateItem(
+                item.copy(
+                    status = BatchDownloadItemEntity.STATUS_PENDING,
+                    attemptCount = attemptCount,
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+            entryDao.deleteUnfinishedForBatchItem(item.targetType, item.targetId, item.format, item.scopeKey, batchId)
+        }
+
+        if (!ensureOwnerOrPause()) return Result.success()
 
         batchDao.resetRunningItemsToPending(batchId)
 
@@ -96,62 +114,25 @@ class UserBatchDownloadWorker(
             while (currentPhase != BatchDownloadEntity.PHASE_DONE) {
                 currentCoroutineContext().ensureActive()
                 if (!isGenerationValid(batchDao, batchId, expectedGen)) return Result.success()
-                if (!isOwnerAccountActive(sessionRepo.session.loggedInUid, batch.ownerAccountId)) {
-                    pauseForAuth(batchDao, entryDao, batchId, expectedGen)
-                    return Result.success()
-                }
+                if (!ensureOwnerOrPause()) return Result.success()
                 if (isSegmentBudgetExceeded(startedAtMs) || scannedPagesInSegment >= MAX_SCAN_PAGES_PER_SEGMENT) {
-                    launcher?.scheduleContinuationIfGeneration(
-                        batchId = batchId,
-                        expectedGeneration = expectedGen,
-                        unmeteredOnly = spec.unmeteredOnly,
-                        delayMs = SEGMENT_CONTINUE_DELAY_MS,
-                        errorCode = null,
-                    )
+                    deferContinuation(SEGMENT_CONTINUE_DELAY_MS)
                     return Result.success()
                 }
                 val deferredCooldown = rateLimiter.awaitOrDefer(RateLimitSource.APP_API)
                 if (deferredCooldown > 0L) {
-                    launcher?.scheduleContinuationIfGeneration(
-                        batchId = batchId,
-                        expectedGeneration = expectedGen,
-                        unmeteredOnly = spec.unmeteredOnly,
-                        delayMs = deferredCooldown,
-                        errorCode = BatchDownloadEntity.ERROR_RATE_LIMITED,
-                    )
+                    deferContinuation(deferredCooldown, BatchDownloadEntity.ERROR_RATE_LIMITED)
                     return Result.success()
                 }
-                if (!isOwnerAccountActive(sessionRepo.session.loggedInUid, batch.ownerAccountId)) {
-                    pauseForAuth(batchDao, entryDao, batchId, expectedGen)
-                    return Result.success()
-                }
+                if (!ensureOwnerOrPause()) return Result.success()
 
                 currentUrl?.let { visitedUrls.add(it) }
                 val outcome = try {
                     val result = when (currentPhase) {
-                        BatchDownloadEntity.PHASE_ILLUST -> {
-                            val resp = if (currentUrl != null) {
-                                repo.api.getNextIllusts(currentUrl)
-                            } else {
-                                repo.api.getUserIllusts(spec.targetUserId, "illust")
-                            }
-                            UserWorksPaginator.processIllustPage(
-                                spec = spec,
-                                currentPhase = currentPhase,
-                                currentUrl = currentUrl,
-                                collectedInPhase = collectedInPhase,
-                                illusts = resp.items,
-                                rawNextUrl = resp.nextPageUrl,
-                                seenKeys = seenKeys,
-                                visitedUrls = visitedUrls,
-                            )
-                        }
-                        BatchDownloadEntity.PHASE_MANGA -> {
-                            val resp = if (currentUrl != null) {
-                                repo.api.getNextIllusts(currentUrl)
-                            } else {
-                                repo.api.getUserIllusts(spec.targetUserId, "manga")
-                            }
+                        BatchDownloadEntity.PHASE_ILLUST, BatchDownloadEntity.PHASE_MANGA -> {
+                            val type = if (currentPhase == BatchDownloadEntity.PHASE_ILLUST) "illust" else "manga"
+                            val resp = currentUrl?.let { repo.api.getNextIllusts(it) }
+                                ?: repo.api.getUserIllusts(spec.targetUserId, type)
                             UserWorksPaginator.processIllustPage(
                                 spec = spec,
                                 currentPhase = currentPhase,
@@ -164,11 +145,8 @@ class UserBatchDownloadWorker(
                             )
                         }
                         BatchDownloadEntity.PHASE_NOVEL -> {
-                            val resp = if (currentUrl != null) {
-                                repo.api.getNextNovels(currentUrl)
-                            } else {
-                                repo.api.getUserNovels(spec.targetUserId)
-                            }
+                            val resp = currentUrl?.let { repo.api.getNextNovels(it) }
+                                ?: repo.api.getUserNovels(spec.targetUserId)
                             UserWorksPaginator.processNovelPage(
                                 spec = spec,
                                 currentUrl = currentUrl,
@@ -201,13 +179,7 @@ class UserBatchDownloadWorker(
                             consecutiveScanErrors,
                         )
                         if (waitMs > DownloadRateLimiter.DEFAULT_MAX_INLINE_WAIT_MS || consecutiveScanErrors >= MAX_SCAN_RETRIES) {
-                            launcher?.scheduleContinuationIfGeneration(
-                                batchId = batchId,
-                                expectedGeneration = expectedGen,
-                                unmeteredOnly = spec.unmeteredOnly,
-                                delayMs = waitMs,
-                                errorCode = BatchDownloadEntity.ERROR_RATE_LIMITED,
-                            )
+                            deferContinuation(waitMs, BatchDownloadEntity.ERROR_RATE_LIMITED)
                             return Result.success()
                         }
                         delay(waitMs)
@@ -276,18 +248,9 @@ class UserBatchDownloadWorker(
             batch = batchDao.getBatch(batchId) ?: return Result.success()
             if (batch.isTerminal || batch.runGeneration != expectedGen) return Result.success()
 
-            if (!isOwnerAccountActive(sessionRepo.session.loggedInUid, batch.ownerAccountId)) {
-                pauseForAuth(batchDao, entryDao, batchId, expectedGen)
-                return Result.success()
-            }
+            if (!ensureOwnerOrPause()) return Result.success()
             if (isSegmentBudgetExceeded(startedAtMs)) {
-                launcher?.scheduleContinuationIfGeneration(
-                    batchId = batchId,
-                    expectedGeneration = expectedGen,
-                    unmeteredOnly = spec.unmeteredOnly,
-                    delayMs = SEGMENT_CONTINUE_DELAY_MS,
-                    errorCode = null,
-                )
+                deferContinuation(SEGMENT_CONTINUE_DELAY_MS)
                 return Result.success()
             }
             if (!hasEnoughDiskSpace(applicationContext.filesDir)) {
@@ -301,13 +264,7 @@ class UserBatchDownloadWorker(
             val defaultSource = if (item.targetType == "novel") RateLimitSource.APP_API else RateLimitSource.IMAGE_CDN
             val deferredCooldown = rateLimiter.awaitOrDefer(defaultSource)
             if (deferredCooldown > 0L) {
-                launcher?.scheduleContinuationIfGeneration(
-                    batchId = batchId,
-                    expectedGeneration = expectedGen,
-                    unmeteredOnly = spec.unmeteredOnly,
-                    delayMs = deferredCooldown,
-                    errorCode = BatchDownloadEntity.ERROR_RATE_LIMITED,
-                )
+                deferContinuation(deferredCooldown, BatchDownloadEntity.ERROR_RATE_LIMITED)
                 return Result.success()
             }
 
@@ -319,9 +276,7 @@ class UserBatchDownloadWorker(
                 retryDelayMs = 1_500L,
             ) {
                 // 等待认领结束后再次校验代次与账号归属
-                if (!isGenerationValid(batchDao, batchId, expectedGen)) return@withClaim ItemFlow.StopWorker
-                if (!isOwnerAccountActive(sessionRepo.session.loggedInUid, batch.ownerAccountId)) {
-                    pauseForAuth(batchDao, entryDao, batchId, expectedGen)
+                if (!isGenerationValid(batchDao, batchId, expectedGen) || !ensureOwnerOrPause()) {
                     return@withClaim ItemFlow.StopWorker
                 }
 
@@ -425,45 +380,20 @@ class UserBatchDownloadWorker(
 
                 when {
                     safRevoked -> {
-                        batchDao.updateItem(
-                            item.copy(status = BatchDownloadItemEntity.STATUS_PENDING, updatedAt = System.currentTimeMillis()),
-                        )
-                        entryDao.deleteUnfinishedForBatchItem(
-                            item.targetType, item.targetId, item.format, item.scopeKey, batchId,
-                        )
+                        resetItemAndClean(item)
                         batchDao.markBatchTerminalIfGeneration(
                             batchId, expectedGen, BatchDownloadEntity.STATUS_FAILED, BatchDownloadEntity.ERROR_SAF_REVOKED,
                         )
                         ItemFlow.StopWorker
                     }
                     authPaused -> {
-                        batchDao.updateItem(
-                            item.copy(status = BatchDownloadItemEntity.STATUS_PENDING, updatedAt = System.currentTimeMillis()),
-                        )
-                        entryDao.deleteUnfinishedForBatchItem(
-                            item.targetType, item.targetId, item.format, item.scopeKey, batchId,
-                        )
+                        resetItemAndClean(item)
                         pauseForAuth(batchDao, entryDao, batchId, expectedGen)
                         ItemFlow.StopWorker
                     }
                     deferMs != null -> {
-                        batchDao.updateItem(
-                            item.copy(
-                                status = BatchDownloadItemEntity.STATUS_PENDING,
-                                attemptCount = attempt.coerceAtMost(MAX_ITEM_ATTEMPTS - 1),
-                                updatedAt = System.currentTimeMillis(),
-                            ),
-                        )
-                        entryDao.deleteUnfinishedForBatchItem(
-                            item.targetType, item.targetId, item.format, item.scopeKey, batchId,
-                        )
-                        launcher?.scheduleContinuationIfGeneration(
-                            batchId = batchId,
-                            expectedGeneration = expectedGen,
-                            unmeteredOnly = spec.unmeteredOnly,
-                            delayMs = deferMs,
-                            errorCode = BatchDownloadEntity.ERROR_RATE_LIMITED,
-                        )
+                        resetItemAndClean(item, attempt.coerceAtMost(MAX_ITEM_ATTEMPTS - 1))
+                        deferContinuation(deferMs, BatchDownloadEntity.ERROR_RATE_LIMITED)
                         ItemFlow.StopWorker
                     }
                     succeeded -> {

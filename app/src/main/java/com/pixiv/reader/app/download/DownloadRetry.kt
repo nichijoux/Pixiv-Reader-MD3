@@ -8,11 +8,10 @@ import androidx.work.WorkManager
 import androidx.work.await
 import androidx.work.workDataOf
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.network.download.ArtifactKey
 import com.pixiv.reader.core.network.download.DownloadQueue
 import com.pixiv.reader.core.network.download.DownloadWorkerEntryPoint
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
-import com.pixiv.reader.core.network.download.UgoiraExportWorker
-import com.pixiv.reader.core.network.illust.IllustDownloadWorker
 import com.pixiv.reader.feature.novel.data.NovelExportFormat
 import com.pixiv.reader.feature.novel.data.NovelExportWorker
 import dagger.hilt.android.EntryPointAccessors
@@ -24,11 +23,16 @@ import org.json.JSONObject
  * 因 feature 间禁止互依，无法下沉至 feature:user，统一放在 app 层调度。
  */
 suspend fun retryDownload(context: Context, entry: DownloadEntryEntity) {
+    val workTag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
     // 缺少分册选择的旧条目保持失败态，避免改变原导出范围
-    val request = when (entry.targetType) {
-        "illust" -> OneTimeWorkRequestBuilder<IllustDownloadWorker>()
-            .setInputData(workDataOf(IllustDownloadWorker.KEY_ILLUST_ID to entry.targetId))
-
+    val work = when (entry.targetType) {
+        "illust" -> DownloadQueue.buildIllustOrUgoiraWorkRequest(entry.targetId, isGif = false, workTag = workTag)
+        "ugoira" -> DownloadQueue.buildIllustOrUgoiraWorkRequest(
+            entry.targetId,
+            isGif = true,
+            ugoiraFormat = UgoiraExportFormat.from(entry.format),
+            workTag = workTag,
+        )
         "novel" -> {
             val format = NovelExportFormat.entries.firstOrNull { it.name == entry.format } ?: return
             val seriesId = when (entry.scopeKey) {
@@ -36,41 +40,30 @@ suspend fun retryDownload(context: Context, entry: DownloadEntryEntity) {
                 "series", "partial" -> entry.seriesId?.takeIf { it > 0L } ?: return
                 else -> return
             }
-            val data = mutableListOf<Pair<String, Any?>>()
-            data += NovelExportWorker.KEY_NOVEL_ID to entry.targetId
+            val data = mutableListOf<Pair<String, Any?>>(
+                NovelExportWorker.KEY_NOVEL_ID to entry.targetId,
+                NovelExportWorker.KEY_FORMAT to format.name,
+            )
             seriesId?.let { data += NovelExportWorker.KEY_SERIES_ID to it }
-            data += NovelExportWorker.KEY_FORMAT to format.name
             if (entry.scopeKey == "partial") {
                 val chapterIds = retryChapterIds(entry.payloadJson) ?: return
                 data += NovelExportWorker.KEY_CHAPTER_IDS to chapterIds
             }
             OneTimeWorkRequestBuilder<NovelExportWorker>()
                 .setInputData(workDataOf(*data.toTypedArray()))
+                .setConstraints(DownloadQueue.networkConstraints())
+                .addTag(workTag)
+                .build()
         }
-        "ugoira" ->
-            OneTimeWorkRequestBuilder<UgoiraExportWorker>()
-                .setInputData(
-                    workDataOf(
-                        UgoiraExportWorker.KEY_ILLUST_ID to entry.targetId,
-                        UgoiraExportWorker.KEY_FORMAT to UgoiraExportFormat.from(entry.format).format,
-                    )
-                )
         else -> null
     } ?: return
-    val workTag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
-    val work = request
-        .setConstraints(DownloadQueue.networkConstraints())
-        .addTag(workTag)
-        .build()
     try {
         val ep = EntryPointAccessors
             .fromApplication(context.applicationContext, DownloadWorkerEntryPoint::class.java)
         val dao = ep.downloadEntryDao()
         val claimRegistry = ep.downloadClaimRegistry()
         // 认领边界内校验非批次在途后再写 pending 并唯一入队，防独立重试覆写进行中的批次条目
-        val key = com.pixiv.reader.core.network.download.ArtifactKey.fromEntry(
-            entry.targetType, entry.targetId, entry.format, entry.scopeKey,
-        )
+        val key = ArtifactKey.fromEntry(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
         claimRegistry.withClaim(key) {
             val marked = DownloadQueue.markPending(dao, entry)
             if (!marked) return@withClaim

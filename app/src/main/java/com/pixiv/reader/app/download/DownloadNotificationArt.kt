@@ -97,45 +97,18 @@ internal object DownloadNotificationArt {
         progress: Int,
         indeterminate: Boolean,
         tone: ProgressTone,
-    ): Bitmap {
-        val bitmap = Bitmap.createBitmap(LARGE_SIZE_PX, LARGE_SIZE_PX, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val isNight = isNightMode(context)
-        val palette = progressPalette(tone, isNight)
-        val cx = LARGE_SIZE_PX / 2f
-        val cy = LARGE_SIZE_PX / 2f
-
-        val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = palette.discFill
-        }
-        canvas.drawCircle(cx, cy, 68f, discPaint)
-
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = palette.discStroke
-        }
-        canvas.drawCircle(cx, cy, 67f, borderPaint)
+    ): Bitmap = renderSquareBitmap(LARGE_SIZE_PX) { canvas, c ->
+        val palette = progressPalette(tone, isNightMode(context))
+        canvas.drawCircle(c, c, 68f, fillPaint(palette.discFill))
+        canvas.drawCircle(c, c, 67f, strokePaint(palette.discStroke, 2f))
 
         val ringRadius = 54f
-        val ringRect = RectF(cx - ringRadius, cy - ringRadius, cx + ringRadius, cy + ringRadius)
-        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 10f
-            strokeCap = Paint.Cap.ROUND
-            color = palette.trackStroke
-        }
-
+        val ringRect = RectF(c - ringRadius, c - ringRadius, c + ringRadius, c + ringRadius)
         if (indeterminate) {
             // 10 段渐变虚线环配合居中下载箭头表达等待/扫描态
             val segCount = 10
             val segSpan = 360f / segCount
-            val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 9.5f
-                strokeCap = Paint.Cap.ROUND
-            }
+            val arcPaint = strokePaint(palette.arcStart, 9.5f, Paint.Cap.ROUND)
             for (i in 0 until segCount) {
                 val alpha = when {
                     i < 3 -> 240
@@ -145,44 +118,27 @@ internal object DownloadNotificationArt {
                 arcPaint.color = withAlpha(palette.arcStart, alpha)
                 canvas.drawArc(ringRect, -90f + i * segSpan, 20f, false, arcPaint)
             }
-            drawDownloadArrow(
-                canvas = canvas,
-                cx = cx,
-                cy = cy,
-                scale = 1.15f,
-                color = palette.foreground,
-                strokeWidth = 6.5f,
-                withTray = true,
-            )
-            return bitmap
+            drawDownloadArrow(canvas, c, c, scale = 1.15f, color = palette.foreground, strokeWidth = 6.5f, withTray = true)
+            return@renderSquareBitmap
         }
 
-        canvas.drawCircle(cx, cy, ringRadius, trackPaint)
+        canvas.drawCircle(c, c, ringRadius, strokePaint(palette.trackStroke, 10f, Paint.Cap.ROUND))
 
         val clamped = progress.coerceIn(0, 100)
         val sweep = progressSweepAngle(clamped)
         if (sweep > 0f) {
             val shader = SweepGradient(
-                cx,
-                cy,
+                c,
+                c,
                 intArrayOf(palette.arcStart, palette.arcEnd, palette.arcStart),
                 floatArrayOf(0f, 0.72f, 1f),
             ).apply {
-                val matrix = Matrix()
-                matrix.setRotate(-90f, cx, cy)
-                setLocalMatrix(matrix)
+                setLocalMatrix(Matrix().apply { setRotate(-90f, c, c) })
             }
-            val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 10f
-                strokeCap = Paint.Cap.ROUND
-                this.shader = shader
-            }
+            val progressPaint = strokePaint(Color.WHITE, 10f, Paint.Cap.ROUND).apply { this.shader = shader }
             canvas.drawArc(ringRect, -90f, sweep, false, progressPaint)
         }
-
-        drawCenteredPercentage(canvas, cx, cy, clamped, palette.foreground)
-        return bitmap
+        drawCenteredPercentage(canvas, c, c, clamped, palette.foreground)
     }
 
     /**
@@ -191,140 +147,78 @@ internal object DownloadNotificationArt {
     fun createStatusBarRingIcon(
         progress: Int,
         indeterminate: Boolean,
-    ): IconCompat {
-        val bitmap = Bitmap.createBitmap(SMALL_RING_SIZE_PX, SMALL_RING_SIZE_PX, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val cx = SMALL_RING_SIZE_PX / 2f
-        val cy = SMALL_RING_SIZE_PX / 2f
-        val radius = 28f
-        val rect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
-
-        if (indeterminate) {
-            val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 6.5f
-                strokeCap = Paint.Cap.ROUND
-                color = withAlpha(Color.WHITE, 185)
-            }
-            for (i in 0 until 4) {
-                canvas.drawArc(rect, -75f + i * 90f, 52f, false, dashPaint)
-            }
-        } else {
-            val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 6.5f
-                color = withAlpha(Color.WHITE, 76)
-            }
-            canvas.drawCircle(cx, cy, radius, trackPaint)
-
-            val sweep = progressSweepAngle(progress)
-            if (sweep > 0f) {
-                val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                    strokeWidth = 6.5f
-                    strokeCap = Paint.Cap.ROUND
-                    color = Color.WHITE
+    ): IconCompat = IconCompat.createWithBitmap(
+        renderSquareBitmap(SMALL_RING_SIZE_PX) { canvas, c ->
+            val radius = 28f
+            val rect = RectF(c - radius, c - radius, c + radius, c + radius)
+            if (indeterminate) {
+                val dashPaint = strokePaint(withAlpha(Color.WHITE, 185), 6.5f, Paint.Cap.ROUND)
+                for (i in 0 until 4) {
+                    canvas.drawArc(rect, -75f + i * 90f, 52f, false, dashPaint)
                 }
-                canvas.drawArc(rect, -90f, sweep, false, arcPaint)
+            } else {
+                canvas.drawCircle(c, c, radius, strokePaint(withAlpha(Color.WHITE, 76), 6.5f))
+                val sweep = progressSweepAngle(progress)
+                if (sweep > 0f) {
+                    canvas.drawArc(rect, -90f, sweep, false, strokePaint(Color.WHITE, 6.5f, Paint.Cap.ROUND))
+                }
             }
-        }
-
-        drawDownloadArrow(
-            canvas = canvas,
-            cx = cx,
-            cy = cy,
-            scale = 0.62f,
-            color = Color.WHITE,
-            strokeWidth = 5f,
-            withTray = false,
-        )
-        return IconCompat.createWithBitmap(bitmap)
-    }
+            drawDownloadArrow(canvas, c, c, scale = 0.62f, color = Color.WHITE, strokeWidth = 5f, withTray = false)
+        },
+    )
 
     /** Android 16 ProgressStyle 轨道移动追踪徽标（带白描边与下载箭头）。 */
-    fun createProgressTrackerIcon(tone: ProgressTone): IconCompat {
-        val bitmap = Bitmap.createBitmap(TRACKER_SIZE_PX, TRACKER_SIZE_PX, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val cx = TRACKER_SIZE_PX / 2f
-        val cy = TRACKER_SIZE_PX / 2f
-        val accent = accentColorFor(tone)
-
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = accent
-        }
-        canvas.drawCircle(cx, cy, 29f, fillPaint)
-
-        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 4f
-            color = Color.WHITE
-        }
-        canvas.drawCircle(cx, cy, 29f, haloPaint)
-
-        drawDownloadArrow(
-            canvas = canvas,
-            cx = cx,
-            cy = cy,
-            scale = 0.65f,
-            color = Color.WHITE,
-            strokeWidth = 5f,
-            withTray = false,
-        )
-        return IconCompat.createWithBitmap(bitmap)
-    }
+    fun createProgressTrackerIcon(tone: ProgressTone): IconCompat = IconCompat.createWithBitmap(
+        renderSquareBitmap(TRACKER_SIZE_PX) { canvas, c ->
+            canvas.drawCircle(c, c, 29f, fillPaint(accentColorFor(tone)))
+            canvas.drawCircle(c, c, 29f, strokePaint(Color.WHITE, 4f))
+            drawDownloadArrow(canvas, c, c, scale = 0.65f, color = Color.WHITE, strokeWidth = 5f, withTray = false)
+        },
+    )
 
     /** Android 16 ProgressStyle 轨道终点徽标（柔和圆底 + 完成勾选）。 */
-    fun createProgressEndIcon(context: Context, tone: ProgressTone): IconCompat {
-        val bitmap = Bitmap.createBitmap(END_ICON_SIZE_PX, END_ICON_SIZE_PX, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val cx = END_ICON_SIZE_PX / 2f
-        val cy = END_ICON_SIZE_PX / 2f
-        val palette = progressPalette(tone, isNightMode(context))
-
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = palette.discFill
-        }
-        canvas.drawCircle(cx, cy, 25f, fillPaint)
-
-        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 3f
-            color = palette.arcStart
-        }
-        canvas.drawCircle(cx, cy, 24f, strokePaint)
-
-        drawCheckmark(canvas, cx, cy, scale = 0.56f, color = palette.arcStart, strokeWidth = 4.8f)
-        return IconCompat.createWithBitmap(bitmap)
-    }
+    fun createProgressEndIcon(context: Context, tone: ProgressTone): IconCompat = IconCompat.createWithBitmap(
+        renderSquareBitmap(END_ICON_SIZE_PX) { canvas, c ->
+            val palette = progressPalette(tone, isNightMode(context))
+            canvas.drawCircle(c, c, 25f, fillPaint(palette.discFill))
+            canvas.drawCircle(c, c, 24f, strokePaint(palette.arcStart, 3f))
+            drawCheckmark(canvas, c, c, scale = 0.56f, color = palette.arcStart, strokeWidth = 4.8f)
+        },
+    )
 
     /** 下载终态通知右侧圆形徽标（成功/部分失败/失败）。 */
-    fun createResultBadge(context: Context, tone: ResultTone): Bitmap {
-        val bitmap = Bitmap.createBitmap(LARGE_SIZE_PX, LARGE_SIZE_PX, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val cx = LARGE_SIZE_PX / 2f
-        val cy = LARGE_SIZE_PX / 2f
+    fun createResultBadge(context: Context, tone: ResultTone): Bitmap = renderSquareBitmap(LARGE_SIZE_PX) { canvas, c ->
         val palette = resultPalette(tone, isNightMode(context))
-
-        val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = palette.discFill
-        }
-        canvas.drawCircle(cx, cy, 68f, discPaint)
-
-        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 9f
-            color = palette.arcStart
-        }
-        canvas.drawCircle(cx, cy, 56f, ringPaint)
-
+        canvas.drawCircle(c, c, 68f, fillPaint(palette.discFill))
+        canvas.drawCircle(c, c, 56f, strokePaint(palette.arcStart, 9f))
         when (tone) {
-            ResultTone.SUCCESS -> drawCheckmark(canvas, cx, cy, scale = 1.2f, color = palette.foreground, strokeWidth = 8.5f)
-            ResultTone.PARTIAL, ResultTone.ERROR -> drawExclamation(canvas, cx, cy, color = palette.foreground)
+            ResultTone.SUCCESS -> drawCheckmark(canvas, c, c, scale = 1.2f, color = palette.foreground, strokeWidth = 8.5f)
+            ResultTone.PARTIAL, ResultTone.ERROR -> drawExclamation(canvas, c, c, color = palette.foreground)
         }
+    }
+
+    private inline fun renderSquareBitmap(sizePx: Int, draw: (Canvas, Float) -> Unit): Bitmap {
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        draw(Canvas(bitmap), sizePx / 2f)
         return bitmap
+    }
+
+    private fun fillPaint(@ColorInt color: Int): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        this.color = color
+    }
+
+    private fun strokePaint(
+        @ColorInt color: Int,
+        width: Float,
+        cap: Paint.Cap = Paint.Cap.BUTT,
+        join: Paint.Join = Paint.Join.MITER,
+    ): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = width
+        strokeCap = cap
+        strokeJoin = join
+        this.color = color
     }
 
     private fun drawCenteredPercentage(
@@ -336,26 +230,20 @@ internal object DownloadNotificationArt {
     ) {
         val numText = percentage.toString()
         val unitText = "%"
-        val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textSize = if (percentage >= 100) 29f else 36f
+        val boldSans = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        fun textPaint(@ColorInt c: Int, size: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = c
+            typeface = boldSans
+            textSize = size
             textAlign = Paint.Align.LEFT
         }
-        val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = withAlpha(color, 210)
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textSize = if (percentage >= 100) 17f else 20f
-            textAlign = Paint.Align.LEFT
-        }
-
+        val numPaint = textPaint(color, if (percentage >= 100) 29f else 36f)
+        val unitPaint = textPaint(withAlpha(color, 210), if (percentage >= 100) 17f else 20f)
         val numWidth = numPaint.measureText(numText)
-        val unitWidth = unitPaint.measureText(unitText)
         val gap = 1.5f
-        val startX = cx - (numWidth + gap + unitWidth) / 2f
+        val startX = cx - (numWidth + gap + unitPaint.measureText(unitText)) / 2f
         val fm = numPaint.fontMetrics
         val baseline = cy - (fm.ascent + fm.descent) / 2f
-
         canvas.drawText(numText, startX, baseline, numPaint)
         canvas.drawText(unitText, startX + numWidth + gap, baseline - 1f, unitPaint)
     }
@@ -369,25 +257,16 @@ internal object DownloadNotificationArt {
         strokeWidth: Float,
         withTray: Boolean,
     ) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            this.strokeWidth = strokeWidth
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            this.color = color
-        }
+        val paint = strokePaint(color, strokeWidth, Paint.Cap.ROUND, Paint.Join.ROUND)
         val yOffset = if (withTray) -3f * scale else 0f
-        val shaftTop = cy - 14f * scale + yOffset
         val shaftBottom = cy + 9f * scale + yOffset
-        canvas.drawLine(cx, shaftTop, cx, shaftBottom, paint)
-
+        canvas.drawLine(cx, cy - 14f * scale + yOffset, cx, shaftBottom, paint)
         val chevron = Path().apply {
             moveTo(cx - 10f * scale, cy + 0.5f * scale + yOffset)
             lineTo(cx, shaftBottom + 1.5f * scale)
             lineTo(cx + 10f * scale, cy + 0.5f * scale + yOffset)
         }
         canvas.drawPath(chevron, paint)
-
         if (withTray) {
             val trayY = cy + 17f * scale
             canvas.drawLine(cx - 13f * scale, trayY, cx + 13f * scale, trayY, paint)
@@ -402,145 +281,68 @@ internal object DownloadNotificationArt {
         @ColorInt color: Int,
         strokeWidth: Float,
     ) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            this.strokeWidth = strokeWidth
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            this.color = color
-        }
         val path = Path().apply {
             moveTo(cx - 14f * scale, cy + 1f * scale)
             lineTo(cx - 4f * scale, cy + 11f * scale)
             lineTo(cx + 15f * scale, cy - 10f * scale)
         }
-        canvas.drawPath(path, paint)
+        canvas.drawPath(path, strokePaint(color, strokeWidth, Paint.Cap.ROUND, Paint.Join.ROUND))
     }
 
-    private fun drawExclamation(
-        canvas: Canvas,
-        cx: Float,
-        cy: Float,
-        @ColorInt color: Int,
-    ) {
-        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 9f
-            strokeCap = Paint.Cap.ROUND
-            this.color = color
-        }
-        canvas.drawLine(cx, cy - 20f, cx, cy + 4f, strokePaint)
-
-        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            this.color = color
-        }
-        canvas.drawCircle(cx, cy + 18f, 5.2f, dotPaint)
+    private fun drawExclamation(canvas: Canvas, cx: Float, cy: Float, @ColorInt color: Int) {
+        canvas.drawLine(cx, cy - 20f, cx, cy + 4f, strokePaint(color, 9f, Paint.Cap.ROUND))
+        canvas.drawCircle(cx, cy + 18f, 5.2f, fillPaint(color))
     }
+
+    private fun ringPalette(
+        @ColorInt discFill: Int,
+        @ColorInt arcStart: Int,
+        @ColorInt arcEnd: Int,
+        @ColorInt foreground: Int,
+        isNight: Boolean,
+        nightTrackAlpha: Int = 68,
+    ): RingPalette = RingPalette(
+        discFill = discFill,
+        discStroke = withAlpha(arcStart, if (isNight) 72 else 56),
+        trackStroke = withAlpha(arcStart, if (isNight) nightTrackAlpha else 48),
+        arcStart = arcStart,
+        arcEnd = arcEnd,
+        foreground = foreground,
+    )
 
     private fun progressPalette(tone: ProgressTone, isNight: Boolean): RingPalette = when (tone) {
         ProgressTone.DOWNLOAD -> if (isNight) {
-            RingPalette(
-                discFill = 0xFF142434.toInt(),
-                discStroke = withAlpha(COLOR_PIXIV_SKY, 72),
-                trackStroke = withAlpha(COLOR_PIXIV_SKY, 68),
-                arcStart = COLOR_PIXIV_SKY,
-                arcEnd = COLOR_PIXIV_BLUE,
-                foreground = 0xFFE0F2FE.toInt(),
-            )
+            ringPalette(0xFF142434.toInt(), COLOR_PIXIV_SKY, COLOR_PIXIV_BLUE, 0xFFE0F2FE.toInt(), true)
         } else {
-            RingPalette(
-                discFill = 0xFFEBF6FF.toInt(),
-                discStroke = withAlpha(COLOR_PIXIV_BLUE, 56),
-                trackStroke = withAlpha(COLOR_PIXIV_BLUE, 48),
-                arcStart = COLOR_PIXIV_BLUE,
-                arcEnd = COLOR_PIXIV_SKY,
-                foreground = 0xFF00528A.toInt(),
-            )
+            ringPalette(0xFFEBF6FF.toInt(), COLOR_PIXIV_BLUE, COLOR_PIXIV_SKY, 0xFF00528A.toInt(), false)
         }
 
         ProgressTone.BATCH -> if (isNight) {
-            RingPalette(
-                discFill = 0xFF11292A.toInt(),
-                discStroke = withAlpha(COLOR_BATCH_CYAN, 72),
-                trackStroke = withAlpha(COLOR_BATCH_CYAN, 68),
-                arcStart = COLOR_BATCH_CYAN,
-                arcEnd = COLOR_BATCH_TEAL,
-                foreground = 0xFFE0F7FA.toInt(),
-            )
+            ringPalette(0xFF11292A.toInt(), COLOR_BATCH_CYAN, COLOR_BATCH_TEAL, 0xFFE0F7FA.toInt(), true)
         } else {
-            RingPalette(
-                discFill = 0xFFE6F7F5.toInt(),
-                discStroke = withAlpha(COLOR_BATCH_TEAL, 56),
-                trackStroke = withAlpha(COLOR_BATCH_TEAL, 48),
-                arcStart = COLOR_BATCH_TEAL,
-                arcEnd = COLOR_BATCH_CYAN,
-                foreground = 0xFF005B52.toInt(),
-            )
+            ringPalette(0xFFE6F7F5.toInt(), COLOR_BATCH_TEAL, COLOR_BATCH_CYAN, 0xFF005B52.toInt(), false)
         }
 
         ProgressTone.WAITING -> if (isNight) {
-            RingPalette(
-                discFill = 0xFF2D2312.toInt(),
-                discStroke = withAlpha(COLOR_WAITING_GOLD, 72),
-                trackStroke = withAlpha(COLOR_WAITING_GOLD, 64),
-                arcStart = COLOR_WAITING_GOLD,
-                arcEnd = COLOR_WAITING_AMBER,
-                foreground = 0xFFFEF3C7.toInt(),
-            )
+            ringPalette(0xFF2D2312.toInt(), COLOR_WAITING_GOLD, COLOR_WAITING_AMBER, 0xFFFEF3C7.toInt(), true, 64)
         } else {
-            RingPalette(
-                discFill = 0xFFFFF8E1.toInt(),
-                discStroke = withAlpha(COLOR_WAITING_AMBER, 56),
-                trackStroke = withAlpha(COLOR_WAITING_AMBER, 48),
-                arcStart = COLOR_WAITING_AMBER,
-                arcEnd = COLOR_WAITING_GOLD,
-                foreground = 0xFF92400E.toInt(),
-            )
+            ringPalette(0xFFFFF8E1.toInt(), COLOR_WAITING_AMBER, COLOR_WAITING_GOLD, 0xFF92400E.toInt(), false)
         }
     }
 
     private fun resultPalette(tone: ResultTone, isNight: Boolean): RingPalette = when (tone) {
         ResultTone.SUCCESS -> if (isNight) {
-            RingPalette(
-                discFill = 0xFF15291C.toInt(),
-                discStroke = withAlpha(0xFF4ADE80.toInt(), 72),
-                trackStroke = withAlpha(0xFF4ADE80.toInt(), 64),
-                arcStart = 0xFF4ADE80.toInt(),
-                arcEnd = 0xFF22C55E.toInt(),
-                foreground = 0xFF86EFAC.toInt(),
-            )
+            ringPalette(0xFF15291C.toInt(), 0xFF4ADE80.toInt(), 0xFF22C55E.toInt(), 0xFF86EFAC.toInt(), true, 64)
         } else {
-            RingPalette(
-                discFill = 0xFFEAF7EC.toInt(),
-                discStroke = withAlpha(COLOR_SUCCESS_GREEN, 56),
-                trackStroke = withAlpha(COLOR_SUCCESS_GREEN, 48),
-                arcStart = COLOR_SUCCESS_GREEN,
-                arcEnd = 0xFF43A047.toInt(),
-                foreground = COLOR_SUCCESS_GREEN,
-            )
+            ringPalette(0xFFEAF7EC.toInt(), COLOR_SUCCESS_GREEN, 0xFF43A047.toInt(), COLOR_SUCCESS_GREEN, false)
         }
 
         ResultTone.PARTIAL -> progressPalette(ProgressTone.WAITING, isNight)
 
         ResultTone.ERROR -> if (isNight) {
-            RingPalette(
-                discFill = 0xFF31181A.toInt(),
-                discStroke = withAlpha(0xFFF87171.toInt(), 72),
-                trackStroke = withAlpha(0xFFF87171.toInt(), 64),
-                arcStart = 0xFFF87171.toInt(),
-                arcEnd = COLOR_ERROR_RED,
-                foreground = 0xFFFCA5A5.toInt(),
-            )
+            ringPalette(0xFF31181A.toInt(), 0xFFF87171.toInt(), COLOR_ERROR_RED, 0xFFFCA5A5.toInt(), true, 64)
         } else {
-            RingPalette(
-                discFill = 0xFFFFEBEE.toInt(),
-                discStroke = withAlpha(COLOR_ERROR_RED, 56),
-                trackStroke = withAlpha(COLOR_ERROR_RED, 48),
-                arcStart = COLOR_ERROR_RED,
-                arcEnd = 0xFFE53935.toInt(),
-                foreground = COLOR_ERROR_RED,
-            )
+            ringPalette(0xFFFFEBEE.toInt(), COLOR_ERROR_RED, 0xFFE53935.toInt(), COLOR_ERROR_RED, false)
         }
     }
 

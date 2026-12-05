@@ -205,24 +205,7 @@ class DownloadNotificationManager @Inject constructor(
         )
         val text = title.ifBlank { res.getString(R.string.download_notif_fallback_title) }
         val notificationId = RESULT_ID_BASE + (key.hashCode() and 0x7FFF)
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
-            .setSmallIcon(icon)
-            .setLargeIcon(DownloadNotificationArt.createResultBadge(context, tone))
-            .setColor(DownloadNotificationArt.accentColorFor(tone))
-            .setContentTitle(notifTitle)
-            .setContentText(text)
-            .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setContentIntent(openDownloadsPendingIntent())
-            .build()
-
-        runCatching {
-            compatManager.notify(notificationId, notification)
-        }.onFailure { e ->
-            Log.w(TAG, "发送下载结果通知失败 id=$notificationId", e)
-        }
+        postResultNotification(notificationId, icon, tone, notifTitle, text, "发送下载结果通知失败 id=$notificationId")
     }
 
     @SuppressLint("MissingPermission")
@@ -390,38 +373,47 @@ class DownloadNotificationManager @Inject constructor(
             batch.failedCount,
         )
         val notificationId = batchResultNotificationId(batch.id)
+        return postResultNotification(
+            notificationId,
+            icon,
+            tone,
+            notifTitle,
+            contentText,
+            "发送批量汇总通知失败 id=$notificationId",
+        )
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun postResultNotification(
+        notificationId: Int,
+        icon: Int,
+        tone: ResultTone,
+        title: String,
+        contentText: String,
+        failLog: String,
+    ): Boolean {
         val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(icon)
             .setLargeIcon(DownloadNotificationArt.createResultBadge(context, tone))
             .setColor(DownloadNotificationArt.accentColorFor(tone))
-            .setContentTitle(notifTitle)
+            .setContentTitle(title)
             .setContentText(contentText)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openDownloadsPendingIntent())
             .build()
-
         return runCatching {
             compatManager.notify(notificationId, notification)
             true
-        }.onFailure { e ->
-            Log.w(TAG, "发送批量汇总通知失败 id=$notificationId", e)
-        }.getOrDefault(false)
+        }.onFailure { e -> Log.w(TAG, failLog, e) }.getOrDefault(false)
     }
 
-    private fun cancelBatchPendingIntent(batchId: Long): PendingIntent {
-        val intent = Intent(context, DownloadNotificationActionReceiver::class.java).apply {
-            action = DownloadNotificationActionReceiver.ACTION_CANCEL_BATCH
-            putExtra(DownloadNotificationActionReceiver.EXTRA_BATCH_ID, batchId)
-        }
-        return PendingIntent.getBroadcast(
-            context,
-            REQUEST_CODE_CANCEL_BATCH_BASE + (batchId.toInt() and 0x7FFF),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
+    private fun cancelBatchPendingIntent(batchId: Long): PendingIntent = cancelBroadcastPendingIntent(
+        requestCode = REQUEST_CODE_CANCEL_BATCH_BASE + (batchId.toInt() and 0x7FFF),
+        action = DownloadNotificationActionReceiver.ACTION_CANCEL_BATCH,
+        batchId = batchId,
+    )
 
     private fun openDownloadsPendingIntent(): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -437,13 +429,23 @@ class DownloadNotificationManager @Inject constructor(
         )
     }
 
-    private fun cancelPendingIntent(): PendingIntent {
+    private fun cancelPendingIntent(): PendingIntent = cancelBroadcastPendingIntent(
+        requestCode = REQUEST_CODE_CANCEL_ACTIVE,
+        action = DownloadNotificationActionReceiver.ACTION_CANCEL_ACTIVE,
+    )
+
+    private fun cancelBroadcastPendingIntent(
+        requestCode: Int,
+        action: String,
+        batchId: Long? = null,
+    ): PendingIntent {
         val intent = Intent(context, DownloadNotificationActionReceiver::class.java).apply {
-            action = DownloadNotificationActionReceiver.ACTION_CANCEL_ACTIVE
+            this.action = action
+            if (batchId != null) putExtra(DownloadNotificationActionReceiver.EXTRA_BATCH_ID, batchId)
         }
         return PendingIntent.getBroadcast(
             context,
-            REQUEST_CODE_CANCEL_ACTIVE,
+            requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
