@@ -12,6 +12,7 @@ import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SeriesDetailInfo
 import com.pixiv.reader.core.network.session.SeriesDetailLoader
+import com.pixiv.reader.core.network.session.toDetailInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -143,20 +144,8 @@ class WatchlistViewModel @Inject constructor(
             seriesDetailLoader.backfillInfos(
                 target = _novelInfos,
                 ids = series.map { it.id },
-            ) { id -> fetchNovelSeriesDetail(id) }
+            ) { id -> pixivRepository.api.getNovelSeries(id).toDetailInfo() }
         }
-    }
-
-    private suspend fun fetchNovelSeriesDetail(seriesId: Long): SeriesDetailInfo {
-        val resp = pixivRepository.api.getNovelSeries(seriesId)
-        return SeriesDetailInfo(
-            coverUrl = resp.novel_series_first_novel?.image_urls?.medium
-                ?: resp.novel_series_first_novel?.image_urls?.square_medium,
-            caption = resp.novel_series_detail?.caption,
-            isConcluded = resp.novel_series_detail?.is_concluded,
-            totalChars = resp.novel_series_detail?.total_character_count ?: 0,
-            updatedAt = resp.novel_series_latest_novel?.create_date,
-        )
     }
 }
 

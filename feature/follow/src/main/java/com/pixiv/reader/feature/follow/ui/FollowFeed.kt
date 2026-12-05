@@ -35,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
@@ -54,6 +53,7 @@ import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.LazyStaggeredGridPrefetchEffect
+import com.pixiv.reader.core.ui.component.list.ScrollToTopEffect
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -142,15 +142,11 @@ internal fun FollowFeed(
                 IllustBrowseSessionStore.publish(visibleIllusts, id)
                 onOpenIllust(id)
             }
-            if (isCompact) {
-                FollowFeedList(
-                    items = visibleItems,
-                    isLoadingMore = isLoadingMore,
-                    hasMore = hasMore,
-                    loadMoreError = if (hasError) "" else null,
-                    scrollToTopKey = scrollToTopKey,
+            val renderItem: @Composable (FollowFeedItem) -> Unit = { item ->
+                FollowFeedItemCard(
+                    item = item,
+                    modifier = Modifier.fillMaxWidth(),
                     onSearchTag = onSearchTag,
-                    onLoadMore = onLoadMore,
                     onOpenIllust = openIllustWithSession,
                     onOpenNovel = onOpenNovel,
                     onOpenUser = onOpenUser,
@@ -158,21 +154,27 @@ internal fun FollowFeed(
                     onToggleIllustFavorite = onToggleIllustFavorite,
                     onToggleNovelFavorite = onToggleNovelFavorite,
                 )
+            }
+            val loadMoreError = if (hasError) "" else null
+            if (isCompact) {
+                FollowFeedList(
+                    items = visibleItems,
+                    isLoadingMore = isLoadingMore,
+                    hasMore = hasMore,
+                    loadMoreError = loadMoreError,
+                    scrollToTopKey = scrollToTopKey,
+                    onLoadMore = onLoadMore,
+                    itemContent = renderItem,
+                )
             } else {
                 FollowFeedGrid(
                     items = visibleItems,
                     isLoadingMore = isLoadingMore,
                     hasMore = hasMore,
-                    loadMoreError = if (hasError) "" else null,
+                    loadMoreError = loadMoreError,
                     scrollToTopKey = scrollToTopKey,
-                    onSearchTag = onSearchTag,
                     onLoadMore = onLoadMore,
-                    onOpenIllust = openIllustWithSession,
-                    onOpenNovel = onOpenNovel,
-                    onOpenUser = onOpenUser,
-                    onOpenSeries = onOpenSeries,
-                    onToggleIllustFavorite = onToggleIllustFavorite,
-                    onToggleNovelFavorite = onToggleNovelFavorite,
+                    itemContent = renderItem,
                 )
             }
         }
@@ -186,24 +188,11 @@ private fun FollowFeedList(
     hasMore: Boolean,
     loadMoreError: String?,
     scrollToTopKey: Int = 0,
-    onSearchTag: (String) -> Unit,
     onLoadMore: () -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenNovel: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenSeries: (Long) -> Unit,
-    onToggleIllustFavorite: (Long, Boolean) -> Unit,
-    onToggleNovelFavorite: (Long, Boolean) -> Unit,
+    itemContent: @Composable (FollowFeedItem) -> Unit,
 ) {
     val listState = rememberLazyListState()
-    // 回顶信号：首组合只记录 key 不触发；key 变化（当前 tab 被再次点击）时滚回首项
-    var lastScrollKey by remember { mutableIntStateOf(scrollToTopKey) }
-    LaunchedEffect(scrollToTopKey) {
-        if (scrollToTopKey != lastScrollKey) {
-            lastScrollKey = scrollToTopKey
-            listState.animateScrollToItem(0)
-        }
-    }
+    ScrollToTopEffect(scrollToTopKey) { listState.animateScrollToItem(0) }
     LazyListPrefetchEffect(
         state = listState,
         itemCount = items.size,
@@ -224,19 +213,7 @@ private fun FollowFeedList(
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
     ) {
-        lazyItems(items, key = { it.key }) { item ->
-            FollowFeedItemCard(
-                item = item,
-                modifier = Modifier.fillMaxWidth(),
-                onSearchTag = onSearchTag,
-                onOpenIllust = onOpenIllust,
-                onOpenNovel = onOpenNovel,
-                onOpenUser = onOpenUser,
-                onOpenSeries = onOpenSeries,
-                onToggleIllustFavorite = onToggleIllustFavorite,
-                onToggleNovelFavorite = onToggleNovelFavorite,
-            )
-        }
+        lazyItems(items, key = { it.key }) { itemContent(it) }
         // 只有当前类型段仍可续页时才挂载触底项，出错时停用自动续载交由用户手动重试。
         loadMoreFooter(
             hasMore = hasMore,
@@ -255,24 +232,11 @@ private fun FollowFeedGrid(
     hasMore: Boolean,
     loadMoreError: String?,
     scrollToTopKey: Int = 0,
-    onSearchTag: (String) -> Unit,
     onLoadMore: () -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenNovel: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenSeries: (Long) -> Unit,
-    onToggleIllustFavorite: (Long, Boolean) -> Unit,
-    onToggleNovelFavorite: (Long, Boolean) -> Unit,
+    itemContent: @Composable (FollowFeedItem) -> Unit,
 ) {
     val gridState = rememberLazyStaggeredGridState()
-    // 回顶信号：首组合只记录 key 不触发；key 变化（当前 tab 被再次点击）时滚回首项
-    var lastScrollKey by remember { mutableIntStateOf(scrollToTopKey) }
-    LaunchedEffect(scrollToTopKey) {
-        if (scrollToTopKey != lastScrollKey) {
-            lastScrollKey = scrollToTopKey
-            gridState.animateScrollToItem(0)
-        }
-    }
+    ScrollToTopEffect(scrollToTopKey) { gridState.animateScrollToItem(0) }
     LazyStaggeredGridPrefetchEffect(
         state = gridState,
         itemCount = items.size,
@@ -294,19 +258,7 @@ private fun FollowFeedGrid(
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalItemSpacing = Spacing.sm,
     ) {
-        gridItems(items, key = { it.key }) { item ->
-            FollowFeedItemCard(
-                item = item,
-                modifier = Modifier.fillMaxWidth(),
-                onSearchTag = onSearchTag,
-                onOpenIllust = onOpenIllust,
-                onOpenNovel = onOpenNovel,
-                onOpenUser = onOpenUser,
-                onOpenSeries = onOpenSeries,
-                onToggleIllustFavorite = onToggleIllustFavorite,
-                onToggleNovelFavorite = onToggleNovelFavorite,
-            )
-        }
+        gridItems(items, key = { it.key }) { itemContent(it) }
         // 只有当前类型段仍可续页时才挂载通栏触底项，出错时停用自动续载交由用户手动重试。
         loadMoreFooter(
             hasMore = hasMore,

@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Favorite
@@ -37,17 +35,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.FanboxCreator
 import com.pixiv.api.model.FanboxPost
@@ -64,12 +60,15 @@ import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.image.PixivImage
-import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.PanePlaceholder
+import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
+import com.pixiv.reader.core.ui.component.list.PagedUiState
+import com.pixiv.reader.core.ui.component.list.animateFeedItem
+import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
@@ -89,7 +88,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.launch
 
 private enum class FanboxHomeTab(@param:StringRes val labelRes: Int) {
     POSTS(R.string.fanbox_tab_posts),
@@ -109,11 +107,7 @@ fun FanboxHomeRoute(
     onOpenImage: (String, String) -> Unit,
     viewModel: FanboxHomeViewModel = hiltViewModel(),
 ) {
-    val posts by viewModel.postsPaged.items.collectAsStateWithLifecycle()
-    val isLoading by viewModel.postsPaged.isLoading.collectAsStateWithLifecycle()
-    val isLoadingMore by viewModel.postsPaged.isLoadingMore.collectAsStateWithLifecycle()
-    val hasMore by viewModel.postsPaged.hasMore.collectAsStateWithLifecycle()
-    val error by viewModel.postsPaged.error.collectAsStateWithLifecycle()
+    val postsState = viewModel.postsPaged.collectAsPagedUiState()
     val creators by viewModel.creators.collectAsStateWithLifecycle()
     val sessionExpired by viewModel.sessionExpired.collectAsStateWithLifecycle()
 
@@ -122,8 +116,6 @@ fun FanboxHomeRoute(
     // pane 启用判定（点击分流用；回调 lambda 非 composable 上下文，需在此捕获）
     val detailPaneEnabled = isDetailPaneEnabled()
 
-    val pagerState = rememberPagerState(pageCount = { FanboxHomeTab.entries.size })
-    val scope = rememberCoroutineScope()
     val notificationHost = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHost)
 
@@ -159,43 +151,33 @@ fun FanboxHomeRoute(
             listContent = { listMax ->
                 AdaptiveContentBox(maxWidth = listMax) {
                     Column(modifier = Modifier.fillMaxSize()) {
-                // tab 分段：以页码为值，点击反向滚页（选中态跟 Pager 落页）
-                PillSegmentedRow(
-                    options = FanboxHomeTab.entries.mapIndexed { index, tab -> index to tab.labelRes },
-                    selected = pagerState.currentPage,
-                    onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-                )
-                HorizontalPager(state = pagerState) { page ->
-                    when (FanboxHomeTab.entries.getOrNull(page)) {
-                        FanboxHomeTab.POSTS -> PostsPage(
-                            posts = posts,
-                            isLoading = isLoading,
-                            isLoadingMore = isLoadingMore,
-                            hasMore = hasMore,
-                            error = error,
-                            sessionExpired = sessionExpired,
-                            onRetry = viewModel::retry,
-                            onLoadMore = viewModel::loadMorePosts,
-                            // 平板（pane 启用）→ 选中进右栏详情；手机 → 全屏路由跳转
-                            onOpenPost = { id ->
-                                if (detailPaneEnabled) selectedPostId = id else onOpenPost(id)
-                            },
-                            onLoginAgain = { onOpenWeb(FanboxHeaderInterceptor.FANBOX_LOGIN_URL, "") },
-                        )
-                        FanboxHomeTab.CREATORS -> CreatorsPage(
-                            state = creators,
-                            onRetry = viewModel::loadCreators,
-                            onOpenCreator = { creatorId, name ->
-                                onOpenWeb("${FanboxHeaderInterceptor.FANBOX_URL}@$creatorId", name)
-                            },
-                        )
-                        null -> {}
+                        SegmentedPager(
+                            tabs = FanboxHomeTab.entries,
+                            onSelect = {},
+                            tabLabel = { it.labelRes },
+                        ) { _, tab ->
+                            when (tab) {
+                                FanboxHomeTab.POSTS -> PostsPage(
+                                    state = postsState,
+                                    sessionExpired = sessionExpired,
+                                    onRetry = viewModel::retry,
+                                    onLoadMore = viewModel::loadMorePosts,
+                                    // 平板（pane 启用）→ 选中进右栏详情；手机 → 全屏路由跳转
+                                    onOpenPost = { id ->
+                                        if (detailPaneEnabled) selectedPostId = id else onOpenPost(id)
+                                    },
+                                    onLoginAgain = { onOpenWeb(FanboxHeaderInterceptor.FANBOX_LOGIN_URL, "") },
+                                )
+                                FanboxHomeTab.CREATORS -> CreatorsPage(
+                                    state = creators,
+                                    onRetry = viewModel::loadCreators,
+                                    onOpenCreator = { creatorId, name ->
+                                        onOpenWeb("${FanboxHeaderInterceptor.FANBOX_URL}@$creatorId", name)
+                                    },
+                                )
+                            }
+                        }
                     }
-                }
-            }
                 }
             },
             detailPane = {
@@ -219,8 +201,6 @@ private fun FanboxPostPane(
     onOpenImage: (String, String) -> Unit,
     viewModel: FanboxPostViewModel,
 ) {
-    val host = rememberNotificationHostState()
-    UiMessageEffect(viewModel.message, host)
     // 选中变化 → 驱动 VM 加载对应帖子（全屏路由经 SavedStateHandle 取参，pane 手动驱动）
     LaunchedEffect(selectedPostId) {
         val id = selectedPostId
@@ -253,11 +233,7 @@ private fun FanboxPostPane(
  */
 @Composable
 private fun PostsPage(
-    posts: List<FanboxPost>,
-    isLoading: Boolean,
-    isLoadingMore: Boolean,
-    hasMore: Boolean,
-    error: String?,
+    state: PagedUiState<FanboxPost>,
     sessionExpired: Boolean,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
@@ -269,9 +245,9 @@ private fun PostsPage(
     // 过期引导优先级最高（即使有残留数据也整页替换）；其余按集中判定的互斥四态
     when {
         sessionExpired -> SessionExpiredBox(onLoginAgain = onLoginAgain, onRetry = onRetry)
-        else -> when (feedPhase(loading = isLoading, hasItems = posts.isNotEmpty(), hasError = error != null)) {
+        else -> when (feedPhase(loading = state.isLoading, hasItems = state.items.isNotEmpty(), hasError = state.error != null)) {
             FeedPhase.LOADING -> FanboxPostSkeleton()
-            FeedPhase.ERROR -> ErrorBox(message = error, onRetry = onRetry)
+            FeedPhase.ERROR -> ErrorBox(message = state.error, onRetry = onRetry)
             FeedPhase.EMPTY -> EmptyBox(text = stringResource(R.string.fanbox_empty_posts))
             FeedPhase.CONTENT -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -283,22 +259,19 @@ private fun PostsPage(
                 ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                items(posts, key = { it.id }) { post ->
+                items(state.items, key = { it.id }) { post ->
                     FanboxPostCard(
                         post = post,
                         onClick = { onOpenPost(post.id) },
                         // 进场淡入 + 翻页追加时位置平滑过渡
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                            placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                        ),
+                        modifier = animateFeedItem(Modifier, motionScheme),
                     )
                 }
                 loadMoreFooter(
-                    hasMore = hasMore,
-                    isLoadingMore = isLoadingMore,
+                    hasMore = state.hasMore,
+                    isLoadingMore = state.isLoadingMore,
                     onLoadMore = onLoadMore,
-                    error = error,
+                    error = state.error,
                 )
             }
         }
@@ -412,39 +385,27 @@ private fun FanboxPostCard(post: FanboxPost, onClick: () -> Unit, modifier: Modi
                     modifier = Modifier.padding(top = Spacing.sm),
                 ) {
                     when {
-                        post.feeRequired > 0 -> StatusPill(
+                        post.feeRequired > 0 -> FanboxBadge(
                             text = stringResource(R.string.fanbox_fee_required, post.feeRequired),
                             container = MaterialTheme.colorScheme.primaryContainer,
                             content = MaterialTheme.colorScheme.onPrimaryContainer,
-                            style = MaterialTheme.typography.labelSmall,
-                            horizontalPadding = Spacing.xsPlus,
-                            verticalPadding = Spacing.xxs,
                         )
-                        post.isRestricted -> StatusPill(
+                        post.isRestricted -> FanboxBadge(
                             text = stringResource(R.string.fanbox_restricted_badge),
                             container = MaterialTheme.colorScheme.surfaceVariant,
                             content = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelSmall,
-                            horizontalPadding = Spacing.xsPlus,
-                            verticalPadding = Spacing.xxs,
                         )
-                        else -> StatusPill(
+                        else -> FanboxBadge(
                             text = stringResource(R.string.fanbox_fee_free),
                             container = MaterialTheme.colorScheme.surfaceVariant,
                             content = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelSmall,
-                            horizontalPadding = Spacing.xsPlus,
-                            verticalPadding = Spacing.xxs,
                         )
                     }
                     if (post.hasAdultContent) {
-                        StatusPill(
+                        FanboxBadge(
                             text = stringResource(R.string.fanbox_r18),
                             container = MaterialTheme.colorScheme.errorContainer,
                             content = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.labelSmall,
-                            horizontalPadding = Spacing.xsPlus,
-                            verticalPadding = Spacing.xxs,
                             modifier = Modifier.padding(start = Spacing.xs),
                         )
                     }
@@ -500,10 +461,7 @@ private fun CreatorsPage(
                             creator.creatorId?.let { id -> onOpenCreator(id, creator.user?.name.orEmpty()) }
                         },
                         // 进场淡入 + 刷新时位置平滑过渡
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                            placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                        ),
+                        modifier = animateFeedItem(Modifier, motionScheme),
                     )
                 }
             }
@@ -536,23 +494,17 @@ private fun FanboxCreatorCard(creator: FanboxCreator, onClick: () -> Unit, modif
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (creator.isSupported) {
-                            StatusPill(
+                            FanboxBadge(
                                 text = stringResource(R.string.fanbox_supported),
                                 container = MaterialTheme.colorScheme.primaryContainer,
                                 content = MaterialTheme.colorScheme.onPrimaryContainer,
-                                style = MaterialTheme.typography.labelSmall,
-                                horizontalPadding = Spacing.xsPlus,
-                                verticalPadding = Spacing.xxs,
                                 modifier = Modifier.padding(start = Spacing.xs),
                             )
                         } else if (creator.isFollowed) {
-                            StatusPill(
+                            FanboxBadge(
                                 text = stringResource(R.string.fanbox_followed),
                                 container = MaterialTheme.colorScheme.surfaceVariant,
                                 content = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelSmall,
-                                horizontalPadding = Spacing.xsPlus,
-                                verticalPadding = Spacing.xxs,
                                 modifier = Modifier.padding(start = Spacing.xs),
                             )
                         }
@@ -607,3 +559,19 @@ private fun FanboxCreatorCard(creator: FanboxCreator, onClick: () -> Unit, modif
         }
     }
 }
+
+@Composable
+private fun FanboxBadge(
+    text: String,
+    container: Color,
+    content: Color,
+    modifier: Modifier = Modifier,
+) = StatusPill(
+    text = text,
+    container = container,
+    content = content,
+    style = MaterialTheme.typography.labelSmall,
+    horizontalPadding = Spacing.xsPlus,
+    verticalPadding = Spacing.xxs,
+    modifier = modifier,
+)

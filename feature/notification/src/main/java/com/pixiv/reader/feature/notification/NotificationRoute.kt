@@ -256,20 +256,17 @@ internal fun NotificationRow(item: NotificationItem, onClick: () -> Unit) {
                         )
                         Spacer(Modifier.width(6.dp))
                     }
-                    when (time) {
-                        is RelativeTime.Res -> Text(
-                            text = stringResource(time.resId, time.arg),
+                    val timeText = when (time) {
+                        is RelativeTime.Res -> stringResource(time.resId, time.arg)
+                        is RelativeTime.Date -> time.text
+                        null -> null
+                    }
+                    if (timeText != null) {
+                        Text(
+                            text = timeText,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-
-                        is RelativeTime.Date -> Text(
-                            text = time.text,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-
-                        null -> Unit
                     }
                 }
             }

@@ -16,11 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Search
@@ -29,20 +28,20 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.ComicBanner
+import com.pixiv.api.model.ComicWorkSummary
 import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.feature.comic.state.ComicRankingMode
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
@@ -53,6 +52,8 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
+import com.pixiv.reader.core.ui.component.layout.SegmentedPager
+import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -62,7 +63,6 @@ import com.pixiv.reader.feature.comic.R
 import com.pixiv.reader.feature.comic.state.ComicHomeViewModel
 import com.pixiv.reader.feature.comic.state.ComicRankingState
 import com.pixiv.reader.feature.comic.state.ComicTopState
-import kotlinx.coroutines.launch
 
 private enum class ComicHomeTab(val labelRes: Int) {
     TOP(R.string.comic_tab_top),
@@ -82,9 +82,6 @@ fun ComicHomeRoute(
     val ranking by viewModel.ranking.collectAsStateWithLifecycle()
     val notificationHost = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHost)
-
-    val pagerState = rememberPagerState(pageCount = { ComicHomeTab.entries.size })
-    val scope = rememberCoroutineScope()
 
     Scaffold(
         topBar = {
@@ -108,17 +105,13 @@ fun ComicHomeRoute(
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
-                // 以页码为值：点击反向滚页，选中态跟 Pager 落页。
-                PillSegmentedRow(
-                    options = ComicHomeTab.entries.mapIndexed { index, tab -> index to tab.labelRes },
-                    selected = pagerState.currentPage,
-                    onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-                )
-                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                    when (ComicHomeTab.entries.getOrNull(page)) {
+                SegmentedPager(
+                    tabs = ComicHomeTab.entries,
+                    onSelect = {},
+                    tabLabel = { it.labelRes },
+                    pagerModifier = Modifier.fillMaxSize(),
+                ) { _, tab ->
+                    when (tab) {
                         ComicHomeTab.TOP -> ComicTopTab(top = top, onOpenWork = onOpenWork, onRetry = viewModel::loadTop)
                         ComicHomeTab.RANKING -> ComicRankingTab(
                             ranking = ranking,
@@ -127,7 +120,6 @@ fun ComicHomeRoute(
                             onSelectLabel = viewModel::selectLabel,
                             onRetry = viewModel::retry,
                         )
-                        null -> {}
                     }
                 }
             }
@@ -148,20 +140,7 @@ private fun ComicTopTab(
         is LoadState.Error -> ErrorBox(message = top.message, onRetry = onRetry)
         is LoadState.Content -> AdaptiveContentBox {
             val data = top.data
-            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(GRID_MIN_COLUMN_WIDTH),
-                state = rememberLazyGridState(),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = Spacing.md,
-                    top = Spacing.sm,
-                    end = Spacing.md,
-                    bottom = Spacing.sm + navBarBottom,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            ) {
+            ComicWorksGrid {
                 if (data.banners.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "comic_top_banners") {
                         ComicBannerRow(banners = data.banners, onOpenWork = onOpenWork)
@@ -182,20 +161,12 @@ private fun ComicTopTab(
                         EmptyBox(text = stringResource(R.string.comic_empty_recent))
                     }
                 }
-                items(data.recentWorks, key = { it.id }) { work ->
-                    ComicWorkCard(
-                        title = work.title.orEmpty(),
-                        author = work.author.orEmpty(),
-                        coverUrl = work.thumbnailImageUrl ?: work.mainImageUrl,
-                        storiesCount = work.storiesCount,
-                        onClick = { onOpenWork(work.id) },
-                        // 进场淡入 + 刷新时位置平滑过渡
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                            placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                        ),
-                    )
-                }
+                comicWorkItems(
+                    works = data.recentWorks,
+                    key = { it.id },
+                    motionScheme = motionScheme,
+                    onOpenWork = onOpenWork,
+                )
             }
         }
     }
@@ -244,21 +215,7 @@ private fun ComicRankingTab(
         loadState is LoadState.Loading && ranking.labels.isEmpty() ->
             ComicHomeSkeleton(showRankingHeader = true)
         loadState is LoadState.Error -> ErrorBox(message = loadState.message, onRetry = onRetry)
-        else -> {
-            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(GRID_MIN_COLUMN_WIDTH),
-                state = rememberLazyGridState(),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = Spacing.md,
-                    top = Spacing.sm,
-                    end = Spacing.md,
-                    bottom = Spacing.sm + navBarBottom,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            ) {
+        else -> ComicWorksGrid {
             item(span = { GridItemSpan(maxLineSpan) }, key = "comic_ranking_modes") {
                 val modes = ComicRankingMode.entries
                 PillSegmentedRow(
@@ -292,23 +249,52 @@ private fun ComicRankingTab(
                         EmptyBox(text = stringResource(R.string.comic_empty_ranking))
                     }
                 }
-                items(loadState.data, key = { "${ranking.selectedMode}-${ranking.selectedLabel}-${it.id}" }) { work ->
-                    ComicWorkCard(
-                        title = work.title.orEmpty(),
-                        author = work.author.orEmpty(),
-                        coverUrl = work.thumbnailImageUrl ?: work.mainImageUrl,
-                        storiesCount = work.storiesCount,
-                        onClick = { onOpenWork(work.id) },
-                        // key 含模式/标签前缀：切榜即整榜换 key → 全量重新进场淡入（此处正是想要的语义）
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                            placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                        ),
-                    )
-                }
+                // key 含模式/标签前缀：切榜即整榜换 key → 全量重新进场淡入
+                comicWorkItems(
+                    works = loadState.data,
+                    key = { "${ranking.selectedMode}-${ranking.selectedLabel}-${it.id}" },
+                    motionScheme = motionScheme,
+                    onOpenWork = onOpenWork,
+                )
             }
         }
-        }
+    }
+}
+
+@Composable
+private fun ComicWorksGrid(content: LazyGridScope.() -> Unit) {
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(GRID_MIN_COLUMN_WIDTH),
+        state = rememberLazyGridState(),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = Spacing.md,
+            top = Spacing.sm,
+            end = Spacing.md,
+            bottom = Spacing.sm + navBarBottom,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        content = content,
+    )
+}
+
+private fun LazyGridScope.comicWorkItems(
+    works: List<ComicWorkSummary>,
+    key: (ComicWorkSummary) -> Any,
+    motionScheme: MotionScheme,
+    onOpenWork: (Long) -> Unit,
+) {
+    items(works, key = key) { work ->
+        ComicWorkCard(
+            title = work.title.orEmpty(),
+            author = work.author.orEmpty(),
+            coverUrl = work.thumbnailImageUrl ?: work.mainImageUrl,
+            storiesCount = work.storiesCount,
+            onClick = { onOpenWork(work.id) },
+            modifier = animateFeedItem(Modifier, motionScheme),
+        )
     }
 }
 

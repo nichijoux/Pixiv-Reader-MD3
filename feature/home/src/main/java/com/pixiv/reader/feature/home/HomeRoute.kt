@@ -60,13 +60,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.TrendingTag
-import com.pixiv.reader.core.comment.state.CommentListViewModel
-import com.pixiv.reader.core.comment.state.CommentTarget
-import com.pixiv.reader.core.comment.ui.CommentPane
-import com.pixiv.reader.core.network.illust.IllustViewModel
+import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
 import com.pixiv.reader.core.network.paging.PagedState
-import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
-import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.SEARCH_BAR_HERO_KEY
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
@@ -74,8 +69,10 @@ import com.pixiv.reader.core.ui.component.detail.searchBarHeroBounds
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
+import com.pixiv.reader.core.ui.component.feedback.FeedPhase
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
+import com.pixiv.reader.core.ui.component.feedback.feedPhase
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
@@ -83,6 +80,8 @@ import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
+import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
+import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.theme.Spacing
 
 /**
@@ -253,34 +252,23 @@ fun HomeRoute(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                             contentPadding = PaddingValues(horizontal = Spacing.mdPlus, vertical = Spacing.xs),
                         ) {
-                            item {
+                            items(HomeTab.entries, key = { it.name }) { chipTab ->
                                 FilterChip(
-                                    selected = tab == HomeTab.RECOMMEND,
+                                    selected = tab == chipTab,
                                     onClick = {
-                                        if (tab != HomeTab.RECOMMEND) {
+                                        if (tab != chipTab) {
                                             haptic(PixivHaptics.HapticCue.SELECT)
-                                            viewModel.selectTab(HomeTab.RECOMMEND)
-                                            scope.launch {
-                                                pagerState.animateScrollToPage(HomeTab.RECOMMEND.ordinal)
-                                            }
+                                            viewModel.selectTab(chipTab)
+                                            scope.launch { pagerState.animateScrollToPage(chipTab.ordinal) }
                                         }
                                     },
-                                    label = { Text(stringResource(R.string.home_for_you)) },
-                                )
-                            }
-                            item {
-                                FilterChip(
-                                    selected = tab == HomeTab.FOLLOW,
-                                    onClick = {
-                                        if (tab != HomeTab.FOLLOW) {
-                                            haptic(PixivHaptics.HapticCue.SELECT)
-                                            viewModel.selectTab(HomeTab.FOLLOW)
-                                            scope.launch {
-                                                pagerState.animateScrollToPage(HomeTab.FOLLOW.ordinal)
-                                            }
-                                        }
+                                    label = {
+                                        Text(
+                                            stringResource(
+                                                if (chipTab == HomeTab.RECOMMEND) R.string.home_for_you else R.string.home_follow,
+                                            ),
+                                        )
                                     },
-                                    label = { Text(stringResource(R.string.home_follow)) },
                                 )
                             }
                             items(
@@ -328,46 +316,16 @@ fun HomeRoute(
                 }
             },
             detailPane = {
-                // 同一 backstack entry 作用域
-                val detailVm: IllustViewModel = hiltViewModel()
-                val commentVm: CommentListViewModel = hiltViewModel()
-                IllustDetailPane(
+                IllustDetailWithCommentsPane(
                     selectedId = selectedIllustId,
-                    strings = IllustDetailStrings(
-                        loadRetry = stringResource(R.string.home_illust_load_retry),
-                        fullscreen = stringResource(R.string.home_illust_fullscreen),
-                        statView = stringResource(R.string.home_illust_stat_view),
-                        statBookmark = stringResource(R.string.home_illust_stat_bookmark),
-                        statPages = stringResource(R.string.home_illust_stat_pages),
-                        expand = stringResource(R.string.home_illust_expand),
-                        collapse = stringResource(R.string.home_illust_collapse),
-                        follow = stringResource(R.string.home_illust_follow),
-                        followed = stringResource(R.string.home_illust_followed),
-                        related = stringResource(R.string.home_illust_related),
-                        bookmark = stringResource(R.string.home_illust_bookmark),
-                        bookmarked = stringResource(R.string.home_illust_bookmarked),
-                        download = stringResource(R.string.home_illust_download),
-                        comments = stringResource(R.string.home_illust_comments),
-                    ),
                     placeholder = stringResource(R.string.home_pane_placeholder),
                     onOpenUser = onOpenUser,
                     onOpenViewer = onOpenViewer,
-                    comments = { onBackToDetail ->
-                        CommentPane(
-                            commentVm = commentVm,
-                            onOpenUser = onOpenUser,
-                            onBackToDetail = onBackToDetail,
-                        )
-                    },
-                    onOpenComments = { selectedIllustId?.let { commentVm.switchTo(CommentTarget.ILLUST, it) } },
-                    viewModel = detailVm,
                 )
             },
         )
     }
 }
-
-private enum class HomeFeedPhase { LOADING, ERROR, EMPTY, CONTENT }
 
 /**
  * 推荐 / 关注两 Tab 共用（原双胞胎实现合并）。
@@ -387,31 +345,17 @@ private fun HomeFeedContent(
 ) {
     // pane 启用判定（点击分流用；回调 lambda 非 composable 上下文，需在此捕获）
     val detailPaneEnabled = isDetailPaneEnabled()
-    val items by paged.items.collectAsStateWithLifecycle()
-    val isLoading by paged.isLoading.collectAsStateWithLifecycle()
-    val isLoadingMore by paged.isLoadingMore.collectAsStateWithLifecycle()
-    val hasMore by paged.hasMore.collectAsStateWithLifecycle()
-    val error by paged.error.collectAsStateWithLifecycle()
+    val state = paged.collectAsPagedUiState()
     val globalRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isRefreshing = globalRefreshing && activeTab == pageTab
 
-    // 下拉刷新手势起始触觉：仅 false→true 时响（回落不响）
-    val haptic = rememberHapticCue()
-    var wasRefreshing by remember { mutableStateOf(isRefreshing) }
-    LaunchedEffect(isRefreshing) {
-        if (isRefreshing && !wasRefreshing) {
-            haptic(PixivHaptics.HapticCue.GESTURE_START)
-        }
-        wasRefreshing = isRefreshing
-    }
+    RefreshHapticEffect(isRefreshing)
 
-    val phase = when {
-        // reset 后 items 清空也走骨架，替代全屏转圈
-        (isLoading || isRefreshing) && items.isEmpty() -> HomeFeedPhase.LOADING
-        error != null && items.isEmpty() -> HomeFeedPhase.ERROR
-        items.isEmpty() -> HomeFeedPhase.EMPTY
-        else -> HomeFeedPhase.CONTENT
-    }
+    val phase = feedPhase(
+        loading = state.isLoading || isRefreshing,
+        hasItems = state.items.isNotEmpty(),
+        hasError = state.error != null,
+    )
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -424,26 +368,26 @@ private fun HomeFeedContent(
             label = "homeFeedPhase",
         ) { currentPhase ->
             when (currentPhase) {
-                HomeFeedPhase.LOADING -> IllustWaterfallSkeleton()
-                HomeFeedPhase.ERROR -> ErrorBox(
-                    message = error.orEmpty(),
+                FeedPhase.LOADING -> IllustWaterfallSkeleton()
+                FeedPhase.ERROR -> ErrorBox(
+                    message = state.error.orEmpty(),
                     onRetry = { viewModel.retry(pageTab) },
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
                 // 可滚动 → 空态也能触发下拉刷新
-                HomeFeedPhase.EMPTY -> EmptyBox(
+                FeedPhase.EMPTY -> EmptyBox(
                     text = stringResource(R.string.home_empty),
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
 
-                HomeFeedPhase.CONTENT -> IllustWaterfallGrid(
-                    illusts = items,
+                FeedPhase.CONTENT -> IllustWaterfallGrid(
+                    illusts = state.items,
                     // 平板（pane 启用）→ 选中进右栏详情；手机 → 全屏路由跳转
                     onItemClick = { id -> if (detailPaneEnabled) onSelectIllust(id) else onOpenIllust(id) },
                     onLoadMore = { viewModel.loadMore(pageTab) },
-                    hasMore = hasMore,
-                    isLoadingMore = isLoadingMore,
-                    error = error,
+                    hasMore = state.hasMore,
+                    isLoadingMore = state.isLoadingMore,
+                    error = state.error,
                     onToggleFavorite = { id, fav -> viewModel.toggleIllustFavorite(id, fav) },
                     onOpenUser = onOpenUser,
                     onTagClick = onSearchTag,

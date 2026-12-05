@@ -52,11 +52,10 @@ import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
-import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
-import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
+import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.core.ui.component.list.ScrollToTopEffect
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
@@ -415,15 +414,7 @@ private fun NovelWatchlistTab(
     val isRefreshing by viewModel.isWatchlistRefreshing.collectAsStateWithLifecycle()
     val infos by viewModel.watchlistInfos.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
-    // 仅在 isRefreshing false→true 时响一次
-    val haptic = rememberHapticCue()
-    var wasRefreshing by remember { mutableStateOf(isRefreshing) }
-    LaunchedEffect(isRefreshing) {
-        if (isRefreshing && !wasRefreshing) {
-            haptic(PixivHaptics.HapticCue.GESTURE_START)
-        }
-        wasRefreshing = isRefreshing
-    }
+    RefreshHapticEffect(isRefreshing)
     ScrollToTopEffect(scrollToTopKey) { listState.animateScrollToItem(0) }
     LazyListPrefetchEffect(
         state = listState,

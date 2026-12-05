@@ -1,9 +1,9 @@
 package com.pixiv.reader.feature.fanbox.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +35,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -55,9 +56,6 @@ import com.pixiv.reader.core.network.fanbox.FanboxSection
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
-import com.pixiv.reader.core.ui.component.feedback.NotificationHost
-import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
-import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -84,8 +82,6 @@ fun FanboxPostRoute(
     val postState by viewModel.post.collectAsStateWithLifecycle()
     val plansState by viewModel.plans.collectAsStateWithLifecycle()
     val commentsState by viewModel.comments.collectAsStateWithLifecycle()
-    val notificationHost = rememberNotificationHostState()
-    UiMessageEffect(viewModel.message, notificationHost)
     val context = LocalContext.current
 
     // 兜底「在网页中打开」与外链路由共用
@@ -113,9 +109,6 @@ fun FanboxPostRoute(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
-        },
-        snackbarHost = {
-            NotificationHost(notificationHost, modifier = Modifier.navigationBarsPadding())
         },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
@@ -192,7 +185,11 @@ private fun PostHeader(post: FanboxPost, onOpenWeb: (String, String) -> Unit) {
     val fallbackTitle = stringResource(R.string.fanbox_post_title)
     Column(modifier = Modifier.fillMaxWidth()) {
         if (post.coverUrl.isNotEmpty()) {
-            PixvImage16to9(url = post.coverUrl, description = post.title)
+            PixivImage(
+                url = post.coverUrl,
+                contentDescription = post.title,
+                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            )
         }
         Column(modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
             Text(
@@ -249,11 +246,14 @@ private fun BodyNotice(postState: FanboxPostState.Loaded) {
         postState.bodyFallback -> stringResource(R.string.fanbox_body_fallback)
         else -> return
     }
+    LockNoticeRow(message = message, modifier = Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun LockNoticeRow(message: String, modifier: Modifier = Modifier) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+        modifier = modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
     ) {
         Icon(
             imageVector = Icons.Filled.Lock,
@@ -353,82 +353,104 @@ private fun BodyImage(section: FanboxSection.Image, onOpenImage: (String, String
     }
 }
 
-/** 附件卡：名称 + 大小（点击无动作，下载走网页）。 */
+/** 附件卡（点击无动作，下载走网页）与嵌入占位卡（服务商标签 + 跳转）共用行卡。 */
 @Composable
-private fun FileCard(section: FanboxSection.File) {
+private fun AttachmentRowCard(
+    icon: ImageVector,
+    title: String,
+    badgeText: String,
+    badgeColor: Color,
+    subtitle: String? = null,
+    onClick: (() -> Unit)? = null,
+) {
     Card(
         shape = AppShapes.card,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.lg, vertical = Spacing.xs)
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(Spacing.md),
         ) {
             Icon(
-                imageVector = Icons.Filled.InsertDriveFile,
+                imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(Sizes.s20),
             )
             Column(modifier = Modifier.padding(start = Spacing.sm).weight(1f)) {
                 Text(
-                    text = section.name.orEmpty(),
+                    text = title,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (section.size > 0) {
+                if (!subtitle.isNullOrEmpty()) {
                     Text(
-                        text = formatFileSize(section.size),
+                        text = subtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             Text(
-                text = stringResource(R.string.fanbox_file_badge),
+                text = badgeText,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = badgeColor,
             )
         }
     }
 }
 
-/** 嵌入占位卡：服务商标签 + 跳转（无 URL 仅展示）。 */
+@Composable
+private fun FileCard(section: FanboxSection.File) = AttachmentRowCard(
+    icon = Icons.Filled.InsertDriveFile,
+    title = section.name.orEmpty(),
+    subtitle = if (section.size > 0) formatFileSize(section.size) else null,
+    badgeText = stringResource(R.string.fanbox_file_badge),
+    badgeColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
 @Composable
 private fun EmbedCard(section: FanboxSection.Embed, openLink: (String) -> Unit) {
     val url = section.url
-    Card(
-        shape = AppShapes.card,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.lg, vertical = Spacing.xs)
-            .clickable(enabled = !url.isNullOrBlank()) { url?.let(openLink) },
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(Spacing.md),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.OpenInBrowser,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(Sizes.s20),
-            )
-            Text(
-                text = section.label ?: stringResource(R.string.fanbox_embed_open),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(start = Spacing.sm).weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(R.string.fanbox_embed_open),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
+    AttachmentRowCard(
+        icon = Icons.Filled.OpenInBrowser,
+        title = section.label ?: stringResource(R.string.fanbox_embed_open),
+        badgeText = stringResource(R.string.fanbox_embed_open),
+        badgeColor = MaterialTheme.colorScheme.primary,
+        onClick = if (!url.isNullOrBlank()) ({ openLink(url) }) else null,
+    )
+}
+
+@Composable
+private fun FanboxSectionColumn(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = Spacing.lg)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+        )
+        content()
     }
+}
+
+@Composable
+private fun SectionLoadingBox() {
+    Box(Modifier.fillMaxWidth().height(96.dp)) { LoadingBox(Modifier.fillMaxSize()) }
+}
+
+@Composable
+private fun SectionErrorText(message: String?) {
+    Text(
+        text = message.orEmpty(),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(horizontal = Spacing.lg),
+    )
 }
 
 /** 赞助方案段（受限帖）：标题 + 方案卡（费用 / 说明 / 加入按钮 → 网页）。 */
@@ -438,62 +460,49 @@ private fun PlansSection(
     plansUrl: String,
     creatorName: String,
     onOpenWeb: (String, String) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth().padding(top = Spacing.lg)) {
-        Text(
-            text = stringResource(R.string.fanbox_plans_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-        )
-        when (state) {
-            FanboxPlansState.Idle -> Unit
-            FanboxPlansState.Loading -> Box(Modifier.fillMaxWidth().height(96.dp)) { LoadingBox(Modifier.fillMaxSize()) }
-            is FanboxPlansState.Error -> Text(
-                text = state.message.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = Spacing.lg),
-            )
-            is FanboxPlansState.Loaded -> state.items.forEach { plan ->
-                Card(
-                    shape = AppShapes.card,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.xs),
-                ) {
-                    Column(modifier = Modifier.padding(Spacing.md)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = plan.title.orEmpty(),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = stringResource(R.string.fanbox_plan_fee, plan.fee),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        // description 跨模块属性，先落局部变量再判空（isNullOrBlank 后无法智能转换）
-                        val planDescription = plan.description
-                        if (!planDescription.isNullOrBlank()) {
-                            Text(
-                                text = planDescription,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = Spacing.xs),
-                            )
-                        }
-                        Button(
-                            onClick = { onOpenWeb(plansUrl, creatorName) },
-                            modifier = Modifier.padding(top = Spacing.sm).align(Alignment.End),
-                        ) {
-                            Text(stringResource(R.string.fanbox_plan_join))
-                        }
+) = FanboxSectionColumn(title = stringResource(R.string.fanbox_plans_title)) {
+    when (state) {
+        FanboxPlansState.Idle -> Unit
+        FanboxPlansState.Loading -> SectionLoadingBox()
+        is FanboxPlansState.Error -> SectionErrorText(state.message)
+        is FanboxPlansState.Loaded -> state.items.forEach { plan ->
+            Card(
+                shape = AppShapes.card,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+            ) {
+                Column(modifier = Modifier.padding(Spacing.md)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = plan.title.orEmpty(),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(R.string.fanbox_plan_fee, plan.fee),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    // description 跨模块属性，先落局部变量再判空（isNullOrBlank 后无法智能转换）
+                    val planDescription = plan.description
+                    if (!planDescription.isNullOrBlank()) {
+                        Text(
+                            text = planDescription,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = Spacing.xs),
+                        )
+                    }
+                    Button(
+                        onClick = { onOpenWeb(plansUrl, creatorName) },
+                        modifier = Modifier.padding(top = Spacing.sm).align(Alignment.End),
+                    ) {
+                        Text(stringResource(R.string.fanbox_plan_join))
                     }
                 }
             }
@@ -505,22 +514,11 @@ private fun PlansSection(
 private fun CommentsSection(state: FanboxCommentsState) {
     val commentCount = (state as? FanboxCommentsState.Loaded)
         ?.items?.sumOf { 1 + it.replies.orEmpty().size } ?: 0
-    Column(modifier = Modifier.fillMaxWidth().padding(top = Spacing.lg)) {
-        Text(
-            text = stringResource(R.string.fanbox_comments_title, commentCount),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-        )
+    FanboxSectionColumn(title = stringResource(R.string.fanbox_comments_title, commentCount)) {
         when (state) {
-            FanboxCommentsState.Locked -> LockedNotice()
-            FanboxCommentsState.Loading -> Box(Modifier.fillMaxWidth().height(96.dp)) { LoadingBox(Modifier.fillMaxSize()) }
-            is FanboxCommentsState.Error -> Text(
-                text = state.message.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = Spacing.lg),
-            )
+            FanboxCommentsState.Locked -> LockNoticeRow(stringResource(R.string.fanbox_comments_locked))
+            FanboxCommentsState.Loading -> SectionLoadingBox()
+            is FanboxCommentsState.Error -> SectionErrorText(state.message)
             is FanboxCommentsState.Loaded -> if (state.items.isEmpty()) {
                 Text(
                     text = stringResource(R.string.fanbox_comments_empty),
@@ -537,28 +535,6 @@ private fun CommentsSection(state: FanboxCommentsState) {
                 }
             }
         }
-    }
-}
-
-/** 赞助门槛锁定提示（PLEDGE_INSUFFICIENT）。 */
-@Composable
-private fun LockedNotice() {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Lock,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(Sizes.s18),
-        )
-        Text(
-            text = stringResource(R.string.fanbox_comments_locked),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = Spacing.xs),
-        )
     }
 }
 
@@ -603,13 +579,4 @@ private fun CommentRow(comment: FanboxComment, indent: Boolean) {
             )
         }
     }
-}
-
-@Composable
-private fun PixvImage16to9(url: String, description: String?) {
-    PixivImage(
-        url = url,
-        contentDescription = description,
-        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-    )
 }

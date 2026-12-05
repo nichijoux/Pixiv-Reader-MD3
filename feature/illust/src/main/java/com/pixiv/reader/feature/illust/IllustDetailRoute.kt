@@ -1,10 +1,5 @@
 package com.pixiv.reader.feature.illust
 
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,7 +20,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Gif
-import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.ModeComment
 import androidx.compose.material.icons.filled.MoreVert
@@ -55,13 +49,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
-import com.pixiv.reader.core.common.parse.ImageReverseSearch
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.network.illust.IllustViewModel
 import com.pixiv.reader.core.common.ui.WindowSizeClass
@@ -71,10 +63,8 @@ import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
-import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
-import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
@@ -82,10 +72,11 @@ import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
 import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
 import com.pixiv.reader.core.ui.component.detail.IllustDetailContent
 import com.pixiv.reader.core.ui.component.detail.IllustDetailSkeleton
-import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.IllustInfoSkeleton
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
+import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
 import com.pixiv.reader.core.ui.component.detail.illustCoverKey
+import com.pixiv.reader.core.ui.component.detail.rememberFavoriteBounceScale
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.DetailActionBottomBar
@@ -94,6 +85,7 @@ import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
 import com.pixiv.reader.core.ui.component.layout.computeDetailActionBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.component.layout.rememberBottomBarAutoHideController
+import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -135,22 +127,13 @@ fun IllustDetailRoute(
     val isBookmarked = bookmarkState.isOn
     val isBookmarking = bookmarkState.inFlight
     val authorFollowState by viewModel.authorFollowState.collectAsStateWithLifecycle()
-    val isAuthorFollowed = authorFollowState.isOn
-    val isAuthorFollowing = authorFollowState.inFlight
     // 微标只读已提交生效的 committedRestrict，不跟弹层里的未确认选择
-    val editorOpen by viewModel.bookmarkEditor.isOpen.collectAsStateWithLifecycle()
-    val editorRestrict by viewModel.bookmarkEditor.restrict.collectAsStateWithLifecycle()
     val committedRestrict by viewModel.bookmarkEditor.committedRestrict.collectAsStateWithLifecycle()
-    val editorSavedTags by viewModel.bookmarkEditor.savedTags.collectAsStateWithLifecycle()
-    val editorAllTags by viewModel.bookmarkEditor.allTags.collectAsStateWithLifecycle()
-    val editorTagsLoading by viewModel.bookmarkEditor.tagsLoading.collectAsStateWithLifecycle()
     val editorSaving by viewModel.isEditorSaving.collectAsStateWithLifecycle()
     val isPrivateBookmark = isBookmarked && committedRestrict == PixivConstants.RESTRICT_PRIVATE
     // illust.series 非空才显示追更按钮
     val seriesId = illust?.series?.id?.takeIf { it > 0L }
     val seriesWatchlistState by viewModel.seriesWatchlistState.collectAsStateWithLifecycle()
-    val isSeriesWatchlisted = seriesWatchlistState.isOn
-    val isSeriesWatchlisting = seriesWatchlistState.inFlight
 
     var currentPage by remember { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -160,24 +143,7 @@ fun IllustDetailRoute(
     LaunchedEffect(routeIllustId, navBarStyle) {
         autoHideController.show()
     }
-    val favoriteBounce = remember { Animatable(1f) }
-    var wasBookmarked by remember(routeIllustId) { mutableStateOf(isBookmarked) }
-    val haptic = rememberHapticCue()
-    LaunchedEffect(isBookmarked) {
-        val becameBookmarked = isBookmarked && !wasBookmarked
-        wasBookmarked = isBookmarked
-        if (becameBookmarked) {
-            haptic(PixivHaptics.HapticCue.SUCCESS)
-            favoriteBounce.snapTo(0.6f)
-            favoriteBounce.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-            )
-        }
-    }
+    val favoriteScale = rememberFavoriteBounceScale(routeIllustId, isBookmarked)
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
     // 兜底清理：详情命中缓存或占位分支未组合时种子未消费，防过期封面被后续无关打开复用
@@ -197,23 +163,6 @@ fun IllustDetailRoute(
             viewModel.switchTo(targetId)
         }
     }
-    // core:ui 不直接引用本模块 R，文案由这里下沉传入
-    val illustDetailStrings = IllustDetailStrings(
-        loadRetry = stringResource(R.string.illust_load_retry),
-        fullscreen = stringResource(R.string.illust_action_fullscreen),
-        statView = stringResource(R.string.illust_stat_view),
-        statBookmark = stringResource(R.string.illust_stat_bookmark),
-        statPages = stringResource(R.string.illust_stat_pages),
-        expand = stringResource(R.string.illust_expand),
-        collapse = stringResource(R.string.illust_collapse),
-        follow = stringResource(R.string.illust_follow),
-        followed = stringResource(R.string.illust_followed),
-        related = stringResource(R.string.illust_section_related),
-        bookmark = stringResource(R.string.illust_menu_bookmark),
-        bookmarked = stringResource(R.string.illust_bookmarked),
-        download = stringResource(R.string.illust_cd_download),
-        comments = stringResource(R.string.illust_cd_comments),
-    )
 
     Scaffold(
         topBar = {
@@ -300,40 +249,10 @@ fun IllustDetailRoute(
                                     viewModel.bookmarkEditor.open()
                                 },
                             )
-                            val context = LocalContext.current
                             val reverseImageUrl = pages.getOrNull(currentPage)?.let { it.displayUrl ?: it.originalUrl }
                                 ?: illust?.image_urls?.large
                                 ?: illust?.image_urls?.medium
-                            if (!reverseImageUrl.isNullOrBlank()) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.illust_menu_search_saucenao)) },
-                                    leadingIcon = {
-                                        Icon(Icons.Filled.ImageSearch, contentDescription = null)
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW, Uri.parse(ImageReverseSearch.saucenaoUrl(reverseImageUrl))),
-                                            )
-                                        }
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.illust_menu_search_ascii2d)) },
-                                    leadingIcon = {
-                                        Icon(Icons.Filled.ImageSearch, contentDescription = null)
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW, Uri.parse(ImageReverseSearch.ascii2dUrl(reverseImageUrl))),
-                                            )
-                                        }
-                                    },
-                                )
-                            }
+                            ReverseSearchMenuItems(imageUrl = reverseImageUrl, onDismiss = { menuExpanded = false })
                         }
                     }
                 },
@@ -344,14 +263,9 @@ fun IllustDetailRoute(
         contentWindowInsets = WindowInsets.statusBars,
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
-        val size = currentWindowSizeClass()
-        val twoPane = size != WindowSizeClass.Compact
+        val twoPane = currentWindowSizeClass() != WindowSizeClass.Compact
         val detailBottomPadding = Spacing.lg + bottomBarPadding
-        val relatedItems by viewModel.relatedPaged.items.collectAsStateWithLifecycle()
-        val relatedIsLoading by viewModel.relatedPaged.isLoading.collectAsStateWithLifecycle()
-        val relatedIsLoadingMore by viewModel.relatedPaged.isLoadingMore.collectAsStateWithLifecycle()
-        val relatedHasMore by viewModel.relatedPaged.hasMore.collectAsStateWithLifecycle()
-        val relatedError by viewModel.relatedPaged.error.collectAsStateWithLifecycle()
+        val related = viewModel.relatedPaged.collectAsPagedUiState()
 
         Box(
             modifier = Modifier
@@ -364,7 +278,7 @@ fun IllustDetailRoute(
                 val activeIllust = illust?.takeIf { it.id == routeIllustId }
                 val activePages = if (activeIllust != null) pages else emptyList()
                 val activeUgoira = if (activeIllust != null) ugoiraState else com.pixiv.reader.core.network.ugoira.UgoiraState.Idle
-                val activeRelated = if (activeIllust != null) relatedItems else emptyList()
+                val activeRelated = if (activeIllust != null) related.items else emptyList()
 
                 @Composable
                 fun ActiveDetailBody(pageSeed: HeroSeed?) {
@@ -384,14 +298,13 @@ fun IllustDetailRoute(
                             pages = activePages,
                             ugoiraState = activeUgoira,
                             relatedItems = activeRelated,
-                            strings = illustDetailStrings,
                             onPageChange = { currentPage = it },
                             onOpenViewer = { onOpenViewer(activeIllust?.id ?: routeIllustId, it) },
                             onOpenUser = onOpenUser,
                             onOpenIllust = onOpenIllust,
                             onSearchTag = onSearchTag,
-                            isAuthorFollowed = isAuthorFollowed,
-                            isAuthorFollowing = isAuthorFollowing,
+                            isAuthorFollowed = authorFollowState.isOn,
+                            isAuthorFollowing = authorFollowState.inFlight,
                             onToggleFollowAuthor = viewModel::toggleFollowAuthor,
                             isBookmarked = isBookmarked,
                             isBookmarking = isBookmarking,
@@ -405,10 +318,10 @@ fun IllustDetailRoute(
                             seed = pageSeed,
                             heroIllustId = routeIllustId.takeIf { it > 0L },
                             bottomContentPadding = detailBottomPadding,
-                            relatedIsLoading = activeIllust != null && relatedIsLoading,
-                            relatedIsLoadingMore = activeIllust != null && relatedIsLoadingMore,
-                            relatedHasMore = activeIllust != null && relatedHasMore,
-                            relatedError = if (activeIllust != null) relatedError else null,
+                            relatedIsLoading = activeIllust != null && related.isLoading,
+                            relatedIsLoadingMore = activeIllust != null && related.isLoadingMore,
+                            relatedHasMore = activeIllust != null && related.hasMore,
+                            relatedError = if (activeIllust != null) related.error else null,
                             onLoadMoreRelated = viewModel::loadMoreRelated,
                             onRetryRelated = viewModel::loadRelated,
                             onToggleRelatedFavorite = viewModel::toggleRelatedFavorite,
@@ -480,8 +393,8 @@ fun IllustDetailRoute(
                             accent = favoriteTint,
                             activeIconTint = favoriteTint,
                             iconModifier = Modifier.graphicsLayer {
-                                scaleX = favoriteBounce.value
-                                scaleY = favoriteBounce.value
+                                scaleX = favoriteScale
+                                scaleY = favoriteScale
                             },
                             tourTarget = AppTourTarget.ILLUST_ACTION_BOOKMARK,
                             onLongClick = viewModel.bookmarkEditor::open,
@@ -491,12 +404,12 @@ fun IllustDetailRoute(
                     if (seriesId != null) {
                         add(
                             DetailBottomAction(
-                                icon = if (isSeriesWatchlisted) Icons.Filled.Notifications else Icons.Filled.NotificationsNone,
+                                icon = if (seriesWatchlistState.isOn) Icons.Filled.Notifications else Icons.Filled.NotificationsNone,
                                 label = stringResource(
-                                    if (isSeriesWatchlisted) R.string.illust_watchlisted else R.string.illust_watchlist,
+                                    if (seriesWatchlistState.isOn) R.string.illust_watchlisted else R.string.illust_watchlist,
                                 ),
-                                active = isSeriesWatchlisted,
-                                enabled = !isSeriesWatchlisting,
+                                active = seriesWatchlistState.isOn,
+                                enabled = !seriesWatchlistState.inFlight,
                                 accent = SettingAccentAmber,
                                 onClick = viewModel::toggleSeriesWatchlist,
                             ),
@@ -532,16 +445,8 @@ fun IllustDetailRoute(
     }
 
     BookmarkEditSheet(
-        visible = editorOpen,
-        restrict = editorRestrict,
-        savedTags = editorSavedTags,
-        allTags = editorAllTags,
-        tagsLoading = editorTagsLoading,
+        editor = viewModel.bookmarkEditor,
         saving = editorSaving,
-        onDismiss = viewModel.bookmarkEditor::close,
-        onRestrictChange = viewModel.bookmarkEditor::setRestrict,
-        onToggleTag = viewModel.bookmarkEditor::toggleTag,
-        onCreateTag = viewModel.bookmarkEditor::createTag,
         onConfirm = viewModel::saveBookmarkEditor,
     )
 }

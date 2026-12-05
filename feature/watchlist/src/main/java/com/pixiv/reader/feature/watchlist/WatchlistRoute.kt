@@ -46,7 +46,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +64,9 @@ import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
+import com.pixiv.reader.core.ui.component.list.PagedUiState
+import com.pixiv.reader.core.ui.component.list.animateFeedItem
+import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
@@ -87,22 +89,17 @@ fun WatchlistRoute(
     val type by viewModel.type.collectAsStateWithLifecycle()
     val mangaCovers by viewModel.mangaCovers.collectAsStateWithLifecycle()
     val novelInfos by viewModel.novelInfos.collectAsStateWithLifecycle()
-    val paged = viewModel.stateFor(type)
-    val items by paged.items.collectAsStateWithLifecycle()
-    val isLoading by paged.isLoading.collectAsStateWithLifecycle()
-    val isLoadingMore by paged.isLoadingMore.collectAsStateWithLifecycle()
-    val hasMore by paged.hasMore.collectAsStateWithLifecycle()
-    val error by paged.error.collectAsStateWithLifecycle()
+    val pagedState = viewModel.stateFor(type).collectAsPagedUiState()
     val mangaOnly = initialType == WatchlistSegment.MANGA
     val notificationHostState = rememberNotificationHostState()
 
     UiMessageEffect(viewModel.message, notificationHostState)
 
     // 列表就绪后补齐：小说段取系列详情，漫画段取首话封面（数据驻留 VM，列表项本身不带）
-    LaunchedEffect(items, type) {
+    LaunchedEffect(pagedState.items, type) {
         when (type) {
-            WatchlistViewModel.TYPE_MANGA -> viewModel.loadMangaCovers(items)
-            else -> viewModel.loadNovelInfos(items)
+            WatchlistViewModel.TYPE_MANGA -> viewModel.loadMangaCovers(pagedState.items)
+            else -> viewModel.loadNovelInfos(pagedState.items)
         }
     }
 
@@ -132,29 +129,23 @@ fun WatchlistRoute(
                     )
                 }
                 when {
-                    isLoading && items.isEmpty() -> LoadingBox()
-                    error != null && items.isEmpty() -> ErrorBox(
-                        message = error.orEmpty(),
+                    pagedState.isLoading && pagedState.items.isEmpty() -> LoadingBox()
+                    pagedState.error != null && pagedState.items.isEmpty() -> ErrorBox(
+                        message = pagedState.error.orEmpty(),
                         onRetry = { viewModel.retry(type) }
                     )
 
-                    items.isEmpty() -> EmptyBox(stringResource(R.string.watchlist_empty))
+                    pagedState.items.isEmpty() -> EmptyBox(stringResource(R.string.watchlist_empty))
                     type == WatchlistViewModel.TYPE_MANGA -> MangaWatchlistGrid(
-                        items = items,
+                        state = pagedState,
                         covers = mangaCovers,
-                        hasMore = hasMore,
-                        isLoadingMore = isLoadingMore,
-                        error = error,
                         onLoadMore = { viewModel.loadMore(type) },
                         onOpenIllust = onOpenIllust,
                         onRemove = viewModel::removeWatchlist,
                     )
                     else -> NovelWatchlistList(
-                        items = items,
+                        state = pagedState,
                         infos = novelInfos,
-                        hasMore = hasMore,
-                        isLoadingMore = isLoadingMore,
-                        error = error,
                         onLoadMore = { viewModel.loadMore(type) },
                         onOpenSeries = onOpenSeries,
                     )
@@ -167,11 +158,8 @@ fun WatchlistRoute(
 /** 与小说 Tab 追更页签同一组件与数据补齐方式。 */
 @Composable
 private fun NovelWatchlistList(
-    items: List<WatchlistSeries>,
+    state: PagedUiState<WatchlistSeries>,
     infos: Map<Long, SeriesDetailInfo>,
-    hasMore: Boolean,
-    isLoadingMore: Boolean,
-    error: String?,
     onLoadMore: () -> Unit,
     onOpenSeries: (Long) -> Unit,
 ) {
@@ -187,7 +175,7 @@ private fun NovelWatchlistList(
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
     ) {
-        items(items, key = { "novel_${it.id}" }) { series ->
+        items(state.items, key = { "novel_${it.id}" }) { series ->
             val info = infos[series.id]
             SeriesCard(
                 data = SeriesCardData(
@@ -207,17 +195,14 @@ private fun NovelWatchlistList(
                     authorAvatarUrl = series.user?.profile_image_urls?.best(),
                 ),
                 onClick = { onOpenSeries(series.id) },
-                modifier = Modifier.animateItem(
-                    fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                    placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                ),
+                modifier = animateFeedItem(Modifier, motionScheme),
             )
         }
         loadMoreFooter(
-            hasMore = hasMore,
-            isLoadingMore = isLoadingMore,
+            hasMore = state.hasMore,
+            isLoadingMore = state.isLoadingMore,
             onLoadMore = onLoadMore,
-            error = error,
+            error = state.error,
         )
     }
 }
@@ -227,11 +212,8 @@ private fun NovelWatchlistList(
  */
 @Composable
 private fun MangaWatchlistGrid(
-    items: List<WatchlistSeries>,
+    state: PagedUiState<WatchlistSeries>,
     covers: Map<Long, String>,
-    hasMore: Boolean,
-    isLoadingMore: Boolean,
-    error: String?,
     onLoadMore: () -> Unit,
     onOpenIllust: (Long) -> Unit,
     onRemove: (WatchlistSeries) -> Unit,
@@ -251,24 +233,21 @@ private fun MangaWatchlistGrid(
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalItemSpacing = Spacing.sm,
     ) {
-        items(items, key = { it.id }) { series ->
+        items(state.items, key = { it.id }) { series ->
             MangaWatchlistCard(
                 series = series,
                 coverUrl = covers[series.id],
                 onClick = { series.latest_content_id?.let(onOpenIllust) },
                 onRemove = { onRemove(series) },
-                modifier = Modifier.animateItem(
-                    fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                    placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                ),
+                modifier = animateFeedItem(Modifier, motionScheme),
             )
         }
         loadMoreFooter(
-            hasMore = hasMore,
-            isLoadingMore = isLoadingMore,
+            hasMore = state.hasMore,
+            isLoadingMore = state.isLoadingMore,
             onLoadMore = onLoadMore,
             span = StaggeredGridItemSpan.FullLine,
-            error = error,
+            error = state.error,
         )
     }
 }

@@ -46,7 +46,6 @@ import androidx.compose.ui.Modifier
 import android.graphics.Color as AndroidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,6 +62,7 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
+import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.ui.component.card.IconCount
@@ -197,10 +197,7 @@ private fun ComicWorkDetailContent(
                             notificationHost.show(lockedToast, type = NotificationType.Error)
                         },
                         // 正序/倒序切换时整列条目平滑重排（该场景收益最高）
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                            placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                        ),
+                        modifier = animateFeedItem(Modifier, motionScheme),
                     )
                 }
             }
@@ -277,31 +274,31 @@ private fun ComicTagRow(work: ComicWork) {
                 tagColor.luminance() > 0.179f -> Color(0xFF1B1B1B)
                 else -> Color.White
             }
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = tagColor,
-            ) {
-                Text(
-                    text = category.name.orEmpty(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = onTagColor,
-                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-                )
-            }
+            ComicTagPill(
+                text = category.name.orEmpty(),
+                containerColor = tagColor,
+                contentColor = onTagColor,
+            )
         }
         items(work.tags.orEmpty(), key = { "tag-${it.id}" }) { tag ->
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                Text(
-                    text = tag.name.orEmpty(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-                )
-            }
+            ComicTagPill(
+                text = tag.name.orEmpty(),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+    }
+}
+
+@Composable
+private fun ComicTagPill(text: String, containerColor: Color, contentColor: Color) {
+    Surface(shape = MaterialTheme.shapes.small, color = containerColor) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+        )
     }
 }
 

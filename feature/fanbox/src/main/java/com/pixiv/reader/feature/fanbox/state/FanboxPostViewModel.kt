@@ -1,6 +1,7 @@
 package com.pixiv.reader.feature.fanbox.state
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.FanboxComment
 import com.pixiv.api.model.FanboxPlan
@@ -8,7 +9,6 @@ import com.pixiv.api.model.FanboxPost
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
 import com.pixiv.reader.core.network.fanbox.FanboxSection
 import com.pixiv.reader.core.network.fanbox.parseFanboxBody
-import com.pixiv.reader.core.network.message.MessageViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -61,7 +61,7 @@ sealed interface FanboxCommentsState {
 class FanboxPostViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val fanboxRepository: FanboxRepository,
-) : MessageViewModel() {
+) : ViewModel() {
 
     /** 全屏路由经 SavedStateHandle 初始化；平板 pane 经 [loadPost] 动态切换。 */
     var postId: String = savedStateHandle["postId"] ?: ""

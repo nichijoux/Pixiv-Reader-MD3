@@ -470,20 +470,13 @@ fun IllustDetailTourHost(
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
-) {
-    val useRail = currentWindowSizeClass().useRail()
-    val steps = remember { illustDetailTourSteps() }
-    SpotlightTourHost(
-        active = active,
-        steps = steps,
-        useRail = useRail,
-        onFinish = onFinish,
-        initialDelayMs = 380L,
-        finishWhenMissing = false,
-        modifier = modifier,
-        content = content,
-    )
-}
+) = DetailTourHost(
+    steps = remember { illustDetailTourSteps() },
+    active = active,
+    onFinish = onFinish,
+    modifier = modifier,
+    content = content,
+)
 
 /** 小说详情页首次进入实景引导宿主。 */
 @Composable
@@ -492,13 +485,26 @@ fun NovelDetailTourHost(
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
+) = DetailTourHost(
+    steps = remember { novelDetailTourSteps() },
+    active = active,
+    onFinish = onFinish,
+    modifier = modifier,
+    content = content,
+)
+
+@Composable
+private fun DetailTourHost(
+    steps: List<AppTourStep>,
+    active: Boolean,
+    onFinish: () -> Unit,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
 ) {
-    val useRail = currentWindowSizeClass().useRail()
-    val steps = remember { novelDetailTourSteps() }
     SpotlightTourHost(
         active = active,
         steps = steps,
-        useRail = useRail,
+        useRail = currentWindowSizeClass().useRail(),
         onFinish = onFinish,
         initialDelayMs = 380L,
         finishWhenMissing = false,
@@ -527,13 +533,15 @@ private fun SpotlightTourHost(
     var lastRequestedTab by rememberSaveable { mutableStateOf<String?>(null) }
     val stepIndex = resolveTourStepIndex(steps, currentTarget)
 
+    suspend fun resetTour(hideOverlay: Boolean = true, notifyFinish: Boolean = false) {
+        currentTarget = null
+        lastRequestedTab = null
+        if (hideOverlay) revealState.hide()
+        if (notifyFinish) onFinish()
+    }
+
     fun finishTour() {
-        scope.launch {
-            currentTarget = null
-            lastRequestedTab = null
-            revealState.hide()
-            onFinish()
-        }
+        scope.launch { resetTour(notifyFinish = true) }
     }
 
     suspend fun revealStepIfPossible(step: AppTourStep): Boolean {
@@ -568,10 +576,7 @@ private fun SpotlightTourHost(
                 }
                 idx += direction
             }
-            currentTarget = null
-            lastRequestedTab = null
-            revealState.hide()
-            onFinish()
+            resetTour(notifyFinish = true)
         }
     }
 
@@ -593,9 +598,7 @@ private fun SpotlightTourHost(
 
     LaunchedEffect(active, useRail) {
         if (!active || steps.isEmpty()) {
-            currentTarget = null
-            lastRequestedTab = null
-            revealState.hide()
+            resetTour()
             return@LaunchedEffect
         }
         val desiredIndex = resolveTourStepIndex(steps, currentTarget)
@@ -619,9 +622,7 @@ private fun SpotlightTourHost(
             if (fallbackIndex >= 0 && revealState.tryReveal(steps[fallbackIndex].target)) {
                 currentTarget = steps[fallbackIndex].target
             } else {
-                currentTarget = null
-                lastRequestedTab = null
-                onFinish()
+                resetTour(hideOverlay = false, notifyFinish = true)
             }
         } else {
             // 详情页需等真实正文与底栏挂载后才触发，避免网络加载期误判结束或点亮骨架
@@ -690,11 +691,7 @@ private fun RevealOverlayScope.TourPopoverBalloon(
             Modifier.align(RevealOverlayArrangement.Bottom),
             Arrow.top(anchorToReveal = true),
         )
-        step.zone == TourAnchorZone.BOTTOM_BAR -> Pair(
-            Modifier.align(RevealOverlayArrangement.Top),
-            Arrow.bottom(anchorToReveal = true),
-        )
-        useRail -> Pair(
+        step.zone != TourAnchorZone.BOTTOM_BAR && useRail -> Pair(
             Modifier.align(RevealOverlayArrangement.End),
             Arrow.start(anchorToReveal = true),
         )

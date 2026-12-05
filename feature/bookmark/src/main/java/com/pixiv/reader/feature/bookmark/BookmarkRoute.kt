@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
@@ -56,6 +54,7 @@ import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.list.PagedFeed
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
+import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.card.NovelCard
@@ -96,16 +95,15 @@ fun BookmarkRoute(
     var batchEditTags by remember { mutableStateOf<List<String>>(emptyList()) }
     var batchExtraTags by remember { mutableStateOf<List<com.pixiv.api.model.BookmarkTag>>(emptyList()) }
 
-    LaunchedEffect(type, restrict, selectedTag) {
-        if (selectionMode) {
-            selectionMode = false
-            selectedIds = emptySet()
-        }
-    }
-    BackHandler(enabled = selectionMode) {
+    fun exitSelection() {
         selectionMode = false
         selectedIds = emptySet()
     }
+
+    LaunchedEffect(type, restrict, selectedTag) {
+        if (selectionMode) exitSelection()
+    }
+    BackHandler(enabled = selectionMode, onBack = ::exitSelection)
 
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
@@ -154,14 +152,7 @@ fun BookmarkRoute(
                     }
                     if (type == BookmarkType.ILLUST && visibleIllustIds.isNotEmpty()) {
                         IconButton(
-                            onClick = {
-                                if (selectionMode) {
-                                    selectionMode = false
-                                    selectedIds = emptySet()
-                                } else {
-                                    selectionMode = true
-                                }
-                            },
+                            onClick = { if (selectionMode) exitSelection() else selectionMode = true },
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Checklist,
@@ -219,8 +210,7 @@ fun BookmarkRoute(
                                 },
                                 onDownload = {
                                     viewModel.downloadSelectedIllusts(activeSelected)
-                                    selectionMode = false
-                                    selectedIds = emptySet()
+                                    exitSelection()
                                 },
                                 onEditBookmarks = {
                                     batchEditRestrict = restrict.apiValue
@@ -231,10 +221,7 @@ fun BookmarkRoute(
                                 onRemoveBookmarks = {
                                     batchRemoveConfirm = true
                                 },
-                                onExit = {
-                                    selectionMode = false
-                                    selectedIds = emptySet()
-                                },
+                                onExit = ::exitSelection,
                             )
                         }
                     },
@@ -282,10 +269,7 @@ fun BookmarkRoute(
             variant = ConfirmDialogVariant.DANGER,
             onConfirm = {
                 batchRemoveConfirm = false
-                viewModel.batchUnbookmarkIllusts(activeBatchTargets) {
-                    selectionMode = false
-                    selectedIds = emptySet()
-                }
+                viewModel.batchUnbookmarkIllusts(activeBatchTargets, ::exitSelection)
             },
             onDismiss = { batchRemoveConfirm = false },
         )
@@ -322,8 +306,7 @@ fun BookmarkRoute(
                 tags = batchEditTags,
             ) {
                 batchEditOpen = false
-                selectionMode = false
-                selectedIds = emptySet()
+                exitSelection()
             }
         },
     )
@@ -400,10 +383,7 @@ private fun BookmarkNovelList(
                     onToggleFavorite = { fav -> onToggleFavorite(novel.id, fav) },
                     onTagClick = onTagClick,
                     onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                        placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                    ),
+                    modifier = animateFeedItem(Modifier, motionScheme),
                 )
             }
             loadMoreFooter(

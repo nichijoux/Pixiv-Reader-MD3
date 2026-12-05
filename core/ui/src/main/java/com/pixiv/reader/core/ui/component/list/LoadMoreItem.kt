@@ -272,13 +272,13 @@ fun ScrollToTopEffect(scrollKey: Int, scrollToTop: suspend () -> Unit) {
     }
 }
 
-/** 下拉刷新从 true 回到 false 时触发一次 SUCCESS 触觉反馈。 */
+/** 下拉刷新从 false 变为 true 时触发一次 GESTURE_START 触觉反馈。 */
 @Composable
 fun RefreshHapticEffect(isRefreshing: Boolean) {
     val haptic = rememberHapticCue()
-    var wasRefreshing by remember { mutableStateOf(false) }
+    var wasRefreshing by remember { mutableStateOf(isRefreshing) }
     LaunchedEffect(isRefreshing) {
-        if (wasRefreshing && !isRefreshing) haptic(PixivHaptics.HapticCue.SUCCESS)
+        if (isRefreshing && !wasRefreshing) haptic(PixivHaptics.HapticCue.GESTURE_START)
         wasRefreshing = isRefreshing
     }
 }

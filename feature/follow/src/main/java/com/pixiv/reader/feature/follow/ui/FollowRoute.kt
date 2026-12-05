@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,27 +25,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.ui.WindowSizeClass
-import com.pixiv.reader.core.common.ui.classifyWindowWidth
 import com.pixiv.reader.core.comment.state.CommentListViewModel
-import com.pixiv.reader.core.comment.state.CommentTarget
-import com.pixiv.reader.core.comment.ui.CommentPane
+import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
 import com.pixiv.reader.core.network.illust.IllustViewModel
 import com.pixiv.reader.core.network.novel.NovelViewModel
-import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
-import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
-import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
-import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.component.layout.detailPaneWidth
+import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.feature.follow.R
 import com.pixiv.reader.feature.follow.data.FollowType
 import com.pixiv.reader.feature.follow.state.FollowViewModel
@@ -85,10 +79,7 @@ fun FollowRoute(
     ) -> Unit,
     viewModel: FollowViewModel = hiltViewModel(),
 ) {
-    val configuration = LocalConfiguration.current
-    val windowClass = remember(configuration) {
-        classifyWindowWidth(configuration.screenWidthDp)
-    }
+    val windowClass = currentWindowSizeClass()
     val isCompact = windowClass == WindowSizeClass.Compact
 
     // 平板 pane 选中态：小说 / 作品 / 系列卡三选一（互相排斥，关闭时全清）
@@ -149,15 +140,7 @@ fun FollowRoute(
     val feedTypesWithMore by viewModel.feedTypesWithMore.collectAsStateWithLifecycle()
     val feedError by viewModel.feedError.collectAsStateWithLifecycle()
 
-    // 下拉刷新手势起始触觉：仅在 false→true 时响
-    val haptic = rememberHapticCue()
-    var wasRefreshing by remember { mutableStateOf(isRefreshing) }
-    LaunchedEffect(isRefreshing) {
-        if (isRefreshing && !wasRefreshing) {
-            haptic(PixivHaptics.HapticCue.GESTURE_START)
-        }
-        wasRefreshing = isRefreshing
-    }
+    RefreshHapticEffect(isRefreshing)
 
     val allItems by viewModel.allItems.collectAsStateWithLifecycle()
     val novelItems by viewModel.novelItems.collectAsStateWithLifecycle()
@@ -250,28 +233,19 @@ fun FollowRoute(
                                                 // 列表点击开启新的右栏导航链，手机直接打开全屏详情。
                                                 onOpenIllust = { id ->
                                                     if (detailPaneEnabled) {
-                                                        paneHistory = emptyList()
-                                                        selectPane(illustId = id)
-                                                    } else {
-                                                        onOpenIllust(id)
-                                                    }
+                                                        paneHistory = emptyList(); selectPane(illustId = id)
+                                                    } else onOpenIllust(id)
                                                 },
                                                 onOpenNovel = { id ->
                                                     if (detailPaneEnabled) {
-                                                        paneHistory = emptyList()
-                                                        selectPane(novelId = id)
-                                                    } else {
-                                                        onOpenNovel(id)
-                                                    }
+                                                        paneHistory = emptyList(); selectPane(novelId = id)
+                                                    } else onOpenNovel(id)
                                                 },
                                                 onOpenUser = onOpenUser,
                                                 onOpenSeries = { id ->
                                                     if (detailPaneEnabled) {
-                                                        paneHistory = emptyList()
-                                                        selectPane(seriesId = id)
-                                                    } else {
-                                                        onOpenSeries(id)
-                                                    }
+                                                        paneHistory = emptyList(); selectPane(seriesId = id)
+                                                    } else onOpenSeries(id)
                                                 },
                                                 onToggleIllustFavorite = viewModel::toggleIllustFavorite,
                                                 onToggleNovelFavorite = viewModel::toggleNovelFavorite,
@@ -323,36 +297,13 @@ fun FollowRoute(
                                         selectPane(seriesId = id)
                                     },
                                 )
-                                lastIllustId != null -> IllustDetailPane(
+                                lastIllustId != null -> IllustDetailWithCommentsPane(
                                     selectedId = lastIllustId,
-                                    strings = IllustDetailStrings(
-                                        loadRetry = stringResource(R.string.follow_illust_load_retry),
-                                        fullscreen = stringResource(R.string.follow_illust_fullscreen),
-                                        statView = stringResource(R.string.follow_illust_stat_view),
-                                        statBookmark = stringResource(R.string.follow_illust_stat_bookmark),
-                                        statPages = stringResource(R.string.follow_illust_stat_pages),
-                                        expand = stringResource(R.string.follow_illust_expand),
-                                        collapse = stringResource(R.string.follow_illust_collapse),
-                                        follow = stringResource(R.string.follow_illust_follow),
-                                        followed = stringResource(R.string.follow_illust_followed),
-                                        related = stringResource(R.string.follow_illust_related),
-                                        bookmark = stringResource(R.string.follow_illust_bookmark),
-                                        bookmarked = stringResource(R.string.follow_illust_bookmarked),
-                                        download = stringResource(R.string.follow_illust_download),
-                                        comments = stringResource(R.string.follow_illust_comments),
-                                    ),
                                     placeholder = stringResource(R.string.follow_detail_placeholder),
                                     onOpenUser = onOpenUser,
                                     onOpenViewer = onOpenViewer,
-                                    comments = { onBackToDetail ->
-                                        CommentPane(
-                                            commentVm = commentVm,
-                                            onOpenUser = onOpenUser,
-                                            onBackToDetail = onBackToDetail,
-                                        )
-                                    },
-                                    onOpenComments = { selectedIllustId?.let { commentVm.switchTo(CommentTarget.ILLUST, it) } },
-                                    viewModel = illustDetailVm,
+                                    detailVm = illustDetailVm,
+                                    commentVm = commentVm,
                                 )
                             }
                         }
