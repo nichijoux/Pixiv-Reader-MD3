@@ -26,10 +26,6 @@ interface ComicApi {
     @GET("api/app/rankings/weekly/labels")
     suspend fun weeklyRankingLabels(): ComicLabelsResponse
 
-    /** 人气榜分类标签：与周榜同一组标签，但仍各查一次，以对齐服务端变化。 */
-    @GET("api/app/rankings/popularity/labels")
-    suspend fun popularityRankingLabels(): ComicLabelsResponse
-
     /** 周榜（整榜下发，无翻页）。 */
     @GET("api/app/rankings/weekly/v3")
     suspend fun weeklyRanking(@Query("label") label: String): ComicRankingResponse

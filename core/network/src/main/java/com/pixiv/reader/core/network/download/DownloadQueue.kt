@@ -1,9 +1,16 @@
 package com.pixiv.reader.core.network.download
 
 import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.await
+import androidx.work.workDataOf
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.network.illust.IllustDownloadWorker
 
 /**
  * 下载队列助手：入队建 pending 条目，Worker 按网络约束在联网时起跑并覆写状态；
@@ -18,6 +25,47 @@ object DownloadQueue {
 
     fun workTag(targetType: String, targetId: Long, format: String, scopeKey: String): String =
         "$TAG_PREFIX:$targetType:$targetId:$format:$scopeKey"
+
+    fun buildIllustOrUgoiraWorkRequest(
+        targetId: Long,
+        isGif: Boolean,
+        ugoiraFormat: UgoiraExportFormat = UgoiraExportFormat.MP4,
+        workTag: String,
+    ): OneTimeWorkRequest = (if (isGif) {
+        OneTimeWorkRequestBuilder<UgoiraExportWorker>().setInputData(
+            workDataOf(
+                UgoiraExportWorker.KEY_ILLUST_ID to targetId,
+                UgoiraExportWorker.KEY_FORMAT to ugoiraFormat.format,
+            ),
+        )
+    } else {
+        OneTimeWorkRequestBuilder<IllustDownloadWorker>()
+            .setInputData(workDataOf(IllustDownloadWorker.KEY_ILLUST_ID to targetId))
+    })
+        .setConstraints(networkConstraints())
+        .addTag(workTag)
+        .build()
+
+    /** 先按需落库 pending 再唯一入队；入队失败且条目仍为本次写入时回滚至 [previous]。 */
+    suspend fun enqueueWithRollback(
+        workManager: WorkManager,
+        dao: DownloadEntryDao,
+        workTag: String,
+        request: OneTimeWorkRequest,
+        pending: DownloadEntryEntity,
+        previous: DownloadEntryEntity?,
+        writePending: Boolean = true,
+    ) {
+        if (writePending) dao.upsert(pending)
+        try {
+            workManager.enqueueUniqueWork(workTag, ExistingWorkPolicy.KEEP, request).await()
+        } catch (e: Exception) {
+            if (writePending && dao.get(pending.targetType, pending.targetId, pending.format, pending.scopeKey) == pending) {
+                if (previous == null) dao.delete(pending) else dao.upsert(previous)
+            }
+            throw e
+        }
+    }
 
     /**
      * 若目标已被活跃批次认领，拒绝覆写并返回 false；否则写入 pending（清 activeBatchId）返回 true。

@@ -15,4 +15,8 @@ enum class ToggleUiState {
 
     val inFlight: Boolean
         get() = this == TURNING_ON || this == TURNING_OFF
+
+    companion object {
+        fun from(on: Boolean): ToggleUiState = if (on) ON else OFF
+    }
 }

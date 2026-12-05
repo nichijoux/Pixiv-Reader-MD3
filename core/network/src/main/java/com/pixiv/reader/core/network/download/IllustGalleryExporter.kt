@@ -35,36 +35,19 @@ class IllustGalleryExporter @Inject constructor(
         pageCount: Int,
         sourceUrl: String,
         config: IllustDownloadConfig,
-    ) = withContext(Dispatchers.IO) {
-        if (!sourceFile.isFile || sourceFile.length() <= 0L) return@withContext
+    ) {
         val ext = inferImageExtension(sourceUrl)
-        val mimeType = imageMimeTypeForExtension(ext)
-        val fileName = renderIllustFileName(
-            template = config.fileNameTemplate,
-            title = illust.title.orEmpty(),
-            author = illust.user?.name,
-            authorId = illust.user?.id,
-            id = illust.id,
+        exportMedia(
+            sourceFile = sourceFile,
+            illust = illust,
             pageIndex = pageIndex,
             pageCount = pageCount,
-            publishDate = illust.create_date,
-            favoriteCount = illust.total_bookmarks,
             extension = ext,
+            mimeType = imageMimeTypeForExtension(ext),
+            fallbackFileName = null,
+            config = config,
+            failureLog = "导出插画到相册失败: illust=${illust.id}, page=$pageIndex",
         )
-        val authorSubDir = if (config.folderByAuthor) {
-            renderIllustAuthorFolder(illust.user?.name, illust.user?.id)
-        } else {
-            null
-        }
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                exportToMediaStore(sourceFile, fileName, mimeType, authorSubDir)
-            } else {
-                exportToAppDir(sourceFile, fileName, authorSubDir)
-            }
-        }.onFailure { e ->
-            Log.w(TAG, "导出插画到相册失败: illust=${illust.id}, page=$pageIndex", e)
-        }
     }
 
     /** 将导出的动图（GIF/MP4）同步写入系统相册（Pictures/PixivReader 或 Movies/PixivReader）。 */
@@ -75,6 +58,28 @@ class IllustGalleryExporter @Inject constructor(
         extension: String,
         mimeType: String,
         config: IllustDownloadConfig,
+    ) = exportMedia(
+        sourceFile = sourceFile,
+        illust = illust,
+        pageIndex = 0,
+        pageCount = 1,
+        extension = extension,
+        mimeType = mimeType,
+        fallbackFileName = "ugoira_$illustId.$extension",
+        config = config,
+        failureLog = "导出动图到相册失败: illust=$illustId, ext=$extension",
+    )
+
+    private suspend fun exportMedia(
+        sourceFile: File,
+        illust: Illust?,
+        pageIndex: Int,
+        pageCount: Int,
+        extension: String,
+        mimeType: String,
+        fallbackFileName: String?,
+        config: IllustDownloadConfig,
+        failureLog: String,
     ) = withContext(Dispatchers.IO) {
         if (!sourceFile.isFile || sourceFile.length() <= 0L) return@withContext
         val fileName = if (illust != null) {
@@ -84,14 +89,14 @@ class IllustGalleryExporter @Inject constructor(
                 author = illust.user?.name,
                 authorId = illust.user?.id,
                 id = illust.id,
-                pageIndex = 0,
-                pageCount = 1,
+                pageIndex = pageIndex,
+                pageCount = pageCount,
                 publishDate = illust.create_date,
                 favoriteCount = illust.total_bookmarks,
                 extension = extension,
             )
         } else {
-            "ugoira_$illustId.$extension"
+            fallbackFileName ?: return@withContext
         }
         val authorSubDir = if (config.folderByAuthor && illust != null) {
             renderIllustAuthorFolder(illust.user?.name, illust.user?.id)
@@ -100,28 +105,12 @@ class IllustGalleryExporter @Inject constructor(
         }
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val isVideo = mimeType.startsWith("video/")
-                exportMediaToMediaStore(
-                    sourceFile = sourceFile,
-                    fileName = fileName,
-                    mimeType = mimeType,
-                    authorSubDir = authorSubDir,
-                    isVideo = isVideo,
-                )
+                exportMediaToMediaStore(sourceFile, fileName, mimeType, authorSubDir, mimeType.startsWith("video/"))
             } else {
                 exportToAppDir(sourceFile, fileName, authorSubDir)
             }
-        }.onFailure { e ->
-            Log.w(TAG, "导出动图到相册失败: illust=$illustId, ext=$extension", e)
-        }
+        }.onFailure { e -> Log.w(TAG, failureLog, e) }
     }
-
-    private fun exportToMediaStore(
-        sourceFile: File,
-        fileName: String,
-        mimeType: String,
-        authorSubDir: String?,
-    ) = exportMediaToMediaStore(sourceFile, fileName, mimeType, authorSubDir, isVideo = false)
 
     private fun exportMediaToMediaStore(
         sourceFile: File,

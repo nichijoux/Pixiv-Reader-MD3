@@ -3,6 +3,9 @@ package com.pixiv.reader.core.network.download
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.network.util.optBoolean
+import com.pixiv.reader.core.network.util.optInt
+import com.pixiv.reader.core.network.util.optString
 
 /**
  * 批量下载用户作品配置契约（使用 Gson JsonObject 显式键序列化，零反射、免受 R8 混淆影响且纯 JVM 可单测）。
@@ -65,15 +68,6 @@ data class BatchDownloadSpec(
                 unmeteredOnly = obj.optBoolean("unmeteredOnly", true),
             )
         }.getOrNull()
-
-        private fun JsonObject.optString(key: String, default: String): String =
-            get(key)?.takeIf { !it.isJsonNull }?.asString ?: default
-
-        private fun JsonObject.optBoolean(key: String, default: Boolean): Boolean =
-            get(key)?.takeIf { !it.isJsonNull }?.asBoolean ?: default
-
-        private fun JsonObject.optInt(key: String, default: Int): Int =
-            get(key)?.takeIf { !it.isJsonNull }?.asInt ?: default
     }
 }
 

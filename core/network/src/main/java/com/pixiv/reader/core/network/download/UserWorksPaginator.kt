@@ -13,6 +13,10 @@ import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
 import com.pixiv.reader.core.network.model.bestCoverUrl
 import com.pixiv.reader.core.network.model.toPages
+import com.pixiv.reader.core.network.util.optBoolean
+import com.pixiv.reader.core.network.util.optInt
+import com.pixiv.reader.core.network.util.optLong
+import com.pixiv.reader.core.network.util.optString
 
 data class ScannedBatchItem(
     val artifactKey: String,
@@ -66,58 +70,29 @@ object UserWorksPaginator {
         rawNextUrl: String?,
         seenKeys: MutableSet<String>,
         visitedUrls: Set<String>,
-    ): ScanPageOutcome {
-        val remaining = remainingBudget(spec.maxPerCategory, collectedInPhase)
-        val accepted = mutableListOf<ScannedBatchItem>()
-        var collected = collectedInPhase
-
-        for (illust in illusts) {
-            if (remaining != null && accepted.size >= remaining) break
-            if (illust.id <= 0L) continue
-            // 首期不含动图大批量导出
-            if (illust.isGif()) continue
-            if (spec.excludeR18 && isIllustR18(illust)) continue
-            val key = ArtifactKey.illust(illust.id)
-            if (!seenKeys.add(key)) continue
-            val expectedPages = illust.page_count.coerceAtLeast(1)
-            accepted += ScannedBatchItem(
-                artifactKey = key,
-                targetType = "illust",
-                targetId = illust.id,
-                format = "",
-                scopeKey = "",
-                title = illust.title.orEmpty(),
-                expectedPageCount = expectedPages,
-                metaJson = encodeIllustMeta(illust),
-            )
-            collected++
-        }
-
-        val reachedLimit = spec.maxPerCategory > 0 && collected >= spec.maxPerCategory
-        val normalizedNext = rawNextUrl?.takeIf { it.isNotBlank() }
-        if (reachedLimit || normalizedNext == null) {
-            return ScanPageOutcome(
-                items = accepted,
-                nextPhase = nextPhaseAfter(spec, currentPhase),
-                nextUrl = null,
-                nextCollectedInPhase = 0,
-            )
-        }
-        val stalled = normalizedNext == currentUrl || normalizedNext in visitedUrls
-        if (stalled) {
-            return ScanPageOutcome(
-                items = accepted,
-                nextPhase = currentPhase,
-                nextUrl = normalizedNext,
-                nextCollectedInPhase = collected,
-                stalled = true,
-            )
-        }
-        return ScanPageOutcome(
-            items = accepted,
-            nextPhase = currentPhase,
-            nextUrl = normalizedNext,
-            nextCollectedInPhase = collected,
+    ): ScanPageOutcome = processPage(
+        spec = spec,
+        currentPhase = currentPhase,
+        currentUrl = currentUrl,
+        collectedInPhase = collectedInPhase,
+        items = illusts,
+        rawNextUrl = rawNextUrl,
+        seenKeys = seenKeys,
+        visitedUrls = visitedUrls,
+    ) { illust ->
+        // 首期不含动图大批量导出
+        if (illust.id <= 0L || illust.isGif() || (spec.excludeR18 && isIllustR18(illust))) return@processPage null
+        val key = ArtifactKey.illust(illust.id)
+        if (!seenKeys.add(key)) return@processPage null
+        ScannedBatchItem(
+            artifactKey = key,
+            targetType = "illust",
+            targetId = illust.id,
+            format = "",
+            scopeKey = "",
+            title = illust.title.orEmpty(),
+            expectedPageCount = illust.page_count.coerceAtLeast(1),
+            metaJson = encodeIllustMeta(illust),
         )
     }
 
@@ -129,56 +104,58 @@ object UserWorksPaginator {
         rawNextUrl: String?,
         seenKeys: MutableSet<String>,
         visitedUrls: Set<String>,
+    ): ScanPageOutcome = processPage(
+        spec = spec,
+        currentPhase = BatchDownloadEntity.PHASE_NOVEL,
+        currentUrl = currentUrl,
+        collectedInPhase = collectedInPhase,
+        items = novels,
+        rawNextUrl = rawNextUrl,
+        seenKeys = seenKeys,
+        visitedUrls = visitedUrls,
+    ) { novel ->
+        if (novel.id <= 0L || (spec.excludeR18 && isNovelR18(novel))) return@processPage null
+        val key = ArtifactKey.novel(novel.id, spec.novelFormat, scopeKey = "")
+        if (!seenKeys.add(key)) return@processPage null
+        ScannedBatchItem(
+            artifactKey = key,
+            targetType = "novel",
+            targetId = novel.id,
+            format = spec.novelFormat,
+            scopeKey = "",
+            title = novel.title.orEmpty(),
+            expectedPageCount = 1,
+            metaJson = null,
+        )
+    }
+
+    private inline fun <T> processPage(
+        spec: BatchDownloadSpec,
+        currentPhase: String,
+        currentUrl: String?,
+        collectedInPhase: Int,
+        items: List<T>,
+        rawNextUrl: String?,
+        seenKeys: MutableSet<String>,
+        visitedUrls: Set<String>,
+        mapItem: (T) -> ScannedBatchItem?,
     ): ScanPageOutcome {
         val remaining = remainingBudget(spec.maxPerCategory, collectedInPhase)
         val accepted = mutableListOf<ScannedBatchItem>()
         var collected = collectedInPhase
-
-        for (novel in novels) {
+        for (item in items) {
             if (remaining != null && accepted.size >= remaining) break
-            if (novel.id <= 0L) continue
-            if (spec.excludeR18 && isNovelR18(novel)) continue
-            val key = ArtifactKey.novel(novel.id, spec.novelFormat, scopeKey = "")
-            if (!seenKeys.add(key)) continue
-            accepted += ScannedBatchItem(
-                artifactKey = key,
-                targetType = "novel",
-                targetId = novel.id,
-                format = spec.novelFormat,
-                scopeKey = "",
-                title = novel.title.orEmpty(),
-                expectedPageCount = 1,
-                metaJson = null,
-            )
+            val mapped = mapItem(item) ?: continue
+            accepted += mapped
             collected++
         }
-
         val reachedLimit = spec.maxPerCategory > 0 && collected >= spec.maxPerCategory
         val normalizedNext = rawNextUrl?.takeIf { it.isNotBlank() }
         if (reachedLimit || normalizedNext == null) {
-            return ScanPageOutcome(
-                items = accepted,
-                nextPhase = nextPhaseAfter(spec, BatchDownloadEntity.PHASE_NOVEL),
-                nextUrl = null,
-                nextCollectedInPhase = 0,
-            )
+            return ScanPageOutcome(accepted, nextPhaseAfter(spec, currentPhase), nextUrl = null, nextCollectedInPhase = 0)
         }
         val stalled = normalizedNext == currentUrl || normalizedNext in visitedUrls
-        if (stalled) {
-            return ScanPageOutcome(
-                items = accepted,
-                nextPhase = BatchDownloadEntity.PHASE_NOVEL,
-                nextUrl = normalizedNext,
-                nextCollectedInPhase = collected,
-                stalled = true,
-            )
-        }
-        return ScanPageOutcome(
-            items = accepted,
-            nextPhase = BatchDownloadEntity.PHASE_NOVEL,
-            nextUrl = normalizedNext,
-            nextCollectedInPhase = collected,
-        )
+        return ScanPageOutcome(accepted, currentPhase, normalizedNext, collected, stalled = stalled)
     }
 
     fun toEntities(
@@ -278,18 +255,6 @@ object UserWorksPaginator {
             is_bookmarked = obj.optBoolean("isBookmarked", false),
         )
     }.getOrNull()
-
-    private fun JsonObject.optString(key: String, default: String): String =
-        get(key)?.takeIf { !it.isJsonNull }?.asString ?: default
-
-    private fun JsonObject.optInt(key: String, default: Int): Int =
-        get(key)?.takeIf { !it.isJsonNull }?.asInt ?: default
-
-    private fun JsonObject.optLong(key: String, default: Long): Long =
-        get(key)?.takeIf { !it.isJsonNull }?.asLong ?: default
-
-    private fun JsonObject.optBoolean(key: String, default: Boolean): Boolean =
-        get(key)?.takeIf { !it.isJsonNull }?.asBoolean ?: default
 
     private fun remainingBudget(maxPerCategory: Int, collectedInPhase: Int): Int? =
         if (maxPerCategory > 0) (maxPerCategory - collectedInPhase).coerceAtLeast(0) else null

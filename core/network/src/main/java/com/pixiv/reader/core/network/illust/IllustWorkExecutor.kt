@@ -138,24 +138,23 @@ class IllustWorkExecutor @Inject constructor(
         val nextBase = if (single) 100 else ((index + 1) * 100) / total
         val span = nextBase - base
 
-        downloadEntryDao.upsert(
-            DownloadEntryEntity(
-                targetId = illust.id,
-                targetType = IllustDownloadWorker.TARGET_TYPE,
-                title = illust.title.orEmpty(),
-                coverUrl = illust.bestCoverUrl,
-                localPath = dir.path,
-                status = DownloadEntryEntity.STATUS_DOWNLOADING,
-                progress = base,
-                pageCount = total,
-                width = illust.width,
-                height = illust.height,
-                payloadJson = illust.snapshotPayload(),
-                activeBatchId = activeBatchId,
-                authorId = illust.user?.id?.takeIf { it > 0L },
-                authorName = illust.user?.name,
-            ),
+        val baseEntry = DownloadEntryEntity(
+            targetId = illust.id,
+            targetType = IllustDownloadWorker.TARGET_TYPE,
+            title = illust.title.orEmpty(),
+            coverUrl = illust.bestCoverUrl,
+            localPath = dir.path,
+            status = DownloadEntryEntity.STATUS_DOWNLOADING,
+            progress = base,
+            pageCount = total,
+            width = illust.width,
+            height = illust.height,
+            payloadJson = illust.snapshotPayload(),
+            activeBatchId = activeBatchId,
+            authorId = illust.user?.id?.takeIf { it > 0L },
+            authorName = illust.user?.name,
         )
+        downloadEntryDao.upsert(baseEntry)
 
         var lastWritten = base
         var lastWriteAt = 0L
@@ -203,21 +202,12 @@ class IllustWorkExecutor @Inject constructor(
         }
         // 终态统一将 activeBatchId 置 null，避免后续独立重试或通知分流沿用旧批次归属。
         downloadEntryDao.upsert(
-            DownloadEntryEntity(
-                targetId = illust.id,
-                targetType = IllustDownloadWorker.TARGET_TYPE,
-                title = illust.title.orEmpty(),
-                coverUrl = illust.bestCoverUrl,
-                localPath = dir.path,
+            baseEntry.copy(
                 status = if (isLast) DownloadEntryEntity.STATUS_DONE else DownloadEntryEntity.STATUS_DOWNLOADING,
                 progress = if (isLast) 100 else nextBase.coerceIn(0, 100),
-                pageCount = total,
                 width = if (page.width > 0) page.width else fileWidth.takeIf { it > 0 } ?: illust.width,
                 height = if (page.height > 0) page.height else fileHeight.takeIf { it > 0 } ?: illust.height,
-                payloadJson = illust.snapshotPayload(),
                 activeBatchId = if (isLast) null else activeBatchId,
-                authorId = illust.user?.id?.takeIf { it > 0L },
-                authorName = illust.user?.name,
             ),
         )
     }

@@ -290,58 +290,27 @@ object NovelParser {
             when (val c = raw[i]) {
                 '\\' -> {
                     if (i + 1 >= raw.length) return null
-                    when (val next = raw[i + 1]) {
-                        'n' -> {
-                            sb.append('\n'); i += 2
-                        }
-
-                        'r' -> {
-                            sb.append('\r'); i += 2
-                        }
-
-                        't' -> {
-                            sb.append('\t'); i += 2
-                        }
-
-                        'b' -> {
-                            sb.append('\b'); i += 2
-                        }
-
-                        'f' -> {
-                            sb.append('\u000C'); i += 2
-                        }
-
-                        '"' -> {
-                            sb.append('"'); i += 2
-                        }
-
-                        '\\' -> {
-                            sb.append('\\'); i += 2
-                        }
-
-                        '/' -> {
-                            sb.append('/'); i += 2
-                        }
-
-                        'u' -> {
-                            if (i + 5 < raw.length) {
-                                val hex = raw.substring(i + 2, i + 6)
-                                sb.append(hex.toIntOrNull(16)?.toChar() ?: next)
-                                i += 6
-                            } else {
-                                return null
-                            }
-                        }
-
-                        else -> {
-                            sb.append(next); i += 2
-                        }
+                    val next = raw[i + 1]
+                    if (next == 'u') {
+                        if (i + 5 >= raw.length) return null
+                        sb.append(raw.substring(i + 2, i + 6).toIntOrNull(16)?.toChar() ?: next)
+                        i += 6
+                    } else {
+                        sb.append(
+                            when (next) {
+                                'n' -> '\n'
+                                'r' -> '\r'
+                                't' -> '\t'
+                                'b' -> '\b'
+                                'f' -> '\u000C'
+                                else -> next
+                            },
+                        )
+                        i += 2
                     }
                 }
 
-                '"' -> {
-                    return sb.toString()
-                }
+                '"' -> return sb.toString()
 
                 else -> {
                     sb.append(c)

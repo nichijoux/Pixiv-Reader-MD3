@@ -152,6 +152,18 @@ interface BatchDownloadDao {
         return true
     }
 
+    private suspend fun BatchDownloadEntity.withRecountedStats(
+        batchId: Long,
+        now: Long,
+        failedOverride: Int? = null,
+    ): BatchDownloadEntity = copy(
+        discoveredCount = countItems(batchId),
+        completedCount = countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_DONE),
+        skippedCount = countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_SKIPPED),
+        failedCount = failedOverride ?: countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_FAILED),
+        updatedAt = now,
+    )
+
     /** 原子落盘单条终态并按实表重算计数；校验代次防止过期 Worker 写脏已取消/已重试批次。 */
     @Transaction
     suspend fun recordItemOutcomeIfGeneration(
@@ -165,27 +177,8 @@ interface BatchDownloadDao {
     ): Boolean {
         val batch = getBatch(batchId) ?: return false
         if (batch.runGeneration != expectedGeneration || batch.isTerminal) return false
-        updateItem(
-            item.copy(
-                status = newStatus,
-                attemptCount = attemptCount,
-                lastError = lastError,
-                updatedAt = now,
-            ),
-        )
-        val total = countItems(batchId)
-        val done = countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_DONE)
-        val skipped = countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_SKIPPED)
-        val failed = countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_FAILED)
-        updateBatch(
-            batch.copy(
-                discoveredCount = total,
-                completedCount = done,
-                skippedCount = skipped,
-                failedCount = failed,
-                updatedAt = now,
-            ),
-        )
+        updateItem(item.copy(status = newStatus, attemptCount = attemptCount, lastError = lastError, updatedAt = now))
+        updateBatch(batch.withRecountedStats(batchId, now))
         return true
     }
 
@@ -200,10 +193,6 @@ interface BatchDownloadDao {
         if (!batch.isActive) return false
         if (requiredOwnerAccountId != null && batch.ownerAccountId != requiredOwnerAccountId) return false
         markUnfinishedItemsCancelled(batchId, now)
-        val total = countItems(batchId)
-        val done = countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_DONE)
-        val skipped = countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_SKIPPED)
-        val failed = countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_FAILED)
         updateBatch(
             batch.copy(
                 status = BatchDownloadEntity.STATUS_CANCELLED,
@@ -211,12 +200,7 @@ interface BatchDownloadDao {
                 runGeneration = batch.runGeneration + 1,
                 currentItemTitle = null,
                 nextRetryAt = null,
-                discoveredCount = total,
-                completedCount = done,
-                skippedCount = skipped,
-                failedCount = failed,
-                updatedAt = now,
-            ),
+            ).withRecountedStats(batchId, now),
         )
         return true
     }
@@ -255,10 +239,6 @@ interface BatchDownloadDao {
     ): Boolean {
         val batch = getBatch(batchId) ?: return false
         if (batch.runGeneration != expectedGeneration || batch.isTerminal) return false
-        val total = countItems(batchId)
-        val done = countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_DONE)
-        val skipped = countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_SKIPPED)
-        val failed = countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_FAILED)
         updateBatch(
             batch.copy(
                 status = terminalStatus,
@@ -266,12 +246,7 @@ interface BatchDownloadDao {
                 currentItemTitle = null,
                 lastErrorCode = errorCode,
                 nextRetryAt = null,
-                discoveredCount = total,
-                completedCount = done,
-                skippedCount = skipped,
-                failedCount = failed,
-                updatedAt = now,
-            ),
+            ).withRecountedStats(batchId, now),
         )
         return true
     }
@@ -304,9 +279,6 @@ interface BatchDownloadDao {
         val hasPendingItems = countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_PENDING) > 0
         if (!hasScanWork && !hasPendingItems) return null
 
-        val total = countItems(batchId)
-        val done = countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_DONE)
-        val skipped = countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_SKIPPED)
         val newGeneration = batch.runGeneration + 1
         updateBatch(
             batch.copy(
@@ -314,16 +286,11 @@ interface BatchDownloadDao {
                 activeLockKey = lockKey,
                 runGeneration = newGeneration,
                 continuationCount = 0,
-                discoveredCount = total,
-                completedCount = done,
-                skippedCount = skipped,
-                failedCount = 0,
                 currentItemTitle = null,
                 lastErrorCode = null,
                 nextRetryAt = null,
                 dismissed = 0,
-                updatedAt = now,
-            ),
+            ).withRecountedStats(batchId, now, failedOverride = 0),
         )
         return newGeneration
     }

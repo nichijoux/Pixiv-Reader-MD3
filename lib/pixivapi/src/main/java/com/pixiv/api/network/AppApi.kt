@@ -1,7 +1,6 @@
 package com.pixiv.api.network
 
 import com.pixiv.api.model.*
-import okhttp3.MultipartBody
 import okhttp3.ResponseBody
 import retrofit2.http.*
 
@@ -26,10 +25,6 @@ interface AppApi {
         @Query("type") type: String,
         @Query("offset") offset: Int? = null,
     ): IllustResponse
-
-    /** [contentType] = illust / manga。 */
-    @GET("v1/illust/new")
-    suspend fun getNewIllusts(@Query("content_type") contentType: String): IllustResponse
 
     @GET("v1/user/bookmarks/illust")
     suspend fun getUserBookmarkedIllusts(
@@ -160,32 +155,12 @@ interface AppApi {
     @GET("v2/user/detail")
     suspend fun getUserDetail(@Query("user_id") userId: Long): UserResponse
 
-    @GET("v1/user/me/state")
-    suspend fun getSelfState(): SelfProfile
-
     @GET("v1/user/following")
     suspend fun getFollowingUsers(
         @Query("user_id") userId: Long,
         @Query("restrict") restrict: String,
         @Query("offset") offset: Int? = null,
     ): UserPreviewResponse
-
-    @GET("v1/user/follower")
-    suspend fun getFollowers(@Query("user_id") userId: Long): UserPreviewResponse
-
-    @GET("v1/user/mypixiv")
-    suspend fun getMypixivUsers(@Query("user_id") userId: Long): UserPreviewResponse
-
-    @GET("v1/user/follow/detail")
-    suspend fun getFollowDetail(@Query("user_id") userId: Long): UserFollowDetail
-
-    @Multipart
-    @POST("v1/user/profile/edit")
-    suspend fun updateUserProfile(@Part parts: List<MultipartBody.Part>): NullResponse
-
-    @FormUrlEncoded
-    @POST("v1/user/workspace/edit")
-    suspend fun editWorkspace(@FieldMap fields: Map<String, String>): NullResponse
 
     @GET("v1/user/bookmark-tags/illust")
     suspend fun getIllustBookmarkTags(
@@ -211,10 +186,6 @@ interface AppApi {
     @GET("v1/illust/bookmark/users")
     suspend fun getIllustBookmarkUsers(@Query("illust_id") illustId: Long): UserPreviewResponse
 
-    /** 画师开启接受约稿时才有；单页返回、无 next_url。 */
-    @GET("v1/user/request-plans")
-    suspend fun getUserRequestPlans(@Query("user_id") userId: Long): UserRequestPlansResponse
-
     /** 筛选选项按当前账号动态下发，不可硬编码。 */
     @GET("v1/search/options")
     suspend fun searchOptions(
@@ -224,12 +195,6 @@ interface AppApi {
         @Query("include_translated_tag_results") includeTranslatedTagResults: Boolean = true,
         @Query("search_ai_type") searchAiType: Int = 0,
     ): SearchOptionsResponse
-
-    @GET("idp-urls")
-    suspend fun getIdpUrls(): IdpUrlsResponse
-
-    @GET("v1/user/profile/presets")
-    suspend fun getPresets(): Preset
 
     // ── 收藏 / 关注操作 ─────────────────────────────────────────────────────
 
@@ -289,12 +254,6 @@ interface AppApi {
 
     @GET("v1/novel/follow")
     suspend fun getFollowingNovels(@Query("restrict") restrict: String): NovelResponse
-
-    @GET("v2/illust/mypixiv")
-    suspend fun getMypixivIllusts(): IllustResponse
-
-    @GET("v1/novel/mypixiv")
-    suspend fun getMypixivNovels(): NovelResponse
 
     // ── 评论 ────────────────────────────────────────────────────────────────
 
@@ -357,9 +316,6 @@ interface AppApi {
         @Query("tag") tag: String? = null,
     ): NovelResponse
 
-    @GET("v1/novel/new")
-    suspend fun getNewNovels(): NovelResponse
-
     // ── 系列 ────────────────────────────────────────────────────────────────
 
     @GET("v2/novel/series")
@@ -412,25 +368,6 @@ interface AppApi {
     @GET("v1/notification/view-more")
     suspend fun getNotificationMore(@Query("notification_id") notificationId: Long): NotificationListResponse
 
-    @GET("v1/info/latest")
-    suspend fun getLatestInfo(): InfoLatestResponse
-
-    @GET("v1/info/list")
-    suspend fun getInfoList(@Query("cid") cid: Int): InfoListResponse
-
-    // ── 举报 ────────────────────────────────────────────────────────────────
-
-    @GET("v1/illust/report/topic-list")
-    suspend fun getReportTopicList(): IllustReportTopicListResponse
-
-    @FormUrlEncoded
-    @POST("v2/illust/report")
-    suspend fun reportIllust(
-        @Field("illust_id") illustId: Long,
-        @Field("topic_id") topicId: Int,
-        @Field("description") description: String,
-    ): NullResponse
-
     // ── 通用翻页 ────────────────────────────────────────────────────────────
 
     /**
@@ -450,16 +387,7 @@ interface AppApi {
     suspend fun getNextComments(@Url nextUrl: String): CommentResponse
 
     @GET
-    suspend fun getNextTrendingTags(@Url nextUrl: String): TrendingTagsResponse
-
-    @GET
     suspend fun getNextArticles(@Url nextUrl: String): ArticlesResponse
-
-    @GET
-    suspend fun getNextBookmarkTags(@Url nextUrl: String): BookmarkTagResponse
-
-    @GET
-    suspend fun getNextNovelMarkers(@Url nextUrl: String): NovelMarkerResponse
 
     @GET
     suspend fun getNextNovelSeries(@Url nextUrl: String): NovelSeriesListResponse
@@ -478,7 +406,4 @@ interface AppApi {
 
     @GET
     suspend fun getNextIllustSeries(@Url nextUrl: String): IllustSeriesResp
-
-    @GET
-    suspend fun getNextSimpleUsers(@Url nextUrl: String): SimpleUserResponse
 }

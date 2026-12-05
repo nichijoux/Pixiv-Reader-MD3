@@ -1,7 +1,6 @@
 package com.pixiv.api.model
 
 import com.pixiv.api.Pageable
-import com.google.gson.annotations.SerializedName
 import java.io.Serializable
 
 /**
@@ -11,10 +10,6 @@ import java.io.Serializable
 // ── 通用 ─────────────────────────────────────────────────────────────────────
 
 class NullResponse : Serializable
-
-data class ErrorResponse(
-    val error: ErrorBody? = null,
-) : Serializable
 
 data class ErrorBody(
     val message: String? = null,
@@ -124,22 +119,6 @@ data class Workspace(
     val workspace_image_url: Any? = null,
 ) : Serializable
 
-data class SelfProfile(
-    val profile: User? = null,
-    val user_state: UserState? = null,
-) : Serializable
-
-data class UserState(
-    val is_mail_authorized: Boolean = false,
-    val has_mail_address: Boolean = false,
-    val has_changed_pixiv_id: Boolean = false,
-    val can_change_pixiv_id: Boolean = false,
-    val has_password: Boolean = false,
-    val require_policy_agreement: Boolean = false,
-    val no_login_method: Boolean = false,
-    val is_user_restricted: Boolean = false,
-) : Serializable
-
 data class UserPreview(
     val user: User? = null,
     val illusts: List<Illust> = emptyList(),
@@ -154,10 +133,6 @@ data class UserPreviewResponse(
     override val items: List<UserPreview> get() = user_previews
     override val nextPageUrl: String? get() = next_url
 }
-
-data class UserFollowDetail(
-    val followed: Boolean = false,
-) : Serializable
 
 data class MutedHistory(
     val mute_tags: List<MuteTag>? = null,
@@ -368,12 +343,6 @@ data class NovelRecommendResponse(
     override val items: List<Novel> get() = novels
     override val nextPageUrl: String? get() = next_url
 }
-
-/** 仅保留 URL 模型：正文经 /webview/v2/novel 直取 ResponseBody。 */
-data class NovelDetailV2(
-    val id: Long = 0L,
-    val html: String? = null,
-) : Serializable
 
 // ── 系列 ────────────────────────────────────────────────────────────────────
 
@@ -627,48 +596,6 @@ data class NotificationViewMore(
     val title: String? = null,
 ) : Serializable
 
-/** /v1/info/latest —— 按 category 分块，无 next_url */
-data class InfoLatestResponse(
-    val categorized_infos: List<CategorizedInfo> = emptyList(),
-) : Serializable, Pageable<CategorizedInfo> {
-    override val items: List<CategorizedInfo> get() = categorized_infos
-    override val nextPageUrl: String? get() = null
-}
-
-/** /v1/info/list?cid=N —— 单一分类完整列表，可翻页（注意字段是单数 categorized_info） */
-data class InfoListResponse(
-    val categorized_info: CategorizedInfo? = null,
-    val next_url: String? = null,
-) : Serializable, Pageable<InfoItem> {
-    override val items: List<InfoItem> get() = categorized_info?.info_list ?: emptyList()
-    override val nextPageUrl: String? get() = next_url
-}
-
-data class CategorizedInfo(
-    val category_id: Int = 0,
-    val category_title: String? = null,
-    val info_list: List<InfoItem> = emptyList(),
-) : Serializable
-
-data class InfoItem(
-    val id: Long = 0L,
-    val title: String? = null,
-    val date: String? = null,
-    val url: String? = null,
-    val is_recent: Boolean = false,
-) : Serializable
-
-// ── 举报 ────────────────────────────────────────────────────────────────────
-
-data class IllustReportTopicListResponse(
-    val topic_list: List<IllustReportTopic> = emptyList(),
-) : Serializable
-
-data class IllustReportTopic(
-    val topic_id: Int = 0,
-    val topic_title: String? = null,
-) : Serializable
-
 // ── 搜索联想 ────────────────────────────────────────────────────────────────
 
 data class AutocompleteTag(
@@ -679,72 +606,6 @@ data class AutocompleteTag(
 data class AutocompleteResponse(
     val tags: List<AutocompleteTag> = emptyList(),
 ) : Serializable
-
-// ── IDP 配置（/idp-urls）──────────────────────────────────────────────────────
-
-/**
- * /idp-urls 响应 —— pixiv 官方账号体系相关 URL 配置。
- * 字段名是带连字符的（account-edit 等），需 @SerializedName。
- */
-data class IdpUrlsResponse(
-    @SerializedName("account-edit") val accountEdit: String? = null,
-    @SerializedName("account-leave-prepare") val accountLeavePrepare: String? = null,
-    @SerializedName("account-leave-status") val accountLeaveStatus: String? = null,
-    @SerializedName("account-setting-prepare") val accountSettingPrepare: String? = null,
-    @SerializedName("auth-token") val authToken: String? = null,
-    @SerializedName("auth-token-redirect-uri") val authTokenRedirectUri: String? = null,
-) : Serializable
-
-// ── 约稿方案（/v1/user/request-plans）────────────────────────────────────────
-
-/** 约稿方案列表（单页返回，无 next_url） */
-data class UserRequestPlansResponse(
-    val request_plans: List<RequestPlan>? = null,
-    val user: User? = null,
-    val user_profile: RequestPlanUserProfile? = null,
-) : Serializable
-
-data class RequestPlanUserProfile(
-    val background_image_url: String? = null,
-) : Serializable
-
-/** 单个约稿方案。standard_price 单位日元；ai_type: 1=非AI 2=AI */
-data class RequestPlan(
-    val id: Long = 0L,
-    val standard_price: Int = 0,
-    val accept_flags: RequestPlanAcceptFlags? = null,
-    val ai_type: Int = 0,
-    val title: RequestPlanText? = null,
-    val description: RequestPlanText? = null,
-    val image_urls: RequestPlanImageUrls? = null,
-) : Serializable
-
-data class RequestPlanAcceptFlags(
-    val adult: Boolean = false,
-    val anonymous: Boolean = false,
-    val illust: Boolean = false,
-    val ugoira: Boolean = false,
-    val manga: Boolean = false,
-    val novel: Boolean = false,
-) : Serializable
-
-/** 服务端把标题/说明拆成原文 + 译文 */
-data class RequestPlanText(
-    val original: String? = null,
-    val original_lang: String? = null,
-    val translation: String? = null,
-) : Serializable {
-    fun display(): String = translation?.takeIf { it.isNotBlank() }
-        ?: original?.takeIf { it.isNotBlank() }
-        ?: ""
-}
-
-data class RequestPlanImageUrls(
-    val cover: String? = null,
-    val card: String? = null,
-) : Serializable {
-    fun cardOrCover(): String? = card?.takeIf { it.isNotBlank() } ?: cover
-}
 
 // ── 搜索选项（/v1/search/options）────────────────────────────────────────────
 
@@ -796,42 +657,3 @@ data class SearchLangOption(
     val code: String? = null,
     val name: String? = null,
 ) : Serializable
-
-// ── 个人资料预设（/v1/user/profile/presets）──────────────────────────────────
-
-data class Preset(
-    val profile_presets: ProfilePresets? = null,
-) : Serializable
-
-data class ProfilePresets(
-    val default_profile_image_urls: ImageUrls? = null,
-    val addresses: List<PresetAddress> = emptyList(),
-    val countries: List<PresetCountry> = emptyList(),
-    val jobs: List<PresetJob> = emptyList(),
-) : Serializable
-
-data class PresetAddress(
-    val id: Int = 0,
-    val name: String? = null,
-    val is_global: Boolean = false,
-) : Serializable
-
-data class PresetCountry(
-    val code: String? = null,
-    val name: String? = null,
-) : Serializable
-
-data class PresetJob(
-    val id: Int = 0,
-    val name: String? = null,
-) : Serializable
-
-// ── 简单用户列表（收藏该作品的用户等）───────────────────────────────────────
-
-data class SimpleUserResponse(
-    val users: List<User> = emptyList(),
-    val next_url: String? = null,
-) : Serializable, Pageable<User> {
-    override val items: List<User> get() = users
-    override val nextPageUrl: String? get() = next_url
-}

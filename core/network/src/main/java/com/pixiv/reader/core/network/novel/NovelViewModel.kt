@@ -107,12 +107,12 @@ class NovelViewModel @Inject constructor(
         // 同步跨页小说收藏与作者关注覆写流，保证卡片与详情双向一致。
         viewModelScope.launch {
             combine(_novel, favoriteActions.novelBookmarks) { current, map ->
-                val targetId = current?.id ?: 0L
-                targetId to map[targetId]
+                (current?.id ?: 0L).let { id -> id to map[id] }
             }.distinctUntilChanged().collect { (targetId, bookmarked) ->
-                if (targetId <= 0L || bookmarked == null) return@collect
-                if (!_bookmarkState.value.inFlight && _bookmarkState.value.isOn != bookmarked) {
-                    _bookmarkState.value = if (bookmarked) ToggleUiState.ON else ToggleUiState.OFF
+                if (targetId > 0L && bookmarked != null &&
+                    !_bookmarkState.value.inFlight && _bookmarkState.value.isOn != bookmarked
+                ) {
+                    _bookmarkState.value = ToggleUiState.from(bookmarked)
                     bookmarkEditor.onTargetLoaded(bookmarked)
                 }
             }
@@ -121,9 +121,9 @@ class NovelViewModel @Inject constructor(
             combine(_novel, favoriteActions.followedUsers) { current, map ->
                 current?.user?.id?.let { uid -> uid to map[uid] }
             }.distinctUntilChanged().collect { pair ->
-                val (_, followed) = pair ?: return@collect
-                if (followed != null && !_authorFollowState.value.inFlight && _authorFollowState.value.isOn != followed) {
-                    _authorFollowState.value = if (followed) ToggleUiState.ON else ToggleUiState.OFF
+                val followed = pair?.second ?: return@collect
+                if (!_authorFollowState.value.inFlight && _authorFollowState.value.isOn != followed) {
+                    _authorFollowState.value = ToggleUiState.from(followed)
                 }
             }
         }
@@ -168,11 +168,11 @@ class NovelViewModel @Inject constructor(
                 }
                 _novel.value = detail
                 val bookmarked = detail.is_bookmarked == true
-                _bookmarkState.value = if (bookmarked) ToggleUiState.ON else ToggleUiState.OFF
+                _bookmarkState.value = ToggleUiState.from(bookmarked)
                 favoriteActions.setNovelBookmarkState(detail.id, bookmarked)
                 bookmarkEditor.onTargetLoaded(bookmarked)
                 // 详情内嵌 user.is_followed 可能缺失，用 user/detail 权威刷新关注态（失败保留内嵌值）
-                _authorFollowState.value = if (detail.user?.is_followed == true) ToggleUiState.ON else ToggleUiState.OFF
+                _authorFollowState.value = ToggleUiState.from(detail.user?.is_followed == true)
                 detail.user?.id?.let { loadAuthorFollowState(it, id) }
                 recordHistory(detail)
                 loadProgress(id)
@@ -222,9 +222,7 @@ class NovelViewModel @Inject constructor(
                 .onSuccess { resp ->
                     if ((_novel.value?.id ?: requestedId) != expectedNovelId) return@onSuccess
                     _seriesNovels.value = resp.novels.orEmpty()
-                    _watchlistState.value =
-                        if (resp.novel_series_detail?.watchlist_added == true) ToggleUiState.ON
-                        else ToggleUiState.OFF
+                    _watchlistState.value = ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
                 }
         }
     }
@@ -274,7 +272,7 @@ class NovelViewModel @Inject constructor(
                 .onSuccess { resp ->
                     if ((_novel.value?.id ?: requestedId) != expectedNovelId) return@onSuccess
                     resp.user?.is_followed?.let { followed ->
-                        _authorFollowState.value = if (followed) ToggleUiState.ON else ToggleUiState.OFF
+                        _authorFollowState.value = ToggleUiState.from(followed)
                         favoriteActions.setUserFollowState(userId, followed)
                     }
                 }

@@ -71,19 +71,6 @@ object PixivConstants {
 
     // 图片请求必须带 Referer，否则 403
     const val IMAGE_REFERER = "https://app-api.pixiv.net/"
-
-    // 常用官方账号（用于识别官方运营/志愿者内容）
-    object OfficialUsers {
-        const val PIXIV = 11L
-        const val PXV_SENSEI = 17391869L
-        const val MANGAPIXIV = 14792128L
-        const val PIXIVISION = 12848282L
-        const val PXV_SKETCH = 15241365L
-        const val PIXIV_MARKET = 1085317L
-        const val FANBOX = 20390859L
-
-        val all = listOf(PIXIV, PXV_SENSEI, MANGAPIXIV, PIXIVISION, PXV_SKETCH, PIXIV_MARKET, FANBOX)
-    }
 }
 
 /** 通用分页契约：所有列表接口都用 [nextPageUrl] 做游标翻页 */

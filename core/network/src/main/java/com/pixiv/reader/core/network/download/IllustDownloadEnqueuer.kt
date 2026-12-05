@@ -1,11 +1,7 @@
 package com.pixiv.reader.core.network.download
 
 import android.content.Context
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.await
-import androidx.work.workDataOf
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
@@ -91,32 +87,20 @@ class IllustDownloadEnqueuer @Inject constructor(
                         authorId = illust.user?.id?.takeIf { it > 0L },
                         authorName = illust.user?.name,
                     )
-                    val request = (if (isGif) {
-                        OneTimeWorkRequestBuilder<UgoiraExportWorker>()
-                            .setInputData(
-                                workDataOf(
-                                    UgoiraExportWorker.KEY_ILLUST_ID to illust.id,
-                                    UgoiraExportWorker.KEY_FORMAT to UgoiraExportFormat.MP4.format,
-                                ),
-                            )
-                    } else {
-                        OneTimeWorkRequestBuilder<IllustDownloadWorker>()
-                            .setInputData(workDataOf(IllustDownloadWorker.KEY_ILLUST_ID to illust.id))
-                    })
-                        .setConstraints(DownloadQueue.networkConstraints())
-                        .addTag(workTag)
-                        .build()
-
-                    downloadEntryDao.upsert(pending)
-                    try {
-                        workManager.enqueueUniqueWork(workTag, ExistingWorkPolicy.KEEP, request).await()
-                    } catch (e: Exception) {
-                        if (downloadEntryDao.get(targetType, illust.id, format) == pending) {
-                            if (previous == null) downloadEntryDao.delete(pending)
-                            else downloadEntryDao.upsert(previous)
-                        }
-                        throw e
-                    }
+                    val request = DownloadQueue.buildIllustOrUgoiraWorkRequest(
+                        targetId = illust.id,
+                        isGif = isGif,
+                        ugoiraFormat = UgoiraExportFormat.MP4,
+                        workTag = workTag,
+                    )
+                    DownloadQueue.enqueueWithRollback(
+                        workManager = workManager,
+                        dao = downloadEntryDao,
+                        workTag = workTag,
+                        request = request,
+                        pending = pending,
+                        previous = previous,
+                    )
                     ItemEnqueueOutcome.ENQUEUED
                 }
 

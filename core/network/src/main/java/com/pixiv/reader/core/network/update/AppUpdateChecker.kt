@@ -1,6 +1,8 @@
 package com.pixiv.reader.core.network.update
 
 import com.google.gson.JsonParser
+import com.pixiv.reader.core.network.util.optLong
+import com.pixiv.reader.core.network.util.optString
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -123,27 +125,24 @@ class AppUpdateChecker @Inject constructor() {
     internal fun parseRelease(json: String): AppRelease? {
         if (json.isBlank()) return null
         val obj = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull() ?: return null
-        val tag = obj.get("tag_name")?.takeIf { !it.isJsonNull }?.asString ?: return null
+        val tag = obj.optString("tag_name")
         if (tag.isBlank()) return null
         val assets = obj.get("assets")
             ?.takeIf { it.isJsonArray }
             ?.asJsonArray
             ?.mapNotNull { elem ->
                 val item = elem.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
-                val name = item.get("name")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
-                val downloadUrl = item.get("browser_download_url")
-                    ?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
-                val sizeBytes = item.get("size")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+                val name = item.optString("name").trim()
+                val downloadUrl = item.optString("browser_download_url").trim()
                 if (name.isEmpty() || downloadUrl.isEmpty()) return@mapNotNull null
-                AppReleaseAsset(name = name, downloadUrl = downloadUrl, sizeBytes = sizeBytes)
+                AppReleaseAsset(name = name, downloadUrl = downloadUrl, sizeBytes = item.optLong("size", 0L))
             }
             .orEmpty()
         return AppRelease(
             tagName = tag,
-            name = obj.get("name")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
-            body = obj.get("body")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
-            htmlUrl = obj.get("html_url")?.takeIf { !it.isJsonNull }?.asString
-                ?: "https://github.com/nichijoux/Pixiv-Reader-MD3/releases",
+            name = obj.optString("name"),
+            body = obj.optString("body"),
+            htmlUrl = obj.optString("html_url", "https://github.com/nichijoux/Pixiv-Reader-MD3/releases"),
             assets = assets,
         )
     }

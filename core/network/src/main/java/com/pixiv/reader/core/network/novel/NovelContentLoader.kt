@@ -5,6 +5,7 @@ import android.util.Log
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.network.BuildConfig
 import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.reader.core.network.util.optStringOrNull
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.parser.NovelParser
@@ -39,14 +40,8 @@ class NovelContentLoader @Inject constructor(
         Log.i(TAG, "novel[$novelId] webNovel=${webNovel != null} tei=${webNovel?.textEmbeddedImages?.size ?: 0}")
         val imageUrlsBase = webNovel?.textEmbeddedImages
             ?.mapNotNull { (file, info) ->
-                val urls = info?.urls
-                val url = urls?.get("1200x1200")
-                    ?: urls?.get("480mw")
-                    ?: urls?.get("240mw")
-                    ?: urls?.get("original")
-                    ?: info?.url
-                if (url.isNullOrBlank()) return@mapNotNull null
-                "uploadedimage:$file" to url
+                val url = bestEmbeddedImageUrl({ info?.urls?.get(it) }, info?.url)
+                if (url.isNullOrBlank()) null else "uploadedimage:$file" to url
             }
             ?.toMap()
             ?: emptyMap()
@@ -199,9 +194,7 @@ private fun extractUploadedImages(element: com.google.gson.JsonElement?): Map<St
         }
         element.isJsonArray -> element.asJsonArray.mapNotNull { el ->
             val obj = el as? com.google.gson.JsonObject ?: return@mapNotNull null
-            val id = obj.get("novelImageId")?.takeIf { it.isJsonPrimitive }?.asString
-                ?: obj.get("id")?.takeIf { it.isJsonPrimitive }?.asString
-                ?: return@mapNotNull null
+            val id = obj.optStringOrNull("novelImageId") ?: obj.optStringOrNull("id") ?: return@mapNotNull null
             id to obj
         }
         else -> emptyList()
@@ -209,15 +202,16 @@ private fun extractUploadedImages(element: com.google.gson.JsonElement?): Map<St
     val result = mutableMapOf<String, String>()
     entries.forEach { (id, info) ->
         val urls = info.get("urls")?.takeIf { it.isJsonObject }?.asJsonObject
-        val url = urls?.get("1200x1200")?.takeIf { it.isJsonPrimitive }?.asString
-            ?: urls?.get("480mw")?.takeIf { it.isJsonPrimitive }?.asString
-            ?: urls?.get("240mw")?.takeIf { it.isJsonPrimitive }?.asString
-            ?: urls?.get("original")?.takeIf { it.isJsonPrimitive }?.asString
-            ?: info.get("url")?.takeIf { it.isJsonPrimitive }?.asString
+        val url = bestEmbeddedImageUrl({ urls?.optStringOrNull(it) }, info.optStringOrNull("url"))
         if (!url.isNullOrBlank()) result["uploadedimage:$id"] = url
     }
     return result
 }
+
+private val EMBEDDED_IMAGE_KEYS = arrayOf("1200x1200", "480mw", "240mw", "original")
+
+private inline fun bestEmbeddedImageUrl(lookup: (String) -> String?, fallback: String?): String? =
+    EMBEDDED_IMAGE_KEYS.firstNotNullOfOrNull(lookup) ?: fallback
 
 /**
  * 定位 pixiv 全局对象中的 `novel:` 并做字符串感知的成对括号匹配（正文 text 可能含未转义的

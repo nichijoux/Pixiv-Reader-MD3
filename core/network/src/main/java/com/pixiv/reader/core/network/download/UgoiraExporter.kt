@@ -93,9 +93,13 @@ class UgoiraExporter @Inject constructor(
                     zipFile.path
                 }
 
-                UgoiraExportFormat.MP4 -> encodeMp4(illustId, format, entries, dir, illust)
+                UgoiraExportFormat.MP4 -> encodeFrames(illustId, format, entries, dir, "mp4") { w, h, d, f, out, p ->
+                    Mp4FrameEncoder().encode(width = w, height = h, delaysMs = d, frameAt = f, out = out, onProgress = p)
+                }
 
-                UgoiraExportFormat.GIF -> encodeGif(illustId, format, entries, dir)
+                UgoiraExportFormat.GIF -> encodeFrames(illustId, format, entries, dir, "gif") { w, h, d, f, out, p ->
+                    GifFrameEncoder().encode(width = w, height = h, delaysMs = d, frameAt = f, out = out, onProgress = p)
+                }
             }
 
             if (format == UgoiraExportFormat.MP4 || format == UgoiraExportFormat.GIF) {
@@ -145,58 +149,32 @@ class UgoiraExporter @Inject constructor(
         }
     }
 
-    private suspend fun encodeMp4(
+    private suspend fun encodeFrames(
         illustId: Long,
         format: UgoiraExportFormat,
         entries: List<UgoiraFrame>,
         dir: File,
-        illust: Illust?,
+        ext: String,
+        encode: suspend (
+            width: Int,
+            height: Int,
+            delaysMs: IntArray,
+            frameAt: (Int) -> android.graphics.Bitmap?,
+            out: File,
+            onProgress: suspend (Int, Int) -> Unit,
+        ) -> Result<*>,
     ): String {
-        val out = File(dir, "ugoira_$illustId.mp4")
+        val out = File(dir, "ugoira_$illustId.$ext")
         val (width, height) = decodeBounds(entries.first().file)
         val delays = IntArray(entries.size) { entries[it].delayMs }
         val last = intArrayOf(49)
-        Mp4FrameEncoder().encode(
-            width = width,
-            height = height,
-            delaysMs = delays,
-            frameAt = { index -> BitmapFactory.decodeFile(entries[index].file.path) },
-            out = out,
-            onProgress = { done, total ->
-                val overall = 50 + done * 50 / total
-                if (overall > last[0]) {
-                    last[0] = overall
-                    updateProgress(illustId, format, overall)
-                }
-            },
-        ).getOrThrow()
-        return out.path
-    }
-
-    private suspend fun encodeGif(
-        illustId: Long,
-        format: UgoiraExportFormat,
-        entries: List<UgoiraFrame>,
-        dir: File,
-    ): String {
-        val out = File(dir, "ugoira_$illustId.gif")
-        val (width, height) = decodeBounds(entries.first().file)
-        val delays = IntArray(entries.size) { entries[it].delayMs }
-        val last = intArrayOf(49)
-        GifFrameEncoder().encode(
-            width = width,
-            height = height,
-            delaysMs = delays,
-            frameAt = { index -> BitmapFactory.decodeFile(entries[index].file.path) },
-            out = out,
-            onProgress = { done, total ->
-                val overall = 50 + done * 50 / total
-                if (overall > last[0]) {
-                    last[0] = overall
-                    updateProgress(illustId, format, overall)
-                }
-            },
-        ).getOrThrow()
+        encode(width, height, delays, { BitmapFactory.decodeFile(entries[it].file.path) }, out) { done, total ->
+            val overall = 50 + done * 50 / total
+            if (overall > last[0]) {
+                last[0] = overall
+                updateProgress(illustId, format, overall)
+            }
+        }.getOrThrow()
         return out.path
     }
 

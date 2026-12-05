@@ -68,11 +68,6 @@ class AppUpdateDownloader @Inject constructor(
     @Volatile
     private var downloadJob: Job? = null
 
-    fun selectAssetForDevice(
-        release: AppRelease,
-        supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList(),
-    ): AppReleaseAsset? = selectApkAsset(release.assets, supportedAbis)
-
     /** 若无匹配当前 ABI 的 APK 返回 false，调用方可退回浏览器打开 Release 页。 */
     fun startDownload(
         release: AppRelease,
@@ -174,12 +169,6 @@ class AppUpdateDownloader @Inject constructor(
         downloadJob?.cancel()
         downloadJob = null
         _state.value = UpdateDownloadState.Idle
-    }
-
-    fun clearFinishedOrFailed() {
-        if (_state.value !is UpdateDownloadState.Downloading) {
-            _state.value = UpdateDownloadState.Idle
-        }
     }
 
     companion object {

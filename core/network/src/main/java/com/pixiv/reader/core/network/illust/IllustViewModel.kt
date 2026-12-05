@@ -4,11 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.await
-import androidx.work.workDataOf
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
@@ -19,12 +15,12 @@ import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.download.ArtifactKey
+import com.pixiv.reader.core.network.download.ClaimOutcome
 import com.pixiv.reader.core.network.download.DownloadClaimRegistry
 import com.pixiv.reader.core.network.download.DownloadQueue
 import com.pixiv.reader.core.network.favorite.BookmarkEditor
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
-import com.pixiv.reader.core.network.download.UgoiraExportWorker
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.model.bestCoverUrl
@@ -134,23 +130,23 @@ class IllustViewModel @Inject constructor(
     init {
         // 同步跨页收藏与关注覆写流（如从全屏查看器或列表卡片操作后返回详情页时实时更新）。
         viewModelScope.launch {
-            combine(_illustId, favoriteActions.illustBookmarks) { id, map ->
-                id to map[id]
-            }.distinctUntilChanged().collect { (id, bookmarked) ->
-                if (id <= 0L || bookmarked == null || _illust.value?.id != id) return@collect
-                if (!_bookmarkState.value.inFlight && _bookmarkState.value.isOn != bookmarked) {
-                    _bookmarkState.value = if (bookmarked) ToggleUiState.ON else ToggleUiState.OFF
-                    bookmarkEditor.onTargetLoaded(bookmarked)
+            combine(_illustId, favoriteActions.illustBookmarks) { id, map -> id to map[id] }
+                .distinctUntilChanged().collect { (id, bookmarked) ->
+                    if (id > 0L && bookmarked != null && _illust.value?.id == id &&
+                        !_bookmarkState.value.inFlight && _bookmarkState.value.isOn != bookmarked
+                    ) {
+                        _bookmarkState.value = ToggleUiState.from(bookmarked)
+                        bookmarkEditor.onTargetLoaded(bookmarked)
+                    }
                 }
-            }
         }
         viewModelScope.launch {
             combine(_illust, favoriteActions.followedUsers) { ill, map ->
                 ill?.user?.id?.let { uid -> uid to map[uid] }
             }.distinctUntilChanged().collect { pair ->
-                val (_, followed) = pair ?: return@collect
-                if (followed != null && !_authorFollowState.value.inFlight && _authorFollowState.value.isOn != followed) {
-                    _authorFollowState.value = if (followed) ToggleUiState.ON else ToggleUiState.OFF
+                val followed = pair?.second ?: return@collect
+                if (!_authorFollowState.value.inFlight && _authorFollowState.value.isOn != followed) {
+                    _authorFollowState.value = ToggleUiState.from(followed)
                 }
             }
         }
@@ -178,11 +174,10 @@ class IllustViewModel @Inject constructor(
             _illust.value = ill
             _pages.value = cached.pages
             val bookmarked = favoriteActions.illustBookmarks.value[id] ?: (ill.is_bookmarked == true)
-            _bookmarkState.value = if (bookmarked) ToggleUiState.ON else ToggleUiState.OFF
+            _bookmarkState.value = ToggleUiState.from(bookmarked)
             bookmarkEditor.onTargetLoaded(bookmarked)
-            val authorId = ill.user?.id
-            val followed = authorId?.let { favoriteActions.followedUsers.value[it] } ?: (ill.user?.is_followed == true)
-            _authorFollowState.value = if (followed) ToggleUiState.ON else ToggleUiState.OFF
+            val followed = ill.user?.id?.let { favoriteActions.followedUsers.value[it] } ?: (ill.user?.is_followed == true)
+            _authorFollowState.value = ToggleUiState.from(followed)
             _isLoading.value = false
             loadJob = viewModelScope.launch {
                 ill.series?.id?.takeIf { it > 0L }?.let { seriesId ->
@@ -222,12 +217,11 @@ class IllustViewModel @Inject constructor(
                 _pages.value = resolvedPages
                 detailCache[ill.id] = CachedIllustDetail(ill, resolvedPages)
                 val bookmarked = ill.is_bookmarked == true
-                _bookmarkState.value = if (bookmarked) ToggleUiState.ON else ToggleUiState.OFF
+                _bookmarkState.value = ToggleUiState.from(bookmarked)
                 favoriteActions.setIllustBookmarkState(ill.id, bookmarked)
                 bookmarkEditor.onTargetLoaded(bookmarked)
                 // 先展示详情随附的关注态，再用对应作者和系列的详情各自校正。
-                val embeddedFollowed = ill.user?.is_followed == true
-                _authorFollowState.value = if (embeddedFollowed) ToggleUiState.ON else ToggleUiState.OFF
+                _authorFollowState.value = ToggleUiState.from(ill.user?.is_followed == true)
                 ill.user?.id?.let { userId -> launch { loadAuthorFollowState(userId) } }
                 ill.series?.id?.takeIf { it > 0L }?.let { seriesId ->
                     launch { loadSeriesWatchlistState(seriesId) }
@@ -279,7 +273,7 @@ class IllustViewModel @Inject constructor(
         try {
             val followed = pixivRepository.api.getUserDetail(userId).user?.is_followed ?: return
             currentCoroutineContext().ensureActive()
-            _authorFollowState.value = if (followed) ToggleUiState.ON else ToggleUiState.OFF
+            _authorFollowState.value = ToggleUiState.from(followed)
             favoriteActions.setUserFollowState(userId, followed)
         } catch (e: CancellationException) {
             throw e
@@ -304,7 +298,7 @@ class IllustViewModel @Inject constructor(
             val watching = pixivRepository.api.getIllustSeries(seriesId)
                 .illust_series_detail?.watchlist_added ?: return
             currentCoroutineContext().ensureActive()
-            _seriesWatchlistState.value = if (watching) ToggleUiState.ON else ToggleUiState.OFF
+            _seriesWatchlistState.value = ToggleUiState.from(watching)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -426,21 +420,7 @@ class IllustViewModel @Inject constructor(
         val format = if (isGif) ugoiraFormat.format else ""
         val workTag = DownloadQueue.workTag(targetType, targetId, format, "")
         // 网络约束：断网时 Worker 挂起（条目停留待同步），联网自动开始；tag 供删除时精确取消与去重入队。
-        val request = (if (isGif) {
-            OneTimeWorkRequestBuilder<UgoiraExportWorker>()
-                .setInputData(
-                    workDataOf(
-                        UgoiraExportWorker.KEY_ILLUST_ID to targetId,
-                        UgoiraExportWorker.KEY_FORMAT to ugoiraFormat.format,
-                    )
-                )
-        } else {
-            OneTimeWorkRequestBuilder<IllustDownloadWorker>()
-                .setInputData(workDataOf(IllustDownloadWorker.KEY_ILLUST_ID to targetId))
-        })
-            .setConstraints(DownloadQueue.networkConstraints())
-            .addTag(workTag)
-            .build()
+        val request = DownloadQueue.buildIllustOrUgoiraWorkRequest(targetId, isGif, ugoiraFormat, workTag)
         val pending = DownloadEntryEntity(
             targetId = targetId,
             targetType = targetType,
@@ -462,26 +442,22 @@ class IllustViewModel @Inject constructor(
                 withContext(NonCancellable + Dispatchers.IO) {
                     downloadEnqueueMutex.withLock {
                         val claimed = downloadClaimRegistry.withClaim(artifactKey) {
-                            val workManager = WorkManager.getInstance(context)
                             val previous = downloadEntryDao.get(targetType, targetId, format)
                             if (previous?.activeBatchId != null) return@withClaim false
                             val alreadyActive = previous?.status == DownloadEntryEntity.STATUS_PENDING ||
                                 previous?.status == DownloadEntryEntity.STATUS_DOWNLOADING
-                            if (!alreadyActive) {
-                                downloadEntryDao.upsert(pending)
-                            }
-                            try {
-                                workManager.enqueueUniqueWork(workTag, ExistingWorkPolicy.KEEP, request).await()
-                            } catch (e: Exception) {
-                                if (!alreadyActive && downloadEntryDao.get(targetType, targetId, format) == pending) {
-                                    if (previous == null) downloadEntryDao.delete(pending)
-                                    else downloadEntryDao.upsert(previous)
-                                }
-                                throw e
-                            }
+                            DownloadQueue.enqueueWithRollback(
+                                workManager = WorkManager.getInstance(context),
+                                dao = downloadEntryDao,
+                                workTag = workTag,
+                                request = request,
+                                pending = pending,
+                                previous = previous,
+                                writePending = !alreadyActive,
+                            )
                             true
                         }
-                        if (claimed is com.pixiv.reader.core.network.download.ClaimOutcome.Busy) return@withLock
+                        if (claimed is ClaimOutcome.Busy) return@withLock
                     }
                 }
                 sendMessage(UiMessage(CoreR.string.core_illust_download_started))

@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.session
 
+import com.pixiv.api.model.NovelSeriesResp
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -16,6 +17,15 @@ data class SeriesDetailInfo(
     val isConcluded: Boolean?,
     val totalChars: Int = 0,
     val updatedAt: String? = null,
+)
+
+fun NovelSeriesResp.toDetailInfo(): SeriesDetailInfo = SeriesDetailInfo(
+    coverUrl = novel_series_first_novel?.image_urls?.medium
+        ?: novel_series_first_novel?.image_urls?.square_medium,
+    caption = novel_series_detail?.caption,
+    isConcluded = novel_series_detail?.is_concluded,
+    totalChars = novel_series_detail?.total_character_count ?: 0,
+    updatedAt = novel_series_latest_novel?.create_date,
 )
 
 /**
