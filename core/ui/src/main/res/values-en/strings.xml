@@ -104,6 +104,7 @@
     <string name="detail_expand">Show more</string>
     <string name="detail_collapse">Collapse</string>
     <string name="detail_section_related">Related works</string>
+    <string name="detail_bookmark">Bookmark</string>
     <string name="detail_bookmarked">Bookmarked</string>
     <string name="detail_download">Download</string>
     <string name="detail_comments">Comments</string>

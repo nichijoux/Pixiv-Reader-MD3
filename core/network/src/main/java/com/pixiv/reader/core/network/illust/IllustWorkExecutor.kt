@@ -208,6 +208,7 @@ class IllustWorkExecutor @Inject constructor(
                 width = if (page.width > 0) page.width else fileWidth.takeIf { it > 0 } ?: illust.width,
                 height = if (page.height > 0) page.height else fileHeight.takeIf { it > 0 } ?: illust.height,
                 activeBatchId = if (isLast) null else activeBatchId,
+                updatedAt = System.currentTimeMillis(),
             ),
         )
     }

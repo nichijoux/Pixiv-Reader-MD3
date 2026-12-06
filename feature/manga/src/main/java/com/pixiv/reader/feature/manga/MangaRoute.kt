@@ -29,6 +29,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -220,23 +221,26 @@ fun MangaRoute(
                             }
                             MangaContentType.UGOIRA -> null
                         }
-                        MangaContentList(
-                            paged = paged,
-                            isRefreshing = isRefreshing,
-                            emptyText = stringResource(emptyTextRes),
-                            rankingBanner = banner,
-                            ugoiraLoader = if (tab == MangaContentType.UGOIRA) viewModel.ugoiraLoader else null,
-                            onLoadMore = viewModel::loadMore,
-                            onRetry = viewModel::retry,
-                            // 平板（pane 启用）→ 选中进右栏详情；手机 → 全屏路由跳转
-                            onOpenIllust = { id ->
-                                if (detailPaneEnabled) selectedIllustId = id else onOpenIllust(id)
-                            },
-                            onOpenUser = onOpenUser,
-                            onToggleFavorite = { id, fav -> viewModel.toggleIllustFavorite(id, fav) },
-                            onTagClick = onSearchTag,
-                            scrollToTopKey = reselectKey,
-                        )
+                        // 按内容类型隔离组合状态，避免切换漫画/插画/动图时复用同一瀑布流滚动位置与预取计数。
+                        key(tab) {
+                            MangaContentList(
+                                paged = paged,
+                                isRefreshing = isRefreshing,
+                                emptyText = stringResource(emptyTextRes),
+                                rankingBanner = banner,
+                                ugoiraLoader = if (tab == MangaContentType.UGOIRA) viewModel.ugoiraLoader else null,
+                                onLoadMore = viewModel::loadMore,
+                                onRetry = viewModel::retry,
+                                // 平板（pane 启用）→ 选中进右栏详情；手机 → 全屏路由跳转
+                                onOpenIllust = { id ->
+                                    if (detailPaneEnabled) selectedIllustId = id else onOpenIllust(id)
+                                },
+                                onOpenUser = onOpenUser,
+                                onToggleFavorite = { id, fav -> viewModel.toggleIllustFavorite(id, fav) },
+                                onTagClick = onSearchTag,
+                                scrollToTopKey = reselectKey,
+                            )
+                        }
                     }
                 }
             },

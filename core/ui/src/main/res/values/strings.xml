@@ -103,6 +103,7 @@
     <string name="detail_expand">展开</string>
     <string name="detail_collapse">收起</string>
     <string name="detail_section_related">相关作品</string>
+    <string name="detail_bookmark">收藏</string>
     <string name="detail_bookmarked">已收藏</string>
     <string name="detail_download">下载</string>
     <string name="detail_comments">评论</string>

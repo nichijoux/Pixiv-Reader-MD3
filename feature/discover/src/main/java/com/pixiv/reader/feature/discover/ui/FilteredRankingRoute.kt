@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
 import com.pixiv.reader.core.ui.component.card.IllustCard
+import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
@@ -151,6 +152,9 @@ private fun FilteredRankingScreen(
                         onOpenUser = onOpenUser,
                         onOpenViewer = onOpenViewer,
                         onSearchTag = onSearchTag,
+                        strings = defaultIllustDetailStrings().copy(
+                            expand = stringResource(R.string.ranking_detail_expand),
+                        ),
                     )
                 },
             )

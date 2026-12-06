@@ -184,10 +184,12 @@ fun <T> RankingList(
                                 FeedPhase.CONTENT -> RankingPage(
                                     modeValue = mode.value,
                                     items = items,
+                                    isLoading = isLoading,
                                     canContinue = canContinue,
                                     isLoadingMore = isLoadingMore,
                                     hasMore = hasMore,
                                     error = error,
+                                    onRetry = onRetry,
                                     onLoadMore = onLoadMore,
                                     emptyText = emptyText,
                                     filter = filter,
@@ -220,10 +222,12 @@ fun <T> RankingList(
 private fun <T> RankingPage(
     modeValue: String,
     items: List<T>,
+    isLoading: Boolean,
     canContinue: Boolean,
     isLoadingMore: Boolean,
     hasMore: Boolean,
     error: String?,
+    onRetry: (String) -> Unit,
     onLoadMore: (String) -> Unit,
     emptyText: String,
     filter: ((T) -> Boolean)?,
@@ -233,6 +237,22 @@ private fun <T> RankingPage(
     itemContent: @Composable (T, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 外层 AnimatedContent 退场淡出期间仍会随最新状态重组；保留内部三态保护，避免切换日期时短暂闪现空态。
+    when (feedPhase(loading = isLoading, hasItems = items.isNotEmpty() || canContinue, hasError = error != null)) {
+        FeedPhase.LOADING -> {
+            LoadingBox(modifier)
+            return
+        }
+        FeedPhase.ERROR -> {
+            ErrorBox(message = error, onRetry = { onRetry(modeValue) }, modifier = modifier)
+            return
+        }
+        FeedPhase.EMPTY -> {
+            EmptyBox(emptyText, modifier)
+            return
+        }
+        FeedPhase.CONTENT -> Unit
+    }
     val contentFilter = LocalContentFilter.current
     // 名次取该项在原始 items 中的位置 + 1（过滤只隐藏不匹配项，不重排）。
     // 结果随 (items, filterKey, contentFilter) 记忆：filter 谓词本身不稳定，避免每次重组全量重算

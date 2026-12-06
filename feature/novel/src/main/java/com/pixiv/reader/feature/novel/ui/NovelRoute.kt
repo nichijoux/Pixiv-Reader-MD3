@@ -61,7 +61,7 @@ import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ranking.ui.RankingBanner
 import com.pixiv.reader.core.ui.component.card.SeriesCard
-import com.pixiv.reader.core.ui.component.card.toSeriesCardData
+import com.pixiv.reader.core.ui.component.card.SeriesCardData
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.network.novel.NovelViewModel
@@ -455,10 +455,22 @@ private fun NovelWatchlistTab(
                 verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
             ) {
                 items(items, key = { it.id }) { series ->
+                    val info = infos[series.id]
                     SeriesCard(
-                        data = series.toSeriesCardData(
-                            info = infos[series.id],
-                            maskedTitle = stringResource(R.string.novel_watchlist_masked),
+                        data = SeriesCardData(
+                            title = if (series.isMasked) {
+                                stringResource(R.string.novel_watchlist_masked)
+                            } else {
+                                series.title
+                            },
+                            coverUrl = info?.coverUrl,
+                            caption = info?.caption,
+                            isConcluded = info?.isConcluded,
+                            partsCount = series.published_content_count,
+                            totalChars = info?.totalChars ?: 0,
+                            updatedAt = series.last_published_content_datetime?.take(10),
+                            authorName = series.user?.name,
+                            authorAvatarUrl = series.user?.profile_image_urls?.best(),
                         ),
                         onClick = {
                             Log.d(

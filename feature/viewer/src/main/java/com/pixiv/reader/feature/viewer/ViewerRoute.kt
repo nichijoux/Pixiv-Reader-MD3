@@ -119,10 +119,13 @@ fun ViewerRoute(
     LaunchedEffect(pages.size) {
         if (pages.isNotEmpty()) {
             val target = viewModel.initialPage.coerceIn(0, pages.size - 1)
-            if (target > 0) {
-                pagerState.scrollToPage(target)
-                listState.scrollToItem(target)
-            }
+            if (target > 0) pagerState.scrollToPage(target)
+        }
+    }
+    LaunchedEffect(pages.size) {
+        if (pages.isNotEmpty()) {
+            val target = viewModel.initialPage.coerceIn(0, pages.size - 1)
+            if (target > 0) listState.scrollToItem(target)
         }
     }
     var anyZoomed by remember { mutableStateOf(false) }
