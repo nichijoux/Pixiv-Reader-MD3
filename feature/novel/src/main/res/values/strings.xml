@@ -89,6 +89,11 @@
     <string name="novel_export_create_failed">无法创建导出文件</string>
     <string name="novel_export_write_failed">无法写入导出文件</string>
     <string name="novel_continue_reading">继续阅读</string>
+    <string name="novel_continue_reading_clear">清除</string>
+    <string name="novel_continue_reading_clear_title">清除继续阅读</string>
+    <string name="novel_continue_reading_clear_message">将清除所有在线小说的阅读进度，本地文件进度不受影响，此操作不可撤销。</string>
+    <string name="novel_continue_reading_cleared">已清除继续阅读记录</string>
+    <string name="novel_continue_reading_remove_cd">移除此继续阅读记录</string>
     <string name="novel_resume_untitled">未命名小说</string>
     <string name="novel_resume_chapter_label">第 %1$d 章</string>
     <string name="novel_resume_reading_label">阅读中</string>

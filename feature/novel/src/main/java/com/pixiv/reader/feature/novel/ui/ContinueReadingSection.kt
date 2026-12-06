@@ -23,11 +23,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,15 +43,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.ui.component.card.SeriesBookCover
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.image.PixivImage
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
+import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
 import com.pixiv.reader.core.ui.theme.Sizes
@@ -64,10 +75,13 @@ private val ProgressBarHeight = 4.dp
 internal fun ContinueReadingSection(
     entries: List<ReadingProgressEntity>,
     onOpenReader: (Long) -> Unit,
+    onRemoveEntry: (ReadingProgressEntity) -> Unit,
+    onClearAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // 保留退场动画期间的最后一帧内容，避免清空缓存时高度瞬间塌陷
     var displayEntries by remember { mutableStateOf(entries) }
+    var confirmClearAll by remember { mutableStateOf(false) }
     if (entries.isNotEmpty()) {
         displayEntries = entries
     }
@@ -79,14 +93,40 @@ internal fun ContinueReadingSection(
         modifier = modifier.fillMaxWidth().heroReturnChrome(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            SectionTitle(
-                text = stringResource(R.string.novel_continue_reading),
-                icon = Icons.AutoMirrored.Filled.MenuBook,
-                accent = SettingAccentTeal,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = Spacing.md, end = Spacing.lg, top = Spacing.smPlus),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = Spacing.md, end = Spacing.sm, top = Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SectionTitle(
+                    text = stringResource(R.string.novel_continue_reading),
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    accent = SettingAccentTeal,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = { confirmClearAll = true },
+                    shape = AppShapes.pill,
+                    contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp),
+                    modifier = Modifier.padding(bottom = Spacing.xsPlus),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                    Text(
+                        text = stringResource(R.string.novel_continue_reading_clear),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(start = Spacing.xxs),
+                    )
+                }
+            }
             LazyRow(
                 contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.smPlus),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
@@ -95,10 +135,26 @@ internal fun ContinueReadingSection(
                     ContinueReadingCard(
                         entry = entry,
                         onClick = { onOpenReader(entry.novelId) },
+                        onRemove = { onRemoveEntry(entry) },
+                        modifier = animateFeedItem(Modifier, motion),
                     )
                 }
             }
         }
+    }
+
+    if (confirmClearAll) {
+        ConfirmDialog(
+            title = stringResource(R.string.novel_continue_reading_clear_title),
+            message = stringResource(R.string.novel_continue_reading_clear_message),
+            confirmText = stringResource(R.string.novel_continue_reading_clear),
+            variant = ConfirmDialogVariant.DANGER,
+            onConfirm = {
+                confirmClearAll = false
+                onClearAll()
+            },
+            onDismiss = { confirmClearAll = false },
+        )
     }
 }
 
@@ -106,6 +162,8 @@ internal fun ContinueReadingSection(
 private fun ContinueReadingCard(
     entry: ReadingProgressEntity,
     onClick: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val accent = resolveAccent(SettingAccentTeal)
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -113,9 +171,10 @@ private fun ContinueReadingCard(
     val progress = entry.percentage.coerceIn(0, 100)
     val title = entry.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.novel_resume_untitled)
     val interaction = remember { MutableInteractionSource() }
+    val haptic = rememberHapticCue()
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .width(CardWidth)
             .pressScale(interaction)
             .clip(AppShapes.large)
@@ -155,14 +214,42 @@ private fun ContinueReadingCard(
                 .height(CoverHeight),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(start = Spacing.xs)
+                        .size(Sizes.s20)
+                        .clip(CircleShape)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.novel_continue_reading_remove_cd),
+                            onClick = {
+                                haptic(PixivHaptics.HapticCue.SELECT)
+                                onRemove()
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.novel_continue_reading_remove_cd),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

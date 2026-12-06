@@ -13,6 +13,7 @@ import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
+import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.favorite.FavoriteActions
@@ -21,6 +22,7 @@ import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SeriesDetailInfo
 import com.pixiv.reader.core.network.session.SeriesDetailLoader
 import com.pixiv.reader.core.network.session.toDetailInfo
+import com.pixiv.reader.feature.novel.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -42,7 +44,7 @@ class NovelFeedViewModel @Inject constructor(
     private val seriesDetailLoader: SeriesDetailLoader,
     private val favoriteActions: FavoriteActions,
     private val snapshotStore: FeedSnapshotStore,
-    readingProgressDao: ReadingProgressDao,
+    private val readingProgressDao: ReadingProgressDao,
 ) : MessageViewModel() {
 
     /** 排查隐藏系列闪退：`adb logcat -s NovelWatchlist`。 */
@@ -239,6 +241,25 @@ class NovelFeedViewModel @Inject constructor(
 
     /** 取真实落盘值而非 stateIn 占位（首帧定位用）。 */
     suspend fun loadDefaultTab(): NovelDefaultTab = userPreferences.novelDefaultTab.first()
+
+    /** 移除单条继续阅读记录；系列小说按 seriesId 清理，避免旧分册重新冒出。 */
+    fun removeContinueReading(entry: ReadingProgressEntity) {
+        viewModelScope.launch {
+            if (entry.seriesId > 0L) {
+                readingProgressDao.deleteOnlineBySeries(entry.seriesId)
+            } else {
+                readingProgressDao.deleteOnlineByNovel(entry.novelId)
+            }
+        }
+    }
+
+    /** 清除全部在线小说阅读进度（不影响本地 TXT/EPUB/MD 文件进度）。 */
+    fun clearContinueReading() {
+        viewModelScope.launch {
+            readingProgressDao.clearOnlineProgress()
+            sendMessage(UiMessage(R.string.novel_continue_reading_cleared))
+        }
+    }
 
     fun toggleNovelFavorite(novelId: Long, nowFavorite: Boolean) {
         if (!pendingFavorites.add(novelId)) return

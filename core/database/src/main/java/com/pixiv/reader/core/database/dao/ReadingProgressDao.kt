@@ -39,6 +39,12 @@ interface ReadingProgressDao {
     @Delete
     suspend fun delete(entity: ReadingProgressEntity)
 
+    @Query("DELETE FROM reading_progress WHERE sourceKey = '' AND novelId = :novelId")
+    suspend fun deleteOnlineByNovel(novelId: Long)
+
+    @Query("DELETE FROM reading_progress WHERE sourceKey = '' AND seriesId = :seriesId")
+    suspend fun deleteOnlineBySeries(seriesId: Long)
+
     @Query("DELETE FROM reading_progress WHERE sourceKey = ''")
     suspend fun clearOnlineProgress()
 }

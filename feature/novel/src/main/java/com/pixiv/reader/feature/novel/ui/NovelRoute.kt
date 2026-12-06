@@ -235,7 +235,12 @@ fun NovelRoute(
                                 )
                             }
                         }
-                        ContinueReadingSection(recentReading, onOpenReader)
+                        ContinueReadingSection(
+                            entries = recentReading,
+                            onOpenReader = onOpenReader,
+                            onRemoveEntry = viewModel::removeContinueReading,
+                            onClearAll = viewModel::clearContinueReading,
+                        )
                         HorizontalPager(
                             state = pagerState,
                             modifier = Modifier.weight(1f),
