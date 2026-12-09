@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tag
@@ -46,6 +47,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.pixiv.api.model.AutocompleteTag
+import com.pixiv.reader.core.common.parse.PixivLink
+import com.pixiv.reader.core.common.parse.PixivLinkType
 import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -60,7 +63,9 @@ private data class IdQuickOpenAction(
 @Composable
 internal fun SuggestionList(
     suggestions: List<AutocompleteTag>,
+    parsedLink: PixivLink?,
     numericId: Long?,
+    onOpenLink: () -> Unit,
     onOpenNovel: (Long) -> Unit,
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
@@ -72,6 +77,26 @@ internal fun SuggestionList(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = navBarBottom),
     ) {
+        if (parsedLink != null) {
+            item(key = "url_quick_open") {
+                val label = when (parsedLink.type) {
+                    PixivLinkType.ILLUST -> stringResource(R.string.search_open_link_illust, parsedLink.id)
+                    PixivLinkType.NOVEL -> stringResource(R.string.search_open_link_novel, parsedLink.id)
+                    PixivLinkType.USER -> stringResource(R.string.search_open_link_user, parsedLink.id)
+                    PixivLinkType.SERIES, PixivLinkType.MANGA_SERIES ->
+                        stringResource(R.string.search_open_link_series, parsedLink.id)
+                    PixivLinkType.TAG -> stringResource(R.string.search_open_link_tag, parsedLink.tag.orEmpty())
+                }
+                IdQuickOpenCard(
+                    icon = Icons.Filled.Link,
+                    label = label,
+                    onClick = onOpenLink,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                )
+            }
+        }
         if (numericId != null) {
             item(key = "id_quick_open_header") {
                 IdQuickOpenHeader(numericId = numericId)
@@ -124,7 +149,7 @@ internal fun SuggestionList(
                 }
             }
         }
-        if (suggestions.isEmpty() && numericId == null) {
+        if (suggestions.isEmpty() && numericId == null && parsedLink == null) {
             item {
                 Text(
                     text = stringResource(R.string.search_hint),

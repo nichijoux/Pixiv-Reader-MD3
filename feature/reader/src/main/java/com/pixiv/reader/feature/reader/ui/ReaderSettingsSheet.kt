@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Palette
@@ -38,6 +40,7 @@ import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +97,7 @@ fun ReaderSettingsSheet(
     onDismiss: () -> Unit,
 ) {
     val hasCustomFont = prefs.customFontPath.isNotBlank()
+    var advancedExpanded by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -111,103 +115,35 @@ fun ReaderSettingsSheet(
             )
 
             SettingsSectionTitle(R.string.reader_settings_section_typography, Icons.Filled.FormatSize, SettingAccentAmber)
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus)) {
-                TypographyCard(
-                    title = stringResource(R.string.reader_settings_font_size),
-                    modifier = Modifier.weight(1f),
+            TypographyCard(
+                title = stringResource(R.string.reader_settings_font_size),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = Spacing.xxs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = Spacing.xxs),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                    OutlinedIconButton(
+                        onClick = { onFontSizeChange((prefs.fontSize - 1f).coerceAtLeast(14f)) },
+                        modifier = Modifier.size(32.dp),
                     ) {
-                        OutlinedIconButton(
-                            onClick = { onFontSizeChange((prefs.fontSize - 1f).coerceAtLeast(14f)) },
-                            modifier = Modifier.size(30.dp),
-                        ) {
-                            Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(Sizes.s16))
-                        }
-                        Text(
-                            "${prefs.fontSize.roundToInt()}sp",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        OutlinedIconButton(
-                            onClick = { onFontSizeChange((prefs.fontSize + 1f).coerceAtMost(24f)) },
-                            modifier = Modifier.size(30.dp),
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(Sizes.s16))
-                        }
+                        Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(Sizes.s16))
+                    }
+                    Text(
+                        "${prefs.fontSize.roundToInt()}sp",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    OutlinedIconButton(
+                        onClick = { onFontSizeChange((prefs.fontSize + 1f).coerceAtMost(24f)) },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(Sizes.s16))
                     }
                 }
-                FontWeightCard(
-                    fontWeight = prefs.fontWeight,
-                    onFontWeightChange = onFontWeightChange,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            AnimatedVisibility(visible = prefs.fontWeight !in FONT_WEIGHT_PRESETS) {
-                SliderCard(
-                    title = stringResource(R.string.reader_settings_font_weight_custom_desc),
-                    valueText = prefs.fontWeight.toString(),
-                    value = prefs.fontWeight.toFloat(),
-                    valueRange = 100f..900f,
-                    onValueChange = { onFontWeightChange(it.roundToInt()) },
-                    minLabel = "100",
-                    maxLabel = "900",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus)) {
-                SliderCard(
-                    title = stringResource(R.string.reader_settings_indent),
-                    valueText = stringResource(R.string.reader_settings_indent_value, prefs.paragraphIndent),
-                    value = prefs.paragraphIndent.toFloat(),
-                    valueRange = 0f..4f,
-                    steps = 3,
-                    onValueChange = { onParagraphIndentChange(it.roundToInt()) },
-                    minLabel = "0",
-                    maxLabel = "4",
-                    modifier = Modifier.weight(1f),
-                )
-                SliderCard(
-                    title = stringResource(R.string.reader_settings_paragraph_spacing),
-                    valueText = formatEm(prefs.paragraphSpacing),
-                    value = prefs.paragraphSpacing,
-                    valueRange = 0f..2f,
-                    steps = 19,
-                    onValueChange = { onParagraphSpacingChange(roundStep(it, 0.1f)) },
-                    minLabel = "0",
-                    maxLabel = "2em",
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus)) {
-                SliderCard(
-                    title = stringResource(R.string.reader_settings_line_spacing),
-                    valueText = String.format(Locale.US, "%.2f", prefs.lineHeight),
-                    value = prefs.lineHeight,
-                    valueRange = -1f..1f,
-                    steps = 39,
-                    onValueChange = { onLineHeightChange(roundStep(it, 0.05f)) },
-                    minLabel = "-1.0",
-                    maxLabel = "+1.0",
-                    modifier = Modifier.weight(1f),
-                )
-                SliderCard(
-                    title = stringResource(R.string.reader_settings_letter_spacing),
-                    valueText = formatEm(prefs.letterSpacing),
-                    value = prefs.letterSpacing,
-                    valueRange = -0.5f..0.5f,
-                    steps = 19,
-                    onValueChange = { onLetterSpacingChange(roundStep(it, 0.05f)) },
-                    minLabel = "-0.5",
-                    maxLabel = "0.5em",
-                    modifier = Modifier.weight(1f),
-                )
             }
 
             SliderCard(
@@ -224,28 +160,6 @@ fun ReaderSettingsSheet(
                 maxLabel = stringResource(R.string.reader_settings_brightness_auto),
                 modifier = Modifier.fillMaxWidth().padding(top = Spacing.smPlus),
             )
-
-            SettingsSectionTitle(R.string.reader_settings_section_font, Icons.Filled.FontDownload, SettingAccentBlue)
-            SettingSegmentedRow(
-                options = READER_FONT_FAMILY_KEYS,
-                selected = prefs.fontFamily,
-                labelRes = { key -> READER_FONT_FAMILY_NAME_RES[READER_FONT_FAMILY_KEYS.indexOf(key)] },
-                onSelect = onFontFamilyChange,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-            ) {
-                OutlinedButton(onClick = onImportFont, modifier = Modifier.weight(1f)) {
-                    Text(if (hasCustomFont) stringResource(R.string.reader_settings_change_custom_font) else stringResource(R.string.reader_settings_import_custom_font))
-                }
-                if (hasCustomFont) {
-                    OutlinedButton(onClick = onClearFont, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.reader_settings_clear))
-                    }
-                }
-            }
 
             SettingsSectionTitle(R.string.reader_settings_section_theme, Icons.Filled.Palette, SettingAccentViolet)
             SettingSegmentedRow(
@@ -278,22 +192,134 @@ fun ReaderSettingsSheet(
                 onSelect = onPageModeChange,
             )
 
-            SettingsSectionTitle(R.string.reader_settings_dual_page, Icons.AutoMirrored.Filled.MenuBook, SettingAccentGreen)
-            SettingSegmentedRow(
-                options = ReaderDualPageMode.entries.toList(),
-                selected = prefs.dualPageMode,
-                labelRes = { mode -> READER_DUAL_PAGE_NAME_RES[ReaderDualPageMode.entries.indexOf(mode)] },
-                onSelect = onDualPageModeChange,
-            )
-
-            if (showChineseConvert) {
-                SettingsSectionTitle(R.string.reader_settings_chinese_convert, Icons.Filled.Translate, SettingAccentPink)
-                SettingSegmentedRow(
-                    options = CHINESE_CONVERT_OPTIONS.map { it.first },
-                    selected = prefs.chineseConvert,
-                    labelRes = { value -> CHINESE_CONVERT_OPTIONS.first { it.first == value }.second },
-                    onSelect = onChineseConvertChange,
+            // 渐进式披露：字重、缩进、间距、字体与双页等进阶参数按需展开，避免首屏 14 项平铺造成视觉压迫
+            TextButton(
+                onClick = { advancedExpanded = !advancedExpanded },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = Spacing.md),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (advancedExpanded) R.string.reader_settings_advanced_collapse
+                        else R.string.reader_settings_advanced_expand,
+                    ),
                 )
+                Icon(
+                    imageVector = if (advancedExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.padding(start = Spacing.xs).size(Sizes.s18),
+                )
+            }
+
+            AnimatedVisibility(visible = advancedExpanded) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    FontWeightCard(
+                        fontWeight = prefs.fontWeight,
+                        onFontWeightChange = onFontWeightChange,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    AnimatedVisibility(visible = prefs.fontWeight !in FONT_WEIGHT_PRESETS) {
+                        SliderCard(
+                            title = stringResource(R.string.reader_settings_font_weight_custom_desc),
+                            valueText = prefs.fontWeight.toString(),
+                            value = prefs.fontWeight.toFloat(),
+                            valueRange = 100f..900f,
+                            onValueChange = { onFontWeightChange(it.roundToInt()) },
+                            minLabel = "100",
+                            maxLabel = "900",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus)) {
+                        SliderCard(
+                            title = stringResource(R.string.reader_settings_indent),
+                            valueText = stringResource(R.string.reader_settings_indent_value, prefs.paragraphIndent),
+                            value = prefs.paragraphIndent.toFloat(),
+                            valueRange = 0f..4f,
+                            steps = 3,
+                            onValueChange = { onParagraphIndentChange(it.roundToInt()) },
+                            minLabel = "0",
+                            maxLabel = "4",
+                            modifier = Modifier.weight(1f),
+                        )
+                        SliderCard(
+                            title = stringResource(R.string.reader_settings_paragraph_spacing),
+                            valueText = formatEm(prefs.paragraphSpacing),
+                            value = prefs.paragraphSpacing,
+                            valueRange = 0f..2f,
+                            steps = 19,
+                            onValueChange = { onParagraphSpacingChange(roundStep(it, 0.1f)) },
+                            minLabel = "0",
+                            maxLabel = "2em",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus)) {
+                        SliderCard(
+                            title = stringResource(R.string.reader_settings_line_spacing),
+                            valueText = String.format(Locale.US, "%.2f", prefs.lineHeight),
+                            value = prefs.lineHeight,
+                            valueRange = -1f..1f,
+                            steps = 39,
+                            onValueChange = { onLineHeightChange(roundStep(it, 0.05f)) },
+                            minLabel = "-1.0",
+                            maxLabel = "+1.0",
+                            modifier = Modifier.weight(1f),
+                        )
+                        SliderCard(
+                            title = stringResource(R.string.reader_settings_letter_spacing),
+                            valueText = formatEm(prefs.letterSpacing),
+                            value = prefs.letterSpacing,
+                            valueRange = -0.5f..0.5f,
+                            steps = 19,
+                            onValueChange = { onLetterSpacingChange(roundStep(it, 0.05f)) },
+                            minLabel = "-0.5",
+                            maxLabel = "0.5em",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    SettingsSectionTitle(R.string.reader_settings_section_font, Icons.Filled.FontDownload, SettingAccentBlue)
+                    SettingSegmentedRow(
+                        options = READER_FONT_FAMILY_KEYS,
+                        selected = prefs.fontFamily,
+                        labelRes = { key -> READER_FONT_FAMILY_NAME_RES[READER_FONT_FAMILY_KEYS.indexOf(key)] },
+                        onSelect = onFontFamilyChange,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
+                    ) {
+                        OutlinedButton(onClick = onImportFont, modifier = Modifier.weight(1f)) {
+                            Text(if (hasCustomFont) stringResource(R.string.reader_settings_change_custom_font) else stringResource(R.string.reader_settings_import_custom_font))
+                        }
+                        if (hasCustomFont) {
+                            OutlinedButton(onClick = onClearFont, modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.reader_settings_clear))
+                            }
+                        }
+                    }
+
+                    SettingsSectionTitle(R.string.reader_settings_dual_page, Icons.AutoMirrored.Filled.MenuBook, SettingAccentGreen)
+                    SettingSegmentedRow(
+                        options = ReaderDualPageMode.entries.toList(),
+                        selected = prefs.dualPageMode,
+                        labelRes = { mode -> READER_DUAL_PAGE_NAME_RES[ReaderDualPageMode.entries.indexOf(mode)] },
+                        onSelect = onDualPageModeChange,
+                    )
+
+                    if (showChineseConvert) {
+                        SettingsSectionTitle(R.string.reader_settings_chinese_convert, Icons.Filled.Translate, SettingAccentPink)
+                        SettingSegmentedRow(
+                            options = CHINESE_CONVERT_OPTIONS.map { it.first },
+                            selected = prefs.chineseConvert,
+                            labelRes = { value -> CHINESE_CONVERT_OPTIONS.first { it.first == value }.second },
+                            onSelect = onChineseConvertChange,
+                        )
+                    }
+                }
             }
         }
     }

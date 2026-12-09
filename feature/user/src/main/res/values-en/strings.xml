@@ -385,4 +385,13 @@
     <string name="blocked_comment_rules_empty">No custom comment filter rules</string>
     <string name="blocked_comment_add_rule_title">Add comment filter rule</string>
     <string name="blocked_comment_rule_hint">Keyword or /regex/</string>
+    <string name="history_item_removed">Removed history entry</string>
+    <string name="history_cleared_count">Cleared %1$d history items</string>
+    <string name="read_later_cleared_count">Cleared %1$d Read Later items</string>
+    <string name="blocked_tag_removed_msg">Removed filter tag #%1$s</string>
+    <string name="blocked_tags_cleared_msg">Cleared %1$d filter tags</string>
+    <string name="blocked_work_unblocked_msg">Work unhidden</string>
+    <string name="blocked_rule_removed_msg">Removed filter rule “%1$s”</string>
+    <string name="blocked_server_load_failed_inline">Failed to load server mute list</string>
+    <string name="downloads_reset_filter">Reset filters</string>
 </resources>

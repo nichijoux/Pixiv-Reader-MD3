@@ -5,7 +5,7 @@
     <string name="search_type_user">使用者</string>
 
     <!-- 搜索栏 / 初始态 / 联想 -->
-    <string name="search_placeholder">搜尋作品、畫師、標籤</string>
+    <string name="search_placeholder">搜尋作品、畫師、標籤、ID 或連結</string>
     <string name="search_clear">清除</string>
     <string name="search_action">搜尋</string>
     <string name="search_filter">篩選</string>
@@ -165,4 +165,18 @@
     <string name="search_saved_title">常用搜尋</string>
     <string name="discover_entry_reverse_search">以圖搜圖</string>
     <string name="discover_reverse_search_desc">選擇外部圖庫搜尋引擎，上傳本機圖片尋找原作品出處。</string>
+    <string name="search_history_deleted_msg">已刪除「%1$s」</string>
+    <string name="search_history_cleared_msg">已清空 %1$d 條搜尋紀錄</string>
+    <string name="search_saved_removed_msg">已移除常用搜尋「%1$s」</string>
+    <string name="search_open_link_illust">直接開啟插畫 #%1$d</string>
+    <string name="search_open_link_novel">直接開啟小說 #%1$d</string>
+    <string name="search_open_link_user">直接開啟畫師 #%1$d</string>
+    <string name="search_open_link_series">直接開啟系列 #%1$d</string>
+    <string name="search_open_link_tag">依標籤搜尋 #%1$s</string>
+    <string name="filter_apply">套用篩選</string>
+    <string name="filter_row_bookmark_premium">收藏數（會員）</string>
+    <string name="search_empty_filter_hint">目前篩選條件較嚴格，可嘗試清除後重試</string>
+    <string name="search_page_filtered_empty">本頁結果已被篩選條件過濾</string>
+    <string name="search_popular_preview_banner">非會員熱門排序僅預覽前 10 項</string>
+    <string name="search_switch_latest">依最新檢視全部</string>
 </resources>

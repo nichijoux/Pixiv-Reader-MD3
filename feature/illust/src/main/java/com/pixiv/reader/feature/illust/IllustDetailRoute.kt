@@ -43,11 +43,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -164,7 +171,32 @@ fun IllustDetailRoute(
         }
     }
 
+    val scope = rememberCoroutineScope()
     Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (event.key) {
+                Key.Escape -> {
+                    if (menuExpanded) menuExpanded = false else onBack()
+                    true
+                }
+                Key.DirectionRight -> {
+                    if (hasSwipeSession && illustPagerState.currentPage + 1 < sessionIds.size) {
+                        scope.launch { illustPagerState.animateScrollToPage(illustPagerState.currentPage + 1) }
+                        true
+                    } else false
+                }
+                Key.DirectionLeft -> {
+                    if (hasSwipeSession && illustPagerState.currentPage > 0) {
+                        scope.launch { illustPagerState.animateScrollToPage(illustPagerState.currentPage - 1) }
+                        true
+                    } else false
+                }
+                else -> false
+            }
+        },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.illust_title)) },
@@ -261,7 +293,6 @@ fun IllustDetailRoute(
         },
         snackbarHost = { NotificationHost(notificationHostState) },
         contentWindowInsets = WindowInsets.statusBars,
-        modifier = Modifier.fillMaxSize(),
     ) { padding ->
         val twoPane = currentWindowSizeClass() != WindowSizeClass.Compact
         val detailBottomPadding = Spacing.lg + bottomBarPadding

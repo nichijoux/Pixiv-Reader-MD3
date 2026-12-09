@@ -43,11 +43,24 @@
     <string name="batch_summary_paused_auth">%1$s 已暫停，請重新登入</string>
     <!-- 剪贴板 pixiv 链接跳转 -->
     <string name="clipboard_link_novel">檢測到小說連結</string>
-    <string name="clipboard_link_series">檢測到系列連結</string>
+    <string name="clipboard_link_series">檢測到小說系列連結</string>
+    <string name="clipboard_link_manga_series">檢測到漫畫系列連結</string>
     <string name="clipboard_link_illust">檢測到作品連結</string>
     <string name="clipboard_link_user">檢測到使用者連結</string>
+    <string name="clipboard_link_tag">檢測到標籤連結 #%1$s</string>
     <string name="clipboard_link_open">開啟</string>
-    <string name="shared_link_invalid">分享內容中沒有可開啟的 Pixiv 連結</string>
+    <string name="shared_link_invalid">未識別到支援的 Pixiv 連結（支援作品、小說、系列、畫師與標籤連結）</string>
+    <!-- 快捷指令 -->
+    <string name="cmd_nav_search">搜尋作品與畫師</string>
+    <string name="cmd_nav_bookmarks">我的收藏</string>
+    <string name="cmd_nav_downloads">下載管理</string>
+    <string name="cmd_nav_read_later">稍後再看</string>
+    <string name="cmd_nav_history">瀏覽紀錄</string>
+    <string name="cmd_nav_watchlist">追更列表</string>
+    <string name="cmd_nav_notifications">訊息通知</string>
+    <string name="cmd_nav_blocked">封鎖與過濾管理</string>
+    <string name="cmd_nav_comic">pixiv COMIC</string>
+    <string name="cmd_nav_fanbox">FANBOX</string>
     <!-- 應用鎖 -->
     <string name="app_lock_prompt_title">解鎖 Pixiv Reader</string>
     <string name="app_lock_prompt_subtitle">請驗證身分以繼續存取</string>

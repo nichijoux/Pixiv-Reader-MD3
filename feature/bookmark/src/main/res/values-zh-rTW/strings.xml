@@ -13,4 +13,7 @@
     <string name="bookmark_batch_remove_title">批次取消收藏</string>
     <string name="bookmark_batch_remove_message">確定要取消收藏已選的 %1$d 個作品嗎？</string>
     <string name="bookmark_batch_remove_confirm">取消收藏</string>
+    <string name="bookmark_batch_overwrite_hint">提示：儲存後將以所選標籤覆蓋已選作品原有的收藏標籤。</string>
+    <string name="bookmark_tag_empty">該標籤下暫無收藏</string>
+    <string name="bookmark_clear_tag">檢視全部收藏</string>
 </resources>

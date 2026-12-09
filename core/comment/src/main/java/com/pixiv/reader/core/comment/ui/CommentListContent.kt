@@ -452,6 +452,17 @@ private fun CommentItemRow(
                         onClick = onTranslate,
                     )
                 }
+                if (isMine && onDelete != null) {
+                    Text(
+                        text = stringResource(UiR.string.common_delete),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .clip(AppShapes.pill)
+                            .clickable { showDeleteConfirm = true }
+                            .padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
+                    )
+                }
             }
             extraContent()
         }

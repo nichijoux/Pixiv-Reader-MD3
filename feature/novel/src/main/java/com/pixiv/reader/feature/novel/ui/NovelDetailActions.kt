@@ -42,9 +42,15 @@ import com.pixiv.reader.feature.novel.R
 internal fun NovelActions(
     exportState: ExportState,
     onRead: () -> Unit,
+    progressPercentage: Int? = null,
 ) {
     Column(modifier = Modifier.padding(Spacing.lg)) {
-        val readLabel = stringResource(R.string.novel_start_reading)
+        val pct = progressPercentage?.takeIf { it in 1..99 }
+        val readLabel = if (pct != null) {
+            stringResource(R.string.novel_continue_reading_pct, pct)
+        } else {
+            stringResource(R.string.novel_start_reading)
+        }
         Button(
             onClick = onRead, modifier = Modifier
                 .fillMaxWidth()
@@ -100,8 +106,8 @@ internal fun NovelActionBar(
 ) {
     val favoriteScale = rememberFavoriteBounceScale(novelId, privacy != BookmarkPrivacy.NONE)
     val favoriteTint = MaterialTheme.extendedColors.favorite
-    DetailActionBottomBar(
-        actions = listOf(
+    val actions = buildList {
+        add(
             DetailBottomAction(
                 icon = if (privacy != BookmarkPrivacy.NONE) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                 label = when (privacy) {
@@ -121,19 +127,25 @@ internal fun NovelActionBar(
                 onLongClick = onBookmarkLongClick,
                 onClick = onBookmark,
             ),
-            DetailBottomAction(
-                icon = if (isWatchlisted) Icons.Filled.Notifications else Icons.Filled.NotificationsNone,
-                label = if (isWatchlisted) {
-                    stringResource(R.string.novel_watchlisted)
-                } else {
-                    stringResource(R.string.novel_watch)
-                },
-                active = isWatchlisted,
-                enabled = !isWatchlisting && seriesId != null && seriesId > 0L,
-                accent = SettingAccentAmber,
-                tourTarget = AppTourTarget.NOVEL_DETAIL_WATCHLIST,
-                onClick = onWatchlist,
-            ),
+        )
+        if (seriesId != null && seriesId > 0L) {
+            add(
+                DetailBottomAction(
+                    icon = if (isWatchlisted) Icons.Filled.Notifications else Icons.Filled.NotificationsNone,
+                    label = if (isWatchlisted) {
+                        stringResource(R.string.novel_watchlisted)
+                    } else {
+                        stringResource(R.string.novel_watch)
+                    },
+                    active = isWatchlisted,
+                    enabled = !isWatchlisting,
+                    accent = SettingAccentAmber,
+                    tourTarget = AppTourTarget.NOVEL_DETAIL_WATCHLIST,
+                    onClick = onWatchlist,
+                ),
+            )
+        }
+        add(
             DetailBottomAction(
                 icon = Icons.Filled.Download,
                 label = stringResource(R.string.novel_download),
@@ -142,13 +154,18 @@ internal fun NovelActionBar(
                 tourTarget = AppTourTarget.NOVEL_DETAIL_DOWNLOAD,
                 onClick = onDownload,
             ),
+        )
+        add(
             DetailBottomAction(
                 icon = Icons.Filled.ModeComment,
                 label = stringResource(R.string.novel_comment_button),
                 accent = SettingAccentTeal,
                 onClick = onComments,
             ),
-        ),
+        )
+    }
+    DetailActionBottomBar(
+        actions = actions,
         visible = visible,
         style = style,
         navigationBarInset = navigationBarInset,

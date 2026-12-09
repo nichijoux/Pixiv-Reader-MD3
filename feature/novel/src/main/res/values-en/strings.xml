@@ -97,4 +97,6 @@
     <string name="novel_resume_untitled">Untitled novel</string>
     <string name="novel_resume_chapter_label">Ch. %1$d</string>
     <string name="novel_resume_reading_label">Reading</string>
+    <string name="novel_continue_reading_removed">Removed from continue reading</string>
+    <string name="novel_continue_reading_pct">Continue reading · %1$d%%</string>
 </resources>

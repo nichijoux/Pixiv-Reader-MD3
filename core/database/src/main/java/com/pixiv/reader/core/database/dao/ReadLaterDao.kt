@@ -36,6 +36,9 @@ interface ReadLaterDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: ReadLaterEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entities: List<ReadLaterEntity>)
+
     /** 原子先删旧再插实现去重置顶，防唯一索引冲突与并发空窗。 */
     @Transaction
     suspend fun replaceTop(entity: ReadLaterEntity) {
@@ -45,6 +48,15 @@ interface ReadLaterDao {
 
     @Delete
     suspend fun delete(entity: ReadLaterEntity)
+
+    @Query("SELECT * FROM read_later WHERE targetType = :type")
+    suspend fun getByType(type: String): List<ReadLaterEntity>
+
+    @Query("SELECT * FROM read_later")
+    suspend fun getAll(): List<ReadLaterEntity>
+
+    @Query("DELETE FROM read_later WHERE targetType = :type")
+    suspend fun clearByType(type: String)
 
     @Query("DELETE FROM read_later")
     suspend fun clearAll()

@@ -385,4 +385,13 @@
     <string name="blocked_comment_rules_empty">暂无自定义评论过滤规则</string>
     <string name="blocked_comment_add_rule_title">添加评论过滤规则</string>
     <string name="blocked_comment_rule_hint">关键词或 /正则表达式/</string>
+    <string name="history_item_removed">已移除浏览记录</string>
+    <string name="history_cleared_count">已清空 %1$d 条浏览历史</string>
+    <string name="read_later_cleared_count">已清空 %1$d 条稍后再看</string>
+    <string name="blocked_tag_removed_msg">已移除过滤标签 #%1$s</string>
+    <string name="blocked_tags_cleared_msg">已清空 %1$d 个过滤标签</string>
+    <string name="blocked_work_unblocked_msg">已取消屏蔽该作品</string>
+    <string name="blocked_rule_removed_msg">已移除过滤规则「%1$s」</string>
+    <string name="blocked_server_load_failed_inline">服务端屏蔽列表加载失败</string>
+    <string name="downloads_reset_filter">重置筛选</string>
 </resources>

@@ -2,6 +2,7 @@ package com.pixiv.reader.core.network.message
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
@@ -41,17 +42,23 @@ abstract class MessageViewModel : ViewModel() {
             action()
                 .onSuccess {
                     onSuccess()
-                    successRes?.let { sendMessage(UiMessage(it)) }
+                    successRes?.let { sendMessage(UiMessage(it, type = MessageType.SUCCESS)) }
                 }
                 .onFailure {
-                    sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(it.message ?: "")))
+                    sendMessage(
+                        UiMessage(
+                            CoreR.string.core_msg_action_failed,
+                            listOf(it.message ?: ""),
+                            type = MessageType.ERROR,
+                        ),
+                    )
                 }
             inFlight.value = false
         }
     }
 
     /**
-     * 布尔开关骨架（[ToggleUiState]）：进行中忽略连点并保留旧展示值，成功写终态并按方向发文案，
+     * 布尔开关骨架（[ToggleUiState]）：进行中立即展示目标乐观态并防连点，成功落终态并按方向发文案，
      * 失败回滚原终态并发送 [failedMessage]（null = 默认 action_failed + 原因）。
      */
     protected fun runToggle(
@@ -78,12 +85,16 @@ abstract class MessageViewModel : ViewModel() {
             result.onSuccess {
                 state.value = if (target) ToggleUiState.ON else ToggleUiState.OFF
                 val successRes = if (target) addedRes else removedRes
-                successRes?.let { sendMessage(UiMessage(it)) }
+                successRes?.let { sendMessage(UiMessage(it, type = MessageType.SUCCESS)) }
             }.onFailure {
                 state.value = if (target) ToggleUiState.OFF else ToggleUiState.ON
                 sendMessage(
                     failedMessage?.invoke(it)
-                        ?: UiMessage(CoreR.string.core_msg_action_failed, listOf(it.message ?: "")),
+                        ?: UiMessage(
+                            CoreR.string.core_msg_action_failed,
+                            listOf(it.message ?: ""),
+                            type = MessageType.ERROR,
+                        ),
                 )
             }
         }

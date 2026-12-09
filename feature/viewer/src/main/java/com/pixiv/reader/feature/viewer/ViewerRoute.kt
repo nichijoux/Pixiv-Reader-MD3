@@ -87,6 +87,15 @@ import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import com.pixiv.reader.core.ui.component.feedback.ErrorBox
+import com.pixiv.reader.core.ui.component.feedback.LoadingBox
+import kotlinx.coroutines.launch
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.ViewerScrim
 import com.pixiv.reader.core.ui.theme.extendedColors
@@ -99,6 +108,8 @@ fun ViewerRoute(
 ) {
     BackHandler(onBack = onBack)
     val illust by viewModel.illust.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val loadError by viewModel.loadError.collectAsStateWithLifecycle()
     val pages by viewModel.pages.collectAsStateWithLifecycle()
     val ugoiraState by viewModel.ugoiraState.collectAsStateWithLifecycle()
     val isGif = ugoiraState.isUgoira
@@ -108,6 +119,7 @@ fun ViewerRoute(
     val isOriginal by viewModel.isOriginal.collectAsStateWithLifecycle()
     val orientation by viewModel.viewerOrientation.collectAsStateWithLifecycle()
     val editorSaving by viewModel.isEditorSaving.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
 
     // 初始页在 pages 加载前 pageCount 可能为 1，直接传 initialPage>0 会越界崩溃；
     // 因此从第 0 页开始，待 pages 就绪后再滚动到目标页（钳制在合法范围）。
@@ -152,9 +164,53 @@ fun ViewerRoute(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ViewerScrim),
+            .background(ViewerScrim)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.Escape -> {
+                        if (activeOverlay != null) activeOverlay = null else onBack()
+                        true
+                    }
+                    Key.DirectionRight, Key.PageDown, Key.Spacebar -> {
+                        if (!isGif && pages.size > 1 && currentIndex + 1 < pages.size) {
+                            scope.launch {
+                                if (orientation == ViewerOrientation.SEAMLESS) {
+                                    listState.animateScrollToItem(currentIndex + 1)
+                                } else {
+                                    pagerState.animateScrollToPage(currentIndex + 1)
+                                }
+                            }
+                            true
+                        } else false
+                    }
+                    Key.DirectionLeft, Key.PageUp -> {
+                        if (!isGif && pages.size > 1 && currentIndex > 0) {
+                            scope.launch {
+                                if (orientation == ViewerOrientation.SEAMLESS) {
+                                    listState.animateScrollToItem(currentIndex - 1)
+                                } else {
+                                    pagerState.animateScrollToPage(currentIndex - 1)
+                                }
+                            }
+                            true
+                        } else false
+                    }
+                    Key.O -> {
+                        if (!isGif) {
+                            viewModel.toggleOriginal()
+                            true
+                        } else false
+                    }
+                    else -> false
+                }
+            },
     ) {
-        if (isGif) {
+        if (illust == null && isLoading) {
+            LoadingBox()
+        } else if (illust == null && loadError != null) {
+            ErrorBox(message = loadError, onRetry = viewModel::load)
+        } else if (isGif) {
             // UgoiraPlayer 自身不消费点击，需外层包一层才能切工具栏
             Box(
                 modifier = Modifier
@@ -163,16 +219,23 @@ fun ViewerRoute(
                         detectTapGestures { barsVisible = !barsVisible }
                     },
             ) {
-                UgoiraPlayer(
-                    frames = ugoiraFrames,
-                    modifier = Modifier.fillMaxSize(),
-                    loadingContent = {
-                        Text(
-                            text = stringResource(R.string.viewer_ugoira_loading),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                )
+                if (ugoiraState is UgoiraState.Failed) {
+                    ErrorBox(
+                        message = stringResource(R.string.viewer_msg_ugoira_load_failed),
+                        onRetry = viewModel::load,
+                    )
+                } else {
+                    UgoiraPlayer(
+                        frames = ugoiraFrames,
+                        modifier = Modifier.fillMaxSize(),
+                        loadingContent = {
+                            Text(
+                                text = stringResource(R.string.viewer_ugoira_loading),
+                                color = Color.White.copy(alpha = 0.8f),
+                            )
+                        },
+                    )
+                }
             }
         } else {
             // 默认 Fit 完整展示（相册标准：黑边只在图片比例 ≠ 屏幕比例时出现），
@@ -292,11 +355,6 @@ fun ViewerRoute(
                             ?: illust?.image_urls?.large
                             ?: illust?.image_urls?.medium
                         ReverseSearchMenuItems(imageUrl = reverseImageUrl, onDismiss = { activeOverlay = null })
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.viewer_menu_report)) },
-                            leadingIcon = { Icon(Icons.Filled.Report, contentDescription = null) },
-                            onClick = { activeOverlay = null; viewModel.report() },
-                        )
                     }
                 }
             }

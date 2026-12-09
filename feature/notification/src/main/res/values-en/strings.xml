@@ -9,4 +9,6 @@
     <string name="notification_time_days_ago">%1$d d ago</string>
     <string name="notification_talk_entry">Messages</string>
     <string name="notification_talk_desc">Chat with creators and my pixiv friends</string>
+    <string name="notification_unsupported_target">This notification type cannot be opened in-app yet</string>
+    <string name="notification_open_browser_failed">Unable to open external browser</string>
 </resources>

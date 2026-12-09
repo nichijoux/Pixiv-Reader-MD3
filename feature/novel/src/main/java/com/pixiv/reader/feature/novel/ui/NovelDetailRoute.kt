@@ -76,6 +76,7 @@ fun NovelDetailRoute(
     viewModel: NovelViewModel = hiltViewModel(),
 ) {
     val novel by viewModel.novel.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
     val seriesNovels by viewModel.seriesNovels.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
@@ -147,6 +148,7 @@ fun NovelDetailRoute(
                     detail = novel,
                     seed = heroSeed,
                     novelIdForHero = novelId.takeIf { it > 0L },
+                    progressPercentage = progress?.percentage,
                     seriesNovels = seriesNovels,
                     isAuthorFollowed = authorFollowState.isOn,
                     isAuthorFollowing = authorFollowState.inFlight,
@@ -259,6 +261,7 @@ internal fun NovelDetailContent(
     detail: Novel?,
     seed: HeroSeed? = null,
     novelIdForHero: Long? = null,
+    progressPercentage: Int? = null,
     seriesNovels: List<Novel>,
     isAuthorFollowed: Boolean,
     isAuthorFollowing: Boolean,
@@ -315,6 +318,7 @@ internal fun NovelDetailContent(
                         NovelActions(
                             exportState = exportState,
                             onRead = { onOpenReader(detail.id) },
+                            progressPercentage = progressPercentage,
                         )
                     }
                 }

@@ -246,7 +246,7 @@ class MeViewModel @Inject constructor(
         }
     }
 
-    /** 统计口径是整个 cacheDir（含 Coil 图片、ugoira 帧、novel_debug），清理时同步清除首屏快照与继续阅读记录。 */
+    /** 统计口径是整个 cacheDir（含 Coil 图片、ugoira 帧），清理时同步清除首屏快照，保留用户阅读进度。 */
     fun clearCache() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
@@ -255,11 +255,9 @@ class MeViewModel @Inject constructor(
                 runCatching { appContext.imageLoader.memoryCache?.clear() }
                 runCatching { appContext.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
             }
-            // 首页秒开用的首屏快照与在线继续阅读记录一并清掉
             feedSnapshotStore.clearAll()
-            readingProgressDao.clearOnlineProgress()
             refreshCacheSize()
-            sendMessage(UiMessage(R.string.me_cache_cleared))
+            sendMessage(UiMessage(R.string.me_cache_cleared, type = com.pixiv.reader.core.common.MessageType.SUCCESS))
         }
     }
 

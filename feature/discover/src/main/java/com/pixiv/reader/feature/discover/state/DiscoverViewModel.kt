@@ -13,6 +13,7 @@ import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.database.dao.SearchHistoryDao
 import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
@@ -112,6 +113,12 @@ class DiscoverViewModel @Inject constructor(
     private val _popularNovelsLoading = MutableStateFlow(false)
     val popularNovelsLoading: StateFlow<Boolean> = _popularNovelsLoading.asStateFlow()
 
+    private val _popularIllustsError = MutableStateFlow<String?>(null)
+    val popularIllustsError: StateFlow<String?> = _popularIllustsError.asStateFlow()
+
+    private val _popularNovelsError = MutableStateFlow<String?>(null)
+    val popularNovelsError: StateFlow<String?> = _popularNovelsError.asStateFlow()
+
     // 跨页重复 ID 会导致列表 key 冲突；用户预览缺失 user 时返回 null 避免误去重
     val illustPaged = PagedState<Illust>(keySelector = { it.id })
     val novelPaged = PagedState<Novel>(keySelector = { it.id })
@@ -126,7 +133,7 @@ class DiscoverViewModel @Inject constructor(
         viewModelScope.launch {
             query.collectLatest { q ->
                 _suggestions.value = emptyList()
-                if (q.isBlank()) return@collectLatest
+                if (q.isBlank() || PixivUrlParser.parse(q) != null) return@collectLatest
 
                 delay(300)
                 val result = runCatching { pixivRepository.api.searchAutocomplete(q) }
@@ -164,6 +171,8 @@ class DiscoverViewModel @Inject constructor(
         _popularNovels.value = emptyList()
         _popularIllustsLoading.value = false
         _popularNovelsLoading.value = false
+        _popularIllustsError.value = null
+        _popularNovelsError.value = null
     }
 
     fun setType(value: SearchType) {
@@ -205,10 +214,31 @@ class DiscoverViewModel @Inject constructor(
                     val remaining = decodeSavedSearches(raw).filterNot { it == search }
                     gson.toJson(if (saved) (listOf(search) + remaining).take(20) else remaining, savedSearchType)
                 }
+                if (!saved) {
+                    sendMessage(
+                        UiMessage(
+                            res = com.pixiv.reader.feature.discover.R.string.search_saved_removed_msg,
+                            args = listOf(search.keyword),
+                            type = MessageType.INFO,
+                            actionRes = CoreR.string.core_action_undo,
+                            onAction = { setSearchSaved(search, true) },
+                        ),
+                    )
+                }
             } catch (e: java.io.IOException) {
                 android.util.Log.w("DiscoverViewModel", "保存常用搜索失败", e)
             }
         }
+    }
+
+    fun switchToLatestSort() {
+        applyFilters(filters.value.copy(sort = "date_desc"))
+        if (_hasSearched.value) search()
+    }
+
+    fun clearFiltersAndRetry() {
+        applyFilters(SearchFilters())
+        if (_hasSearched.value) search()
     }
 
     private fun decodeSavedSearches(raw: String?): List<SavedSearch> =
@@ -407,6 +437,7 @@ class DiscoverViewModel @Inject constructor(
         when (searchType) {
             SearchType.ILLUST -> {
                 _popularIllustsLoading.value = true
+                _popularIllustsError.value = null
                 val result = runCatching {
                     pixivRepository.api.popularPreview(
                         word = word,
@@ -422,13 +453,19 @@ class DiscoverViewModel @Inject constructor(
                 }
                 // runCatching 会吞掉 CancellationException，需防止已取消请求回写结果或误清加载态
                 currentCoroutineContext().ensureActive()
-                _popularIllusts.value = result.getOrNull()?.illusts.orEmpty().take(10)
-                    .filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) }
-                    .distinctBy { it.id }
+                result.onSuccess { resp ->
+                    _popularIllusts.value = resp.illusts.take(10)
+                        .filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) }
+                        .distinctBy { it.id }
+                }.onFailure {
+                    _popularIllusts.value = emptyList()
+                    _popularIllustsError.value = it.message.orEmpty().ifBlank { "load_failed" }
+                }
                 _popularIllustsLoading.value = false
             }
             SearchType.NOVEL -> {
                 _popularNovelsLoading.value = true
+                _popularNovelsError.value = null
                 val result = runCatching {
                     pixivRepository.api.popularNovelPreview(
                         word = word,
@@ -438,9 +475,14 @@ class DiscoverViewModel @Inject constructor(
                     )
                 }
                 currentCoroutineContext().ensureActive()
-                _popularNovels.value = result.getOrNull()?.novels.orEmpty().take(10)
-                    .filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) }
-                    .distinctBy { it.id }
+                result.onSuccess { resp ->
+                    _popularNovels.value = resp.novels.take(10)
+                        .filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) }
+                        .distinctBy { it.id }
+                }.onFailure {
+                    _popularNovels.value = emptyList()
+                    _popularNovelsError.value = it.message.orEmpty().ifBlank { "load_failed" }
+                }
                 _popularNovelsLoading.value = false
             }
             SearchType.USER -> Unit
@@ -509,7 +551,21 @@ class DiscoverViewModel @Inject constructor(
     }
 
     fun removeHistory(entity: SearchHistoryEntity) {
-        viewModelScope.launch { runCatching { searchHistoryDao.delete(entity) } }
+        viewModelScope.launch {
+            runCatching { searchHistoryDao.delete(entity) }.onSuccess {
+                sendMessage(
+                    UiMessage(
+                        res = com.pixiv.reader.feature.discover.R.string.search_history_deleted_msg,
+                        args = listOf(entity.keyword),
+                        type = MessageType.INFO,
+                        actionRes = CoreR.string.core_action_undo,
+                        onAction = {
+                            viewModelScope.launch { runCatching { searchHistoryDao.upsert(entity) } }
+                        },
+                    ),
+                )
+            }
+        }
     }
 
     fun toggleFollowUser(userId: Long, nowFollowed: Boolean) =
@@ -522,7 +578,23 @@ class DiscoverViewModel @Inject constructor(
         favoriteActions.toggleIllustFavoriteSilent(viewModelScope, illustId, nowFavorite)
 
     fun clearHistory() {
-        viewModelScope.launch { runCatching { searchHistoryDao.clearAll() } }
+        viewModelScope.launch {
+            val snapshot = runCatching { searchHistoryDao.getAll() }.getOrDefault(emptyList())
+            if (snapshot.isEmpty()) return@launch
+            runCatching { searchHistoryDao.clearAll() }.onSuccess {
+                sendMessage(
+                    UiMessage(
+                        res = com.pixiv.reader.feature.discover.R.string.search_history_cleared_msg,
+                        args = listOf(snapshot.size),
+                        type = MessageType.INFO,
+                        actionRes = CoreR.string.core_action_undo,
+                        onAction = {
+                            viewModelScope.launch { runCatching { searchHistoryDao.upsertAll(snapshot) } }
+                        },
+                    ),
+                )
+            }
+        }
     }
 
     fun downloadSelectedIllusts(selectedIds: Set<Long>) {

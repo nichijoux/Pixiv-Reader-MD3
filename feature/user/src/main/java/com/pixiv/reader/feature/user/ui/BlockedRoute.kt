@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -109,10 +110,9 @@ fun BlockedRoute(
     val filterSpamComments by viewModel.filterSpamComments.collectAsStateWithLifecycle()
     val commentFilterRules by viewModel.commentFilterRules.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val serverError by viewModel.serverError.collectAsStateWithLifecycle()
     var showAddTagDialog by rememberSaveable { mutableStateOf(false) }
     var showAddCommentRuleDialog by rememberSaveable { mutableStateOf(false) }
-    var confirmClear by remember { mutableStateOf(false) }
-    var pendingDeleteTag by remember { mutableStateOf<String?>(null) }
 
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
@@ -129,7 +129,7 @@ fun BlockedRoute(
                 if (localTags.isNotEmpty()) {
                     TopBarClearButton(
                         text = stringResource(R.string.blocked_clear),
-                        onClick = { confirmClear = true },
+                        onClick = viewModel::clearLocalTags,
                     )
                 }
             }
@@ -141,45 +141,43 @@ fun BlockedRoute(
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding)) {
-            when {
-                isLoading -> LoadingBox()
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = Spacing.lg,
-                        top = Spacing.md,
-                        end = Spacing.lg,
-                        bottom = Spacing.xl + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-                    ),
-                ) {
-                    // ── 本地过滤标签 ──
-                    item(key = "local_card") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = Spacing.lg,
+                    top = Spacing.md,
+                    end = Spacing.lg,
+                    bottom = Spacing.xl + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                ),
+            ) {
+                // ── 本地过滤标签 ──
+                item(key = "local_card") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        SectionTitle(
+                            text = stringResource(R.string.blocked_local_tags_title),
+                            icon = Icons.Filled.Tag,
+                            accent = SettingAccentTeal,
+                        )
+                        AddTagPillButton(onClick = { showAddTagDialog = true })
+                    }
+                    MeGroupCard {
+                        BlockedSectionBody(
+                            descRes = R.string.blocked_local_tags_desc,
+                            isEmpty = localTags.isEmpty(),
+                            emptyRes = R.string.blocked_local_tags_empty,
                         ) {
-                            SectionTitle(
-                                text = stringResource(R.string.blocked_local_tags_title),
-                                icon = Icons.Filled.Tag,
-                                accent = SettingAccentTeal,
-                            )
-                            AddTagPillButton(onClick = { showAddTagDialog = true })
-                        }
-                        MeGroupCard {
-                            BlockedSectionBody(
-                                descRes = R.string.blocked_local_tags_desc,
-                                isEmpty = localTags.isEmpty(),
-                                emptyRes = R.string.blocked_local_tags_empty,
-                            ) {
-                                BlockedTagFlowRow {
-                                    localTags.forEach { tag ->
-                                        TagPill(text = tag, onRemove = { pendingDeleteTag = tag })
-                                    }
+                            BlockedTagFlowRow {
+                                localTags.forEach { tag ->
+                                    TagPill(text = tag, onRemove = { viewModel.removeLocalTag(tag) })
                                 }
                             }
                         }
                     }
+                }
 
                     // ── 本地屏蔽作品 ──
                     item(key = "local_works_card") {
@@ -353,57 +351,94 @@ fun BlockedRoute(
                             accent = SettingAccentViolet,
                         )
                         MeGroupCard {
-                            BlockedSectionBody(
-                                descRes = R.string.blocked_server_desc,
-                                isEmpty = mutedTags.isEmpty() && mutedUsers.isEmpty(),
-                                emptyRes = R.string.blocked_server_empty,
-                                contentTopSpace = null,
-                            ) {
-                                if (mutedTags.isNotEmpty()) {
-                                    Spacer(Modifier.height(Spacing.md))
-                                    BlockedTagFlowRow {
-                                        mutedTags.forEach { tag ->
-                                            TagPill(
-                                                text = tag.translated_name ?: tag.tag_name.orEmpty(),
-                                                onRemove = null,
-                                            )
+                            when {
+                                isLoading && mutedTags.isEmpty() && mutedUsers.isEmpty() -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = Spacing.xl),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        androidx.compose.material3.CircularProgressIndicator(
+                                            modifier = Modifier.size(24.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                    }
+                                }
+                                serverError != null && mutedTags.isEmpty() && mutedUsers.isEmpty() -> {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(Spacing.lg),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.blocked_server_load_failed_inline),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(onClick = viewModel::load) {
+                                            Text(stringResource(CoreUiR.string.retry))
                                         }
                                     }
                                 }
-                                if (mutedUsers.isNotEmpty()) {
-                                    Spacer(Modifier.height(Spacing.md))
-                                    mutedUsers.forEachIndexed { index, muted ->
-                                        val u = muted.user
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = Spacing.xs),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            UserAvatar(
-                                                name = u?.name,
-                                                avatarUrl = u?.profile_image_urls?.best(),
-                                                modifier = Modifier.size(Sizes.s36),
-                                            )
-                                            Text(
-                                                text = u?.name.orEmpty(),
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier
-                                                    .padding(start = Spacing.md)
-                                                    .weight(1f),
-                                            )
-                                            UnblockTextButton(onClick = { viewModel.unblockUser(muted) })
+                                else -> BlockedSectionBody(
+                                    descRes = R.string.blocked_server_desc,
+                                    isEmpty = mutedTags.isEmpty() && mutedUsers.isEmpty(),
+                                    emptyRes = R.string.blocked_server_empty,
+                                    contentTopSpace = null,
+                                ) {
+                                    if (mutedTags.isNotEmpty()) {
+                                        Spacer(Modifier.height(Spacing.md))
+                                        BlockedTagFlowRow {
+                                            mutedTags.forEach { tag ->
+                                                TagPill(
+                                                    text = tag.translated_name ?: tag.tag_name.orEmpty(),
+                                                    onRemove = null,
+                                                )
+                                            }
                                         }
-                                        if (index != mutedUsers.lastIndex) BlockedDivider()
+                                    }
+                                    if (mutedUsers.isNotEmpty()) {
+                                        Spacer(Modifier.height(Spacing.md))
+                                        mutedUsers.forEachIndexed { index, muted ->
+                                            val u = muted.user
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(AppShapes.card)
+                                                    .clickable(enabled = u?.id != null) {
+                                                        u?.id?.let(onOpenUser)
+                                                    }
+                                                    .padding(vertical = Spacing.xs),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                UserAvatar(
+                                                    name = u?.name,
+                                                    avatarUrl = u?.profile_image_urls?.best(),
+                                                    modifier = Modifier.size(Sizes.s36),
+                                                )
+                                                Text(
+                                                    text = u?.name.orEmpty(),
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier
+                                                        .padding(start = Spacing.md)
+                                                        .weight(1f),
+                                                )
+                                                UnblockTextButton(onClick = { viewModel.unblockUser(muted) })
+                                            }
+                                            if (index != mutedUsers.lastIndex) BlockedDivider()
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
         }
     }
 
@@ -421,30 +456,6 @@ fun BlockedRoute(
         )
     }
 
-    if (confirmClear) {
-        ConfirmDialog(
-            title = stringResource(R.string.blocked_clear_title),
-            message = stringResource(R.string.blocked_clear_message),
-            confirmText = stringResource(R.string.blocked_clear),
-            onConfirm = {
-                viewModel.clearLocalTags()
-                confirmClear = false
-            },
-            onDismiss = { confirmClear = false },
-        )
-    }
-    pendingDeleteTag?.let { tag ->
-        ConfirmDialog(
-            title = stringResource(R.string.blocked_delete_title),
-            message = stringResource(R.string.blocked_delete_message, tag),
-            confirmText = stringResource(CoreUiR.string.common_delete),
-            onConfirm = {
-                viewModel.removeLocalTag(tag)
-                pendingDeleteTag = null
-            },
-            onDismiss = { pendingDeleteTag = null },
-        )
-    }
     if (showAddCommentRuleDialog) {
         BlockedInputDialog(
             titleRes = R.string.blocked_comment_add_rule_title,

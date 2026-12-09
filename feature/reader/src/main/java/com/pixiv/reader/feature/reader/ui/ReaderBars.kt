@@ -131,45 +131,47 @@ internal fun ReaderTopBar(
                 }
             },
             actions = {
-                Box {
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(
-                            Icons.Filled.MoreVert,
-                            contentDescription = stringResource(R.string.reader_cd_more),
-                            tint = themeColors.text
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                        shape = AppShapes.large,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        ToggleMenuItem(
-                            active = isBookmarked,
-                            activeLabelRes = R.string.reader_menu_unbookmark,
-                            inactiveLabelRes = R.string.reader_menu_bookmark,
-                            activeIcon = Icons.Filled.Favorite,
-                            inactiveIcon = Icons.Filled.FavoriteBorder,
-                            onClick = { menuOpen = false; onToggleBookmark() },
-                        )
-                        ToggleMenuItem(
-                            active = isMarked,
-                            activeLabelRes = R.string.reader_menu_remove_mark,
-                            inactiveLabelRes = R.string.reader_menu_add_mark,
-                            activeIcon = Icons.Filled.Bookmark,
-                            inactiveIcon = Icons.Filled.BookmarkBorder,
-                            onClick = { menuOpen = false; onToggleMark() },
-                        )
-                        ToggleMenuItem(
-                            active = isWatchlisted,
-                            activeLabelRes = R.string.reader_menu_unwatch,
-                            inactiveLabelRes = R.string.reader_menu_watch,
-                            activeIcon = Icons.Filled.Notifications,
-                            inactiveIcon = Icons.Filled.NotificationsNone,
-                            enabled = canWatch,
-                            onClick = { menuOpen = false; onToggleWatchlist() },
-                        )
+                if (!isOffline) {
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(
+                                Icons.Filled.MoreVert,
+                                contentDescription = stringResource(R.string.reader_cd_more),
+                                tint = themeColors.text
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                            shape = AppShapes.large,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            ToggleMenuItem(
+                                active = isBookmarked,
+                                activeLabelRes = R.string.reader_menu_unbookmark,
+                                inactiveLabelRes = R.string.reader_menu_bookmark,
+                                activeIcon = Icons.Filled.Favorite,
+                                inactiveIcon = Icons.Filled.FavoriteBorder,
+                                onClick = { menuOpen = false; onToggleBookmark() },
+                            )
+                            ToggleMenuItem(
+                                active = isMarked,
+                                activeLabelRes = R.string.reader_menu_remove_mark,
+                                inactiveLabelRes = R.string.reader_menu_add_mark,
+                                activeIcon = Icons.Filled.Bookmark,
+                                inactiveIcon = Icons.Filled.BookmarkBorder,
+                                onClick = { menuOpen = false; onToggleMark() },
+                            )
+                            ToggleMenuItem(
+                                active = isWatchlisted,
+                                activeLabelRes = R.string.reader_menu_unwatch,
+                                inactiveLabelRes = R.string.reader_menu_watch,
+                                activeIcon = Icons.Filled.Notifications,
+                                inactiveIcon = Icons.Filled.NotificationsNone,
+                                enabled = canWatch,
+                                onClick = { menuOpen = false; onToggleWatchlist() },
+                            )
+                        }
                     }
                 }
             },
@@ -364,6 +366,18 @@ private fun ReaderDotSlider(
                 color = dotColor,
                 radius = 3.dp.toPx(),
                 center = Offset(thumbX, cy),
+            )
+        }
+        if (dragValue != null) {
+            Text(
+                text = "${(value * 100).toInt()}%",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 2.dp)
+                    .background(MaterialTheme.colorScheme.primary, AppShapes.pill)
+                    .padding(horizontal = Spacing.sm, vertical = 1.dp),
             )
         }
     }

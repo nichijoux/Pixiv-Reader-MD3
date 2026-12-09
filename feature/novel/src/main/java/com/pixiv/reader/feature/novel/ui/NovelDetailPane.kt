@@ -82,6 +82,7 @@ fun NovelDetailPane(
     // 评论 → 详情，需先于外层 pane 关闭的 BackHandler 触发
     BackHandler(enabled = showComments) { showComments = false }
     val novel by viewModel.novel.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
     val seriesNovels by viewModel.seriesNovels.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     // 切卡首帧 LaunchedEffect 尚未执行，按 activeId 过滤避免闪现上一小说封面与数据
@@ -142,6 +143,7 @@ fun NovelDetailPane(
                                 detail = matchedNovel,
                                 seed = effectiveSeed,
                                 novelIdForHero = targetId,
+                                progressPercentage = progress?.takeIf { it.novelId == targetId }?.percentage,
                                 seriesNovels = matchedSeriesNovels,
                                 isAuthorFollowed = authorFollowState.isOn,
                                 isAuthorFollowing = authorFollowState.inFlight,

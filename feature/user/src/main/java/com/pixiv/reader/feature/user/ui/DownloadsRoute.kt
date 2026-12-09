@@ -335,7 +335,15 @@ fun DownloadsRoute(
                             tabFormat != null ||
                             trimmedQuery.isNotEmpty()
                         if (visibleEntries.isEmpty() && hasActiveFilters) {
-                            EmptyBox(stringResource(R.string.downloads_filter_empty))
+                            EmptyBox(
+                                text = stringResource(R.string.downloads_filter_empty),
+                                actionLabel = stringResource(R.string.downloads_reset_filter),
+                                onAction = {
+                                    queueFilter = DownloadQueueFilter.ALL
+                                    searchQuery = ""
+                                    selectedFormat = null
+                                },
+                            )
                             return@SegmentedPager
                         }
                         when (tab) {

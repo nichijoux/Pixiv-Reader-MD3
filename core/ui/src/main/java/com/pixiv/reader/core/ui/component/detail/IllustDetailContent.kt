@@ -523,8 +523,18 @@ fun IllustDetailContent(
                             span = StaggeredGridItemSpan.FullLine,
                             contentType = "related_empty",
                         ) {
+                            val hiddenByFilter = relatedItems.isNotEmpty() && contentFilter.isActive
                             EmptyBox(
-                                text = stringResource(R.string.detail_related_empty),
+                                text = stringResource(
+                                    if (hiddenByFilter) R.string.content_filtered_empty else R.string.detail_related_empty,
+                                ),
+                                hint = if (hiddenByFilter) {
+                                    stringResource(R.string.content_filtered_count_hint, relatedItems.size)
+                                } else {
+                                    null
+                                },
+                                actionLabel = if (relatedHasMore) stringResource(R.string.load_more) else null,
+                                onAction = if (relatedHasMore) onLoadMoreRelated else null,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = Spacing.xl),
@@ -999,21 +1009,39 @@ fun IllustInfoSection(
                 accent = SettingAccentAmber,
             )
         }
-        val tags = illust.tags.orEmpty().take(8)
-        if (tags.isNotEmpty()) {
+        val allTags = remember(illust.id, illust.tags) {
+            illust.tags.orEmpty().mapNotNull { tag ->
+                (tag.displayName ?: tag.name)?.takeIf { it.isNotBlank() }
+            }
+        }
+        var tagsExpanded by rememberSaveable(illust.id) { mutableStateOf(false) }
+        val maxCollapsedTags = 8
+        val visibleTags = if (tagsExpanded || allTags.size <= maxCollapsedTags) {
+            allTags
+        } else {
+            allTags.take(maxCollapsedTags)
+        }
+        if (allTags.isNotEmpty()) {
             FlowRow(
                 modifier = Modifier.padding(top = Spacing.mdPlus),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
             ) {
-                tags.forEach { tag ->
-                    val tagName = tag.displayName ?: tag.name.orEmpty()
-                    if (tagName.isNotBlank()) {
-                        TagChip(
-                            text = "#$tagName",
-                            onClick = { onSearchTag(tagName) },
-                        )
-                    }
+                visibleTags.forEach { tagName ->
+                    TagChip(
+                        text = "#$tagName",
+                        onClick = { onSearchTag(tagName) },
+                    )
+                }
+                if (allTags.size > maxCollapsedTags) {
+                    TagChip(
+                        text = if (tagsExpanded) {
+                            strings.collapse
+                        } else {
+                            stringResource(R.string.detail_tags_more, allTags.size - maxCollapsedTags)
+                        },
+                        onClick = { tagsExpanded = !tagsExpanded },
+                    )
                 }
             }
         }

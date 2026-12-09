@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.discover.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,7 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -94,6 +97,7 @@ private sealed interface Picker {
 internal fun FilterBottomSheet(
     filters: SearchFilters,
     type: SearchType,
+    hasQuery: Boolean = true,
     toolOptions: List<String>,
     genreOptions: List<SearchGenreOption>,
     langOptions: List<SearchLangOption>,
@@ -105,6 +109,7 @@ internal fun FilterBottomSheet(
     var picker by remember { mutableStateOf<Picker?>(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
+    BackHandler(enabled = picker != null) { picker = null }
     // transitionSpec 非组合上下文，动效规格需在组合期提前读取
     val slideInSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     val slideOutSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
@@ -133,6 +138,7 @@ internal fun FilterBottomSheet(
                 null -> MainFilterContent(
                     draft = draft,
                     type = type,
+                    hasQuery = hasQuery,
                     isPremium = isPremium,
                     genreOptions = genreOptions,
                     langOptions = langOptions,
@@ -211,6 +217,7 @@ internal fun FilterBottomSheet(
 private fun MainFilterContent(
     draft: SearchFilters,
     type: SearchType,
+    hasQuery: Boolean,
     isPremium: Boolean,
     genreOptions: List<SearchGenreOption>,
     langOptions: List<SearchLangOption>,
@@ -328,8 +335,10 @@ private fun MainFilterContent(
                     onOpenPicker(Picker.Duration)
                 }
                 FilterRow(
-                    stringResource(R.string.filter_row_bookmark),
-                    bookmarkSummary(draft.bookmarkNumMin)
+                    stringResource(
+                        if (isPremium) R.string.filter_row_bookmark else R.string.filter_row_bookmark_premium,
+                    ),
+                    bookmarkSummary(draft.bookmarkNumMin),
                 ) {
                     onOpenPicker(bookmarkPicker)
                 }
@@ -398,6 +407,7 @@ private fun MainFilterContent(
         ) {
             FilledTonalButton(
                 onClick = onReset,
+                enabled = draft != SearchFilters(),
                 modifier = Modifier
                     .weight(1f)
                     .height(50.dp),
@@ -410,7 +420,7 @@ private fun MainFilterContent(
                     .weight(2f)
                     .height(50.dp),
             ) {
-                Text(stringResource(R.string.search_action))
+                Text(stringResource(if (hasQuery) R.string.search_action else R.string.filter_apply))
             }
         }
     }
@@ -744,7 +754,10 @@ private fun BodyLengthRangeDialog(
                     label = { Text(stringResource(R.string.filter_body_length_minimum)) },
                     singleLine = true,
                     isError = invalidMin || reversed,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Next,
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -753,7 +766,11 @@ private fun BodyLengthRangeDialog(
                     label = { Text(stringResource(R.string.filter_body_length_maximum)) },
                     singleLine = true,
                     isError = invalidMax || reversed,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { if (valid) onConfirm(min, max) }),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (invalidMin || invalidMax || reversed) {

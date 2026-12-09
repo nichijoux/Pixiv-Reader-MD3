@@ -16,8 +16,10 @@ fun UiMessageEffect(
     LaunchedEffect(messages) {
         messages.collect { msg ->
             hostState.show(
-                context.getString(msg.res, *msg.args.toTypedArray()),
+                text = context.getString(msg.res, *msg.args.toTypedArray()),
                 type = msg.type.toNotificationType(),
+                actionText = msg.actionRes?.let { context.getString(it) },
+                onAction = msg.onAction,
             )
         }
     }

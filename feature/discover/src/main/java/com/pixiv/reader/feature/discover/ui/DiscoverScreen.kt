@@ -63,8 +63,16 @@ fun DiscoverRoute(
         when (link?.type) {
             PixivLinkType.NOVEL -> onOpenNovel(link.id)
             PixivLinkType.SERIES -> onOpenSeries(link.id)
+            PixivLinkType.MANGA_SERIES -> onOpenSeries(link.id)
             PixivLinkType.ILLUST -> onOpenIllust(link.id)
             PixivLinkType.USER -> onOpenUser(link.id)
+            PixivLinkType.TAG -> {
+                val tag = link.tag.orEmpty()
+                if (tag.isNotBlank()) {
+                    viewModel.onQueryChange(tag)
+                    viewModel.search()
+                }
+            }
             null -> viewModel.search()
         }
     }
@@ -83,6 +91,9 @@ fun DiscoverRoute(
         }
     }
 
+    val activeFilterCount = activeSearchFilters(type, filters, genreOptions, langOptions).size
+    val parsedLink = remember(query) { if (query.isBlank()) null else PixivUrlParser.parse(query) }
+
     // 发现页在 MainShell 中隐藏底栏，顶部避开状态栏，底部由各子列表 contentPadding 沉浸直通导航栏
     AdaptiveContentBox {
         Column(
@@ -95,6 +106,8 @@ fun DiscoverRoute(
                 onSearch = submitSearch,
                 onClear = viewModel::clearSearch,
                 onOpenFilter = { showFilter = true },
+                showFilter = type != SearchType.USER,
+                activeFilterCount = activeFilterCount,
                 fieldModifier = modifier,
             )
 
@@ -108,7 +121,9 @@ fun DiscoverRoute(
                 )
                 query.isNotBlank() -> SuggestionList(
                     suggestions = suggestions,
-                    numericId = parseNumericId(query),
+                    parsedLink = parsedLink,
+                    numericId = if (parsedLink == null) parseNumericId(query) else null,
+                    onOpenLink = { openLinkOrSearch(query) },
                     onOpenNovel = onOpenNovel,
                     onOpenIllust = onOpenIllust,
                     onOpenUser = onOpenUser,
@@ -133,6 +148,7 @@ fun DiscoverRoute(
         FilterBottomSheet(
             filters = filters,
             type = type,
+            hasQuery = query.isNotBlank() || hasSearched,
             toolOptions = toolOptions,
             genreOptions = genreOptions,
             langOptions = langOptions,

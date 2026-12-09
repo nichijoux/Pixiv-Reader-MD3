@@ -248,7 +248,12 @@ fun CardActionsHost(
                 val isAuthorBlocked = validAuthorId != null && validAuthorId in blockedUserIds
                 fun toggleAndNotify(msgRes: Int, action: () -> Unit) {
                     action()
-                    notificationHostState.show(context.getString(msgRes), type = NotificationType.Success)
+                    notificationHostState.show(
+                        text = context.getString(msgRes),
+                        type = NotificationType.Success,
+                        actionText = context.getString(R.string.action_undo),
+                        onAction = action,
+                    )
                     menuTarget = null
                 }
                 CardActionSheet(

@@ -27,6 +27,9 @@ interface BrowseHistoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: BrowseHistoryEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entities: List<BrowseHistoryEntity>)
+
     /** 原子先删旧再插实现去重置顶，避免并发竞态丢记录。 */
     @Transaction
     suspend fun replaceTop(entity: BrowseHistoryEntity) {
@@ -36,6 +39,15 @@ interface BrowseHistoryDao {
 
     @Delete
     suspend fun delete(entity: BrowseHistoryEntity)
+
+    @Query("SELECT * FROM browse_history WHERE targetType = :type")
+    suspend fun getByType(type: String): List<BrowseHistoryEntity>
+
+    @Query("SELECT * FROM browse_history")
+    suspend fun getAll(): List<BrowseHistoryEntity>
+
+    @Query("DELETE FROM browse_history WHERE targetType = :type")
+    suspend fun clearByType(type: String)
 
     @Query("DELETE FROM browse_history")
     suspend fun clearAll()

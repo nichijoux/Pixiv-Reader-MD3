@@ -21,6 +21,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.toCardData
@@ -42,6 +44,8 @@ private fun <T> SearchPagedSection(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     skeleton: @Composable () -> Unit,
+    hasActiveFilters: Boolean = false,
+    onClearFilters: (() -> Unit)? = null,
     content: @Composable (items: List<T>, hasMore: Boolean, isLoadingMore: Boolean, error: String?) -> Unit,
 ) {
     val items by paged.items.collectAsStateWithLifecycle()
@@ -56,7 +60,7 @@ private fun <T> SearchPagedSection(
             message = error.orEmpty(),
             onRetry = { if (hasMore) onLoadMore() else onRetry() },
         )
-        items.isEmpty() -> EmptySearchResults(hasMore, onLoadMore)
+        items.isEmpty() -> EmptySearchResults(hasMore, hasActiveFilters, onLoadMore, onClearFilters)
         else -> content(items, hasMore, isLoadingMore, error)
     }
 }
@@ -70,11 +74,17 @@ private fun <T> SearchPagedColumn(
     topPadding: Dp,
     bottomPadding: Dp,
     key: (Int, T) -> Any,
+    hasActiveFilters: Boolean = false,
+    onClearFilters: (() -> Unit)? = null,
+    itemFilter: ((T) -> Boolean)? = null,
     itemContent: @Composable (T) -> Unit,
 ) {
-    SearchPagedSection(paged, onRetry, onLoadMore, skeleton) { items, hasMore, isLoadingMore, error ->
+    SearchPagedSection(paged, onRetry, onLoadMore, skeleton, hasActiveFilters, onClearFilters) { items, hasMore, isLoadingMore, error ->
+        val visible = remember(items, itemFilter) {
+            if (itemFilter == null) items else items.filter(itemFilter)
+        }
         val listState = rememberLazyListState()
-        LazyListPrefetchEffect(listState, items.size, hasMore, isLoadingMore, error, onLoadMore)
+        LazyListPrefetchEffect(listState, visible.size, hasMore, isLoadingMore, error, onLoadMore)
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             state = listState,
@@ -82,7 +92,15 @@ private fun <T> SearchPagedColumn(
             contentPadding = PaddingValues(start = Spacing.lg, top = topPadding, end = Spacing.lg, bottom = bottomPadding + navBarBottom),
             verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
         ) {
-            itemsIndexed(items, key = key) { _, item -> itemContent(item) }
+            if (visible.isEmpty() && items.isNotEmpty() && !isLoadingMore) {
+                item(key = "filtered_empty") {
+                    EmptyBox(
+                        text = stringResource(com.pixiv.reader.core.ui.R.string.content_filtered_empty),
+                        hint = stringResource(com.pixiv.reader.core.ui.R.string.content_filtered_count_hint, items.size),
+                    )
+                }
+            }
+            itemsIndexed(visible, key = key) { _, item -> itemContent(item) }
             loadMoreFooter(hasMore, isLoadingMore, onLoadMore, error)
         }
     }
@@ -97,11 +115,15 @@ internal fun IllustSearchResults(
     selectedIds: Set<Long> = emptySet(),
     onToggleSelect: ((Long) -> Unit)? = null,
 ) {
+    val filters by viewModel.filters.collectAsStateWithLifecycle()
+    val hasActiveFilters = filters != com.pixiv.reader.feature.discover.state.SearchFilters()
     SearchPagedSection(
         paged = viewModel.illustPaged,
         onRetry = viewModel::retry,
         onLoadMore = { viewModel.loadMore(SearchType.ILLUST) },
         skeleton = { IllustWaterfallSkeleton() },
+        hasActiveFilters = hasActiveFilters,
+        onClearFilters = viewModel::clearFiltersAndRetry,
     ) { items, hasMore, isLoadingMore, error ->
         val uniqueItems = remember(items) { items.distinctBy { it.id } }
         IllustWaterfallGrid(
@@ -127,6 +149,9 @@ internal fun NovelSearchResults(
     onOpenUser: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
 ) {
+    val filters by viewModel.filters.collectAsStateWithLifecycle()
+    val contentFilter = LocalContentFilter.current
+    val hasActiveFilters = filters != com.pixiv.reader.feature.discover.state.SearchFilters()
     SearchPagedColumn(
         paged = viewModel.novelPaged,
         onRetry = viewModel::retry,
@@ -136,6 +161,9 @@ internal fun NovelSearchResults(
         bottomPadding = Spacing.xl,
         // 相邻分页可能返回同一小说，附带索引避免 key 冲突
         key = { index, novel -> "novel_${novel.id}_$index" },
+        hasActiveFilters = hasActiveFilters,
+        onClearFilters = viewModel::clearFiltersAndRetry,
+        itemFilter = if (contentFilter.isActive) { novel -> contentFilter.accepts(novel) } else null,
     ) { novel ->
         NovelCard(
             novel = novel.toCardData(),
@@ -175,12 +203,28 @@ internal fun UserSearchResults(
 }
 
 @Composable
-private fun EmptySearchResults(hasMore: Boolean, onContinue: () -> Unit) {
+private fun EmptySearchResults(
+    hasMore: Boolean,
+    hasActiveFilters: Boolean,
+    onContinue: () -> Unit,
+    onClearFilters: (() -> Unit)?,
+) {
     if (!hasMore) {
-        EmptyBox(stringResource(R.string.search_empty_result))
+        EmptyBox(
+            text = stringResource(R.string.search_empty_result),
+            hint = if (hasActiveFilters) stringResource(R.string.search_empty_filter_hint) else null,
+            actionLabel = if (hasActiveFilters && onClearFilters != null) {
+                stringResource(R.string.search_clear_filters)
+            } else {
+                null
+            },
+            onAction = if (hasActiveFilters) onClearFilters else null,
+        )
     } else {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            TextButton(onClick = onContinue) { Text(stringResource(R.string.search_continue)) }
-        }
+        EmptyBox(
+            text = stringResource(R.string.search_page_filtered_empty),
+            actionLabel = stringResource(R.string.search_continue),
+            onAction = onContinue,
+        )
     }
 }

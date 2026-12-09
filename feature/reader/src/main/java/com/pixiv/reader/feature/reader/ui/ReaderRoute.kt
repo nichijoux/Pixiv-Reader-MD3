@@ -57,6 +57,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
@@ -262,10 +269,57 @@ fun ReaderRoute(
     val pagerStateRef =
         remember { mutableStateOf<androidx.compose.foundation.pager.PagerState?>(null) }
 
+    val onKeyboardPrevPage: () -> Unit = {
+        val ps = pagerStateRef.value
+        if (ps != null && ps.currentPage > 0) {
+            readerScope.launch { ps.animateScrollToPage(ps.currentPage - 1, animationSpec = tween(220)) }
+        } else if (ps != null) {
+            onPrevChapterRequest()
+        }
+    }
+    val onKeyboardNextPage: () -> Unit = {
+        val ps = pagerStateRef.value
+        if (ps != null && ps.currentPage < ps.pageCount - 1) {
+            readerScope.launch { ps.animateScrollToPage(ps.currentPage + 1, animationSpec = tween(220)) }
+        } else if (ps != null) {
+            onNextChapterRequest()
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(themeColors.background)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when {
+                    (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.F -> {
+                        activeSheet = ReaderSheet.Search
+                        true
+                    }
+                    event.key == Key.Escape -> {
+                        when {
+                            activeSheet != null -> activeSheet = null
+                            barsVisible -> barsVisible = false
+                            else -> onBack()
+                        }
+                        true
+                    }
+                    activeSheet == null && (event.key == Key.DirectionRight || event.key == Key.PageDown || event.key == Key.Spacebar) -> {
+                        if (prefs.pageMode == ReaderPageMode.PAGINATE) {
+                            onKeyboardNextPage()
+                            true
+                        } else false
+                    }
+                    activeSheet == null && (event.key == Key.DirectionLeft || event.key == Key.PageUp) -> {
+                        if (prefs.pageMode == ReaderPageMode.PAGINATE) {
+                            onKeyboardPrevPage()
+                            true
+                        } else false
+                    }
+                    else -> false
+                }
+            }
     ) {
         // 正文容器：始终全屏（工具栏为浮层，不挤压正文）。
         // 沉浸式：顶部不做 statusBarsPadding——纸面（含翻页/仿真几何）从屏幕最顶开始
@@ -473,8 +527,9 @@ fun ReaderRoute(
         // 顶栏浮层：返回 / 标题 / 更多（浮在正文之上，不挤压正文布局）
         // 沉浸式：Box 实色背景覆盖状态栏（时间栏）区域，内部内容再避让状态栏
         // 进出场动画：从顶部滑入 / 滑出 + 淡入淡出
+        val topBarVisible = barsVisible || loadState is ReaderLoadState.Error || loadState is ReaderLoadState.Empty
         AnimatedVisibility(
-            visible = barsVisible,
+            visible = topBarVisible,
             enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(tween(200)),
             exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(tween(200)),
             modifier = Modifier.align(Alignment.TopCenter),

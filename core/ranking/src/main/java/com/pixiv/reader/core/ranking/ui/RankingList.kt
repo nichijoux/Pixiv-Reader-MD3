@@ -120,31 +120,33 @@ fun <T> RankingList(
                     listHeader()
                 }
             }
-            val selectedTabIndex = pagerState.currentPage.coerceIn(0, (modes.size - 1).coerceAtLeast(0))
-            val tabsContent: @Composable () -> Unit = {
-                for (index in modes.indices) {
-                    Tab(
-                        selected = pagerState.currentPage == index,
-                        onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                        text = { Text(stringResource(modes[index].labelRes)) },
+            if (modes.size > 1) {
+                val selectedTabIndex = pagerState.currentPage.coerceIn(0, (modes.size - 1).coerceAtLeast(0))
+                val tabsContent: @Composable () -> Unit = {
+                    for (index in modes.indices) {
+                        Tab(
+                            selected = pagerState.currentPage == index,
+                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                            text = { Text(stringResource(modes[index].labelRes)) },
+                        )
+                    }
+                }
+                if (modes.size <= CENTERED_TAB_MAX) {
+                    PrimaryTabRow(
+                        modifier = Modifier.heroReturnChrome(),
+                        selectedTabIndex = selectedTabIndex,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tabs = tabsContent,
+                    )
+                } else {
+                    PrimaryScrollableTabRow(
+                        modifier = Modifier.heroReturnChrome(),
+                        selectedTabIndex = selectedTabIndex,
+                        edgePadding = Spacing.sm,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tabs = tabsContent,
                     )
                 }
-            }
-            if (modes.size <= CENTERED_TAB_MAX) {
-                PrimaryTabRow(
-                    modifier = Modifier.heroReturnChrome(),
-                    selectedTabIndex = selectedTabIndex,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tabs = tabsContent,
-                )
-            } else {
-                PrimaryScrollableTabRow(
-                    modifier = Modifier.heroReturnChrome(),
-                    selectedTabIndex = selectedTabIndex,
-                    edgePadding = Spacing.sm,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tabs = tabsContent,
-                )
             }
             HorizontalPager(
                 state = pagerState,

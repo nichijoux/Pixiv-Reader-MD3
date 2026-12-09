@@ -48,9 +48,11 @@ fun ReadLaterRoute(
 ) {
     val readLaterTabs = listOf("illust", "novel")
     val pagerState = rememberPagerState(pageCount = { readLaterTabs.size })
-    val items by viewModel.itemsFor(readLaterTabs[pagerState.currentPage]).collectAsStateWithLifecycle()
+    val activeType = readLaterTabs[pagerState.currentPage]
+    val items by viewModel.itemsFor(activeType).collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var showClearConfirm by remember { mutableStateOf(false) }
+    val notificationHostState = com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState()
+    com.pixiv.reader.core.ui.component.feedback.UiMessageEffect(viewModel.message, notificationHostState)
 
     Scaffold(
         topBar = {
@@ -61,7 +63,7 @@ fun ReadLaterRoute(
                     if (items.isNotEmpty()) {
                         TopBarClearButton(
                             text = stringResource(R.string.history_clear),
-                            onClick = { showClearConfirm = true },
+                            onClick = { viewModel.clearByType(activeType) },
                         )
                     }
                 },
@@ -84,31 +86,20 @@ fun ReadLaterRoute(
                                 entries = pageItems,
                                 onOpenIllust = onOpenIllust,
                                 onOpenUser = onOpenUser,
+                                onToggleFavorite = viewModel::toggleIllustFavorite,
                             )
                             else -> ReadLaterNovelList(
                                 entries = pageItems,
                                 context = context,
                                 onOpenNovel = onOpenNovel,
                                 onOpenUser = onOpenUser,
+                                onToggleFavorite = viewModel::toggleNovelFavorite,
                             )
                         }
                     },
                 )
             }
         }
-    }
-
-    if (showClearConfirm) {
-        ConfirmDialog(
-            title = stringResource(R.string.read_later_clear_title),
-            message = stringResource(R.string.read_later_clear_message),
-            confirmText = stringResource(R.string.history_clear),
-            onConfirm = {
-                viewModel.clearAll()
-                showClearConfirm = false
-            },
-            onDismiss = { showClearConfirm = false },
-        )
     }
 }
 
@@ -117,6 +108,7 @@ private fun ReadLaterIllustList(
     entries: List<ReadLaterEntity>,
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
+    onToggleFavorite: (Long, Boolean) -> Unit,
 ) {
     val illusts = remember(entries) {
         entries.map { restoreIllust(it.payloadJson, USER_PAYLOAD_GSON, it.targetId, it.title, it.coverUrl) }
@@ -136,6 +128,7 @@ private fun ReadLaterIllustList(
         onLoadMore = {},
         hasMore = false,
         isLoadingMore = false,
+        onToggleFavorite = onToggleFavorite,
         onOpenUser = onOpenUser,
     )
 }
@@ -146,6 +139,7 @@ private fun ReadLaterNovelList(
     context: Context,
     onOpenNovel: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
+    onToggleFavorite: (Long, Boolean) -> Unit,
 ) {
     val cards = remember(entries, context) {
         entries.map { entry ->
@@ -172,7 +166,7 @@ private fun ReadLaterNovelList(
             novel = card,
             onClick = { onOpenNovel(entry.targetId) },
             onOpenAuthor = { card.authorId.takeIf { it != 0L }?.let(onOpenUser) },
-            onToggleFavorite = {},
+            onToggleFavorite = { fav -> onToggleFavorite(entry.targetId, fav) },
             onTagClick = {},
             modifier = itemModifier,
         )

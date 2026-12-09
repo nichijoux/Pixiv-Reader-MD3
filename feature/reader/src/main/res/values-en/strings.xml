@@ -94,4 +94,8 @@
     <string name="reader_error_font_read_failed">Failed to read font file</string>
     <string name="reader_local_title">Local novel</string>
     <string name="reader_error_local_file">Could not open the local file. Check it in Downloads or download it again.</string>
+    <string name="reader_search_prompt">Type keywords to search text</string>
+    <string name="reader_search_empty">No matches found</string>
+    <string name="reader_settings_advanced_expand">More typography &amp; font options</string>
+    <string name="reader_settings_advanced_collapse">Hide advanced typography</string>
 </resources>

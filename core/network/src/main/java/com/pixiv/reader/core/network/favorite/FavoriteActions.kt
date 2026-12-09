@@ -34,6 +34,12 @@ class FavoriteActions internal constructor(
     private val _followedUsers = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
     val followedUsers: StateFlow<Map<Long, Boolean>> = _followedUsers.asStateFlow()
 
+    private val _mangaWatchlist = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
+    val mangaWatchlist: StateFlow<Map<Long, Boolean>> = _mangaWatchlist.asStateFlow()
+
+    private val _novelWatchlist = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
+    val novelWatchlist: StateFlow<Map<Long, Boolean>> = _novelWatchlist.asStateFlow()
+
     fun setIllustBookmarkState(illustId: Long, isBookmarked: Boolean) {
         _illustBookmarks.update { it + (illustId to isBookmarked) }
     }
@@ -50,6 +56,8 @@ class FavoriteActions internal constructor(
         _illustBookmarks.value = emptyMap()
         _novelBookmarks.value = emptyMap()
         _followedUsers.value = emptyMap()
+        _mangaWatchlist.value = emptyMap()
+        _novelWatchlist.value = emptyMap()
     }
 
     suspend fun toggleIllustFavorite(
@@ -115,7 +123,7 @@ class FavoriteActions internal constructor(
     suspend fun toggleMangaWatchlist(
         seriesId: Long,
         nowWatchlisted: Boolean,
-    ): Result<Unit> = runDirect {
+    ): Result<Unit> = runOptimisticToggle(_mangaWatchlist, seriesId, nowWatchlisted) {
         if (nowWatchlisted) api.addWatchlistManga(seriesId)
         else api.removeWatchlistManga(seriesId)
     }
@@ -123,7 +131,7 @@ class FavoriteActions internal constructor(
     suspend fun toggleNovelWatchlist(
         seriesId: Long,
         nowWatchlisted: Boolean,
-    ): Result<Unit> = runDirect {
+    ): Result<Unit> = runOptimisticToggle(_novelWatchlist, seriesId, nowWatchlisted) {
         if (nowWatchlisted) api.addWatchlistNovel(seriesId)
         else api.removeWatchlistNovel(seriesId)
     }

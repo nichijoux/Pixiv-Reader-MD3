@@ -43,11 +43,24 @@
     <string name="batch_summary_paused_auth">%1$s paused; sign in again</string>
     <!-- Clipboard pixiv link navigation -->
     <string name="clipboard_link_novel">Novel link detected</string>
-    <string name="clipboard_link_series">Series link detected</string>
+    <string name="clipboard_link_series">Novel series link detected</string>
+    <string name="clipboard_link_manga_series">Manga series link detected</string>
     <string name="clipboard_link_illust">Artwork link detected</string>
     <string name="clipboard_link_user">User link detected</string>
+    <string name="clipboard_link_tag">Tag link detected #%1$s</string>
     <string name="clipboard_link_open">Open</string>
-    <string name="shared_link_invalid">No supported Pixiv link in the shared text</string>
+    <string name="shared_link_invalid">No supported Pixiv link found (artworks, novels, series, users, or tags)</string>
+    <!-- Command palette -->
+    <string name="cmd_nav_search">Search artworks &amp; users</string>
+    <string name="cmd_nav_bookmarks">My Bookmarks</string>
+    <string name="cmd_nav_downloads">Downloads</string>
+    <string name="cmd_nav_read_later">Read Later</string>
+    <string name="cmd_nav_history">Browse History</string>
+    <string name="cmd_nav_watchlist">Watchlist</string>
+    <string name="cmd_nav_notifications">Notifications</string>
+    <string name="cmd_nav_blocked">Blocked &amp; Filters</string>
+    <string name="cmd_nav_comic">pixiv COMIC</string>
+    <string name="cmd_nav_fanbox">FANBOX</string>
     <!-- App lock -->
     <string name="app_lock_prompt_title">Unlock Pixiv Reader</string>
     <string name="app_lock_prompt_subtitle">Verify your identity to continue</string>

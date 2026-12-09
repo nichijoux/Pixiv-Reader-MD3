@@ -46,6 +46,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -267,19 +271,27 @@ private fun DetailBottomActionItem(
         else -> colorScheme.onSurfaceVariant
     }
 
+    val longClickHint = if (action.onLongClick != null) {
+        stringResource(com.pixiv.reader.core.ui.R.string.detail_long_press_hint)
+    } else {
+        null
+    }
     val clickModifier = if (action.onLongClick != null) {
         Modifier.combinedClickable(
             interactionSource = interactionSource,
             indication = LocalIndication.current,
             enabled = action.enabled,
+            role = Role.Button,
             onClick = action.onClick,
             onLongClick = action.onLongClick,
+            onLongClickLabel = longClickHint,
         )
     } else {
         Modifier.clickable(
             interactionSource = interactionSource,
             indication = LocalIndication.current,
             enabled = action.enabled,
+            role = Role.Button,
             onClick = action.onClick,
         )
     }
@@ -296,6 +308,9 @@ private fun DetailBottomActionItem(
         modifier = modifier
             .fillMaxHeight()
             .then(tourModifier)
+            .semantics(mergeDescendants = true) {
+                selected = action.active
+            }
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale

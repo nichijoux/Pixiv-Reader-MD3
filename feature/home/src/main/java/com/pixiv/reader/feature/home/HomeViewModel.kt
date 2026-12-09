@@ -142,14 +142,35 @@ class HomeViewModel @Inject constructor(
             try {
                 when (targetTab) {
                     HomeTab.RECOMMEND -> {
-                        recommendPaged.reset()
-                        // join 等待首屏网络完成，否则指示会在请求返回前提前消失
-                        loadRecommend().join()
+                        recommendPaged.refreshPreserving(
+                            fetch = {
+                                pixivRepository.api.getRecommendedIllusts(includeRanking = true).also { page ->
+                                    snapshotStore.save(
+                                        FeedSnapshotStore.KEY_HOME_RECOMMEND,
+                                        page.items,
+                                        illustListType,
+                                        page.nextPageUrl,
+                                    )
+                                }
+                            },
+                            fetchNext = { pixivRepository.api.getNextIllusts(it) },
+                        )
                     }
 
                     HomeTab.FOLLOW -> {
-                        followingPaged.reset()
-                        loadFollowing().join()
+                        followingPaged.refreshPreserving(
+                            fetch = {
+                                pixivRepository.api.getFollowingIllusts("all").also { page ->
+                                    snapshotStore.save(
+                                        FeedSnapshotStore.KEY_HOME_FOLLOW,
+                                        page.items,
+                                        illustListType,
+                                        page.nextPageUrl,
+                                    )
+                                }
+                            },
+                            fetchNext = { pixivRepository.api.getNextIllusts(it) },
+                        )
                     }
                 }
             } finally {

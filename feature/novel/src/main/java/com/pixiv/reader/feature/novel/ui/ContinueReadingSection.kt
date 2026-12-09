@@ -81,7 +81,6 @@ internal fun ContinueReadingSection(
 ) {
     // 保留退场动画期间的最后一帧内容，避免清空缓存时高度瞬间塌陷
     var displayEntries by remember { mutableStateOf(entries) }
-    var confirmClearAll by remember { mutableStateOf(false) }
     if (entries.isNotEmpty()) {
         displayEntries = entries
     }
@@ -108,7 +107,7 @@ internal fun ContinueReadingSection(
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
-                    onClick = { confirmClearAll = true },
+                    onClick = onClearAll,
                     shape = AppShapes.pill,
                     contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp),
                     modifier = Modifier.padding(bottom = Spacing.xsPlus),
@@ -141,20 +140,6 @@ internal fun ContinueReadingSection(
                 }
             }
         }
-    }
-
-    if (confirmClearAll) {
-        ConfirmDialog(
-            title = stringResource(R.string.novel_continue_reading_clear_title),
-            message = stringResource(R.string.novel_continue_reading_clear_message),
-            confirmText = stringResource(R.string.novel_continue_reading_clear),
-            variant = ConfirmDialogVariant.DANGER,
-            onConfirm = {
-                confirmClearAll = false
-                onClearAll()
-            },
-            onDismiss = { confirmClearAll = false },
-        )
     }
 }
 
@@ -229,8 +214,7 @@ private fun ContinueReadingCard(
                 )
                 Box(
                     modifier = Modifier
-                        .padding(start = Spacing.xs)
-                        .size(Sizes.s20)
+                        .size(32.dp)
                         .clip(CircleShape)
                         .clickable(
                             role = Role.Button,

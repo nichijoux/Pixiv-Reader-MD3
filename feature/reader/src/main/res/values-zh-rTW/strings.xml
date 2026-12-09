@@ -94,4 +94,8 @@
     <string name="reader_error_font_read_failed">無法讀取字型檔案</string>
     <string name="reader_local_title">本機小說</string>
     <string name="reader_error_local_file">無法開啟本機檔案。請返回下載頁檢查檔案或重新下載。</string>
+    <string name="reader_search_prompt">輸入關鍵字搜尋正文</string>
+    <string name="reader_search_empty">未找到相符內容</string>
+    <string name="reader_settings_advanced_expand">展開進階排版與字型設定</string>
+    <string name="reader_settings_advanced_collapse">收起進階排版設定</string>
 </resources>

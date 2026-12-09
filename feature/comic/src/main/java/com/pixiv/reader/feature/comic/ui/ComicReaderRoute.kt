@@ -258,7 +258,10 @@ private fun ComicReaderPageItem(
                     Text(stringResource(R.string.comic_reader_page_retry))
                 }
             }
-            ComicPageUi.Loading -> Unit
+            ComicPageUi.Loading -> androidx.compose.material3.CircularProgressIndicator(
+                color = Color.White.copy(alpha = 0.7f),
+                strokeWidth = 2.dp,
+            )
         }
     }
 }

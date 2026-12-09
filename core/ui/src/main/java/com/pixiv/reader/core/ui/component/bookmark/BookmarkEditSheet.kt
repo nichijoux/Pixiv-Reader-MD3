@@ -47,6 +47,9 @@ import com.pixiv.reader.core.ui.component.input.PixivSheetHeader
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.list.isolateVerticalNestedScroll
 import com.pixiv.reader.core.ui.theme.AppShapes
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.Spacing
 
@@ -92,6 +95,7 @@ fun BookmarkEditSheet(
     onToggleTag: (String) -> Unit,
     onCreateTag: (String) -> Unit,
     onConfirm: () -> Unit,
+    warningHint: String? = null,
 ) {
     if (!visible) return
     var newTagDraft by remember { mutableStateOf("") }
@@ -170,6 +174,15 @@ fun BookmarkEditSheet(
                     placeholder = { Text(stringResource(R.string.bookmark_new_tag_hint)) },
                     singleLine = true,
                     shape = AppShapes.card,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (newTagDraft.isNotBlank()) {
+                                onCreateTag(newTagDraft)
+                                newTagDraft = ""
+                            }
+                        },
+                    ),
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(Spacing.sm))
@@ -183,6 +196,14 @@ fun BookmarkEditSheet(
                 ) {
                     Text(stringResource(R.string.bookmark_tag_add))
                 }
+            }
+            if (!warningHint.isNullOrBlank()) {
+                Text(
+                    text = warningHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Spacing.sm),
+                )
             }
             Button(
                 onClick = onConfirm,

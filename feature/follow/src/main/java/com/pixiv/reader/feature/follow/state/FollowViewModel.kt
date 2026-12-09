@@ -289,20 +289,13 @@ class FollowViewModel @Inject constructor(
             try {
                 val uid = _selectedUserId.value
                 if (uid == null) {
-                    globalContentLoading.value = true
-                    try {
-                        coroutineScope {
-                            launch {
-                                illustPaged.reset()
-                                illustPaged.loadInitial(fetchFollowIllust, fetchFollowIllustNext)
-                            }
-                            launch {
-                                novelPaged.reset()
-                                novelPaged.loadInitial(fetchFollowNovel, fetchFollowNovelNext)
-                            }
+                    coroutineScope {
+                        launch {
+                            illustPaged.refreshPreserving(fetchFollowIllust, fetchFollowIllustNext)
                         }
-                    } finally {
-                        globalContentLoading.value = false
+                        launch {
+                            novelPaged.refreshPreserving(fetchFollowNovel, fetchFollowNovelNext)
+                        }
                     }
                 } else {
                     loadUserWorksInternal(uid)

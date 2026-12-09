@@ -230,6 +230,8 @@ fun BookmarkRoute(
                         when (tab) {
                             BookmarkType.ILLUST -> BookmarkIllustList(
                                 paged = viewModel.illustPaged,
+                                selectedTag = selectedTag,
+                                onClearTag = { viewModel.selectTag(null) },
                                 onOpenIllust = onOpenIllust,
                                 onOpenUser = onOpenUser,
                                 onToggleFavorite = viewModel::toggleIllustFavorite,
@@ -244,6 +246,8 @@ fun BookmarkRoute(
                             )
                             BookmarkType.NOVEL -> BookmarkNovelList(
                                 paged = viewModel.novelPaged,
+                                selectedTag = selectedTag,
+                                onClearTag = { viewModel.selectTag(null) },
                                 onOpenNovel = onOpenNovel,
                                 onOpenUser = onOpenUser,
                                 onOpenSeries = onOpenSeries,
@@ -309,6 +313,7 @@ fun BookmarkRoute(
                 exitSelection()
             }
         },
+        warningHint = stringResource(R.string.bookmark_batch_overwrite_hint),
     )
 }
 
@@ -316,6 +321,8 @@ fun BookmarkRoute(
 @Composable
 private fun BookmarkIllustList(
     paged: PagedState<com.pixiv.api.model.Illust>,
+    selectedTag: String?,
+    onClearTag: () -> Unit,
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
     onToggleFavorite: (Long, Boolean) -> Unit,
@@ -328,7 +335,11 @@ private fun BookmarkIllustList(
 ) {
     PagedFeed(
         paged = paged,
-        emptyText = stringResource(R.string.bookmark_empty),
+        emptyText = stringResource(
+            if (selectedTag != null) R.string.bookmark_tag_empty else R.string.bookmark_empty,
+        ),
+        emptyActionLabel = if (selectedTag != null) stringResource(R.string.bookmark_clear_tag) else null,
+        onEmptyAction = if (selectedTag != null) onClearTag else null,
         onRetry = onRetry,
     ) { state ->
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -353,6 +364,8 @@ private fun BookmarkIllustList(
 @Composable
 private fun BookmarkNovelList(
     paged: PagedState<com.pixiv.api.model.Novel>,
+    selectedTag: String?,
+    onClearTag: () -> Unit,
     onOpenNovel: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
@@ -364,18 +377,36 @@ private fun BookmarkNovelList(
 ) {
     // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
     val motionScheme = MaterialTheme.motionScheme
+    val contentFilter = LocalContentFilter.current
     PagedFeed(
         paged = paged,
-        emptyText = stringResource(R.string.bookmark_empty),
+        emptyText = stringResource(
+            if (selectedTag != null) R.string.bookmark_tag_empty else R.string.bookmark_empty,
+        ),
+        emptyActionLabel = if (selectedTag != null) stringResource(R.string.bookmark_clear_tag) else null,
+        onEmptyAction = if (selectedTag != null) onClearTag else null,
         onRetry = onRetry,
     ) { state ->
+        val visible = remember(state.items, contentFilter) {
+            if (contentFilter.isActive) state.items.filter { contentFilter.accepts(it) } else state.items
+        }
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect(
+            state = listState,
+            itemCount = visible.size,
+            hasMore = isCurrentPage && state.hasMore,
+            isLoadingMore = state.isLoadingMore,
+            error = state.error,
+            onLoadMore = onLoadMore,
+        )
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
             verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
         ) {
-            items(state.items, key = { it.id }) { novel ->
+            items(visible, key = { it.id }) { novel ->
                 NovelCard(
                     novel = novel.toCardData(),
                     onClick = { onOpenNovel(novel.id) },

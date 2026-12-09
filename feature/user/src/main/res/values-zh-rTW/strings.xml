@@ -385,4 +385,13 @@
     <string name="blocked_comment_rules_empty">暫無自訂評論過濾規則</string>
     <string name="blocked_comment_add_rule_title">新增評論過濾規則</string>
     <string name="blocked_comment_rule_hint">關鍵字或 /正規表示式/</string>
+    <string name="history_item_removed">已移除瀏覽紀錄</string>
+    <string name="history_cleared_count">已清空 %1$d 條瀏覽紀錄</string>
+    <string name="read_later_cleared_count">已清空 %1$d 條稍後再看</string>
+    <string name="blocked_tag_removed_msg">已移除過濾標籤 #%1$s</string>
+    <string name="blocked_tags_cleared_msg">已清空 %1$d 個過濾標籤</string>
+    <string name="blocked_work_unblocked_msg">已取消封鎖該作品</string>
+    <string name="blocked_rule_removed_msg">已移除過濾規則「%1$s」</string>
+    <string name="blocked_server_load_failed_inline">伺服器端封鎖列表載入失敗</string>
+    <string name="downloads_reset_filter">重設篩選</string>
 </resources>

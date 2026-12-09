@@ -78,6 +78,12 @@ class ViewerViewModel @Inject constructor(
     private val _illust = MutableStateFlow<Illust?>(null)
     val illust: StateFlow<Illust?> = _illust.asStateFlow()
 
+    private val _isLoading = MutableStateFlow(true)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _loadError = MutableStateFlow<String?>(null)
+    val loadError: StateFlow<String?> = _loadError.asStateFlow()
+
     private val _pages = MutableStateFlow<List<IllustPageInfo>>(emptyList())
     val pages: StateFlow<List<IllustPageInfo>> = _pages.asStateFlow()
 
@@ -132,6 +138,8 @@ class ViewerViewModel @Inject constructor(
     fun load() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
+            _isLoading.value = true
+            _loadError.value = null
             // 尺寸可并发获取，详情成功发布页面后再取结果进行合并。
             val sizes = async { loadRealSizes() }
             val ill = try {
@@ -139,14 +147,23 @@ class ViewerViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                sendMessage(UiMessage(R.string.viewer_msg_load_failed_reason, listOf(e.message.orEmpty())))
+                _loadError.value = e.message.orEmpty().ifBlank { "load_failed" }
+                sendMessage(
+                    UiMessage(
+                        R.string.viewer_msg_load_failed_reason,
+                        listOf(e.message.orEmpty()),
+                        type = com.pixiv.reader.core.common.MessageType.ERROR,
+                    ),
+                )
                 null
             }
             if (ill == null) {
                 sizes.cancel()
+                _isLoading.value = false
                 return@launch
             }
             currentCoroutineContext().ensureActive()
+            _isLoading.value = false
             val previousPages = _pages.value
             val pages = ill.toPages().mapIndexed { index, page ->
                 val previous = previousPages.getOrNull(index)

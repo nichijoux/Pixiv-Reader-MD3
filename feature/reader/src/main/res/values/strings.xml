@@ -94,4 +94,8 @@
     <string name="reader_error_font_read_failed">无法读取字体文件</string>
     <string name="reader_local_title">本地小说</string>
     <string name="reader_error_local_file">无法打开本地文件。请返回下载页检查文件或重新下载。</string>
+    <string name="reader_search_prompt">输入关键词搜索正文</string>
+    <string name="reader_search_empty">未找到匹配内容</string>
+    <string name="reader_settings_advanced_expand">展开高级排版与字体设置</string>
+    <string name="reader_settings_advanced_collapse">收起高级排版设置</string>
 </resources>

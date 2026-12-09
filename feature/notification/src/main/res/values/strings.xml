@@ -9,4 +9,6 @@
     <string name="notification_time_days_ago">%1$d 天前</string>
     <string name="notification_talk_entry">私信</string>
     <string name="notification_talk_desc">与关注的创作者和好P友对话</string>
+    <string name="notification_unsupported_target">该通知类型暂不支持应用内打开</string>
+    <string name="notification_open_browser_failed">无法打开外部浏览器</string>
 </resources>

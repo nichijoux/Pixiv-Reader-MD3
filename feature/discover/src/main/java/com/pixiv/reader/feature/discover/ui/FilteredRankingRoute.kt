@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
 import com.pixiv.reader.core.ui.component.card.IllustCard
+import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
 import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
@@ -100,7 +101,16 @@ private fun FilteredRankingScreen(
                 rank = rank,
                 coverHeight = 220.dp,
                 illust = item,
-                onClick = { onClickItem(item) },
+                onClick = {
+                    val activeItems = viewModel.modes.firstNotNullOfOrNull { m ->
+                        val list = viewModel.stateFor(m.value).items.value.filter(filter)
+                        if (list.any { it.id == item.id }) list else null
+                    }
+                    if (!activeItems.isNullOrEmpty()) {
+                        IllustBrowseSessionStore.publish(activeItems, item.id)
+                    }
+                    onClickItem(item)
+                },
                 onToggleFavorite = { fav -> viewModel.toggleIllustFavorite(item.id, fav) },
                 onOpenAuthor = { item.user?.id?.let(onOpenUser) },
                 onTagClick = onSearchTag,

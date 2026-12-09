@@ -24,4 +24,6 @@
     <string name="core_msg_export_queued">已加入匯出佇列</string>
     <string name="core_msg_batch_selected_enqueued">已將 %1$d 項加入下載佇列</string>
     <string name="core_msg_batch_selected_all_done">所選作品均已下載或正在下載中</string>
+    <string name="core_action_undo">復原</string>
+    <string name="core_msg_refresh_failed">重新整理失敗，已保留目前內容</string>
 </resources>

@@ -82,7 +82,9 @@ fun EmoteCommentField(
     handle: EmoteFieldHandle = remember { EmoteFieldHandle() },
     mentionName: String? = null,
     onFieldActivated: () -> Unit = {},
+    onSend: (() -> Unit)? = null,
 ) {
+    val latestOnSend = androidx.compose.runtime.rememberUpdatedState(onSend)
     val textColor = MaterialTheme.colorScheme.onSurface
     val hintColor = MaterialTheme.colorScheme.onSurfaceVariant
     // 胶囊配色在组合期读取快照，经参数传入非 Composable 的 Span 工厂
@@ -94,6 +96,26 @@ fun EmoteCommentField(
             EditText(ctx).apply {
                 background = null // 去除主题默认下划线，视觉由 Compose 容器承担
                 setSingleLine(true)
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+                setOnEditorActionListener { _, actionId, _ ->
+                    if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                        latestOnSend.value?.invoke()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                setOnKeyListener { _, keyCode, event ->
+                    if (event.action == android.view.KeyEvent.ACTION_DOWN &&
+                        (keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) &&
+                        (event.isCtrlPressed || event.isMetaPressed)
+                    ) {
+                        latestOnSend.value?.invoke()
+                        true
+                    } else {
+                        false
+                    }
+                }
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, 0, 0, 0)

@@ -200,4 +200,28 @@ class PixivUrlParserTest {
             PixivUrlParser.parse("https://www.pixiv.net/u/11459631"),
         )
     }
+
+    @Test
+    fun `漫画系列链接不误解析为用户`() {
+        assertEquals(
+            PixivLink(PixivLinkType.MANGA_SERIES, 78901L),
+            PixivUrlParser.parse("https://www.pixiv.net/user/11459631/series/78901"),
+        )
+    }
+
+    @Test
+    fun `标签链接正确解码`() {
+        assertEquals(
+            PixivLink(PixivLinkType.TAG, 0L, tag = "オリジナル"),
+            PixivUrlParser.parse("https://www.pixiv.net/tags/%E3%82%AA%E3%83%AA%E3%82%B8%E3%83%8A%E3%83%AB/artworks"),
+        )
+    }
+
+    @Test
+    fun `文本中的 pixiv 深链可被识别`() {
+        assertEquals(
+            PixivLink(PixivLinkType.ILLUST, 555666L),
+            PixivUrlParser.parse("打开 pixiv://illust/555666 查看"),
+        )
+    }
 }

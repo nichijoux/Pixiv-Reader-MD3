@@ -45,6 +45,44 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
         loadInitial(fetch, fetchNext)
     }
 
+    /**
+     * 保留已有列表的静默刷新：失败时不清空已展示内容，返回 `Result` 供调用方弹错误通知。
+     */
+    suspend fun refreshPreserving(
+        fetch: suspend () -> Pageable<T>,
+        fetchNext: suspend (String) -> Pageable<T>,
+    ): Result<Unit> {
+        val gen = ++generation
+        nextFetch = fetchNext
+        _isLoadingMore.value = false
+        val hadItems = _items.value.isNotEmpty()
+        if (!hadItems) _isLoading.value = true
+        _error.value = null
+        return try {
+            val page = fetch()
+            if (gen != generation) return Result.success(Unit)
+            _items.value = mergePage(emptyList(), page.items)
+            next = page.nextPageUrl
+            _hasMore.value = page.nextPageUrl != null
+            _isStale.value = false
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            if (gen == generation && !hadItems) {
+                _error.value = e.message
+                _hasMore.value = false
+            }
+            Result.failure(e)
+        } finally {
+            if (gen == generation && !hadItems) _isLoading.value = false
+        }
+    }
+
+    /** 乐观局部变更当前列表条目（如取消收藏/撤销恢复/发评插头），不丢失分页游标。 */
+    fun updateItems(transform: (List<T>) -> List<T>) {
+        _items.value = transform(_items.value)
+    }
+
     /** 加载中重复调用直接忽略；失败置 error 并停用加载更多。 */
     suspend fun loadInitial(
         fetch: suspend () -> Pageable<T>,

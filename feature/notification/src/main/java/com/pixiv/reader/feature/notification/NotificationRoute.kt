@@ -84,61 +84,74 @@ fun NotificationRoute(
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding)) {
-            PagedFeed(
-                paged = viewModel.paged,
-                emptyText = stringResource(R.string.notification_empty),
-                onRetry = viewModel::load,
-            ) { state ->
-                val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = navBarBottom),
-                ) {
-                    // 私信无原生页，跳系统浏览器；无可用浏览器时静默
-                    item(key = "talk_entry") {
-                        val context = LocalContext.current
-                        NotificationTalkCard(
-                            title = stringResource(R.string.notification_talk_entry),
-                            desc = stringResource(R.string.notification_talk_desc),
-                            onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            Intent.ACTION_VIEW,
-                                            android.net.Uri.parse("https://www.pixiv.net/message.php"),
-                                        ),
-                                    )
-                                }
-                            },
+            val context = LocalContext.current
+            val notificationHost = com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState()
+            Column(modifier = Modifier.fillMaxSize()) {
+                // 私信入口固定置于列表上方，避免通知列表为空或加载失败时一并消失
+                NotificationTalkCard(
+                    title = stringResource(R.string.notification_talk_entry),
+                    desc = stringResource(R.string.notification_talk_desc),
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://www.pixiv.net/message.php"),
+                                ),
+                            )
+                        }.onFailure {
+                            notificationHost.show(
+                                text = context.getString(R.string.notification_open_browser_failed),
+                                type = com.pixiv.reader.core.ui.component.feedback.NotificationType.Error,
+                            )
+                        }
+                    },
+                )
+                PagedFeed(
+                    paged = viewModel.paged,
+                    emptyText = stringResource(R.string.notification_empty),
+                    onRetry = viewModel::load,
+                    modifier = Modifier.weight(1f),
+                ) { state ->
+                    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = navBarBottom),
+                    ) {
+                        itemsIndexed(state.items, key = { _, item -> item.id }) { index, item ->
+                            if (item.view_more != null) {
+                                NotificationGroupCard(
+                                    item = item,
+                                    onClick = { onOpenGroup(item.id, item.view_more?.title) },
+                                )
+                            } else {
+                                NotificationRow(
+                                    item = item,
+                                    onClick = {
+                                        val handled = openNotificationTarget(item, onOpenUser, onOpenIllust, onOpenNovel)
+                                        if (!handled) {
+                                            notificationHost.show(
+                                                text = context.getString(R.string.notification_unsupported_target),
+                                                type = com.pixiv.reader.core.ui.component.feedback.NotificationType.Info,
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+                            if (index != state.items.lastIndex) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                    modifier = Modifier.padding(start = Sizes.s72),
+                                )
+                            }
+                        }
+                        loadMoreFooter(
+                            hasMore = state.hasMore,
+                            isLoadingMore = state.isLoadingMore,
+                            onLoadMore = viewModel::loadMore,
+                            error = state.error,
                         )
                     }
-                    itemsIndexed(state.items, key = { _, item -> item.id }) { index, item ->
-                        if (item.view_more != null) {
-                            NotificationGroupCard(
-                                item = item,
-                                onClick = { onOpenGroup(item.id, item.view_more?.title) },
-                            )
-                        } else {
-                            NotificationRow(
-                                item = item,
-                                onClick = {
-                                    openNotificationTarget(item, onOpenUser, onOpenIllust, onOpenNovel)
-                                },
-                            )
-                        }
-                        if (index != state.items.lastIndex) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                modifier = Modifier.padding(start = Sizes.s72),
-                            )
-                        }
-                    }
-                    loadMoreFooter(
-                        hasMore = state.hasMore,
-                        isLoadingMore = state.isLoadingMore,
-                        onLoadMore = viewModel::loadMore,
-                        error = state.error,
-                    )
                 }
             }
         }
@@ -150,15 +163,18 @@ internal fun openNotificationTarget(
     onOpenUser: (Long) -> Unit,
     onOpenIllust: (Long) -> Unit,
     onOpenNovel: (Long) -> Unit,
-) {
+): Boolean {
     val target = parseNotificationTarget(item.target_url)
     // 真机上每条都打，便于收集真实 target_url 形态；Unknown 另起 W 级便于过滤
     Log.d(TAG, "通知跳转: ${item.target_url} -> $target")
-    when (target) {
-        is NotificationTarget.User -> onOpenUser(target.userId)
-        is NotificationTarget.Illust -> onOpenIllust(target.illustId)
-        is NotificationTarget.Novel -> onOpenNovel(target.novelId)
-        NotificationTarget.Unknown -> Log.w(TAG, "未识别的通知跳转目标: ${item.target_url}")
+    return when (target) {
+        is NotificationTarget.User -> { onOpenUser(target.userId); true }
+        is NotificationTarget.Illust -> { onOpenIllust(target.illustId); true }
+        is NotificationTarget.Novel -> { onOpenNovel(target.novelId); true }
+        NotificationTarget.Unknown -> {
+            Log.w(TAG, "未识别的通知跳转目标: ${item.target_url}")
+            false
+        }
     }
 }
 

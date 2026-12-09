@@ -2,6 +2,7 @@ package com.pixiv.reader.feature.comic.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -243,19 +244,32 @@ private fun ComicRankingTab(
                     }
                 }
             }
-            if (loadState is LoadState.Content) {
-                if (loadState.data.isEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "comic_ranking_empty") {
-                        EmptyBox(text = stringResource(R.string.comic_empty_ranking))
+            when (loadState) {
+                is LoadState.Loading -> item(span = { GridItemSpan(maxLineSpan) }, key = "comic_ranking_loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = Spacing.xl),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) {
+                        androidx.compose.material3.CircularProgressIndicator()
                     }
                 }
-                // key 含模式/标签前缀：切榜即整榜换 key → 全量重新进场淡入
-                comicWorkItems(
-                    works = loadState.data,
-                    key = { "${ranking.selectedMode}-${ranking.selectedLabel}-${it.id}" },
-                    motionScheme = motionScheme,
-                    onOpenWork = onOpenWork,
-                )
+                is LoadState.Content -> {
+                    if (loadState.data.isEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "comic_ranking_empty") {
+                            EmptyBox(text = stringResource(R.string.comic_empty_ranking))
+                        }
+                    }
+                    // key 含模式/标签前缀：切榜即整榜换 key → 全量重新进场淡入
+                    comicWorkItems(
+                        works = loadState.data,
+                        key = { "${ranking.selectedMode}-${ranking.selectedLabel}-${it.id}" },
+                        motionScheme = motionScheme,
+                        onOpenWork = onOpenWork,
+                    )
+                }
+                is LoadState.Error -> Unit
             }
         }
     }

@@ -270,7 +270,12 @@ fun AdaptiveNavScaffold(
                                 padding = PaddingValues(4.dp),
                             ),
                         ) {
-                            Icon(Icons.Filled.Menu, contentDescription = null)
+                            Icon(
+                                Icons.Filled.Menu,
+                                contentDescription = androidx.compose.ui.res.stringResource(
+                                    com.pixiv.reader.core.ui.R.string.nav_toggle_rail_cd,
+                                ),
+                            )
                         }
                     },
                 ) {

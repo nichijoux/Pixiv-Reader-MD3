@@ -6,16 +6,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
@@ -33,9 +38,11 @@ import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.toCardData
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
+import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
 import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
+import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.DiscoverViewModel
@@ -57,6 +64,7 @@ internal fun SearchResultPager(
     )
     val scope = rememberCoroutineScope()
     val isPopularPreview by viewModel.isPopularPreview.collectAsStateWithLifecycle()
+    val isPremium by viewModel.isPremium.collectAsStateWithLifecycle()
     val submittedSearch by viewModel.submittedSearch.collectAsStateWithLifecycle()
     val searchIllustItems by viewModel.illustPaged.items.collectAsStateWithLifecycle()
     val popularIllustItems by viewModel.popularIllusts.collectAsStateWithLifecycle()
@@ -120,6 +128,33 @@ internal fun SearchResultPager(
                     }
                 },
             )
+        }
+        if (isPopularPreview && !isPremium && currentTab != SearchType.USER) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                shape = AppShapes.card,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = Spacing.md, end = Spacing.xs, top = Spacing.xxs, bottom = Spacing.xxs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    Text(
+                        text = stringResource(R.string.search_popular_preview_banner),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = viewModel::switchToLatestSort) {
+                        Text(stringResource(R.string.search_switch_latest))
+                    }
+                }
+            }
         }
         if (selectionMode && currentTab == SearchType.ILLUST) {
             val activeSelected = selectedIds.intersect(visibleIllustIds)
@@ -195,8 +230,13 @@ private fun HotIllustGrid(
 ) {
     val popular by viewModel.popularIllusts.collectAsStateWithLifecycle()
     val loading by viewModel.popularIllustsLoading.collectAsStateWithLifecycle()
+    val error by viewModel.popularIllustsError.collectAsStateWithLifecycle()
     if (loading && popular.isEmpty()) {
         IllustWaterfallSkeleton()
+        return
+    }
+    if (error != null && popular.isEmpty()) {
+        ErrorBox(message = error, onRetry = viewModel::retry)
         return
     }
     if (popular.isEmpty()) {
@@ -230,12 +270,28 @@ private fun HotNovelList(
 ) {
     val popular by viewModel.popularNovels.collectAsStateWithLifecycle()
     val loading by viewModel.popularNovelsLoading.collectAsStateWithLifecycle()
+    val error by viewModel.popularNovelsError.collectAsStateWithLifecycle()
+    val contentFilter = LocalContentFilter.current
+    val visible = remember(popular, contentFilter) {
+        if (contentFilter.isActive) popular.filter { contentFilter.accepts(it) } else popular
+    }
     if (loading && popular.isEmpty()) {
         NovelSearchSkeleton()
         return
     }
+    if (error != null && popular.isEmpty()) {
+        ErrorBox(message = error, onRetry = viewModel::retry)
+        return
+    }
     if (popular.isEmpty()) {
         EmptyBox(stringResource(R.string.search_no_hot))
+        return
+    }
+    if (visible.isEmpty() && contentFilter.isActive) {
+        EmptyBox(
+            text = stringResource(com.pixiv.reader.core.ui.R.string.content_filtered_empty),
+            hint = stringResource(com.pixiv.reader.core.ui.R.string.content_filtered_count_hint, popular.size),
+        )
         return
     }
     // item lambda 非组合上下文，需在外部提前读取 motionScheme
@@ -245,7 +301,7 @@ private fun HotNovelList(
         contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
     ) {
-        items(popular, key = { it.id }) { novel ->
+        items(visible, key = { it.id }) { novel ->
             NovelCard(
                 novel = novel.toCardData(),
                 onClick = { onOpenNovel(novel.id) },

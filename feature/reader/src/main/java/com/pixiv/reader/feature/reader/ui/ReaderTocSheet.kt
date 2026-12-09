@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -59,6 +60,10 @@ internal fun ReaderTocSheet(
 
             else -> {
                 val listState = rememberLazyListState()
+                LaunchedEffect(toc, currentNovelId) {
+                    val idx = toc.indexOfFirst { it.novelId == currentNovelId }
+                    if (idx > 2) listState.scrollToItem((idx - 2).coerceAtLeast(0))
+                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier

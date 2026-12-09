@@ -353,20 +353,22 @@ class CommentListViewModel @Inject constructor(
                         _replyTarget.value = null
                         _replyTargetTopId.value = null
                     }
-                    loadComments()
+                    // 保留现有评论列表静默刷新，避免发评后整页清空闪回骨架屏
+                    refreshCommentsPreserving()
                     // 刷新并自动展开该顶层评论，保证新子回复即时可见
                     if (repliedTopId != null) {
                         _expandedReplies.value += repliedTopId
                         retryReplies(repliedTopId)
                     }
-                    trySendMessage(UiMessage(CoreR.string.core_comment_published))
+                    trySendMessage(UiMessage(CoreR.string.core_comment_published, type = MessageType.SUCCESS))
                 }
                 .onFailure {
                     if (it is CancellationException) throw it
                     if (generation == targetGeneration) {
                         trySendMessage(UiMessage(
                             CoreR.string.core_comment_failed,
-                            listOf(it.message ?: "")
+                            listOf(it.message ?: ""),
+                            type = MessageType.ERROR,
                         ))
                     }
                 }
@@ -376,27 +378,53 @@ class CommentListViewModel @Inject constructor(
         }
     }
 
+    private suspend fun refreshCommentsPreserving() {
+        val type = _type.value
+        val workId = _targetId.value
+        commentsPaged.refreshPreserving(
+            fetch = {
+                if (type == CommentTarget.ILLUST) {
+                    pixivRepository.api.getIllustComments(workId)
+                } else {
+                    pixivRepository.api.getNovelComments(workId)
+                }
+            },
+            fetchNext = { pixivRepository.api.getNextComments(it) },
+        )
+    }
+
     /**
-     * 长按确认后调用，走 `v1/{type}/comment/delete`；成功后清空子回复缓存并刷新列表，代次变化时丢弃旧回写。
+     * 删除自己的评论：先乐观从列表摘除避免整页闪回骨架屏，失败自动回滚并报错。
      */
     fun deleteComment(commentId: Long) {
         val generation = targetGeneration
         val apiType = _type.value.apiValue
+        val previousItems = commentsPaged.items.value
+        val wasTopLevel = previousItems.any { it.id == commentId }
+        if (wasTopLevel) {
+            commentsPaged.updateItems { it.filterNot { c -> c.id == commentId } }
+        }
         viewModelScope.launch {
             runCatching { pixivRepository.api.deleteComment(apiType, commentId) }
                 .onSuccess {
                     if (generation != targetGeneration) return@onSuccess
-                    sendMessage(UiMessage(CoreR.string.core_comment_deleted))
-                    // 删除子回复后展开区不得再用旧缓存
-                    replyLoads.clear()
-                    loadComments()
+                    sendMessage(UiMessage(CoreR.string.core_comment_deleted, type = MessageType.SUCCESS))
+                    if (!wasTopLevel) {
+                        // 子回复被删时仅刷新子回复缓存与静默更新主列表，保留其余评论观感
+                        replyLoads.clear()
+                        refreshCommentsPreserving()
+                    }
                 }
                 .onFailure {
                     if (it is CancellationException) throw it
                     if (generation == targetGeneration) {
+                        if (wasTopLevel) {
+                            commentsPaged.updateItems { previousItems }
+                        }
                         sendMessage(UiMessage(
                             CoreR.string.core_comment_delete_failed,
-                            listOf(it.message ?: "")
+                            listOf(it.message ?: ""),
+                            type = MessageType.ERROR,
                         ))
                     }
                 }

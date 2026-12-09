@@ -167,21 +167,39 @@ internal fun NovelHeader(
                 accent = SettingAccentBlue,
             )
         }
-        val tags = novel.tags.orEmpty().take(8)
-        if (tags.isNotEmpty()) {
+        val allTags = remember(novel.id, novel.tags) {
+            novel.tags.orEmpty().mapNotNull { tag ->
+                (tag.displayName ?: tag.name)?.takeIf { it.isNotBlank() }
+            }
+        }
+        var tagsExpanded by rememberSaveable(novel.id) { mutableStateOf(false) }
+        val maxCollapsedTags = 8
+        val visibleTags = if (tagsExpanded || allTags.size <= maxCollapsedTags) {
+            allTags
+        } else {
+            allTags.take(maxCollapsedTags)
+        }
+        if (allTags.isNotEmpty()) {
             FlowRow(
                 modifier = Modifier.padding(top = Spacing.md),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
             ) {
-                tags.forEach { tag ->
-                    val tagName = tag.displayName ?: tag.name.orEmpty()
-                    if (tagName.isNotBlank()) {
-                        TagChip(
-                            text = "#$tagName",
-                            onClick = { onSearchTag(tagName) },
-                        )
-                    }
+                visibleTags.forEach { tagName ->
+                    TagChip(
+                        text = "#$tagName",
+                        onClick = { onSearchTag(tagName) },
+                    )
+                }
+                if (allTags.size > maxCollapsedTags) {
+                    TagChip(
+                        text = if (tagsExpanded) {
+                            stringResource(R.string.novel_intro_collapse)
+                        } else {
+                            stringResource(com.pixiv.reader.core.ui.R.string.detail_tags_more, allTags.size - maxCollapsedTags)
+                        },
+                        onClick = { tagsExpanded = !tagsExpanded },
+                    )
                 }
             }
         }

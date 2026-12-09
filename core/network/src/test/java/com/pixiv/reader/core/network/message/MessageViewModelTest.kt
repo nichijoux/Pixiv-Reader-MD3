@@ -59,9 +59,16 @@ class MessageViewModelTest {
             }
         }
         assertEquals(ToggleUiState.TURNING_ON, viewModel.state.value)
+        assertEquals(true, viewModel.state.value.isOn)
         runCurrent()
         assertEquals(1, requests)
         assertEquals(ToggleUiState.ON, viewModel.state.value)
+    }
+
+    @Test
+    fun `optimistic toggle flips display value immediately while in flight`() {
+        assertEquals(true, ToggleUiState.TURNING_ON.isOn)
+        assertEquals(false, ToggleUiState.TURNING_OFF.isOn)
     }
 
     @Test

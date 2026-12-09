@@ -24,4 +24,6 @@
     <string name="core_msg_export_queued">Added to export queue</string>
     <string name="core_msg_batch_selected_enqueued">Added %1$d items to download queue</string>
     <string name="core_msg_batch_selected_all_done">Selected works are already downloaded or in progress</string>
+    <string name="core_action_undo">Undo</string>
+    <string name="core_msg_refresh_failed">Refresh failed, keeping current list</string>
 </resources>

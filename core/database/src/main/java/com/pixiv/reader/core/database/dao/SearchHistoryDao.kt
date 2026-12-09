@@ -15,11 +15,20 @@ interface SearchHistoryDao {
     @Query("SELECT * FROM search_history ORDER BY searchedAt DESC LIMIT :limit")
     fun observeRecent(limit: Int = 20): Flow<List<SearchHistoryEntity>>
 
+    @Query("SELECT * FROM search_history WHERE keyword = :keyword LIMIT 1")
+    suspend fun getByKeyword(keyword: String): SearchHistoryEntity?
+
+    @Query("SELECT * FROM search_history")
+    suspend fun getAll(): List<SearchHistoryEntity>
+
     @Query("DELETE FROM search_history WHERE keyword = :keyword")
     suspend fun deleteByKeyword(keyword: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: SearchHistoryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entities: List<SearchHistoryEntity>)
 
     /** 原子先删旧再插实现关键词去重置顶，防并发空窗。 */
     @Transaction

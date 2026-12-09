@@ -13,6 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +43,8 @@ internal fun SearchField(
     onSearch: () -> Unit,
     onClear: () -> Unit,
     onOpenFilter: () -> Unit,
+    showFilter: Boolean = true,
+    activeFilterCount: Int = 0,
     fieldModifier: Modifier = Modifier,
 ) {
     Row(
@@ -82,17 +86,31 @@ internal fun SearchField(
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             ),
         )
-        IconButton(
-            onClick = onOpenFilter,
-            modifier = Modifier
-                .clip(AppShapes.circle)
-                .size(48.dp),
-        ) {
-            Icon(
-                Icons.Filled.FilterList,
-                contentDescription = stringResource(R.string.search_filter),
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
+        if (showFilter) {
+            IconButton(
+                onClick = onOpenFilter,
+                modifier = Modifier
+                    .clip(AppShapes.circle)
+                    .size(48.dp),
+            ) {
+                BadgedBox(
+                    badge = {
+                        if (activeFilterCount > 0) {
+                            Badge { Text("$activeFilterCount") }
+                        }
+                    },
+                ) {
+                    Icon(
+                        Icons.Filled.FilterList,
+                        contentDescription = stringResource(R.string.search_filter),
+                        tint = if (activeFilterCount > 0) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        },
+                    )
+                }
+            }
         }
     }
 }

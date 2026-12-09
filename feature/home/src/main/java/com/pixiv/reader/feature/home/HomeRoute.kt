@@ -352,7 +352,7 @@ private fun HomeFeedContent(
     RefreshHapticEffect(isRefreshing)
 
     val phase = feedPhase(
-        loading = state.isLoading || isRefreshing,
+        loading = state.isLoading,
         hasItems = state.items.isNotEmpty(),
         hasError = state.error != null,
     )

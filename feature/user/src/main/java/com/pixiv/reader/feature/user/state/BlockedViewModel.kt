@@ -4,8 +4,9 @@ import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.BlockSaveRequest
 import com.pixiv.api.model.MuteTag
 import com.pixiv.api.model.MuteUser
-import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
+import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.session.PixivRepository
@@ -17,11 +18,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 屏蔽分两套体系：服务端（getMutedHistory / saveBlock）与本地推荐过滤（UserPreferences.mutedTags）。
+ * 屏蔽分两套体系：服务端（getMutedHistory / saveBlock）与本地过滤（UserPreferences）。
+ * 服务端异步加载不阻塞本地规则展示；本地移除与清空支持短时撤销恢复。
  */
 @HiltViewModel
 class BlockedViewModel @Inject constructor(
@@ -57,6 +60,9 @@ class BlockedViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _serverError = MutableStateFlow<String?>(null)
+    val serverError: StateFlow<String?> = _serverError.asStateFlow()
+
     init {
         load()
     }
@@ -64,12 +70,15 @@ class BlockedViewModel @Inject constructor(
     fun load() {
         viewModelScope.launch {
             _isLoading.value = true
+            _serverError.value = null
             runCatching { pixivRepository.api.getMutedHistory() }
                 .onSuccess { history ->
                     _mutedUsers.value = history.mute_users.orEmpty()
                     _mutedTags.value = history.mute_tags.orEmpty()
                 }
-                .onFailure { sendMessage(UiMessage(R.string.blocked_load_failed, listOf(it.message ?: ""))) }
+                .onFailure {
+                    _serverError.value = it.message.orEmpty().ifBlank { "load_failed" }
+                }
             _isLoading.value = false
         }
     }
@@ -82,20 +91,75 @@ class BlockedViewModel @Inject constructor(
         if (t.isNotBlank()) launchPrefSafe { addMutedTag(t) }
     }
 
-    fun removeLocalTag(tag: String) = launchPrefSafe { removeMutedTag(tag) }
+    fun removeLocalTag(tag: String) {
+        viewModelScope.launch {
+            runCatching { userPreferences.removeMutedTag(tag) }.onSuccess {
+                sendMessage(
+                    UiMessage(
+                        res = R.string.blocked_tag_removed_msg,
+                        args = listOf(tag),
+                        type = MessageType.INFO,
+                        actionRes = CoreR.string.core_action_undo,
+                        onAction = { launchPrefSafe { addMutedTag(tag) } },
+                    ),
+                )
+            }
+        }
+    }
 
-    fun clearLocalTags() = launchPrefSafe { setMutedTags(emptyList()) }
+    fun clearLocalTags() {
+        viewModelScope.launch {
+            val snapshot = runCatching { userPreferences.mutedTags.first() }.getOrDefault(emptyList())
+            if (snapshot.isEmpty()) return@launch
+            runCatching { userPreferences.setMutedTags(emptyList()) }.onSuccess {
+                sendMessage(
+                    UiMessage(
+                        res = R.string.blocked_tags_cleared_msg,
+                        args = listOf(snapshot.size),
+                        type = MessageType.INFO,
+                        actionRes = CoreR.string.core_action_undo,
+                        onAction = { launchPrefSafe { setMutedTags(snapshot) } },
+                    ),
+                )
+            }
+        }
+    }
 
-    // ── 本地屏蔽作品（就地屏蔽） ──
+    // ── 本地屏蔽作品 / 画师 ──
 
     fun removeLocalBlockedWork(key: String) {
         val parts = key.split(':')
         if (parts.size != 2) return
         val id = parts[1].toLongOrNull() ?: return
-        launchPrefSafe { removeBlockedTarget(parts[0], id) }
+        viewModelScope.launch {
+            runCatching { userPreferences.removeBlockedTarget(parts[0], id) }.onSuccess {
+                sendMessage(
+                    UiMessage(
+                        res = R.string.blocked_work_unblocked_msg,
+                        type = MessageType.INFO,
+                        actionRes = CoreR.string.core_action_undo,
+                        onAction = { launchPrefSafe { addBlockedTarget(parts[0], id) } },
+                    ),
+                )
+            }
+        }
     }
 
-    fun removeLocalBlockedUser(userId: Long) = launchPrefSafe { removeBlockedUser(userId) }
+    fun removeLocalBlockedUser(userId: Long) {
+        val previousName = localBlockedUsers.value[userId].orEmpty()
+        viewModelScope.launch {
+            runCatching { userPreferences.removeBlockedUser(userId) }.onSuccess {
+                sendMessage(
+                    UiMessage(
+                        res = R.string.user_local_unblocked,
+                        type = MessageType.INFO,
+                        actionRes = CoreR.string.core_action_undo,
+                        onAction = { launchPrefSafe { addBlockedUser(userId, previousName) } },
+                    ),
+                )
+            }
+        }
+    }
 
     fun setFilterSpamComments(enabled: Boolean) = launchPrefSafe { setFilterSpamComments(enabled) }
 
@@ -104,14 +168,33 @@ class BlockedViewModel @Inject constructor(
         if (r.isNotBlank()) launchPrefSafe { addCommentFilterRule(r) }
     }
 
-    fun removeCommentFilterRule(rule: String) = launchPrefSafe { removeCommentFilterRule(rule) }
+    fun removeCommentFilterRule(rule: String) {
+        viewModelScope.launch {
+            runCatching { userPreferences.removeCommentFilterRule(rule) }.onSuccess {
+                sendMessage(
+                    UiMessage(
+                        res = R.string.blocked_rule_removed_msg,
+                        args = listOf(rule),
+                        type = MessageType.INFO,
+                        actionRes = CoreR.string.core_action_undo,
+                        onAction = { launchPrefSafe { addCommentFilterRule(rule) } },
+                    ),
+                )
+            }
+        }
+    }
 
     fun unblockUser(muted: MuteUser) {
         val uid = muted.user?.id ?: return
+        val previous = _mutedUsers.value
+        if (previous.none { it.user?.id == uid }) return
+        // 乐观移除，网络失败自动回滚
+        _mutedUsers.value = previous.filterNot { it.user?.id == uid }
         viewModelScope.launch {
             val token = pixivRepository.csrfToken()
             if (token.isNullOrBlank()) {
-                sendMessage(UiMessage(R.string.blocked_csrf_unavailable))
+                _mutedUsers.value = previous
+                sendMessage(UiMessage(R.string.blocked_csrf_unavailable, type = MessageType.ERROR))
                 return@launch
             }
             runCatching {
@@ -120,10 +203,16 @@ class BlockedViewModel @Inject constructor(
                     BlockSaveRequest(user_id = uid.toString(), action = "unblock"),
                 )
             }.onSuccess {
-                _mutedUsers.value = _mutedUsers.value.filterNot { it.user?.id == uid }
-                sendMessage(UiMessage(R.string.blocked_unblocked))
+                sendMessage(UiMessage(R.string.blocked_unblocked, type = MessageType.SUCCESS))
             }.onFailure {
-                sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(it.message ?: "")))
+                _mutedUsers.value = previous
+                sendMessage(
+                    UiMessage(
+                        CoreR.string.core_msg_action_failed,
+                        listOf(it.message ?: ""),
+                        type = MessageType.ERROR,
+                    ),
+                )
             }
         }
     }

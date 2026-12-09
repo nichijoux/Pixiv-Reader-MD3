@@ -131,7 +131,11 @@ class NovelFeedViewModel @Inject constructor(
         }
     }
 
-    fun pullRefresh() = runRefreshing(_isRefreshing) { loadFeedInitial(refresh = true) }
+    fun pullRefresh() = runRefreshing(_isRefreshing) {
+        feed.refreshPreserving(fetchFeedPage, fetchNextFeedPage).onFailure {
+            sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
+        }
+    }
 
     private suspend fun loadFollowPage(reset: Boolean) {
         if (reset) follow.reset()
@@ -156,7 +160,14 @@ class NovelFeedViewModel @Inject constructor(
         viewModelScope.launch { follow.loadMore() }
     }
 
-    fun pullRefreshFollow() = runRefreshing(_isFollowRefreshing) { loadFollowPage(reset = true) }
+    fun pullRefreshFollow() = runRefreshing(_isFollowRefreshing) {
+        follow.refreshPreserving(
+            fetch = { pixivRepository.api.getFollowingNovels("public") },
+            fetchNext = fetchNextFeedPage,
+        ).onFailure {
+            sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
+        }
+    }
 
     private suspend fun loadWatchlistPage(reset: Boolean, step: String) {
         if (reset) watchlist.reset()
@@ -182,7 +193,15 @@ class NovelFeedViewModel @Inject constructor(
     }
 
     fun pullRefreshWatchlist() = runRefreshing(_isWatchlistRefreshing) {
-        loadWatchlistPage(reset = true, step = "下拉刷新完成")
+        watchlist.refreshPreserving(
+            fetch = { pixivRepository.api.getWatchlistNovel() },
+            fetchNext = { pixivRepository.api.getNextWatchlist(it) },
+        ).onSuccess {
+            logWatchlistPage("下拉刷新完成")
+            loadWatchlistInfos()
+        }.onFailure {
+            sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
+        }
     }
 
     fun loadMoreWatchlist() {
@@ -242,22 +261,48 @@ class NovelFeedViewModel @Inject constructor(
     /** 取真实落盘值而非 stateIn 占位（首帧定位用）。 */
     suspend fun loadDefaultTab(): NovelDefaultTab = userPreferences.novelDefaultTab.first()
 
-    /** 移除单条继续阅读记录；系列小说按 seriesId 清理，避免旧分册重新冒出。 */
+    /** 移除单条继续阅读记录；系列小说按 seriesId 清理，支持短时撤销写回。 */
     fun removeContinueReading(entry: ReadingProgressEntity) {
         viewModelScope.launch {
+            val snapshot = if (entry.seriesId > 0L) {
+                readingProgressDao.getOnlineBySeries(entry.seriesId).ifEmpty { listOf(entry) }
+            } else {
+                listOf(entry)
+            }
             if (entry.seriesId > 0L) {
                 readingProgressDao.deleteOnlineBySeries(entry.seriesId)
             } else {
                 readingProgressDao.deleteOnlineByNovel(entry.novelId)
             }
+            sendMessage(
+                UiMessage(
+                    res = R.string.novel_continue_reading_removed,
+                    type = MessageType.INFO,
+                    actionRes = CoreR.string.core_action_undo,
+                    onAction = {
+                        viewModelScope.launch { runCatching { readingProgressDao.upsertAll(snapshot) } }
+                    },
+                ),
+            )
         }
     }
 
-    /** 清除全部在线小说阅读进度（不影响本地 TXT/EPUB/MD 文件进度）。 */
+    /** 清除全部在线小说阅读进度（不影响本地 TXT/EPUB/MD 文件进度），支持短时撤销写回。 */
     fun clearContinueReading() {
         viewModelScope.launch {
+            val snapshot = runCatching { readingProgressDao.getAllOnline() }.getOrDefault(emptyList())
+            if (snapshot.isEmpty()) return@launch
             readingProgressDao.clearOnlineProgress()
-            sendMessage(UiMessage(R.string.novel_continue_reading_cleared))
+            sendMessage(
+                UiMessage(
+                    res = R.string.novel_continue_reading_cleared,
+                    type = MessageType.INFO,
+                    actionRes = CoreR.string.core_action_undo,
+                    onAction = {
+                        viewModelScope.launch { runCatching { readingProgressDao.upsertAll(snapshot) } }
+                    },
+                ),
+            )
         }
     }
 

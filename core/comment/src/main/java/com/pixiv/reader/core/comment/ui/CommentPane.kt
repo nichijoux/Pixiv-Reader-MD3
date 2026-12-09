@@ -35,6 +35,8 @@ import com.pixiv.reader.core.network.illust.IllustViewModel
 import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
+import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
+import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 
@@ -51,6 +53,8 @@ fun CommentPane(
     onBackToDetail: () -> Unit,
 ) {
     val sortOrder by commentVm.sortOrder.collectAsStateWithLifecycle()
+    val notificationHostState = rememberNotificationHostState()
+    UiMessageEffect(commentVm.message, notificationHostState)
     Column(modifier = Modifier.fillMaxSize()) {
         // 顶部返回条：切回详情
         Row(
@@ -180,7 +184,13 @@ internal fun BoundCommentListContent(
         onLoadReplies = viewModel::loadReplies,
         onRetryReplies = viewModel::retryReplies,
         onToggleRepliesExpanded = viewModel::toggleRepliesExpanded,
-        onDraftChange = viewModel::onCommentDraftChange,
+        onDraftChange = { nextDraft ->
+            val currentReplyName = replyTarget?.user?.name
+            if (!currentReplyName.isNullOrBlank() && !nextDraft.startsWith("@$currentReplyName ")) {
+                viewModel.setReplyTarget(null, null)
+            }
+            viewModel.onCommentDraftChange(nextDraft)
+        },
         onPost = { viewModel.postComment() },
         onStampPick = { stampId -> viewModel.postComment(stampId) },
         ownUid = viewModel.ownUid,

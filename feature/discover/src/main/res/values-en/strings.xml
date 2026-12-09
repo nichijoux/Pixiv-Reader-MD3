@@ -5,7 +5,7 @@
     <string name="search_type_user">Users</string>
 
     <!-- Search field / idle / suggestions -->
-    <string name="search_placeholder">Search works, artists, tags</string>
+    <string name="search_placeholder">Search works, artists, tags, ID or URL</string>
     <string name="search_clear">Clear</string>
     <string name="search_action">Search</string>
     <string name="search_filter">Filter</string>
@@ -165,4 +165,18 @@
     <string name="search_saved_title">Saved searches</string>
     <string name="discover_entry_reverse_search">Reverse search</string>
     <string name="discover_reverse_search_desc">Choose an external search engine to look up artwork sources by image.</string>
+    <string name="search_history_deleted_msg">Removed “%1$s”</string>
+    <string name="search_history_cleared_msg">Cleared %1$d search history items</string>
+    <string name="search_saved_removed_msg">Removed saved search “%1$s”</string>
+    <string name="search_open_link_illust">Open illust #%1$d</string>
+    <string name="search_open_link_novel">Open novel #%1$d</string>
+    <string name="search_open_link_user">Open user #%1$d</string>
+    <string name="search_open_link_series">Open series #%1$d</string>
+    <string name="search_open_link_tag">Search tag #%1$s</string>
+    <string name="filter_apply">Apply filters</string>
+    <string name="filter_row_bookmark_premium">Bookmarks (Premium)</string>
+    <string name="search_empty_filter_hint">Try clearing active filters to broaden results</string>
+    <string name="search_page_filtered_empty">This page was filtered out</string>
+    <string name="search_popular_preview_banner">Popular preview shows top 10 for free accounts</string>
+    <string name="search_switch_latest">View all by latest</string>
 </resources>

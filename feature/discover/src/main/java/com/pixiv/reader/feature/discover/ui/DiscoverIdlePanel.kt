@@ -100,8 +100,6 @@ internal fun IdlePanel(
     onOpenEraRanking: () -> Unit = {},
     onOpenWallpaperRanking: () -> Unit = {},
 ) {
-    var confirmClear by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<SearchHistoryEntity?>(null) }
     val savedSearches by viewModel.savedSearches.collectAsStateWithLifecycle()
     val genres by viewModel.genreOptions.collectAsStateWithLifecycle()
     val languages by viewModel.langOptions.collectAsStateWithLifecycle()
@@ -211,9 +209,7 @@ internal fun IdlePanel(
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        TextButton(onClick = {
-                            confirmClear = true
-                        }) {
+                        TextButton(onClick = viewModel::clearHistory) {
                             Text(
                                 stringResource(R.string.search_history_clear),
                                 color = MaterialTheme.colorScheme.error
@@ -231,7 +227,7 @@ internal fun IdlePanel(
                             HistoryChip(
                                 text = item.keyword,
                                 onClick = { viewModel.onQueryChange(item.keyword); viewModel.search() },
-                                onLongClick = { pendingDelete = item },
+                                onDelete = { viewModel.removeHistory(item) },
                             )
                         }
                     }
@@ -276,31 +272,6 @@ internal fun IdlePanel(
                 }
             }
         }
-
-        if (confirmClear) {
-            ConfirmDialog(
-                title = stringResource(R.string.search_history_clear_title),
-                message = stringResource(R.string.search_history_clear_message),
-                confirmText = stringResource(R.string.search_history_clear),
-                onConfirm = {
-                    viewModel.clearHistory()
-                    confirmClear = false
-                },
-                onDismiss = { confirmClear = false },
-            )
-        }
-        pendingDelete?.let { entity ->
-            ConfirmDialog(
-                title = stringResource(R.string.search_history_delete_title),
-                message = stringResource(R.string.search_history_delete_message, entity.keyword),
-                confirmText = stringResource(com.pixiv.reader.core.ui.R.string.common_delete),
-                onConfirm = {
-                    viewModel.removeHistory(entity)
-                    pendingDelete = null
-                },
-                onDismiss = { pendingDelete = null },
-            )
-        }
     }
 }
 
@@ -309,20 +280,40 @@ internal fun IdlePanel(
 internal fun HistoryChip(
     text: String,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onDelete: () -> Unit,
 ) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+    Row(
         modifier = Modifier
             .clip(AppShapes.large)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = Spacing.md, vertical = 7.dp),
-    )
+            .combinedClickable(onClick = onClick, onLongClick = onDelete)
+            .padding(start = Spacing.md, end = Spacing.xs, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 180.dp),
+        )
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .clip(AppShapes.circle)
+                .clickable(onClick = onDelete),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(com.pixiv.reader.core.ui.R.string.common_delete),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(13.dp),
+            )
+        }
+    }
 }
 
 @Composable

@@ -336,6 +336,7 @@ private fun CommentInputRow(
                 handle = handle,
                 mentionName = mentionName,
                 onFieldActivated = onFieldActivated,
+                onSend = onSend,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

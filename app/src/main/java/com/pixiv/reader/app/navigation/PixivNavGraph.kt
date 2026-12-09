@@ -195,6 +195,7 @@ fun PixivNavGraph(
         heroComposable(
             route = MAIN_ROUTE_PATTERN,
             arguments = listOf(nullableStringArg("search"), nullableStringArg("sn")),
+            deepLinks = listOf(navDeepLink { uriPattern = "pixiv://tag/{search}" }),
         ) { backStackEntry ->
             val initialSearch = backStackEntry.arguments?.getString("search")
             val initialTagType = if (backStackEntry.arguments?.getString("sn") == "1") TagType.NOVEL else TagType.ILLUST
@@ -351,7 +352,7 @@ fun PixivNavGraph(
                 },
             )
         }
-        composable(ROUTE_USER_BOOKMARKS, arguments = listOf(longArg("userId"))) {
+        heroComposable(ROUTE_USER_BOOKMARKS, arguments = listOf(longArg("userId"))) {
             UserBookmarksRoute(
                 onBack = navigator::back,
                 onOpenIllust = navigator::openIllust,
@@ -361,7 +362,7 @@ fun PixivNavGraph(
         composable(ROUTE_USER_FOLLOWING, arguments = listOf(longArg("userId"))) {
             UserFollowingRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
         }
-        composable(
+        heroComposable(
             route = ROUTE_NOVEL_SERIES,
             arguments = listOf(longArg("seriesId")),
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://series/{seriesId}" }),
@@ -375,14 +376,18 @@ fun PixivNavGraph(
                 onOpenSeries = navigator::openSeries,
             )
         }
-        composable(ROUTE_MANGA_SERIES, arguments = listOf(longArg("seriesId"))) {
+        heroComposable(
+            route = ROUTE_MANGA_SERIES,
+            arguments = listOf(longArg("seriesId")),
+            deepLinks = listOf(navDeepLink { uriPattern = "pixiv://manga_series/{seriesId}" }),
+        ) {
             MangaSeriesRoute(
                 onBack = navigator::back,
                 onOpenIllust = navigator::openIllust,
                 onOpenUser = navigator::openUser,
             )
         }
-        composable(ROUTE_HISTORY) {
+        heroComposable(ROUTE_HISTORY) {
             HistoryRoute(
                 onBack = navigator::back,
                 onOpenIllust = navigator::openIllust,
@@ -391,7 +396,7 @@ fun PixivNavGraph(
                 onOpenSeries = navigator::openSeries,
             )
         }
-        composable(
+        heroComposable(
             route = "bookmarks?type={type}&tag={tag}",
             arguments = listOf(nullableStringArg("type"), nullableStringArg("tag")),
         ) {
@@ -416,7 +421,7 @@ fun PixivNavGraph(
                 onOpenIllust = navigator::openIllust,
             )
         }
-        composable(ROUTE_READ_LATER) {
+        heroComposable(ROUTE_READ_LATER) {
             ReadLaterRoute(
                 onBack = navigator::back,
                 onOpenIllust = navigator::openIllust,
@@ -449,7 +454,7 @@ fun PixivNavGraph(
         composable(ROUTE_BLOCKED) {
             BlockedRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
         }
-        composable(
+        heroComposable(
             route = ROUTE_DOWNLOADS,
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://downloads" }),
         ) {
@@ -687,7 +692,17 @@ private fun NavGraphBuilder.illustRankingComposable(
 private fun NavHostController.safeBack() {
     if (previousBackStackEntry != null) {
         navigateUp()
-    } else if (currentDestination?.route in setOf(ROUTE_ILLUST, ROUTE_NOVEL, ROUTE_READER, ROUTE_USER, ROUTE_DOWNLOADS)) {
+    } else if (
+        currentDestination?.route in setOf(
+            ROUTE_ILLUST,
+            ROUTE_NOVEL,
+            ROUTE_READER,
+            ROUTE_USER,
+            ROUTE_DOWNLOADS,
+            ROUTE_NOVEL_SERIES,
+            ROUTE_MANGA_SERIES,
+        )
+    ) {
         navigate(ROUTE_MAIN) {
             popUpTo(graph.id) { inclusive = true }
             launchSingleTop = true

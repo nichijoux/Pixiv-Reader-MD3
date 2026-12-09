@@ -86,7 +86,17 @@ class ComicWorkDetailViewModel @Inject constructor(
 
     fun toggleOrder() {
         if (episodesJob?.isActive == true) return
-        _episodes.value = _episodes.value.copy(ascending = !_episodes.value.ascending)
+        val current = _episodes.value
+        val nextAscending = !current.ascending
+        val loaded = current.loadState as? LoadState.Content
+        if (loaded != null) {
+            _episodes.value = current.copy(
+                ascending = nextAscending,
+                loadState = LoadState.Content(loaded.data.reversed()),
+            )
+            return
+        }
+        _episodes.value = current.copy(ascending = nextAscending)
         loadEpisodes()
     }
 

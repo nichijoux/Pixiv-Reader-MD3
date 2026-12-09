@@ -57,9 +57,11 @@ fun HistoryRoute(
     viewModel: HistoryViewModel = hiltViewModel(),
 ) {
     val pagerState = rememberPagerState(pageCount = { HistoryFilter.entries.size })
-    val history by viewModel.historyFor(HistoryFilter.entries[pagerState.currentPage]).collectAsStateWithLifecycle()
+    val activeFilter = HistoryFilter.entries[pagerState.currentPage]
+    val history by viewModel.historyFor(activeFilter).collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var showClearConfirm by remember { mutableStateOf(false) }
+    val notificationHostState = com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState()
+    com.pixiv.reader.core.ui.component.feedback.UiMessageEffect(viewModel.message, notificationHostState)
 
     Scaffold(
         topBar = {
@@ -67,7 +69,7 @@ fun HistoryRoute(
                 if (history.isNotEmpty()) {
                     TopBarClearButton(
                         text = stringResource(R.string.history_clear),
-                        onClick = { showClearConfirm = true },
+                        onClick = { viewModel.clearByType(activeFilter) },
                     )
                 }
             }
@@ -101,6 +103,7 @@ fun HistoryRoute(
                             )
                             HistoryFilter.USER -> UserHistoryList(
                                 entries = pageHistory,
+                                viewModel = viewModel,
                                 onOpenUser = onOpenUser,
                                 context = context,
                             )
@@ -109,19 +112,6 @@ fun HistoryRoute(
                 )
             }
         }
-    }
-
-    if (showClearConfirm) {
-        ConfirmDialog(
-            title = stringResource(R.string.history_clear_title),
-            message = stringResource(R.string.history_clear_message),
-            confirmText = stringResource(R.string.history_clear),
-            onConfirm = {
-                viewModel.clearAll()
-                showClearConfirm = false
-            },
-            onDismiss = { showClearConfirm = false },
-        )
     }
 }
 
@@ -214,6 +204,7 @@ private fun NovelHistoryList(
 @Composable
 private fun UserHistoryList(
     entries: List<BrowseHistoryEntity>,
+    viewModel: HistoryViewModel,
     onOpenUser: (Long) -> Unit,
     context: Context,
 ) {
@@ -224,7 +215,7 @@ private fun UserHistoryList(
     UserCardLazyColumn(items = entries, key = { it.id }) { entry, itemModifier ->
         CreatorProfileCard(
             profile = entry.toCreatorProfile(context),
-            onToggleFollow = {},
+            onToggleFollow = { followed -> viewModel.toggleFollowUser(entry.targetId, followed) },
             onClick = { onOpenUser(entry.targetId) },
             modifier = itemModifier,
         )

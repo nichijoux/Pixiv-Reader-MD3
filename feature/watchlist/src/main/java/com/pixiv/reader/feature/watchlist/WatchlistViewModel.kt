@@ -80,19 +80,51 @@ class WatchlistViewModel @Inject constructor(
     }
 
     /**
-     * 行内取消追更成功后重载请求所属类型，避免切换分段后刷新错误列表。
+     * 行内取消追更：先乐观移出当前列表并弹出可撤销通知，失败自动插回原位，避免整页闪回加载态。
      */
     fun removeWatchlist(series: WatchlistSeries) {
         val type = _type.value
+        val paged = stateFor(type)
+        val currentList = paged.items.value
+        val removedIdx = currentList.indexOfFirst { it.id == series.id }
+        if (removedIdx < 0) return
+        paged.updateItems { it.filterNot { item -> item.id == series.id } }
+
         viewModelScope.launch {
             val toggle = if (type == TYPE_MANGA) favoriteActions::toggleMangaWatchlist
             else favoriteActions::toggleNovelWatchlist
             toggle(series.id, false)
                 .onSuccess {
-                    retry(type)
+                    sendMessage(
+                        UiMessage(
+                            res = CoreR.string.core_msg_watching_removed,
+                            type = com.pixiv.reader.core.common.MessageType.INFO,
+                            actionRes = CoreR.string.core_action_undo,
+                            onAction = {
+                                viewModelScope.launch {
+                                    toggle(series.id, true).onSuccess {
+                                        paged.updateItems { list ->
+                                            if (list.any { it.id == series.id }) list
+                                            else list.toMutableList().apply { add(removedIdx.coerceIn(0, size), series) }
+                                        }
+                                    }
+                                }
+                            },
+                        ),
+                    )
                 }
                 .onFailure {
-                    sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(it.message ?: "")))
+                    paged.updateItems { list ->
+                        if (list.any { it.id == series.id }) list
+                        else list.toMutableList().apply { add(removedIdx.coerceIn(0, size), series) }
+                    }
+                    sendMessage(
+                        UiMessage(
+                            CoreR.string.core_msg_action_failed,
+                            listOf(it.message ?: ""),
+                            type = com.pixiv.reader.core.common.MessageType.ERROR,
+                        ),
+                    )
                 }
         }
     }

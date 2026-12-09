@@ -1,11 +1,14 @@
 package com.pixiv.reader.feature.user.state
 
 import androidx.annotation.StringRes
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pixiv.reader.core.common.MessageType
+import com.pixiv.reader.core.common.R as CoreR
+import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.network.favorite.FavoriteActions
+import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.feature.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -23,7 +26,7 @@ enum class HistoryFilter(val targetType: String, @param:StringRes val labelRes: 
 class HistoryViewModel @Inject constructor(
     private val browseHistoryDao: BrowseHistoryDao,
     private val favoriteActions: FavoriteActions,
-) : ViewModel() {
+) : MessageViewModel() {
 
     private val history = TypedItems(viewModelScope) { type -> browseHistoryDao.observeByType(type, 200) }
 
@@ -31,11 +34,34 @@ class HistoryViewModel @Inject constructor(
         history.forType(filter.targetType)
 
     fun delete(entity: BrowseHistoryEntity) {
-        viewModelScope.launch { browseHistoryDao.delete(entity) }
+        viewModelScope.launch {
+            browseHistoryDao.delete(entity)
+            sendMessage(
+                UiMessage(
+                    res = R.string.history_item_removed,
+                    type = MessageType.INFO,
+                    actionRes = CoreR.string.core_action_undo,
+                    onAction = { viewModelScope.launch { runCatching { browseHistoryDao.upsert(entity) } } },
+                ),
+            )
+        }
     }
 
-    fun clearAll() {
-        viewModelScope.launch { browseHistoryDao.clearAll() }
+    fun clearByType(filter: HistoryFilter) {
+        viewModelScope.launch {
+            val snapshot = runCatching { browseHistoryDao.getByType(filter.targetType) }.getOrDefault(emptyList())
+            if (snapshot.isEmpty()) return@launch
+            browseHistoryDao.clearByType(filter.targetType)
+            sendMessage(
+                UiMessage(
+                    res = R.string.history_cleared_count,
+                    args = listOf(snapshot.size),
+                    type = MessageType.INFO,
+                    actionRes = CoreR.string.core_action_undo,
+                    onAction = { viewModelScope.launch { runCatching { browseHistoryDao.upsertAll(snapshot) } } },
+                ),
+            )
+        }
     }
 
     fun toggleIllustFavorite(illustId: Long, nowFavorite: Boolean) =
@@ -43,4 +69,7 @@ class HistoryViewModel @Inject constructor(
 
     fun toggleNovelFavorite(novelId: Long, nowFavorite: Boolean) =
         favoriteActions.toggleNovelFavoriteSilent(viewModelScope, novelId, nowFavorite)
+
+    fun toggleFollowUser(userId: Long, nowFollowed: Boolean) =
+        favoriteActions.toggleFollowUserSilent(viewModelScope, userId, nowFollowed)
 }

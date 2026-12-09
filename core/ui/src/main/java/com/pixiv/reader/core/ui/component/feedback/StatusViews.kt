@@ -4,18 +4,22 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,12 +79,46 @@ private fun StateIllustration(icon: ImageVector, accent: Color = Color.Unspecifi
 }
 
 @Composable
+private fun resolveFriendlyError(raw: String?, isOnline: Boolean): String {
+    if (!isOnline) return stringResource(R.string.error_offline_hint)
+    val msg = raw?.trim().orEmpty()
+    if (msg.isEmpty()) return stringResource(R.string.load_failed)
+    val lower = msg.lowercase()
+    return when {
+        "unable to resolve host" in lower || "failed to connect" in lower || "network is unreachable" in lower ->
+            stringResource(R.string.error_network_unreachable)
+        "timeout" in lower || "timed out" in lower ->
+            stringResource(R.string.error_network_timeout)
+        "http 401" in lower || "invalid_grant" in lower ->
+            stringResource(R.string.error_auth_expired)
+        "http 403" in lower ->
+            stringResource(R.string.error_forbidden)
+        "http 404" in lower ->
+            stringResource(R.string.error_not_found)
+        "http 429" in lower || "rate limit" in lower ->
+            stringResource(R.string.error_rate_limited)
+        else -> msg
+    }
+}
+
+@Composable
 fun ErrorBox(
     message: String?,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
 ) {
-    val text = message.takeUnless { it.isNullOrBlank() } ?: stringResource(R.string.load_failed)
+    val isOnline = LocalIsOnline.current
+    val openDownloads = LocalOpenDownloads.current
+    val text = resolveFriendlyError(message, isOnline)
+    val altLabel = secondaryActionLabel ?: if (!isOnline && openDownloads != null) {
+        stringResource(R.string.offline_open_downloads)
+    } else {
+        null
+    }
+    val altAction = onSecondaryAction ?: if (!isOnline) openDownloads else null
+
     Column(
         modifier = modifier.fillMaxSize().padding(Spacing.xl),
         verticalArrangement = Arrangement.Center,
@@ -93,9 +131,21 @@ fun ErrorBox(
             color = MaterialTheme.colorScheme.error,
             textAlign = TextAlign.Center,
         )
-        Button(onClick = onRetry, modifier = Modifier.padding(top = Spacing.lg)) {
-            Icon(Icons.Filled.Refresh, contentDescription = null)
-            Text(stringResource(R.string.retry), modifier = Modifier.padding(start = Spacing.xsPlus))
+        Row(
+            modifier = Modifier.padding(top = Spacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(onClick = onRetry) {
+                Icon(Icons.Filled.Refresh, contentDescription = null)
+                Text(stringResource(R.string.retry), modifier = Modifier.padding(start = Spacing.xsPlus))
+            }
+            if (altLabel != null && altAction != null) {
+                OutlinedButton(onClick = altAction) {
+                    Icon(Icons.Outlined.DownloadDone, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(altLabel, modifier = Modifier.padding(start = Spacing.xsPlus))
+                }
+            }
         }
     }
 }
@@ -107,6 +157,8 @@ fun EmptyBox(
     accent: Color = Color.Unspecified,
     icon: ImageVector = Icons.Outlined.Inbox,
     hint: String? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.fillMaxSize().padding(Spacing.xl),
@@ -128,6 +180,14 @@ fun EmptyBox(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = Spacing.xs),
             )
+        }
+        if (!actionLabel.isNullOrBlank() && onAction != null) {
+            FilledTonalButton(
+                onClick = onAction,
+                modifier = Modifier.padding(top = Spacing.lg),
+            ) {
+                Text(actionLabel)
+            }
         }
     }
 }

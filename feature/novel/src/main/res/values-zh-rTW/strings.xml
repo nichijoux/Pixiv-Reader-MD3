@@ -97,4 +97,6 @@
     <string name="novel_resume_untitled">未命名小說</string>
     <string name="novel_resume_chapter_label">第 %1$d 章</string>
     <string name="novel_resume_reading_label">閱讀中</string>
+    <string name="novel_continue_reading_removed">已移除繼續閱讀記錄</string>
+    <string name="novel_continue_reading_pct">繼續閱讀 · %1$d%%</string>
 </resources>

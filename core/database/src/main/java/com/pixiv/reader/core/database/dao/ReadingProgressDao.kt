@@ -36,8 +36,17 @@ interface ReadingProgressDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: ReadingProgressEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entities: List<ReadingProgressEntity>)
+
     @Delete
     suspend fun delete(entity: ReadingProgressEntity)
+
+    @Query("SELECT * FROM reading_progress WHERE sourceKey = ''")
+    suspend fun getAllOnline(): List<ReadingProgressEntity>
+
+    @Query("SELECT * FROM reading_progress WHERE sourceKey = '' AND seriesId = :seriesId")
+    suspend fun getOnlineBySeries(seriesId: Long): List<ReadingProgressEntity>
 
     @Query("DELETE FROM reading_progress WHERE sourceKey = '' AND novelId = :novelId")
     suspend fun deleteOnlineByNovel(novelId: Long)

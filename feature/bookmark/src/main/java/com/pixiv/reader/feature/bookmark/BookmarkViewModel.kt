@@ -276,6 +276,22 @@ class BookmarkViewModel @Inject constructor(
         // 同一作品的收藏请求串行化，避免多个结果反向覆盖。
         val pending = type to id
         if (!pendingFavorites.add(pending)) return
+        val removedIllust = if (!nowFavorite && type == BookmarkType.ILLUST) {
+            val list = illustPaged.items.value
+            val idx = list.indexOfFirst { it.id == id }
+            if (idx >= 0) idx to list[idx] else null
+        } else null
+        val removedNovel = if (!nowFavorite && type == BookmarkType.NOVEL) {
+            val list = novelPaged.items.value
+            val idx = list.indexOfFirst { it.id == id }
+            if (idx >= 0) idx to list[idx] else null
+        } else null
+        // 乐观移出当前列表条目，不重拉第 1 页丢分页游标
+        if (removedIllust != null) illustPaged.updateItems { it.filterNot { item -> item.id == id } }
+        if (removedNovel != null) novelPaged.updateItems { it.filterNot { item -> item.id == id } }
+        val currentRestrict = _restrict.value.apiValue
+        val currentTag = _selectedTag.value
+
         viewModelScope.launch {
             try {
                 val result = when (type) {
@@ -283,16 +299,67 @@ class BookmarkViewModel @Inject constructor(
                     BookmarkType.NOVEL -> favoriteActions.toggleNovelFavorite(id, nowFavorite)
                 }
                 result.onSuccess {
-                    // 只重载当前展示的对应类型，切回其他类型时会从服务端重新取数。
-                    if (_type.value == type) loadList(type, preserveItems = true)
+                    if (!nowFavorite && (removedIllust != null || removedNovel != null)) {
+                        trySendMessage(
+                            UiMessage(
+                                res = CoreR.string.core_msg_unbookmarked,
+                                type = MessageType.INFO,
+                                actionRes = CoreR.string.core_action_undo,
+                                onAction = {
+                                    viewModelScope.launch {
+                                        val tags = listOfNotNull(currentTag)
+                                        val restoreResult = when (type) {
+                                            BookmarkType.ILLUST -> favoriteActions.toggleIllustFavorite(
+                                                id,
+                                                nowFavorite = true,
+                                                restrict = currentRestrict,
+                                                tags = tags,
+                                            )
+                                            BookmarkType.NOVEL -> favoriteActions.toggleNovelFavorite(
+                                                id,
+                                                nowFavorite = true,
+                                                restrict = currentRestrict,
+                                                tags = tags,
+                                            )
+                                        }
+                                        restoreResult.onSuccess {
+                                            removedIllust?.let { (idx, item) ->
+                                                illustPaged.updateItems { list ->
+                                                    if (list.any { it.id == item.id }) list
+                                                    else list.toMutableList().apply { add(idx.coerceIn(0, size), item) }
+                                                }
+                                            }
+                                            removedNovel?.let { (idx, item) ->
+                                                novelPaged.updateItems { list ->
+                                                    if (list.any { it.id == item.id }) list
+                                                    else list.toMutableList().apply { add(idx.coerceIn(0, size), item) }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                            ),
+                        )
+                    }
                 }.onFailure {
-                    // 收藏动作的乐观状态已由 FavoriteActions 自动回滚，这里只补发错误提示。
+                    // 失败回滚列表项并弹错误提示
+                    removedIllust?.let { (idx, item) ->
+                        illustPaged.updateItems { list ->
+                            if (list.any { it.id == item.id }) list
+                            else list.toMutableList().apply { add(idx.coerceIn(0, size), item) }
+                        }
+                    }
+                    removedNovel?.let { (idx, item) ->
+                        novelPaged.updateItems { list ->
+                            if (list.any { it.id == item.id }) list
+                            else list.toMutableList().apply { add(idx.coerceIn(0, size), item) }
+                        }
+                    }
                     trySendMessage(
                         UiMessage(CoreR.string.core_msg_action_failed, listOf(it.message.orEmpty()), MessageType.ERROR),
                     )
                 }
             } finally {
-                // 失败或协程取消后也允许再次操作。
                 pendingFavorites.remove(pending)
             }
         }

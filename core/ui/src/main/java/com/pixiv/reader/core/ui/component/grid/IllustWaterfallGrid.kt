@@ -119,6 +119,7 @@ fun IllustWaterfallGrid(
             item(span = StaggeredGridItemSpan.FullLine, key = "filtered_empty", contentType = "empty") {
                 EmptyBox(
                     text = stringResource(R.string.content_filtered_empty),
+                    hint = stringResource(R.string.content_filtered_count_hint, illusts.size),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = Spacing.xl),
