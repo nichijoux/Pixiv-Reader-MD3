@@ -46,6 +46,7 @@ import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.input.FollowPillButton
 import com.svenjacobs.reveal.RevealShape
+import com.pixiv.reader.core.ui.component.text.CaptionExpandToggle
 import com.pixiv.reader.core.ui.component.text.CaptionTranslateBlock
 import com.pixiv.reader.core.ui.component.text.HtmlCaptionText
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -228,22 +229,19 @@ internal fun NovelHeader(
                 onOpenIllust = onOpenIllust,
                 onOpenUser = onOpenUser,
             )
-            if (expandableIntro && (truncated || expanded)) {
-                TextButton(
-                    onClick = { expanded = !expanded },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = if (expanded) stringResource(R.string.novel_intro_collapse) else stringResource(
-                            R.string.novel_intro_expand
-                        ),
-                        style = novelMetaStyle().copy(fontWeight = FontWeight.SemiBold),
-                    )
-                }
-            }
             CaptionTranslateBlock(
                 rawHtml = caption,
-                modifier = Modifier.padding(top = Spacing.sm),
+                expandToggle = if (expandableIntro && (truncated || expanded)) {
+                    CaptionExpandToggle(
+                        expanded = expanded,
+                        expandLabel = stringResource(R.string.novel_intro_expand),
+                        collapseLabel = stringResource(R.string.novel_intro_collapse),
+                        onToggle = { expanded = !expanded },
+                    )
+                } else {
+                    null
+                },
+                modifier = Modifier.padding(top = Spacing.smPlus),
             )
         }
     }

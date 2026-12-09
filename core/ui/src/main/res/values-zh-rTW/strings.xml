@@ -66,6 +66,7 @@
     <string name="update_install_failed">無法啟動系統安裝程式</string>
     <string name="update_package_info">安裝包：%1$s · %2$s</string>
     <string name="update_bg_ready_toast">新版本 %1$s 已下載完成</string>
+    <string name="update_prerelease_badge">預發布版本</string>
     <string name="card_action_menu_cd">開啟稍後再看和封鎖選項</string>
     <!-- 詳情頁相關作品二段上滑門檻 -->
     <string name="detail_related_pull_hint">繼續上滑查看相關作品</string>

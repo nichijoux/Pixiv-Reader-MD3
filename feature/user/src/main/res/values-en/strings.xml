@@ -146,6 +146,12 @@
     <string name="me_language_english">English</string>
     <string name="me_auto_update">Auto update</string>
     <string name="me_auto_update_desc">Check for updates on launch</string>
+    <string name="me_update_channel">Update channel</string>
+    <string name="me_update_channel_stable">Stable</string>
+    <string name="me_update_channel_prerelease">Pre-release</string>
+    <string name="me_update_channel_stable_desc">Receive stable releases only</string>
+    <string name="me_update_channel_prerelease_desc">Include beta/RC pre-releases and stable releases</string>
+    <string name="me_already_latest_prerelease">You are on the latest pre-release or stable version</string>
     <string name="me_download_notifications">Download notifications</string>
     <string name="me_download_notif_disabled">Disabled · tap to enable</string>
     <string name="me_download_notif_live_enabled">Enabled · Live Updates ready</string>

@@ -99,3 +99,13 @@ enum class BottomNavBarStyle(val value: Int) {
             entries.firstOrNull { it.value == value } ?: DOCKED
     }
 }
+
+enum class UpdateChannel(val value: Int) {
+    STABLE(0),
+    PRERELEASE(1);
+
+    companion object {
+        fun from(value: Int): UpdateChannel =
+            entries.firstOrNull { it.value == value } ?: STABLE
+    }
+}

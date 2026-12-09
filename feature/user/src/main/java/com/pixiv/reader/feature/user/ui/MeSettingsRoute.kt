@@ -86,6 +86,7 @@ fun MeSettingsRoute(
     val fontFollowsSystem by viewModel.appFontFollowsSystem.collectAsStateWithLifecycle()
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
     val autoUpdate by viewModel.autoUpdate.collectAsStateWithLifecycle()
+    val updateChannel by viewModel.updateChannel.collectAsStateWithLifecycle()
     val novelDefaultTab by viewModel.novelDefaultTab.collectAsStateWithLifecycle()
     val novelDefaultLanguage by viewModel.novelDefaultLanguage.collectAsStateWithLifecycle()
     val viewerOrientation by viewModel.viewerOrientation.collectAsStateWithLifecycle()
@@ -243,7 +244,9 @@ fun MeSettingsRoute(
                         MeSettingsCategory.ABOUT -> MeAboutSection(
                             versionName = viewModel.versionName,
                             autoUpdate = autoUpdate,
+                            updateChannel = updateChannel,
                             onSetAutoUpdate = viewModel::setAutoUpdate,
+                            onSetUpdateChannel = viewModel::setUpdateChannel,
                             onReplayTour = onReplayTour,
                             onOpenChangelog = {
                                 viewModel.ensureChangelogLoaded()

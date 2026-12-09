@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -131,6 +132,8 @@ class MeViewModel @Inject constructor(
     val appFontFollowsSystem: StateFlow<Boolean> = userPreferences.appFontFollowsSystem.asPrefState(true)
     val appLanguage: StateFlow<String> = userPreferences.appLanguage.asPrefState("system")
     val autoUpdate: StateFlow<Boolean> = userPreferences.autoUpdate.asPrefState(true)
+    val updateChannel: StateFlow<com.pixiv.reader.core.common.config.UpdateChannel> =
+        userPreferences.updateChannel.asPrefState(com.pixiv.reader.core.common.config.UpdateChannel.STABLE)
     val novelDefaultTab: StateFlow<NovelDefaultTab> = userPreferences.novelDefaultTab.asPrefState(NovelDefaultTab.RECOMMEND)
     val novelDefaultLanguage: StateFlow<NovelLanguageFilter> = userPreferences.novelDefaultLanguage.asPrefState(NovelLanguageFilter.ALL)
     val viewerOrientation: StateFlow<ViewerOrientation> = userPreferences.viewerOrientation.asPrefState(ViewerOrientation.HORIZONTAL)
@@ -202,22 +205,40 @@ class MeViewModel @Inject constructor(
     fun resetIllustFileNameTemplate() = launchPrefSafe { setIllustFileNameTemplate(IllustFileNameTemplate.DEFAULT) }
     fun setViewerOrientation(value: ViewerOrientation) = launchPref { setViewerOrientation(value) }
     fun setFollowSortMode(value: FollowSortMode) = launchPref { setFollowSortMode(value) }
+    fun setUpdateChannel(value: com.pixiv.reader.core.common.config.UpdateChannel) =
+        launchPref { setUpdateChannel(value) }
 
-    /** 启动自动检查（已最新/失败均静默）与手动点击（三态全反馈）走不同提示分支。 */
+    /** 启动自动检查（已最新/失败均静默）与手动点击（三态全反馈）走不同提示分支，按当前更新通道检查。 */
     fun checkUpdate(auto: Boolean = false) {
         viewModelScope.launch {
-            updateChecker.latestRelease()
+            val channel = userPreferences.updateChannel.first()
+            updateChecker.latestRelease(channel)
                 .onSuccess { release ->
                     // 404（仓库尚无发布）与「已最新」同路径提示
                     if (release != null && AppUpdateVersion.isNewer(versionName, release.tagName)) {
                         _updateDialog.value = release
                     } else if (!auto) {
-                        sendMessage(UiMessage(R.string.me_already_latest))
+                        sendMessage(
+                            UiMessage(
+                                res = if (channel == com.pixiv.reader.core.common.config.UpdateChannel.PRERELEASE) {
+                                    R.string.me_already_latest_prerelease
+                                } else {
+                                    R.string.me_already_latest
+                                },
+                                type = com.pixiv.reader.core.common.MessageType.INFO,
+                            ),
+                        )
                     }
                 }
                 .onFailure {
                     if (!auto) {
-                        sendMessage(UiMessage(R.string.me_update_check_failed, listOf(it.message ?: "")))
+                        sendMessage(
+                            UiMessage(
+                                R.string.me_update_check_failed,
+                                listOf(it.message ?: ""),
+                                type = com.pixiv.reader.core.common.MessageType.ERROR,
+                            ),
+                        )
                     }
                 }
         }

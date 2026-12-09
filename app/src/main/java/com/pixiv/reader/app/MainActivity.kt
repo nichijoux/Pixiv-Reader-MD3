@@ -336,7 +336,8 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(Unit) {
                 if (!userPreferences.autoUpdate.first()) return@LaunchedEffect
-                updateChecker.latestRelease().onSuccess { release ->
+                val channel = userPreferences.updateChannel.first()
+                updateChecker.latestRelease(channel).onSuccess { release ->
                     val localVersion = packageManager.getPackageInfo(packageName, 0)
                         .versionName.orEmpty()
                     // release == null 表示仓库尚无 Release（404）

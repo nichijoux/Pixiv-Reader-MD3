@@ -37,9 +37,21 @@ class AppUpdateCheckerTest {
 
     @Test
     fun `suffix segment uses leading digits`() {
-        // 后缀（-beta/-rc）不参与比较，仅前导数字有效
         assertTrue(AppUpdateVersion.isNewer("1.2.3", "1.2.4-beta"))
         assertFalse(AppUpdateVersion.isNewer("1.2.3", "1.2.3-rc.1"))
+    }
+
+    @Test
+    fun `prerelease ordering follows alpha beta rc stable`() {
+        assertTrue(AppUpdateVersion.isNewer("0.7.0", "v0.7.1-beta.1"))
+        assertTrue(AppUpdateVersion.isNewer("0.7.1-alpha.1", "v0.7.1-alpha.2"))
+        assertTrue(AppUpdateVersion.isNewer("0.7.1-alpha.2", "v0.7.1-beta.1"))
+        assertTrue(AppUpdateVersion.isNewer("0.7.1-beta.1", "v0.7.1-beta.2"))
+        assertTrue(AppUpdateVersion.isNewer("0.7.1-beta.2", "v0.7.1-rc.1"))
+        assertTrue(AppUpdateVersion.isNewer("0.7.1-rc.1", "v0.7.1"))
+        assertFalse(AppUpdateVersion.isNewer("0.7.1-beta.2", "v0.7.1-beta.1"))
+        assertFalse(AppUpdateVersion.isNewer("0.7.1-beta.1", "v0.7.1-beta.1"))
+        assertFalse(AppUpdateVersion.isNewer("0.7.1", "v0.7.1-beta.2"))
     }
 
     @Test
@@ -135,5 +147,37 @@ class AppUpdateCheckerTest {
             "app_release.apk",
             AppUpdateDownloader.sanitizeApkFileName("app release", "v0.7.0"),
         )
+    }
+
+    @Test
+    fun `parseLatestFromList picks highest version and respects channel and draft`() {
+        val json = """
+            [
+              {"tag_name":"v0.8.0-alpha.1","name":"draft","body":"","html_url":"","draft":true,"prerelease":true},
+              {"tag_name":"v0.7.1-beta.1","name":"beta1","body":"beta","html_url":"https://example.com/b1","draft":false,"prerelease":true},
+              {"tag_name":"v0.7.0","name":"stable","body":"stable","html_url":"https://example.com/s","draft":false,"prerelease":false},
+              {"tag_name":"v0.7.1-beta.2","name":"beta2","body":"beta2","html_url":"https://example.com/b2","draft":false,"prerelease":true}
+            ]
+        """.trimIndent()
+        val pre = checker.parseLatestFromList(json, includePrerelease = true)
+        assertEquals("v0.7.1-beta.2", pre?.tagName)
+        assertTrue(pre?.isPrerelease == true)
+
+        val stable = checker.parseLatestFromList(json, includePrerelease = false)
+        assertEquals("v0.7.0", stable?.tagName)
+        assertFalse(stable?.isPrerelease == true)
+    }
+
+    @Test
+    fun `parseLatestFromList prefers stable over prerelease of same version`() {
+        val json = """
+            [
+              {"tag_name":"v0.7.1-beta.2","name":"beta2","body":"","html_url":"","draft":false,"prerelease":true},
+              {"tag_name":"v0.7.1","name":"stable","body":"","html_url":"","draft":false,"prerelease":false}
+            ]
+        """.trimIndent()
+        val picked = checker.parseLatestFromList(json, includePrerelease = true)
+        assertEquals("v0.7.1", picked?.tagName)
+        assertFalse(picked?.isPrerelease == true)
     }
 }

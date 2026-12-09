@@ -146,6 +146,12 @@
     <string name="me_language_english">English</string>
     <string name="me_auto_update">自动更新</string>
     <string name="me_auto_update_desc">启动时检查更新</string>
+    <string name="me_update_channel">更新通道</string>
+    <string name="me_update_channel_stable">正式版</string>
+    <string name="me_update_channel_prerelease">预发布版</string>
+    <string name="me_update_channel_stable_desc">仅接收稳定正式版本</string>
+    <string name="me_update_channel_prerelease_desc">包含预发布测试版与正式版</string>
+    <string name="me_already_latest_prerelease">当前已是最新预发布或正式版本</string>
     <string name="me_download_notifications">下载通知</string>
     <string name="me_download_notif_disabled">未开启，点击前往授权</string>
     <string name="me_download_notif_live_enabled">已开启 · 支持实况胶囊</string>

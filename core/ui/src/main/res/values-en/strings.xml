@@ -67,6 +67,7 @@
     <string name="update_install_failed">Unable to launch package installer</string>
     <string name="update_package_info">Package: %1$s · %2$s</string>
     <string name="update_bg_ready_toast">Version %1$s is ready to install</string>
+    <string name="update_prerelease_badge">Pre-release</string>
     <string name="card_action_menu_cd">Open read later and block options</string>
     <!-- Detail related works pull-up gate -->
     <string name="detail_related_pull_hint">Swipe up again for related works</string>

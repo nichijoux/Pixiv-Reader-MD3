@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import com.pixiv.reader.core.common.config.UpdateChannel
 import com.pixiv.reader.core.ui.component.layout.SectionSpacer
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.feature.user.R
@@ -63,7 +65,9 @@ private fun drawableToBitmap(drawable: Drawable): Bitmap {
 internal fun MeAboutSection(
     versionName: String,
     autoUpdate: Boolean,
+    updateChannel: UpdateChannel,
     onSetAutoUpdate: (Boolean) -> Unit,
+    onSetUpdateChannel: (UpdateChannel) -> Unit,
     onReplayTour: () -> Unit,
     onOpenChangelog: () -> Unit,
     onCheckUpdate: () -> Unit,
@@ -118,6 +122,25 @@ internal fun MeAboutSection(
                 checked = autoUpdate,
                 accent = SettingAccentGreen,
                 onCheckedChange = onSetAutoUpdate,
+            )
+            val updateChannels = listOf(
+                UpdateChannel.STABLE to R.string.me_update_channel_stable,
+                UpdateChannel.PRERELEASE to R.string.me_update_channel_prerelease,
+            )
+            MeSegmentedRow(
+                icon = Icons.Filled.Science,
+                title = stringResource(R.string.me_update_channel),
+                subtitle = stringResource(
+                    if (updateChannel == UpdateChannel.PRERELEASE) {
+                        R.string.me_update_channel_prerelease_desc
+                    } else {
+                        R.string.me_update_channel_stable_desc
+                    },
+                ),
+                selected = updateChannel,
+                options = updateChannels,
+                accent = SettingAccentAmber,
+                onSelect = onSetUpdateChannel,
             )
             MeRow(
                 icon = Icons.Filled.SystemUpdate,

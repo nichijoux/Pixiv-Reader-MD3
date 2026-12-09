@@ -22,6 +22,7 @@ import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.common.config.ThemeMode
+import com.pixiv.reader.core.common.config.UpdateChannel
 import com.pixiv.reader.core.common.format.IllustFileNameTemplate
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.config.ViewerOrientation
@@ -229,6 +230,8 @@ class UserPreferences @Inject constructor(
     val novelDetailTourComplete: Flow<Boolean> = pref(KEY_NOVEL_DETAIL_TOUR_COMPLETE, false)
     val clipboardLinkPrompt: Flow<Boolean> = pref(KEY_CLIPBOARD_LINK_PROMPT, true)
     val autoUpdate: Flow<Boolean> = pref(KEY_AUTO_UPDATE, true)
+    val updateChannel: Flow<UpdateChannel> =
+        enumPref(KEY_UPDATE_CHANNEL, UpdateChannel.STABLE.value, UpdateChannel::from)
     val novelDefaultTab: Flow<NovelDefaultTab> =
         enumPref(KEY_NOVEL_DEFAULT_TAB, NovelDefaultTab.RECOMMEND.value, NovelDefaultTab::from)
     val novelDefaultLanguage: Flow<NovelLanguageFilter> =
@@ -317,6 +320,7 @@ class UserPreferences @Inject constructor(
         }
     }
     suspend fun setClipboardLinkPrompt(value: Boolean) = setPref(KEY_CLIPBOARD_LINK_PROMPT, value)
+    suspend fun setUpdateChannel(value: UpdateChannel) = setPref(KEY_UPDATE_CHANNEL, value.value)
     suspend fun setHotTags(value: List<String>) = setPref(KEY_HOT_TAGS, value.joinToString("\n"))
     suspend fun setHotTagsUpdatedAt(value: Long) = setPref(KEY_HOT_TAGS_AT, value)
     suspend fun setMutedTags(value: List<String>) = setPref(KEY_MUTED_TAGS, value.joinToString("\n"))
@@ -383,6 +387,7 @@ class UserPreferences @Inject constructor(
         val KEY_PARAGRAPH_SPACING = floatPreferencesKey("reader_paragraph_spacing")
         val KEY_LETTER_SPACING = floatPreferencesKey("reader_letter_spacing")
         val KEY_AUTO_UPDATE = booleanPreferencesKey("auto_update")
+        val KEY_UPDATE_CHANNEL = intPreferencesKey("update_channel")
         val KEY_NOVEL_DEFAULT_TAB = intPreferencesKey("novel_default_tab")
         val KEY_NOVEL_DEFAULT_LANGUAGE = intPreferencesKey("novel_default_language")
         val KEY_VIEWER_ORIENTATION = intPreferencesKey("viewer_orientation")

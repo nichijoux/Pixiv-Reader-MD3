@@ -113,6 +113,7 @@ import com.pixiv.reader.core.ui.component.input.VerticalActionButton
 import com.pixiv.reader.core.ui.component.list.LazyStaggeredGridPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import kotlinx.coroutines.launch
+import com.pixiv.reader.core.ui.component.text.CaptionExpandToggle
 import com.pixiv.reader.core.ui.component.text.CaptionTranslateBlock
 import com.pixiv.reader.core.ui.component.text.HtmlCaptionText
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -1079,20 +1080,19 @@ fun IllustInfoSection(
                 onOpenNovel = onOpenNovel,
                 onOpenUser = onOpenUser,
             )
-            if (expandableIntro && (truncated || expanded)) {
-                TextButton(
-                    onClick = { expanded = !expanded },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = if (expanded) strings.collapse else strings.expand,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    )
-                }
-            }
             CaptionTranslateBlock(
                 rawHtml = caption,
-                modifier = Modifier.padding(top = Spacing.sm),
+                expandToggle = if (expandableIntro && (truncated || expanded)) {
+                    CaptionExpandToggle(
+                        expanded = expanded,
+                        expandLabel = strings.expand,
+                        collapseLabel = strings.collapse,
+                        onToggle = { expanded = !expanded },
+                    )
+                } else {
+                    null
+                },
+                modifier = Modifier.padding(top = Spacing.smPlus),
             )
         }
     }

@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.ui.component.input
 
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,8 +25,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -35,8 +39,11 @@ import com.pixiv.reader.core.network.update.UpdateDownloadState
 import com.pixiv.reader.core.network.update.selectApkAsset
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.text.ChangelogMarkdownText
+import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.ui.theme.resolveAccent
 import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -182,6 +189,21 @@ fun UpdateReleaseDialog(
         dismissText = secondaryText,
         maxWidth = 400.dp,
         bodyContent = {
+            if (release.isPrerelease) {
+                val preAccent = resolveAccent(SettingAccentAmber)
+                val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                Text(
+                    text = stringResource(R.string.update_prerelease_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = preAccent,
+                    modifier = Modifier
+                        .clip(AppShapes.pill)
+                        .background(preAccent.copy(alpha = if (dark) 0.18f else 0.12f))
+                        .padding(horizontal = Spacing.smPlus, vertical = Spacing.xxs),
+                )
+                Spacer(Modifier.height(Spacing.sm))
+            }
             if (release.body.isNotBlank()) {
                 Column(
                     modifier = Modifier

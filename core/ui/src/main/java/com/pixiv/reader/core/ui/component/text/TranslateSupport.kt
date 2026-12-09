@@ -3,15 +3,23 @@ package com.pixiv.reader.core.ui.component.text
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -27,8 +35,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.network.translate.TextTranslator
@@ -40,6 +51,14 @@ import org.jsoup.Jsoup
 
 /** 根部下发文本翻译器，详情页简介无需逐层透传回调。 */
 val LocalTextTranslator = staticCompositionLocalOf<TextTranslator?> { null }
+
+/** 简介正下方的展开/收起开关描述，与翻译按钮共用同一行等规格操作栏。 */
+data class CaptionExpandToggle(
+    val expanded: Boolean,
+    val expandLabel: String,
+    val collapseLabel: String,
+    val onToggle: () -> Unit,
+)
 
 /** 将 Pixiv 简介 HTML 转为保留换行的干净纯文本供翻译接口使用。 */
 fun extractPlainTextFromCaptionHtml(html: String): String {
@@ -53,17 +72,20 @@ fun extractPlainTextFromCaptionHtml(html: String): String {
 }
 
 /**
- * 作品简介一键翻译条：点击后在原简介下方原地展开译文，再次点击隐藏；
- * 网络不可达时提供「浏览器翻译」兜底入口。
+ * 作品/小说简介附属操作栏（展开/收起 + 一键翻译）：
+ * 将两者收拢到同一行并保持一致的胶囊尺寸、图标与字重，避免“展开占满宽度而翻译偏小另起一行”的视觉割裂；
+ * 点击翻译在下方原地展开译文，失败时提供「浏览器翻译」兜底入口。
  */
 @Composable
 fun CaptionTranslateBlock(
     rawHtml: String,
     modifier: Modifier = Modifier,
+    expandToggle: CaptionExpandToggle? = null,
 ) {
-    val translator = LocalTextTranslator.current ?: return
+    val translator = LocalTextTranslator.current
     val plainText = remember(rawHtml) { extractPlainTextFromCaptionHtml(rawHtml) }
-    if (plainText.isBlank()) return
+    val canTranslate = translator != null && plainText.isNotBlank()
+    if (!canTranslate && expandToggle == null) return
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -74,14 +96,45 @@ fun CaptionTranslateBlock(
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            Row(
-                modifier = Modifier
-                    .clip(AppShapes.pill)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(enabled = !loading) {
+            if (expandToggle != null) {
+                CaptionActionPill(
+                    label = if (expandToggle.expanded) expandToggle.collapseLabel else expandToggle.expandLabel,
+                    icon = if (expandToggle.expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = expandToggle.onToggle,
+                )
+            }
+            if (expandToggle != null && canTranslate) {
+                Spacer(Modifier.weight(1f))
+            }
+            if (canTranslate) {
+                val active = visible && translated != null
+                CaptionActionPill(
+                    label = stringResource(
+                        when {
+                            loading -> R.string.translate_loading
+                            active -> R.string.translate_hide
+                            else -> R.string.translate_action
+                        },
+                    ),
+                    icon = Icons.Filled.Translate,
+                    loading = loading,
+                    containerColor = if (active) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    contentColor = if (active) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    onClick = {
                         if (translated != null) {
                             visible = !visible
                         } else {
@@ -99,61 +152,39 @@ fun CaptionTranslateBlock(
                                 loading = false
                             }
                         }
-                    }
-                    .padding(horizontal = Spacing.smPlus, vertical = Spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-            ) {
-                if (loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 1.5.dp,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.Translate,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-                Text(
-                    text = stringResource(
-                        when {
-                            loading -> R.string.translate_loading
-                            visible && translated != null -> R.string.translate_hide
-                            else -> R.string.translate_action
-                        },
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            if (failed) {
-                Text(
-                    text = stringResource(R.string.translate_open_browser),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier
-                        .clip(AppShapes.small)
-                        .clickable {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(TextTranslator.webTranslateUrl(plainText))),
-                                )
-                            }
-                        }
-                        .padding(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                    },
                 )
             }
         }
 
-        AnimatedVisibility(visible = visible && !translated.isNullOrBlank()) {
+        if (failed && canTranslate) {
+            Text(
+                text = stringResource(R.string.translate_open_browser),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .padding(top = Spacing.xs)
+                    .clip(AppShapes.small)
+                    .clickable(role = Role.Button) {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(TextTranslator.webTranslateUrl(plainText))),
+                            )
+                        }
+                    }
+                    .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = visible && !translated.isNullOrBlank(),
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = Spacing.sm)
+                    .padding(top = Spacing.smPlus)
                     .clip(AppShapes.card)
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .padding(Spacing.md),
@@ -172,5 +203,47 @@ fun CaptionTranslateBlock(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CaptionActionPill(
+    label: String,
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    loading: Boolean = false,
+) {
+    Row(
+        modifier = Modifier
+            .heightIn(min = 36.dp)
+            .clip(AppShapes.pill)
+            .background(containerColor)
+            .clickable(enabled = !loading, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 1.75.dp,
+                color = contentColor,
+            )
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+        )
     }
 }
