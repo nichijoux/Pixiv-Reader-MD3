@@ -84,6 +84,8 @@
     <string name="select_mode_exit">退出</string>
     <string name="select_mode_edit_bookmarks">批次編輯收藏</string>
     <string name="select_mode_remove_bookmarks">批次取消收藏</string>
+    <string name="select_mode_action_edit_tags">編輯標籤</string>
+    <string name="select_mode_action_remove">取消收藏</string>
     <string name="card_action_block_author">本機封鎖該畫師</string>
     <string name="card_action_block_author_desc">僅在本機折疊該畫師的全部作品，不佔官方封鎖名額</string>
     <string name="card_action_unblock_author">取消本機封鎖該畫師</string>

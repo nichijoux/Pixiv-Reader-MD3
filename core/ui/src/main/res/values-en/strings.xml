@@ -85,6 +85,8 @@
     <string name="select_mode_exit">Done</string>
     <string name="select_mode_edit_bookmarks">Edit bookmarks</string>
     <string name="select_mode_remove_bookmarks">Remove bookmarks</string>
+    <string name="select_mode_action_edit_tags">Tags</string>
+    <string name="select_mode_action_remove">Remove</string>
     <string name="card_action_block_author">Hide creator locally</string>
     <string name="card_action_block_author_desc">Blur all works by this creator on this device only</string>
     <string name="card_action_unblock_author">Unhide creator locally</string>

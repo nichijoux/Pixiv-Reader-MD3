@@ -3,18 +3,19 @@ package com.pixiv.reader.core.ui.component.input
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkRemove
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Label
-import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,8 +26,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
@@ -35,7 +43,11 @@ import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 
-/** 收藏夹 / 搜索结果多选批量下载顶部操作条。 */
+/**
+ * 收藏夹 / 搜索结果多选批量操作条：
+ * - 仅含下载动作（如搜索结果页）时单行紧凑展示；
+ * - 含收藏管理动作（编辑标签 / 取消收藏）时拆分为「选择状态栏 + 等宽胶囊动作行」，避免窄屏挤压截断。
+ */
 @Composable
 fun SelectionBatchBar(
     selectedCount: Int,
@@ -48,108 +60,263 @@ fun SelectionBatchBar(
     onRemoveBookmarks: (() -> Unit)? = null,
 ) {
     val haptic = rememberHapticCue()
-    val downloadInteraction = remember { MutableInteractionSource() }
+    val colorScheme = MaterialTheme.colorScheme
+    val dark = colorScheme.surface.luminance() < 0.5f
+    val hasExtraActions = onEditBookmarks != null || onRemoveBookmarks != null
+    val hasSelection = selectedCount > 0
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.md, vertical = Spacing.xs),
         shape = AppShapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        color = colorScheme.surfaceContainerHigh,
+        border = BorderStroke(0.5.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.md, vertical = Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-        ) {
-            Text(
-                text = stringResource(R.string.select_mode_count, selectedCount),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            TextButton(
-                onClick = {
-                    haptic(PixivHaptics.HapticCue.SELECT)
-                    onToggleSelectAll()
-                },
-                shape = AppShapes.pill,
-                contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (allSelected) R.string.select_mode_clear else R.string.select_mode_all,
-                    ),
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            if (onEditBookmarks != null) {
-                IconButton(
-                    onClick = {
-                        haptic(PixivHaptics.HapticCue.SELECT)
-                        onEditBookmarks()
-                    },
-                    enabled = selectedCount > 0,
+        if (hasExtraActions) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = Spacing.xs,
+                            end = Spacing.sm,
+                            top = Spacing.xs,
+                            bottom = Spacing.xs,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Label,
-                        contentDescription = stringResource(R.string.select_mode_edit_bookmarks),
+                    IconButton(
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onExit()
+                        },
+                        modifier = Modifier.size(Sizes.s36),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.select_mode_exit),
+                            tint = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(Sizes.s18),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.select_mode_count, selectedCount),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                }
-            }
-            if (onRemoveBookmarks != null) {
-                IconButton(
-                    onClick = {
-                        haptic(PixivHaptics.HapticCue.SELECT)
-                        onRemoveBookmarks()
-                    },
-                    enabled = selectedCount > 0,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.BookmarkRemove,
-                        contentDescription = stringResource(R.string.select_mode_remove_bookmarks),
-                        tint = if (selectedCount > 0) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    SelectAllToggleButton(
+                        allSelected = allSelected,
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onToggleSelectAll()
                         },
                     )
                 }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = Spacing.md),
+                    thickness = 0.5.dp,
+                    color = colorScheme.outlineVariant.copy(alpha = 0.4f),
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.sm, vertical = Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    if (onEditBookmarks != null) {
+                        SelectionActionPill(
+                            icon = Icons.Filled.Label,
+                            label = stringResource(R.string.select_mode_action_edit_tags),
+                            accessibilityLabel = stringResource(R.string.select_mode_edit_bookmarks),
+                            enabled = hasSelection,
+                            containerColor = colorScheme.surfaceContainerHighest,
+                            contentColor = colorScheme.onSurface,
+                            onClick = {
+                                haptic(PixivHaptics.HapticCue.SELECT)
+                                onEditBookmarks()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (onRemoveBookmarks != null) {
+                        SelectionActionPill(
+                            icon = Icons.Filled.BookmarkRemove,
+                            label = stringResource(R.string.select_mode_action_remove),
+                            accessibilityLabel = stringResource(R.string.select_mode_remove_bookmarks),
+                            enabled = hasSelection,
+                            containerColor = colorScheme.errorContainer.copy(alpha = if (dark) 0.55f else 0.72f),
+                            contentColor = colorScheme.error,
+                            onClick = {
+                                haptic(PixivHaptics.HapticCue.SELECT)
+                                onRemoveBookmarks()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    SelectionActionPill(
+                        icon = Icons.Filled.Download,
+                        label = stringResource(R.string.select_mode_download),
+                        enabled = hasSelection,
+                        containerColor = colorScheme.primary,
+                        contentColor = colorScheme.onPrimary,
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SUCCESS)
+                            onDownload()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
-            TextButton(
-                onClick = {
-                    haptic(PixivHaptics.HapticCue.SELECT)
-                    onExit()
-                },
-                shape = AppShapes.pill,
-                contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp),
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = Spacing.xs,
+                        end = Spacing.sm,
+                        top = Spacing.xs,
+                        bottom = Spacing.xs,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
+                IconButton(
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onExit()
+                    },
+                    modifier = Modifier.size(Sizes.s36),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.select_mode_exit),
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(Sizes.s18),
+                    )
+                }
                 Text(
-                    text = stringResource(R.string.select_mode_exit),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = stringResource(R.string.select_mode_count, selectedCount),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                SelectAllToggleButton(
+                    allSelected = allSelected,
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onToggleSelectAll()
+                    },
+                )
+                SelectionActionPill(
+                    icon = Icons.Filled.Download,
+                    label = stringResource(R.string.select_mode_download),
+                    enabled = hasSelection,
+                    containerColor = colorScheme.primary,
+                    contentColor = colorScheme.onPrimary,
+                    horizontalPadding = Spacing.md,
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SUCCESS)
+                        onDownload()
+                    },
                 )
             }
-            Button(
-                onClick = {
-                    haptic(PixivHaptics.HapticCue.SUCCESS)
-                    onDownload()
+        }
+    }
+}
+
+@Composable
+private fun SelectAllToggleButton(
+    allSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        shape = AppShapes.pill,
+        contentPadding = PaddingValues(horizontal = Spacing.smPlus, vertical = 0.dp),
+        modifier = Modifier.height(Sizes.s32),
+    ) {
+        Text(
+            text = stringResource(
+                if (allSelected) R.string.select_mode_clear else R.string.select_mode_all,
+            ),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun SelectionActionPill(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accessibilityLabel: String? = null,
+    horizontalPadding: Dp = Spacing.sm,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val resolvedContainer = if (enabled) {
+        containerColor
+    } else {
+        colorScheme.onSurface.copy(alpha = 0.08f)
+    }
+    val resolvedContent = if (enabled) {
+        contentColor
+    } else {
+        colorScheme.onSurface.copy(alpha = 0.38f)
+    }
+
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interaction,
+        shape = AppShapes.pill,
+        color = resolvedContainer,
+        contentColor = resolvedContent,
+        modifier = modifier
+            .height(Sizes.s36)
+            .then(
+                if (accessibilityLabel != null) {
+                    Modifier.semantics { contentDescription = accessibilityLabel }
+                } else {
+                    Modifier
                 },
-                enabled = selectedCount > 0,
-                interactionSource = downloadInteraction,
-                shape = AppShapes.pill,
-                contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs),
-                modifier = Modifier.pressScale(downloadInteraction),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Download,
-                    contentDescription = null,
-                    modifier = Modifier.size(Sizes.s16),
-                )
-                Spacer(Modifier.width(Spacing.xs))
-                Text(stringResource(R.string.select_mode_download), fontWeight = FontWeight.SemiBold)
-            }
+            )
+            .pressScale(interaction),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = horizontalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterHorizontally),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = resolvedContent,
+                modifier = Modifier.size(Sizes.s16),
+            )
+            SegmentedButtonLabel(
+                text = label,
+                color = resolvedContent,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
