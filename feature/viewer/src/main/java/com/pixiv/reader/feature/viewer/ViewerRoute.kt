@@ -7,9 +7,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,8 +57,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -65,10 +66,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -557,7 +562,7 @@ fun ViewerRoute(
                 .padding(
                     start = Spacing.xl,
                     end = Spacing.xl,
-                    bottom = if (pages.size > 1 && !isGif) 148.dp else 100.dp,
+                    bottom = if (pages.size > 1 && !isGif) 132.dp else 100.dp,
                 ),
         )
     }
@@ -664,52 +669,114 @@ private fun ViewerPageScrubber(
     onJumpToPage: (Int) -> Unit,
 ) {
     val maxIndex = (pageCount - 1).coerceAtLeast(1)
-    var draggingValue by remember { mutableStateOf<Float?>(null) }
-    val shownIndex = (draggingValue?.roundToInt() ?: currentIndex).coerceIn(0, maxIndex)
+    var draggingFraction by remember { mutableStateOf<Float?>(null) }
+    val currentIdxState by rememberUpdatedState(currentIndex)
+    val maxIdxState by rememberUpdatedState(maxIndex)
+    val onJumpState by rememberUpdatedState(onJumpToPage)
+    val shownFraction = (draggingFraction ?: (currentIndex.toFloat() / maxIndex)).coerceIn(0f, 1f)
+    val shownIndex = (shownFraction * maxIndex).roundToInt().coerceIn(0, maxIndex)
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
 
     Row(
         modifier = Modifier
-            .padding(horizontal = Spacing.lg, vertical = Spacing.xs)
-            .widthIn(max = 420.dp)
+            .padding(horizontal = Spacing.xl, vertical = Spacing.xxs)
+            .widthIn(max = 264.dp)
             .fillMaxWidth()
+            .height(30.dp)
             .clip(AppShapes.pill)
             .background(ImageScrim)
             .border(0.5.dp, Color.White.copy(alpha = 0.14f), AppShapes.pill)
-            .padding(horizontal = Spacing.md, vertical = Spacing.xxs),
+            .padding(horizontal = Spacing.smPlus),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
     ) {
         Text(
             text = "${shownIndex + 1}",
-            style = MaterialTheme.typography.labelMedium,
+            style = labelStyle,
             fontWeight = FontWeight.SemiBold,
             color = Color.White,
         )
-        Slider(
-            value = draggingValue ?: currentIndex.toFloat().coerceIn(0f, maxIndex.toFloat()),
-            onValueChange = { next ->
-                draggingValue = next
-                val target = next.roundToInt().coerceIn(0, maxIndex)
-                if (target != currentIndex) {
-                    onJumpToPage(target)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(30.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        val paddingPx = 6.dp.toPx()
+                        val usable = (size.width - paddingPx * 2f).coerceAtLeast(1f)
+                        val fraction = ((offset.x - paddingPx) / usable).coerceIn(0f, 1f)
+                        val target = (fraction * maxIdxState).roundToInt().coerceIn(0, maxIdxState)
+                        onJumpState(target)
+                    }
                 }
-            },
-            onValueChangeFinished = {
-                val target = (draggingValue?.roundToInt() ?: currentIndex).coerceIn(0, maxIndex)
-                draggingValue = null
-                onJumpToPage(target)
-            },
-            valueRange = 0f..maxIndex.toFloat(),
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.White.copy(alpha = 0.9f),
-                inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-            ),
-            modifier = Modifier.weight(1f),
-        )
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            val paddingPx = 6.dp.toPx()
+                            val usable = (size.width - paddingPx * 2f).coerceAtLeast(1f)
+                            val fraction = ((offset.x - paddingPx) / usable).coerceIn(0f, 1f)
+                            draggingFraction = fraction
+                            val target = (fraction * maxIdxState).roundToInt().coerceIn(0, maxIdxState)
+                            if (target != currentIdxState) onJumpState(target)
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            val paddingPx = 6.dp.toPx()
+                            val usable = (size.width - paddingPx * 2f).coerceAtLeast(1f)
+                            val fraction = ((change.position.x - paddingPx) / usable).coerceIn(0f, 1f)
+                            draggingFraction = fraction
+                            val target = (fraction * maxIdxState).roundToInt().coerceIn(0, maxIdxState)
+                            if (target != currentIdxState) onJumpState(target)
+                        },
+                        onDragEnd = {
+                            val target = draggingFraction?.let {
+                                (it * maxIdxState).roundToInt().coerceIn(0, maxIdxState)
+                            }
+                            draggingFraction = null
+                            if (target != null) onJumpState(target)
+                        },
+                        onDragCancel = {
+                            draggingFraction = null
+                        },
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            val isDragging = draggingFraction != null
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val trackHeight = 3.dp.toPx()
+                val thumbRadius = if (isDragging) 6.dp.toPx() else 4.5.dp.toPx()
+                val horizontalPad = 6.dp.toPx()
+                val trackLeft = horizontalPad
+                val trackWidth = (size.width - horizontalPad * 2f).coerceAtLeast(1f)
+                val centerY = size.height / 2f
+                val corner = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.25f),
+                    topLeft = Offset(trackLeft, centerY - trackHeight / 2f),
+                    size = Size(trackWidth, trackHeight),
+                    cornerRadius = corner,
+                )
+                val activeWidth = (trackWidth * shownFraction).coerceIn(0f, trackWidth)
+                if (activeWidth > 0f) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.9f),
+                        topLeft = Offset(trackLeft, centerY - trackHeight / 2f),
+                        size = Size(activeWidth, trackHeight),
+                        cornerRadius = corner,
+                    )
+                }
+                drawCircle(
+                    color = Color.White,
+                    radius = thumbRadius,
+                    center = Offset(trackLeft + activeWidth, centerY),
+                )
+            }
+        }
         Text(
             text = "$pageCount",
-            style = MaterialTheme.typography.labelMedium,
+            style = labelStyle,
             color = Color.White.copy(alpha = 0.72f),
         )
     }
