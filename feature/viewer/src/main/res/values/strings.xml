@@ -32,4 +32,8 @@
     <string name="viewer_gif_export_gif_desc">动态图格式，并同步保存至相册</string>
     <string name="viewer_menu_search_saucenao">以图搜图 (SauceNAO)</string>
     <string name="viewer_menu_search_ascii2d">以图搜图 (Ascii2D)</string>
+    <string name="viewer_menu_orientation_section">浏览方向</string>
+    <string name="viewer_orientation_horizontal">横向翻页</string>
+    <string name="viewer_orientation_vertical">竖向翻页</string>
+    <string name="viewer_orientation_seamless">无缝竖向</string>
 </resources>

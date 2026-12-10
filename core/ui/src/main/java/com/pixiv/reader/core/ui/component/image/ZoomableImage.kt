@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ui.component.image
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
@@ -21,16 +23,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
 import com.pixiv.reader.core.ui.R
+import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Spacing
 import me.saket.telephoto.zoomable.rememberZoomableState
 import me.saket.telephoto.zoomable.zoomable
@@ -42,6 +47,8 @@ fun ZoomableImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Fit,
+    /** 原图加载期间原地垫底的已缓存预览图（避免切换原图时画面闪黑）。 */
+    placeholderModel: Any? = null,
     onZoomChanged: ((Boolean) -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
@@ -54,6 +61,7 @@ fun ZoomableImage(
             .setParameter("retry_nonce", retryNonce, memoryCacheKey = null)
             .build()
     }
+    val hasPreviewFallback = placeholderModel != null && placeholderModel != model
 
     SubcomposeAsyncImage(
         model = request,
@@ -67,11 +75,33 @@ fun ZoomableImage(
                     .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(32.dp),
-                    color = Color.White.copy(alpha = 0.8f),
-                    strokeWidth = 2.5.dp,
-                )
+                if (hasPreviewFallback) {
+                    AsyncImage(
+                        model = placeholderModel,
+                        contentDescription = contentDescription,
+                        contentScale = contentScale,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(ImageScrim)
+                            .padding(Spacing.sm),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = Color.White.copy(alpha = 0.9f),
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                } else {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(32.dp),
+                        color = Color.White.copy(alpha = 0.8f),
+                        strokeWidth = 2.5.dp,
+                    )
+                }
             }
         },
         error = {

@@ -5,8 +5,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -54,7 +51,9 @@ import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
+import com.pixiv.reader.core.ui.component.image.ZoomableVerticalCanvas
 import com.pixiv.reader.core.ui.theme.ImageScrim
+import kotlin.math.abs
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.comic.R
 import com.pixiv.reader.feature.comic.state.ComicPageUi
@@ -136,24 +135,35 @@ private fun ComicReaderPager(
     val episode = state.episode
     val listState = rememberLazyListState()
     var chromeVisible by remember { mutableStateOf(true) }
-    // 页码取最近可见项；列表为空时须钳位，否则 upperBound < 0 抛 IllegalArgumentException
-    val currentPage by remember {
+    // 页码取最接近视口垂直中心的页；列表为空时须钳位，否则 upperBound < 0 抛 IllegalArgumentException
+    val currentPage by remember(state.pages.size) {
         derivedStateOf {
-            listState.firstVisibleItemIndex.coerceIn(0, (state.pages.size - 1).coerceAtLeast(0))
+            val maxIndex = (state.pages.size - 1).coerceAtLeast(0)
+            val layoutInfo = listState.layoutInfo
+            val visible = layoutInfo.visibleItemsInfo
+            val centered = if (visible.isEmpty()) {
+                listState.firstVisibleItemIndex
+            } else {
+                val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+                visible.minByOrNull { item ->
+                    abs((item.offset + item.size / 2) - viewportCenter)
+                }?.index ?: listState.firstVisibleItemIndex
+            }
+            centered.coerceIn(0, maxIndex)
         }
     }
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            // 无涟漪点击切顶栏（indication=null 避免全屏水波纹干扰阅读）
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) { chromeVisible = !chromeVisible },
+            .background(Color.Black),
     ) {
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+        ZoomableVerticalCanvas(
+            contentKey = episode.id,
+            state = listState,
+            onToggleChrome = { chromeVisible = !chromeVisible },
+            modifier = Modifier.fillMaxSize(),
+        ) {
             // 元数据宽高在拉取时已确定，占位即按真实比例渲染，滚动无跳动
             items(count = state.pages.size, key = { it }) { index ->
                 val meta = episode.pages.orEmpty().getOrNull(index)

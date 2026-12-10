@@ -1,6 +1,5 @@
-package com.pixiv.reader.feature.viewer
+package com.pixiv.reader.core.ui.component.image
 
-import com.pixiv.reader.core.network.model.IllustPageInfo
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -19,19 +18,9 @@ class SeamlessCanvasMathTest {
 
     @Test
     fun `未知尺寸页优先继承首图比例并做合理限幅`() {
-        val portraitPages = listOf(
-            IllustPageInfo("a", "oa", width = 1000, height = 2000),
-            IllustPageInfo("b", "ob", width = 0, height = 0),
-        )
-        assertEquals(0.5f, resolveFallbackAspectRatio(portraitPages), 0.001f)
-
-        val ultraTallPages = listOf(
-            IllustPageInfo("a", "oa", width = 100, height = 1000),
-        )
-        assertEquals(0.4f, resolveFallbackAspectRatio(ultraTallPages), 0.001f)
-
-        val unknownPages = listOf(IllustPageInfo("a", "oa", width = 0, height = 0))
-        assertEquals(SEAMLESS_FALLBACK_ASPECT_RATIO, resolveFallbackAspectRatio(unknownPages), 0.001f)
+        assertEquals(0.5f, resolveFallbackAspectRatio(1000, 2000), 0.001f)
+        assertEquals(0.4f, resolveFallbackAspectRatio(100, 1000), 0.001f)
+        assertEquals(SEAMLESS_FALLBACK_ASPECT_RATIO, resolveFallbackAspectRatio(0, 0), 0.001f)
     }
 
     @Test
@@ -47,7 +36,6 @@ class SeamlessCanvasMathTest {
             viewportH = 1000f,
         )
         assertEquals(2f, step.scale, 0.001f)
-        // 左边缘 centroidX=0 放大 2 倍后 offsetX 应为 +500，使左边缘继续贴在 x=0
         assertEquals(500f, step.offsetX, 0.001f)
         assertEquals(0f, step.verticalScreenDelta, 0.001f)
     }
@@ -65,7 +53,6 @@ class SeamlessCanvasMathTest {
                 delta
             },
         )
-        // 向上推 120 屏幕像素 @ 2x -> 列表向下滚 +60 未缩放像素
         assertEquals(60f, listScrolled, 0.001f)
         assertEquals(0f, result.offsetY, 0.001f)
         assertEquals(-120f, result.consumedScreenY, 0.001f)
@@ -80,7 +67,6 @@ class SeamlessCanvasMathTest {
             scale = 2f,
             maxOffsetY = 500f,
             dispatchListScroll = { delta ->
-                // 仅剩 20 未缩放像素可向上滚（对应 40 屏幕像素）
                 val consumed = delta.coerceAtLeast(-20f)
                 listScrolled += consumed
                 consumed
@@ -104,7 +90,6 @@ class SeamlessCanvasMathTest {
                 delta
             },
         )
-        // 先消耗 200 回到 0，剩余 -100 @ 2x -> 列表滚动 +50
         assertEquals(50f, listScrolled, 0.001f)
         assertEquals(0f, result.offsetY, 0.001f)
         assertEquals(-300f, result.consumedScreenY, 0.001f)

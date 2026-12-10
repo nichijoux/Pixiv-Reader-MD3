@@ -285,6 +285,12 @@ class ViewerViewModel @Inject constructor(
         }
     }
 
+    fun setViewerOrientation(orientation: ViewerOrientation) {
+        viewModelScope.launch {
+            userPreferences.setViewerOrientation(orientation)
+        }
+    }
+
     /**
      * 下载当前页图并交给系统设置壁纸。
      */
@@ -443,11 +449,6 @@ class ViewerViewModel @Inject constructor(
                 sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(e.message.orEmpty())))
             }
         }
-    }
-
-    /** 举报占位：P7 接入 /v2/illust/report */
-    fun report() {
-        viewModelScope.launch { sendMessage(UiMessage(R.string.viewer_msg_report_wip)) }
     }
 
     private companion object {

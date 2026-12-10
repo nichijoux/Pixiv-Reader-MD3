@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.viewer
 
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -19,7 +20,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.VerticalPager
@@ -27,35 +30,42 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.HighQuality
-import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Report
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.ViewStream
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,8 +74,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.config.ViewerOrientation
@@ -82,8 +99,10 @@ import com.pixiv.reader.core.ui.component.image.UgoiraPlayer
 import com.pixiv.reader.core.ui.component.image.ZoomableImage
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
+import com.pixiv.reader.core.ui.component.input.PillSelectSectionHeader
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
+import com.pixiv.reader.core.ui.theme.Sizes
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -125,24 +144,33 @@ fun ViewerRoute(
         pageCount = { pages.size.coerceAtLeast(1) },
     )
     val listState = rememberLazyListState()
-    LaunchedEffect(pages.size) {
-        if (pages.isNotEmpty()) {
-            val target = viewModel.initialPage.coerceIn(0, pages.size - 1)
-            if (target > 0) pagerState.scrollToPage(target)
-        }
-    }
-    LaunchedEffect(pages.size) {
-        if (pages.isNotEmpty()) {
-            val target = viewModel.initialPage.coerceIn(0, pages.size - 1)
-            if (target > 0) listState.scrollToItem(target)
-        }
-    }
+    // 跨方向同步当前页码：初始打开定位 initialPage，页内切浏览方向保持同一页
+    var syncedPage by remember { mutableIntStateOf(viewModel.initialPage) }
+    var initializedPosition by remember { mutableStateOf(false) }
     // 按页索引集合追踪放大态，避免相邻预组合页覆写全局布尔值导致翻页与缩放手势打架
     var zoomedPages by remember(illust?.id, orientation) { mutableStateOf<Set<Int>>(emptySet()) }
     val anyZoomed = zoomedPages.isNotEmpty()
     var activeOverlay by remember { mutableStateOf<ViewerOverlay?>(null) }
     // 仅单击图片区切换显隐，滑动翻页不影响
     var barsVisible by remember { mutableStateOf(true) }
+    // 全屏沉浸：工具栏收起时联动隐藏系统状态栏与导航栏，退出时恢复
+    val view = LocalView.current
+    LaunchedEffect(barsVisible) {
+        val window = (view.context as? ComponentActivity)?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (barsVisible) {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    DisposableEffect(view) {
+        onDispose {
+            val window = (view.context as? ComponentActivity)?.window ?: return@onDispose
+            WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
     // 无缝竖向取最靠近视口垂直中心的页（短横图混排更准确），其余取 pager 当前页
     val currentIndex by remember(orientation, pages.size) {
         derivedStateOf {
@@ -162,6 +190,23 @@ fun ViewerRoute(
             } else {
                 pagerState.currentPage.coerceIn(0, maxIndex)
             }
+        }
+    }
+    LaunchedEffect(pages.size, orientation) {
+        if (pages.isNotEmpty()) {
+            val target = (if (initializedPosition) syncedPage else viewModel.initialPage).coerceIn(0, pages.size - 1)
+            initializedPosition = true
+            syncedPage = target
+            if (orientation == ViewerOrientation.SEAMLESS) {
+                listState.scrollToItem(target)
+            } else {
+                pagerState.scrollToPage(target)
+            }
+        }
+    }
+    LaunchedEffect(currentIndex, initializedPosition) {
+        if (initializedPosition && pages.isNotEmpty()) {
+            syncedPage = currentIndex
         }
     }
     val onDownloadCurrent: () -> Unit = {
@@ -263,6 +308,7 @@ fun ViewerRoute(
                         } else {
                             page.displayUrl
                         },
+                        placeholderModel = if (isOriginal) page.displayUrl else null,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         onZoomChanged = { zoomed ->
@@ -359,7 +405,7 @@ fun ViewerRoute(
                         // 收藏设置：公开/私密 + 标签（弹层保存）
                         DropdownMenuItem(
                             text = { Text(stringResource(CoreUiR.string.bookmark_edit_title)) },
-                            leadingIcon = { Icon(Icons.Filled.Label, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Label, contentDescription = null) },
                             onClick = {
                                 activeOverlay = null
                                 viewModel.bookmarkEditor.open()
@@ -374,6 +420,57 @@ fun ViewerRoute(
                             ?: illust?.image_urls?.large
                             ?: illust?.image_urls?.medium
                         ReverseSearchMenuItems(imageUrl = reverseImageUrl, onDismiss = { activeOverlay = null })
+                        if (!isGif) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.padding(vertical = Spacing.xs),
+                            )
+                            PillSelectSectionHeader(stringResource(R.string.viewer_menu_orientation_section))
+                            VIEWER_ORIENTATION_OPTIONS.forEach { opt ->
+                                val selected = orientation == opt.mode
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = opt.icon,
+                                            contentDescription = null,
+                                            tint = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(Sizes.s18),
+                                        )
+                                    },
+                                    text = {
+                                        Text(
+                                            text = stringResource(opt.labelRes),
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                        )
+                                    },
+                                    trailingIcon = if (selected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(Sizes.s18),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        activeOverlay = null
+                                        viewModel.setViewerOrientation(opt.mode)
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -411,17 +508,45 @@ fun ViewerRoute(
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            ViewerActionBar(
-                modifier = Modifier,
-                illustId = illust?.id ?: 0L,
-                isBookmarked = isBookmarked,
-                isGif = isGif,
-                isOriginal = isOriginal,
-                onBookmark = viewModel::toggleBookmark,
-                onDownload = onDownloadCurrent,
-                onWallpaper = { if (!isGif) activeOverlay = ViewerOverlay.WALLPAPER_CONFIRM },
-                onOriginal = viewModel::toggleOriginal,
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                        ),
+                    )
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (pages.size > 1 && !isGif) {
+                    ViewerPageScrubber(
+                        currentIndex = currentIndex,
+                        pageCount = pages.size,
+                        onJumpToPage = { target ->
+                            syncedPage = target
+                            scope.launch {
+                                if (orientation == ViewerOrientation.SEAMLESS) {
+                                    listState.scrollToItem(target)
+                                } else {
+                                    pagerState.scrollToPage(target)
+                                }
+                            }
+                        },
+                    )
+                }
+                ViewerActionBar(
+                    modifier = Modifier,
+                    illustId = illust?.id ?: 0L,
+                    isBookmarked = isBookmarked,
+                    isGif = isGif,
+                    isOriginal = isOriginal,
+                    onBookmark = viewModel::toggleBookmark,
+                    onDownload = onDownloadCurrent,
+                    onWallpaper = { if (!isGif) activeOverlay = ViewerOverlay.WALLPAPER_CONFIRM },
+                    onOriginal = viewModel::toggleOriginal,
+                )
+            }
         }
 
         NotificationHost(
@@ -429,7 +554,11 @@ fun ViewerRoute(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = Spacing.xl, end = Spacing.xl, bottom = 100.dp),
+                .padding(
+                    start = Spacing.xl,
+                    end = Spacing.xl,
+                    bottom = if (pages.size > 1 && !isGif) 148.dp else 100.dp,
+                ),
         )
     }
 
@@ -516,6 +645,76 @@ private fun GifExportOption(
     }
 }
 
+private data class ViewerOrientationOptionSpec(
+    val mode: ViewerOrientation,
+    val icon: ImageVector,
+    val labelRes: Int,
+)
+
+private val VIEWER_ORIENTATION_OPTIONS = listOf(
+    ViewerOrientationOptionSpec(ViewerOrientation.HORIZONTAL, Icons.Filled.SwapHoriz, R.string.viewer_orientation_horizontal),
+    ViewerOrientationOptionSpec(ViewerOrientation.VERTICAL, Icons.Filled.SwapVert, R.string.viewer_orientation_vertical),
+    ViewerOrientationOptionSpec(ViewerOrientation.SEAMLESS, Icons.Filled.ViewStream, R.string.viewer_orientation_seamless),
+)
+
+@Composable
+private fun ViewerPageScrubber(
+    currentIndex: Int,
+    pageCount: Int,
+    onJumpToPage: (Int) -> Unit,
+) {
+    val maxIndex = (pageCount - 1).coerceAtLeast(1)
+    var draggingValue by remember { mutableStateOf<Float?>(null) }
+    val shownIndex = (draggingValue?.roundToInt() ?: currentIndex).coerceIn(0, maxIndex)
+
+    Row(
+        modifier = Modifier
+            .padding(horizontal = Spacing.lg, vertical = Spacing.xs)
+            .widthIn(max = 420.dp)
+            .fillMaxWidth()
+            .clip(AppShapes.pill)
+            .background(ImageScrim)
+            .border(0.5.dp, Color.White.copy(alpha = 0.14f), AppShapes.pill)
+            .padding(horizontal = Spacing.md, vertical = Spacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        Text(
+            text = "${shownIndex + 1}",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+        )
+        Slider(
+            value = draggingValue ?: currentIndex.toFloat().coerceIn(0f, maxIndex.toFloat()),
+            onValueChange = { next ->
+                draggingValue = next
+                val target = next.roundToInt().coerceIn(0, maxIndex)
+                if (target != currentIndex) {
+                    onJumpToPage(target)
+                }
+            },
+            onValueChangeFinished = {
+                val target = (draggingValue?.roundToInt() ?: currentIndex).coerceIn(0, maxIndex)
+                draggingValue = null
+                onJumpToPage(target)
+            },
+            valueRange = 0f..maxIndex.toFloat(),
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = Color.White.copy(alpha = 0.9f),
+                inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+            ),
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "$pageCount",
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White.copy(alpha = 0.72f),
+        )
+    }
+}
+
 @Composable
 private fun ViewerActionBar(
     modifier: Modifier = Modifier,
@@ -532,13 +731,7 @@ private fun ViewerActionBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)),
-                ),
-            )
-            .navigationBarsPadding()
-            .padding(vertical = Spacing.md),
+            .padding(top = Spacing.xs, bottom = Spacing.md),
         contentAlignment = Alignment.Center,
     ) {
         HorizontalFloatingToolbar(

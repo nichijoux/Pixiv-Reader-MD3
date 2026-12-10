@@ -32,4 +32,8 @@
     <string name="viewer_gif_export_gif_desc">Animated GIF, also saved to gallery</string>
     <string name="viewer_menu_search_saucenao">Reverse search (SauceNAO)</string>
     <string name="viewer_menu_search_ascii2d">Reverse search (Ascii2D)</string>
+    <string name="viewer_menu_orientation_section">Reading mode</string>
+    <string name="viewer_orientation_horizontal">Horizontal pager</string>
+    <string name="viewer_orientation_vertical">Vertical pager</string>
+    <string name="viewer_orientation_seamless">Seamless vertical</string>
 </resources>
