@@ -178,6 +178,8 @@
     <string name="me_update_download">前往下載</string>
     <string name="me_update_later">下次再說</string>
     <string name="me_update_check_failed">檢查更新失敗：%1$s</string>
+    <string name="me_update_rate_limited">目前網路觸發 GitHub 存取限流，請切換節點或稍後重試</string>
+    <string name="me_update_rate_limited_minutes">目前網路觸發 GitHub 存取限流，請切換節點或約 %1$d 分鐘後重試</string>
     <string name="me_cache_cleared">快取已清除</string>
     <string name="me_version">版本 %1$s</string>
     <string name="me_about_description">一款開源 Pixiv Android 客戶端：瀏覽推薦/排行/發現，檢視作品與小說，支援收藏、評論、下載匯出、離線閱讀等能力。資料來自 pixiv 官方介面，僅供學習交流使用。</string>

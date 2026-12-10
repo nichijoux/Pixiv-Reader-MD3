@@ -180,6 +180,8 @@
     <string name="me_update_download">前往下载</string>
     <string name="me_update_later">下次再说</string>
     <string name="me_update_check_failed">检查更新失败：%1$s</string>
+    <string name="me_update_rate_limited">当前网络触发 GitHub 访问限流，请切换节点或稍后重试</string>
+    <string name="me_update_rate_limited_minutes">当前网络触发 GitHub 访问限流，请切换节点或约 %1$d 分钟后重试</string>
     <string name="me_cache_cleared">缓存已清除</string>
     <string name="me_version">版本 %1$s</string>
     <string name="me_about_description">一款开源 Pixiv Android 客户端：浏览推荐/排行/发现，查看作品与小说，支持收藏、评论、下载导出、离线阅读等能力。数据来自 pixiv 官方接口，仅供学习交流使用。</string>

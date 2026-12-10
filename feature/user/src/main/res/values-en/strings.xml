@@ -180,6 +180,8 @@
     <string name="me_update_download">Download</string>
     <string name="me_update_later">Later</string>
     <string name="me_update_check_failed">Update check failed: %1$s</string>
+    <string name="me_update_rate_limited">GitHub rate limit reached on current network. Switch nodes or try again later.</string>
+    <string name="me_update_rate_limited_minutes">GitHub rate limit reached on current network. Switch nodes or try again in ~%1$d min.</string>
     <string name="me_cache_cleared">Cache cleared</string>
     <string name="me_version">Version %1$s</string>
     <string name="me_about_description">An open-source Pixiv Android client: browse recommendations, rankings and discovery, view works and novels, with bookmarking, comments, download/export and offline reading. Data comes from pixiv\'s official API, for learning purposes only.</string>

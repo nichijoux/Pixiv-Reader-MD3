@@ -1,5 +1,10 @@
 package com.pixiv.reader.core.network.update
 
+import com.pixiv.reader.core.common.config.UpdateChannel
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -179,5 +184,242 @@ class AppUpdateCheckerTest {
         val picked = checker.parseLatestFromList(json, includePrerelease = true)
         assertEquals("v0.7.1", picked?.tagName)
         assertFalse(picked?.isPrerelease == true)
+    }
+
+    // ── 网页端降级解析（重定向 / expanded_assets / Atom / HTML→Markdown） ──
+
+    @Test
+    fun `isPrereleaseTag detects prerelease suffix`() {
+        assertTrue(AppUpdateVersion.isPrereleaseTag("v0.7.1-alpha.1"))
+        assertTrue(AppUpdateVersion.isPrereleaseTag("v0.7.1-beta.4"))
+        assertTrue(AppUpdateVersion.isPrereleaseTag("v0.7.1-rc.1"))
+        assertFalse(AppUpdateVersion.isPrereleaseTag("v0.7.1"))
+        assertFalse(AppUpdateVersion.isPrereleaseTag("invalid"))
+    }
+
+    @Test
+    fun `parseTagFromRedirectLocation extracts decoded tag or returns null`() {
+        assertEquals(
+            "v0.7.0",
+            checker.parseTagFromRedirectLocation("https://github.com/nichijoux/Pixiv-Reader-MD3/releases/tag/v0.7.0"),
+        )
+        assertEquals(
+            "v0.7.1-beta.4",
+            checker.parseTagFromRedirectLocation("/nichijoux/Pixiv-Reader-MD3/releases/tag/v0.7.1-beta.4?foo=1"),
+        )
+        assertNull(checker.parseTagFromRedirectLocation("https://github.com/nichijoux/Pixiv-Reader-MD3/releases"))
+    }
+
+    @Test
+    fun `parseExpandedAssetsHtml extracts apk links and skips source archives`() {
+        val html = """
+            <ul>
+              <li>
+                <a href="/nichijoux/Pixiv-Reader-MD3/releases/download/v0.7.1-beta.4/PixivReader-0.7.1-beta.4-arm64-v8a.apk" rel="nofollow">
+                  <span>PixivReader-0.7.1-beta.4-arm64-v8a.apk</span>
+                </a>
+                <span>10.7 MB</span>
+              </li>
+              <li>
+                <a href="/nichijoux/Pixiv-Reader-MD3/releases/download/v0.7.1-beta.4/PixivReader-0.7.1-beta.4-armeabi-v7a.apk">
+                  <span>PixivReader-0.7.1-beta.4-armeabi-v7a.apk</span>
+                </a>
+              </li>
+              <li>
+                <a href="/nichijoux/Pixiv-Reader-MD3/archive/refs/tags/v0.7.1-beta.4.zip">Source code (zip)</a>
+              </li>
+            </ul>
+        """.trimIndent()
+        val assets = checker.parseExpandedAssetsHtml(html)
+        assertEquals(2, assets.size)
+        assertEquals("PixivReader-0.7.1-beta.4-arm64-v8a.apk", assets[0].name)
+        assertEquals(
+            "https://github.com/nichijoux/Pixiv-Reader-MD3/releases/download/v0.7.1-beta.4/PixivReader-0.7.1-beta.4-arm64-v8a.apk",
+            assets[0].downloadUrl,
+        )
+        assertEquals(0L, assets[0].sizeBytes)
+        assertEquals("PixivReader-0.7.1-beta.4-armeabi-v7a.apk", assets[1].name)
+    }
+
+    @Test
+    fun `parseReleasesAtom converts html content to markdown and detects prerelease`() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <id>tag:github.com,2008:Repository/1/v0.7.1-beta.4</id>
+                <link rel="alternate" type="text/html" href="https://github.com/nichijoux/Pixiv-Reader-MD3/releases/tag/v0.7.1-beta.4"/>
+                <title>v0.7.1-beta.4</title>
+                <content type="html">&lt;h3&gt;修复&lt;/h3&gt;
+            &lt;ul&gt;
+            &lt;li&gt;&lt;strong&gt;403 降级&lt;/strong&gt;：支持 &lt;code&gt;releases.atom&lt;/code&gt; 与自动重试&lt;/li&gt;
+            &lt;/ul&gt;</content>
+              </entry>
+              <entry>
+                <id>tag:github.com,2008:Repository/1/v0.7.0</id>
+                <link rel="alternate" type="text/html" href="https://github.com/nichijoux/Pixiv-Reader-MD3/releases/tag/v0.7.0"/>
+                <title>v0.7.0</title>
+                <content type="html">&lt;p&gt;正式版发布&lt;/p&gt;</content>
+              </entry>
+            </feed>
+        """.trimIndent()
+        val releases = checker.parseReleasesAtom(xml)
+        assertEquals(2, releases.size)
+        assertEquals("v0.7.1-beta.4", releases[0].tagName)
+        assertTrue(releases[0].isPrerelease)
+        assertTrue(releases[0].body.contains("### 修复"))
+        assertTrue(releases[0].body.contains("- **403 降级**：支持 `releases.atom` 与自动重试"))
+        assertEquals("v0.7.0", releases[1].tagName)
+        assertFalse(releases[1].isPrerelease)
+        assertEquals("正式版发布", releases[1].body)
+    }
+
+    // ── 端到端 HTTP 测试（ETag 304 缓存 + 403/429 自动降级） ──
+
+    @Test
+    fun `api etag caching reuses release on 304 without failing`() = withMockServer { baseUrl, server ->
+        var callCount = 0
+        server.createContext("/repos/nichijoux/Pixiv-Reader-MD3/releases/latest") { exchange ->
+            callCount++
+            if (exchange.requestHeaders.getFirst("If-None-Match") == "\"etag-v1\"") {
+                exchange.sendResponseHeaders(304, -1)
+            } else {
+                val payload = """{"tag_name":"v0.7.0","name":"v0.7.0","body":"notes","html_url":"$baseUrl/tag/v0.7.0"}"""
+                    .toByteArray()
+                exchange.responseHeaders.add("ETag", "\"etag-v1\"")
+                exchange.sendResponseHeaders(200, payload.size.toLong())
+                exchange.responseBody.use { it.write(payload) }
+            }
+            exchange.close()
+        }
+        val localChecker = AppUpdateChecker(OkHttpClient(), apiBaseUrl = baseUrl, webBaseUrl = baseUrl)
+        val first = runBlocking { localChecker.latestRelease(UpdateChannel.STABLE) }.getOrThrow()
+        val second = runBlocking { localChecker.latestRelease(UpdateChannel.STABLE) }.getOrThrow()
+        assertEquals(2, callCount)
+        assertEquals("v0.7.0", first?.tagName)
+        assertEquals("v0.7.0", second?.tagName)
+    }
+
+    @Test
+    fun `stable channel falls back to web redirect and expanded assets on api 403`() = withMockServer { baseUrl, server ->
+        server.createContext("/repos/nichijoux/Pixiv-Reader-MD3/releases/latest") { exchange ->
+            val msg = """{"message":"API rate limit exceeded"}""".toByteArray()
+            exchange.responseHeaders.add("X-RateLimit-Remaining", "0")
+            exchange.sendResponseHeaders(403, msg.size.toLong())
+            exchange.responseBody.use { it.write(msg) }
+            exchange.close()
+        }
+        server.createContext("/nichijoux/Pixiv-Reader-MD3/releases/latest") { exchange ->
+            exchange.responseHeaders.add("Location", "$baseUrl/nichijoux/Pixiv-Reader-MD3/releases/tag/v0.7.0")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/nichijoux/Pixiv-Reader-MD3/releases/expanded_assets/v0.7.0") { exchange ->
+            val html = """
+                <a href="/nichijoux/Pixiv-Reader-MD3/releases/download/v0.7.0/PixivReader-0.7.0-arm64-v8a.apk">apk</a>
+            """.trimIndent().toByteArray()
+            exchange.sendResponseHeaders(200, html.size.toLong())
+            exchange.responseBody.use { it.write(html) }
+            exchange.close()
+        }
+        server.createContext("/nichijoux/Pixiv-Reader-MD3/releases.atom") { exchange ->
+            val xml = """
+                <feed>
+                  <entry>
+                    <link href="$baseUrl/nichijoux/Pixiv-Reader-MD3/releases/tag/v0.7.0"/>
+                    <title>v0.7.0 Stable</title>
+                    <content type="html">&lt;h3&gt;新增&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;功能 A&lt;/li&gt;&lt;/ul&gt;</content>
+                  </entry>
+                </feed>
+            """.trimIndent().toByteArray()
+            exchange.sendResponseHeaders(200, xml.size.toLong())
+            exchange.responseBody.use { it.write(xml) }
+            exchange.close()
+        }
+
+        val localChecker = AppUpdateChecker(OkHttpClient(), apiBaseUrl = baseUrl, webBaseUrl = baseUrl)
+        val release = runBlocking { localChecker.latestRelease(UpdateChannel.STABLE) }.getOrThrow()!!
+        assertEquals("v0.7.0", release.tagName)
+        assertEquals("v0.7.0 Stable", release.name)
+        assertFalse(release.isPrerelease)
+        assertTrue(release.body.contains("### 新增"))
+        assertTrue(release.body.contains("- 功能 A"))
+        assertEquals(1, release.assets.size)
+        assertEquals("PixivReader-0.7.0-arm64-v8a.apk", release.assets[0].name)
+    }
+
+    @Test
+    fun `prerelease channel falls back to releases atom on api 403`() = withMockServer { baseUrl, server ->
+        server.createContext("/repos/nichijoux/Pixiv-Reader-MD3/releases") { exchange ->
+            exchange.responseHeaders.add("X-RateLimit-Remaining", "0")
+            exchange.sendResponseHeaders(403, -1)
+            exchange.close()
+        }
+        server.createContext("/nichijoux/Pixiv-Reader-MD3/releases.atom") { exchange ->
+            val xml = """
+                <feed>
+                  <entry>
+                    <link href="$baseUrl/nichijoux/Pixiv-Reader-MD3/releases/tag/v0.7.1-beta.3"/>
+                    <title>v0.7.1-beta.3</title>
+                    <content type="html">&lt;p&gt;old&lt;/p&gt;</content>
+                  </entry>
+                  <entry>
+                    <link href="$baseUrl/nichijoux/Pixiv-Reader-MD3/releases/tag/v0.7.1-beta.5"/>
+                    <title>v0.7.1-beta.5</title>
+                    <content type="html">&lt;h3&gt;修复&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;自动降级&lt;/li&gt;&lt;/ul&gt;</content>
+                  </entry>
+                </feed>
+            """.trimIndent().toByteArray()
+            exchange.sendResponseHeaders(200, xml.size.toLong())
+            exchange.responseBody.use { it.write(xml) }
+            exchange.close()
+        }
+        server.createContext("/nichijoux/Pixiv-Reader-MD3/releases/expanded_assets/v0.7.1-beta.5") { exchange ->
+            val html = """
+                <a href="/nichijoux/Pixiv-Reader-MD3/releases/download/v0.7.1-beta.5/PixivReader-0.7.1-beta.5-arm64-v8a.apk">apk</a>
+            """.trimIndent().toByteArray()
+            exchange.sendResponseHeaders(200, html.size.toLong())
+            exchange.responseBody.use { it.write(html) }
+            exchange.close()
+        }
+
+        val localChecker = AppUpdateChecker(OkHttpClient(), apiBaseUrl = baseUrl, webBaseUrl = baseUrl)
+        val release = runBlocking { localChecker.latestRelease(UpdateChannel.PRERELEASE) }.getOrThrow()!!
+        assertEquals("v0.7.1-beta.5", release.tagName)
+        assertTrue(release.isPrerelease)
+        assertTrue(release.body.contains("- 自动降级"))
+        assertEquals(1, release.assets.size)
+    }
+
+    @Test
+    fun `rate limited api throws UpdateRateLimitedException when web fallback also fails`() = withMockServer { baseUrl, server ->
+        server.createContext("/repos/nichijoux/Pixiv-Reader-MD3/releases/latest") { exchange ->
+            exchange.responseHeaders.add("X-RateLimit-Remaining", "0")
+            exchange.responseHeaders.add("X-RateLimit-Reset", "1893456000")
+            exchange.sendResponseHeaders(403, -1)
+            exchange.close()
+        }
+        server.createContext("/nichijoux/Pixiv-Reader-MD3/releases/latest") { exchange ->
+            exchange.sendResponseHeaders(503, -1)
+            exchange.close()
+        }
+
+        val localChecker = AppUpdateChecker(OkHttpClient(), apiBaseUrl = baseUrl, webBaseUrl = baseUrl)
+        val result = runBlocking { localChecker.latestRelease(UpdateChannel.STABLE) }
+        assertTrue(result.isFailure)
+        val ex = result.exceptionOrNull()
+        assertTrue(ex is UpdateRateLimitedException)
+        assertEquals(1893456000L, (ex as UpdateRateLimitedException).resetEpochSeconds)
+    }
+
+    private fun withMockServer(block: (baseUrl: String, server: HttpServer) -> Unit) {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.start()
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}"
+            block(baseUrl, server)
+        } finally {
+            server.stop(0)
+        }
     }
 }

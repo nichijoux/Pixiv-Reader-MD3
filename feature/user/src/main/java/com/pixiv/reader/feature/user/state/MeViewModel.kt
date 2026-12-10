@@ -25,6 +25,7 @@ import com.pixiv.reader.core.network.update.AppUpdateChecker
 import com.pixiv.reader.core.network.update.AppUpdateDownloader
 import com.pixiv.reader.core.network.update.AppUpdateVersion
 import com.pixiv.reader.core.network.update.UpdateDownloadState
+import com.pixiv.reader.core.network.update.UpdateRateLimitedException
 import com.pixiv.reader.feature.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -230,15 +231,33 @@ class MeViewModel @Inject constructor(
                         )
                     }
                 }
-                .onFailure {
+                .onFailure { error ->
                     if (!auto) {
-                        sendMessage(
-                            UiMessage(
+                        val message = when (error) {
+                            is UpdateRateLimitedException -> {
+                                val nowSec = System.currentTimeMillis() / 1000L
+                                val waitMinutes = error.resetEpochSeconds
+                                    ?.let { reset -> ((reset - nowSec + 59L) / 60L).takeIf { it > 0L } }
+                                if (waitMinutes != null) {
+                                    UiMessage(
+                                        R.string.me_update_rate_limited_minutes,
+                                        listOf(waitMinutes),
+                                        type = com.pixiv.reader.core.common.MessageType.ERROR,
+                                    )
+                                } else {
+                                    UiMessage(
+                                        R.string.me_update_rate_limited,
+                                        type = com.pixiv.reader.core.common.MessageType.ERROR,
+                                    )
+                                }
+                            }
+                            else -> UiMessage(
                                 R.string.me_update_check_failed,
-                                listOf(it.message ?: ""),
+                                listOf(error.message ?: ""),
                                 type = com.pixiv.reader.core.common.MessageType.ERROR,
-                            ),
-                        )
+                            )
+                        }
+                        sendMessage(message)
                     }
                 }
         }
