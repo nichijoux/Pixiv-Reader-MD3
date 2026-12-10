@@ -60,7 +60,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
 import com.pixiv.reader.core.network.paging.PagedState
-import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
@@ -112,9 +111,17 @@ fun BookmarkRoute(
     val selectedTag by viewModel.selectedTag.collectAsStateWithLifecycle()
     val isBatchOperating by viewModel.isBatchOperating.collectAsStateWithLifecycle()
     val illustItems by viewModel.illustPaged.items.collectAsStateWithLifecycle()
+    val novelItems by viewModel.novelPaged.items.collectAsStateWithLifecycle()
     val contentFilter = LocalContentFilter.current
     val visibleIllustIds = remember(illustItems, contentFilter) {
         illustItems.asSequence().filter { contentFilter.accepts(it) }.map { it.id }.toSet()
+    }
+    val visibleNovelIds = remember(novelItems, contentFilter) {
+        novelItems.asSequence().filter { contentFilter.accepts(it) }.map { it.id }.toSet()
+    }
+    val visibleIds = when (type) {
+        BookmarkType.ILLUST -> visibleIllustIds
+        BookmarkType.NOVEL -> visibleNovelIds
     }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -143,13 +150,13 @@ fun BookmarkRoute(
                 title = stringResource(R.string.bookmark_title),
                 onBack = onBack,
                 actions = {
-                    if (type == BookmarkType.ILLUST && visibleIllustIds.isNotEmpty()) {
+                    if (visibleIds.isNotEmpty()) {
                         IconButton(
                             onClick = { if (selectionMode) exitSelection() else selectionMode = true },
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Checklist,
-                                contentDescription = stringResource(CoreUiR.string.select_mode_cd),
+                                contentDescription = stringResource(R.string.bookmark_select_mode_cd),
                                 tint = if (selectionMode) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
@@ -180,7 +187,7 @@ fun BookmarkRoute(
                         viewModel.selectType(BookmarkType.entries[page])
                     }
                 }
-                val isSelecting = selectionMode && type == BookmarkType.ILLUST
+                val isSelecting = selectionMode
                 // 正常浏览为「一级分类分段 + 二级筛选条」；进入多选时原地切换为批量操作栏，避免四层顶栏堆叠与误切分页。
                 AnimatedContent(
                     targetState = isSelecting,
@@ -188,17 +195,21 @@ fun BookmarkRoute(
                     label = "bookmarkHeaderMode",
                 ) { selecting ->
                     if (selecting) {
-                        val activeSelected = selectedIds.intersect(visibleIllustIds)
-                        val allSelected = visibleIllustIds.isNotEmpty() && activeSelected.size == visibleIllustIds.size
+                        val activeSelected = selectedIds.intersect(visibleIds)
+                        val allSelected = visibleIds.isNotEmpty() && activeSelected.size == visibleIds.size
                         SelectionBatchBar(
                             selectedCount = activeSelected.size,
                             allSelected = allSelected,
                             onToggleSelectAll = {
-                                selectedIds = if (allSelected) emptySet() else visibleIllustIds
+                                selectedIds = if (allSelected) emptySet() else visibleIds
                             },
-                            onDownload = {
-                                viewModel.downloadSelectedIllusts(activeSelected)
-                                exitSelection()
+                            onDownload = if (type == BookmarkType.ILLUST) {
+                                {
+                                    viewModel.downloadSelectedIllusts(activeSelected)
+                                    exitSelection()
+                                }
+                            } else {
+                                null
                             },
                             onEditBookmarks = {
                                 batchEditRestrict = restrict.apiValue
@@ -241,7 +252,7 @@ fun BookmarkRoute(
                             onRetry = { viewModel.retry(tab) },
                             onLoadMore = { viewModel.loadMore(tab) },
                             isCurrentPage = tab == type,
-                            selectionMode = selectionMode,
+                            selectionMode = selectionMode && tab == type,
                             selectedIds = selectedIds,
                             onToggleSelect = { id ->
                                 selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
@@ -259,6 +270,11 @@ fun BookmarkRoute(
                             onRetry = { viewModel.retry(tab) },
                             onLoadMore = { viewModel.loadMore(tab) },
                             isCurrentPage = tab == type,
+                            selectionMode = selectionMode && tab == type,
+                            selectedIds = selectedIds,
+                            onToggleSelect = { id ->
+                                selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                            },
                         )
                     }
                 }
@@ -266,7 +282,7 @@ fun BookmarkRoute(
         }
     }
 
-    val activeBatchTargets = selectedIds.intersect(visibleIllustIds)
+    val activeBatchTargets = selectedIds.intersect(visibleIds)
     if (batchRemoveConfirm) {
         ConfirmDialog(
             title = stringResource(R.string.bookmark_batch_remove_title),
@@ -275,7 +291,7 @@ fun BookmarkRoute(
             variant = ConfirmDialogVariant.DANGER,
             onConfirm = {
                 batchRemoveConfirm = false
-                viewModel.batchUnbookmarkIllusts(activeBatchTargets, ::exitSelection)
+                viewModel.batchUnbookmark(type, activeBatchTargets, ::exitSelection)
             },
             onDismiss = { batchRemoveConfirm = false },
         )
@@ -306,7 +322,8 @@ fun BookmarkRoute(
             }
         },
         onConfirm = {
-            viewModel.batchEditIllustBookmarks(
+            viewModel.batchEditBookmarks(
+                type = type,
                 selectedIds = activeBatchTargets,
                 restrict = batchEditRestrict,
                 tags = batchEditTags,
@@ -532,6 +549,9 @@ private fun BookmarkNovelList(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     isCurrentPage: Boolean,
+    selectionMode: Boolean = false,
+    selectedIds: Set<Long> = emptySet(),
+    onToggleSelect: ((Long) -> Unit)? = null,
 ) {
     // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
     val motionScheme = MaterialTheme.motionScheme
@@ -573,6 +593,9 @@ private fun BookmarkNovelList(
                     onTagClick = onTagClick,
                     onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
                     modifier = animateFeedItem(Modifier, motionScheme),
+                    selectionMode = selectionMode,
+                    selected = novel.id in selectedIds,
+                    onToggleSelect = onToggleSelect?.let { toggle -> { toggle(novel.id) } },
                 )
             }
             loadMoreFooter(

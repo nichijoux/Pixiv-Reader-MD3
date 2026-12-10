@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ui.component.card
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -22,8 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -87,6 +90,9 @@ fun NovelCard(
     coverBadge: (@Composable () -> Unit)? = null,
     coverWidth: Dp = 104.dp,
     modifier: Modifier = Modifier,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: (() -> Unit)? = null,
 ) {
     // 基于根宿主单次采集快照按 ID 精准派生，零协程订阅且仅命中卡片重组
     val favoriteState = LocalFavoriteState.current
@@ -134,10 +140,23 @@ fun NovelCard(
             .combinedClickable(
                 interactionSource = cardInteraction,
                 indication = LocalIndication.current,
-                onClick = block.onClick,
-                onLongClick = block.onLongClick,
-                onLongClickLabel = block.onLongClick?.let { stringResource(R.string.card_action_menu_cd) },
+                onClick = if (selectionMode) {
+                    { onToggleSelect?.invoke(); Unit }
+                } else {
+                    block.onClick
+                },
+                onLongClick = if (selectionMode) null else block.onLongClick,
+                onLongClickLabel = if (selectionMode) {
+                    null
+                } else {
+                    block.onLongClick?.let { stringResource(R.string.card_action_menu_cd) }
+                },
             ),
+        border = if (selectionMode && selected) {
+            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            null
+        },
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
@@ -256,21 +275,39 @@ fun NovelCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        IconToggleButton(
-                            checked = favorite,
-                            onCheckedChange = { next ->
-                                if (favoriteState == null && favoriteActions == null) {
-                                    localFavorite = next
-                                }
-                                onToggleFavorite(next)
-                            },
-                        ) {
-                            Icon(
-                                imageVector = if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = if (favorite) stringResource(R.string.unfavorite) else stringResource(R.string.favorite),
-                                tint = if (favorite) MaterialTheme.extendedColors.favorite else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(Sizes.s24),
-                            )
+                        if (selectionMode) {
+                            Box(
+                                modifier = Modifier.size(Sizes.s40),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
+                                    contentDescription = null,
+                                    tint = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(Sizes.s24),
+                                )
+                            }
+                        } else {
+                            IconToggleButton(
+                                checked = favorite,
+                                onCheckedChange = { next ->
+                                    if (favoriteState == null && favoriteActions == null) {
+                                        localFavorite = next
+                                    }
+                                    onToggleFavorite(next)
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                    contentDescription = if (favorite) stringResource(R.string.unfavorite) else stringResource(R.string.favorite),
+                                    tint = if (favorite) MaterialTheme.extendedColors.favorite else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(Sizes.s24),
+                                )
+                            }
                         }
                     }
                     val seriesId = novel.seriesId
@@ -279,7 +316,13 @@ fun NovelCard(
                             modifier = Modifier
                                 .padding(top = Spacing.xsPlus)
                                 .clip(AppShapes.tiny)
-                                .clickable(enabled = seriesId != null, onClick = { seriesId?.let(onSeriesClick) })
+                                .then(
+                                    if (!selectionMode && seriesId != null) {
+                                        Modifier.clickable(onClick = { onSeriesClick(seriesId) })
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .padding(end = Spacing.xs, bottom = Spacing.xxs),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -303,7 +346,9 @@ fun NovelCard(
                     Row(
                         modifier = Modifier
                             .clip(AppShapes.small)
-                            .clickable(onClick = onOpenAuthor),
+                            .then(
+                                if (!selectionMode) Modifier.clickable(onClick = onOpenAuthor) else Modifier,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         UserAvatar(
@@ -339,7 +384,11 @@ fun NovelCard(
                     verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
                 ) {
                     novel.tags.take(5).forEach { tag ->
-                        TagChip(text = "#$tag", onClick = { onTagClick(tag) }, compact = true)
+                        TagChip(
+                            text = "#$tag",
+                            onClick = if (selectionMode) null else ({ onTagClick(tag) }),
+                            compact = true,
+                        )
                     }
                     if (novel.tags.size > 5) {
                         TagChip(text = "+${novel.tags.size - 5}", onClick = null, compact = true)
@@ -347,12 +396,16 @@ fun NovelCard(
                 }
             }
             }
-            // 遮罩置于最上层接管手势，屏蔽期间拦截下层标签/作者/收藏点击
+            // 遮罩置于最上层接管手势，屏蔽期间拦截下层标签/作者/收藏点击；多选态透传勾选
             if (block.state.isMasked) {
                 BlockedOverlay(
                     modifier = Modifier.matchParentSize(),
-                    onClick = block.onClick,
-                    onLongClick = block.onLongClick,
+                    onClick = if (selectionMode) {
+                        { onToggleSelect?.invoke(); Unit }
+                    } else {
+                        block.onClick
+                    },
+                    onLongClick = if (selectionMode) null else block.onLongClick,
                 )
             }
         }

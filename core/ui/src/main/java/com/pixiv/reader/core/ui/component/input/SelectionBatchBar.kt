@@ -53,9 +53,9 @@ fun SelectionBatchBar(
     selectedCount: Int,
     allSelected: Boolean,
     onToggleSelectAll: () -> Unit,
-    onDownload: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
+    onDownload: (() -> Unit)? = null,
     onEditBookmarks: (() -> Unit)? = null,
     onRemoveBookmarks: (() -> Unit)? = null,
 ) {
@@ -162,18 +162,20 @@ fun SelectionBatchBar(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    SelectionActionPill(
-                        icon = Icons.Filled.Download,
-                        label = stringResource(R.string.select_mode_download),
-                        enabled = hasSelection,
-                        containerColor = colorScheme.primary,
-                        contentColor = colorScheme.onPrimary,
-                        onClick = {
-                            haptic(PixivHaptics.HapticCue.SUCCESS)
-                            onDownload()
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (onDownload != null) {
+                        SelectionActionPill(
+                            icon = Icons.Filled.Download,
+                            label = stringResource(R.string.select_mode_download),
+                            enabled = hasSelection,
+                            containerColor = colorScheme.primary,
+                            contentColor = colorScheme.onPrimary,
+                            onClick = {
+                                haptic(PixivHaptics.HapticCue.SUCCESS)
+                                onDownload()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         } else {
@@ -219,18 +221,20 @@ fun SelectionBatchBar(
                         onToggleSelectAll()
                     },
                 )
-                SelectionActionPill(
-                    icon = Icons.Filled.Download,
-                    label = stringResource(R.string.select_mode_download),
-                    enabled = hasSelection,
-                    containerColor = colorScheme.primary,
-                    contentColor = colorScheme.onPrimary,
-                    horizontalPadding = Spacing.md,
-                    onClick = {
-                        haptic(PixivHaptics.HapticCue.SUCCESS)
-                        onDownload()
-                    },
-                )
+                if (onDownload != null) {
+                    SelectionActionPill(
+                        icon = Icons.Filled.Download,
+                        label = stringResource(R.string.select_mode_download),
+                        enabled = hasSelection,
+                        containerColor = colorScheme.primary,
+                        contentColor = colorScheme.onPrimary,
+                        horizontalPadding = Spacing.md,
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SUCCESS)
+                            onDownload()
+                        },
+                    )
+                }
             }
         }
     }

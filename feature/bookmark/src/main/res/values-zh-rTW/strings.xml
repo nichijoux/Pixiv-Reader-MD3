@@ -16,4 +16,5 @@
     <string name="bookmark_batch_overwrite_hint">提示：儲存後將以所選標籤覆蓋已選作品原有的收藏標籤。</string>
     <string name="bookmark_tag_empty">該標籤下暫無收藏</string>
     <string name="bookmark_clear_tag">檢視全部收藏</string>
+    <string name="bookmark_select_mode_cd">批次管理收藏</string>
 </resources>

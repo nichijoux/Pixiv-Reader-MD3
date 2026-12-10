@@ -43,4 +43,32 @@ class BookmarkBatchTest {
         }
         assertEquals(listOf(1L), calls)
     }
+
+    @Test
+    fun `批量编辑容忍单项失败并统计成功数`() = runTest {
+        val calls = mutableListOf<Long>()
+        val succeeded = editBookmarksBatch(linkedSetOf(10L, 20L, 30L)) { id ->
+            calls += id
+            if (id == 20L) throw IllegalStateException("network error")
+        }
+
+        assertEquals(listOf(10L, 20L, 30L), calls)
+        assertEquals(2, succeeded)
+    }
+
+    @Test
+    fun `批量编辑遇到协程取消立即传播`() = runTest {
+        val calls = mutableListOf<Long>()
+        val cancellation = CancellationException("cancelled")
+        try {
+            editBookmarksBatch(linkedSetOf(10L, 20L)) { id ->
+                calls += id
+                throw cancellation
+            }
+            fail("应传播取消")
+        } catch (e: CancellationException) {
+            assertSame(cancellation, e)
+        }
+        assertEquals(listOf(10L), calls)
+    }
 }

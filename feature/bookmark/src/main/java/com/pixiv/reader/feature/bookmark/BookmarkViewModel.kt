@@ -29,6 +29,25 @@ internal suspend fun unbookmarkIllusts(
     toggle: suspend (Long, Boolean) -> Result<Unit>,
 ): Int = ids.count { toggle(it, false).isSuccess }
 
+internal suspend fun editBookmarksBatch(
+    ids: Set<Long>,
+    edit: suspend (Long) -> Unit,
+): Int {
+    var succeeded = 0
+    for (id in ids) {
+        val ok = try {
+            edit(id)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+        if (ok) succeeded++
+    }
+    return succeeded
+}
+
 enum class BookmarkType(@param:StringRes val labelRes: Int) {
     ILLUST(R.string.bookmark_type_illust),
     NOVEL(R.string.bookmark_type_novel),
@@ -202,17 +221,24 @@ class BookmarkViewModel @Inject constructor(
         }
     }
 
-    fun batchUnbookmarkIllusts(selectedIds: Set<Long>, onDone: () -> Unit = {}) {
+    fun batchUnbookmark(
+        type: BookmarkType,
+        selectedIds: Set<Long>,
+        onDone: () -> Unit = {},
+    ) {
         if (selectedIds.isEmpty() || _isBatchOperating.value) return
         viewModelScope.launch {
             _isBatchOperating.value = true
             try {
                 val succeeded = unbookmarkIllusts(selectedIds) { id, target ->
-                    favoriteActions.toggleIllustFavorite(id, nowFavorite = target)
+                    when (type) {
+                        BookmarkType.ILLUST -> favoriteActions.toggleIllustFavorite(id, nowFavorite = target)
+                        BookmarkType.NOVEL -> favoriteActions.toggleNovelFavorite(id, nowFavorite = target)
+                    }
                 }
                 if (succeeded > 0) {
                     loadTags()
-                    loadList(BookmarkType.ILLUST)
+                    loadList(type)
                     sendMessage(
                         UiMessage(
                             R.string.bookmark_batch_removed,
@@ -230,7 +256,8 @@ class BookmarkViewModel @Inject constructor(
         }
     }
 
-    fun batchEditIllustBookmarks(
+    fun batchEditBookmarks(
+        type: BookmarkType,
         selectedIds: Set<Long>,
         restrict: String,
         tags: List<String>,
@@ -239,22 +266,16 @@ class BookmarkViewModel @Inject constructor(
         if (selectedIds.isEmpty() || _isBatchOperating.value) return
         viewModelScope.launch {
             _isBatchOperating.value = true
-            var succeeded = 0
             try {
-                for (id in selectedIds) {
-                    val ok = try {
-                        pixivRepository.api.bookmarkIllust(id, restrict, tags)
-                        true
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        false
+                val succeeded = editBookmarksBatch(selectedIds) { id ->
+                    when (type) {
+                        BookmarkType.ILLUST -> pixivRepository.api.bookmarkIllust(id, restrict, tags)
+                        BookmarkType.NOVEL -> pixivRepository.api.bookmarkNovel(id, restrict, tags)
                     }
-                    if (ok) succeeded++
                 }
                 if (succeeded > 0) {
                     loadTags()
-                    loadList(BookmarkType.ILLUST)
+                    loadList(type)
                     sendMessage(
                         UiMessage(
                             R.string.bookmark_batch_updated,
