@@ -29,14 +29,18 @@ data class IllustPageInfo(
     val height: Int = 0,
 )
 
-/** 多图取 meta_pages，单图取 image_urls / meta_single_page；宽高为 0 时由网页接口补齐。 */
-fun Illust.toPages(): List<IllustPageInfo> =
-    if (page_count > 1) {
-        meta_pages.orEmpty().map { mp ->
+/** 多图取 meta_pages（首图复用作品宽高），单图取 image_urls / meta_single_page；其余页宽高由网页接口或解码尺寸补齐。 */
+fun Illust.toPages(): List<IllustPageInfo> {
+    val coverWidth = width.coerceAtLeast(0)
+    val coverHeight = height.coerceAtLeast(0)
+    return if (page_count > 1) {
+        meta_pages.orEmpty().mapIndexed { index, mp ->
             val urls = mp.image_urls
             IllustPageInfo(
                 displayUrl = urls?.large ?: urls?.medium,
                 originalUrl = urls?.original,
+                width = if (index == 0) coverWidth else 0,
+                height = if (index == 0) coverHeight else 0,
             )
         }
     } else {
@@ -45,6 +49,9 @@ fun Illust.toPages(): List<IllustPageInfo> =
             IllustPageInfo(
                 displayUrl = urls?.large ?: urls?.medium,
                 originalUrl = meta_single_page?.original_image_url ?: urls?.original,
+                width = coverWidth,
+                height = coverHeight,
             ),
         )
     }
+}

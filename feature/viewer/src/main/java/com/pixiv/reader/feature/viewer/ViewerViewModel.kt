@@ -184,9 +184,10 @@ class ViewerViewModel @Inject constructor(
 
             val realSizes = sizes.await()
             currentCoroutineContext().ensureActive()
-            // 网页尺寸模型无 URL；只有同作品页数一致时，才按接口页序匹配。
-            if (pages.isNotEmpty() && pages.size == realSizes.size) {
-                _pages.value = pages.mapIndexed { index, page ->
+            // 网页尺寸模型无 URL；只有同作品页数一致时，才按接口页序匹配，并保留解码期已回填的尺寸。
+            val latestPages = _pages.value
+            if (latestPages.isNotEmpty() && latestPages.size == realSizes.size) {
+                _pages.value = latestPages.mapIndexed { index, page ->
                     val size = realSizes[index]
                     if (size.width > 0 && size.height > 0) {
                         page.copy(width = size.width, height = size.height)
@@ -206,6 +207,24 @@ class ViewerViewModel @Inject constructor(
         // 尺寸补充失败时保留 app-api 已给出的页面。
         Log.w(TAG, "获取页面尺寸失败", e)
         emptyList()
+    }
+
+    /**
+     * 图片解码完成后回填真实宽高，消除 Web 尺寸接口受限/失败时的空白黑边；
+     * 已有比例误差在 1% 以内时跳过写回，避免无谓重组。
+     */
+    fun onPageSizeResolved(index: Int, width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        val current = _pages.value
+        val page = current.getOrNull(index) ?: return
+        val newRatio = width.toFloat() / height.toFloat()
+        if (page.width > 0 && page.height > 0) {
+            val oldRatio = page.width.toFloat() / page.height.toFloat()
+            if (kotlin.math.abs(oldRatio - newRatio) <= 0.01f) return
+        }
+        val updated = current.toMutableList()
+        updated[index] = page.copy(width = width, height = height)
+        _pages.value = updated
     }
 
     /**

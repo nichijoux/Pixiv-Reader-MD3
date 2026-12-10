@@ -29,6 +29,8 @@ class IllustExtTest {
         val illust = Illust(
             id = 2L,
             page_count = 3,
+            width = 1200,
+            height = 1800,
             meta_pages = listOf(
                 MetaPage(image_urls = ImageUrls(medium = "m0", original = "o0")),
                 MetaPage(image_urls = ImageUrls(medium = "m1", original = "o1")),
@@ -39,6 +41,10 @@ class IllustExtTest {
         assertEquals(3, pages.size)
         assertEquals("m0", pages[0].displayUrl)
         assertEquals("o2", pages[2].originalUrl)
+        assertEquals(1200, pages[0].width)
+        assertEquals(1800, pages[0].height)
+        assertEquals(0, pages[1].width)
+        assertEquals(0, pages[1].height)
     }
 
     @Test

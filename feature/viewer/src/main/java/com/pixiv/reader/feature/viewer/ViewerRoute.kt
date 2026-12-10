@@ -15,15 +15,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.VerticalPager
@@ -54,10 +50,12 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,7 +70,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
-import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.ugoira.UgoiraState
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
@@ -140,15 +137,32 @@ fun ViewerRoute(
             if (target > 0) listState.scrollToItem(target)
         }
     }
-    var anyZoomed by remember { mutableStateOf(false) }
+    // 按页索引集合追踪放大态，避免相邻预组合页覆写全局布尔值导致翻页与缩放手势打架
+    var zoomedPages by remember(illust?.id, orientation) { mutableStateOf<Set<Int>>(emptySet()) }
+    val anyZoomed = zoomedPages.isNotEmpty()
     var activeOverlay by remember { mutableStateOf<ViewerOverlay?>(null) }
     // 仅单击图片区切换显隐，滑动翻页不影响
     var barsVisible by remember { mutableStateOf(true) }
-    // 无缝竖向取首可见项，其余取 pager 当前页（页码 / 下载 / 壁纸共用）
-    val currentIndex = if (orientation == ViewerOrientation.SEAMLESS) {
-        listState.firstVisibleItemIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
-    } else {
-        pagerState.currentPage
+    // 无缝竖向取最靠近视口垂直中心的页（短横图混排更准确），其余取 pager 当前页
+    val currentIndex by remember(orientation, pages.size) {
+        derivedStateOf {
+            val maxIndex = (pages.size - 1).coerceAtLeast(0)
+            if (orientation == ViewerOrientation.SEAMLESS) {
+                val layoutInfo = listState.layoutInfo
+                val visible = layoutInfo.visibleItemsInfo
+                val centered = if (visible.isEmpty()) {
+                    listState.firstVisibleItemIndex
+                } else {
+                    val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+                    visible.minByOrNull { item ->
+                        abs((item.offset + item.size / 2) - viewportCenter)
+                    }?.index ?: listState.firstVisibleItemIndex
+                }
+                centered.coerceIn(0, maxIndex)
+            } else {
+                pagerState.currentPage.coerceIn(0, maxIndex)
+            }
+        }
     }
     val onDownloadCurrent: () -> Unit = {
         if (isGif) {
@@ -251,17 +265,22 @@ fun ViewerRoute(
                         },
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
-                        onZoomChanged = { zoomed -> anyZoomed = zoomed },
+                        onZoomChanged = { zoomed ->
+                            zoomedPages = if (zoomed) zoomedPages + index else zoomedPages - index
+                        },
                         onClick = { barsVisible = !barsVisible },
                     )
                 }
             }
             when (orientation) {
-                ViewerOrientation.SEAMLESS -> SeamlessViewer(
+                ViewerOrientation.SEAMLESS -> SeamlessWebtoonViewer(
+                    illustKey = illust?.id ?: 0L,
                     pages = pages,
+                    isOriginal = isOriginal,
                     state = listState,
-                    userScrollEnabled = !anyZoomed,
-                    content = pageContent,
+                    onPageSizeResolved = viewModel::onPageSizeResolved,
+                    onToggleBars = { barsVisible = !barsVisible },
+                    modifier = Modifier.fillMaxSize(),
                 )
                 ViewerOrientation.VERTICAL -> VerticalPager(
                     state = pagerState,
@@ -493,49 +512,6 @@ private fun GifExportOption(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
-}
-
-/** loadRealSizes 补齐前或失败时的兜底宽高比 3:4 */
-private const val FALLBACK_ASPECT_RATIO = 0.75f
-
-/**
- * 无缝竖向：每 P 按真实宽高比连续堆叠，缩放时锁滚动（与翻页模式一致）。
- * 单图特例必须整屏作缩放画布（fillParentMaxSize）：telephoto 的平移被约束在自身边界内，
- * 若按宽高比裁框，放大后平移会被框限制。
- */
-@Composable
-private fun SeamlessViewer(
-    pages: List<IllustPageInfo>,
-    state: LazyListState,
-    userScrollEnabled: Boolean,
-    content: @Composable (Int) -> Unit,
-) {
-    LazyColumn(
-        state = state,
-        userScrollEnabled = userScrollEnabled,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        itemsIndexed(pages) { index, page ->
-            if (pages.size == 1) {
-                Box(modifier = Modifier.fillParentMaxSize()) {
-                    content(index)
-                }
-            } else {
-                val ratio = if (page.width > 0 && page.height > 0) {
-                    page.width.toFloat() / page.height.toFloat()
-                } else {
-                    FALLBACK_ASPECT_RATIO
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(ratio),
-                ) {
-                    content(index)
-                }
-            }
         }
     }
 }
