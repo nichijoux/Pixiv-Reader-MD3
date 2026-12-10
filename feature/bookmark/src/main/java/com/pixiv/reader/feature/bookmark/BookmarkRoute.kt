@@ -5,8 +5,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,11 +14,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -35,8 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,15 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,30 +52,25 @@ import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.toCardData
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
-import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
-import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
+import com.pixiv.reader.core.ui.component.input.CompactFilterChip
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.PillSelectButton
 import com.pixiv.reader.core.ui.component.input.PillSelectMenuItem
 import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
-import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.list.PagedFeed
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
-import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.SettingAccentViolet
-import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.core.ui.theme.resolveAccent
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -372,14 +353,14 @@ private fun BookmarkFilterHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            BookmarkRestrictChip(
+            CompactFilterChip(
                 label = stringResource(BookmarkRestrict.PUBLIC.labelRes),
                 icon = Icons.Outlined.Public,
                 selected = restrict == BookmarkRestrict.PUBLIC,
                 accent = SettingAccentBlue,
                 onClick = { onSelectRestrict(BookmarkRestrict.PUBLIC) },
             )
-            BookmarkRestrictChip(
+            CompactFilterChip(
                 label = stringResource(BookmarkRestrict.PRIVATE.labelRes),
                 icon = Icons.Outlined.Lock,
                 selected = restrict == BookmarkRestrict.PRIVATE,
@@ -423,71 +404,6 @@ private fun BookmarkFilterHeader(
                     }
                 }
             }
-        }
-    }
-}
-
-/** 二级可见性筛选胶囊（公开 / 私密）：32dp 轻量化高度，与标签 [PillSelectButton] 视觉对齐。 */
-@Composable
-private fun BookmarkRestrictChip(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    accent: Color,
-    onClick: () -> Unit,
-) {
-    val haptic = rememberHapticCue()
-    val interaction = remember { MutableInteractionSource() }
-    val colorScheme = MaterialTheme.colorScheme
-    val resolvedAccent = resolveAccent(accent)
-    val dark = colorScheme.surface.luminance() < 0.5f
-    val pillAlpha = if (dark) 0.18f else 0.12f
-
-    Surface(
-        onClick = {
-            if (!selected) {
-                haptic(PixivHaptics.HapticCue.SELECT)
-                onClick()
-            }
-        },
-        interactionSource = interaction,
-        shape = AppShapes.pill,
-        color = if (selected) resolvedAccent.copy(alpha = pillAlpha) else colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            width = 0.5.dp,
-            color = if (selected) {
-                resolvedAccent.copy(alpha = if (dark) 0.48f else 0.36f)
-            } else {
-                colorScheme.outlineVariant.copy(alpha = 0.45f)
-            },
-        ),
-        modifier = Modifier
-            .height(Sizes.s32)
-            .semantics {
-                role = Role.RadioButton
-                this.selected = selected
-            }
-            .pressScale(interaction),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = Spacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) resolvedAccent else colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(Sizes.s16),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) resolvedAccent else colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false,
-            )
         }
     }
 }

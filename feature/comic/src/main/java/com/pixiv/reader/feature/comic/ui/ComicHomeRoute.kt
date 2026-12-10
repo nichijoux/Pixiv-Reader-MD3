@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
@@ -23,15 +24,15 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -56,9 +57,11 @@ import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.component.image.PixivImage
-import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
+import com.pixiv.reader.core.ui.component.input.CompactFilterChip
 import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
+import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.comic.R
 import com.pixiv.reader.feature.comic.state.ComicHomeViewModel
@@ -218,28 +221,35 @@ private fun ComicRankingTab(
         loadState is LoadState.Error -> ErrorBox(message = loadState.message, onRetry = onRetry)
         else -> ComicWorksGrid {
             item(span = { GridItemSpan(maxLineSpan) }, key = "comic_ranking_modes") {
-                val modes = ComicRankingMode.entries
-                PillSegmentedRow(
-                    options = modes.map { mode ->
-                        mode to if (mode == ComicRankingMode.WEEKLY) {
-                            R.string.comic_ranking_mode_weekly
-                        } else {
-                            R.string.comic_ranking_mode_popularity
-                        }
-                    },
-                    selected = ranking.selectedMode,
-                    onSelect = onSelectMode,
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    CompactFilterChip(
+                        label = stringResource(R.string.comic_ranking_mode_weekly),
+                        icon = Icons.Filled.CalendarToday,
+                        selected = ranking.selectedMode == ComicRankingMode.WEEKLY,
+                        accent = SettingAccentOrange,
+                        onClick = { onSelectMode(ComicRankingMode.WEEKLY) },
+                    )
+                    CompactFilterChip(
+                        label = stringResource(R.string.comic_ranking_mode_popularity),
+                        icon = Icons.Filled.Whatshot,
+                        selected = ranking.selectedMode == ComicRankingMode.POPULARITY,
+                        accent = SettingAccentPink,
+                        onClick = { onSelectMode(ComicRankingMode.POPULARITY) },
+                    )
+                }
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "comic_ranking_labels") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     items(ranking.labels.size) { index ->
                         val label = ranking.labels[index]
-                        FilterChip(
+                        CompactFilterChip(
+                            label = label,
                             selected = ranking.selectedLabel == label,
+                            accent = SettingAccentBlue,
                             onClick = { onSelectLabel(label) },
-                            label = { Text(label) },
                         )
                     }
                 }
