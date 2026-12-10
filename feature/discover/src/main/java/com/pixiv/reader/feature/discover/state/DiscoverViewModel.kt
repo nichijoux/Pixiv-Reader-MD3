@@ -22,6 +22,7 @@ import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.reader.feature.discover.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -614,6 +615,32 @@ class DiscoverViewModel @Inject constructor(
                 )
             } else {
                 sendMessage(UiMessage(CoreR.string.core_msg_batch_selected_all_done))
+            }
+        }
+    }
+
+    fun batchBookmarkSelected(type: SearchType, selectedIds: Set<Long>) {
+        if (selectedIds.isEmpty() || type == SearchType.USER) return
+        viewModelScope.launch {
+            var succeeded = 0
+            for (id in selectedIds) {
+                val result = when (type) {
+                    SearchType.ILLUST -> favoriteActions.toggleIllustFavorite(id, nowFavorite = true)
+                    SearchType.NOVEL -> favoriteActions.toggleNovelFavorite(id, nowFavorite = true)
+                    SearchType.USER -> Result.failure(IllegalArgumentException())
+                }
+                if (result.isSuccess) succeeded++
+            }
+            if (succeeded > 0) {
+                sendMessage(
+                    UiMessage(
+                        R.string.search_batch_bookmarked,
+                        listOf(succeeded),
+                        MessageType.SUCCESS,
+                    ),
+                )
+            } else {
+                sendMessage(UiMessage(R.string.search_batch_bookmark_failed, type = MessageType.ERROR))
             }
         }
     }

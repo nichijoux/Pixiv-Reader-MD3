@@ -179,4 +179,6 @@
     <string name="search_page_filtered_empty">This page was filtered out</string>
     <string name="search_popular_preview_banner">Popular preview shows top 10 for free accounts</string>
     <string name="search_switch_latest">View all by latest</string>
+    <string name="search_batch_bookmarked">Bookmarked %1$d works</string>
+    <string name="search_batch_bookmark_failed">Batch bookmark failed, please try again</string>
 </resources>

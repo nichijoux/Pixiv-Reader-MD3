@@ -179,4 +179,6 @@
     <string name="search_page_filtered_empty">本頁結果已被篩選條件過濾</string>
     <string name="search_popular_preview_banner">非會員熱門排序僅預覽前 10 項</string>
     <string name="search_switch_latest">依最新檢視全部</string>
+    <string name="search_batch_bookmarked">已收藏 %1$d 項作品</string>
+    <string name="search_batch_bookmark_failed">批次收藏失敗，請稍後重試</string>
 </resources>

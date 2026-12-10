@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,11 +43,12 @@ import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.ui.theme.extendedColors
 
 /**
  * 收藏夹 / 搜索结果多选批量操作条：
- * - 仅含下载动作（如搜索结果页）时单行紧凑展示；
- * - 含收藏管理动作（编辑标签 / 取消收藏）时拆分为「选择状态栏 + 等宽胶囊动作行」，避免窄屏挤压截断。
+ * - 单一动作时单行紧凑展示；
+ * - 含两个及以上批量动作（批量收藏 / 编辑标签 / 取消收藏 / 下载）时拆分为「选择状态栏 + 等宽胶囊动作行」，避免窄屏挤压截断。
  */
 @Composable
 fun SelectionBatchBar(
@@ -56,13 +58,15 @@ fun SelectionBatchBar(
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
     onDownload: (() -> Unit)? = null,
+    onAddBookmarks: (() -> Unit)? = null,
     onEditBookmarks: (() -> Unit)? = null,
     onRemoveBookmarks: (() -> Unit)? = null,
 ) {
     val haptic = rememberHapticCue()
     val colorScheme = MaterialTheme.colorScheme
     val dark = colorScheme.surface.luminance() < 0.5f
-    val hasExtraActions = onEditBookmarks != null || onRemoveBookmarks != null
+    val actionCount = listOf(onAddBookmarks, onEditBookmarks, onRemoveBookmarks, onDownload).count { it != null }
+    val useTwoTier = actionCount >= 2
     val hasSelection = selectedCount > 0
 
     Surface(
@@ -73,7 +77,7 @@ fun SelectionBatchBar(
         color = colorScheme.surfaceContainerHigh,
         border = BorderStroke(0.5.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
-        if (hasExtraActions) {
+        if (useTwoTier) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -132,6 +136,22 @@ fun SelectionBatchBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
+                    if (onAddBookmarks != null) {
+                        val favoriteTint = MaterialTheme.extendedColors.favorite
+                        SelectionActionPill(
+                            icon = Icons.Filled.Favorite,
+                            label = stringResource(R.string.select_mode_action_bookmark),
+                            accessibilityLabel = stringResource(R.string.select_mode_add_bookmarks),
+                            enabled = hasSelection,
+                            containerColor = favoriteTint.copy(alpha = if (dark) 0.2f else 0.14f),
+                            contentColor = favoriteTint,
+                            onClick = {
+                                haptic(PixivHaptics.HapticCue.SUCCESS)
+                                onAddBookmarks()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     if (onEditBookmarks != null) {
                         SelectionActionPill(
                             icon = Icons.Filled.Label,
@@ -221,8 +241,8 @@ fun SelectionBatchBar(
                         onToggleSelectAll()
                     },
                 )
-                if (onDownload != null) {
-                    SelectionActionPill(
+                when {
+                    onDownload != null -> SelectionActionPill(
                         icon = Icons.Filled.Download,
                         label = stringResource(R.string.select_mode_download),
                         enabled = hasSelection,
@@ -234,6 +254,22 @@ fun SelectionBatchBar(
                             onDownload()
                         },
                     )
+                    onAddBookmarks != null -> {
+                        val favoriteTint = MaterialTheme.extendedColors.favorite
+                        SelectionActionPill(
+                            icon = Icons.Filled.Favorite,
+                            label = stringResource(R.string.select_mode_action_bookmark),
+                            accessibilityLabel = stringResource(R.string.select_mode_add_bookmarks),
+                            enabled = hasSelection,
+                            containerColor = favoriteTint.copy(alpha = if (dark) 0.22f else 0.15f),
+                            contentColor = favoriteTint,
+                            horizontalPadding = Spacing.md,
+                            onClick = {
+                                haptic(PixivHaptics.HapticCue.SUCCESS)
+                                onAddBookmarks()
+                            },
+                        )
+                    }
                 }
             }
         }

@@ -179,4 +179,6 @@
     <string name="search_page_filtered_empty">本页结果已被筛选条件过滤</string>
     <string name="search_popular_preview_banner">非会员热门排序仅预览前 10 项</string>
     <string name="search_switch_latest">按最新查看全部</string>
+    <string name="search_batch_bookmarked">已收藏 %1$d 项作品</string>
+    <string name="search_batch_bookmark_failed">批量收藏失败，请稍后重试</string>
 </resources>

@@ -1,6 +1,10 @@
 package com.pixiv.reader.feature.discover.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,25 +72,36 @@ internal fun SearchResultPager(
     val submittedSearch by viewModel.submittedSearch.collectAsStateWithLifecycle()
     val searchIllustItems by viewModel.illustPaged.items.collectAsStateWithLifecycle()
     val popularIllustItems by viewModel.popularIllusts.collectAsStateWithLifecycle()
+    val searchNovelItems by viewModel.novelPaged.items.collectAsStateWithLifecycle()
+    val popularNovelItems by viewModel.popularNovels.collectAsStateWithLifecycle()
     val contentFilter = LocalContentFilter.current
     val currentTab = SearchType.entries.getOrNull(pagerState.currentPage)
     val visibleIllustIds = remember(isPopularPreview, searchIllustItems, popularIllustItems, contentFilter) {
         val raw = if (isPopularPreview) popularIllustItems else searchIllustItems
         raw.asSequence().filter { contentFilter.accepts(it) }.map { it.id }.toSet()
     }
+    val visibleNovelIds = remember(isPopularPreview, searchNovelItems, popularNovelItems, contentFilter) {
+        val raw = if (isPopularPreview) popularNovelItems else searchNovelItems
+        raw.asSequence().filter { contentFilter.accepts(it) }.map { it.id }.toSet()
+    }
+    val visibleIds = when (currentTab) {
+        SearchType.ILLUST -> visibleIllustIds
+        SearchType.NOVEL -> visibleNovelIds
+        else -> emptySet()
+    }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
-
-    LaunchedEffect(pagerState.currentPage, submittedSearch, isPopularPreview) {
-        if (selectionMode) {
-            selectionMode = false
-            selectedIds = emptySet()
-        }
-    }
-    BackHandler(enabled = selectionMode) {
+    fun exitSelection() {
         selectionMode = false
         selectedIds = emptySet()
     }
+    val supportsSelection = currentTab == SearchType.ILLUST || currentTab == SearchType.NOVEL
+    val isSelecting = selectionMode && supportsSelection
+
+    LaunchedEffect(pagerState.currentPage, submittedSearch, isPopularPreview) {
+        if (selectionMode) exitSelection()
+    }
+    BackHandler(enabled = selectionMode, onBack = ::exitSelection)
 
     LaunchedEffect(pagerState.settledPage) {
         val page = pagerState.settledPage
@@ -115,21 +130,47 @@ internal fun SearchResultPager(
                 .heroReturnChrome()
                 .background(MaterialTheme.colorScheme.surface),
         ) {
-            SearchActionRow(
-                viewModel = viewModel,
-                showSelectToggle = currentTab == SearchType.ILLUST && visibleIllustIds.isNotEmpty(),
-                selectionMode = selectionMode,
-                onToggleSelectionMode = {
-                    if (selectionMode) {
-                        selectionMode = false
-                        selectedIds = emptySet()
-                    } else {
-                        selectionMode = true
-                    }
-                },
-            )
+            AnimatedContent(
+                targetState = isSelecting,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "searchSelectionBar",
+            ) { selecting ->
+                if (selecting && currentTab != null) {
+                    val activeSelected = selectedIds.intersect(visibleIds)
+                    val allSelected = visibleIds.isNotEmpty() && activeSelected.size == visibleIds.size
+                    SelectionBatchBar(
+                        selectedCount = activeSelected.size,
+                        allSelected = allSelected,
+                        onToggleSelectAll = {
+                            selectedIds = if (allSelected) emptySet() else visibleIds
+                        },
+                        onAddBookmarks = {
+                            viewModel.batchBookmarkSelected(currentTab, activeSelected)
+                            exitSelection()
+                        },
+                        onDownload = if (currentTab == SearchType.ILLUST) {
+                            {
+                                viewModel.downloadSelectedIllusts(activeSelected)
+                                exitSelection()
+                            }
+                        } else {
+                            null
+                        },
+                        onExit = ::exitSelection,
+                    )
+                } else {
+                    SearchActionRow(
+                        viewModel = viewModel,
+                        showSelectToggle = supportsSelection && visibleIds.isNotEmpty(),
+                        selectionMode = selectionMode,
+                        onToggleSelectionMode = {
+                            if (selectionMode) exitSelection() else selectionMode = true
+                        },
+                    )
+                }
+            }
         }
-        if (isPopularPreview && !isPremium && currentTab != SearchType.USER) {
+        if (!isSelecting && isPopularPreview && !isPremium && currentTab != SearchType.USER) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -156,37 +197,22 @@ internal fun SearchResultPager(
                 }
             }
         }
-        if (selectionMode && currentTab == SearchType.ILLUST) {
-            val activeSelected = selectedIds.intersect(visibleIllustIds)
-            val allSelected = visibleIllustIds.isNotEmpty() && activeSelected.size == visibleIllustIds.size
-            SelectionBatchBar(
-                selectedCount = activeSelected.size,
-                allSelected = allSelected,
-                onToggleSelectAll = {
-                    selectedIds = if (allSelected) emptySet() else visibleIllustIds
-                },
-                onDownload = {
-                    viewModel.downloadSelectedIllusts(activeSelected)
-                    selectionMode = false
-                    selectedIds = emptySet()
-                },
-                onExit = {
-                    selectionMode = false
-                    selectedIds = emptySet()
-                },
-            )
-        }
         val toggleSelect: (Long) -> Unit = { id ->
             selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
         }
-        HorizontalPager(state = pagerState) { page ->
-            when (SearchType.entries.getOrNull(page)) {
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = !isSelecting,
+        ) { page ->
+            val pageType = SearchType.entries.getOrNull(page)
+            val pageSelecting = isSelecting && pageType == currentTab
+            when (pageType) {
                 SearchType.ILLUST -> if (isPopularPreview) {
                     HotIllustGrid(
                         viewModel = viewModel,
                         onOpenIllust = onOpenIllust,
                         onOpenUser = onOpenUser,
-                        selectionMode = selectionMode,
+                        selectionMode = pageSelecting,
                         selectedIds = selectedIds,
                         onToggleSelect = toggleSelect,
                     )
@@ -195,20 +221,31 @@ internal fun SearchResultPager(
                         viewModel = viewModel,
                         onOpenIllust = onOpenIllust,
                         onOpenUser = onOpenUser,
-                        selectionMode = selectionMode,
+                        selectionMode = pageSelecting,
                         selectedIds = selectedIds,
                         onToggleSelect = toggleSelect,
                     )
                 }
 
                 SearchType.NOVEL -> if (isPopularPreview) {
-                    HotNovelList(viewModel, onOpenNovel, onOpenUser, onOpenSeries)
+                    HotNovelList(
+                        viewModel = viewModel,
+                        onOpenNovel = onOpenNovel,
+                        onOpenUser = onOpenUser,
+                        onOpenSeries = onOpenSeries,
+                        selectionMode = pageSelecting,
+                        selectedIds = selectedIds,
+                        onToggleSelect = toggleSelect,
+                    )
                 } else {
                     NovelSearchResults(
-                        viewModel,
-                        onOpenNovel,
-                        onOpenUser,
-                        onOpenSeries
+                        viewModel = viewModel,
+                        onOpenNovel = onOpenNovel,
+                        onOpenUser = onOpenUser,
+                        onOpenSeries = onOpenSeries,
+                        selectionMode = pageSelecting,
+                        selectedIds = selectedIds,
+                        onToggleSelect = toggleSelect,
                     )
                 }
 
@@ -267,6 +304,9 @@ private fun HotNovelList(
     onOpenNovel: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
+    selectionMode: Boolean = false,
+    selectedIds: Set<Long> = emptySet(),
+    onToggleSelect: ((Long) -> Unit)? = null,
 ) {
     val popular by viewModel.popularNovels.collectAsStateWithLifecycle()
     val loading by viewModel.popularNovelsLoading.collectAsStateWithLifecycle()
@@ -316,6 +356,9 @@ private fun HotNovelList(
                     fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
                     placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
                 ),
+                selectionMode = selectionMode,
+                selected = novel.id in selectedIds,
+                onToggleSelect = onToggleSelect?.let { toggle -> { toggle(novel.id) } },
             )
         }
     }

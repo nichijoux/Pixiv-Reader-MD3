@@ -148,6 +148,9 @@ internal fun NovelSearchResults(
     onOpenNovel: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
+    selectionMode: Boolean = false,
+    selectedIds: Set<Long> = emptySet(),
+    onToggleSelect: ((Long) -> Unit)? = null,
 ) {
     val filters by viewModel.filters.collectAsStateWithLifecycle()
     val contentFilter = LocalContentFilter.current
@@ -175,6 +178,9 @@ internal fun NovelSearchResults(
                 viewModel.search()
             },
             onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
+            selectionMode = selectionMode,
+            selected = novel.id in selectedIds,
+            onToggleSelect = onToggleSelect?.let { toggle -> { toggle(novel.id) } },
         )
     }
 }
