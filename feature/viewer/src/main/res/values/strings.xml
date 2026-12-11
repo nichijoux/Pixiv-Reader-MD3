@@ -36,4 +36,5 @@
     <string name="viewer_orientation_horizontal">横向翻页</string>
     <string name="viewer_orientation_vertical">竖向翻页</string>
     <string name="viewer_orientation_seamless">无缝竖向</string>
+    <string name="viewer_menu_volume_key_paging">音量键翻页</string>
 </resources>

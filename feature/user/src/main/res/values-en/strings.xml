@@ -95,6 +95,8 @@
     <string name="me_viewer_orientation_horizontal">Horizontal</string>
     <string name="me_viewer_orientation_vertical">Vertical pages</string>
     <string name="me_viewer_orientation_seamless">Seamless vertical</string>
+    <string name="me_viewer_volume_key_paging">Volume key paging in viewer</string>
+    <string name="me_viewer_volume_key_paging_desc">Use volume keys to turn pages in multi-page viewer</string>
     <string name="me_follow_sort">Following page sort</string>
     <string name="me_follow_sort_follow_time">Time</string>
     <string name="me_follow_sort_name_asc">A–Z</string>

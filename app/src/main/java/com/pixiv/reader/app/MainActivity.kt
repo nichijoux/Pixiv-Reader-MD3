@@ -10,6 +10,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -114,7 +115,9 @@ import com.pixiv.reader.core.ui.component.feedback.NotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.core.ui.component.feedback.OfflineStatusBanner
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
+import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.input.UpdateReleaseDialog
+import com.pixiv.reader.core.ui.component.input.VolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.input.launchApkInstall
 import com.pixiv.reader.feature.user.R as UserR
 import com.pixiv.reader.core.ui.component.feedback.toNotificationType
@@ -176,6 +179,8 @@ class MainActivity : ComponentActivity() {
     private var isAppLocked by mutableStateOf(false)
     private var isAuthenticatingLock = false
     private var backgroundedAtElapsedMs = 0L
+    private val volumeKeyDispatcher = VolumeKeyDispatcher()
+    private val consumedVolumeKeys = mutableSetOf<Int>()
 
     /** 在 Hilt 装配前同步覆盖应用语言，并同步 Locale.getDefault 与网络层 PixivLang.code。 */
     override fun attachBaseContext(newBase: Context) {
@@ -422,6 +427,7 @@ class MainActivity : ComponentActivity() {
                     ),
                     LocalIsOnline provides isOnline,
                     LocalOpenDownloads provides (if (isLoggedIn) ::openDownloadsRoute else null),
+                    LocalVolumeKeyDispatcher provides volumeKeyDispatcher,
                 ) {
                     // 不消费系统栏 insets，让 MainShell 底栏与阅读器等沉浸页自行处理
                     Scaffold(
@@ -628,6 +634,24 @@ class MainActivity : ComponentActivity() {
             }
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> {
+                    if (volumeKeyDispatcher.dispatch(code)) {
+                        consumedVolumeKeys.add(code)
+                        return true
+                    }
+                }
+                KeyEvent.ACTION_UP -> {
+                    if (consumedVolumeKeys.remove(code)) return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onStart() {

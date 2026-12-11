@@ -91,6 +91,7 @@ fun MeSettingsRoute(
     val novelDefaultTab by viewModel.novelDefaultTab.collectAsStateWithLifecycle()
     val novelDefaultLanguage by viewModel.novelDefaultLanguage.collectAsStateWithLifecycle()
     val viewerOrientation by viewModel.viewerOrientation.collectAsStateWithLifecycle()
+    val viewerVolumeKeyPaging by viewModel.viewerVolumeKeyPaging.collectAsStateWithLifecycle()
     val updateRelease by viewModel.updateDialog.collectAsStateWithLifecycle()
     val updateDownloadState by viewModel.updateDownloadState.collectAsStateWithLifecycle()
     val currentChangelog by viewModel.currentChangelog.collectAsStateWithLifecycle()
@@ -214,6 +215,7 @@ fun MeSettingsRoute(
                             novelDefaultTab = novelDefaultTab,
                             novelDefaultLanguage = novelDefaultLanguage,
                             viewerOrientation = viewerOrientation,
+                            viewerVolumeKeyPaging = viewerVolumeKeyPaging,
                             thumbImageQuality = thumbImageQuality,
                             detailImageQuality = detailImageQuality,
                             defaultBookmarkPrivate = defaultBookmarkPrivate,
@@ -241,6 +243,7 @@ fun MeSettingsRoute(
                             onSetNovelDefaultTab = viewModel::setNovelDefaultTab,
                             onSetNovelDefaultLanguage = viewModel::setNovelDefaultLanguage,
                             onSetViewerOrientation = viewModel::setViewerOrientation,
+                            onSetViewerVolumeKeyPaging = viewModel::setViewerVolumeKeyPaging,
                             onSetThumbImageQuality = viewModel::setThumbImageQuality,
                             onSetDetailImageQuality = viewModel::setDetailImageQuality,
                             onSetDefaultBookmarkPrivate = viewModel::setDefaultBookmarkPrivate,

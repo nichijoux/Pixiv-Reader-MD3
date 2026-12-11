@@ -148,6 +148,7 @@ class MeViewModel @Inject constructor(
     val novelDefaultTab: StateFlow<NovelDefaultTab> = userPreferences.novelDefaultTab.asPrefState(NovelDefaultTab.RECOMMEND)
     val novelDefaultLanguage: StateFlow<NovelLanguageFilter> = userPreferences.novelDefaultLanguage.asPrefState(NovelLanguageFilter.ALL)
     val viewerOrientation: StateFlow<ViewerOrientation> = userPreferences.viewerOrientation.asPrefState(ViewerOrientation.HORIZONTAL)
+    val viewerVolumeKeyPaging: StateFlow<Boolean> = userPreferences.viewerVolumeKeyPaging.asPrefState(false)
     val followSortMode: StateFlow<FollowSortMode> = userPreferences.followSortMode.asPrefState(FollowSortMode.FOLLOW_TIME)
     val novelExportDir: StateFlow<String> = userPreferences.novelExportDir.asPrefState("")
     /** 占位符 {title}/{author}/{id}/{series}，缺失项渲染为空。 */
@@ -256,6 +257,7 @@ class MeViewModel @Inject constructor(
         }
     }
     fun setViewerOrientation(value: ViewerOrientation) = launchPref { setViewerOrientation(value) }
+    fun setViewerVolumeKeyPaging(value: Boolean) = launchPrefSafe { setViewerVolumeKeyPaging(value) }
     fun setFollowSortMode(value: FollowSortMode) = launchPref { setFollowSortMode(value) }
     fun setUpdateChannel(value: com.pixiv.reader.core.common.config.UpdateChannel) =
         launchPref { setUpdateChannel(value) }

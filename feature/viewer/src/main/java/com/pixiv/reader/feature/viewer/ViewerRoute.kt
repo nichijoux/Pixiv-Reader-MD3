@@ -1,20 +1,29 @@
 package com.pixiv.reader.feature.viewer
 
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -34,6 +44,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
@@ -78,20 +89,26 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
+import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.ugoira.UgoiraState
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
@@ -100,10 +117,12 @@ import com.pixiv.reader.core.ui.component.detail.rememberFavoriteBounceScale
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
+import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.image.UgoiraPlayer
 import com.pixiv.reader.core.ui.component.image.ZoomableImage
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
+import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.input.PillSelectSectionHeader
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
@@ -139,8 +158,11 @@ fun ViewerRoute(
     val isBookmarked = bookmarkState.isOn
     val isOriginal by viewModel.isOriginal.collectAsStateWithLifecycle()
     val orientation by viewModel.viewerOrientation.collectAsStateWithLifecycle()
+    val volumeKeyPaging by viewModel.volumeKeyPaging.collectAsStateWithLifecycle()
+    val bookmarkEditorOpen by viewModel.bookmarkEditor.isOpen.collectAsStateWithLifecycle()
     val editorSaving by viewModel.isEditorSaving.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val volumeKeyDispatcher = LocalVolumeKeyDispatcher.current
 
     // 初始页在 pages 加载前 pageCount 可能为 1，直接传 initialPage>0 会越界崩溃；
     // 因此从第 0 页开始，待 pages 就绪后再滚动到目标页（钳制在合法范围）。
@@ -225,10 +247,80 @@ fun ViewerRoute(
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
+    val density = LocalDensity.current
+    val dismissThresholdPx = with(density) { 120.dp.toPx() }
+    val dismissVelocityPx = with(density) { 900.dp.toPx() }
+    val dismissOffsetY = remember { Animatable(0f) }
+    var isDraggingToDismiss by remember { mutableStateOf(false) }
+    val onBackState by rememberUpdatedState(onBack)
+    val pullDismissEnabled = !anyZoomed &&
+        activeOverlay == null &&
+        !bookmarkEditorOpen &&
+        (isGif || orientation == ViewerOrientation.HORIZONTAL || pages.size <= 1)
+
+    LaunchedEffect(pullDismissEnabled) {
+        if (!pullDismissEnabled && (isDraggingToDismiss || dismissOffsetY.value != 0f)) {
+            isDraggingToDismiss = false
+            dismissOffsetY.snapTo(0f)
+        }
+    }
+
+    val currentIndexState by rememberUpdatedState(currentIndex)
+    val orientationState by rememberUpdatedState(orientation)
+    DisposableEffect(volumeKeyDispatcher, volumeKeyPaging, isGif, pages.size, activeOverlay, bookmarkEditorOpen) {
+        val enabled = volumeKeyDispatcher != null &&
+            volumeKeyPaging &&
+            !isGif &&
+            pages.size > 1 &&
+            activeOverlay == null &&
+            !bookmarkEditorOpen
+        if (!enabled) {
+            onDispose {}
+        } else {
+            val unregister = volumeKeyDispatcher.register { keyCode ->
+                val cur = currentIndexState
+                when (keyCode) {
+                    AndroidKeyEvent.KEYCODE_VOLUME_DOWN -> {
+                        if (cur + 1 < pages.size) {
+                            val target = cur + 1
+                            scope.launch {
+                                if (orientationState == ViewerOrientation.SEAMLESS) {
+                                    listState.animateScrollToItem(target)
+                                } else {
+                                    pagerState.animateScrollToPage(target)
+                                }
+                            }
+                        }
+                        true
+                    }
+                    AndroidKeyEvent.KEYCODE_VOLUME_UP -> {
+                        if (cur > 0) {
+                            val target = cur - 1
+                            scope.launch {
+                                if (orientationState == ViewerOrientation.SEAMLESS) {
+                                    listState.animateScrollToItem(target)
+                                } else {
+                                    pagerState.animateScrollToPage(target)
+                                }
+                            }
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+            onDispose { unregister() }
+        }
+    }
+
+    val dismissProgress = computeDismissProgress(dismissOffsetY.value, dismissThresholdPx)
+    val dismissScale = computeDismissScale(dismissProgress)
+    val dismissScrimAlpha = computeDismissScrimAlpha(dismissProgress)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ViewerScrim)
+            .background(ViewerScrim.copy(alpha = dismissScrimAlpha))
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
@@ -274,84 +366,161 @@ fun ViewerRoute(
             LoadingBox()
         } else if (illust == null && loadError != null) {
             ErrorBox(message = loadError, onRetry = viewModel::load)
-        } else if (isGif) {
-            // UgoiraPlayer 自身不消费点击，需外层包一层才能切工具栏
+        } else {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures { barsVisible = !barsVisible }
+                    .graphicsLayer {
+                        translationY = dismissOffsetY.value
+                        scaleX = dismissScale
+                        scaleY = dismissScale
+                    }
+                    .pointerInput(pullDismissEnabled) {
+                        if (!pullDismissEnabled) return@pointerInput
+                        val touchSlop = viewConfiguration.touchSlop
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var pointerId = down.id
+                            var totalDx = 0f
+                            var totalDy = 0f
+                            var locked = false
+                            var currentOffset = dismissOffsetY.value
+                            val velocityTracker = VelocityTracker()
+                            velocityTracker.addPosition(down.uptimeMillis, down.position)
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    if (event.changes.size > 1) break
+                                    val change = event.changes.firstOrNull { it.id == pointerId }
+                                        ?: event.changes.firstOrNull()
+                                        ?: break
+                                    pointerId = change.id
+                                    if (!change.pressed) {
+                                        if (locked) {
+                                            val velocityY = velocityTracker.calculateVelocity().y
+                                            if (shouldDismissOnRelease(currentOffset, velocityY, dismissThresholdPx, dismissVelocityPx)) {
+                                                isDraggingToDismiss = false
+                                                onBackState()
+                                            } else {
+                                                isDraggingToDismiss = false
+                                                scope.launch {
+                                                    dismissOffsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                                                }
+                                            }
+                                        }
+                                        break
+                                    }
+                                    if (!locked && change.isConsumed) break
+                                    val delta = change.positionChange()
+                                    totalDx += delta.x
+                                    totalDy += delta.y
+                                    if (!locked) {
+                                        if (abs(totalDx) > touchSlop && abs(totalDx) >= abs(totalDy)) break
+                                        if (totalDy > touchSlop && totalDy > abs(totalDx) * 1.3f) {
+                                            locked = true
+                                            isDraggingToDismiss = true
+                                        }
+                                    }
+                                    if (locked) {
+                                        change.consume()
+                                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                        currentOffset = (currentOffset + delta.y).coerceAtLeast(0f)
+                                        val snapTarget = currentOffset
+                                        scope.launch { dismissOffsetY.snapTo(snapTarget) }
+                                    }
+                                }
+                            } finally {
+                                if (locked && isDraggingToDismiss) {
+                                    isDraggingToDismiss = false
+                                    scope.launch {
+                                        dismissOffsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                                    }
+                                }
+                            }
+                        }
                     },
             ) {
-                if (ugoiraState is UgoiraState.Failed) {
-                    ErrorBox(
-                        message = stringResource(R.string.viewer_msg_ugoira_load_failed),
-                        onRetry = viewModel::load,
-                    )
-                } else {
-                    UgoiraPlayer(
-                        frames = ugoiraFrames,
-                        modifier = Modifier.fillMaxSize(),
-                        loadingContent = {
-                            Text(
-                                text = stringResource(R.string.viewer_ugoira_loading),
-                                color = Color.White.copy(alpha = 0.8f),
+                if (isGif) {
+                    // UgoiraPlayer 自身不消费点击，需外层包一层才能切工具栏
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTapGestures { barsVisible = !barsVisible }
+                            },
+                    ) {
+                        if (ugoiraState is UgoiraState.Failed) {
+                            ErrorBox(
+                                message = stringResource(R.string.viewer_msg_ugoira_load_failed),
+                                onRetry = viewModel::load,
                             )
-                        },
-                    )
-                }
-            }
-        } else {
-            // 默认 Fit 完整展示（相册标准：黑边只在图片比例 ≠ 屏幕比例时出现），
-            // 缩放手势由 telephoto 处理
-            val pageContent: @Composable (Int) -> Unit = { index ->
-                val page = pages.getOrNull(index)
-                if (page != null) {
-                    ZoomableImage(
-                        model = if (isOriginal) {
-                            page.originalUrl ?: page.displayUrl
                         } else {
-                            page.displayUrl
-                        },
-                        placeholderModel = if (isOriginal) page.displayUrl else null,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        onZoomChanged = { zoomed ->
-                            zoomedPages = if (zoomed) zoomedPages + index else zoomedPages - index
-                        },
-                        onClick = { barsVisible = !barsVisible },
-                    )
+                            UgoiraPlayer(
+                                frames = ugoiraFrames,
+                                modifier = Modifier.fillMaxSize(),
+                                loadingContent = {
+                                    Text(
+                                        text = stringResource(R.string.viewer_ugoira_loading),
+                                        color = Color.White.copy(alpha = 0.8f),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                } else {
+                    // 默认 Fit 完整展示（相册标准：黑边只在图片比例 ≠ 屏幕比例时出现），
+                    // 缩放手势由 telephoto 处理
+                    val pageContent: @Composable (Int) -> Unit = { index ->
+                        val page = pages.getOrNull(index)
+                        if (page != null) {
+                            ZoomableImage(
+                                model = if (isOriginal) {
+                                    page.originalUrl ?: page.displayUrl
+                                } else {
+                                    page.displayUrl
+                                },
+                                placeholderModel = if (isOriginal) page.displayUrl else null,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                onZoomChanged = { zoomed ->
+                                    zoomedPages = if (zoomed) zoomedPages + index else zoomedPages - index
+                                },
+                                onClick = { barsVisible = !barsVisible },
+                            )
+                        }
+                    }
+                    when (orientation) {
+                        ViewerOrientation.SEAMLESS -> SeamlessWebtoonViewer(
+                            illustKey = illust?.id ?: 0L,
+                            pages = pages,
+                            isOriginal = isOriginal,
+                            state = listState,
+                            onPageSizeResolved = viewModel::onPageSizeResolved,
+                            onToggleBars = { barsVisible = !barsVisible },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        ViewerOrientation.VERTICAL -> VerticalPager(
+                            state = pagerState,
+                            userScrollEnabled = !anyZoomed,
+                            // 预组合相邻页：翻页前邻图已在加载，滑动即显
+                            beyondViewportPageCount = 1,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { index -> pageContent(index) }
+                        ViewerOrientation.HORIZONTAL -> HorizontalPager(
+                            state = pagerState,
+                            userScrollEnabled = !anyZoomed,
+                            // 预组合相邻页：翻页前邻图已在加载，滑动即显
+                            beyondViewportPageCount = 1,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { index -> pageContent(index) }
+                    }
                 }
-            }
-            when (orientation) {
-                ViewerOrientation.SEAMLESS -> SeamlessWebtoonViewer(
-                    illustKey = illust?.id ?: 0L,
-                    pages = pages,
-                    isOriginal = isOriginal,
-                    state = listState,
-                    onPageSizeResolved = viewModel::onPageSizeResolved,
-                    onToggleBars = { barsVisible = !barsVisible },
-                    modifier = Modifier.fillMaxSize(),
-                )
-                ViewerOrientation.VERTICAL -> VerticalPager(
-                    state = pagerState,
-                    userScrollEnabled = !anyZoomed,
-                    // 预组合相邻页：翻页前邻图已在加载，滑动即显
-                    beyondViewportPageCount = 1,
-                    modifier = Modifier.fillMaxSize(),
-                ) { index -> pageContent(index) }
-                ViewerOrientation.HORIZONTAL -> HorizontalPager(
-                    state = pagerState,
-                    userScrollEnabled = !anyZoomed,
-                    // 预组合相邻页：翻页前邻图已在加载，滑动即显
-                    beyondViewportPageCount = 1,
-                    modifier = Modifier.fillMaxSize(),
-                ) { index -> pageContent(index) }
             }
         }
 
+        val showBars = barsVisible && !isDraggingToDismiss
         AnimatedVisibility(
-            visible = barsVisible,
+            visible = showBars,
             enter = slideInVertically { -it } + fadeIn(),
             exit = slideOutVertically { -it } + fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter),
@@ -475,6 +644,53 @@ fun ViewerRoute(
                                     },
                                 )
                             }
+                            if (pages.size > 1) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.padding(vertical = Spacing.xs),
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                            contentDescription = null,
+                                            tint = if (volumeKeyPaging) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(Sizes.s18),
+                                        )
+                                    },
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.viewer_menu_volume_key_paging),
+                                            fontWeight = if (volumeKeyPaging) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (volumeKeyPaging) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                        )
+                                    },
+                                    trailingIcon = if (volumeKeyPaging) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(Sizes.s18),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        activeOverlay = null
+                                        viewModel.setVolumeKeyPaging(!volumeKeyPaging)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -482,7 +698,7 @@ fun ViewerRoute(
         }
 
         AnimatedVisibility(
-            visible = barsVisible,
+            visible = showBars,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter),
@@ -508,7 +724,7 @@ fun ViewerRoute(
         }
 
         AnimatedVisibility(
-            visible = barsVisible,
+            visible = showBars,
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -527,7 +743,7 @@ fun ViewerRoute(
                 if (pages.size > 1 && !isGif) {
                     ViewerPageScrubber(
                         currentIndex = currentIndex,
-                        pageCount = pages.size,
+                        pages = pages,
                         onJumpToPage = { target ->
                             syncedPage = target
                             scope.launch {
@@ -665,120 +881,166 @@ private val VIEWER_ORIENTATION_OPTIONS = listOf(
 @Composable
 private fun ViewerPageScrubber(
     currentIndex: Int,
-    pageCount: Int,
+    pages: List<IllustPageInfo>,
     onJumpToPage: (Int) -> Unit,
 ) {
+    val pageCount = pages.size
     val maxIndex = (pageCount - 1).coerceAtLeast(1)
     var draggingFraction by remember { mutableStateOf<Float?>(null) }
     val currentIdxState by rememberUpdatedState(currentIndex)
-    val maxIdxState by rememberUpdatedState(maxIndex)
+    val pageCountState by rememberUpdatedState(pageCount)
     val onJumpState by rememberUpdatedState(onJumpToPage)
     val shownFraction = (draggingFraction ?: (currentIndex.toFloat() / maxIndex)).coerceIn(0f, 1f)
-    val shownIndex = (shownFraction * maxIndex).roundToInt().coerceIn(0, maxIndex)
+    val shownIndex = scrubberPageIndex(shownFraction, pageCount)
     val labelStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
 
-    Row(
+    Column(
         modifier = Modifier
             .padding(horizontal = Spacing.xl, vertical = Spacing.xxs)
             .widthIn(max = 264.dp)
-            .fillMaxWidth()
-            .height(30.dp)
-            .clip(AppShapes.pill)
-            .background(ImageScrim)
-            .border(0.5.dp, Color.White.copy(alpha = 0.14f), AppShapes.pill)
-            .padding(horizontal = Spacing.smPlus),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+            .fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = "${shownIndex + 1}",
-            style = labelStyle,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White,
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(30.dp)
-                .pointerInput(Unit) {
-                    detectTapGestures { offset ->
-                        val paddingPx = 6.dp.toPx()
-                        val usable = (size.width - paddingPx * 2f).coerceAtLeast(1f)
-                        val fraction = ((offset.x - paddingPx) / usable).coerceIn(0f, 1f)
-                        val target = (fraction * maxIdxState).roundToInt().coerceIn(0, maxIdxState)
-                        onJumpState(target)
-                    }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val previewWidth = 68.dp
+            val previewHeight = 92.dp
+            val maxOffset = (maxWidth - previewWidth).coerceAtLeast(0.dp)
+            val offsetX = maxOffset * shownFraction
+            androidx.compose.animation.AnimatedVisibility(
+                visible = draggingFraction != null,
+                enter = fadeIn() + scaleIn(initialScale = 0.88f),
+                exit = fadeOut() + scaleOut(targetScale = 0.88f),
+                modifier = Modifier
+                    .padding(bottom = Spacing.sm)
+                    .offset(x = offsetX),
+            ) {
+                val previewPage = pages.getOrNull(shownIndex)
+                Box(
+                    modifier = Modifier
+                        .size(width = previewWidth, height = previewHeight)
+                        .clip(AppShapes.card)
+                        .background(Color.Black.copy(alpha = 0.82f))
+                        .border(1.dp, Color.White.copy(alpha = 0.28f), AppShapes.card),
+                ) {
+                    PixivImage(
+                        url = previewPage?.displayUrl ?: previewPage?.originalUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Text(
+                        text = "${shownIndex + 1} / $pageCount",
+                        style = labelStyle,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .padding(vertical = 2.dp),
+                    )
                 }
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { offset ->
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .clip(AppShapes.pill)
+                .background(ImageScrim)
+                .border(0.5.dp, Color.White.copy(alpha = 0.14f), AppShapes.pill)
+                .padding(horizontal = Spacing.smPlus),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+        ) {
+            Text(
+                text = "${shownIndex + 1}",
+                style = labelStyle,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(30.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures { offset ->
                             val paddingPx = 6.dp.toPx()
                             val usable = (size.width - paddingPx * 2f).coerceAtLeast(1f)
                             val fraction = ((offset.x - paddingPx) / usable).coerceIn(0f, 1f)
-                            draggingFraction = fraction
-                            val target = (fraction * maxIdxState).roundToInt().coerceIn(0, maxIdxState)
-                            if (target != currentIdxState) onJumpState(target)
-                        },
-                        onHorizontalDrag = { change, _ ->
-                            change.consume()
-                            val paddingPx = 6.dp.toPx()
-                            val usable = (size.width - paddingPx * 2f).coerceAtLeast(1f)
-                            val fraction = ((change.position.x - paddingPx) / usable).coerceIn(0f, 1f)
-                            draggingFraction = fraction
-                            val target = (fraction * maxIdxState).roundToInt().coerceIn(0, maxIdxState)
-                            if (target != currentIdxState) onJumpState(target)
-                        },
-                        onDragEnd = {
-                            val target = draggingFraction?.let {
-                                (it * maxIdxState).roundToInt().coerceIn(0, maxIdxState)
-                            }
-                            draggingFraction = null
-                            if (target != null) onJumpState(target)
-                        },
-                        onDragCancel = {
-                            draggingFraction = null
-                        },
-                    )
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            val isDragging = draggingFraction != null
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val trackHeight = 3.dp.toPx()
-                val thumbRadius = if (isDragging) 6.dp.toPx() else 4.5.dp.toPx()
-                val horizontalPad = 6.dp.toPx()
-                val trackLeft = horizontalPad
-                val trackWidth = (size.width - horizontalPad * 2f).coerceAtLeast(1f)
-                val centerY = size.height / 2f
-                val corner = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+                            val target = scrubberPageIndex(fraction, pageCountState)
+                            onJumpState(target)
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                val paddingPx = 6.dp.toPx()
+                                val usable = (size.width - paddingPx * 2f).coerceAtLeast(1f)
+                                val fraction = ((offset.x - paddingPx) / usable).coerceIn(0f, 1f)
+                                draggingFraction = fraction
+                                val target = scrubberPageIndex(fraction, pageCountState)
+                                if (target != currentIdxState) onJumpState(target)
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                val paddingPx = 6.dp.toPx()
+                                val usable = (size.width - paddingPx * 2f).coerceAtLeast(1f)
+                                val fraction = ((change.position.x - paddingPx) / usable).coerceIn(0f, 1f)
+                                draggingFraction = fraction
+                                val target = scrubberPageIndex(fraction, pageCountState)
+                                if (target != currentIdxState) onJumpState(target)
+                            },
+                            onDragEnd = {
+                                val target = draggingFraction?.let { scrubberPageIndex(it, pageCountState) }
+                                draggingFraction = null
+                                if (target != null) onJumpState(target)
+                            },
+                            onDragCancel = {
+                                draggingFraction = null
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                val isDragging = draggingFraction != null
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val trackHeight = 3.dp.toPx()
+                    val thumbRadius = if (isDragging) 6.dp.toPx() else 4.5.dp.toPx()
+                    val horizontalPad = 6.dp.toPx()
+                    val trackLeft = horizontalPad
+                    val trackWidth = (size.width - horizontalPad * 2f).coerceAtLeast(1f)
+                    val centerY = size.height / 2f
+                    val corner = CornerRadius(trackHeight / 2f, trackHeight / 2f)
 
-                drawRoundRect(
-                    color = Color.White.copy(alpha = 0.25f),
-                    topLeft = Offset(trackLeft, centerY - trackHeight / 2f),
-                    size = Size(trackWidth, trackHeight),
-                    cornerRadius = corner,
-                )
-                val activeWidth = (trackWidth * shownFraction).coerceIn(0f, trackWidth)
-                if (activeWidth > 0f) {
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.9f),
+                        color = Color.White.copy(alpha = 0.25f),
                         topLeft = Offset(trackLeft, centerY - trackHeight / 2f),
-                        size = Size(activeWidth, trackHeight),
+                        size = Size(trackWidth, trackHeight),
                         cornerRadius = corner,
                     )
+                    val activeWidth = (trackWidth * shownFraction).coerceIn(0f, trackWidth)
+                    if (activeWidth > 0f) {
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.9f),
+                            topLeft = Offset(trackLeft, centerY - trackHeight / 2f),
+                            size = Size(activeWidth, trackHeight),
+                            cornerRadius = corner,
+                        )
+                    }
+                    drawCircle(
+                        color = Color.White,
+                        radius = thumbRadius,
+                        center = Offset(trackLeft + activeWidth, centerY),
+                    )
                 }
-                drawCircle(
-                    color = Color.White,
-                    radius = thumbRadius,
-                    center = Offset(trackLeft + activeWidth, centerY),
-                )
             }
+            Text(
+                text = "$pageCount",
+                style = labelStyle,
+                color = Color.White.copy(alpha = 0.72f),
+            )
         }
-        Text(
-            text = "$pageCount",
-            style = labelStyle,
-            color = Color.White.copy(alpha = 0.72f),
-        )
     }
 }
 

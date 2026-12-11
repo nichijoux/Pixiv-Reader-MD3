@@ -110,6 +110,8 @@ class ViewerViewModel @Inject constructor(
     /** 与「我的」页浏览设置共用同一偏好。 */
     val viewerOrientation: StateFlow<ViewerOrientation> =
         userPreferences.viewerOrientation.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ViewerOrientation.HORIZONTAL)
+    val volumeKeyPaging: StateFlow<Boolean> =
+        userPreferences.viewerVolumeKeyPaging.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val bookmarkEditor = BookmarkEditor(
         scope = viewModelScope,
@@ -306,6 +308,12 @@ class ViewerViewModel @Inject constructor(
     fun setViewerOrientation(orientation: ViewerOrientation) {
         viewModelScope.launch {
             userPreferences.setViewerOrientation(orientation)
+        }
+    }
+
+    fun setVolumeKeyPaging(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setViewerVolumeKeyPaging(enabled)
         }
     }
 

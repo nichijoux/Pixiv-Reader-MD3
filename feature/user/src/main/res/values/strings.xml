@@ -95,6 +95,8 @@
     <string name="me_viewer_orientation_horizontal">横向滑动</string>
     <string name="me_viewer_orientation_vertical">竖向翻页</string>
     <string name="me_viewer_orientation_seamless">无缝竖向</string>
+    <string name="me_viewer_volume_key_paging">查看器音量键翻页</string>
+    <string name="me_viewer_volume_key_paging_desc">在多图全屏查看时使用音量键切换上一页/下一页</string>
     <string name="me_follow_sort">关注页排序</string>
     <string name="me_follow_sort_follow_time">关注时间</string>
     <string name="me_follow_sort_name_asc">名称升序</string>

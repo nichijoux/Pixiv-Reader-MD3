@@ -36,4 +36,5 @@
     <string name="viewer_orientation_horizontal">Horizontal pager</string>
     <string name="viewer_orientation_vertical">Vertical pager</string>
     <string name="viewer_orientation_seamless">Seamless vertical</string>
+    <string name="viewer_menu_volume_key_paging">Volume key page turn</string>
 </resources>

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Favorite
@@ -54,6 +55,7 @@ internal fun MeBrowseSection(
     novelDefaultTab: NovelDefaultTab,
     novelDefaultLanguage: NovelLanguageFilter,
     viewerOrientation: ViewerOrientation,
+    viewerVolumeKeyPaging: Boolean,
     thumbImageQuality: ThumbImageQuality,
     detailImageQuality: DetailImageQuality,
     defaultBookmarkPrivate: Boolean,
@@ -73,6 +75,7 @@ internal fun MeBrowseSection(
     onSetNovelDefaultTab: (NovelDefaultTab) -> Unit,
     onSetNovelDefaultLanguage: (NovelLanguageFilter) -> Unit,
     onSetViewerOrientation: (ViewerOrientation) -> Unit,
+    onSetViewerVolumeKeyPaging: (Boolean) -> Unit,
     onSetThumbImageQuality: (ThumbImageQuality) -> Unit,
     onSetDetailImageQuality: (DetailImageQuality) -> Unit,
     onSetDefaultBookmarkPrivate: (Boolean) -> Unit,
@@ -130,6 +133,14 @@ internal fun MeBrowseSection(
                 ),
                 accent = SettingAccentBlue,
                 onSelect = onSetViewerOrientation,
+            )
+            MeSwitchRow(
+                icon = Icons.AutoMirrored.Filled.VolumeUp,
+                title = stringResource(R.string.me_viewer_volume_key_paging),
+                subtitle = stringResource(R.string.me_viewer_volume_key_paging_desc),
+                checked = viewerVolumeKeyPaging,
+                accent = SettingAccentBlue,
+                onCheckedChange = onSetViewerVolumeKeyPaging,
             )
             val sortOptions = listOf(
                 FollowSortMode.FOLLOW_TIME to R.string.me_follow_sort_follow_time,

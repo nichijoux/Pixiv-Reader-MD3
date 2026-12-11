@@ -95,6 +95,8 @@
     <string name="me_viewer_orientation_horizontal">橫向滑動</string>
     <string name="me_viewer_orientation_vertical">豎向翻頁</string>
     <string name="me_viewer_orientation_seamless">無縫豎向</string>
+    <string name="me_viewer_volume_key_paging">檢視器音量鍵翻頁</string>
+    <string name="me_viewer_volume_key_paging_desc">在多圖全螢幕檢視時使用音量鍵切換上一頁/下一頁</string>
     <string name="me_follow_sort">關注頁排序</string>
     <string name="me_follow_sort_follow_time">關注時間</string>
     <string name="me_follow_sort_name_asc">名稱升序</string>
