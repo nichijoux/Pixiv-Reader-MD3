@@ -139,4 +139,23 @@
     <string name="cmd_open_series">開啟小說系列 #%1$d</string>
     <string name="cmd_open_manga_series">開啟漫畫系列 #%1$d</string>
     <string name="cmd_search_keyword">搜尋「%1$s」</string>
+    <string name="card_heart_long_press_cd">開啟收藏設定</string>
+    <string name="card_action_download">一鍵下載原圖</string>
+    <string name="card_action_download_desc">立即加入背景下載佇列</string>
+    <string name="card_action_bookmark_edit">收藏設定</string>
+    <string name="card_action_bookmark_edit_desc">選擇公開 / 私密可見性與收藏標籤</string>
+    <string name="card_action_copy_id">複製 ID</string>
+    <string name="card_action_copy_link">複製連結</string>
+    <string name="card_action_share">分享</string>
+    <string name="card_action_mute_tags">依標籤封鎖</string>
+    <string name="card_action_mute_tags_desc">點選標籤加入或移出本機過濾清單</string>
+    <string name="card_msg_id_copied">已複製作品 ID：%1$d</string>
+    <string name="card_msg_link_copied">已複製作品連結</string>
+    <string name="card_msg_download_enqueued">已加入下載佇列</string>
+    <string name="card_msg_download_already_done">該作品已下載</string>
+    <string name="card_msg_download_busy">該作品正在下載中</string>
+    <string name="card_msg_tag_muted">已封鎖標籤 #%1$s</string>
+    <string name="card_msg_tag_unmuted">已取消封鎖標籤 #%1$s</string>
+    <string name="card_msg_bookmark_saved">收藏設定已更新</string>
+    <string name="card_msg_bookmark_failed">更新收藏失敗：%1$s</string>
 </resources>

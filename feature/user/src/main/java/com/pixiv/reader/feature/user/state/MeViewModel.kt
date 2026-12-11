@@ -150,6 +150,7 @@ class MeViewModel @Inject constructor(
     val clipboardLinkPrompt: StateFlow<Boolean> = userPreferences.clipboardLinkPrompt.asPrefState(true)
     val hideR18: StateFlow<Boolean> = userPreferences.hideR18.asPrefState(false)
     val hideAi: StateFlow<Boolean> = userPreferences.hideAi.asPrefState(false)
+    val defaultBookmarkPrivate: StateFlow<Boolean> = userPreferences.defaultBookmarkPrivate.asPrefState(false)
     val appLockEnabled: StateFlow<Boolean> = userPreferences.appLockEnabled.asPrefState(false)
     val privacyScreenEnabled: StateFlow<Boolean> = userPreferences.privacyScreenEnabled.asPrefState(false)
     val illustFolderByAuthor: StateFlow<Boolean> = userPreferences.illustFolderByAuthor.asPrefState(false)
@@ -210,6 +211,7 @@ class MeViewModel @Inject constructor(
     fun setClipboardLinkPrompt(value: Boolean) = launchPrefSafe { setClipboardLinkPrompt(value) }
     fun setHideR18(value: Boolean) = launchPrefSafe { setHideR18(value) }
     fun setHideAi(value: Boolean) = launchPrefSafe { setHideAi(value) }
+    fun setDefaultBookmarkPrivate(value: Boolean) = launchPrefSafe { setDefaultBookmarkPrivate(value) }
     fun setIllustFolderByAuthor(value: Boolean) = launchPrefSafe { setIllustFolderByAuthor(value) }
     fun setIllustFileNameTemplate(template: String) = launchPrefSafe { setIllustFileNameTemplate(template) }
     fun resetIllustFileNameTemplate() = launchPrefSafe { setIllustFileNameTemplate(IllustFileNameTemplate.DEFAULT) }

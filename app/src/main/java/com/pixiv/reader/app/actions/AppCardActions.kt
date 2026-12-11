@@ -1,10 +1,19 @@
 package com.pixiv.reader.app.actions
 
+import com.pixiv.api.PixivConstants
+import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.database.dao.ReadLaterDao
 import com.pixiv.reader.core.database.entity.ReadLaterEntity
 import com.pixiv.reader.core.datastore.UserPreferences
+import com.pixiv.reader.core.network.download.IllustBatchEnqueueResult
+import com.pixiv.reader.core.network.download.IllustDownloadEnqueuer
+import com.pixiv.reader.core.network.favorite.BookmarkEditor
+import com.pixiv.reader.core.network.favorite.FavoriteActions
+import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.ui.component.actions.CardActionTarget
 import com.pixiv.reader.core.ui.component.actions.CardActions
+import dagger.Lazy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,9 +27,24 @@ import javax.inject.Singleton
 class AppCardActions @Inject constructor(
     private val readLaterDao: ReadLaterDao,
     private val userPreferences: UserPreferences,
+    private val pixivRepository: Lazy<PixivRepository>,
+    private val favoriteActions: Lazy<FavoriteActions>,
+    private val illustDownloadEnqueuer: Lazy<IllustDownloadEnqueuer>,
 ) : CardActions {
 
     private lateinit var appScope: CoroutineScope
+
+    @Volatile
+    private var quickBookmarkType: String = "illust"
+
+    @Volatile
+    private var quickBookmarkId: Long = 0L
+
+    private val _quickBookmarkEditor = MutableStateFlow<BookmarkEditor?>(null)
+    override val quickBookmarkEditor: StateFlow<BookmarkEditor?> = _quickBookmarkEditor.asStateFlow()
+
+    private val _isQuickBookmarkSaving = MutableStateFlow(false)
+    override val isQuickBookmarkSaving: StateFlow<Boolean> = _isQuickBookmarkSaving.asStateFlow()
 
     private val _readLaterIds = MutableStateFlow<Set<String>>(emptySet())
     override val readLaterIds: StateFlow<Set<String>> = _readLaterIds.asStateFlow()
@@ -58,6 +82,28 @@ class AppCardActions @Inject constructor(
                     .toSet()
             }
         }
+        scope.launch {
+            userPreferences.defaultBookmarkPrivate.collect { isPrivate ->
+                favoriteActions.get().defaultBookmarkRestrict = if (isPrivate) {
+                    PixivConstants.RESTRICT_PRIVATE
+                } else {
+                    PixivConstants.RESTRICT_PUBLIC
+                }
+            }
+        }
+    }
+
+    private fun ensureQuickBookmarkEditor(): BookmarkEditor {
+        _quickBookmarkEditor.value?.let { return it }
+        val repo = pixivRepository.get()
+        return BookmarkEditor(
+            scope = appScope,
+            api = repo.api,
+            targetTypeProvider = { quickBookmarkType },
+            targetId = { quickBookmarkId },
+            uid = { repo.pixivApi.session.loggedInUid },
+            defaultRestrict = { favoriteActions.get().defaultBookmarkRestrict },
+        ).also { _quickBookmarkEditor.value = it }
     }
 
     override fun toggleReadLater(target: CardActionTarget) {
@@ -96,6 +142,60 @@ class AppCardActions @Inject constructor(
                 userPreferences.removeBlockedUser(userId)
             } else {
                 userPreferences.addBlockedUser(userId, userName)
+            }
+        }
+    }
+
+    override fun toggleMutedTag(tag: String) {
+        val cleaned = tag.trim()
+        if (cleaned.isEmpty()) return
+        val normalized = cleaned.lowercase()
+        appScope.launch {
+            if (normalized in _mutedTags.value) {
+                userPreferences.removeMutedTag(cleaned)
+                if (cleaned != normalized) userPreferences.removeMutedTag(normalized)
+            } else {
+                userPreferences.addMutedTag(cleaned)
+            }
+        }
+    }
+
+    override suspend fun quickDownloadIllust(illust: Illust): IllustBatchEnqueueResult =
+        illustDownloadEnqueuer.get().enqueue(listOf(illust))
+
+    override fun openQuickBookmark(targetType: String, targetId: Long, isBookmarked: Boolean) {
+        if (targetId <= 0L) return
+        quickBookmarkType = targetType
+        quickBookmarkId = targetId
+        val editor = ensureQuickBookmarkEditor()
+        editor.onTargetLoaded(isBookmarked)
+        editor.open()
+    }
+
+    override fun saveQuickBookmark(onSuccess: () -> Unit, onError: (String) -> Unit) {
+        val editor = _quickBookmarkEditor.value ?: return
+        if (_isQuickBookmarkSaving.value) return
+        val savedType = quickBookmarkType
+        val savedId = quickBookmarkId
+        appScope.launch {
+            _isQuickBookmarkSaving.value = true
+            try {
+                editor.save()
+                    .onSuccess {
+                        if (savedType == "illust") {
+                            favoriteActions.get().setIllustBookmarkState(savedId, true)
+                        } else {
+                            favoriteActions.get().setNovelBookmarkState(savedId, true)
+                        }
+                        editor.close()
+                        onSuccess()
+                    }
+                    .onFailure { e ->
+                        if (e is CancellationException) throw e
+                        onError(e.message.orEmpty())
+                    }
+            } finally {
+                _isQuickBookmarkSaving.value = false
             }
         }
     }

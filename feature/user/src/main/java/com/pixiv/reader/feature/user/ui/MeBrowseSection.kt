@@ -7,6 +7,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Image
@@ -45,6 +46,7 @@ internal fun MeBrowseSection(
     viewerOrientation: ViewerOrientation,
     thumbImageQuality: ThumbImageQuality,
     detailImageQuality: DetailImageQuality,
+    defaultBookmarkPrivate: Boolean,
     followSortMode: FollowSortMode,
     clipboardLinkPrompt: Boolean,
     onSetHideR18: (Boolean) -> Unit,
@@ -56,6 +58,7 @@ internal fun MeBrowseSection(
     onSetViewerOrientation: (ViewerOrientation) -> Unit,
     onSetThumbImageQuality: (ThumbImageQuality) -> Unit,
     onSetDetailImageQuality: (DetailImageQuality) -> Unit,
+    onSetDefaultBookmarkPrivate: (Boolean) -> Unit,
     onSetFollowSortMode: (FollowSortMode) -> Unit,
     onSetClipboardLinkPrompt: (Boolean) -> Unit,
 ) {
@@ -116,6 +119,14 @@ internal fun MeBrowseSection(
                 options = sortOptions,
                 accent = SettingAccentTeal,
                 onSelect = onSetFollowSortMode,
+            )
+            MeSwitchRow(
+                icon = Icons.Filled.Favorite,
+                title = stringResource(R.string.me_default_bookmark_private),
+                subtitle = stringResource(R.string.me_default_bookmark_private_desc),
+                checked = defaultBookmarkPrivate,
+                accent = SettingAccentPink,
+                onCheckedChange = onSetDefaultBookmarkPrivate,
             )
             MeSwitchRow(
                 icon = Icons.Filled.ContentPaste,

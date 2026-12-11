@@ -428,4 +428,6 @@
     <string name="me_cache_limit_1gb">1 GB</string>
     <string name="me_cache_limit_2gb">2 GB</string>
     <string name="me_cache_limit_restart_hint">Cache limit updated and will take effect on next launch</string>
+    <string name="me_default_bookmark_private">Private bookmark by default</string>
+    <string name="me_default_bookmark_private_desc">Quick-tap heart saves privately; long-press heart to edit visibility and tags</string>
 </resources>

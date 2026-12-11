@@ -140,4 +140,23 @@
     <string name="cmd_open_series">Open novel series #%1$d</string>
     <string name="cmd_open_manga_series">Open manga series #%1$d</string>
     <string name="cmd_search_keyword">Search “%1$s”</string>
+    <string name="card_heart_long_press_cd">Open bookmark settings</string>
+    <string name="card_action_download">Quick download original</string>
+    <string name="card_action_download_desc">Add to background download queue immediately</string>
+    <string name="card_action_bookmark_edit">Bookmark settings</string>
+    <string name="card_action_bookmark_edit_desc">Choose public / private visibility and tags</string>
+    <string name="card_action_copy_id">Copy ID</string>
+    <string name="card_action_copy_link">Copy link</string>
+    <string name="card_action_share">Share</string>
+    <string name="card_action_mute_tags">Mute by tag</string>
+    <string name="card_action_mute_tags_desc">Tap a tag to add or remove it from local filters</string>
+    <string name="card_msg_id_copied">Copied ID: %1$d</string>
+    <string name="card_msg_link_copied">Link copied</string>
+    <string name="card_msg_download_enqueued">Added to download queue</string>
+    <string name="card_msg_download_already_done">Already downloaded</string>
+    <string name="card_msg_download_busy">Download already in progress</string>
+    <string name="card_msg_tag_muted">Muted tag #%1$s</string>
+    <string name="card_msg_tag_unmuted">Unmuted tag #%1$s</string>
+    <string name="card_msg_bookmark_saved">Bookmark settings updated</string>
+    <string name="card_msg_bookmark_failed">Failed to update bookmark: %1$s</string>
 </resources>

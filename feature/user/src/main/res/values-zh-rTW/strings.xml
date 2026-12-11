@@ -428,4 +428,6 @@
     <string name="me_cache_limit_1gb">1 GB</string>
     <string name="me_cache_limit_2gb">2 GB</string>
     <string name="me_cache_limit_restart_hint">快取上限已更新，將於下次啟動應用後生效</string>
+    <string name="me_default_bookmark_private">預設私密收藏</string>
+    <string name="me_default_bookmark_private_desc">輕點愛心一鍵收藏時預設設為私密，長按愛心可隨時編輯標籤與可見性</string>
 </resources>

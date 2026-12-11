@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
@@ -65,6 +66,8 @@ internal fun rememberCardBlockGesture(
     authorName: () -> String? = { null },
     tags: List<String> = emptyList(),
     serverMuted: Boolean = false,
+    illust: Illust? = null,
+    isBookmarked: Boolean = false,
 ): CardBlockGesture {
     val controller = LocalCardActionsHost.current
     val context = LocalContext.current
@@ -122,6 +125,9 @@ internal fun rememberCardBlockGesture(
                         coverUrl = coverUrl(),
                         authorId = authorId,
                         authorName = authorName(),
+                        tags = tags,
+                        illust = illust,
+                        isBookmarked = isBookmarked,
                     ),
                 )
             }

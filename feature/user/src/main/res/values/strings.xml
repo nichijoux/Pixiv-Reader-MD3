@@ -428,4 +428,6 @@
     <string name="me_cache_limit_1gb">1 GB</string>
     <string name="me_cache_limit_2gb">2 GB</string>
     <string name="me_cache_limit_restart_hint">缓存上限已更新，将在下次启动应用后生效</string>
+    <string name="me_default_bookmark_private">默认私密收藏</string>
+    <string name="me_default_bookmark_private_desc">轻点红心一键收藏时默认设为私密，长按红心可随时编辑标签与可见性</string>
 </resources>

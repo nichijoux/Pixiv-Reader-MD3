@@ -23,6 +23,10 @@ class FavoriteActions internal constructor(
 ) {
     @Inject constructor(pixivRepository: PixivRepository) : this(pixivRepository.api)
 
+    /** 全局一键收藏默认可见性（由应用层随 UserPreferences 同步更新）。 */
+    @Volatile
+    var defaultBookmarkRestrict: String = PixivConstants.RESTRICT_PUBLIC
+
     private val followLocks = ConcurrentHashMap<Long, Mutex>()
 
     private val _illustBookmarks = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
@@ -63,7 +67,7 @@ class FavoriteActions internal constructor(
     suspend fun toggleIllustFavorite(
         illustId: Long,
         nowFavorite: Boolean,
-        restrict: String = PixivConstants.RESTRICT_PUBLIC,
+        restrict: String = defaultBookmarkRestrict,
         tags: List<String> = emptyList(),
     ): Result<Unit> = runOptimisticToggle(_illustBookmarks, illustId, nowFavorite) {
         if (nowFavorite) api.bookmarkIllust(illustId, restrict, tags)
@@ -73,7 +77,7 @@ class FavoriteActions internal constructor(
     suspend fun toggleNovelFavorite(
         novelId: Long,
         nowFavorite: Boolean,
-        restrict: String = PixivConstants.RESTRICT_PUBLIC,
+        restrict: String = defaultBookmarkRestrict,
         tags: List<String> = emptyList(),
     ): Result<Unit> = runOptimisticToggle(_novelBookmarks, novelId, nowFavorite) {
         if (nowFavorite) api.bookmarkNovel(novelId, restrict, tags)
@@ -141,7 +145,7 @@ class FavoriteActions internal constructor(
         scope: CoroutineScope,
         illustId: Long,
         nowFavorite: Boolean,
-        restrict: String = PixivConstants.RESTRICT_PUBLIC,
+        restrict: String = defaultBookmarkRestrict,
         tags: List<String> = emptyList(),
     ) {
         scope.launch { toggleIllustFavorite(illustId, nowFavorite, restrict, tags) }
@@ -151,7 +155,7 @@ class FavoriteActions internal constructor(
         scope: CoroutineScope,
         novelId: Long,
         nowFavorite: Boolean,
-        restrict: String = PixivConstants.RESTRICT_PUBLIC,
+        restrict: String = defaultBookmarkRestrict,
         tags: List<String> = emptyList(),
     ) {
         scope.launch { toggleNovelFavorite(novelId, nowFavorite, restrict, tags) }

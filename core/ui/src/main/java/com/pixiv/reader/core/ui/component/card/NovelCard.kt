@@ -6,7 +6,11 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ripple
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,9 +62,12 @@ import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.actions.BlockedOverlay
 import com.pixiv.reader.core.ui.component.actions.BlockedRevealBadge
+import com.pixiv.reader.core.ui.component.actions.LocalCardActionsHost
 import com.pixiv.reader.core.ui.component.actions.LocalFavoriteActions
 import com.pixiv.reader.core.ui.component.actions.LocalFavoriteState
 import com.pixiv.reader.core.ui.component.actions.rememberCardBlockGesture
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
@@ -129,6 +136,7 @@ fun NovelCard(
         },
         tags = novel.tags,
         serverMuted = novel.serverMuted,
+        isBookmarked = favorite,
     )
 
     // 共享 interactionSource：pressScale 须与 combinedClickable 共用 source 才能收到 pressed 态
@@ -292,14 +300,33 @@ fun NovelCard(
                                 )
                             }
                         } else {
-                            IconToggleButton(
-                                checked = favorite,
-                                onCheckedChange = { next ->
-                                    if (favoriteState == null && favoriteActions == null) {
-                                        localFavorite = next
-                                    }
-                                    onToggleFavorite(next)
-                                },
+                            val favoriteInteraction = remember { MutableInteractionSource() }
+                            val cardActions = LocalCardActionsHost.current
+                            val haptic = rememberHapticCue()
+                            Box(
+                                modifier = Modifier
+                                    .size(Sizes.s48)
+                                    .clip(CircleShape)
+                                    .combinedClickable(
+                                        interactionSource = favoriteInteraction,
+                                        indication = ripple(bounded = true),
+                                        role = Role.Button,
+                                        onClick = {
+                                            val next = !favorite
+                                            if (favoriteState == null && favoriteActions == null) {
+                                                localFavorite = next
+                                            }
+                                            onToggleFavorite(next)
+                                        },
+                                        onLongClick = cardActions?.let { actions ->
+                                            {
+                                                haptic(PixivHaptics.HapticCue.SELECT)
+                                                actions.openQuickBookmark("novel", novel.id, favorite)
+                                            }
+                                        },
+                                        onLongClickLabel = cardActions?.let { stringResource(R.string.card_heart_long_press_cd) },
+                                    ),
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,

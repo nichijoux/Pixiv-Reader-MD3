@@ -288,6 +288,7 @@ class UserPreferences @Inject constructor(
 
     val hideR18: Flow<Boolean> = pref(KEY_HIDE_R18, false)
     val hideAi: Flow<Boolean> = pref(KEY_HIDE_AI, false)
+    val defaultBookmarkPrivate: Flow<Boolean> = pref(KEY_DEFAULT_BOOKMARK_PRIVATE, false)
     val illustFolderByAuthor: Flow<Boolean> = pref(KEY_ILLUST_FOLDER_BY_AUTHOR, false)
     val illustFileNameTemplate: Flow<String> = pref(KEY_ILLUST_FILE_NAME_TEMPLATE, IllustFileNameTemplate.DEFAULT)
     val notificationPermissionPrompted: Flow<Boolean> = pref(KEY_NOTIFICATION_PERMISSION_PROMPTED, false)
@@ -384,6 +385,7 @@ class UserPreferences @Inject constructor(
     suspend fun setNovelFileNameTemplateSeries(value: String) = setPref(KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES, value)
     suspend fun setHideR18(value: Boolean) = setPref(KEY_HIDE_R18, value)
     suspend fun setHideAi(value: Boolean) = setPref(KEY_HIDE_AI, value)
+    suspend fun setDefaultBookmarkPrivate(value: Boolean) = setPref(KEY_DEFAULT_BOOKMARK_PRIVATE, value)
     suspend fun setIllustFolderByAuthor(value: Boolean) = setPref(KEY_ILLUST_FOLDER_BY_AUTHOR, value)
     suspend fun setIllustFileNameTemplate(value: String) = setPref(KEY_ILLUST_FILE_NAME_TEMPLATE, value)
     suspend fun setNotificationPermissionPrompted(value: Boolean) = setPref(KEY_NOTIFICATION_PERMISSION_PROMPTED, value)
@@ -427,6 +429,7 @@ class UserPreferences @Inject constructor(
         val KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES = stringPreferencesKey("novel_file_name_template_series")
         val KEY_HIDE_R18 = booleanPreferencesKey("hide_r18")
         val KEY_HIDE_AI = booleanPreferencesKey("hide_ai")
+        val KEY_DEFAULT_BOOKMARK_PRIVATE = booleanPreferencesKey("default_bookmark_private")
         val KEY_ILLUST_FOLDER_BY_AUTHOR = booleanPreferencesKey("illust_folder_by_author")
         val KEY_ILLUST_FILE_NAME_TEMPLATE = stringPreferencesKey("illust_file_name_template")
         val KEY_NOTIFICATION_PERMISSION_PROMPTED = booleanPreferencesKey("notification_permission_prompted")

@@ -158,6 +158,28 @@ class FavoriteActionsTest {
         assertFalse(actions.illustBookmarks.value.values.any { it })
     }
 
+    @Test
+    fun `未指定可见性时遵循默认收藏可见性配置`() = runTest {
+        val recorded = mutableListOf<String>()
+        val api = object : AppApi by unsupportedApi() {
+            override suspend fun bookmarkIllust(illustId: Long, restrict: String, tags: List<String>): NullResponse {
+                recorded += "illust:$illustId:$restrict"
+                return NullResponse()
+            }
+
+            override suspend fun bookmarkNovel(novelId: Long, restrict: String, tags: List<String>): NullResponse {
+                recorded += "novel:$novelId:$restrict"
+                return NullResponse()
+            }
+        }
+        val actions = FavoriteActions(api)
+        actions.defaultBookmarkRestrict = "private"
+        assertTrue(actions.toggleIllustFavorite(10L, true).isSuccess)
+        assertTrue(actions.toggleNovelFavorite(20L, true).isSuccess)
+        assertTrue(actions.toggleIllustFavorite(30L, true, restrict = "public").isSuccess)
+        assertEquals(listOf("illust:10:private", "novel:20:private", "illust:30:public"), recorded)
+    }
+
     private fun followApi(
         follow: suspend (Long, String) -> Unit = { _, _ -> throw AssertionError("unexpected follow") },
         unfollow: suspend (Long) -> Unit = { throw AssertionError("unexpected unfollow") },

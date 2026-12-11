@@ -63,9 +63,12 @@ import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.actions.BlockedOverlay
 import com.pixiv.reader.core.ui.component.actions.BlockedRevealBadge
+import com.pixiv.reader.core.ui.component.actions.LocalCardActionsHost
 import com.pixiv.reader.core.ui.component.actions.LocalFavoriteActions
 import com.pixiv.reader.core.ui.component.actions.LocalFavoriteState
 import com.pixiv.reader.core.ui.component.actions.rememberCardBlockGesture
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
@@ -148,6 +151,8 @@ fun IllustCard(
         },
         tags = tagNames,
         serverMuted = illust.is_muted == true,
+        illust = illust,
+        isBookmarked = favorite,
     )
     // 共享 interactionSource：pressScale 须与 combinedClickable 共用 source 才能收到 pressed 态
     val cardInteraction = remember { MutableInteractionSource() }
@@ -291,21 +296,31 @@ fun IllustCard(
                 }
             } else if (onToggleFavorite != null) {
                 val favoriteInteraction = remember { MutableInteractionSource() }
+                val cardActions = LocalCardActionsHost.current
+                val haptic = rememberHapticCue()
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .size(Sizes.s48)
-                        .toggleable(
-                            value = favorite,
-                            role = Role.Checkbox,
+                        .combinedClickable(
                             interactionSource = favoriteInteraction,
                             indication = null,
-                        ) { next ->
-                            if (favoriteState == null && favoriteActions == null) {
-                                localFavorite = next
-                            }
-                            onToggleFavorite(next)
-                        },
+                            role = Role.Button,
+                            onClick = {
+                                val next = !favorite
+                                if (favoriteState == null && favoriteActions == null) {
+                                    localFavorite = next
+                                }
+                                onToggleFavorite(next)
+                            },
+                            onLongClick = cardActions?.let { actions ->
+                                {
+                                    haptic(PixivHaptics.HapticCue.SELECT)
+                                    actions.openQuickBookmark("illust", illust.id, favorite)
+                                }
+                            },
+                            onLongClickLabel = cardActions?.let { stringResource(R.string.card_heart_long_press_cd) },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(

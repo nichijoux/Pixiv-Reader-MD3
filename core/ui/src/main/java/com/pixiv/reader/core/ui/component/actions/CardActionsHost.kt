@@ -1,5 +1,9 @@
 package com.pixiv.reader.core.ui.component.actions
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -7,6 +11,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,24 +22,42 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BookmarkRemove
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.rememberCoroutineScope
+import com.pixiv.api.model.Illust
+import com.pixiv.reader.core.network.download.IllustBatchEnqueueResult
+import com.pixiv.reader.core.network.favorite.BookmarkEditor
+import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
+import com.pixiv.reader.core.ui.theme.SettingAccentPink
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -88,6 +113,9 @@ data class CardActionTarget(
     val coverUrl: String? = null,
     val authorId: Long? = null,
     val authorName: String? = null,
+    val tags: List<String> = emptyList(),
+    val illust: Illust? = null,
+    val isBookmarked: Boolean = false,
 )
 
 /**
@@ -103,12 +131,27 @@ interface CardActions {
 
     val mutedTags: StateFlow<Set<String>>
 
+    val quickBookmarkEditor: StateFlow<BookmarkEditor?> get() = EmptyEditorFlow
+
+    val isQuickBookmarkSaving: StateFlow<Boolean> get() = EmptySavingFlow
+
     fun toggleReadLater(target: CardActionTarget)
 
     fun toggleBlock(targetType: String, targetId: Long)
 
     fun toggleBlockUser(userId: Long, userName: String? = null)
+
+    fun toggleMutedTag(tag: String) {}
+
+    suspend fun quickDownloadIllust(illust: Illust): IllustBatchEnqueueResult? = null
+
+    fun openQuickBookmark(targetType: String, targetId: Long, isBookmarked: Boolean) {}
+
+    fun saveQuickBookmark(onSuccess: () -> Unit = {}, onError: (String) -> Unit = {}) {}
 }
+
+private val EmptySavingFlow: StateFlow<Boolean> = MutableStateFlow(false)
+private val EmptyEditorFlow: StateFlow<BookmarkEditor?> = MutableStateFlow(null)
 
 /** [CardActionsHost] 经 CompositionLocal 下发，卡片侧唯一入口；showNotice 默认空操作，预览/测试环境安全。 */
 @Stable
@@ -135,6 +178,11 @@ class CardActionsController internal constructor(
     fun toggleBlock(targetType: String, targetId: Long) = impl.toggleBlock(targetType, targetId)
 
     fun toggleBlockUser(userId: Long, userName: String? = null) = impl.toggleBlockUser(userId, userName)
+
+    fun toggleMutedTag(tag: String) = impl.toggleMutedTag(tag)
+
+    fun openQuickBookmark(targetType: String, targetId: Long, isBookmarked: Boolean) =
+        impl.openQuickBookmark(targetType, targetId, isBookmarked)
 
     fun showMessage(text: String) = showNotice(text)
 
@@ -177,6 +225,7 @@ fun CardActionsHost(
     var menuTarget by remember { mutableStateOf<CardActionTarget?>(null) }
     val notificationHostState = rememberNotificationHostState()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     // 根部单次采集到 MutableState 且不在本组合体读 .value，状态变动零触发宿主重组，仅精准唤醒命中卡片
     val blockedIdsState = remember(actions) { mutableStateOf(actions?.blockedIds?.value.orEmpty()) }
@@ -235,6 +284,8 @@ fun CardActionsHost(
     ) {
         Box(modifier = modifier) {
             content()
+            val quickEditor by (actions?.quickBookmarkEditor ?: EmptyEditorFlow).collectAsStateWithLifecycle()
+            val canQuickBookmark = actions != null
             val target = menuTarget
             if (target != null) {
                 val c = controller ?: return@Box
@@ -242,10 +293,12 @@ fun CardActionsHost(
                 val readLaterIds by impl.readLaterIds.collectAsStateWithLifecycle()
                 val blockedIds by impl.blockedIds.collectAsStateWithLifecycle()
                 val blockedUserIds by impl.blockedUserIds.collectAsStateWithLifecycle()
+                val mutedTags by impl.mutedTags.collectAsStateWithLifecycle()
                 val inReadLater = c.keyOf(target.targetType, target.targetId) in readLaterIds
                 val isBlocked = c.keyOf(target.targetType, target.targetId) in blockedIds
                 val validAuthorId = target.authorId?.takeIf { it > 0L }
                 val isAuthorBlocked = validAuthorId != null && validAuthorId in blockedUserIds
+                val shareUrl = pixivShareUrl(target.targetType, target.targetId)
                 fun toggleAndNotify(msgRes: Int, action: () -> Unit) {
                     action()
                     notificationHostState.show(
@@ -261,6 +314,64 @@ fun CardActionsHost(
                     inReadLater = inReadLater,
                     isBlocked = isBlocked,
                     isAuthorBlocked = isAuthorBlocked,
+                    mutedTags = mutedTags,
+                    canEditBookmark = canQuickBookmark &&
+                        (target.targetType == "illust" || target.targetType == "novel"),
+                    onDownloadIllust = target.illust?.let { illust ->
+                        {
+                            menuTarget = null
+                            scope.launch {
+                                val res = runCatching { impl.quickDownloadIllust(illust) }.getOrNull()
+                                val msg = when {
+                                    res == null -> null
+                                    res.enqueued > 0 -> R.string.card_msg_download_enqueued to NotificationType.Success
+                                    res.skippedAlreadyDone > 0 -> R.string.card_msg_download_already_done to NotificationType.Info
+                                    else -> R.string.card_msg_download_busy to NotificationType.Info
+                                }
+                                msg?.let { (resId, type) ->
+                                    notificationHostState.show(context.getString(resId), type = type)
+                                }
+                            }
+                        }
+                    },
+                    onEditBookmark = if (canQuickBookmark) {
+                        {
+                            menuTarget = null
+                            impl.openQuickBookmark(target.targetType, target.targetId, target.isBookmarked)
+                        }
+                    } else {
+                        null
+                    },
+                    onCopyId = {
+                        copyTextToClipboard(context, "pixiv_id", target.targetId.toString())
+                        notificationHostState.show(
+                            text = context.getString(R.string.card_msg_id_copied, target.targetId),
+                            type = NotificationType.Success,
+                        )
+                        menuTarget = null
+                    },
+                    onCopyLink = {
+                        copyTextToClipboard(context, "pixiv_url", shareUrl)
+                        notificationHostState.show(
+                            text = context.getString(R.string.card_msg_link_copied),
+                            type = NotificationType.Success,
+                        )
+                        menuTarget = null
+                    },
+                    onShareLink = {
+                        val text = listOfNotNull(
+                            target.title?.takeIf { it.isNotBlank() },
+                            shareUrl,
+                        ).joinToString("\n")
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        runCatching {
+                            context.startActivity(Intent.createChooser(sendIntent, null))
+                        }
+                        menuTarget = null
+                    },
                     onToggleReadLater = {
                         toggleAndNotify(
                             if (inReadLater) R.string.card_msg_read_later_removed else R.string.card_msg_read_later_added,
@@ -278,7 +389,44 @@ fun CardActionsHost(
                             ) { c.toggleBlockUser(authorId, target.authorName) }
                         }
                     },
+                    onToggleMutedTag = { tag ->
+                        val wasMuted = tag.trim().lowercase() in mutedTags
+                        c.toggleMutedTag(tag)
+                        notificationHostState.show(
+                            text = context.getString(
+                                if (wasMuted) R.string.card_msg_tag_unmuted else R.string.card_msg_tag_muted,
+                                tag,
+                            ),
+                            type = NotificationType.Success,
+                            actionText = context.getString(R.string.action_undo),
+                            onAction = { c.toggleMutedTag(tag) },
+                        )
+                    },
                     onDismiss = { menuTarget = null },
+                )
+            }
+            val activeEditor = quickEditor
+            if (activeEditor != null && actions != null) {
+                val quickSaving by actions.isQuickBookmarkSaving.collectAsStateWithLifecycle()
+                BookmarkEditSheet(
+                    editor = activeEditor,
+                    saving = quickSaving,
+                    onConfirm = {
+                        actions.saveQuickBookmark(
+                            onSuccess = {
+                                notificationHostState.show(
+                                    text = context.getString(R.string.card_msg_bookmark_saved),
+                                    type = NotificationType.Success,
+                                )
+                            },
+                            onError = { reason ->
+                                notificationHostState.show(
+                                    text = context.getString(R.string.card_msg_bookmark_failed, reason),
+                                    type = NotificationType.Error,
+                                )
+                            },
+                        )
+                    },
                 )
             }
             NotificationHost(
@@ -292,19 +440,28 @@ fun CardActionsHost(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun CardActionSheet(
     target: CardActionTarget,
     inReadLater: Boolean,
     isBlocked: Boolean,
     isAuthorBlocked: Boolean,
+    mutedTags: Set<String>,
+    canEditBookmark: Boolean,
+    onDownloadIllust: (() -> Unit)?,
+    onEditBookmark: (() -> Unit)?,
+    onCopyId: () -> Unit,
+    onCopyLink: () -> Unit,
+    onShareLink: () -> Unit,
     onToggleReadLater: () -> Unit,
     onToggleBlock: () -> Unit,
     onToggleBlockAuthor: (() -> Unit)?,
+    onToggleMutedTag: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptic = rememberHapticCue()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -317,6 +474,7 @@ private fun CardActionSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = SheetMaxWidth)
+                    .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(horizontal = Spacing.lg)
                     .padding(bottom = Spacing.lg),
@@ -327,6 +485,38 @@ private fun CardActionSheet(
                     inReadLater = inReadLater,
                     isBlocked = isBlocked || isAuthorBlocked,
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    QuickUtilityButton(
+                        icon = Icons.Filled.ContentCopy,
+                        label = stringResource(R.string.card_action_copy_id),
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onCopyId()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickUtilityButton(
+                        icon = Icons.Filled.Link,
+                        label = stringResource(R.string.card_action_copy_link),
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onCopyLink()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickUtilityButton(
+                        icon = Icons.Filled.Share,
+                        label = stringResource(R.string.card_action_share),
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onShareLink()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = AppShapes.large,
@@ -335,6 +525,24 @@ private fun CardActionSheet(
                     ),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
+                        if (onDownloadIllust != null) {
+                            CardActionRow(
+                                icon = Icons.Filled.Download,
+                                title = stringResource(R.string.card_action_download),
+                                subtitle = stringResource(R.string.card_action_download_desc),
+                                accent = SettingAccentGreen,
+                                onClick = onDownloadIllust,
+                            )
+                        }
+                        if (canEditBookmark && onEditBookmark != null) {
+                            CardActionRow(
+                                icon = Icons.AutoMirrored.Filled.Label,
+                                title = stringResource(R.string.card_action_bookmark_edit),
+                                subtitle = stringResource(R.string.card_action_bookmark_edit_desc),
+                                accent = SettingAccentPink,
+                                onClick = onEditBookmark,
+                            )
+                        }
                         CardActionRow(
                             icon = if (inReadLater) Icons.Filled.BookmarkRemove else Icons.Filled.Schedule,
                             title = stringResource(
@@ -348,6 +556,16 @@ private fun CardActionSheet(
                             accent = if (inReadLater) SettingAccentOrange else SettingAccentBlue,
                             onClick = onToggleReadLater,
                         )
+                    }
+                }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AppShapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         CardActionRow(
                             icon = if (isBlocked) Icons.Filled.Visibility else Icons.Filled.Block,
                             title = stringResource(
@@ -377,11 +595,108 @@ private fun CardActionSheet(
                                 onClick = onToggleBlockAuthor,
                             )
                         }
+                        if (target.tags.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                ) {
+                                    AccentIconBadge(
+                                        icon = Icons.Filled.Tag,
+                                        accent = SettingAccentTeal,
+                                        size = Sizes.s28,
+                                        cornerRadius = 8.dp,
+                                        iconSize = Sizes.s16,
+                                    )
+                                    Column {
+                                        Text(
+                                            text = stringResource(R.string.card_action_mute_tags),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.card_action_mute_tags_desc),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+                                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
+                                ) {
+                                    target.tags.distinct().take(12).forEach { tag ->
+                                        val isMuted = tag.trim().lowercase() in mutedTags
+                                        FilterChip(
+                                            selected = isMuted,
+                                            onClick = {
+                                                haptic(PixivHaptics.HapticCue.TOGGLE)
+                                                onToggleMutedTag(tag)
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = "#$tag",
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                                selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun QuickUtilityButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        shape = AppShapes.large,
+        contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.sm),
+        modifier = modifier,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(Sizes.s16),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = Spacing.xs),
+        )
+    }
+}
+
+private fun pixivShareUrl(targetType: String, targetId: Long): String = when (targetType) {
+    "novel" -> "https://www.pixiv.net/novel/show.php?id=$targetId"
+    else -> "https://www.pixiv.net/artworks/$targetId"
+}
+
+private fun copyTextToClipboard(context: Context, label: String, text: String) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    cm.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
 @Composable
