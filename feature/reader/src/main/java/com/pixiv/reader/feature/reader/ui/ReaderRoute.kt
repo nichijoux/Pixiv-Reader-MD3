@@ -660,9 +660,17 @@ fun ReaderRoute(
                 canNextChapter = canNextChapter,
                 onPrevChapter = onPrevChapterRequest,
                 onNextChapter = onNextChapterRequest,
-                onToc = {
-                    closePanel()
-                    activeSheet = ReaderSheet.Toc
+                tocContent = { enabled ->
+                    ReaderTocPanel(
+                        toc = toc,
+                        tocLoading = tocLoading,
+                        currentNovelId = novelId,
+                        themeColors = themeColors,
+                        enabled = enabled,
+                        onJumpToChar = { jumpToChar = it },
+                        onOpenNovel = onOpenNovel,
+                        onClose = closePanel,
+                    )
                 },
                 searchContent = { enabled ->
                     ReaderSearchPanel(
@@ -751,22 +759,10 @@ fun ReaderRoute(
             }
         }
 
-        ReaderSheet.Toc -> ReaderTocSheet(
-            toc = toc,
-            tocLoading = tocLoading,
-            currentNovelId = novelId,
-            onJumpToChar = { jumpToChar = it },
-            onOpenNovel = onOpenNovel,
-            onDismiss = { activeSheet = null },
-        )
-
         null -> Unit
     }
 }
 
 private sealed interface ReaderSheet {
     data class Settings(val confirmClearFont: Boolean = false) : ReaderSheet
-
-    data object Toc : ReaderSheet
-
 }
