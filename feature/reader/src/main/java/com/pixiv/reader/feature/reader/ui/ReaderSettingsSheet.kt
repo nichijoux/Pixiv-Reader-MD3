@@ -2,6 +2,7 @@ package com.pixiv.reader.feature.reader.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,13 +32,17 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +57,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
@@ -70,6 +77,8 @@ import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.reader.R
 import com.pixiv.reader.feature.reader.state.ReaderPrefsState
+import com.pixiv.reader.feature.reader.state.ReaderFontSizeRange
+import com.pixiv.reader.feature.reader.state.stepReaderFontSize
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -126,35 +135,15 @@ fun ReaderSettingsSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
                 ) {
-                    OutlinedIconButton(
-                        onClick = { onFontSizeChange((prefs.fontSize - 1f).coerceAtLeast(14f)) },
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(Sizes.s16))
-                    }
-                    Text(
-                        "${prefs.fontSize.roundToInt()}sp",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    OutlinedIconButton(
-                        onClick = { onFontSizeChange((prefs.fontSize + 1f).coerceAtMost(24f)) },
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(Sizes.s16))
-                    }
+                    ReaderFontSizeButtons(prefs.fontSize, onFontSizeChange)
                 }
             }
 
             SliderCard(
                 title = stringResource(R.string.reader_settings_brightness),
-                valueText = if (prefs.brightness >= 1f) {
-                    stringResource(R.string.reader_settings_brightness_auto)
-                } else {
-                    "${(prefs.brightness * 100).roundToInt()}%"
-                },
+                valueText = readerBrightnessLabel(prefs.brightness),
                 value = prefs.brightness,
-                valueRange = 0.05f..1f,
+                valueRange = ReaderBrightnessRange,
                 onValueChange = onBrightnessChange,
                 minLabel = "5%",
                 maxLabel = stringResource(R.string.reader_settings_brightness_auto),
@@ -324,6 +313,129 @@ fun ReaderSettingsSheet(
         }
     }
 }
+
+private val ReaderBrightnessRange = 0.05f..1f
+
+@Composable
+internal fun ReaderQuickAppearance(
+    prefs: ReaderPrefsState,
+    effectiveTheme: ReaderThemeMode,
+    themeColors: ReaderThemeColors,
+    enabled: Boolean,
+    onFontSizeChange: (Float) -> Unit,
+    onBrightnessChange: (Float) -> Unit,
+    onThemeChange: (ReaderThemeMode) -> Unit,
+    onMoreSettings: () -> Unit,
+) {
+    ReaderPanelSurface(themeColors) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.md, vertical = Spacing.xs),
+        ) {
+            val brightnessLabel = stringResource(R.string.reader_settings_brightness)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(brightnessLabel, style = MaterialTheme.typography.labelLarge)
+                Slider(
+                    value = prefs.brightness,
+                    onValueChange = onBrightnessChange,
+                    valueRange = ReaderBrightnessRange,
+                    enabled = enabled,
+                    colors = SliderDefaults.colors(
+                        thumbColor = themeColors.text,
+                        activeTrackColor = themeColors.secondary,
+                        inactiveTrackColor = themeColors.divider,
+                        disabledThumbColor = themeColors.text,
+                        disabledActiveTrackColor = themeColors.secondary,
+                        disabledInactiveTrackColor = themeColors.divider,
+                    ),
+                    modifier = Modifier.weight(1f).padding(horizontal = Spacing.md)
+                        .semantics { contentDescription = brightnessLabel },
+                )
+                Text(readerBrightnessLabel(prefs.brightness), style = MaterialTheme.typography.labelMedium)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.reader_settings_font_size),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                ReaderFontSizeButtons(prefs.fontSize, onFontSizeChange, enabled, themeColors.text)
+            }
+            MaterialTheme(
+                colorScheme = MaterialTheme.colorScheme.copy(
+                    primary = themeColors.text,
+                    onSurface = themeColors.text,
+                    onSurfaceVariant = themeColors.secondary,
+                    surface = themeColors.background,
+                    surfaceContainerLow = themeColors.divider,
+                    surfaceContainerHigh = themeColors.divider,
+                    surfaceContainerHighest = themeColors.background,
+                ),
+            ) {
+                SettingSegmentedRow(
+                    options = ReaderThemeMode.entries,
+                    selected = effectiveTheme,
+                    enabled = { enabled },
+                    labelRes = { mode -> READER_THEME_NAME_RES[mode.ordinal] },
+                    onSelect = onThemeChange,
+                )
+            }
+            TextButton(
+                onClick = onMoreSettings,
+                enabled = enabled,
+                modifier = Modifier.align(Alignment.End),
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = themeColors.text,
+                    disabledContentColor = themeColors.secondary,
+                ),
+            ) {
+                Text(stringResource(R.string.reader_settings_more_typography))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReaderFontSizeButtons(
+    fontSize: Float,
+    onFontSizeChange: (Float) -> Unit,
+    enabled: Boolean = true,
+    color: Color = LocalContentColor.current,
+) {
+    val colors = IconButtonDefaults.outlinedIconButtonColors(
+        contentColor = color,
+        disabledContentColor = color.copy(alpha = 0.38f),
+    )
+    OutlinedIconButton(
+        onClick = { onFontSizeChange(stepReaderFontSize(fontSize, -1)) },
+        enabled = enabled && fontSize > ReaderFontSizeRange.start,
+        colors = colors,
+        border = BorderStroke(0.5.dp, color.copy(alpha = 0.30f)),
+    ) {
+        Icon(Icons.Default.Remove, stringResource(R.string.reader_settings_font_smaller), Modifier.size(Sizes.s16))
+    }
+    Text(
+        "${fontSize.roundToInt()}sp",
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(horizontal = Spacing.sm),
+    )
+    OutlinedIconButton(
+        onClick = { onFontSizeChange(stepReaderFontSize(fontSize, 1)) },
+        enabled = enabled && fontSize < ReaderFontSizeRange.endInclusive,
+        colors = colors,
+        border = BorderStroke(0.5.dp, color.copy(alpha = 0.30f)),
+    ) {
+        Icon(Icons.Default.Add, stringResource(R.string.reader_settings_font_larger), Modifier.size(Sizes.s16))
+    }
+}
+
+@Composable
+private fun readerBrightnessLabel(value: Float): String =
+    if (value >= ReaderBrightnessRange.endInclusive) {
+        stringResource(R.string.reader_settings_brightness_auto)
+    } else {
+        "${(value * 100).roundToInt()}%"
+    }
 
 @Composable
 private fun SettingsSectionTitle(@StringRes titleRes: Int, icon: ImageVector, accent: Color) {

@@ -323,6 +323,13 @@ class UserPreferences @Inject constructor(
     suspend fun setReaderLineSpacing(value: Float) = setPref(KEY_LINE_HEIGHT, value)
     suspend fun setReaderFontFamily(value: String) = setPref(KEY_FONT_FAMILY, value)
     suspend fun setReaderTheme(value: ReaderThemeMode) = setPref(KEY_READER_THEME, value.value)
+    suspend fun setReaderManualTheme(value: ReaderThemeMode) {
+        context.dataStore.edit {
+            it[KEY_READER_THEME] = value.value
+            it[KEY_FOLLOW_SYSTEM] = false
+        }
+    }
+
     suspend fun setReaderPageMode(value: ReaderPageMode) = setPref(KEY_PAGE_MODE, value.value)
     suspend fun setReaderDualPageMode(value: ReaderDualPageMode) = setPref(KEY_DUAL_PAGE, value.value)
     suspend fun setReaderBrightness(value: Float) = setPref(KEY_BRIGHTNESS, value)

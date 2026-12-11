@@ -62,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +90,7 @@ import com.pixiv.reader.core.ui.component.layout.ExpandableBottomPanel
 import com.pixiv.reader.core.ui.component.layout.ExpandablePanelTriggerButton
 import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
 import com.pixiv.reader.feature.reader.R
+import com.pixiv.reader.feature.reader.state.ReaderPanel
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 
@@ -202,21 +204,47 @@ internal fun ReaderBottomToolBar(
     themeColors: ReaderThemeColors,
     progressFraction: Float,
     progressLabel: String,
-    progressExpanded: Boolean,
-    onToggleProgress: () -> Unit,
+    activePanel: ReaderPanel?,
+    onTogglePanel: (ReaderPanel) -> Unit,
     onSeekFinished: (Float) -> Unit,
     canPrevChapter: Boolean,
     canNextChapter: Boolean,
     onPrevChapter: () -> Unit,
     onNextChapter: () -> Unit,
     onToc: () -> Unit,
-    onSearch: () -> Unit,
-    onSettings: () -> Unit,
+    searchContent: @Composable (Boolean) -> Unit,
+    appearanceContent: @Composable (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val navBarStyle = LocalBottomNavBarStyle.current
     val floating = navBarStyle == BottomNavBarStyle.FLOATING_CAPSULE
     val hairlineColor = themeColors.text.copy(alpha = 0.12f)
+    val progressExpanded = activePanel == ReaderPanel.PROGRESS
+    val onToggleProgress = { onTogglePanel(ReaderPanel.PROGRESS) }
+    val panelContent: @Composable (Modifier) -> Unit = { panelModifier ->
+        ReaderToolbarPanel(
+            activePanel = activePanel,
+            anchorPivotX = if (floating) 0.92f else 0.88f,
+            modifier = panelModifier,
+            searchContent = searchContent,
+            appearanceContent = appearanceContent,
+            progressContent = {
+                ReaderProgressPanelCard(
+                    themeColors = themeColors,
+                    hairlineColor = hairlineColor,
+                    floating = floating,
+                    progressFraction = progressFraction,
+                    progressLabel = progressLabel,
+                    onSeekFinished = { if (progressExpanded) onSeekFinished(it) },
+                    canPrevChapter = progressExpanded && canPrevChapter,
+                    canNextChapter = progressExpanded && canNextChapter,
+                    onPrevChapter = onPrevChapter,
+                    onNextChapter = onNextChapter,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+        )
+    }
 
     if (floating) {
         Box(
@@ -233,27 +261,7 @@ internal fun ReaderBottomToolBar(
                     .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ExpandableBottomPanel(
-                    expanded = progressExpanded,
-                    anchorPivotX = 0.92f,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    ReaderProgressPanelCard(
-                        themeColors = themeColors,
-                        hairlineColor = hairlineColor,
-                        floating = true,
-                        progressFraction = progressFraction,
-                        progressLabel = progressLabel,
-                        onSeekFinished = onSeekFinished,
-                        canPrevChapter = canPrevChapter,
-                        canNextChapter = canNextChapter,
-                        onPrevChapter = onPrevChapter,
-                        onNextChapter = onNextChapter,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = Spacing.smPlus),
-                    )
-                }
+                panelContent(Modifier.fillMaxWidth())
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -271,11 +279,9 @@ internal fun ReaderBottomToolBar(
                         ReaderToolBar(
                             themeColors = themeColors,
                             onToc = onToc,
-                            onSearch = onSearch,
-                            onSettings = onSettings,
+                            activePanel = activePanel,
+                            onTogglePanel = onTogglePanel,
                             showProgressAction = false,
-                            progressExpanded = progressExpanded,
-                            onToggleProgress = onToggleProgress,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = Spacing.xs),
@@ -331,30 +337,12 @@ internal fun ReaderBottomToolBar(
             modifier = modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ExpandableBottomPanel(
-                expanded = progressExpanded,
-                anchorPivotX = 0.88f,
-                modifier = Modifier
-                    .padding(horizontal = Spacing.lg)
+            panelContent(
+                Modifier
                     .widthIn(max = MAX_CONTENT_WIDTH_DP.dp)
-                    .fillMaxWidth(),
-            ) {
-                ReaderProgressPanelCard(
-                    themeColors = themeColors,
-                    hairlineColor = hairlineColor,
-                    floating = false,
-                    progressFraction = progressFraction,
-                    progressLabel = progressLabel,
-                    onSeekFinished = onSeekFinished,
-                    canPrevChapter = canPrevChapter,
-                    canNextChapter = canNextChapter,
-                    onPrevChapter = onPrevChapter,
-                    onNextChapter = onNextChapter,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = Spacing.smPlus),
-                )
-            }
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.lg),
+            )
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = themeColors.topBar,
@@ -377,11 +365,9 @@ internal fun ReaderBottomToolBar(
                         ReaderToolBar(
                             themeColors = themeColors,
                             onToc = onToc,
-                            onSearch = onSearch,
-                            onSettings = onSettings,
+                            activePanel = activePanel,
+                            onTogglePanel = onTogglePanel,
                             showProgressAction = true,
-                            progressExpanded = progressExpanded,
-                            onToggleProgress = onToggleProgress,
                             modifier = Modifier
                                 .widthIn(max = MAX_CONTENT_WIDTH_DP.dp)
                                 .fillMaxWidth()
@@ -393,6 +379,47 @@ internal fun ReaderBottomToolBar(
             }
         }
     }
+}
+
+@Composable
+private fun ReaderToolbarPanel(
+    activePanel: ReaderPanel?,
+    anchorPivotX: Float,
+    modifier: Modifier,
+    progressContent: @Composable () -> Unit,
+    searchContent: @Composable (Boolean) -> Unit,
+    appearanceContent: @Composable (Boolean) -> Unit,
+) {
+    var outgoingPanel by remember { mutableStateOf<ReaderPanel?>(null) }
+    SideEffect { if (activePanel != null) outgoingPanel = activePanel }
+    ExpandableBottomPanel(
+        expanded = activePanel != null,
+        anchorPivotX = anchorPivotX,
+        modifier = modifier.padding(bottom = Spacing.smPlus),
+    ) {
+        when (activePanel ?: outgoingPanel) {
+            ReaderPanel.PROGRESS -> progressContent()
+            ReaderPanel.SEARCH -> searchContent(activePanel == ReaderPanel.SEARCH)
+            ReaderPanel.APPEARANCE -> appearanceContent(activePanel == ReaderPanel.APPEARANCE)
+            null -> Unit
+        }
+    }
+}
+
+@Composable
+internal fun ReaderPanelSurface(
+    themeColors: ReaderThemeColors,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = AppShapes.large,
+        color = themeColors.topBar,
+        contentColor = themeColors.text,
+        shadowElevation = 6.dp,
+        border = BorderStroke(0.5.dp, themeColors.divider),
+        content = content,
+    )
 }
 
 @Composable
@@ -587,14 +614,13 @@ private fun ReaderChapterButton(
 private fun ReaderToolBar(
     themeColors: ReaderThemeColors,
     onToc: () -> Unit,
-    onSearch: () -> Unit,
-    onSettings: () -> Unit,
+    activePanel: ReaderPanel?,
+    onTogglePanel: (ReaderPanel) -> Unit,
     showProgressAction: Boolean,
-    progressExpanded: Boolean,
-    onToggleProgress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = rememberHapticCue()
+    val progressExpanded = activePanel == ReaderPanel.PROGRESS
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -607,17 +633,19 @@ private fun ReaderToolBar(
             modifier = Modifier.weight(1f),
         )
         ReaderToolBarAction(
-            icon = Icons.Filled.Search,
+            icon = if (activePanel == ReaderPanel.SEARCH) Icons.Filled.KeyboardArrowDown else Icons.Filled.Search,
             label = stringResource(R.string.reader_cd_search),
             contentColor = themeColors.text,
-            onClick = onSearch,
+            active = activePanel == ReaderPanel.SEARCH,
+            onClick = { onTogglePanel(ReaderPanel.SEARCH) },
             modifier = Modifier.weight(1f),
         )
         ReaderToolBarAction(
-            icon = Icons.Filled.Settings,
+            icon = if (activePanel == ReaderPanel.APPEARANCE) Icons.Filled.KeyboardArrowDown else Icons.Filled.Settings,
             label = stringResource(R.string.reader_bar_settings),
             contentColor = themeColors.text,
-            onClick = onSettings,
+            active = activePanel == ReaderPanel.APPEARANCE,
+            onClick = { onTogglePanel(ReaderPanel.APPEARANCE) },
             modifier = Modifier.weight(1f),
         )
         if (showProgressAction) {
@@ -628,7 +656,7 @@ private fun ReaderToolBar(
                 active = progressExpanded,
                 onClick = {
                     haptic(PixivHaptics.HapticCue.TOGGLE)
-                    onToggleProgress()
+                    onTogglePanel(ReaderPanel.PROGRESS)
                 },
                 modifier = Modifier.weight(1f),
             )

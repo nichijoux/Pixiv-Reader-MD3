@@ -15,6 +15,9 @@
     <!-- Reader settings sheet -->
     <string name="reader_settings_title">Reader settings</string>
     <string name="reader_settings_font_size">Font size</string>
+    <string name="reader_settings_font_smaller">Decrease font size</string>
+    <string name="reader_settings_font_larger">Increase font size</string>
+    <string name="reader_settings_more_typography">More typography settings</string>
     <string name="reader_settings_font_weight">Font weight</string>
     <string name="reader_settings_font_weight_thin">Thin</string>
     <string name="reader_settings_font_weight_normal">Normal</string>
@@ -77,6 +80,8 @@
     <string name="reader_toc_current_novel">This novel</string>
     <string name="reader_untitled">Untitled</string>
     <string name="reader_search_placeholder">Search text</string>
+    <string name="reader_search_previous_match">Previous match</string>
+    <string name="reader_search_next_match">Next match</string>
     <string name="reader_search_position">Match %1$d / %2$d</string>
     <string name="reader_search_total">%1$d matches</string>
     <string name="reader_cd_prev">Previous</string>

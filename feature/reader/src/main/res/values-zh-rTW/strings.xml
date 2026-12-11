@@ -15,6 +15,9 @@
     <!-- 阅读设置面板 -->
     <string name="reader_settings_title">閱讀設定</string>
     <string name="reader_settings_font_size">字號</string>
+    <string name="reader_settings_font_smaller">縮小字號</string>
+    <string name="reader_settings_font_larger">放大字號</string>
+    <string name="reader_settings_more_typography">更多排版設定</string>
     <string name="reader_settings_font_weight">字重</string>
     <string name="reader_settings_font_weight_thin">細體</string>
     <string name="reader_settings_font_weight_normal">常規</string>
@@ -77,6 +80,8 @@
     <string name="reader_toc_current_novel">本小說</string>
     <string name="reader_untitled">無標題</string>
     <string name="reader_search_placeholder">搜尋正文</string>
+    <string name="reader_search_previous_match">上一處符合項目</string>
+    <string name="reader_search_next_match">下一處符合項目</string>
     <string name="reader_search_position">第 %1$d / %2$d 處</string>
     <string name="reader_search_total">共 %1$d 處</string>
     <string name="reader_cd_prev">上一個</string>

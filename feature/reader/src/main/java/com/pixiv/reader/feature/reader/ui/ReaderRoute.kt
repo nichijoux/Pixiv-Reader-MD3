@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +46,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
@@ -51,6 +55,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -79,6 +84,7 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.reader.R
 import com.pixiv.reader.feature.reader.state.ReaderLoadState
+import com.pixiv.reader.feature.reader.state.ReaderPanel
 import com.pixiv.reader.feature.reader.state.ReaderSource
 import com.pixiv.reader.feature.reader.state.ReaderTapZone
 import com.pixiv.reader.feature.reader.state.ReaderViewModel
@@ -92,6 +98,7 @@ import com.pixiv.reader.feature.reader.state.rememberReaderTextStyle
 import com.pixiv.reader.feature.reader.state.readerImageHeight
 import com.pixiv.reader.feature.reader.state.readerTapZone
 import com.pixiv.reader.feature.reader.state.spreadIndexForChar
+import com.pixiv.reader.feature.reader.state.toggle
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -218,18 +225,30 @@ fun ReaderRoute(
     var activeSheet by remember { mutableStateOf<ReaderSheet?>(null) }
     var pageInfo by remember { mutableStateOf(0 to 0) }
     var barsVisible by remember { mutableStateOf(false) }
-    var progressPanelExpanded by remember { mutableStateOf(false) }
+    var activePanel by remember(novelId) { mutableStateOf<ReaderPanel?>(null) }
     var jumpToChar by remember { mutableStateOf<Int?>(null) }
     var searchQuery by remember { mutableStateOf("") }
 
-    LaunchedEffect(barsVisible, activeSheet) {
-        if (!barsVisible || activeSheet != null) {
-            progressPanelExpanded = false
+    val readerFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val closePanel: () -> Unit = {
+        if (activePanel == ReaderPanel.SEARCH) {
+            keyboard?.hide()
+            readerFocus.requestFocus()
         }
+        activePanel = null
     }
-    BackHandler(enabled = progressPanelExpanded) {
-        progressPanelExpanded = false
+    val setBarsVisible: (Boolean) -> Unit = { visible ->
+        if (!visible) closePanel()
+        barsVisible = visible
     }
+    val togglePanel: (ReaderPanel) -> Unit = { requested ->
+        val next = activePanel.toggle(requested)
+        if (activePanel == ReaderPanel.SEARCH) closePanel()
+        activePanel = next
+    }
+    LaunchedEffect(readerFocus) { readerFocus.requestFocus() }
+    BackHandler(enabled = activePanel != null) { closePanel() }
 
     // 底栏进度条跳转所需的跨页列表（readerSurface 内经 SideEffect 回写，仅排版变化时更新）
     var chapterSpreads by remember { mutableStateOf<List<ReaderSpread>>(emptyList()) }
@@ -304,26 +323,29 @@ fun ReaderRoute(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when {
-                    (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.F -> {
-                        activeSheet = ReaderSheet.Search
+                    activeSheet == null && (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.F -> {
+                        barsVisible = true
+                        activePanel = ReaderPanel.SEARCH
                         true
                     }
                     event.key == Key.Escape -> {
                         when {
                             activeSheet != null -> activeSheet = null
-                            progressPanelExpanded -> progressPanelExpanded = false
-                            barsVisible -> barsVisible = false
+                            activePanel != null -> closePanel()
+                            barsVisible -> setBarsVisible(false)
                             else -> onBack()
                         }
                         true
                     }
-                    activeSheet == null && (event.key == Key.DirectionRight || event.key == Key.PageDown || event.key == Key.Spacebar) -> {
+                    activeSheet == null && activePanel != ReaderPanel.SEARCH &&
+                        (event.key == Key.DirectionRight || event.key == Key.PageDown || event.key == Key.Spacebar) -> {
                         if (prefs.pageMode == ReaderPageMode.PAGINATE) {
                             onKeyboardNextPage()
                             true
                         } else false
                     }
-                    activeSheet == null && (event.key == Key.DirectionLeft || event.key == Key.PageUp) -> {
+                    activeSheet == null && activePanel != ReaderPanel.SEARCH &&
+                        (event.key == Key.DirectionLeft || event.key == Key.PageUp) -> {
                         if (prefs.pageMode == ReaderPageMode.PAGINATE) {
                             onKeyboardPrevPage()
                             true
@@ -332,6 +354,8 @@ fun ReaderRoute(
                     else -> false
                 }
             }
+            .focusRequester(readerFocus)
+            .focusable(),
     ) {
         // 正文容器：始终全屏（工具栏为浮层，不挤压正文）。
         // 沉浸式：顶部不做 statusBarsPadding——纸面（含翻页/仿真几何）从屏幕最顶开始
@@ -348,8 +372,8 @@ fun ReaderRoute(
                     when (prefs.pageMode) {
                         ReaderPageMode.PAGINATE -> Modifier.tapZones(
                             isBarsVisible = { barsVisible },
-                            onToggleBars = { barsVisible = !barsVisible },
-                            onCloseBars = { barsVisible = false },
+                            onToggleBars = { setBarsVisible(!barsVisible) },
+                            onCloseBars = { setBarsVisible(false) },
                             onPrevPage = {
                                 val ps = pagerStateRef.value
                                 if (ps != null && ps.currentPage > 0) {
@@ -372,8 +396,8 @@ fun ReaderRoute(
 
                         ReaderPageMode.SCROLL -> Modifier.tapZones(
                             isBarsVisible = { barsVisible },
-                            onToggleBars = { barsVisible = !barsVisible },
-                            onCloseBars = { barsVisible = false },
+                            onToggleBars = { setBarsVisible(!barsVisible) },
+                            onCloseBars = { setBarsVisible(false) },
                             // 滑动模式无翻页：左右半区仅工具栏显示时关闭，隐藏时无操作
                             onPrevPage = {},
                             onNextPage = {},
@@ -495,8 +519,8 @@ fun ReaderRoute(
                                             onPageInfo = { c, t -> pageInfo = c to t },
                                             onOpenImage = onOpenImage,
                                             barsVisible = barsVisible,
-                                            onCloseBars = { barsVisible = false },
-                                            onToggleBars = { barsVisible = !barsVisible },
+                                            onCloseBars = { setBarsVisible(false) },
+                                            onToggleBars = { setBarsVisible(!barsVisible) },
                                             onPrevChapterRequest = onPrevChapterRequest,
                                             onNextChapterRequest = onNextChapterRequest,
                                             onJumpHandled = { jumpToChar = null },
@@ -619,35 +643,56 @@ fun ReaderRoute(
             "$percentage%"
         }
 
-        // 底栏浮层：目录 / 搜索 / 设置 + 进度触发钮（点开丝滑浮出进度跳转面板）
         AnimatedVisibility(
             visible = barsVisible,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(tween(200)),
             exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(200)),
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(Alignment.BottomCenter).imePadding(),
         ) {
             ReaderBottomToolBar(
                 themeColors = themeColors,
                 progressFraction = progressFraction,
                 progressLabel = progressLabel,
-                progressExpanded = progressPanelExpanded,
-                onToggleProgress = { progressPanelExpanded = !progressPanelExpanded },
+                activePanel = activePanel,
+                onTogglePanel = togglePanel,
                 onSeekFinished = onProgressSeek,
                 canPrevChapter = canPrevChapter,
                 canNextChapter = canNextChapter,
                 onPrevChapter = onPrevChapterRequest,
                 onNextChapter = onNextChapterRequest,
                 onToc = {
-                    progressPanelExpanded = false
+                    closePanel()
                     activeSheet = ReaderSheet.Toc
                 },
-                onSearch = {
-                    progressPanelExpanded = false
-                    activeSheet = ReaderSheet.Search
+                searchContent = { enabled ->
+                    ReaderSearchPanel(
+                        query = searchQuery,
+                        onQueryChange = {
+                            searchQuery = it
+                            viewModel.searchText(it)
+                        },
+                        matchCount = searchResults.size,
+                        searchIndex = searchIndex,
+                        onPrev = { viewModel.setSearchIndex(searchIndex - 1) },
+                        onNext = { viewModel.setSearchIndex(searchIndex + 1) },
+                        themeColors = themeColors,
+                        enabled = enabled,
+                    )
                 },
-                onSettings = {
-                    progressPanelExpanded = false
-                    activeSheet = ReaderSheet.Settings()
+                appearanceContent = { enabled ->
+                    ReaderQuickAppearance(
+                        prefs = prefs,
+                        effectiveTheme = effectiveTheme,
+                        themeColors = themeColors,
+                        enabled = enabled,
+                        onFontSizeChange = viewModel::onFontSizeChange,
+                        onBrightnessChange = viewModel::onBrightnessChange,
+                        onThemeChange = viewModel::onManualReaderThemeChange,
+                        onMoreSettings = {
+                            closePanel()
+                            activeSheet = ReaderSheet.Settings()
+                        },
+                    )
                 },
             )
         }
@@ -661,12 +706,10 @@ fun ReaderRoute(
         )
     }
 
-    // 搜索面板：跳转当前匹配项，支持上一条/下一条
-    val isSearchOpen = activeSheet is ReaderSheet.Search
-    LaunchedEffect(isSearchOpen, searchIndex) {
-        if (isSearchOpen && searchIndex >= 0) {
-            searchResults.getOrNull(searchIndex)?.let { jumpToChar = it }
-        }
+    val matchOffset = searchResults.getOrNull(searchIndex)
+    val isSearchOpen = activePanel == ReaderPanel.SEARCH
+    LaunchedEffect(isSearchOpen, searchQuery, matchOffset) {
+        if (isSearchOpen && matchOffset != null) jumpToChar = matchOffset
     }
 
     when (val sheet = activeSheet) {
@@ -717,24 +760,6 @@ fun ReaderRoute(
             onDismiss = { activeSheet = null },
         )
 
-        ReaderSheet.Search -> ReaderSearchSheet(
-            query = searchQuery,
-            onQueryChange = {
-                searchQuery = it
-                viewModel.searchText(it)
-            },
-            searchResults = searchResults,
-            searchIndex = searchIndex,
-            fullText = document?.fullText,
-            onPrev = { viewModel.setSearchIndex(searchIndex - 1) },
-            onNext = { viewModel.setSearchIndex(searchIndex + 1) },
-            onSelect = { offset ->
-                jumpToChar = offset
-                activeSheet = null
-            },
-            onDismiss = { activeSheet = null },
-        )
-
         null -> Unit
     }
 }
@@ -744,5 +769,4 @@ private sealed interface ReaderSheet {
 
     data object Toc : ReaderSheet
 
-    data object Search : ReaderSheet
 }
