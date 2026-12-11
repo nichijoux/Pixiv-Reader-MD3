@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ui.component.layout
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -7,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -33,11 +33,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -45,7 +46,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -94,9 +94,13 @@ fun DetailActionBottomBar(
     visible: Boolean = true,
     style: BottomNavBarStyle = LocalBottomNavBarStyle.current,
     navigationBarInset: Boolean = true,
+    panelAction: BottomBarPanelAction? = null,
+    panelState: BottomBarPanelState = remember { BottomBarPanelState() },
 ) {
     if (actions.isEmpty()) return
-    var barHeightPx by remember { mutableIntStateOf(0) }
+    val panelAvailable = visible && panelAction?.enabled == true
+    SideEffect { panelState.updateAvailability(panelAvailable) }
+    BackHandler(enabled = panelAvailable && panelState.expanded) { panelState.dismiss() }
     val hiddenFraction by animateFloatAsState(
         targetValue = if (visible) 0f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
@@ -115,27 +119,66 @@ fun DetailActionBottomBar(
         },
         label = "detailActionBarStyleSwitch",
     ) { currentStyle ->
-        val animatedModifier = Modifier
-            .onSizeChanged { if (currentStyle == style) barHeightPx = it.height }
-            .graphicsLayer {
-                val rawTranslationY = barHeightPx * hiddenFraction
-                // 贴边栏钳制下限 0，避免弹簧回弹时底缘悬空露缝；悬浮胶囊保留自然弹性
-                translationY = if (currentStyle == BottomNavBarStyle.DOCKED) {
-                    rawTranslationY.coerceAtLeast(0f)
-                } else {
-                    rawTranslationY
-                }
-                alpha = (1f - hiddenFraction).coerceIn(0f, 1f)
+        val hideDistance = bottomBarHeightPx(computeDetailActionBarBottomPadding(currentStyle), navigationBarInset)
+        val animatedModifier = Modifier.graphicsLayer {
+            val rawTranslationY = hideDistance * hiddenFraction
+            // 贴边栏钳制下限 0，避免回弹时底缘短暂悬空露缝。
+            translationY = if (currentStyle == BottomNavBarStyle.DOCKED) {
+                rawTranslationY.coerceAtLeast(0f)
+            } else {
+                rawTranslationY
             }
+            alpha = (1f - hiddenFraction).coerceIn(0f, 1f)
+        }
 
         val navInsetModifier = if (navigationBarInset) {
             Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
         } else {
             Modifier
         }
+        val panelEnabled = currentStyle == style && panelAvailable
         when (currentStyle) {
-            BottomNavBarStyle.DOCKED -> DockedDetailActionBar(actions, navInsetModifier, animatedModifier)
-            BottomNavBarStyle.FLOATING_CAPSULE -> FloatingDetailActionBar(actions, navInsetModifier, animatedModifier)
+            BottomNavBarStyle.DOCKED -> {
+                Box(modifier = animatedModifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                    if (panelAction != null) {
+                        Box(
+                            navInsetModifier.widthIn(max = MAX_CONTENT_WIDTH_DP.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = Spacing.sm),
+                            contentAlignment = Alignment.BottomEnd,
+                        ) {
+                            BottomBarPanelOverlay(
+                                action = panelAction,
+                                panelState = panelState,
+                                enabled = panelEnabled,
+                                anchorEndInset = NavBarHeight / 2,
+                                bottomPadding = NavBarHeight + Spacing.smPlus,
+                            )
+                        }
+                    }
+                    val dockedActions = if (panelAction == null) actions else actions + DetailBottomAction(
+                        icon = if (panelState.expanded) Icons.Filled.KeyboardArrowDown else panelAction.icon,
+                        label = stringResource(panelAction.labelRes),
+                        active = panelState.expanded,
+                        enabled = panelEnabled,
+                        onClick = { panelState.toggle(panelEnabled) },
+                    )
+                    DockedDetailActionBar(dockedActions, navInsetModifier)
+                }
+            }
+            BottomNavBarStyle.FLOATING_CAPSULE -> FloatingBottomBar(
+                action = panelAction,
+                panelState = panelState,
+                enabled = panelEnabled,
+                modifier = animatedModifier,
+                navInsetModifier = navInsetModifier,
+            ) {
+                DetailActionItemsRow(
+                    actions = actions,
+                    floating = true,
+                    modifier = Modifier.fillMaxSize().padding(FloatingNavInnerPadding),
+                )
+            }
         }
     }
 }
@@ -144,11 +187,10 @@ fun DetailActionBottomBar(
 private fun DockedDetailActionBar(
     actions: List<DetailBottomAction>,
     navInsetModifier: Modifier,
-    modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         color = colorScheme.surfaceContainer,
         shadowElevation = 3.dp,
     ) {
@@ -174,40 +216,6 @@ private fun DockedDetailActionBar(
                         .padding(horizontal = Spacing.xs),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun FloatingDetailActionBar(
-    actions: List<DetailBottomAction>,
-    navInsetModifier: Modifier,
-    modifier: Modifier = Modifier,
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(navInsetModifier)
-            .padding(horizontal = FloatingNavHorizontalMargin)
-            .padding(bottom = FloatingNavBottomMargin),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        Surface(
-            modifier = Modifier
-                .widthIn(max = FloatingNavMaxWidth)
-                .fillMaxWidth()
-                .height(FloatingNavBarHeight),
-            shape = AppShapes.pill,
-            color = colorScheme.surfaceContainerHigh,
-            shadowElevation = 6.dp,
-            border = BorderStroke(0.5.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        ) {
-            DetailActionItemsRow(
-                actions = actions,
-                floating = true,
-                modifier = Modifier.fillMaxSize().padding(FloatingNavInnerPadding),
-            )
         }
     }
 }

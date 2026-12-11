@@ -2,6 +2,10 @@
     <string name="illust_title">作品详情</string>
     <string name="illust_cd_back">返回</string>
     <string name="illust_cd_more">更多</string>
+    <string name="illust_quick_actions">快捷操作</string>
+    <string name="illust_page_selector">选择图片页码</string>
+    <string name="illust_page_selector_progress">第 %1$d / %2$d 页</string>
+    <string name="illust_menu_export_mp4">导出 MP4</string>
     <string name="illust_cd_download">下载</string>
     <string name="illust_cd_comments">评论</string>
     <string name="illust_load_retry">加载失败，重试</string>

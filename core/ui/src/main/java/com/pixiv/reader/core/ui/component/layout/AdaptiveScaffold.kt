@@ -231,10 +231,10 @@ fun AdaptiveNavScaffold(
     val haptic = rememberHapticCue()
     val autoHideController = rememberBottomBarAutoHideController()
     val barVisible = keepBottomBarVisible || autoHideController.isVisible
-    val panelAvailable = panelAction != null && showBottomBar && !useRail &&
+    val panelAvailable = panelAction?.enabled == true && showBottomBar && !useRail &&
         navBarStyle == BottomNavBarStyle.FLOATING_CAPSULE && barVisible
     val panelState = rememberBottomBarPanelState(selectedRoute, panelAvailable)
-    val floatingHeightPx = floatingBottomBarHeightPx()
+    val floatingHeightPx = bottomBarHeightPx(FloatingNavBarHeight + FloatingNavBottomMargin)
 
     LaunchedEffect(selectedRoute, showBottomBar, navBarStyle, keepBottomBarVisible) {
         autoHideController.show()

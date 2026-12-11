@@ -2,6 +2,10 @@
     <string name="illust_title">Artwork Details</string>
     <string name="illust_cd_back">Back</string>
     <string name="illust_cd_more">More</string>
+    <string name="illust_quick_actions">quick actions</string>
+    <string name="illust_page_selector">Choose image page</string>
+    <string name="illust_page_selector_progress">Page %1$d of %2$d</string>
+    <string name="illust_menu_export_mp4">Export MP4</string>
     <string name="illust_cd_download">Download</string>
     <string name="illust_cd_comments">Comments</string>
     <string name="illust_load_retry">Load failed · retry</string>

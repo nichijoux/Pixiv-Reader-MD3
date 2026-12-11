@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.illust
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,8 +20,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.Gif
-import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.ModeComment
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
@@ -40,13 +39,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -84,8 +85,11 @@ import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
 import com.pixiv.reader.core.ui.component.detail.illustCoverKey
 import com.pixiv.reader.core.ui.component.detail.rememberFavoriteBounceScale
+import com.pixiv.reader.core.ui.component.detail.rememberIllustDetailPagingState
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
+import com.pixiv.reader.core.ui.component.layout.BottomBarPanelAction
+import com.pixiv.reader.core.ui.component.layout.BottomBarPanelState
 import com.pixiv.reader.core.ui.component.layout.DetailActionBottomBar
 import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
 import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
@@ -142,7 +146,14 @@ fun IllustDetailRoute(
     val seriesId = illust?.series?.id?.takeIf { it > 0L }
     val seriesWatchlistState by viewModel.seriesWatchlistState.collectAsStateWithLifecycle()
 
-    var currentPage by remember { mutableIntStateOf(0) }
+    val activeIllust = illust?.takeIf { it.id == routeIllustId }
+    val activePages = if (activeIllust != null) pages else emptyList()
+    val pagingState = key(routeIllustId) { rememberIllustDetailPagingState(activePages.size) }
+    val currentPage = pagingState.currentPage
+    val reverseImageUrl = activePages.getOrNull(currentPage)?.let { it.displayUrl ?: it.originalUrl }
+        ?: activeIllust?.image_urls?.large
+        ?: activeIllust?.image_urls?.medium
+    val panelState = remember(routeIllustId) { BottomBarPanelState() }
     var menuExpanded by remember { mutableStateOf(false) }
     val navBarStyle = LocalBottomNavBarStyle.current
     val bottomBarPadding = computeDetailActionBarBottomPadding(navBarStyle)
@@ -165,43 +176,48 @@ fun IllustDetailRoute(
         if (!hasSwipeSession) return@LaunchedEffect
         val targetId = sessionIds.getOrNull(illustPagerState.settledPage) ?: return@LaunchedEffect
         if (targetId != routeIllustId) {
-            currentPage = 0
+            panelState.dismiss()
             HeroSeedStore.activate(illustCoverKey(targetId))
             viewModel.switchTo(targetId)
         }
     }
 
     val scope = rememberCoroutineScope()
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(focusRequester) { focusRequester.requestFocus() }
+    val backOrClosePanel: () -> Unit = {
+        if (panelState.expanded) panelState.dismiss() else onBack()
+    }
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
             .onPreviewKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            when (event.key) {
-                Key.Escape -> {
-                    if (menuExpanded) menuExpanded = false else onBack()
-                    true
-                }
-                Key.DirectionRight -> {
-                    if (hasSwipeSession && illustPagerState.currentPage + 1 < sessionIds.size) {
-                        scope.launch { illustPagerState.animateScrollToPage(illustPagerState.currentPage + 1) }
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.Escape -> {
+                        if (menuExpanded) menuExpanded = false else backOrClosePanel()
                         true
-                    } else false
+                    }
+                    Key.DirectionRight, Key.DirectionLeft -> {
+                        val step = if (event.key == Key.DirectionRight) 1 else -1
+                        val target = illustPagerState.currentPage + step
+                        if (!panelState.expanded && hasSwipeSession && target in sessionIds.indices) {
+                            scope.launch { illustPagerState.animateScrollToPage(target) }
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    else -> false
                 }
-                Key.DirectionLeft -> {
-                    if (hasSwipeSession && illustPagerState.currentPage > 0) {
-                        scope.launch { illustPagerState.animateScrollToPage(illustPagerState.currentPage - 1) }
-                        true
-                    } else false
-                }
-                else -> false
             }
-        },
+            .focusRequester(focusRequester)
+            .focusable(),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.illust_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = backOrClosePanel) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.illust_cd_back)
@@ -219,7 +235,10 @@ fun IllustDetailRoute(
                     }
                     Box {
                         IconButton(
-                            onClick = { menuExpanded = true },
+                            onClick = {
+                                panelState.dismiss()
+                                menuExpanded = true
+                            },
                             modifier = Modifier.appTourTarget(
                                 target = AppTourTarget.ILLUST_MORE_MENU,
                                 shape = RevealShape.Circle,
@@ -238,28 +257,12 @@ fun IllustDetailRoute(
                             shape = AppShapes.large,
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.illust_menu_download_original)) },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Filled.Download,
-                                        contentDescription = null
-                                    )
-                                },
-                                onClick = { menuExpanded = false; viewModel.download() },
+                            IllustDownloadMenuItems(
+                                isAnimated = activeIllust?.isGif() == true,
+                                enabled = activeIllust != null,
+                                onDismiss = { menuExpanded = false },
+                                onDownload = viewModel::download,
                             )
-                            if (illust?.isGif() == true) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.illust_menu_export_gif)) },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Filled.Gif,
-                                            contentDescription = null
-                                        )
-                                    },
-                                    onClick = { menuExpanded = false; viewModel.download(UgoiraExportFormat.GIF) },
-                                )
-                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(if (isBookmarked) R.string.illust_menu_unbookmark else R.string.illust_menu_bookmark)) },
                                 leadingIcon = {
@@ -270,20 +273,13 @@ fun IllustDetailRoute(
                                 },
                                 onClick = { menuExpanded = false; viewModel.toggleBookmark() },
                             )
-                            // 收藏设置：公开/私密 + 标签
-                            DropdownMenuItem(
-                                text = { Text(stringResource(CoreUiR.string.bookmark_edit_title)) },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.Label, contentDescription = null)
-                                },
-                                onClick = {
+                            IllustBookmarkSettingsMenuItem(
+                                enabled = activeIllust != null,
+                                onOpen = {
                                     menuExpanded = false
                                     viewModel.bookmarkEditor.open()
                                 },
                             )
-                            val reverseImageUrl = pages.getOrNull(currentPage)?.let { it.displayUrl ?: it.originalUrl }
-                                ?: illust?.image_urls?.large
-                                ?: illust?.image_urls?.medium
                             ReverseSearchMenuItems(imageUrl = reverseImageUrl, onDismiss = { menuExpanded = false })
                         }
                     }
@@ -306,8 +302,6 @@ fun IllustDetailRoute(
         ) {
             // 平板居中限宽，防止横屏下竖图封面按整屏宽放大导致 hero 目标矩形撑破视口
             AdaptiveContentBox {
-                val activeIllust = illust?.takeIf { it.id == routeIllustId }
-                val activePages = if (activeIllust != null) pages else emptyList()
                 val activeUgoira = if (activeIllust != null) ugoiraState else com.pixiv.reader.core.network.ugoira.UgoiraState.Idle
                 val activeRelated = if (activeIllust != null) related.items else emptyList()
 
@@ -329,7 +323,7 @@ fun IllustDetailRoute(
                             pages = activePages,
                             ugoiraState = activeUgoira,
                             relatedItems = activeRelated,
-                            onPageChange = { currentPage = it },
+                            pagingState = pagingState,
                             onOpenViewer = { onOpenViewer(activeIllust?.id ?: routeIllustId, it) },
                             onOpenUser = onOpenUser,
                             onOpenIllust = onOpenIllust,
@@ -395,9 +389,8 @@ fun IllustDetailRoute(
                 }
             }
 
-            val actionIllust = illust
+            val actionIllust = activeIllust
             if (actionIllust != null) {
-                val pageToOpen = if (actionIllust.isGif()) 0 else currentPage
                 val favoriteTint = MaterialTheme.extendedColors.favorite
                 val actions = buildList {
                     add(
@@ -406,7 +399,7 @@ fun IllustDetailRoute(
                             label = stringResource(R.string.illust_action_fullscreen),
                             accent = SettingAccentViolet,
                             tourTarget = AppTourTarget.ILLUST_ACTION_FULLSCREEN,
-                            onClick = { onOpenViewer(actionIllust.id, pageToOpen) },
+                            onClick = { onOpenViewer(actionIllust.id, if (actionIllust.isGif()) 0 else pagingState.currentPage) },
                         ),
                     )
                     add(
@@ -465,11 +458,30 @@ fun IllustDetailRoute(
                     )
                 }
                 val tourVisible = LocalAppTourRevealState.current?.isVisible == true
+                val panelAction = if (tourVisible) null else BottomBarPanelAction(
+                    icon = Icons.Filled.MoreVert,
+                    labelRes = R.string.illust_quick_actions,
+                    enabled = autoHideController.isVisible && !illustPagerState.isScrollInProgress && !menuExpanded,
+                ) { enabled, dismiss ->
+                    IllustQuickActions(
+                        pageCount = activePages.size,
+                        currentPage = currentPage,
+                        isAnimated = actionIllust.isGif(),
+                        reverseImageUrl = reverseImageUrl,
+                        enabled = enabled,
+                        onSelectPage = pagingState::jumpToPage,
+                        onOpenBookmarkSettings = viewModel.bookmarkEditor::open,
+                        onDownload = viewModel::download,
+                        onDismiss = dismiss,
+                    )
+                }
                 DetailActionBottomBar(
                     actions = actions,
                     visible = autoHideController.isVisible || tourVisible,
                     style = navBarStyle,
                     modifier = Modifier.align(Alignment.BottomCenter),
+                    panelAction = panelAction,
+                    panelState = panelState,
                 )
             }
         }

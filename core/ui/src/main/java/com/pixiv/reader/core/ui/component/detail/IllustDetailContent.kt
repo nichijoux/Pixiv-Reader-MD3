@@ -30,11 +30,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Collections
@@ -164,6 +166,7 @@ fun rememberFavoriteBounceScale(targetKey: Any?, isBookmarked: Boolean): Float {
 fun ReverseSearchMenuItems(
     imageUrl: String?,
     onDismiss: () -> Unit,
+    enabled: Boolean = true,
 ) {
     if (imageUrl.isNullOrBlank()) return
     val context = LocalContext.current
@@ -173,6 +176,7 @@ fun ReverseSearchMenuItems(
     )
     items.forEach { (labelRes, targetUrl) ->
         DropdownMenuItem(
+            enabled = enabled,
             text = { Text(stringResource(labelRes)) },
             leadingIcon = { Icon(Icons.Filled.ImageSearch, contentDescription = null) },
             onClick = {
@@ -221,6 +225,28 @@ data class IllustDetailStrings(
     val comments: String,
 )
 
+class IllustDetailPagingState internal constructor(
+    internal val pagerState: PagerState,
+    internal val gridState: LazyStaggeredGridState,
+) {
+    val currentPage: Int get() = pagerState.currentPage
+
+    fun jumpToPage(page: Int) {
+        if (page !in 0 until pagerState.pageCount) return
+        pagerState.requestScrollToPage(page)
+        if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) {
+            gridState.requestScrollToItem(0)
+        }
+    }
+}
+
+@Composable
+fun rememberIllustDetailPagingState(pageCount: Int): IllustDetailPagingState {
+    val pagerState = rememberPagerState(pageCount = { pageCount.coerceAtLeast(1) })
+    val gridState = rememberLazyStaggeredGridState()
+    return remember(pagerState, gridState) { IllustDetailPagingState(pagerState, gridState) }
+}
+
 /**
  * 传入 [seed] 时即使 [pages] 为空也先渲染 pager 占位，确保 hero 共享元素自进入详情起由单一容器独占；
  * 需同时传 [heroIllustId] 在 [illust] 到达前锚定共享元素 key。
@@ -233,7 +259,7 @@ fun IllustDetailContent(
     ugoiraState: UgoiraState,
     relatedItems: List<Illust>,
     strings: IllustDetailStrings = defaultIllustDetailStrings(),
-    onPageChange: (Int) -> Unit,
+    onPageChange: (Int) -> Unit = {},
     onOpenViewer: (Int) -> Unit,
     onOpenUser: (Long) -> Unit,
     onOpenIllust: (Long) -> Unit,
@@ -261,6 +287,7 @@ fun IllustDetailContent(
     onRetryRelated: () -> Unit = {},
     onToggleRelatedFavorite: ((Long, Boolean) -> Unit)? = null,
     onOpenBookmarkUsers: (() -> Unit)? = null,
+    pagingState: IllustDetailPagingState? = null,
 ) {
     val currentIllustId = illust?.id ?: heroIllustId ?: 0L
     val contentFilter = LocalContentFilter.current
@@ -277,7 +304,7 @@ fun IllustDetailContent(
     val latestCanShowRelated by rememberUpdatedState(canShowRelated)
     val latestHasPager by rememberUpdatedState(hasPager)
 
-    val gridState = rememberLazyStaggeredGridState()
+    val gridState = pagingState?.gridState ?: rememberLazyStaggeredGridState()
     val scope = rememberCoroutineScope()
     val haptic = rememberHapticCue()
     val motionScheme = MaterialTheme.motionScheme
@@ -439,6 +466,7 @@ fun IllustDetailContent(
                             ?.takeIf { it.width > 0 && it.height > 0 }
                             ?.let { it.width.toFloat() / it.height.toFloat() },
                         seed = seed,
+                        state = pagingState?.pagerState,
                     )
                 }
             }
@@ -641,6 +669,7 @@ fun IllustPagePager(
     placeholderUrl: String? = null,
     fallbackRatio: Float? = null,
     seed: HeroSeed? = null,
+    state: PagerState? = null,
 ) {
     val context = LocalContext.current
     val useOriginalDetail = LocalIllustDisplayConfig.current.shouldUseOriginalDetail()
@@ -651,7 +680,7 @@ fun IllustPagePager(
     }
     val placeholderOnly = pages.isEmpty() && seed != null
     val placeholderRatio = seed?.aspectRatio ?: fallbackRatio ?: 1.5f
-    val pagerState = rememberPagerState(
+    val pagerState = state ?: rememberPagerState(
         pageCount = { if (pages.isEmpty() && seed != null) 1 else pages.size },
     )
     val currentPage = pagerState.currentPage

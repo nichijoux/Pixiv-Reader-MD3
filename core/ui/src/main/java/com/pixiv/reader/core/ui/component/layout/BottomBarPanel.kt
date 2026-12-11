@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -37,6 +38,7 @@ import com.pixiv.reader.core.ui.theme.Spacing
 data class BottomBarPanelAction(
     val icon: ImageVector,
     @StringRes val labelRes: Int,
+    val enabled: Boolean = true,
     val content: @Composable (enabled: Boolean, dismiss: () -> Unit) -> Unit,
 )
 
@@ -55,7 +57,7 @@ fun BottomBarPanelEffect(
 }
 
 @Stable
-internal class BottomBarPanelState {
+class BottomBarPanelState {
     var expanded by mutableStateOf(false)
         private set
 
@@ -67,7 +69,7 @@ internal class BottomBarPanelState {
         expanded = false
     }
 
-    fun updateAvailability(available: Boolean) {
+    internal fun updateAvailability(available: Boolean) {
         if (!available) dismiss()
     }
 }
@@ -80,10 +82,40 @@ internal fun rememberBottomBarPanelState(context: Any?, available: Boolean): Bot
 }
 
 @Composable
-internal fun floatingBottomBarHeightPx(navigationBarInset: Boolean = true): Float {
+internal fun bottomBarHeightPx(height: Dp, navigationBarInset: Boolean = true): Float {
     val density = LocalDensity.current
     val bottomInset = if (navigationBarInset) NavigationBarDefaults.windowInsets.getBottom(density) else 0
-    return with(density) { (FloatingNavBarHeight + FloatingNavBottomMargin).toPx() } + bottomInset
+    return with(density) { height.toPx() } + bottomInset
+}
+
+@Composable
+internal fun BottomBarPanelOverlay(
+    action: BottomBarPanelAction,
+    panelState: BottomBarPanelState,
+    enabled: Boolean,
+    anchorEndInset: Dp,
+    bottomPadding: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val expanded = enabled && panelState.expanded
+    val scheme = MaterialTheme.colorScheme
+    BoxWithConstraints(modifier.widthIn(max = 320.dp).fillMaxWidth()) {
+        ExpandableBottomPanel(
+            expanded = expanded,
+            anchorPivotX = 1f - anchorEndInset / maxWidth.coerceAtLeast(1.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = bottomPadding),
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = scheme.surfaceContainerHigh,
+                shape = AppShapes.large,
+                shadowElevation = 6.dp,
+                border = BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
+            ) {
+                action.content(expanded, panelState::dismiss)
+            }
+        }
+    }
 }
 
 @Composable
@@ -105,28 +137,16 @@ internal fun FloatingBottomBar(
             .padding(bottom = FloatingNavBottomMargin),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        BoxWithConstraints(Modifier.widthIn(max = FloatingNavMaxWidth).fillMaxWidth()) {
+        Box(Modifier.widthIn(max = FloatingNavMaxWidth).fillMaxWidth()) {
             if (action != null) {
-                val panelWidth = maxWidth.coerceAtMost(320.dp)
-                ExpandableBottomPanel(
-                    expanded = expanded,
-                    anchorPivotX = 1f - (FloatingNavBarHeight / 2) / panelWidth.coerceAtLeast(1.dp),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .widthIn(max = panelWidth)
-                        .fillMaxWidth()
-                        .padding(bottom = FloatingNavBarHeight + Spacing.smPlus),
-                ) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = scheme.surfaceContainerHigh,
-                        shape = AppShapes.large,
-                        shadowElevation = 6.dp,
-                        border = BorderStroke(0.5.dp, outline),
-                    ) {
-                        action.content(expanded, panelState::dismiss)
-                    }
-                }
+                BottomBarPanelOverlay(
+                    action = action,
+                    panelState = panelState,
+                    enabled = enabled,
+                    anchorEndInset = FloatingNavBarHeight / 2,
+                    bottomPadding = FloatingNavBarHeight + Spacing.smPlus,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                )
             }
             Row(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
@@ -157,6 +177,7 @@ internal fun FloatingBottomBar(
                         borderColor = outline,
                         expandedBorderColor = scheme.outlineVariant,
                         size = FloatingNavBarHeight,
+                        enabled = enabled,
                         collapsedContent = { Icon(action.icon, null, Modifier.size(24.dp), tint = scheme.onSurface) },
                     )
                 }

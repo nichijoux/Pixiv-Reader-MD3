@@ -163,6 +163,7 @@ fun ExpandablePanelTriggerButton(
     modifier: Modifier = Modifier,
     size: Dp = 60.dp,
     shadowElevation: Dp = 6.dp,
+    enabled: Boolean = true,
     collapsedContent: @Composable () -> Unit,
     expandedContent: @Composable () -> Unit = {
         Icon(
@@ -231,6 +232,7 @@ fun ExpandablePanelTriggerButton(
                 .clickable(
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,
+                    enabled = enabled,
                     role = Role.Button,
                     onClick = {
                         haptic(PixivHaptics.HapticCue.TOGGLE)
