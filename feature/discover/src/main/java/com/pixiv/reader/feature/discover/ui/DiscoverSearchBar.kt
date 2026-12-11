@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -43,6 +44,7 @@ internal fun SearchField(
     onSearch: () -> Unit,
     onClear: () -> Unit,
     onOpenFilter: () -> Unit,
+    onOpenReverseSearch: (() -> Unit)? = null,
     showFilter: Boolean = true,
     activeFilterCount: Int = 0,
     fieldModifier: Modifier = Modifier,
@@ -71,6 +73,13 @@ internal fun SearchField(
                             Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_clear))
                         }
                         TextButton(onClick = onSearch) { Text(stringResource(R.string.search_action)) }
+                    } else if (onOpenReverseSearch != null) {
+                        IconButton(onClick = onOpenReverseSearch) {
+                            Icon(
+                                Icons.Filled.ImageSearch,
+                                contentDescription = stringResource(R.string.discover_entry_reverse_search),
+                            )
+                        }
                     }
                 }
             },

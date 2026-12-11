@@ -18,6 +18,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import java.io.File
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -682,6 +684,19 @@ private fun StandardFontSize(fontScale: Float?, content: @Composable () -> Unit)
 
     private fun handleIntent(intent: Intent?) {
         if (intent?.action == Intent.ACTION_SEND) {
+            if (intent.type?.startsWith("image/") == true) {
+                val streamUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                val cachedUri = streamUri?.let(::copySharedImageToCache)
+                if (cachedUri == null) {
+                    pendingInvalidShare = true
+                    return
+                }
+                pendingDeepLink = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("pixiv://reverse_search?uri=${Uri.encode(cachedUri.toString())}"),
+                )
+                return
+            }
             val link = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { PixivUrlParser.parse(it.toString()) }
             if (link == null) {
                 pendingInvalidShare = true
@@ -700,13 +715,28 @@ private fun StandardFontSize(fontScale: Float?, content: @Composable () -> Unit)
                 if (uri.host == "account" && uri.path == "/login") {
                     // OAuth 库可能只校验 scheme，先按 host/path 区分登录回调 pixiv://account/login 与作品深链
                     if (sessionRepository.isOAuthCallback(uri)) sessionRepository.onOAuthCallback(uri)
-                } else if (uri.host in setOf("illust", "novel", "series", "manga_series", "tag", "reader", "user", "downloads")) {
+                } else if (uri.host in setOf("illust", "novel", "series", "manga_series", "tag", "reader", "user", "downloads", "reverse_search")) {
                     // 重建仅含 URI 的 Intent，防外部任务标志触发 Navigation 重启 Activity
                     pendingDeepLink = Intent(Intent.ACTION_VIEW, uri)
                 }
             }
         }
     }
+
+    /** 将外部应用通过 ACTION_SEND 分享的图片落盘到 cache，避免临时 URI 授权在跨导航或解锁后失效。 */
+    private fun copySharedImageToCache(source: Uri): Uri? = runCatching {
+        val dir = File(cacheDir, "reverse_search").apply { mkdirs() }
+        dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(5)?.forEach { it.delete() }
+        val target = File(dir, "shared_${System.currentTimeMillis()}.img")
+        contentResolver.openInputStream(source)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: return null
+        if (target.length() <= 0L) {
+            target.delete()
+            return null
+        }
+        Uri.fromFile(target)
+    }.getOrNull()
 
     private fun buildInternalLinkIntent(type: PixivLinkType, id: Long, tag: String? = null): Intent {
         if (type == PixivLinkType.TAG) {

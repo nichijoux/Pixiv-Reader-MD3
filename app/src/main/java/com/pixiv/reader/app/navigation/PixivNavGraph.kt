@@ -50,6 +50,7 @@ import com.pixiv.reader.core.comment.ui.CommentListRoute
 import com.pixiv.reader.feature.discover.ui.AiRankingRoute
 import com.pixiv.reader.feature.discover.ui.EraRankingRoute
 import com.pixiv.reader.feature.discover.ui.PixivisionRoute
+import com.pixiv.reader.feature.discover.ui.ReverseSearchRoute
 import com.pixiv.reader.feature.discover.ui.UserRankingRoute
 import com.pixiv.reader.feature.discover.ui.WallpaperRankingRoute
 import com.pixiv.reader.feature.illust.IllustBookmarkUsersRoute
@@ -111,6 +112,7 @@ const val ROUTE_USER_RANKING = "user_ranking"
 const val ROUTE_AI_RANKING = "ai_ranking"
 const val ROUTE_ERA_RANKING = "era_ranking"
 const val ROUTE_WALLPAPER_RANKING = "wallpaper_ranking"
+const val ROUTE_REVERSE_SEARCH = "reverse_search?uri={uri}"
 const val ROUTE_HISTORY = "history"
 const val ROUTE_BOOKMARKS = "bookmarks"
 const val ROUTE_WATCHLIST = "watchlist"
@@ -487,6 +489,17 @@ fun PixivNavGraph(
             )
         }
         composable(ROUTE_PIXIVISION) { PixivisionRoute(onBack = navigator::back) }
+        composable(
+            route = ROUTE_REVERSE_SEARCH,
+            arguments = listOf(nullableStringArg("uri")),
+            deepLinks = listOf(navDeepLink { uriPattern = "pixiv://reverse_search?uri={uri}" }),
+        ) {
+            ReverseSearchRoute(
+                onBack = navigator::back,
+                onOpenIllust = navigator::openIllust,
+                onOpenUser = navigator::openUser,
+            )
+        }
         composable(ROUTE_USER_RANKING) {
             UserRankingRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
         }
@@ -631,6 +644,10 @@ internal class AppNavigator(val nav: NavHostController) {
     fun openImage(url: String, title: String) = open("image_preview?url=${Uri.encode(url)}&title=${Uri.encode(title)}")
     fun openFanboxWeb(url: String, title: String) = open("fanbox_web?url=${Uri.encode(url)}&title=${Uri.encode(title)}")
     fun openComicWork(workId: Long) = open("comic_work/$workId")
+    fun openReverseSearch(uri: String? = null) {
+        val route = if (uri.isNullOrBlank()) "reverse_search" else "reverse_search?uri=${Uri.encode(uri)}"
+        open(route)
+    }
     fun openSettings(category: MeSettingsCategory) = open("settings/${category.routeValue}")
     fun searchIllustTag(tag: String) = nav.navigateTagSearch(tag, TagType.ILLUST)
     fun searchNovelTag(tag: String) = nav.navigateTagSearch(tag, TagType.NOVEL)

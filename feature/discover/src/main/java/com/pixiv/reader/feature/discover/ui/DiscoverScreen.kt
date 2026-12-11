@@ -35,6 +35,7 @@ fun DiscoverRoute(
     onOpenAiRanking: () -> Unit = {},
     onOpenEraRanking: () -> Unit = {},
     onOpenWallpaperRanking: () -> Unit = {},
+    onOpenReverseSearch: () -> Unit = {},
     modifier: Modifier = Modifier,
     initialQuery: String? = null,
     // 仅 initialQuery 非空时生效；null 不切换当前类型
@@ -106,6 +107,7 @@ fun DiscoverRoute(
                 onSearch = submitSearch,
                 onClear = viewModel::clearSearch,
                 onOpenFilter = { showFilter = true },
+                onOpenReverseSearch = onOpenReverseSearch,
                 showFilter = type != SearchType.USER,
                 activeFilterCount = activeFilterCount,
                 fieldModifier = modifier,
@@ -139,6 +141,7 @@ fun DiscoverRoute(
                     onOpenAiRanking = onOpenAiRanking,
                     onOpenEraRanking = onOpenEraRanking,
                     onOpenWallpaperRanking = onOpenWallpaperRanking,
+                    onOpenReverseSearch = onOpenReverseSearch,
                 )
             }
         }

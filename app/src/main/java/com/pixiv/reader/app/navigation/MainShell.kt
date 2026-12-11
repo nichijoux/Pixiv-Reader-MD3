@@ -461,6 +461,7 @@ internal fun MainShell(
                             onOpenAiRanking = { navigator.open(ROUTE_AI_RANKING) },
                             onOpenEraRanking = { navigator.open(ROUTE_ERA_RANKING) },
                             onOpenWallpaperRanking = { navigator.open(ROUTE_WALLPAPER_RANKING) },
+                            onOpenReverseSearch = { navigator.openReverseSearch() },
                             initialQuery = activeSearch?.query,
                             initialTagType = activeSearch?.tagType,
                             modifier = Modifier.searchBarHeroBounds(
