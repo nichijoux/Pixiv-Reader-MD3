@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.feature.discover.R
@@ -54,9 +55,14 @@ internal fun SearchField(
             .fillMaxWidth()
             .heroReturnChrome()
             .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = Spacing.mdPlus, vertical = Spacing.sm),
+            .padding(
+                start = Spacing.lg,
+                end = if (showFilter) Spacing.xs else Spacing.lg,
+                top = Spacing.sm,
+                bottom = Spacing.sm,
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
         OutlinedTextField(
             value = query,
@@ -64,16 +70,35 @@ internal fun SearchField(
             modifier = Modifier
                 .weight(1f)
                 .then(fieldModifier),
-            placeholder = { Text(stringResource(R.string.search_placeholder)) },
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.search_placeholder),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (query.isNotBlank()) {
-                        IconButton(onClick = onClear) {
-                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_clear))
+            trailingIcon = when {
+                query.isNotBlank() -> {
+                    {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onClear) {
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_clear))
+                            }
+                            TextButton(onClick = onSearch) {
+                                Text(
+                                    text = stringResource(R.string.search_action),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
-                        TextButton(onClick = onSearch) { Text(stringResource(R.string.search_action)) }
-                    } else if (onOpenReverseSearch != null) {
+                    }
+                }
+                onOpenReverseSearch != null -> {
+                    {
                         IconButton(onClick = onOpenReverseSearch) {
                             Icon(
                                 Icons.Filled.ImageSearch,
@@ -82,6 +107,7 @@ internal fun SearchField(
                         }
                     }
                 }
+                else -> null
             },
             singleLine = true,
             shape = AppShapes.pill,

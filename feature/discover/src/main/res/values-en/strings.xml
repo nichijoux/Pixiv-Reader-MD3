@@ -9,7 +9,6 @@
     <string name="search_clear">Clear</string>
     <string name="search_action">Search</string>
     <string name="search_filter">Filter</string>
-    <string name="search_quick_filters">quick filters</string>
     <string name="search_history_title">Search history</string>
     <string name="search_history_clear">Clear all</string>
     <string name="search_history_clear_title">Clear search history?</string>

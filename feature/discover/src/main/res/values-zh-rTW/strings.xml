@@ -9,7 +9,6 @@
     <string name="search_clear">清除</string>
     <string name="search_action">搜尋</string>
     <string name="search_filter">篩選</string>
-    <string name="search_quick_filters">快速篩選</string>
     <string name="search_history_title">搜尋歷史</string>
     <string name="search_history_clear">清空</string>
     <string name="search_history_clear_title">清空搜尋歷史？</string>
