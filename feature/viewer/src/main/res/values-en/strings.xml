@@ -37,4 +37,6 @@
     <string name="viewer_orientation_vertical">Vertical pager</string>
     <string name="viewer_orientation_seamless">Seamless vertical</string>
     <string name="viewer_menu_volume_key_paging">Volume key page turn</string>
+    <string name="viewer_cd_scrubber_expand">Expand page progress panel</string>
+    <string name="viewer_cd_scrubber_collapse">Collapse page progress panel</string>
 </resources>

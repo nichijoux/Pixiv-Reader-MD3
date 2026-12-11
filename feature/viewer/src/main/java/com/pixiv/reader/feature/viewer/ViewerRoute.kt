@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
@@ -100,6 +102,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -124,6 +127,8 @@ import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.input.PillSelectSectionHeader
+import com.pixiv.reader.core.ui.component.layout.ExpandableBottomPanel
+import com.pixiv.reader.core.ui.component.layout.ExpandablePanelTriggerButton
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Sizes
@@ -146,7 +151,6 @@ fun ViewerRoute(
     onBack: () -> Unit,
     viewModel: ViewerViewModel = hiltViewModel(),
 ) {
-    BackHandler(onBack = onBack)
     val illust by viewModel.illust.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val loadError by viewModel.loadError.collectAsStateWithLifecycle()
@@ -180,6 +184,14 @@ fun ViewerRoute(
     var activeOverlay by remember { mutableStateOf<ViewerOverlay?>(null) }
     // 仅单击图片区切换显隐，滑动翻页不影响
     var barsVisible by remember { mutableStateOf(true) }
+    var scrubberExpanded by remember(illust?.id) { mutableStateOf(false) }
+    BackHandler {
+        if (scrubberExpanded) {
+            scrubberExpanded = false
+        } else {
+            onBack()
+        }
+    }
     // 全屏沉浸：工具栏收起时联动隐藏系统状态栏与导航栏，退出时恢复
     val view = LocalView.current
     LaunchedEffect(barsVisible) {
@@ -325,7 +337,11 @@ fun ViewerRoute(
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.Escape -> {
-                        if (activeOverlay != null) activeOverlay = null else onBack()
+                        when {
+                            activeOverlay != null -> activeOverlay = null
+                            scrubberExpanded -> scrubberExpanded = false
+                            else -> onBack()
+                        }
                         true
                     }
                     Key.DirectionRight, Key.PageDown, Key.Spacebar -> {
@@ -519,6 +535,12 @@ fun ViewerRoute(
         }
 
         val showBars = barsVisible && !isDraggingToDismiss
+        val hasMultiPage = pages.size > 1 && !isGif
+        LaunchedEffect(showBars, hasMultiPage, activeOverlay, bookmarkEditorOpen) {
+            if (!showBars || !hasMultiPage || activeOverlay != null || bookmarkEditorOpen) {
+                scrubberExpanded = false
+            }
+        }
         AnimatedVisibility(
             visible = showBars,
             enter = slideInVertically { -it } + fadeIn(),
@@ -729,47 +751,126 @@ fun ViewerRoute(
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
-                        ),
-                    )
-                    .navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.BottomCenter,
             ) {
-                if (pages.size > 1 && !isGif) {
-                    ViewerPageScrubber(
-                        currentIndex = currentIndex,
-                        pages = pages,
-                        onJumpToPage = { target ->
-                            syncedPage = target
-                            scope.launch {
-                                if (orientation == ViewerOrientation.SEAMLESS) {
-                                    listState.scrollToItem(target)
-                                } else {
-                                    pagerState.scrollToPage(target)
-                                }
-                            }
-                        },
-                    )
-                }
-                ViewerActionBar(
-                    modifier = Modifier,
-                    illustId = illust?.id ?: 0L,
-                    isBookmarked = isBookmarked,
-                    isGif = isGif,
-                    isOriginal = isOriginal,
-                    onBookmark = viewModel::toggleBookmark,
-                    onDownload = onDownloadCurrent,
-                    onWallpaper = { if (!isGif) activeOverlay = ViewerOverlay.WALLPAPER_CONFIRM },
-                    onOriginal = viewModel::toggleOriginal,
+                // 固定高度渐变垫底，避免展开进度面板或拖动缩略图预览时背景遮罩高度突变
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                            ),
+                        )
+                        .navigationBarsPadding()
+                        .height(116.dp),
                 )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = Spacing.lg)
+                        .padding(bottom = Spacing.md),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (hasMultiPage) {
+                        ExpandableBottomPanel(
+                            expanded = scrubberExpanded,
+                            anchorPivotX = 0.88f,
+                            modifier = Modifier
+                                .widthIn(max = 312.dp)
+                                .fillMaxWidth(),
+                        ) {
+                            ViewerPageScrubber(
+                                currentIndex = currentIndex,
+                                pages = pages,
+                                onJumpToPage = { target ->
+                                    syncedPage = target
+                                    scope.launch {
+                                        if (orientation == ViewerOrientation.SEAMLESS) {
+                                            listState.scrollToItem(target)
+                                        } else {
+                                            pagerState.scrollToPage(target)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = Spacing.smPlus),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.padding(top = Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
+                    ) {
+                        ViewerActionBar(
+                            illustId = illust?.id ?: 0L,
+                            isBookmarked = isBookmarked,
+                            isGif = isGif,
+                            isOriginal = isOriginal,
+                            onBookmark = viewModel::toggleBookmark,
+                            onDownload = onDownloadCurrent,
+                            onWallpaper = { if (!isGif) activeOverlay = ViewerOverlay.WALLPAPER_CONFIRM },
+                            onOriginal = viewModel::toggleOriginal,
+                        )
+                        if (hasMultiPage) {
+                            ExpandablePanelTriggerButton(
+                                expanded = scrubberExpanded,
+                                onClick = { scrubberExpanded = !scrubberExpanded },
+                                contentDescription = stringResource(
+                                    if (scrubberExpanded) {
+                                        R.string.viewer_cd_scrubber_collapse
+                                    } else {
+                                        R.string.viewer_cd_scrubber_expand
+                                    },
+                                ),
+                                containerColor = ImageScrim,
+                                expandedContainerColor = Color(0xD92C2C32),
+                                contentColor = Color.White,
+                                borderColor = Color.White.copy(alpha = 0.14f),
+                                expandedBorderColor = Color.White.copy(alpha = 0.28f),
+                                size = FloatingToolbarDefaults.ContainerSize,
+                                shadowElevation = 0.dp,
+                                collapsedContent = {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.LinearScale,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Text(
+                                            text = "${currentIndex + 1}/${pages.size}",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            color = Color.White.copy(alpha = 0.85f),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
 
+        val notificationBottomPadding by animateDpAsState(
+            targetValue = if (scrubberExpanded) 152.dp else 100.dp,
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+            label = "viewerNotificationBottom",
+        )
         NotificationHost(
             state = notificationHostState,
             modifier = Modifier
@@ -778,7 +879,7 @@ fun ViewerRoute(
                 .padding(
                     start = Spacing.xl,
                     end = Spacing.xl,
-                    bottom = if (pages.size > 1 && !isGif) 132.dp else 100.dp,
+                    bottom = notificationBottomPadding,
                 ),
         )
     }
@@ -883,6 +984,7 @@ private fun ViewerPageScrubber(
     currentIndex: Int,
     pages: List<IllustPageInfo>,
     onJumpToPage: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val pageCount = pages.size
     val maxIndex = (pageCount - 1).coerceAtLeast(1)
@@ -895,10 +997,7 @@ private fun ViewerPageScrubber(
     val labelStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
 
     Column(
-        modifier = Modifier
-            .padding(horizontal = Spacing.xl, vertical = Spacing.xxs)
-            .widthIn(max = 264.dp)
-            .fillMaxWidth(),
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -945,13 +1044,13 @@ private fun ViewerPageScrubber(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(30.dp)
+                .height(46.dp)
                 .clip(AppShapes.pill)
                 .background(ImageScrim)
-                .border(0.5.dp, Color.White.copy(alpha = 0.14f), AppShapes.pill)
-                .padding(horizontal = Spacing.smPlus),
+                .border(0.5.dp, Color.White.copy(alpha = 0.16f), AppShapes.pill)
+                .padding(horizontal = Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             Text(
                 text = "${shownIndex + 1}",
@@ -962,10 +1061,10 @@ private fun ViewerPageScrubber(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(30.dp)
+                    .height(46.dp)
                     .pointerInput(Unit) {
                         detectTapGestures { offset ->
-                            val paddingPx = 6.dp.toPx()
+                            val paddingPx = 8.dp.toPx()
                             val usable = (size.width - paddingPx * 2f).coerceAtLeast(1f)
                             val fraction = ((offset.x - paddingPx) / usable).coerceIn(0f, 1f)
                             val target = scrubberPageIndex(fraction, pageCountState)
@@ -975,7 +1074,7 @@ private fun ViewerPageScrubber(
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragStart = { offset ->
-                                val paddingPx = 6.dp.toPx()
+                                val paddingPx = 8.dp.toPx()
                                 val usable = (size.width - paddingPx * 2f).coerceAtLeast(1f)
                                 val fraction = ((offset.x - paddingPx) / usable).coerceIn(0f, 1f)
                                 draggingFraction = fraction
@@ -984,7 +1083,7 @@ private fun ViewerPageScrubber(
                             },
                             onHorizontalDrag = { change, _ ->
                                 change.consume()
-                                val paddingPx = 6.dp.toPx()
+                                val paddingPx = 8.dp.toPx()
                                 val usable = (size.width - paddingPx * 2f).coerceAtLeast(1f)
                                 val fraction = ((change.position.x - paddingPx) / usable).coerceIn(0f, 1f)
                                 draggingFraction = fraction
@@ -1005,9 +1104,9 @@ private fun ViewerPageScrubber(
             ) {
                 val isDragging = draggingFraction != null
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val trackHeight = 3.dp.toPx()
-                    val thumbRadius = if (isDragging) 6.dp.toPx() else 4.5.dp.toPx()
-                    val horizontalPad = 6.dp.toPx()
+                    val trackHeight = 3.5.dp.toPx()
+                    val thumbRadius = if (isDragging) 7.dp.toPx() else 5.dp.toPx()
+                    val horizontalPad = 8.dp.toPx()
                     val trackLeft = horizontalPad
                     val trackWidth = (size.width - horizontalPad * 2f).coerceAtLeast(1f)
                     val centerY = size.height / 2f
@@ -1022,7 +1121,7 @@ private fun ViewerPageScrubber(
                     val activeWidth = (trackWidth * shownFraction).coerceIn(0f, trackWidth)
                     if (activeWidth > 0f) {
                         drawRoundRect(
-                            color = Color.White.copy(alpha = 0.9f),
+                            color = Color.White.copy(alpha = 0.92f),
                             topLeft = Offset(trackLeft, centerY - trackHeight / 2f),
                             size = Size(activeWidth, trackHeight),
                             cornerRadius = corner,
@@ -1057,55 +1156,48 @@ private fun ViewerActionBar(
     onOriginal: () -> Unit,
 ) {
     val favoriteScale = rememberFavoriteBounceScale(illustId, isBookmarked)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = Spacing.xs, bottom = Spacing.md),
-        contentAlignment = Alignment.Center,
+    HorizontalFloatingToolbar(
+        expanded = true,
+        // 纯黑背景图上给悬浮胶囊补极淡白描边，避免边界融进背景
+        modifier = modifier.border(0.5.dp, Color.White.copy(alpha = 0.14f), AppShapes.pill),
+        colors = FloatingToolbarDefaults.standardFloatingToolbarColors().copy(
+            // 黑底浏览场景：统一 ImageScrim（70% 黑）+ 白色/遮罩红内容
+            toolbarContainerColor = ImageScrim,
+            toolbarContentColor = Color.White,
+        ),
     ) {
-        HorizontalFloatingToolbar(
-            expanded = true,
-            // 纯黑背景图上给悬浮胶囊补极淡白描边，避免边界融进背景
-            modifier = Modifier.border(0.5.dp, Color.White.copy(alpha = 0.14f), AppShapes.pill),
-            colors = FloatingToolbarDefaults.standardFloatingToolbarColors().copy(
-                // 黑底浏览场景：统一 ImageScrim（70% 黑）+ 白色/遮罩红内容
-                toolbarContainerColor = ImageScrim,
-                toolbarContentColor = Color.White,
-            ),
+        IconButton(onClick = onBookmark) {
+            Icon(
+                imageVector = if (isBookmarked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = stringResource(if (isBookmarked) R.string.viewer_cd_unbookmark else R.string.viewer_cd_bookmark),
+                tint = if (isBookmarked) MaterialTheme.extendedColors.favoriteOnScrim else Color.White,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = favoriteScale
+                    scaleY = favoriteScale
+                },
+            )
+        }
+        IconButton(onClick = onDownload) {
+            Icon(
+                imageVector = Icons.Filled.Download,
+                contentDescription = stringResource(R.string.viewer_cd_download_original),
+            )
+        }
+        IconButton(onClick = onWallpaper, enabled = !isGif) {
+            Icon(
+                imageVector = Icons.Filled.Wallpaper,
+                contentDescription = stringResource(R.string.viewer_cd_set_wallpaper),
+            )
+        }
+        FilledIconToggleButton(
+            checked = isOriginal,
+            onCheckedChange = { onOriginal() },
+            enabled = !isGif,
         ) {
-            IconButton(onClick = onBookmark) {
-                Icon(
-                    imageVector = if (isBookmarked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = stringResource(if (isBookmarked) R.string.viewer_cd_unbookmark else R.string.viewer_cd_bookmark),
-                    tint = if (isBookmarked) MaterialTheme.extendedColors.favoriteOnScrim else Color.White,
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = favoriteScale
-                        scaleY = favoriteScale
-                    },
-                )
-            }
-            IconButton(onClick = onDownload) {
-                Icon(
-                    imageVector = Icons.Filled.Download,
-                    contentDescription = stringResource(R.string.viewer_cd_download_original),
-                )
-            }
-            IconButton(onClick = onWallpaper, enabled = !isGif) {
-                Icon(
-                    imageVector = Icons.Filled.Wallpaper,
-                    contentDescription = stringResource(R.string.viewer_cd_set_wallpaper),
-                )
-            }
-            FilledIconToggleButton(
-                checked = isOriginal,
-                onCheckedChange = { onOriginal() },
-                enabled = !isGif,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.HighQuality,
-                    contentDescription = stringResource(R.string.viewer_cd_view_original),
-                )
-            }
+            Icon(
+                imageVector = Icons.Filled.HighQuality,
+                contentDescription = stringResource(R.string.viewer_cd_view_original),
+            )
         }
     }
 }

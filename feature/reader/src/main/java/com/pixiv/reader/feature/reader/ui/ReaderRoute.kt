@@ -2,6 +2,7 @@ package com.pixiv.reader.feature.reader.ui
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -217,8 +218,18 @@ fun ReaderRoute(
     var activeSheet by remember { mutableStateOf<ReaderSheet?>(null) }
     var pageInfo by remember { mutableStateOf(0 to 0) }
     var barsVisible by remember { mutableStateOf(false) }
+    var progressPanelExpanded by remember { mutableStateOf(false) }
     var jumpToChar by remember { mutableStateOf<Int?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+
+    LaunchedEffect(barsVisible, activeSheet) {
+        if (!barsVisible || activeSheet != null) {
+            progressPanelExpanded = false
+        }
+    }
+    BackHandler(enabled = progressPanelExpanded) {
+        progressPanelExpanded = false
+    }
 
     // 底栏进度条跳转所需的跨页列表（readerSurface 内经 SideEffect 回写，仅排版变化时更新）
     var chapterSpreads by remember { mutableStateOf<List<ReaderSpread>>(emptyList()) }
@@ -300,6 +311,7 @@ fun ReaderRoute(
                     event.key == Key.Escape -> {
                         when {
                             activeSheet != null -> activeSheet = null
+                            progressPanelExpanded -> progressPanelExpanded = false
                             barsVisible -> barsVisible = false
                             else -> onBack()
                         }
@@ -601,8 +613,13 @@ fun ReaderRoute(
 
         val canPrevChapter = tocIndex > 0
         val canNextChapter = tocIndex in 0 until toc.lastIndex
+        val progressLabel = if (prefs.pageMode != ReaderPageMode.SCROLL && pageInfo.second > 0) {
+            "${pageInfo.first + 1} / ${pageInfo.second}"
+        } else {
+            "$percentage%"
+        }
 
-        // 底栏浮层：进度卡片 + 目录 / 搜索 / 设置；进出场动画：从底部滑入 / 滑出 + 淡入淡出
+        // 底栏浮层：目录 / 搜索 / 设置 + 进度触发钮（点开丝滑浮出进度跳转面板）
         AnimatedVisibility(
             visible = barsVisible,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(tween(200)),
@@ -612,14 +629,26 @@ fun ReaderRoute(
             ReaderBottomToolBar(
                 themeColors = themeColors,
                 progressFraction = progressFraction,
+                progressLabel = progressLabel,
+                progressExpanded = progressPanelExpanded,
+                onToggleProgress = { progressPanelExpanded = !progressPanelExpanded },
                 onSeekFinished = onProgressSeek,
                 canPrevChapter = canPrevChapter,
                 canNextChapter = canNextChapter,
                 onPrevChapter = onPrevChapterRequest,
                 onNextChapter = onNextChapterRequest,
-                onToc = { activeSheet = ReaderSheet.Toc },
-                onSearch = { activeSheet = ReaderSheet.Search },
-                onSettings = { activeSheet = ReaderSheet.Settings() },
+                onToc = {
+                    progressPanelExpanded = false
+                    activeSheet = ReaderSheet.Toc
+                },
+                onSearch = {
+                    progressPanelExpanded = false
+                    activeSheet = ReaderSheet.Search
+                },
+                onSettings = {
+                    progressPanelExpanded = false
+                    activeSheet = ReaderSheet.Settings()
+                },
             )
         }
 

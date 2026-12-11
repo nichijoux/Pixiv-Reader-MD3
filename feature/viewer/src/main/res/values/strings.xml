@@ -37,4 +37,6 @@
     <string name="viewer_orientation_vertical">竖向翻页</string>
     <string name="viewer_orientation_seamless">无缝竖向</string>
     <string name="viewer_menu_volume_key_paging">音量键翻页</string>
+    <string name="viewer_cd_scrubber_expand">展开页码进度</string>
+    <string name="viewer_cd_scrubber_collapse">收起页码进度</string>
 </resources>
