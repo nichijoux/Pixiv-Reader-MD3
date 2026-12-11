@@ -32,6 +32,10 @@
     <string name="comic_reader_page_error">加载失败</string>
     <string name="comic_reader_page_retry">重试</string>
     <string name="comic_reader_page_indicator">%1$d / %2$d</string>
+    <string name="comic_reader_progress">页码进度</string>
+    <string name="comic_reader_progress_expand">展开页码进度，%1$s</string>
+    <string name="comic_reader_progress_collapse">收起页码进度，%1$s</string>
+    <string name="comic_reader_next">下一话</string>
     <string name="comic_reader_next_episode">下一话：%1$s</string>
     <string name="comic_reader_ended">已是最新一话</string>
 

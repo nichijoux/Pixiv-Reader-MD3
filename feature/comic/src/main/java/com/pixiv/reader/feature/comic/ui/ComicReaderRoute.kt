@@ -1,31 +1,49 @@
 package com.pixiv.reader.feature.comic.ui
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,11 +51,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -52,13 +82,17 @@ import com.pixiv.reader.core.ui.component.feedback.NotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.image.ZoomableVerticalCanvas
+import com.pixiv.reader.core.ui.component.layout.ExpandableBottomPanel
+import com.pixiv.reader.core.ui.component.layout.ExpandablePanelTriggerButton
+import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
-import kotlin.math.abs
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.comic.R
 import com.pixiv.reader.feature.comic.state.ComicPageUi
 import com.pixiv.reader.feature.comic.state.ComicReaderUiState
 import com.pixiv.reader.feature.comic.state.ComicReaderViewModel
+import com.pixiv.reader.feature.comic.state.comicPageAtViewportCenter
+import kotlin.math.roundToInt
 
 /**
  * 沉浸式竖向连续滚动（条漫）；页级失败可单页重试，末尾提供「下一话」续读入口。
@@ -134,34 +168,44 @@ private fun ComicReaderPager(
 ) {
     val episode = state.episode
     val listState = rememberLazyListState()
-    var chromeVisible by remember { mutableStateOf(true) }
-    // 页码取最接近视口垂直中心的页；列表为空时须钳位，否则 upperBound < 0 抛 IllegalArgumentException
-    val currentPage by remember(state.pages.size) {
+    val pageCount = state.pages.size
+    var chromeVisible by remember(episode.id) { mutableStateOf(true) }
+    var progressExpanded by remember(episode.id) { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(focusRequester) { focusRequester.requestFocus() }
+    BackHandler(enabled = progressExpanded) { progressExpanded = false }
+    val currentPage by remember(pageCount) {
         derivedStateOf {
-            val maxIndex = (state.pages.size - 1).coerceAtLeast(0)
-            val layoutInfo = listState.layoutInfo
-            val visible = layoutInfo.visibleItemsInfo
-            val centered = if (visible.isEmpty()) {
-                listState.firstVisibleItemIndex
-            } else {
-                val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
-                visible.minByOrNull { item ->
-                    abs((item.offset + item.size / 2) - viewportCenter)
-                }?.index ?: listState.firstVisibleItemIndex
-            }
-            centered.coerceIn(0, maxIndex)
+            comicPageAtViewportCenter(listState.layoutInfo, listState.firstVisibleItemIndex, pageCount)
         }
     }
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(Color.Black)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown || event.key != Key.Escape) {
+                    return@onPreviewKeyEvent false
+                }
+                when {
+                    progressExpanded -> progressExpanded = false
+                    chromeVisible -> chromeVisible = false
+                    else -> onBack()
+                }
+                true
+            }
+            .focusRequester(focusRequester)
+            .focusable(),
     ) {
+        val footerHeight = maxHeight / 2
         ZoomableVerticalCanvas(
             contentKey = episode.id,
             state = listState,
-            onToggleChrome = { chromeVisible = !chromeVisible },
+            onToggleChrome = {
+                chromeVisible = !chromeVisible
+                if (!chromeVisible) progressExpanded = false
+            },
             modifier = Modifier.fillMaxSize(),
         ) {
             // 元数据宽高在拉取时已确定，占位即按真实比例渲染，滚动无跳动
@@ -176,11 +220,10 @@ private fun ComicReaderPager(
                 )
             }
             item(key = "comic_reader_end") {
-                ComicReaderEndSection(episode.nextEpisode, onOpenNext)
+                ComicReaderEndSection(episode.nextEpisode, onOpenNext, footerHeight)
             }
         }
 
-        // 悬浮顶栏：返回 + 标题 + 页码指示（点击画面切换显隐）
         AnimatedVisibility(
             visible = chromeVisible,
             enter = fadeIn(),
@@ -216,16 +259,139 @@ private fun ComicReaderPager(
                         maxLines = 1,
                     )
                 }
-                Text(
-                    text = stringResource(
-                        R.string.comic_reader_page_indicator,
-                        currentPage + 1,
-                        state.pages.size,
+            }
+        }
+
+        AnimatedVisibility(
+            visible = chromeVisible,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            ComicReaderBottomBar(
+                currentPage = currentPage,
+                pageCount = pageCount,
+                expanded = progressExpanded,
+                onToggleProgress = { progressExpanded = !progressExpanded },
+                onJump = { page ->
+                    val layout = listState.layoutInfo
+                    val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
+                    listState.requestScrollToItem(page, -center)
+                },
+                nextEpisode = episode.nextEpisode,
+                onBack = onBack,
+                onOpenNext = onOpenNext,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ComicReaderBottomBar(
+    currentPage: Int,
+    pageCount: Int,
+    expanded: Boolean,
+    onToggleProgress: () -> Unit,
+    onJump: (Int) -> Unit,
+    nextEpisode: ComicEpisode?,
+    onBack: () -> Unit,
+    onOpenNext: (Long) -> Unit,
+) {
+    val outline = Color.White.copy(alpha = 0.14f)
+    val pageIndicator = stringResource(R.string.comic_reader_page_indicator, currentPage + 1, pageCount)
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))))
+                .navigationBarsPadding()
+                .height(116.dp),
+        )
+        Column(
+            modifier = Modifier.navigationBarsPadding().padding(horizontal = Spacing.lg).padding(bottom = Spacing.md),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (pageCount > 1) {
+                ExpandableBottomPanel(
+                    expanded = expanded,
+                    modifier = Modifier.widthIn(max = 240.dp).fillMaxWidth().padding(bottom = Spacing.smPlus),
+                    anchorPivotX = 0.76f,
+                ) {
+                    Surface(shape = AppShapes.large, color = ImageScrim, contentColor = Color.White) {
+                        Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs)) {
+                            Text(pageIndicator, style = MaterialTheme.typography.labelLarge)
+                            val label = stringResource(R.string.comic_reader_progress)
+                            Slider(
+                                value = currentPage.toFloat(),
+                                onValueChange = { onJump(it.roundToInt()) },
+                                valueRange = 0f..(pageCount - 1).toFloat(),
+                                steps = pageCount - 2,
+                                enabled = expanded,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = Color.White,
+                                    inactiveTrackColor = Color.White.copy(alpha = 0.28f),
+                                ),
+                                modifier = Modifier.semantics { contentDescription = label },
+                            )
+                        }
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
+            ) {
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    modifier = Modifier.border(0.5.dp, outline, AppShapes.pill),
+                    colors = FloatingToolbarDefaults.standardFloatingToolbarColors().copy(
+                        toolbarContainerColor = ImageScrim,
+                        toolbarContentColor = Color.White,
                     ),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.padding(end = Spacing.lg),
-                )
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.comic_cd_back))
+                    }
+                    IconButton(
+                        enabled = nextEpisode?.isReadable == true,
+                        onClick = { nextEpisode?.let { onOpenNext(it.id) } },
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.comic_reader_next))
+                    }
+                }
+                if (pageCount > 1) {
+                    ExpandablePanelTriggerButton(
+                        expanded = expanded,
+                        onClick = onToggleProgress,
+                        contentDescription = stringResource(
+                            if (expanded) R.string.comic_reader_progress_collapse else R.string.comic_reader_progress_expand,
+                            pageIndicator,
+                        ),
+                        containerColor = ImageScrim,
+                        expandedContainerColor = Color(0xD92C2C32),
+                        contentColor = Color.White,
+                        borderColor = outline,
+                        expandedBorderColor = Color.White.copy(alpha = 0.28f),
+                        size = FloatingToolbarDefaults.ContainerSize,
+                        shadowElevation = 0.dp,
+                        collapsedContent = {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Filled.LinearScale, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                Text(
+                                    pageIndicator,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        },
+                    )
+                } else if (pageCount == 1) {
+                    Text(pageIndicator, style = MaterialTheme.typography.labelLarge, color = Color.White)
+                }
             }
         }
     }
@@ -281,17 +447,18 @@ private fun ComicReaderPageItem(
 private fun ComicReaderEndSection(
     nextEpisode: ComicEpisode?,
     onOpenNext: (Long) -> Unit,
+    minHeight: Dp,
 ) {
-    val readable = nextEpisode?.isReadable == true
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = minHeight)
             .navigationBarsPadding()
-            .padding(vertical = Spacing.xl),
+            .padding(top = Spacing.xl, bottom = 88.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        if (readable && nextEpisode != null) {
+        if (nextEpisode?.isReadable == true) {
             val label = stringResource(
                 R.string.comic_reader_next_episode,
                 nextEpisode.numberingTitle.orEmpty(),

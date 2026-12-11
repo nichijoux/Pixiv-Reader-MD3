@@ -32,6 +32,10 @@
     <string name="comic_reader_page_error">Load failed</string>
     <string name="comic_reader_page_retry">Retry</string>
     <string name="comic_reader_page_indicator">%1$d / %2$d</string>
+    <string name="comic_reader_progress">Page progress</string>
+    <string name="comic_reader_progress_expand">Show page progress, %1$s</string>
+    <string name="comic_reader_progress_collapse">Hide page progress, %1$s</string>
+    <string name="comic_reader_next">Next episode</string>
     <string name="comic_reader_next_episode">Next: %1$s</string>
     <string name="comic_reader_ended">You are up to date</string>
 
