@@ -57,6 +57,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -161,7 +162,8 @@ internal fun ReaderTopBar(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false },
                             shape = AppShapes.large,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            containerColor = themeColors.topBar,
+                            border = BorderStroke(0.5.dp, themeColors.text.copy(alpha = 0.12f)),
                         ) {
                             ToggleMenuItem(
                                 active = isBookmarked,
@@ -169,6 +171,7 @@ internal fun ReaderTopBar(
                                 inactiveLabelRes = R.string.reader_menu_bookmark,
                                 activeIcon = Icons.Filled.Favorite,
                                 inactiveIcon = Icons.Filled.FavoriteBorder,
+                                themeColors = themeColors,
                                 onClick = { menuOpen = false; onToggleBookmark() },
                             )
                             ToggleMenuItem(
@@ -177,6 +180,7 @@ internal fun ReaderTopBar(
                                 inactiveLabelRes = R.string.reader_menu_add_mark,
                                 activeIcon = Icons.Filled.Bookmark,
                                 inactiveIcon = Icons.Filled.BookmarkBorder,
+                                themeColors = themeColors,
                                 onClick = { menuOpen = false; onToggleMark() },
                             )
                             ToggleMenuItem(
@@ -185,6 +189,7 @@ internal fun ReaderTopBar(
                                 inactiveLabelRes = R.string.reader_menu_watch,
                                 activeIcon = Icons.Filled.Notifications,
                                 inactiveIcon = Icons.Filled.NotificationsNone,
+                                themeColors = themeColors,
                                 enabled = canWatch,
                                 onClick = { menuOpen = false; onToggleWatchlist() },
                             )
@@ -196,6 +201,13 @@ internal fun ReaderTopBar(
                 containerColor = Color.Transparent,
                 scrolledContainerColor = Color.Transparent,
             ),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(themeColors.text.copy(alpha = 0.10f))
+                .align(Alignment.BottomCenter),
         )
     }
 }
@@ -742,13 +754,21 @@ private fun ToggleMenuItem(
     @StringRes inactiveLabelRes: Int,
     activeIcon: ImageVector,
     inactiveIcon: ImageVector,
+    themeColors: ReaderThemeColors,
     onClick: () -> Unit,
     enabled: Boolean = true,
 ) {
+    val disabledColor = themeColors.secondary.copy(alpha = 0.55f)
     DropdownMenuItem(
         text = { Text(stringResource(if (active) activeLabelRes else inactiveLabelRes)) },
         leadingIcon = { Icon(if (active) activeIcon else inactiveIcon, contentDescription = null) },
         enabled = enabled,
+        colors = MenuDefaults.itemColors(
+            textColor = themeColors.text,
+            leadingIconColor = themeColors.text,
+            disabledTextColor = disabledColor,
+            disabledLeadingIconColor = disabledColor,
+        ),
         onClick = onClick,
     )
 }

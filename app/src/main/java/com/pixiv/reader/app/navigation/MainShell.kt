@@ -308,13 +308,10 @@ internal fun MainShell(
     val floatingBar = LocalBottomNavBarStyle.current == BottomNavBarStyle.FLOATING_CAPSULE
     val showDiscoverBottomBar = floatingBar && !WindowInsets.isImeVisible
     var discoverPanel by remember { mutableStateOf<BottomBarPanelAction?>(null) }
-    var mangaPanel by remember { mutableStateOf<BottomBarPanelAction?>(null) }
     val setDiscoverPanel: (BottomBarPanelAction?) -> Unit = remember { { discoverPanel = it } }
-    val setMangaPanel: (BottomBarPanelAction?) -> Unit = remember { { mangaPanel = it } }
     val panelAction = when {
         useRail || !floatingBar || showAppTour -> null
         discoverOpen -> discoverPanel
-        activeTab == "manga_tab" -> mangaPanel
         else -> null
     }
 
@@ -377,7 +374,6 @@ internal fun MainShell(
                         onOpenWatchlist = { navigator.openWatchlist(WatchlistSegment.MANGA) },
                         onOpenUser = navigator::openUser,
                         onOpenViewer = navigator::openViewer,
-                        onBottomPanelChange = setMangaPanel,
                     )
 
                     "novel_tab" -> NovelRoute(
