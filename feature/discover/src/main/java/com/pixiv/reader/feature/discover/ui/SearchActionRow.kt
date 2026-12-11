@@ -1,20 +1,14 @@
 package com.pixiv.reader.feature.discover.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.InputChip
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,7 +19,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.SearchGenreOption
 import com.pixiv.api.model.SearchLangOption
-import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.AiFilter
@@ -35,73 +28,40 @@ import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.SearchType
 
 @Composable
-internal fun SearchActionRow(
-    viewModel: DiscoverViewModel,
-    showSelectToggle: Boolean = false,
-    selectionMode: Boolean = false,
-    onToggleSelectionMode: () -> Unit = {},
-) {
-    val submitted by viewModel.submittedSearch.collectAsStateWithLifecycle()
-    val search = submitted
-    if (search == null && !showSelectToggle) return
-    val savedSearches by viewModel.savedSearches.collectAsStateWithLifecycle()
+internal fun ActiveFilterChipsRow(viewModel: DiscoverViewModel) {
+    val search by viewModel.submittedSearch.collectAsStateWithLifecycle()
+    if (search == null) return
+    val current = search ?: return
     val genres by viewModel.genreOptions.collectAsStateWithLifecycle()
     val languages by viewModel.langOptions.collectAsStateWithLifecycle()
-    val filters = search?.let { activeSearchFilters(it.type, it.filters, genres, languages) }.orEmpty()
-    val saved = search != null && search in savedSearches
+    val filters = activeSearchFilters(current.type, current.filters, genres, languages)
+    if (filters.isEmpty()) return
     val update: (SearchFilters) -> Unit = { updated ->
         viewModel.applyFilters(updated)
         viewModel.search()
     }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.sm),
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = Spacing.xs),
+        contentPadding = PaddingValues(horizontal = Spacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LazyRow(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (search != null) {
-                items(filters.size) { index ->
-                    val (label, remove) = filters[index]
-                    InputChip(
-                        selected = true,
-                        onClick = { update(remove(search.filters)) },
-                        label = { Text(label) },
-                        trailingIcon = {
-                            Icon(Icons.Filled.Close, stringResource(R.string.search_remove_filter, label))
-                        },
-                    )
-                }
-                if (filters.isNotEmpty()) {
-                    item {
-                        TextButton(onClick = { update(SearchFilters()) }) {
-                            Text(stringResource(R.string.search_clear_filters))
-                        }
-                    }
-                }
-            }
+        items(filters.size) { index ->
+            val (label, remove) = filters[index]
+            InputChip(
+                selected = true,
+                onClick = { update(remove(current.filters)) },
+                label = { Text(label) },
+                trailingIcon = {
+                    Icon(Icons.Filled.Close, stringResource(R.string.search_remove_filter, label))
+                },
+            )
         }
-        if (showSelectToggle) {
-            IconButton(onClick = onToggleSelectionMode) {
-                Icon(
-                    imageVector = Icons.Filled.Checklist,
-                    contentDescription = stringResource(CoreUiR.string.select_mode_cd),
-                    tint = if (selectionMode) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-        }
-        if (search != null) {
-            IconToggleButton(checked = saved, onCheckedChange = { viewModel.setSearchSaved(search, it) }) {
-                Icon(
-                    if (saved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                    stringResource(if (saved) R.string.search_remove_saved else R.string.search_save),
-                )
+        item(key = "clear_filters") {
+            TextButton(onClick = { update(SearchFilters()) }) {
+                Text(stringResource(R.string.search_clear_filters))
             }
         }
     }
