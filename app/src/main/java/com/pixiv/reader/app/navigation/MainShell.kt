@@ -9,7 +9,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -62,6 +65,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.compose.LocalSavedStateRegistryOwner
 import com.pixiv.reader.app.R
+import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.model.TagType
 import com.pixiv.reader.core.common.ui.useRail
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
@@ -71,6 +75,8 @@ import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavItem
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavScaffold
+import com.pixiv.reader.core.ui.component.layout.BottomBarPanelAction
+import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.feature.onboarding.ui.AppTourHost
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -192,6 +198,7 @@ private fun rememberTabs(): List<AdaptiveNavItem> = listOf(
 data class SearchLaunch(val query: String, val tagType: TagType = TagType.ILLUST)
 
 /** 登录后主壳：跨 Tab 搜索经 pendingSearch 单次消费，深链进入时以 discover_tab 为单条目栈。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MainShell(
     navigator: AppNavigator,
@@ -298,6 +305,18 @@ internal fun MainShell(
         tabs.mapIndexed { index, item -> item.route to index }.toMap()
     }
     val tabStoreVm: MainShellTabStoreViewModel = viewModel()
+    val floatingBar = LocalBottomNavBarStyle.current == BottomNavBarStyle.FLOATING_CAPSULE
+    val showDiscoverBottomBar = floatingBar && !WindowInsets.isImeVisible
+    var discoverPanel by remember { mutableStateOf<BottomBarPanelAction?>(null) }
+    var mangaPanel by remember { mutableStateOf<BottomBarPanelAction?>(null) }
+    val setDiscoverPanel: (BottomBarPanelAction?) -> Unit = remember { { discoverPanel = it } }
+    val setMangaPanel: (BottomBarPanelAction?) -> Unit = remember { { mangaPanel = it } }
+    val panelAction = when {
+        useRail || !floatingBar || showAppTour -> null
+        discoverOpen -> discoverPanel
+        activeTab == "manga_tab" -> mangaPanel
+        else -> null
+    }
 
     AppTourHost(
         active = showAppTour,
@@ -318,9 +337,9 @@ internal fun MainShell(
         items = tabs,
         selectedRoute = if (discoverOpen) "discover_tab" else activeTab,
         onSelect = { route -> navigateToTab(route) },
-        // 手机端发现页隐藏底栏；平板端侧栏常驻，避免搜索栏 hero 过渡期侧栏收缩导致内容区横移漂移
-        showBottomBar = useRail || !discoverOpen,
+        showBottomBar = useRail || !discoverOpen || showDiscoverBottomBar,
         keepBottomBarVisible = showAppTour,
+        panelAction = panelAction,
     ) { padding ->
         Box(
             modifier = Modifier
@@ -358,6 +377,7 @@ internal fun MainShell(
                         onOpenWatchlist = { navigator.openWatchlist(WatchlistSegment.MANGA) },
                         onOpenUser = navigator::openUser,
                         onOpenViewer = navigator::openViewer,
+                        onBottomPanelChange = setMangaPanel,
                     )
 
                     "novel_tab" -> NovelRoute(
@@ -464,6 +484,7 @@ internal fun MainShell(
                             onOpenReverseSearch = { navigator.openReverseSearch() },
                             initialQuery = activeSearch?.query,
                             initialTagType = activeSearch?.tagType,
+                            onBottomPanelChange = setDiscoverPanel,
                             modifier = Modifier.searchBarHeroBounds(
                                 key = SEARCH_BAR_HERO_KEY,
                                 animatedVisibilityScope = this@AnimatedVisibility,

@@ -1,9 +1,17 @@
 package com.pixiv.reader.feature.discover.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.parse.PixivLinkType
@@ -19,9 +28,16 @@ import com.pixiv.reader.core.common.parse.parseNumericId
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
+import com.pixiv.reader.core.ui.component.layout.BottomBarPanelAction
+import com.pixiv.reader.core.ui.component.layout.BottomBarPanelEffect
+import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
+import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.common.model.TagType
+import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.DiscoverViewModel
+import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.SearchType
+import com.pixiv.reader.feature.discover.state.withSort
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,6 +57,7 @@ fun DiscoverRoute(
     // 仅 initialQuery 非空时生效；null 不切换当前类型
     initialTagType: TagType? = null,
     viewModel: DiscoverViewModel = hiltViewModel(),
+    onBottomPanelChange: ((BottomBarPanelAction?) -> Unit)? = null,
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val type by viewModel.type.collectAsStateWithLifecycle()
@@ -94,8 +111,44 @@ fun DiscoverRoute(
 
     val activeFilterCount = activeSearchFilters(type, filters, genreOptions, langOptions).size
     val parsedLink = remember(query) { if (query.isBlank()) null else PixivUrlParser.parse(query) }
+    val applyFilters: (SearchFilters) -> Unit = {
+        viewModel.applyFilters(it)
+        if (query.isNotBlank() || hasSearched) viewModel.search()
+    }
 
-    // 发现页在 MainShell 中隐藏底栏，顶部避开状态栏，底部由各子列表 contentPadding 沉浸直通导航栏
+    if (type != SearchType.USER && !showFilter) {
+        BottomBarPanelEffect(onBottomPanelChange, Icons.Filled.FilterList, R.string.search_quick_filters) { enabled, dismiss ->
+            Column(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
+                Text(stringResource(R.string.filter_row_sort), style = MaterialTheme.typography.labelLarge)
+                PillSegmentedRow(
+                    options = QUICK_SORT_OPTIONS,
+                    selected = filters.sort,
+                    optionEnabled = { enabled },
+                    onSelect = { sort ->
+                        dismiss()
+                        if (sort != filters.sort) applyFilters(filters.withSort(sort))
+                    },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    TextButton(
+                        enabled = enabled && activeFilterCount > 0,
+                        onClick = {
+                            dismiss()
+                            applyFilters(SearchFilters())
+                        },
+                    ) { Text(stringResource(R.string.filter_reset)) }
+                    TextButton(
+                        enabled = enabled,
+                        onClick = {
+                            dismiss()
+                            showFilter = true
+                        },
+                    ) { Text(stringResource(R.string.filter_title_default)) }
+                }
+            }
+        }
+    }
+
     AdaptiveContentBox {
         Column(
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
@@ -158,12 +211,15 @@ fun DiscoverRoute(
             isPremium = isPremium,
             onDismiss = { showFilter = false },
             onApply = {
-                viewModel.applyFilters(it)
-                if (query.isNotBlank() || hasSearched) {
-                    viewModel.search()
-                }
+                applyFilters(it)
                 showFilter = false
             },
         )
     }
 }
+
+private val QUICK_SORT_OPTIONS = listOf(
+    "popular_desc" to R.string.filter_popular,
+    "date_desc" to R.string.filter_latest,
+    "date_asc" to R.string.filter_oldest,
+)

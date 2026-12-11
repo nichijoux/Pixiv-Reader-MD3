@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.discover.ui
 
+import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -89,7 +91,12 @@ private fun <T> SearchPagedColumn(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Spacing.lg, top = topPadding, end = Spacing.lg, bottom = bottomPadding + navBarBottom),
+            contentPadding = PaddingValues(
+                start = Spacing.lg,
+                top = topPadding,
+                end = Spacing.lg,
+                bottom = bottomPadding + navBarBottom + LocalNavBarBottomPadding.current,
+            ),
             verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
         ) {
             if (visible.isEmpty() && items.isNotEmpty() && !isLoadingMore) {

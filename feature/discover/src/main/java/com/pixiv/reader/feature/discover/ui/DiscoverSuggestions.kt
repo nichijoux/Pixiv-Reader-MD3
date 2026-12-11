@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.discover.ui
 
+import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
+
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -75,7 +77,7 @@ internal fun SuggestionList(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = navBarBottom),
+        contentPadding = PaddingValues(bottom = navBarBottom + LocalNavBarBottomPadding.current),
     ) {
         if (parsedLink != null) {
             item(key = "url_quick_open") {

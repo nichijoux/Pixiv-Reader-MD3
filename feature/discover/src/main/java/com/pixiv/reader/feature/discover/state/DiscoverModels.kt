@@ -43,6 +43,14 @@ data class SearchFilters(
     val isReplaceableOnly: Boolean? = null,
 )
 
+// 时间排序与标题简介匹配互斥，组合提交会返回 400。
+internal fun SearchFilters.withSort(sort: String): SearchFilters =
+    if (sort == "date_desc" || sort == "date_asc") {
+        copy(sort = sort, searchTarget = "partial_match_for_tags")
+    } else {
+        copy(sort = sort)
+    }
+
 @Keep
 internal data class SavedSearch(val keyword: String, val type: SearchType, val filters: SearchFilters)
 

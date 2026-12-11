@@ -69,6 +69,7 @@ import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.AiFilter
 import com.pixiv.reader.feature.discover.state.R18Filter
 import com.pixiv.reader.feature.discover.state.SearchFilters
+import com.pixiv.reader.feature.discover.state.withSort
 import com.pixiv.reader.feature.discover.state.SearchType
 import com.pixiv.reader.core.ui.component.list.formatDatePickerMillis
 import com.pixiv.reader.core.ui.component.list.parseDatePickerMillis
@@ -241,13 +242,7 @@ private fun MainFilterContent(
         titleRes = R.string.filter_row_sort,
         options = sortOptions,
         current = draft.sort,
-        onSelect = { s ->
-            // 时间排序与标题简介匹配互斥（400）：选时间排序时匹配方式回退默认
-            onDraftChange(
-                if (s == "date_desc" || s == "date_asc") draft.copy(sort = s, searchTarget = "partial_match_for_tags")
-                else draft.copy(sort = s),
-            )
-        },
+        onSelect = { onDraftChange(draft.withSort(it)) },
     )
     val contentTypePicker = simpleOptionPicker(
         titleRes = R.string.filter_row_content_type,

@@ -1,7 +1,9 @@
 package com.pixiv.reader.feature.manga
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,12 +20,14 @@ import androidx.compose.material.icons.filled.GifBox
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -57,12 +61,16 @@ import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
 import com.pixiv.reader.core.ui.component.input.PillSelectButton
 import com.pixiv.reader.core.ui.component.input.PillSelectMenuItem
+import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
+import com.pixiv.reader.core.ui.component.layout.BottomBarPanelAction
+import com.pixiv.reader.core.ui.component.layout.BottomBarPanelEffect
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
 import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.theme.SettingAccentViolet
+import com.pixiv.reader.core.ui.theme.Spacing
 
 /**
  * 漫画 Tab：左上角切换漫画 / 插画 / 动图三流，各自独立分页 + 下拉刷新。
@@ -79,8 +87,37 @@ fun MangaRoute(
     onOpenUser: (Long) -> Unit,
     onOpenViewer: (Long, Int) -> Unit,
     viewModel: MangaViewModel = hiltViewModel(),
+    onBottomPanelChange: ((BottomBarPanelAction?) -> Unit)? = null,
 ) {
     val tab by viewModel.tab.collectAsStateWithLifecycle()
+    BottomBarPanelEffect(onBottomPanelChange, Icons.Filled.Tune, R.string.manga_browse_actions) { enabled, dismiss ->
+        Column(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
+            Text(stringResource(R.string.manga_cd_switch_type), style = MaterialTheme.typography.labelLarge)
+            PillSegmentedRow(
+                options = MENU_ORDER.map { it to it.labelRes() },
+                selected = tab,
+                optionEnabled = { enabled },
+                onSelect = {
+                    dismiss()
+                    viewModel.selectTab(it)
+                },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                TextButton(enabled = enabled, onClick = {
+                    dismiss()
+                    onOpenIllustRanking()
+                }) {
+                    Text(stringResource(R.string.illust_cd_ranking))
+                }
+                TextButton(enabled = enabled, onClick = {
+                    dismiss()
+                    onOpenMangaRanking()
+                }) {
+                    Text(stringResource(R.string.manga_cd_ranking))
+                }
+            }
+        }
+    }
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     RefreshHapticEffect(isRefreshing)
     // 平板详情 pane 的选中 id；手机端不启用恒为 null

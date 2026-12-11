@@ -127,6 +127,8 @@
     <string name="error_rate_limited">请求过于频繁，请稍候片刻再试</string>
     <string name="content_filtered_count_hint">已按全局过滤规则隐藏 %1$d 项作品</string>
     <string name="nav_toggle_rail_cd">展开或收起导航栏</string>
+    <string name="nav_expand_action_panel">展开%1$s</string>
+    <string name="nav_collapse_action_panel">收起%1$s</string>
     <string name="detail_long_press_hint">长按可查看更多选项</string>
     <string name="detail_tags_more">+%1$d</string>
     <string name="cmd_palette_title">快捷指令</string>

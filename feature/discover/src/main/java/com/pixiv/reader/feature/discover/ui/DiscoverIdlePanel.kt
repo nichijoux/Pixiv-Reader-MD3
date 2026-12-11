@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.discover.ui
 
+import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
+
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -106,7 +108,7 @@ internal fun IdlePanel(
                 start = Spacing.lg,
                 top = Spacing.lg,
                 end = Spacing.lg,
-                bottom = Spacing.lg + navBarBottom,
+                bottom = Spacing.lg + navBarBottom + LocalNavBarBottomPadding.current,
             ),
         ) {
             item(key = "discover_entries") {

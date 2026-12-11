@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ui.component.layout
 
+import androidx.activity.compose.BackHandler
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.AppShapes
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,7 +28,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -223,12 +223,18 @@ fun AdaptiveNavScaffold(
     showBottomBar: Boolean = true,
     keepBottomBarVisible: Boolean = false,
     navBarStyle: BottomNavBarStyle = LocalBottomNavBarStyle.current,
+    panelAction: BottomBarPanelAction? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val size = currentWindowSizeClass()
     val useRail = size.useRail()
     val haptic = rememberHapticCue()
     val autoHideController = rememberBottomBarAutoHideController()
+    val barVisible = keepBottomBarVisible || autoHideController.isVisible
+    val panelAvailable = panelAction != null && showBottomBar && !useRail &&
+        navBarStyle == BottomNavBarStyle.FLOATING_CAPSULE && barVisible
+    val panelState = rememberBottomBarPanelState(selectedRoute, panelAvailable)
+    val floatingHeightPx = floatingBottomBarHeightPx()
 
     LaunchedEffect(selectedRoute, showBottomBar, navBarStyle, keepBottomBarVisible) {
         autoHideController.show()
@@ -236,7 +242,7 @@ fun AdaptiveNavScaffold(
 
     var barHeightPx by remember { mutableIntStateOf(0) }
     val hiddenFraction by animateFloatAsState(
-        targetValue = if (keepBottomBarVisible || autoHideController.isVisible) 0f else 1f,
+        targetValue = if (barVisible) 0f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "navBarAutoHide",
     )
@@ -358,6 +364,7 @@ fun AdaptiveNavScaffold(
             val navBarEnterSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
             val navBarFadeInSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
             val navBarScaleSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+            BackHandler(enabled = panelAvailable && panelState.expanded) { panelState.dismiss() }
             AnimatedVisibility(
                 visible = !useRail && showBottomBar,
                 modifier = Modifier.align(Alignment.BottomCenter).heroReturnChrome(),
@@ -375,33 +382,44 @@ fun AdaptiveNavScaffold(
                     },
                     label = "navBarStyleSwitch",
                 ) { style ->
-                    val barModifier = Modifier
-                        .onSizeChanged { if (style == navBarStyle) barHeightPx = it.height }
-                        .graphicsLayer {
-                            val rawTranslationY = barHeightPx * hiddenFraction
-                            // 贴边栏限制下限 0 避免 fastSpatialSpec 回弹时底缘短暂悬空露缝；悬浮胶囊保留自然弹性
-                            translationY = if (style == BottomNavBarStyle.DOCKED) {
-                                rawTranslationY.coerceAtLeast(0f)
-                            } else {
-                                rawTranslationY
-                            }
-                            alpha = (1f - hiddenFraction).coerceIn(0f, 1f)
+                    val barModifier = Modifier.graphicsLayer {
+                        // 贴边栏限制下限 0，避免回弹时底缘短暂悬空露缝。
+                        translationY = if (style == BottomNavBarStyle.DOCKED) {
+                            (barHeightPx * hiddenFraction).coerceAtLeast(0f)
+                        } else {
+                            floatingHeightPx * hiddenFraction
                         }
+                        alpha = (1f - hiddenFraction).coerceIn(0f, 1f)
+                    }
                     when (style) {
                         BottomNavBarStyle.DOCKED -> SlidingIndicatorNavigationBar(
                             items = items,
                             selectedRoute = selectedRoute,
                             onSelect = onSelect,
                             haptic = haptic,
-                            modifier = barModifier,
+                            modifier = barModifier.onSizeChanged { barHeightPx = it.height },
                         )
-                        BottomNavBarStyle.FLOATING_CAPSULE -> FloatingCapsuleNavigationBar(
-                            items = items,
-                            selectedRoute = selectedRoute,
-                            onSelect = onSelect,
-                            haptic = haptic,
-                            modifier = barModifier,
-                        )
+                        BottomNavBarStyle.FLOATING_CAPSULE -> if (items.isNotEmpty()) {
+                            FloatingBottomBar(
+                                action = panelAction,
+                                panelState = panelState,
+                                enabled = panelAvailable,
+                                modifier = barModifier,
+                                navInsetModifier = Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets),
+                            ) {
+                                NavBarSliderTrack(
+                                    items = items,
+                                    selectedRoute = selectedRoute,
+                                    onSelect = { route ->
+                                        panelState.dismiss()
+                                        onSelect(route)
+                                    },
+                                    haptic = haptic,
+                                    floating = true,
+                                    modifier = Modifier.fillMaxSize().padding(FloatingNavInnerPadding),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -784,52 +802,6 @@ internal val NavBarHeight = 64.dp
 private val NavIndicatorWidth = 56.dp
 private val NavIndicatorHeight = 32.dp
 private val NavIndicatorTopPadding = 6.dp
-
-/**
- * 悬浮胶囊底栏：外层透明定位盒不挂点击让两侧空白透传底层列表；
- * 64dp 外胶囊配 4dp 内边距使滑块圆角（28dp）与外缘（32dp）严格同心，并支持按住横滑跟手切换。
- */
-@Composable
-private fun FloatingCapsuleNavigationBar(
-    items: List<AdaptiveNavItem>,
-    selectedRoute: String?,
-    onSelect: (String) -> Unit,
-    haptic: (PixivHaptics.HapticCue) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (items.isEmpty()) return
-    val colorScheme = MaterialTheme.colorScheme
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(NavigationBarDefaults.windowInsets)
-            .padding(horizontal = FloatingNavHorizontalMargin)
-            .padding(bottom = FloatingNavBottomMargin),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        Surface(
-            modifier = Modifier
-                .widthIn(max = FloatingNavMaxWidth)
-                .fillMaxWidth()
-                .height(FloatingNavBarHeight),
-            shape = AppShapes.pill,
-            color = colorScheme.surfaceContainerHigh,
-            shadowElevation = 6.dp,
-            border = BorderStroke(0.5.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        ) {
-            NavBarSliderTrack(
-                items = items,
-                selectedRoute = selectedRoute,
-                onSelect = onSelect,
-                haptic = haptic,
-                floating = true,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(FloatingNavInnerPadding),
-            )
-        }
-    }
-}
 
 @Composable
 private fun NavBarSliderTrack(

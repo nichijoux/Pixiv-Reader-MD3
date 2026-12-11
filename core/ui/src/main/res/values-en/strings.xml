@@ -128,6 +128,8 @@
     <string name="error_rate_limited">Too many requests. Please try again later.</string>
     <string name="content_filtered_count_hint">%1$d items hidden by global content filters</string>
     <string name="nav_toggle_rail_cd">Expand or collapse navigation rail</string>
+    <string name="nav_expand_action_panel">Show %1$s</string>
+    <string name="nav_collapse_action_panel">Hide %1$s</string>
     <string name="detail_long_press_hint">Long press for more options</string>
     <string name="detail_tags_more">+%1$d</string>
     <string name="cmd_palette_title">Command Palette</string>

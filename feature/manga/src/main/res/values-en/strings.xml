@@ -3,6 +3,7 @@
     <string name="manga_content_illust">Illustration</string>
     <string name="manga_content_ugoira">Ugoira</string>
     <string name="manga_cd_switch_type">Switch content type</string>
+    <string name="manga_browse_actions">categories and rankings</string>
     <string name="manga_cd_ranking">Manga ranking</string>
     <string name="illust_cd_ranking">Illustration ranking</string>
     <string name="illust_ranking_title">Illustration ranking</string>
