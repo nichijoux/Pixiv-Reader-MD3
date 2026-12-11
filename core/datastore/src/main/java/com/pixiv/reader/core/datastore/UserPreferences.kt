@@ -388,6 +388,154 @@ class UserPreferences @Inject constructor(
     suspend fun setHideAi(value: Boolean) = setPref(KEY_HIDE_AI, value)
     suspend fun setDefaultBookmarkPrivate(value: Boolean) = setPref(KEY_DEFAULT_BOOKMARK_PRIVATE, value)
     suspend fun setSaucenaoApiKey(value: String) = setPref(KEY_SAUCENAO_API_KEY, value)
+
+    /** 导出可跨设备迁移的偏好快照（排除登录凭证、设备本地路径与生物识别锁）。 */
+    suspend fun exportBackupSnapshot(): PreferencesBackupSnapshot {
+        val prefs = context.dataStore.data.first()
+        return PreferencesBackupSnapshot(
+            themeMode = prefs[KEY_THEME_MODE],
+            dynamicColor = prefs[KEY_DYNAMIC_COLOR],
+            colorStyleEnabled = prefs[KEY_COLOR_STYLE],
+            bottomNavBarStyle = prefs[KEY_BOTTOM_NAV_BAR_STYLE],
+            appFontScale = prefs[KEY_APP_FONT_SCALE],
+            appFontFollowsSystem = prefs.appFontFollowsSystem(),
+            appLanguage = prefs[KEY_APP_LANGUAGE],
+            waterfallColumnsPortrait = prefs[KEY_WATERFALL_COLUMNS_PORTRAIT],
+            waterfallColumnsLandscape = prefs[KEY_WATERFALL_COLUMNS_LANDSCAPE],
+            illustCompactCard = prefs[KEY_ILLUST_COMPACT_CARD],
+            thumbImageQuality = prefs[KEY_THUMB_IMAGE_QUALITY],
+            detailImageQuality = prefs[KEY_DETAIL_IMAGE_QUALITY],
+            imageCacheLimit = prefs[KEY_IMAGE_CACHE_LIMIT],
+            hideR18 = prefs[KEY_HIDE_R18],
+            hideAi = prefs[KEY_HIDE_AI],
+            defaultBookmarkPrivate = prefs[KEY_DEFAULT_BOOKMARK_PRIVATE],
+            viewerOrientation = prefs[KEY_VIEWER_ORIENTATION],
+            followSortMode = prefs[KEY_FOLLOW_SORT_MODE],
+            clipboardLinkPrompt = prefs[KEY_CLIPBOARD_LINK_PROMPT],
+            novelDefaultTab = prefs[KEY_NOVEL_DEFAULT_TAB],
+            novelDefaultLanguage = prefs[KEY_NOVEL_DEFAULT_LANGUAGE],
+            autoUpdate = prefs[KEY_AUTO_UPDATE],
+            updateChannel = prefs[KEY_UPDATE_CHANNEL],
+            illustFolderByAuthor = prefs[KEY_ILLUST_FOLDER_BY_AUTHOR],
+            illustFileNameTemplate = prefs[KEY_ILLUST_FILE_NAME_TEMPLATE],
+            novelFileNameTemplate = prefs[KEY_NOVEL_FILE_NAME_TEMPLATE],
+            novelFileNameTemplateSeries = prefs[KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES],
+            filterSpamComments = prefs[KEY_FILTER_SPAM_COMMENTS],
+            commentFilterRules = prefs[KEY_COMMENT_FILTER_RULES]?.split("\n")?.filter(String::isNotBlank).orEmpty(),
+            mutedTags = prefs[KEY_MUTED_TAGS]?.split("\n")?.filter(String::isNotBlank).orEmpty(),
+            blockedTargets = prefs[KEY_BLOCKED_TARGETS]?.toList().orEmpty(),
+            blockedUsers = prefs[KEY_BLOCKED_USERS]?.toList().orEmpty(),
+            savedSearchesJson = prefs[KEY_SAVED_SEARCHES],
+            saucenaoApiKey = prefs[KEY_SAUCENAO_API_KEY],
+            readerFontSize = prefs[KEY_FONT_SIZE],
+            readerLineSpacing = prefs[KEY_LINE_HEIGHT],
+            readerFontFamily = prefs[KEY_FONT_FAMILY],
+            readerTheme = prefs[KEY_READER_THEME],
+            readerPageMode = prefs[KEY_PAGE_MODE],
+            readerDualPageMode = prefs[KEY_DUAL_PAGE],
+            readerFontWeight = prefs[KEY_FONT_WEIGHT],
+            readerChineseConvert = prefs[KEY_CHINESE_CONVERT],
+            readerParagraphIndent = prefs[KEY_PARAGRAPH_INDENT],
+            readerParagraphSpacing = prefs[KEY_PARAGRAPH_SPACING],
+            readerLetterSpacing = prefs[KEY_LETTER_SPACING],
+        )
+    }
+
+    /** 恢复偏好快照：普通开关按非空覆盖，屏蔽/过滤清单按并集合并防误丢现有规则。 */
+    suspend fun importBackupSnapshot(snapshot: PreferencesBackupSnapshot) {
+        val kv = openStartupMmkv(context)
+        context.dataStore.edit { prefs ->
+            snapshot.themeMode?.let {
+                val safe = ThemeMode.from(it).value
+                prefs[KEY_THEME_MODE] = safe
+                kv?.encode(KEY_THEME_MODE.name, safe)
+            }
+            snapshot.dynamicColor?.let {
+                prefs[KEY_DYNAMIC_COLOR] = it
+                kv?.encode(KEY_DYNAMIC_COLOR.name, it)
+            }
+            snapshot.colorStyleEnabled?.let {
+                prefs[KEY_COLOR_STYLE] = it
+                kv?.encode(KEY_COLOR_STYLE.name, it)
+            }
+            snapshot.bottomNavBarStyle?.let {
+                val safe = BottomNavBarStyle.from(it).value
+                prefs[KEY_BOTTOM_NAV_BAR_STYLE] = safe
+                kv?.encode(KEY_BOTTOM_NAV_BAR_STYLE.name, safe)
+            }
+            snapshot.appFontScale?.takeIf { it.isFinite() && it in 0.5f..2.0f }?.let {
+                prefs[KEY_APP_FONT_SCALE] = it
+                kv?.encode(KEY_APP_FONT_SCALE.name, it)
+            }
+            snapshot.appFontFollowsSystem?.let {
+                prefs[KEY_APP_FONT_FOLLOW_SYSTEM] = it
+                kv?.encode(KEY_APP_FONT_FOLLOW_SYSTEM.name, it)
+            }
+            snapshot.appLanguage?.takeIf { it.isNotBlank() }?.let {
+                prefs[KEY_APP_LANGUAGE] = it
+                kv?.encode(KEY_APP_LANGUAGE.name, it)
+            }
+            snapshot.waterfallColumnsPortrait?.takeIf { it == 0 || it in 2..6 }?.let { prefs[KEY_WATERFALL_COLUMNS_PORTRAIT] = it }
+            snapshot.waterfallColumnsLandscape?.takeIf { it == 0 || it in 2..6 }?.let { prefs[KEY_WATERFALL_COLUMNS_LANDSCAPE] = it }
+            snapshot.illustCompactCard?.let { prefs[KEY_ILLUST_COMPACT_CARD] = it }
+            snapshot.thumbImageQuality?.let { prefs[KEY_THUMB_IMAGE_QUALITY] = ThumbImageQuality.from(it).value }
+            snapshot.detailImageQuality?.let { prefs[KEY_DETAIL_IMAGE_QUALITY] = DetailImageQuality.from(it).value }
+            snapshot.imageCacheLimit?.let {
+                val safe = ImageCacheLimit.from(it).value
+                prefs[KEY_IMAGE_CACHE_LIMIT] = safe
+                kv?.encode(KEY_IMAGE_CACHE_LIMIT.name, safe)
+            }
+            snapshot.hideR18?.let { prefs[KEY_HIDE_R18] = it }
+            snapshot.hideAi?.let { prefs[KEY_HIDE_AI] = it }
+            snapshot.defaultBookmarkPrivate?.let { prefs[KEY_DEFAULT_BOOKMARK_PRIVATE] = it }
+            snapshot.viewerOrientation?.let { prefs[KEY_VIEWER_ORIENTATION] = ViewerOrientation.from(it).value }
+            snapshot.followSortMode?.let { prefs[KEY_FOLLOW_SORT_MODE] = FollowSortMode.from(it).value }
+            snapshot.clipboardLinkPrompt?.let { prefs[KEY_CLIPBOARD_LINK_PROMPT] = it }
+            snapshot.novelDefaultTab?.let { prefs[KEY_NOVEL_DEFAULT_TAB] = NovelDefaultTab.from(it).value }
+            snapshot.novelDefaultLanguage?.let { prefs[KEY_NOVEL_DEFAULT_LANGUAGE] = NovelLanguageFilter.from(it).value }
+            snapshot.autoUpdate?.let { prefs[KEY_AUTO_UPDATE] = it }
+            snapshot.updateChannel?.let { prefs[KEY_UPDATE_CHANNEL] = UpdateChannel.from(it).value }
+            snapshot.illustFolderByAuthor?.let { prefs[KEY_ILLUST_FOLDER_BY_AUTHOR] = it }
+            snapshot.illustFileNameTemplate?.takeIf { it.isNotBlank() }?.let { prefs[KEY_ILLUST_FILE_NAME_TEMPLATE] = it }
+            snapshot.novelFileNameTemplate?.takeIf { it.isNotBlank() }?.let { prefs[KEY_NOVEL_FILE_NAME_TEMPLATE] = it }
+            snapshot.novelFileNameTemplateSeries?.takeIf { it.isNotBlank() }?.let { prefs[KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES] = it }
+            snapshot.filterSpamComments?.let { prefs[KEY_FILTER_SPAM_COMMENTS] = it }
+            snapshot.commentFilterRules?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
+                val existing = prefs[KEY_COMMENT_FILTER_RULES]?.split("\n")?.map(String::trim)?.filter(String::isNotBlank).orEmpty()
+                prefs[KEY_COMMENT_FILTER_RULES] = (existing + incoming.map(String::trim)).distinct().joinToString("\n")
+            }
+            snapshot.mutedTags?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
+                val existing = prefs[KEY_MUTED_TAGS]?.split("\n")?.map(String::trim)?.filter(String::isNotBlank).orEmpty()
+                prefs[KEY_MUTED_TAGS] = (existing + incoming.map(String::trim)).distinct().joinToString("\n")
+            }
+            snapshot.blockedTargets?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
+                prefs[KEY_BLOCKED_TARGETS] = prefs[KEY_BLOCKED_TARGETS].orEmpty() + incoming
+            }
+            snapshot.blockedUsers?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
+                val merged = LinkedHashMap<Long, String>()
+                for (raw in prefs[KEY_BLOCKED_USERS].orEmpty() + incoming) {
+                    val sep = raw.indexOf('|')
+                    val id = (if (sep >= 0) raw.substring(0, sep) else raw).toLongOrNull() ?: continue
+                    val name = if (sep >= 0) raw.substring(sep + 1) else ""
+                    if (id !in merged || merged[id].isNullOrBlank()) merged[id] = name
+                }
+                prefs[KEY_BLOCKED_USERS] = merged.entries.map { "${it.key}|${it.value}" }.toSet()
+            }
+            snapshot.savedSearchesJson?.takeIf { it.isNotBlank() }?.let { prefs[KEY_SAVED_SEARCHES] = it }
+            snapshot.saucenaoApiKey?.takeIf { it.isNotBlank() }?.let { prefs[KEY_SAUCENAO_API_KEY] = it }
+            snapshot.readerFontSize?.takeIf { it.isFinite() && it in 10f..40f }?.let { prefs[KEY_FONT_SIZE] = it }
+            snapshot.readerLineSpacing?.takeIf { it.isFinite() && it in -1f..3f }?.let { prefs[KEY_LINE_HEIGHT] = it }
+            snapshot.readerFontFamily?.takeIf { it.isNotBlank() }?.let { prefs[KEY_FONT_FAMILY] = it }
+            snapshot.readerTheme?.let { prefs[KEY_READER_THEME] = ReaderThemeMode.from(it).value }
+            snapshot.readerPageMode?.let { prefs[KEY_PAGE_MODE] = ReaderPageMode.from(it).value }
+            snapshot.readerDualPageMode?.let { prefs[KEY_DUAL_PAGE] = ReaderDualPageMode.from(it).value }
+            snapshot.readerFontWeight?.takeIf { it in 100..900 }?.let { prefs[KEY_FONT_WEIGHT] = it }
+            snapshot.readerChineseConvert?.takeIf { it in 0..2 }?.let { prefs[KEY_CHINESE_CONVERT] = it }
+            snapshot.readerParagraphIndent?.takeIf { it in 0..4 }?.let { prefs[KEY_PARAGRAPH_INDENT] = it }
+            snapshot.readerParagraphSpacing?.takeIf { it.isFinite() && it in 0f..2f }?.let { prefs[KEY_PARAGRAPH_SPACING] = it }
+            snapshot.readerLetterSpacing?.takeIf { it.isFinite() && it in -0.5f..0.5f }?.let { prefs[KEY_LETTER_SPACING] = it }
+        }
+    }
     suspend fun setIllustFolderByAuthor(value: Boolean) = setPref(KEY_ILLUST_FOLDER_BY_AUTHOR, value)
     suspend fun setIllustFileNameTemplate(value: String) = setPref(KEY_ILLUST_FILE_NAME_TEMPLATE, value)
     suspend fun setNotificationPermissionPrompted(value: Boolean) = setPref(KEY_NOTIFICATION_PERMISSION_PROMPTED, value)
@@ -451,3 +599,52 @@ class UserPreferences @Inject constructor(
         val KEY_DETAIL_IMAGE_QUALITY = intPreferencesKey("detail_image_quality")
     }
 }
+
+/** 仅含可迁移的用户偏好与本地过滤规则，不含 OAuth Token、Cookie 等敏感会话信息。 */
+data class PreferencesBackupSnapshot(
+    val themeMode: Int? = null,
+    val dynamicColor: Boolean? = null,
+    val colorStyleEnabled: Boolean? = null,
+    val bottomNavBarStyle: Int? = null,
+    val appFontScale: Float? = null,
+    val appFontFollowsSystem: Boolean? = null,
+    val appLanguage: String? = null,
+    val waterfallColumnsPortrait: Int? = null,
+    val waterfallColumnsLandscape: Int? = null,
+    val illustCompactCard: Boolean? = null,
+    val thumbImageQuality: Int? = null,
+    val detailImageQuality: Int? = null,
+    val imageCacheLimit: Int? = null,
+    val hideR18: Boolean? = null,
+    val hideAi: Boolean? = null,
+    val defaultBookmarkPrivate: Boolean? = null,
+    val viewerOrientation: Int? = null,
+    val followSortMode: Int? = null,
+    val clipboardLinkPrompt: Boolean? = null,
+    val novelDefaultTab: Int? = null,
+    val novelDefaultLanguage: Int? = null,
+    val autoUpdate: Boolean? = null,
+    val updateChannel: Int? = null,
+    val illustFolderByAuthor: Boolean? = null,
+    val illustFileNameTemplate: String? = null,
+    val novelFileNameTemplate: String? = null,
+    val novelFileNameTemplateSeries: String? = null,
+    val filterSpamComments: Boolean? = null,
+    val commentFilterRules: List<String>? = null,
+    val mutedTags: List<String>? = null,
+    val blockedTargets: List<String>? = null,
+    val blockedUsers: List<String>? = null,
+    val savedSearchesJson: String? = null,
+    val saucenaoApiKey: String? = null,
+    val readerFontSize: Float? = null,
+    val readerLineSpacing: Float? = null,
+    val readerFontFamily: String? = null,
+    val readerTheme: Int? = null,
+    val readerPageMode: Int? = null,
+    val readerDualPageMode: Int? = null,
+    val readerFontWeight: Int? = null,
+    val readerChineseConvert: Int? = null,
+    val readerParagraphIndent: Int? = null,
+    val readerParagraphSpacing: Float? = null,
+    val readerLetterSpacing: Float? = null,
+)

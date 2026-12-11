@@ -12,13 +12,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,8 +45,11 @@ import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
+import com.pixiv.reader.core.ui.theme.SettingAccentGreen
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 /**
  * 选择器直接定位到 Download：Android 11+ 禁止授权存储卷根目录（会弹隐私提示拦下选择）。
@@ -81,6 +87,9 @@ internal fun MeSystemSection(
     onOpenFileNameTemplate: () -> Unit,
     onSetImageCacheLimit: (ImageCacheLimit) -> Unit,
     onClearCache: () -> Unit,
+    backupBusy: Boolean = false,
+    onExportBackup: (Uri) -> Unit = {},
+    onRequestImportBackup: (Uri) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -107,6 +116,16 @@ internal fun MeSystemSection(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
         if (uri != null) onPickExportDir(uri)
+    }
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) onExportBackup(uri)
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) onRequestImportBackup(uri)
     }
     val exportDirName = rememberExportDirName(novelExportDir)
     val (notificationsEnabled, liveUpdatesEnabled) = notificationStatus
@@ -230,6 +249,42 @@ internal fun MeSystemSection(
                     }
                 },
                 onClick = onClearCache,
+            )
+        }
+
+        SectionSpacer()
+        SectionTitle(
+            text = stringResource(R.string.me_settings_group_backup),
+            icon = Icons.Filled.Backup,
+            accent = SettingAccentGreen,
+        )
+        MeGroupCard {
+            MeRow(
+                icon = Icons.Filled.UploadFile,
+                title = stringResource(R.string.me_backup_export),
+                subtitle = stringResource(R.string.me_backup_export_desc),
+                accent = SettingAccentGreen,
+                trailing = { MeArrowTrailing() },
+                onClick = if (backupBusy) {
+                    null
+                } else {
+                    {
+                        val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
+                        exportBackupLauncher.launch("pixiv_reader_backup_$stamp.json")
+                    }
+                },
+            )
+            MeRow(
+                icon = Icons.Filled.DownloadForOffline,
+                title = stringResource(R.string.me_backup_import),
+                subtitle = stringResource(R.string.me_backup_import_desc),
+                accent = SettingAccentBlue,
+                trailing = { MeArrowTrailing() },
+                onClick = if (backupBusy) {
+                    null
+                } else {
+                    { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                },
             )
         }
     }

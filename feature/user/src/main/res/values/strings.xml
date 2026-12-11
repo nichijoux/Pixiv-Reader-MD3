@@ -430,4 +430,16 @@
     <string name="me_cache_limit_restart_hint">缓存上限已更新，将在下次启动应用后生效</string>
     <string name="me_default_bookmark_private">默认私密收藏</string>
     <string name="me_default_bookmark_private_desc">轻点红心一键收藏时默认设为私密，长按红心可随时编辑标签与可见性</string>
+    <string name="me_settings_group_backup">数据备份与恢复</string>
+    <string name="me_backup_export">导出本地备份 (JSON)</string>
+    <string name="me_backup_export_desc">导出偏好、屏蔽列表、常用搜索、稍后再看、历史与在线阅读进度（不含登录凭证）</string>
+    <string name="me_backup_import">导入本地备份</string>
+    <string name="me_backup_import_desc">从 JSON 备份恢复偏好并合并历史、稍后再看与屏蔽规则</string>
+    <string name="me_backup_import_confirm_title">导入本地备份？</string>
+    <string name="me_backup_import_confirm_message">将覆盖外观、浏览与阅读器偏好，并合并屏蔽规则、稍后再看、浏览历史与阅读进度，不影响当前账号登录态。</string>
+    <string name="me_backup_import_confirm_action">开始导入</string>
+    <string name="me_backup_export_success">备份已导出（含偏好与 %1$d 条本地记录）</string>
+    <string name="me_backup_export_failed">导出备份失败：%1$s</string>
+    <string name="me_backup_import_success">备份已恢复（含偏好与 %1$d 条本地记录）</string>
+    <string name="me_backup_import_failed">导入备份失败：%1$s</string>
 </resources>

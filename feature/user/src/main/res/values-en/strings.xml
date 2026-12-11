@@ -430,4 +430,16 @@
     <string name="me_cache_limit_restart_hint">Cache limit updated and will take effect on next launch</string>
     <string name="me_default_bookmark_private">Private bookmark by default</string>
     <string name="me_default_bookmark_private_desc">Quick-tap heart saves privately; long-press heart to edit visibility and tags</string>
+    <string name="me_settings_group_backup">Backup &amp; Restore</string>
+    <string name="me_backup_export">Export local backup (JSON)</string>
+    <string name="me_backup_export_desc">Export settings, mute rules, saved searches, read later, history &amp; online reading progress (excludes credentials)</string>
+    <string name="me_backup_import">Import local backup</string>
+    <string name="me_backup_import_desc">Restore settings and merge history, read later &amp; mute rules from a JSON backup</string>
+    <string name="me_backup_import_confirm_title">Import local backup?</string>
+    <string name="me_backup_import_confirm_message">This overwrites appearance, browsing, and reader preferences and merges mute rules, read later, history, and reading progress. Your login session is unaffected.</string>
+    <string name="me_backup_import_confirm_action">Import</string>
+    <string name="me_backup_export_success">Backup exported (settings + %1$d local records)</string>
+    <string name="me_backup_export_failed">Backup export failed: %1$s</string>
+    <string name="me_backup_import_success">Backup restored (settings + %1$d local records)</string>
+    <string name="me_backup_import_failed">Backup import failed: %1$s</string>
 </resources>

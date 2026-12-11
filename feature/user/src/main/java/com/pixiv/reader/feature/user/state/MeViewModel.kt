@@ -1,6 +1,7 @@
 package com.pixiv.reader.feature.user.state
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import coil.imageLoader
 import com.pixiv.api.model.User
@@ -30,6 +31,7 @@ import com.pixiv.reader.core.network.update.AppUpdateVersion
 import com.pixiv.reader.core.network.update.UpdateDownloadState
 import com.pixiv.reader.core.network.update.UpdateRateLimitedException
 import com.pixiv.reader.feature.user.R
+import com.pixiv.reader.feature.user.data.LocalDataBackupManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -55,6 +57,7 @@ class MeViewModel @Inject constructor(
     private val feedSnapshotStore: FeedSnapshotStore,
     private val readingProgressDao: ReadingProgressDao,
     private val fanboxRepository: FanboxRepository,
+    private val localDataBackupManager: LocalDataBackupManager,
 ) : MessageViewModel() {
 
     private val appContext: Context = context.applicationContext
@@ -164,6 +167,9 @@ class MeViewModel @Inject constructor(
 
     private val _cacheSize = MutableStateFlow(context.getString(R.string.me_cache_calculating))
     val cacheSize: StateFlow<String> = _cacheSize.asStateFlow()
+
+    private val _backupBusy = MutableStateFlow(false)
+    val backupBusy: StateFlow<Boolean> = _backupBusy.asStateFlow()
 
     init {
         refreshCacheSize()
@@ -320,6 +326,68 @@ class MeViewModel @Inject constructor(
             feedSnapshotStore.clearAll()
             refreshCacheSize()
             sendMessage(UiMessage(R.string.me_cache_cleared, type = com.pixiv.reader.core.common.MessageType.SUCCESS))
+        }
+    }
+
+    fun exportBackup(uri: Uri) {
+        if (_backupBusy.value) return
+        viewModelScope.launch {
+            _backupBusy.value = true
+            try {
+                localDataBackupManager.exportToUri(uri, versionName)
+                    .onSuccess { summary ->
+                        sendMessage(
+                            UiMessage(
+                                R.string.me_backup_export_success,
+                                listOf(summary.totalRecords),
+                                type = com.pixiv.reader.core.common.MessageType.SUCCESS,
+                            ),
+                        )
+                    }
+                    .onFailure { e ->
+                        if (e is CancellationException) throw e
+                        sendMessage(
+                            UiMessage(
+                                R.string.me_backup_export_failed,
+                                listOf(e.message.orEmpty()),
+                                type = com.pixiv.reader.core.common.MessageType.ERROR,
+                            ),
+                        )
+                    }
+            } finally {
+                _backupBusy.value = false
+            }
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        if (_backupBusy.value) return
+        viewModelScope.launch {
+            _backupBusy.value = true
+            try {
+                localDataBackupManager.importFromUri(uri)
+                    .onSuccess { summary ->
+                        sendMessage(
+                            UiMessage(
+                                R.string.me_backup_import_success,
+                                listOf(summary.totalRecords),
+                                type = com.pixiv.reader.core.common.MessageType.SUCCESS,
+                            ),
+                        )
+                    }
+                    .onFailure { e ->
+                        if (e is CancellationException) throw e
+                        sendMessage(
+                            UiMessage(
+                                R.string.me_backup_import_failed,
+                                listOf(e.message.orEmpty()),
+                                type = com.pixiv.reader.core.common.MessageType.ERROR,
+                            ),
+                        )
+                    }
+            } finally {
+                _backupBusy.value = false
+            }
         }
     }
 

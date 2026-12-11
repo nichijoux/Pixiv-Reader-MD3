@@ -112,6 +112,7 @@ fun MeSettingsRoute(
     val thumbImageQuality by viewModel.thumbImageQuality.collectAsStateWithLifecycle()
     val detailImageQuality by viewModel.detailImageQuality.collectAsStateWithLifecycle()
     val imageCacheLimit by viewModel.imageCacheLimit.collectAsStateWithLifecycle()
+    val backupBusy by viewModel.backupBusy.collectAsStateWithLifecycle()
 
     val notificationHostState = rememberNotificationHostState()
     val scope = rememberCoroutineScope()
@@ -122,6 +123,7 @@ fun MeSettingsRoute(
     // 落盘期间忽略重复点击，否则连点会让 DataStore 并发写竞态
     var switchingLanguage by remember { mutableStateOf(false) }
     var activeDialog by remember { mutableStateOf<SettingsDialog?>(null) }
+    var pendingImportBackupUri by remember { mutableStateOf<Uri?>(null) }
 
     LaunchedEffect(category) {
         if (category == MeSettingsCategory.STORAGE) {
@@ -260,6 +262,12 @@ fun MeSettingsRoute(
                             onOpenFileNameTemplate = { activeDialog = SettingsDialog.FILE_NAME_TEMPLATE },
                             onSetImageCacheLimit = viewModel::setImageCacheLimit,
                             onClearCache = { activeDialog = SettingsDialog.CLEAR_CACHE },
+                            backupBusy = backupBusy,
+                            onExportBackup = viewModel::exportBackup,
+                            onRequestImportBackup = { uri ->
+                                pendingImportBackupUri = uri
+                                activeDialog = SettingsDialog.IMPORT_BACKUP
+                            },
                         )
 
                         MeSettingsCategory.ABOUT -> MeAboutSection(
@@ -351,6 +359,22 @@ fun MeSettingsRoute(
             },
         )
 
+        SettingsDialog.IMPORT_BACKUP -> ConfirmDialog(
+            title = stringResource(R.string.me_backup_import_confirm_title),
+            message = stringResource(R.string.me_backup_import_confirm_message),
+            confirmText = stringResource(R.string.me_backup_import_confirm_action),
+            variant = ConfirmDialogVariant.WARNING,
+            onConfirm = {
+                pendingImportBackupUri?.let(viewModel::importBackup)
+                pendingImportBackupUri = null
+                activeDialog = null
+            },
+            onDismiss = {
+                pendingImportBackupUri = null
+                activeDialog = null
+            },
+        )
+
         null -> Unit
     }
 
@@ -384,4 +408,5 @@ private enum class SettingsDialog {
     ILLUST_FILE_NAME_TEMPLATE,
     FILE_NAME_TEMPLATE,
     CHANGELOG,
+    IMPORT_BACKUP,
 }
