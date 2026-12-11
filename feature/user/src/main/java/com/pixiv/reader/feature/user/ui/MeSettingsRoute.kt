@@ -105,6 +105,12 @@ fun MeSettingsRoute(
     val privacyScreenEnabled by viewModel.privacyScreenEnabled.collectAsStateWithLifecycle()
     val illustFolderByAuthor by viewModel.illustFolderByAuthor.collectAsStateWithLifecycle()
     val illustFileNameTemplate by viewModel.illustFileNameTemplate.collectAsStateWithLifecycle()
+    val waterfallColumnsPortrait by viewModel.waterfallColumnsPortrait.collectAsStateWithLifecycle()
+    val waterfallColumnsLandscape by viewModel.waterfallColumnsLandscape.collectAsStateWithLifecycle()
+    val illustCompactCard by viewModel.illustCompactCard.collectAsStateWithLifecycle()
+    val thumbImageQuality by viewModel.thumbImageQuality.collectAsStateWithLifecycle()
+    val detailImageQuality by viewModel.detailImageQuality.collectAsStateWithLifecycle()
+    val imageCacheLimit by viewModel.imageCacheLimit.collectAsStateWithLifecycle()
 
     val notificationHostState = rememberNotificationHostState()
     val scope = rememberCoroutineScope()
@@ -165,6 +171,9 @@ fun MeSettingsRoute(
                             bottomNavBarStyle = bottomNavBarStyle,
                             fontScale = fontScale,
                             fontFollowsSystem = fontFollowsSystem,
+                            waterfallColumnsPortrait = waterfallColumnsPortrait,
+                            waterfallColumnsLandscape = waterfallColumnsLandscape,
+                            illustCompactCard = illustCompactCard,
                             appLanguage = appLanguage,
                             switchingLanguage = switchingLanguage,
                             onSetThemeMode = viewModel::setThemeMode,
@@ -173,6 +182,9 @@ fun MeSettingsRoute(
                             onSetBottomNavBarStyle = viewModel::setBottomNavBarStyle,
                             onSetFontScale = viewModel::setAppFontScale,
                             onSetFontFollowsSystem = viewModel::setAppFontFollowsSystem,
+                            onSetWaterfallColumnsPortrait = viewModel::setWaterfallColumnsPortrait,
+                            onSetWaterfallColumnsLandscape = viewModel::setWaterfallColumnsLandscape,
+                            onSetIllustCompactCard = viewModel::setIllustCompactCard,
                             onSetAppLanguage = { value, onDone ->
                                 switchingLanguage = true
                                 viewModel.setAppLanguage(value) { success ->
@@ -191,6 +203,8 @@ fun MeSettingsRoute(
                             novelDefaultTab = novelDefaultTab,
                             novelDefaultLanguage = novelDefaultLanguage,
                             viewerOrientation = viewerOrientation,
+                            thumbImageQuality = thumbImageQuality,
+                            detailImageQuality = detailImageQuality,
                             followSortMode = followSortMode,
                             clipboardLinkPrompt = clipboardLinkPrompt,
                             onSetHideR18 = viewModel::setHideR18,
@@ -208,6 +222,8 @@ fun MeSettingsRoute(
                             onSetNovelDefaultTab = viewModel::setNovelDefaultTab,
                             onSetNovelDefaultLanguage = viewModel::setNovelDefaultLanguage,
                             onSetViewerOrientation = viewModel::setViewerOrientation,
+                            onSetThumbImageQuality = viewModel::setThumbImageQuality,
+                            onSetDetailImageQuality = viewModel::setDetailImageQuality,
                             onSetFollowSortMode = viewModel::setFollowSortMode,
                             onSetClipboardLinkPrompt = viewModel::setClipboardLinkPrompt,
                         )
@@ -215,6 +231,7 @@ fun MeSettingsRoute(
                         MeSettingsCategory.STORAGE -> MeSystemSection(
                             novelExportDir = novelExportDir,
                             cacheSize = cacheSize,
+                            imageCacheLimit = imageCacheLimit,
                             illustFolderByAuthor = illustFolderByAuthor,
                             illustFileNameTemplate = illustFileNameTemplate,
                             novelFileNameTemplate = novelFileNameTemplate,
@@ -238,6 +255,7 @@ fun MeSettingsRoute(
                             onSetIllustFolderByAuthor = viewModel::setIllustFolderByAuthor,
                             onOpenIllustFileNameTemplate = { activeDialog = SettingsDialog.ILLUST_FILE_NAME_TEMPLATE },
                             onOpenFileNameTemplate = { activeDialog = SettingsDialog.FILE_NAME_TEMPLATE },
+                            onSetImageCacheLimit = viewModel::setImageCacheLimit,
                             onClearCache = { activeDialog = SettingsDialog.CLEAR_CACHE },
                         )
 

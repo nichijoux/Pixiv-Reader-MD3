@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
+import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
+import com.pixiv.reader.core.ui.component.grid.rememberWaterfallGridCells
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
@@ -39,8 +41,9 @@ private val COVER_RATIOS = listOf(3f / 4f, 4f / 3f, 1f, 2f / 3f)
 @Composable
 fun RankingIllustSkeleton(gridMinColumnWidth: Dp = RANKING_GRID_MIN_COLUMN_WIDTH) {
     val color = skeletonPulseColor(label = "rankingIllustSkeleton")
+    val compactCard = LocalIllustDisplayConfig.current.compactCard
     LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Adaptive(gridMinColumnWidth),
+        columns = rememberWaterfallGridCells(gridMinColumnWidth),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -79,6 +82,7 @@ fun RankingIllustSkeleton(gridMinColumnWidth: Dp = RANKING_GRID_MIN_COLUMN_WIDTH
                             color = color,
                         )
                     }
+                    if (!compactCard) {
                     Column(modifier = Modifier.padding(Spacing.smPlus)) {
                         SkeletonBlock(
                             modifier = Modifier
@@ -102,6 +106,7 @@ fun RankingIllustSkeleton(gridMinColumnWidth: Dp = RANKING_GRID_MIN_COLUMN_WIDTH
                             )
                             Spacer(Modifier.weight(1f))
                         }
+                    }
                     }
                 }
             }

@@ -38,8 +38,9 @@ fun IllustWaterfallSkeleton(
     header: (@Composable () -> Unit)? = null,
 ) {
     val color = skeletonPulseColor(label = "illustFeedSkeleton")
+    val compactCard = LocalIllustDisplayConfig.current.compactCard
     LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Adaptive(minColumnWidth),
+        columns = rememberWaterfallGridCells(minColumnWidth),
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -60,9 +61,10 @@ fun IllustWaterfallSkeleton(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(SkeletonCoverHeights[index % SkeletonCoverHeights.size])
-                        .clip(AppShapes.cardLargeTop),
+                        .clip(if (compactCard) AppShapes.cardLarge else AppShapes.cardLargeTop),
                     color = color,
                 )
+                if (!compactCard) {
                 Column(modifier = Modifier.padding(Spacing.smPlus)) {
                     SkeletonBlock(
                         modifier = Modifier
@@ -92,6 +94,7 @@ fun IllustWaterfallSkeleton(
                             color = color,
                         )
                     }
+                }
                 }
             }
         }

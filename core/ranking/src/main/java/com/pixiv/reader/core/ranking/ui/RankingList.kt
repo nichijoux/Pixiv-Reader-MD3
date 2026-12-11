@@ -55,6 +55,7 @@ import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.FeedPhase
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.feedPhase
+import com.pixiv.reader.core.ui.component.grid.rememberWaterfallGridCells
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.theme.Spacing
 import kotlinx.coroutines.launch
@@ -278,7 +279,7 @@ private fun <T> RankingPage(
             )
             LazyVerticalStaggeredGrid(
                 state = gridState,
-                columns = StaggeredGridCells.Adaptive(gridMinColumnWidth),
+                columns = rememberWaterfallGridCells(gridMinColumnWidth),
                 modifier = modifier.fillMaxSize(),
                 contentPadding = listPadding,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),

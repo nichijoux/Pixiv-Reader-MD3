@@ -83,7 +83,10 @@ import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.ContentFilterConfig
+import com.pixiv.reader.core.common.config.DetailImageQuality
+import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ThemeMode
+import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.localeFor
 import com.pixiv.reader.core.common.config.pixivLanguageCode
 import com.pixiv.reader.core.datastore.UserPreferences
@@ -121,6 +124,7 @@ import com.pixiv.reader.core.ui.component.actions.CardActionsHost
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.LocalFavoriteActions
 import com.pixiv.reader.core.ui.component.detail.LocalSharedTransitionScope
+import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.ui.component.text.LocalTextTranslator
 import com.pixiv.reader.core.ui.theme.Spacing
 import dagger.hilt.android.AndroidEntryPoint
@@ -259,6 +263,7 @@ class MainActivity : ComponentActivity() {
                 applyPrivacyScreenFlag(privacyScreenEnabled)
             }
             val isOnline by networkMonitor.isOnline.collectAsStateWithLifecycle(initialValue = true)
+            val isUnmetered by networkMonitor.isUnmetered.collectAsStateWithLifecycle(initialValue = false)
             val isSystemDark = isSystemInDarkTheme()
             val isDark = when (themeMode) {
                 ThemeMode.LIGHT -> false
@@ -352,6 +357,11 @@ class MainActivity : ComponentActivity() {
             )
             val hideR18 by userPreferences.hideR18.collectAsStateWithLifecycle(initialValue = false)
             val hideAi by userPreferences.hideAi.collectAsStateWithLifecycle(initialValue = false)
+            val waterfallColumnsPortrait by userPreferences.waterfallColumnsPortrait.collectAsStateWithLifecycle(initialValue = 0)
+            val waterfallColumnsLandscape by userPreferences.waterfallColumnsLandscape.collectAsStateWithLifecycle(initialValue = 0)
+            val illustCompactCard by userPreferences.illustCompactCard.collectAsStateWithLifecycle(initialValue = false)
+            val thumbImageQuality by userPreferences.thumbImageQuality.collectAsStateWithLifecycle(initialValue = ThumbImageQuality.MEDIUM)
+            val detailImageQuality by userPreferences.detailImageQuality.collectAsStateWithLifecycle(initialValue = DetailImageQuality.LARGE)
             val navController = rememberNavController()
             val lastHandledClip = rememberSaveable { mutableStateOf<String?>(null) }
             var commandPaletteOpen by rememberSaveable { mutableStateOf(false) }
@@ -400,6 +410,14 @@ class MainActivity : ComponentActivity() {
                     LocalColorStyleEnabled provides colorStyleEnabled,
                     LocalBottomNavBarStyle provides bottomNavBarStyle,
                     LocalContentFilter provides ContentFilterConfig(hideR18 = hideR18, hideAi = hideAi),
+                    LocalIllustDisplayConfig provides IllustDisplayConfig(
+                        portraitColumns = waterfallColumnsPortrait,
+                        landscapeColumns = waterfallColumnsLandscape,
+                        compactCard = illustCompactCard,
+                        thumbQuality = thumbImageQuality,
+                        detailQuality = detailImageQuality,
+                        isUnmeteredNetwork = isUnmetered,
+                    ),
                     LocalIsOnline provides isOnline,
                     LocalOpenDownloads provides (if (isLoggedIn) ::openDownloadsRoute else null),
                 ) {

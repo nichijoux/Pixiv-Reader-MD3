@@ -109,3 +109,36 @@ enum class UpdateChannel(val value: Int) {
             entries.firstOrNull { it.value == value } ?: STABLE
     }
 }
+
+enum class ThumbImageQuality(val value: Int) {
+    MEDIUM(0),
+    LARGE(1);
+
+    companion object {
+        fun from(value: Int): ThumbImageQuality =
+            entries.firstOrNull { it.value == value } ?: MEDIUM
+    }
+}
+
+enum class DetailImageQuality(val value: Int) {
+    LARGE(0),
+    ORIGINAL_WIFI(1),
+    ORIGINAL(2);
+
+    companion object {
+        fun from(value: Int): DetailImageQuality =
+            entries.firstOrNull { it.value == value } ?: LARGE
+    }
+}
+
+enum class ImageCacheLimit(val value: Int, val bytes: Long) {
+    MB_256(0, 256L * 1024L * 1024L),
+    MB_512(1, 512L * 1024L * 1024L),
+    GB_1(2, 1024L * 1024L * 1024L),
+    GB_2(3, 2048L * 1024L * 1024L);
+
+    companion object {
+        fun from(value: Int): ImageCacheLimit =
+            entries.firstOrNull { it.value == value } ?: MB_256
+    }
+}

@@ -15,13 +15,16 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
+import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.FollowSortMode
+import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.NovelDefaultTab
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.common.config.ThemeMode
+import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.UpdateChannel
 import com.pixiv.reader.core.common.format.IllustFileNameTemplate
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
@@ -52,6 +55,7 @@ private val KEY_APP_FONT_FOLLOW_SYSTEM = booleanPreferencesKey("app_font_follow_
 private val KEY_SAVED_SEARCHES = stringPreferencesKey("saved_searches")
 private val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
 private val KEY_PRIVACY_SCREEN_ENABLED = booleanPreferencesKey("privacy_screen_enabled")
+private val KEY_IMAGE_CACHE_LIMIT = intPreferencesKey("image_cache_limit")
 
 private fun Preferences.appFontFollowsSystem(): Boolean =
     this[KEY_APP_FONT_FOLLOW_SYSTEM] ?: !contains(KEY_APP_FONT_SCALE)
@@ -68,6 +72,7 @@ data class StartupPrefs(
     val appFontFollowsSystem: Boolean = true,
     val appLockEnabled: Boolean = false,
     val privacyScreenEnabled: Boolean = false,
+    val imageCacheLimit: ImageCacheLimit = ImageCacheLimit.MB_256,
 )
 
 private const val STARTUP_MMKV_ID = "pixiv_startup_prefs"
@@ -95,6 +100,7 @@ private fun writeStartupSnapshotToMmkv(kv: MMKV, s: StartupPrefs) {
     kv.encode(KEY_APP_FONT_FOLLOW_SYSTEM.name, s.appFontFollowsSystem)
     kv.encode(KEY_APP_LOCK_ENABLED.name, s.appLockEnabled)
     kv.encode(KEY_PRIVACY_SCREEN_ENABLED.name, s.privacyScreenEnabled)
+    kv.encode(KEY_IMAGE_CACHE_LIMIT.name, s.imageCacheLimit.value)
     kv.encode(MK_MIGRATED, true)
 }
 
@@ -113,6 +119,7 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
             appFontFollowsSystem = kv.decodeBool(KEY_APP_FONT_FOLLOW_SYSTEM.name, true),
             appLockEnabled = kv.decodeBool(KEY_APP_LOCK_ENABLED.name, false),
             privacyScreenEnabled = kv.decodeBool(KEY_PRIVACY_SCREEN_ENABLED.name, false),
+            imageCacheLimit = ImageCacheLimit.from(kv.decodeInt(KEY_IMAGE_CACHE_LIMIT.name, ImageCacheLimit.MB_256.value)),
         )
     }
     val prefs = runBlocking { context.dataStore.data.first() }
@@ -127,6 +134,7 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
         appFontFollowsSystem = prefs.appFontFollowsSystem(),
         appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false,
         privacyScreenEnabled = prefs[KEY_PRIVACY_SCREEN_ENABLED] ?: false,
+        imageCacheLimit = ImageCacheLimit.from(prefs[KEY_IMAGE_CACHE_LIMIT] ?: ImageCacheLimit.MB_256.value),
     )
     kv?.let { writeStartupSnapshotToMmkv(it, snapshot) }
     return snapshot
@@ -283,6 +291,15 @@ class UserPreferences @Inject constructor(
     val illustFolderByAuthor: Flow<Boolean> = pref(KEY_ILLUST_FOLDER_BY_AUTHOR, false)
     val illustFileNameTemplate: Flow<String> = pref(KEY_ILLUST_FILE_NAME_TEMPLATE, IllustFileNameTemplate.DEFAULT)
     val notificationPermissionPrompted: Flow<Boolean> = pref(KEY_NOTIFICATION_PERMISSION_PROMPTED, false)
+    val waterfallColumnsPortrait: Flow<Int> = pref(KEY_WATERFALL_COLUMNS_PORTRAIT, 0)
+    val waterfallColumnsLandscape: Flow<Int> = pref(KEY_WATERFALL_COLUMNS_LANDSCAPE, 0)
+    val illustCompactCard: Flow<Boolean> = pref(KEY_ILLUST_COMPACT_CARD, false)
+    val thumbImageQuality: Flow<ThumbImageQuality> =
+        enumPref(KEY_THUMB_IMAGE_QUALITY, ThumbImageQuality.MEDIUM.value, ThumbImageQuality::from)
+    val detailImageQuality: Flow<DetailImageQuality> =
+        enumPref(KEY_DETAIL_IMAGE_QUALITY, DetailImageQuality.LARGE.value, DetailImageQuality::from)
+    val imageCacheLimit: Flow<ImageCacheLimit> =
+        enumPref(KEY_IMAGE_CACHE_LIMIT, ImageCacheLimit.MB_256.value, ImageCacheLimit::from)
 
     suspend fun setReaderFontSize(value: Float) = setPref(KEY_FONT_SIZE, value)
     suspend fun setReaderLineSpacing(value: Float) = setPref(KEY_LINE_HEIGHT, value)
@@ -370,6 +387,12 @@ class UserPreferences @Inject constructor(
     suspend fun setIllustFolderByAuthor(value: Boolean) = setPref(KEY_ILLUST_FOLDER_BY_AUTHOR, value)
     suspend fun setIllustFileNameTemplate(value: String) = setPref(KEY_ILLUST_FILE_NAME_TEMPLATE, value)
     suspend fun setNotificationPermissionPrompted(value: Boolean) = setPref(KEY_NOTIFICATION_PERMISSION_PROMPTED, value)
+    suspend fun setWaterfallColumnsPortrait(value: Int) = setPref(KEY_WATERFALL_COLUMNS_PORTRAIT, value)
+    suspend fun setWaterfallColumnsLandscape(value: Int) = setPref(KEY_WATERFALL_COLUMNS_LANDSCAPE, value)
+    suspend fun setIllustCompactCard(value: Boolean) = setPref(KEY_ILLUST_COMPACT_CARD, value)
+    suspend fun setThumbImageQuality(value: ThumbImageQuality) = setPref(KEY_THUMB_IMAGE_QUALITY, value.value)
+    suspend fun setDetailImageQuality(value: DetailImageQuality) = setPref(KEY_DETAIL_IMAGE_QUALITY, value.value)
+    suspend fun setImageCacheLimit(value: ImageCacheLimit) = setStartupPref(KEY_IMAGE_CACHE_LIMIT, value.value)
 
     private companion object {
         val KEY_FONT_SIZE = floatPreferencesKey("reader_font_size")
@@ -415,5 +438,10 @@ class UserPreferences @Inject constructor(
         val KEY_SEARCH_AI_TYPE = intPreferencesKey("search_filter_ai_type")
         val KEY_ILLUST_DETAIL_TOUR_COMPLETE = booleanPreferencesKey("illust_detail_tour_complete")
         val KEY_NOVEL_DETAIL_TOUR_COMPLETE = booleanPreferencesKey("novel_detail_tour_complete")
+        val KEY_WATERFALL_COLUMNS_PORTRAIT = intPreferencesKey("waterfall_columns_portrait")
+        val KEY_WATERFALL_COLUMNS_LANDSCAPE = intPreferencesKey("waterfall_columns_landscape")
+        val KEY_ILLUST_COMPACT_CARD = booleanPreferencesKey("illust_compact_card")
+        val KEY_THUMB_IMAGE_QUALITY = intPreferencesKey("thumb_image_quality")
+        val KEY_DETAIL_IMAGE_QUALITY = intPreferencesKey("detail_image_quality")
     }
 }

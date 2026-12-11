@@ -8,6 +8,8 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Shield
@@ -16,9 +18,11 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.NovelDefaultTab
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
+import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.ui.component.layout.SectionSpacer
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
@@ -39,6 +43,8 @@ internal fun MeBrowseSection(
     novelDefaultTab: NovelDefaultTab,
     novelDefaultLanguage: NovelLanguageFilter,
     viewerOrientation: ViewerOrientation,
+    thumbImageQuality: ThumbImageQuality,
+    detailImageQuality: DetailImageQuality,
     followSortMode: FollowSortMode,
     clipboardLinkPrompt: Boolean,
     onSetHideR18: (Boolean) -> Unit,
@@ -48,6 +54,8 @@ internal fun MeBrowseSection(
     onSetNovelDefaultTab: (NovelDefaultTab) -> Unit,
     onSetNovelDefaultLanguage: (NovelLanguageFilter) -> Unit,
     onSetViewerOrientation: (ViewerOrientation) -> Unit,
+    onSetThumbImageQuality: (ThumbImageQuality) -> Unit,
+    onSetDetailImageQuality: (DetailImageQuality) -> Unit,
     onSetFollowSortMode: (FollowSortMode) -> Unit,
     onSetClipboardLinkPrompt: (Boolean) -> Unit,
 ) {
@@ -116,6 +124,40 @@ internal fun MeBrowseSection(
                 checked = clipboardLinkPrompt,
                 accent = SettingAccentGreen,
                 onCheckedChange = onSetClipboardLinkPrompt,
+            )
+        }
+
+        SectionSpacer()
+        SectionTitle(
+            text = stringResource(R.string.me_settings_group_image_quality),
+            icon = Icons.Filled.HighQuality,
+            accent = SettingAccentTeal,
+        )
+        MeGroupCard {
+            MeSegmentedRow(
+                icon = Icons.Filled.Image,
+                title = stringResource(R.string.me_thumb_image_quality),
+                subtitle = stringResource(R.string.me_thumb_image_quality_desc),
+                selected = thumbImageQuality,
+                options = listOf(
+                    ThumbImageQuality.MEDIUM to R.string.me_thumb_quality_medium,
+                    ThumbImageQuality.LARGE to R.string.me_thumb_quality_large,
+                ),
+                accent = SettingAccentTeal,
+                onSelect = onSetThumbImageQuality,
+            )
+            MeSegmentedRow(
+                icon = Icons.Filled.HighQuality,
+                title = stringResource(R.string.me_detail_image_quality),
+                subtitle = stringResource(R.string.me_detail_image_quality_desc),
+                selected = detailImageQuality,
+                options = listOf(
+                    DetailImageQuality.LARGE to R.string.me_detail_quality_large,
+                    DetailImageQuality.ORIGINAL_WIFI to R.string.me_detail_quality_original_wifi,
+                    DetailImageQuality.ORIGINAL to R.string.me_detail_quality_original,
+                ),
+                accent = SettingAccentBlue,
+                onSelect = onSetDetailImageQuality,
             )
         }
 

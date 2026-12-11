@@ -104,7 +104,7 @@ fun IllustWaterfallGrid(
     )
     LazyVerticalStaggeredGrid(
         state = gridState,
-        columns = StaggeredGridCells.Adaptive(minColumnWidth),
+        columns = rememberWaterfallGridCells(minColumnWidth),
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),

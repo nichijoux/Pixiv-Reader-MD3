@@ -6,13 +6,16 @@ import coil.imageLoader
 import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
+import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.FollowSortMode
+import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.NovelDefaultTab
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.format.IllustFileNameTemplate
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.format.formatFileSize
 import com.pixiv.reader.core.common.config.ThemeMode
+import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.datastore.UserPreferences
@@ -151,6 +154,12 @@ class MeViewModel @Inject constructor(
     val privacyScreenEnabled: StateFlow<Boolean> = userPreferences.privacyScreenEnabled.asPrefState(false)
     val illustFolderByAuthor: StateFlow<Boolean> = userPreferences.illustFolderByAuthor.asPrefState(false)
     val illustFileNameTemplate: StateFlow<String> = userPreferences.illustFileNameTemplate.asPrefState(IllustFileNameTemplate.DEFAULT)
+    val waterfallColumnsPortrait: StateFlow<Int> = userPreferences.waterfallColumnsPortrait.asPrefState(0)
+    val waterfallColumnsLandscape: StateFlow<Int> = userPreferences.waterfallColumnsLandscape.asPrefState(0)
+    val illustCompactCard: StateFlow<Boolean> = userPreferences.illustCompactCard.asPrefState(false)
+    val thumbImageQuality: StateFlow<ThumbImageQuality> = userPreferences.thumbImageQuality.asPrefState(ThumbImageQuality.MEDIUM)
+    val detailImageQuality: StateFlow<DetailImageQuality> = userPreferences.detailImageQuality.asPrefState(DetailImageQuality.LARGE)
+    val imageCacheLimit: StateFlow<ImageCacheLimit> = userPreferences.imageCacheLimit.asPrefState(ImageCacheLimit.MB_256)
 
     private val _cacheSize = MutableStateFlow(context.getString(R.string.me_cache_calculating))
     val cacheSize: StateFlow<String> = _cacheSize.asStateFlow()
@@ -204,6 +213,17 @@ class MeViewModel @Inject constructor(
     fun setIllustFolderByAuthor(value: Boolean) = launchPrefSafe { setIllustFolderByAuthor(value) }
     fun setIllustFileNameTemplate(template: String) = launchPrefSafe { setIllustFileNameTemplate(template) }
     fun resetIllustFileNameTemplate() = launchPrefSafe { setIllustFileNameTemplate(IllustFileNameTemplate.DEFAULT) }
+    fun setWaterfallColumnsPortrait(value: Int) = launchPrefSafe { setWaterfallColumnsPortrait(value) }
+    fun setWaterfallColumnsLandscape(value: Int) = launchPrefSafe { setWaterfallColumnsLandscape(value) }
+    fun setIllustCompactCard(value: Boolean) = launchPrefSafe { setIllustCompactCard(value) }
+    fun setThumbImageQuality(value: ThumbImageQuality) = launchPrefSafe { setThumbImageQuality(value) }
+    fun setDetailImageQuality(value: DetailImageQuality) = launchPrefSafe { setDetailImageQuality(value) }
+    fun setImageCacheLimit(value: ImageCacheLimit) {
+        viewModelScope.launch {
+            runCatching { userPreferences.setImageCacheLimit(value) }
+            sendMessage(UiMessage(R.string.me_cache_limit_restart_hint, type = com.pixiv.reader.core.common.MessageType.INFO))
+        }
+    }
     fun setViewerOrientation(value: ViewerOrientation) = launchPref { setViewerOrientation(value) }
     fun setFollowSortMode(value: FollowSortMode) = launchPref { setFollowSortMode(value) }
     fun setUpdateChannel(value: com.pixiv.reader.core.common.config.UpdateChannel) =

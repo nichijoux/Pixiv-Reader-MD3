@@ -8,6 +8,7 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.pixiv.reader.app.actions.AppCardActions
+import com.pixiv.reader.core.datastore.readStartupPrefsSync
 import com.pixiv.reader.core.network.download.BatchDownloadLauncher
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SessionRepository
@@ -69,8 +70,10 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
             .setWorkerFactory(workerFactory)
             .build()
 
-    override fun newImageLoader(): ImageLoader =
-        ImageLoader.Builder(this)
+    override fun newImageLoader(): ImageLoader {
+        val diskCacheBytes = runCatching { readStartupPrefsSync(this).imageCacheLimit.bytes }
+            .getOrDefault(IMAGE_DISK_CACHE_BYTES)
+        return ImageLoader.Builder(this)
             .okHttpClient { pixivRepository.get().imageClient }
             .memoryCache {
                 MemoryCache.Builder(this)
@@ -80,7 +83,7 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
             .diskCache {
                 DiskCache.Builder()
                     .directory(File(cacheDir, "image_cache"))
-                    .maxSizeBytes(IMAGE_DISK_CACHE_BYTES)
+                    .maxSizeBytes(diskCacheBytes)
                     .build()
             }
             // 无透明通道缩略图优先 RGB_565 解码（内存占用减半）；pximg.net 静态资源 URL 不可变，忽略缓存头提高磁盘复用率；
@@ -89,6 +92,7 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
             .respectCacheHeaders(false)
             .crossfade(false)
             .build()
+    }
 
     private companion object {
         const val IMAGE_DISK_CACHE_BYTES = 256L * 1024L * 1024L

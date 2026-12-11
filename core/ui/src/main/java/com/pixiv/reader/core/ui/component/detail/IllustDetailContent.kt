@@ -106,6 +106,9 @@ import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
+import com.pixiv.reader.core.ui.component.grid.cardCoverUrl
+import com.pixiv.reader.core.ui.component.grid.rememberWaterfallGridCells
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.image.UgoiraPlayer
 import com.pixiv.reader.core.ui.component.input.FollowPillButton
@@ -407,7 +410,7 @@ fun IllustDetailContent(
 
     LazyVerticalStaggeredGrid(
         state = gridState,
-        columns = StaggeredGridCells.Adaptive(RelatedGridMinColumnWidth),
+        columns = rememberWaterfallGridCells(RelatedGridMinColumnWidth),
         modifier = modifier
             .fillMaxSize()
             .nestedScroll(pullUpConnection),
@@ -430,7 +433,7 @@ fun IllustDetailContent(
                         onOpenViewer = onOpenViewer,
                         strings = strings,
                         illustId = illust?.id ?: heroIllustId,
-                        placeholderUrl = illust?.image_urls?.medium ?: illust?.image_urls?.square_medium,
+                        placeholderUrl = illust?.cardCoverUrl(LocalIllustDisplayConfig.current.thumbQuality),
                         // 用 illust 宽高兜底首页比例，避免 pages 补齐尺寸前落到 1.5f 导致接棒跳变
                         fallbackRatio = illust
                             ?.takeIf { it.width > 0 && it.height > 0 }
@@ -640,6 +643,12 @@ fun IllustPagePager(
     seed: HeroSeed? = null,
 ) {
     val context = LocalContext.current
+    val useOriginalDetail = LocalIllustDisplayConfig.current.shouldUseOriginalDetail()
+    fun pageImageUrl(page: IllustPageInfo?): String? = if (useOriginalDetail) {
+        page?.originalUrl ?: page?.displayUrl
+    } else {
+        page?.displayUrl
+    }
     val placeholderOnly = pages.isEmpty() && seed != null
     val placeholderRatio = seed?.aspectRatio ?: fallbackRatio ?: 1.5f
     val pagerState = rememberPagerState(
@@ -655,10 +664,11 @@ fun IllustPagePager(
     val hasVisiblePreview = currentPage == 0 && (page0PreviewLoaded || hasSeedPreview)
 
     val current = pages.getOrNull(currentPage)
+    val currentImageUrl = pageImageUrl(current)
     // 必须以 URL 为 key 同步重置状态，不可用 LaunchedEffect：Coil 内存命中走 Main.immediate 同步触发
     // onSuccess，若后续被 LaunchedEffect 覆盖回 Loading 会导致预加载页转圈永挂
-    var imageState by remember(current?.displayUrl) { mutableStateOf<PageImageState>(PageImageState.Loading) }
-    var retryKey by remember(current?.displayUrl) { mutableIntStateOf(0) }
+    var imageState by remember(currentImageUrl) { mutableStateOf<PageImageState>(PageImageState.Loading) }
+    var retryKey by remember(currentImageUrl) { mutableIntStateOf(0) }
     fun retry() {
         imageState = PageImageState.Loading
         retryKey++
@@ -746,13 +756,14 @@ fun IllustPagePager(
                     modifier = Modifier.fillMaxSize(),
                 ) { index ->
                     val p = pages[index]
+                    val targetUrl = pageImageUrl(p)
                     if (index == currentPage) {
                         Box {
                             // 仅第 1 页用已缓存的 medium 封面垫底，大图就绪前无空窗且避免多 P 后续页闪出封面图
                             if (index == 0) PreviewUnderlay()
-                            val displayRequest = remember(context, p.displayUrl) {
+                            val displayRequest = remember(context, targetUrl) {
                                 ImageRequest.Builder(context)
-                                    .data(p.displayUrl)
+                                    .data(targetUrl)
                                     .precision(Precision.INEXACT)
                                     .build()
                             }
@@ -843,7 +854,7 @@ fun IllustPagePager(
                         }
                     } else {
                         PixivImage(
-                            url = p.displayUrl,
+                            url = targetUrl,
                             contentDescription = null,
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Fit,

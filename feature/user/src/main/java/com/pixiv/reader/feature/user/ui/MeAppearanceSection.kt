@@ -8,7 +8,10 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Dock
 import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
+import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -42,6 +45,9 @@ internal fun MeAppearanceSection(
     bottomNavBarStyle: BottomNavBarStyle,
     fontScale: Float,
     fontFollowsSystem: Boolean,
+    waterfallColumnsPortrait: Int,
+    waterfallColumnsLandscape: Int,
+    illustCompactCard: Boolean,
     appLanguage: String,
     switchingLanguage: Boolean,
     onSetThemeMode: (ThemeMode) -> Unit,
@@ -50,6 +56,9 @@ internal fun MeAppearanceSection(
     onSetBottomNavBarStyle: (BottomNavBarStyle) -> Unit,
     onSetFontScale: (Float) -> Unit,
     onSetFontFollowsSystem: (Boolean) -> Unit,
+    onSetWaterfallColumnsPortrait: (Int) -> Unit,
+    onSetWaterfallColumnsLandscape: (Int) -> Unit,
+    onSetIllustCompactCard: (Boolean) -> Unit,
     onSetAppLanguage: (String, () -> Unit) -> Unit,
     onLanguageApplied: () -> Unit,
 ) {
@@ -151,6 +160,49 @@ internal fun MeAppearanceSection(
                         .padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
                 )
             }
+        }
+
+        SectionSpacer()
+        SectionTitle(
+            text = stringResource(R.string.me_settings_group_waterfall),
+            icon = Icons.Filled.GridView,
+            accent = SettingAccentTeal,
+        )
+        MeGroupCard {
+            MeSegmentedRow(
+                icon = Icons.Filled.GridView,
+                title = stringResource(R.string.me_waterfall_columns_portrait),
+                selected = waterfallColumnsPortrait,
+                options = listOf(
+                    0 to R.string.me_waterfall_columns_auto,
+                    2 to R.string.me_waterfall_columns_2,
+                    3 to R.string.me_waterfall_columns_3,
+                    4 to R.string.me_waterfall_columns_4,
+                ),
+                accent = SettingAccentTeal,
+                onSelect = onSetWaterfallColumnsPortrait,
+            )
+            MeSegmentedRow(
+                icon = Icons.Filled.TabletAndroid,
+                title = stringResource(R.string.me_waterfall_columns_landscape),
+                selected = waterfallColumnsLandscape,
+                options = listOf(
+                    0 to R.string.me_waterfall_columns_auto,
+                    3 to R.string.me_waterfall_columns_3,
+                    4 to R.string.me_waterfall_columns_4,
+                    5 to R.string.me_waterfall_columns_5,
+                ),
+                accent = SettingAccentBlue,
+                onSelect = onSetWaterfallColumnsLandscape,
+            )
+            MeSwitchRow(
+                icon = Icons.Filled.PhotoSizeSelectLarge,
+                title = stringResource(R.string.me_illust_compact_card),
+                subtitle = stringResource(R.string.me_illust_compact_card_desc),
+                checked = illustCompactCard,
+                accent = SettingAccentPink,
+                onCheckedChange = onSetIllustCompactCard,
+            )
         }
 
         SectionSpacer()

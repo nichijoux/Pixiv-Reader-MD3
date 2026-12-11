@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,6 +36,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.ui.component.layout.SectionSpacer
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.feature.user.R
@@ -68,6 +70,7 @@ internal fun rememberExportDirName(novelExportDir: String): String {
 internal fun MeSystemSection(
     novelExportDir: String,
     cacheSize: String,
+    imageCacheLimit: ImageCacheLimit,
     illustFolderByAuthor: Boolean,
     illustFileNameTemplate: String,
     novelFileNameTemplate: String,
@@ -76,6 +79,7 @@ internal fun MeSystemSection(
     onSetIllustFolderByAuthor: (Boolean) -> Unit,
     onOpenIllustFileNameTemplate: () -> Unit,
     onOpenFileNameTemplate: () -> Unit,
+    onSetImageCacheLimit: (ImageCacheLimit) -> Unit,
     onClearCache: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -199,6 +203,20 @@ internal fun MeSystemSection(
                             openNotificationSettings(context)
                     }
                 },
+            )
+            val cacheLimitOptions = listOf(
+                ImageCacheLimit.MB_256 to R.string.me_cache_limit_256mb,
+                ImageCacheLimit.MB_512 to R.string.me_cache_limit_512mb,
+                ImageCacheLimit.GB_1 to R.string.me_cache_limit_1gb,
+                ImageCacheLimit.GB_2 to R.string.me_cache_limit_2gb,
+            )
+            MeDropdownRow(
+                icon = Icons.Filled.Storage,
+                title = stringResource(R.string.me_cache_limit),
+                currentValue = stringResource(cacheLimitOptions.first { it.first == imageCacheLimit }.second),
+                options = cacheLimitOptions,
+                accent = SettingAccentBlue,
+                onSelect = onSetImageCacheLimit,
             )
             MeRow(
                 icon = Icons.Filled.DeleteSweep,

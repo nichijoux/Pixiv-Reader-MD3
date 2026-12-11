@@ -71,6 +71,8 @@ import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.heroBoundsModifier
 import com.pixiv.reader.core.ui.component.detail.illustCoverKey
+import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
+import com.pixiv.reader.core.ui.component.grid.cardCoverUrl
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
@@ -117,6 +119,9 @@ fun IllustCard(
     }
     val gson = PAYLOAD_GSON
     val heroMorphEnabled = LocalHeroMorphEnabled.current
+    val displayConfig = LocalIllustDisplayConfig.current
+    val coverUrl = illust.cardCoverUrl(displayConfig.thumbQuality)
+    val showInfoFooter = !displayConfig.compactCard || download != DownloadBadge.None
     val block = rememberCardBlockGesture(
         targetType = "illust",
         targetId = illust.id,
@@ -130,9 +135,7 @@ fun IllustCard(
             HeroSeedStore.seed(
                 key = illustCoverKey(illust.id),
                 value = HeroSeed(
-                    coverUrl = illust.image_urls?.medium
-                        ?: illust.image_urls?.square_medium
-                        ?: "",
+                    coverUrl = coverUrl.orEmpty(),
                     aspectRatio = if (illust.width > 0 && illust.height > 0) {
                         illust.width.toFloat() / illust.height.toFloat()
                     } else {
@@ -185,7 +188,7 @@ fun IllustCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .heroBoundsModifier(illustCoverKey(illust.id), onlyWhenActive = true)
-                .clip(AppShapes.cardLargeTop),
+                .clip(if (showInfoFooter) AppShapes.cardLargeTop else AppShapes.cardLarge),
         ) {
             val ratio = if (illust.width > 0 && illust.height > 0) {
                 illust.width.toFloat() / illust.height.toFloat()
@@ -193,7 +196,7 @@ fun IllustCard(
                 null
             }
             PixivImage(
-                url = illust.image_urls?.medium ?: illust.image_urls?.square_medium,
+                url = coverUrl,
                 contentDescription = illust.title,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -348,6 +351,7 @@ fun IllustCard(
                 }
             }
         }
+        if (showInfoFooter) {
         Column(modifier = Modifier.padding(Spacing.smPlus)) {
             when (val badge = download) {
                 is DownloadBadge.Running -> {
@@ -425,6 +429,7 @@ fun IllustCard(
                     }
                 }
             }
+        }
         }
         }
         // 遮罩置于最上层接管手势，屏蔽期间拦截下层作者行/收藏/标签点击
