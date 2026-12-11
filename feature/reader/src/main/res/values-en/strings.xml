@@ -14,6 +14,7 @@
 
     <!-- Reader settings sheet -->
     <string name="reader_settings_title">Reader settings</string>
+    <string name="reader_settings_tab_appearance">Appearance</string>
     <string name="reader_settings_font_size">Font size</string>
     <string name="reader_settings_font_smaller">Decrease font size</string>
     <string name="reader_settings_font_larger">Increase font size</string>

@@ -14,6 +14,7 @@
 
     <!-- 阅读设置面板 -->
     <string name="reader_settings_title">阅读设置</string>
+    <string name="reader_settings_tab_appearance">外观</string>
     <string name="reader_settings_font_size">字号</string>
     <string name="reader_settings_font_smaller">减小字号</string>
     <string name="reader_settings_font_larger">增大字号</string>

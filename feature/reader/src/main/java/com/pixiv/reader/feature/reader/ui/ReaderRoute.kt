@@ -222,7 +222,7 @@ fun ReaderRoute(
     }
     val themeColors = remember(effectiveTheme) { readerThemeColors(effectiveTheme) }
     val notificationHostState = rememberNotificationHostState()
-    var activeSheet by remember { mutableStateOf<ReaderSheet?>(null) }
+    var confirmClearFont by remember { mutableStateOf(false) }
     var pageInfo by remember { mutableStateOf(0 to 0) }
     var barsVisible by remember { mutableStateOf(false) }
     var activePanel by remember(novelId) { mutableStateOf<ReaderPanel?>(null) }
@@ -323,28 +323,28 @@ fun ReaderRoute(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when {
-                    activeSheet == null && (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.F -> {
+                    !confirmClearFont && (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.F -> {
                         barsVisible = true
                         activePanel = ReaderPanel.SEARCH
                         true
                     }
                     event.key == Key.Escape -> {
                         when {
-                            activeSheet != null -> activeSheet = null
+                            confirmClearFont -> confirmClearFont = false
                             activePanel != null -> closePanel()
                             barsVisible -> setBarsVisible(false)
                             else -> onBack()
                         }
                         true
                     }
-                    activeSheet == null && activePanel != ReaderPanel.SEARCH &&
+                    !confirmClearFont && activePanel != ReaderPanel.SEARCH &&
                         (event.key == Key.DirectionRight || event.key == Key.PageDown || event.key == Key.Spacebar) -> {
                         if (prefs.pageMode == ReaderPageMode.PAGINATE) {
                             onKeyboardNextPage()
                             true
                         } else false
                     }
-                    activeSheet == null && activePanel != ReaderPanel.SEARCH &&
+                    !confirmClearFont && activePanel != ReaderPanel.SEARCH &&
                         (event.key == Key.DirectionLeft || event.key == Key.PageUp) -> {
                         if (prefs.pageMode == ReaderPageMode.PAGINATE) {
                             onKeyboardPrevPage()
@@ -688,18 +688,29 @@ fun ReaderRoute(
                     )
                 },
                 appearanceContent = { enabled ->
-                    ReaderQuickAppearance(
+                    ReaderSettingsPanel(
                         prefs = prefs,
                         effectiveTheme = effectiveTheme,
                         themeColors = themeColors,
+                        showChineseConvert = showChineseConvert,
                         enabled = enabled,
                         onFontSizeChange = viewModel::onFontSizeChange,
-                        onBrightnessChange = viewModel::onBrightnessChange,
+                        onLineHeightChange = viewModel::onLineHeightChange,
+                        onFontFamilyChange = viewModel::onFontFamilyChange,
+                        onFontWeightChange = viewModel::onFontWeightChange,
+                        onParagraphIndentChange = viewModel::onParagraphIndentChange,
+                        onParagraphSpacingChange = viewModel::onParagraphSpacingChange,
+                        onLetterSpacingChange = viewModel::onLetterSpacingChange,
                         onThemeChange = viewModel::onManualReaderThemeChange,
-                        onMoreSettings = {
-                            closePanel()
-                            activeSheet = ReaderSheet.Settings()
+                        onPageModeChange = viewModel::onPageModeChange,
+                        onDualPageModeChange = viewModel::onDualPageModeChange,
+                        onBrightnessChange = viewModel::onBrightnessChange,
+                        onFollowSystemChange = viewModel::onFollowSystemChange,
+                        onChineseConvertChange = viewModel::onChineseConvertChange,
+                        onImportFont = {
+                            fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream"))
                         },
+                        onClearFont = { confirmClearFont = true },
                     )
                 },
             )
@@ -720,49 +731,16 @@ fun ReaderRoute(
         if (isSearchOpen && matchOffset != null) jumpToChar = matchOffset
     }
 
-    when (val sheet = activeSheet) {
-        is ReaderSheet.Settings -> {
-            ReaderSettingsSheet(
-                prefs = prefs,
-                effectiveTheme = effectiveTheme,
-                showChineseConvert = showChineseConvert,
-                onFontSizeChange = viewModel::onFontSizeChange,
-                onLineHeightChange = viewModel::onLineHeightChange,
-                onFontFamilyChange = viewModel::onFontFamilyChange,
-                onFontWeightChange = viewModel::onFontWeightChange,
-                onParagraphIndentChange = viewModel::onParagraphIndentChange,
-                onParagraphSpacingChange = viewModel::onParagraphSpacingChange,
-                onLetterSpacingChange = viewModel::onLetterSpacingChange,
-                onThemeChange = viewModel::onReaderThemeChange,
-                onPageModeChange = viewModel::onPageModeChange,
-                onDualPageModeChange = viewModel::onDualPageModeChange,
-                onBrightnessChange = viewModel::onBrightnessChange,
-                onFollowSystemChange = viewModel::onFollowSystemChange,
-                onChineseConvertChange = viewModel::onChineseConvertChange,
-                onImportFont = {
-                    fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream"))
-                },
-                onClearFont = { activeSheet = ReaderSheet.Settings(confirmClearFont = true) },
-                onDismiss = { activeSheet = null },
-            )
-            if (sheet.confirmClearFont) {
-                ConfirmDialog(
-                    title = stringResource(R.string.reader_settings_clear_font_title),
-                    message = stringResource(R.string.reader_settings_clear_font_message),
-                    confirmText = stringResource(R.string.reader_settings_clear),
-                    onConfirm = {
-                        viewModel.clearCustomFont()
-                        activeSheet = ReaderSheet.Settings(confirmClearFont = false)
-                    },
-                    onDismiss = { activeSheet = ReaderSheet.Settings(confirmClearFont = false) },
-                )
-            }
-        }
-
-        null -> Unit
+    if (confirmClearFont) {
+        ConfirmDialog(
+            title = stringResource(R.string.reader_settings_clear_font_title),
+            message = stringResource(R.string.reader_settings_clear_font_message),
+            confirmText = stringResource(R.string.reader_settings_clear),
+            onConfirm = {
+                viewModel.clearCustomFont()
+                confirmClearFont = false
+            },
+            onDismiss = { confirmClearFont = false },
+        )
     }
-}
-
-private sealed interface ReaderSheet {
-    data class Settings(val confirmClearFont: Boolean = false) : ReaderSheet
 }
