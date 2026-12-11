@@ -76,4 +76,16 @@
     <string name="widget_daily_ranking_refresh">換一張</string>
     <string name="widget_daily_ranking_placeholder_title">Pixiv 每日排行</string>
     <string name="widget_daily_ranking_placeholder_subtitle">點擊開啟或輕點右上角重新整理</string>
+    <string name="widget_source_recommended">首頁推薦</string>
+    <string name="widget_source_follow">關注新作</string>
+    <string name="widget_source_bookmarks">我的收藏</string>
+    <!-- 桌面長按捷徑 -->
+    <string name="shortcut_search_short">搜尋</string>
+    <string name="shortcut_search_long">搜尋作品與畫師</string>
+    <string name="shortcut_ranking_short">排行榜</string>
+    <string name="shortcut_ranking_long">插畫每日排行</string>
+    <string name="shortcut_bookmarks_short">收藏</string>
+    <string name="shortcut_bookmarks_long">我的收藏</string>
+    <string name="shortcut_read_later_short">稍後再看</string>
+    <string name="shortcut_read_later_long">稍後再看清單</string>
 </resources>

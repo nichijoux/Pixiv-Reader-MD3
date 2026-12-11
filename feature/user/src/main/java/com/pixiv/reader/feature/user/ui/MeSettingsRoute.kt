@@ -76,6 +76,7 @@ fun MeSettingsRoute(
     category: MeSettingsCategory,
     onBack: () -> Unit,
     onReplayTour: () -> Unit = {},
+    onApplyWallpaperNow: () -> Unit = {},
     viewModel: MeViewModel = hiltViewModel(),
 ) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -113,6 +114,13 @@ fun MeSettingsRoute(
     val detailImageQuality by viewModel.detailImageQuality.collectAsStateWithLifecycle()
     val imageCacheLimit by viewModel.imageCacheLimit.collectAsStateWithLifecycle()
     val backupBusy by viewModel.backupBusy.collectAsStateWithLifecycle()
+    val widgetSource by viewModel.widgetSource.collectAsStateWithLifecycle()
+    val widgetShowInfo by viewModel.widgetShowInfo.collectAsStateWithLifecycle()
+    val autoWallpaperEnabled by viewModel.autoWallpaperEnabled.collectAsStateWithLifecycle()
+    val autoWallpaperSource by viewModel.autoWallpaperSource.collectAsStateWithLifecycle()
+    val autoWallpaperTarget by viewModel.autoWallpaperTarget.collectAsStateWithLifecycle()
+    val autoWallpaperInterval by viewModel.autoWallpaperInterval.collectAsStateWithLifecycle()
+    val autoWallpaperWifiOnly by viewModel.autoWallpaperWifiOnly.collectAsStateWithLifecycle()
 
     val notificationHostState = rememberNotificationHostState()
     val scope = rememberCoroutineScope()
@@ -211,6 +219,13 @@ fun MeSettingsRoute(
                             defaultBookmarkPrivate = defaultBookmarkPrivate,
                             followSortMode = followSortMode,
                             clipboardLinkPrompt = clipboardLinkPrompt,
+                            widgetSource = widgetSource,
+                            widgetShowInfo = widgetShowInfo,
+                            autoWallpaperEnabled = autoWallpaperEnabled,
+                            autoWallpaperSource = autoWallpaperSource,
+                            autoWallpaperTarget = autoWallpaperTarget,
+                            autoWallpaperInterval = autoWallpaperInterval,
+                            autoWallpaperWifiOnly = autoWallpaperWifiOnly,
                             onSetHideR18 = viewModel::setHideR18,
                             onSetHideAi = viewModel::setHideAi,
                             onSetAppLockEnabled = { enabled ->
@@ -231,6 +246,17 @@ fun MeSettingsRoute(
                             onSetDefaultBookmarkPrivate = viewModel::setDefaultBookmarkPrivate,
                             onSetFollowSortMode = viewModel::setFollowSortMode,
                             onSetClipboardLinkPrompt = viewModel::setClipboardLinkPrompt,
+                            onSetWidgetSource = viewModel::setWidgetSource,
+                            onSetWidgetShowInfo = viewModel::setWidgetShowInfo,
+                            onSetAutoWallpaperEnabled = viewModel::setAutoWallpaperEnabled,
+                            onSetAutoWallpaperSource = viewModel::setAutoWallpaperSource,
+                            onSetAutoWallpaperTarget = viewModel::setAutoWallpaperTarget,
+                            onSetAutoWallpaperInterval = viewModel::setAutoWallpaperInterval,
+                            onSetAutoWallpaperWifiOnly = viewModel::setAutoWallpaperWifiOnly,
+                            onApplyWallpaperNow = {
+                                onApplyWallpaperNow()
+                                viewModel.notifyAutoWallpaperTriggered()
+                            },
                         )
 
                         MeSettingsCategory.STORAGE -> MeSystemSection(

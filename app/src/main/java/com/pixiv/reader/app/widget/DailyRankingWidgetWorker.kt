@@ -6,7 +6,9 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.Illust
+import com.pixiv.reader.core.common.config.WidgetSource
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.session.PixivRepository
@@ -50,12 +52,10 @@ class DailyRankingWidgetWorker(
             val hideAi = preferences.hideAi.first()
             val blockedUsers = preferences.blockedUserIds.first()
             val blockedWorks = preferences.blockedTargets.first()
+            val widgetSource = preferences.widgetSource.first()
+            val showInfo = preferences.widgetShowInfo.first()
 
-            val rawIllusts: List<Illust> = if (repository.pixivApi.session.isLoggedIn) {
-                repository.api.getRanking(mode = "day").illusts
-            } else {
-                repository.api.getWalkthrough().illusts
-            }
+            val rawIllusts: List<Illust> = fetchIllustsForSource(repository, widgetSource)
             val safePool = selectWidgetRanking(rawIllusts, hideAi, blockedUsers, blockedWorks)
 
             if (safePool.isEmpty()) return@runCatching false
@@ -64,7 +64,12 @@ class DailyRankingWidgetWorker(
                 DailyRankingWidgetProvider.PREFS_NAME,
                 Context.MODE_PRIVATE,
             )
-            val prevCursor = prefs.getInt(DailyRankingWidgetProvider.KEY_CURSOR, 0)
+            val prevSource = prefs.getInt(DailyRankingWidgetProvider.KEY_SOURCE, WidgetSource.DAILY_RANKING.value)
+            val prevCursor = if (prevSource == widgetSource.value) {
+                prefs.getInt(DailyRankingWidgetProvider.KEY_CURSOR, 0)
+            } else {
+                0
+            }
             val nextIndex = if (advance) {
                 (prevCursor + 1) % safePool.size
             } else {
@@ -79,8 +84,10 @@ class DailyRankingWidgetWorker(
                 .putLong(DailyRankingWidgetProvider.KEY_ILLUST_ID, illust.id)
                 .putString(DailyRankingWidgetProvider.KEY_TITLE, illust.title.orEmpty())
                 .putString(DailyRankingWidgetProvider.KEY_AUTHOR, illust.user?.name.orEmpty())
-                .putInt(DailyRankingWidgetProvider.KEY_RANK, picked.rank)
+                .putInt(DailyRankingWidgetProvider.KEY_RANK, if (widgetSource == WidgetSource.DAILY_RANKING) picked.rank else 0)
                 .putInt(DailyRankingWidgetProvider.KEY_CURSOR, nextIndex)
+                .putInt(DailyRankingWidgetProvider.KEY_SOURCE, widgetSource.value)
+                .putBoolean(DailyRankingWidgetProvider.KEY_SHOW_INFO, showInfo)
                 .apply()
             true
         }.onFailure { if (it is CancellationException) throw it }
@@ -94,6 +101,28 @@ class DailyRankingWidgetWorker(
         }
 
         if (result.isSuccess) Result.success() else Result.retry()
+    }
+
+    private suspend fun fetchIllustsForSource(
+        repository: PixivRepository,
+        source: WidgetSource,
+    ): List<Illust> {
+        val session = repository.pixivApi.session
+        if (!session.isLoggedIn) return repository.api.getWalkthrough().illusts
+        val fetched = when (source) {
+            WidgetSource.DAILY_RANKING -> repository.api.getRanking(mode = PixivConstants.RANK_DAY).illusts
+            WidgetSource.RECOMMENDED -> repository.api.getRecommendedIllusts(includeRanking = false).illusts
+            WidgetSource.FOLLOW_NEW -> repository.api.getFollowingIllusts(restrict = PixivConstants.RESTRICT_ALL).illusts
+            WidgetSource.MY_BOOKMARKS -> {
+                val uid = session.loggedInUid
+                if (uid > 0L) {
+                    repository.api.getUserBookmarkedIllusts(uid, PixivConstants.RESTRICT_PUBLIC).illusts
+                } else {
+                    emptyList()
+                }
+            }
+        }
+        return fetched.ifEmpty { repository.api.getRanking(mode = PixivConstants.RANK_DAY).illusts }
     }
 
     /** 通过 imageClient 拉图并按最长边 600px 等比缩放后落盘，防止 RemoteViews 超过 Binder 大小上限。 */

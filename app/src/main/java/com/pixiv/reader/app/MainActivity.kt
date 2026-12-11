@@ -715,7 +715,10 @@ private fun StandardFontSize(fontScale: Float?, content: @Composable () -> Unit)
                 if (uri.host == "account" && uri.path == "/login") {
                     // OAuth 库可能只校验 scheme，先按 host/path 区分登录回调 pixiv://account/login 与作品深链
                     if (sessionRepository.isOAuthCallback(uri)) sessionRepository.onOAuthCallback(uri)
-                } else if (uri.host in setOf("illust", "novel", "series", "manga_series", "tag", "reader", "user", "downloads", "reverse_search")) {
+                } else if (uri.host in setOf(
+                    "illust", "novel", "series", "manga_series", "tag", "reader", "user",
+                    "downloads", "reverse_search", "discover", "illust_ranking", "bookmarks", "read_later",
+                )) {
                     // 重建仅含 URI 的 Intent，防外部任务标志触发 Navigation 重启 Activity
                     pendingDeepLink = Intent(Intent.ACTION_VIEW, uri)
                 }

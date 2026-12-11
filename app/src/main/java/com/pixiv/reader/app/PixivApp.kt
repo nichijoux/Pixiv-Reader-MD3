@@ -8,6 +8,9 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.pixiv.reader.app.actions.AppCardActions
+import com.pixiv.reader.app.wallpaper.AutoWallpaperScheduler
+import com.pixiv.reader.app.widget.DailyRankingWidgetProvider
+import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.datastore.readStartupPrefsSync
 import com.pixiv.reader.core.network.download.BatchDownloadLauncher
 import com.pixiv.reader.core.network.session.PixivRepository
@@ -19,6 +22,9 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
@@ -43,6 +49,9 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
     @Inject
     lateinit var sessionRepository: Lazy<SessionRepository>
 
+    @Inject
+    lateinit var userPreferences: Lazy<UserPreferences>
+
     override fun onCreate() {
         super.onCreate()
         val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -61,6 +70,33 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
                 runCatching {
                     batchDownloadLauncher.get().onSessionInvalidated(event.accountId, event.explicitLogout)
                 }
+            }
+        }
+        // 监听小组件与自动壁纸偏好变动，自动刷新桌面小组件并同步周期性壁纸任务
+        appScope.launch(Dispatchers.IO) {
+            val prefs = userPreferences.get()
+            launch {
+                prefs.widgetSource.distinctUntilChanged().drop(1).collect {
+                    runCatching { DailyRankingWidgetProvider.enqueueRefresh(this@PixivApp, advance = false) }
+                }
+            }
+            launch {
+                prefs.widgetShowInfo.distinctUntilChanged().collect { show ->
+                    runCatching { DailyRankingWidgetProvider.updateShowInfo(this@PixivApp, show) }
+                }
+            }
+            launch {
+                combine(
+                    prefs.autoWallpaperEnabled,
+                    prefs.autoWallpaperInterval,
+                    prefs.autoWallpaperWifiOnly,
+                ) { enabled, interval, wifiOnly -> Triple(enabled, interval, wifiOnly) }
+                    .distinctUntilChanged()
+                    .collect { (enabled, interval, wifiOnly) ->
+                        runCatching {
+                            AutoWallpaperScheduler.syncSchedule(this@PixivApp, enabled, interval, wifiOnly)
+                        }
+                    }
             }
         }
     }

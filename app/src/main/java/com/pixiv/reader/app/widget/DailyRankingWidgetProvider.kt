@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.view.View
 import android.widget.RemoteViews
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -17,6 +18,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.pixiv.reader.app.MainActivity
 import com.pixiv.reader.app.R
+import com.pixiv.reader.core.common.config.WidgetSource
 import java.io.File
 
 /**
@@ -48,8 +50,18 @@ class DailyRankingWidgetProvider : AppWidgetProvider() {
         internal const val KEY_AUTHOR = "author"
         internal const val KEY_RANK = "rank"
         internal const val KEY_CURSOR = "cursor"
+        internal const val KEY_SOURCE = "source"
+        internal const val KEY_SHOW_INFO = "show_info"
         internal const val COVER_FILE_NAME = "widget_daily_ranking_cover.jpg"
         private const val UNIQUE_WORK_NAME = "widget_daily_ranking_refresh"
+
+        fun updateShowInfo(context: Context, showInfo: Boolean) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_SHOW_INFO, showInfo)
+                .apply()
+            renderAll(context)
+        }
 
         fun enqueueRefresh(context: Context, advance: Boolean) {
             val request = OneTimeWorkRequestBuilder<DailyRankingWidgetWorker>()
@@ -77,6 +89,8 @@ class DailyRankingWidgetProvider : AppWidgetProvider() {
             val title = prefs.getString(KEY_TITLE, null).orEmpty()
             val author = prefs.getString(KEY_AUTHOR, null).orEmpty()
             val rank = prefs.getInt(KEY_RANK, 0)
+            val source = WidgetSource.from(prefs.getInt(KEY_SOURCE, WidgetSource.DAILY_RANKING.value))
+            val showInfo = prefs.getBoolean(KEY_SHOW_INFO, true)
             val coverFile = File(context.cacheDir, COVER_FILE_NAME)
             val bitmap = if (coverFile.isFile && coverFile.length() > 0L) {
                 runCatching { BitmapFactory.decodeFile(coverFile.path) }.getOrNull()
@@ -108,10 +122,15 @@ class DailyRankingWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
-            val badgeText = if (rank > 0) {
-                context.getString(R.string.widget_daily_ranking_badge_rank, rank)
-            } else {
-                context.getString(R.string.widget_daily_ranking_badge)
+            val badgeText = when (source) {
+                WidgetSource.DAILY_RANKING -> if (rank > 0) {
+                    context.getString(R.string.widget_daily_ranking_badge_rank, rank)
+                } else {
+                    context.getString(R.string.widget_daily_ranking_badge)
+                }
+                WidgetSource.RECOMMENDED -> context.getString(R.string.widget_source_recommended)
+                WidgetSource.FOLLOW_NEW -> context.getString(R.string.widget_source_follow)
+                WidgetSource.MY_BOOKMARKS -> context.getString(R.string.widget_source_bookmarks)
             }
             val displayTitle = title.ifBlank { context.getString(R.string.widget_daily_ranking_placeholder_title) }
             val displayAuthor = author.ifBlank { context.getString(R.string.widget_daily_ranking_placeholder_subtitle) }
@@ -121,6 +140,7 @@ class DailyRankingWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_badge, badgeText)
                 views.setTextViewText(R.id.widget_title, displayTitle)
                 views.setTextViewText(R.id.widget_author, displayAuthor)
+                views.setViewVisibility(R.id.widget_info_container, if (showInfo) View.VISIBLE else View.GONE)
                 if (bitmap != null) {
                     views.setImageViewBitmap(R.id.widget_cover, bitmap)
                 }

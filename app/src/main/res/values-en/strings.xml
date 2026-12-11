@@ -76,4 +76,16 @@
     <string name="widget_daily_ranking_refresh">Next artwork</string>
     <string name="widget_daily_ranking_placeholder_title">Pixiv Daily Ranking</string>
     <string name="widget_daily_ranking_placeholder_subtitle">Tap to open or refresh</string>
+    <string name="widget_source_recommended">Recommended</string>
+    <string name="widget_source_follow">Following</string>
+    <string name="widget_source_bookmarks">Bookmarks</string>
+    <!-- Launcher app shortcuts -->
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search artworks &amp; creators</string>
+    <string name="shortcut_ranking_short">Ranking</string>
+    <string name="shortcut_ranking_long">Daily illust ranking</string>
+    <string name="shortcut_bookmarks_short">Bookmarks</string>
+    <string name="shortcut_bookmarks_long">My bookmarks</string>
+    <string name="shortcut_read_later_short">Read later</string>
+    <string name="shortcut_read_later_long">Read later list</string>
 </resources>

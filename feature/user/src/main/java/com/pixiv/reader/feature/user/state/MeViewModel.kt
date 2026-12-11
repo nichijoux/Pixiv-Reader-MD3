@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import coil.imageLoader
 import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.common.config.AutoWallpaperInterval
+import com.pixiv.reader.core.common.config.AutoWallpaperSource
+import com.pixiv.reader.core.common.config.AutoWallpaperTarget
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.FollowSortMode
@@ -18,6 +21,7 @@ import com.pixiv.reader.core.common.format.formatFileSize
 import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.ViewerOrientation
+import com.pixiv.reader.core.common.config.WidgetSource
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.feed.FeedSnapshotStore
@@ -164,6 +168,13 @@ class MeViewModel @Inject constructor(
     val thumbImageQuality: StateFlow<ThumbImageQuality> = userPreferences.thumbImageQuality.asPrefState(ThumbImageQuality.MEDIUM)
     val detailImageQuality: StateFlow<DetailImageQuality> = userPreferences.detailImageQuality.asPrefState(DetailImageQuality.LARGE)
     val imageCacheLimit: StateFlow<ImageCacheLimit> = userPreferences.imageCacheLimit.asPrefState(ImageCacheLimit.MB_256)
+    val widgetSource: StateFlow<WidgetSource> = userPreferences.widgetSource.asPrefState(WidgetSource.DAILY_RANKING)
+    val widgetShowInfo: StateFlow<Boolean> = userPreferences.widgetShowInfo.asPrefState(true)
+    val autoWallpaperEnabled: StateFlow<Boolean> = userPreferences.autoWallpaperEnabled.asPrefState(false)
+    val autoWallpaperSource: StateFlow<AutoWallpaperSource> = userPreferences.autoWallpaperSource.asPrefState(AutoWallpaperSource.DAILY_RANKING)
+    val autoWallpaperTarget: StateFlow<AutoWallpaperTarget> = userPreferences.autoWallpaperTarget.asPrefState(AutoWallpaperTarget.BOTH)
+    val autoWallpaperInterval: StateFlow<AutoWallpaperInterval> = userPreferences.autoWallpaperInterval.asPrefState(AutoWallpaperInterval.HOURS_24)
+    val autoWallpaperWifiOnly: StateFlow<Boolean> = userPreferences.autoWallpaperWifiOnly.asPrefState(true)
 
     private val _cacheSize = MutableStateFlow(context.getString(R.string.me_cache_calculating))
     val cacheSize: StateFlow<String> = _cacheSize.asStateFlow()
@@ -226,6 +237,18 @@ class MeViewModel @Inject constructor(
     fun setIllustCompactCard(value: Boolean) = launchPrefSafe { setIllustCompactCard(value) }
     fun setThumbImageQuality(value: ThumbImageQuality) = launchPrefSafe { setThumbImageQuality(value) }
     fun setDetailImageQuality(value: DetailImageQuality) = launchPrefSafe { setDetailImageQuality(value) }
+    fun setWidgetSource(value: WidgetSource) = launchPrefSafe { setWidgetSource(value) }
+    fun setWidgetShowInfo(value: Boolean) = launchPrefSafe { setWidgetShowInfo(value) }
+    fun setAutoWallpaperEnabled(value: Boolean) = launchPrefSafe { setAutoWallpaperEnabled(value) }
+    fun setAutoWallpaperSource(value: AutoWallpaperSource) = launchPrefSafe { setAutoWallpaperSource(value) }
+    fun setAutoWallpaperTarget(value: AutoWallpaperTarget) = launchPrefSafe { setAutoWallpaperTarget(value) }
+    fun setAutoWallpaperInterval(value: AutoWallpaperInterval) = launchPrefSafe { setAutoWallpaperInterval(value) }
+    fun setAutoWallpaperWifiOnly(value: Boolean) = launchPrefSafe { setAutoWallpaperWifiOnly(value) }
+    fun notifyAutoWallpaperTriggered() {
+        viewModelScope.launch {
+            sendMessage(UiMessage(R.string.me_auto_wallpaper_triggered, type = com.pixiv.reader.core.common.MessageType.INFO))
+        }
+    }
     fun setImageCacheLimit(value: ImageCacheLimit) {
         viewModelScope.launch {
             runCatching { userPreferences.setImageCacheLimit(value) }

@@ -14,6 +14,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pixiv.reader.core.common.config.AppLanguage
+import com.pixiv.reader.core.common.config.AutoWallpaperInterval
+import com.pixiv.reader.core.common.config.AutoWallpaperSource
+import com.pixiv.reader.core.common.config.AutoWallpaperTarget
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.FollowSortMode
@@ -26,6 +29,7 @@ import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.UpdateChannel
+import com.pixiv.reader.core.common.config.WidgetSource
 import com.pixiv.reader.core.common.format.IllustFileNameTemplate
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.config.ViewerOrientation
@@ -290,6 +294,17 @@ class UserPreferences @Inject constructor(
     val hideAi: Flow<Boolean> = pref(KEY_HIDE_AI, false)
     val defaultBookmarkPrivate: Flow<Boolean> = pref(KEY_DEFAULT_BOOKMARK_PRIVATE, false)
     val saucenaoApiKey: Flow<String> = pref(KEY_SAUCENAO_API_KEY, "")
+    val widgetSource: Flow<WidgetSource> =
+        enumPref(KEY_WIDGET_SOURCE, WidgetSource.DAILY_RANKING.value, WidgetSource::from)
+    val widgetShowInfo: Flow<Boolean> = pref(KEY_WIDGET_SHOW_INFO, true)
+    val autoWallpaperEnabled: Flow<Boolean> = pref(KEY_AUTO_WALLPAPER_ENABLED, false)
+    val autoWallpaperSource: Flow<AutoWallpaperSource> =
+        enumPref(KEY_AUTO_WALLPAPER_SOURCE, AutoWallpaperSource.DAILY_RANKING.value, AutoWallpaperSource::from)
+    val autoWallpaperTarget: Flow<AutoWallpaperTarget> =
+        enumPref(KEY_AUTO_WALLPAPER_TARGET, AutoWallpaperTarget.BOTH.value, AutoWallpaperTarget::from)
+    val autoWallpaperInterval: Flow<AutoWallpaperInterval> =
+        enumPref(KEY_AUTO_WALLPAPER_INTERVAL, AutoWallpaperInterval.HOURS_24.value, AutoWallpaperInterval::from)
+    val autoWallpaperWifiOnly: Flow<Boolean> = pref(KEY_AUTO_WALLPAPER_WIFI_ONLY, true)
     val illustFolderByAuthor: Flow<Boolean> = pref(KEY_ILLUST_FOLDER_BY_AUTHOR, false)
     val illustFileNameTemplate: Flow<String> = pref(KEY_ILLUST_FILE_NAME_TEMPLATE, IllustFileNameTemplate.DEFAULT)
     val notificationPermissionPrompted: Flow<Boolean> = pref(KEY_NOTIFICATION_PERMISSION_PROMPTED, false)
@@ -388,6 +403,13 @@ class UserPreferences @Inject constructor(
     suspend fun setHideAi(value: Boolean) = setPref(KEY_HIDE_AI, value)
     suspend fun setDefaultBookmarkPrivate(value: Boolean) = setPref(KEY_DEFAULT_BOOKMARK_PRIVATE, value)
     suspend fun setSaucenaoApiKey(value: String) = setPref(KEY_SAUCENAO_API_KEY, value)
+    suspend fun setWidgetSource(value: WidgetSource) = setPref(KEY_WIDGET_SOURCE, value.value)
+    suspend fun setWidgetShowInfo(value: Boolean) = setPref(KEY_WIDGET_SHOW_INFO, value)
+    suspend fun setAutoWallpaperEnabled(value: Boolean) = setPref(KEY_AUTO_WALLPAPER_ENABLED, value)
+    suspend fun setAutoWallpaperSource(value: AutoWallpaperSource) = setPref(KEY_AUTO_WALLPAPER_SOURCE, value.value)
+    suspend fun setAutoWallpaperTarget(value: AutoWallpaperTarget) = setPref(KEY_AUTO_WALLPAPER_TARGET, value.value)
+    suspend fun setAutoWallpaperInterval(value: AutoWallpaperInterval) = setPref(KEY_AUTO_WALLPAPER_INTERVAL, value.value)
+    suspend fun setAutoWallpaperWifiOnly(value: Boolean) = setPref(KEY_AUTO_WALLPAPER_WIFI_ONLY, value)
 
     /** 导出可跨设备迁移的偏好快照（排除登录凭证、设备本地路径与生物识别锁）。 */
     suspend fun exportBackupSnapshot(): PreferencesBackupSnapshot {
@@ -427,6 +449,13 @@ class UserPreferences @Inject constructor(
             blockedUsers = prefs[KEY_BLOCKED_USERS]?.toList().orEmpty(),
             savedSearchesJson = prefs[KEY_SAVED_SEARCHES],
             saucenaoApiKey = prefs[KEY_SAUCENAO_API_KEY],
+            widgetSource = prefs[KEY_WIDGET_SOURCE],
+            widgetShowInfo = prefs[KEY_WIDGET_SHOW_INFO],
+            autoWallpaperEnabled = prefs[KEY_AUTO_WALLPAPER_ENABLED],
+            autoWallpaperSource = prefs[KEY_AUTO_WALLPAPER_SOURCE],
+            autoWallpaperTarget = prefs[KEY_AUTO_WALLPAPER_TARGET],
+            autoWallpaperInterval = prefs[KEY_AUTO_WALLPAPER_INTERVAL],
+            autoWallpaperWifiOnly = prefs[KEY_AUTO_WALLPAPER_WIFI_ONLY],
             readerFontSize = prefs[KEY_FONT_SIZE],
             readerLineSpacing = prefs[KEY_LINE_HEIGHT],
             readerFontFamily = prefs[KEY_FONT_FAMILY],
@@ -523,6 +552,13 @@ class UserPreferences @Inject constructor(
             }
             snapshot.savedSearchesJson?.takeIf { it.isNotBlank() }?.let { prefs[KEY_SAVED_SEARCHES] = it }
             snapshot.saucenaoApiKey?.takeIf { it.isNotBlank() }?.let { prefs[KEY_SAUCENAO_API_KEY] = it }
+            snapshot.widgetSource?.let { prefs[KEY_WIDGET_SOURCE] = WidgetSource.from(it).value }
+            snapshot.widgetShowInfo?.let { prefs[KEY_WIDGET_SHOW_INFO] = it }
+            snapshot.autoWallpaperEnabled?.let { prefs[KEY_AUTO_WALLPAPER_ENABLED] = it }
+            snapshot.autoWallpaperSource?.let { prefs[KEY_AUTO_WALLPAPER_SOURCE] = AutoWallpaperSource.from(it).value }
+            snapshot.autoWallpaperTarget?.let { prefs[KEY_AUTO_WALLPAPER_TARGET] = AutoWallpaperTarget.from(it).value }
+            snapshot.autoWallpaperInterval?.let { prefs[KEY_AUTO_WALLPAPER_INTERVAL] = AutoWallpaperInterval.from(it).value }
+            snapshot.autoWallpaperWifiOnly?.let { prefs[KEY_AUTO_WALLPAPER_WIFI_ONLY] = it }
             snapshot.readerFontSize?.takeIf { it.isFinite() && it in 10f..40f }?.let { prefs[KEY_FONT_SIZE] = it }
             snapshot.readerLineSpacing?.takeIf { it.isFinite() && it in -1f..3f }?.let { prefs[KEY_LINE_HEIGHT] = it }
             snapshot.readerFontFamily?.takeIf { it.isNotBlank() }?.let { prefs[KEY_FONT_FAMILY] = it }
@@ -597,6 +633,13 @@ class UserPreferences @Inject constructor(
         val KEY_ILLUST_COMPACT_CARD = booleanPreferencesKey("illust_compact_card")
         val KEY_THUMB_IMAGE_QUALITY = intPreferencesKey("thumb_image_quality")
         val KEY_DETAIL_IMAGE_QUALITY = intPreferencesKey("detail_image_quality")
+        val KEY_WIDGET_SOURCE = intPreferencesKey("widget_source")
+        val KEY_WIDGET_SHOW_INFO = booleanPreferencesKey("widget_show_info")
+        val KEY_AUTO_WALLPAPER_ENABLED = booleanPreferencesKey("auto_wallpaper_enabled")
+        val KEY_AUTO_WALLPAPER_SOURCE = intPreferencesKey("auto_wallpaper_source")
+        val KEY_AUTO_WALLPAPER_TARGET = intPreferencesKey("auto_wallpaper_target")
+        val KEY_AUTO_WALLPAPER_INTERVAL = intPreferencesKey("auto_wallpaper_interval")
+        val KEY_AUTO_WALLPAPER_WIFI_ONLY = booleanPreferencesKey("auto_wallpaper_wifi_only")
     }
 }
 
@@ -636,6 +679,13 @@ data class PreferencesBackupSnapshot(
     val blockedUsers: List<String>? = null,
     val savedSearchesJson: String? = null,
     val saucenaoApiKey: String? = null,
+    val widgetSource: Int? = null,
+    val widgetShowInfo: Boolean? = null,
+    val autoWallpaperEnabled: Boolean? = null,
+    val autoWallpaperSource: Int? = null,
+    val autoWallpaperTarget: Int? = null,
+    val autoWallpaperInterval: Int? = null,
+    val autoWallpaperWifiOnly: Boolean? = null,
     val readerFontSize: Float? = null,
     val readerLineSpacing: Float? = null,
     val readerFontFamily: String? = null,

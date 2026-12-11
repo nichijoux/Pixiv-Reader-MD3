@@ -132,6 +132,9 @@
                 <data android:pathPrefix="/member_illust.php" />
                 <data android:pathPrefix="/member.php" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
     </application>
 

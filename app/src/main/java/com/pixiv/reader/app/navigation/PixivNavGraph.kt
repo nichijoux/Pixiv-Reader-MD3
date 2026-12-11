@@ -33,6 +33,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import androidx.compose.runtime.rememberCoroutineScope
 import com.pixiv.reader.app.download.retryDownload
+import com.pixiv.reader.app.wallpaper.AutoWallpaperScheduler
 import com.pixiv.reader.core.common.model.TagType
 import com.pixiv.reader.core.ui.component.detail.LocalNavAnimatedVisibilityScope
 import com.pixiv.reader.core.ui.component.layout.FullscreenImageRoute
@@ -587,6 +588,7 @@ fun PixivNavGraph(
             route = ROUTE_SETTINGS,
             arguments = listOf(navArgument("category") { type = NavType.StringType }),
         ) { backStackEntry ->
+            val settingsContext = LocalContext.current
             MeSettingsRoute(
                 category = MeSettingsCategory.parse(backStackEntry.arguments?.getString("category")),
                 onBack = navigator::back,
@@ -595,6 +597,7 @@ fun PixivNavGraph(
                     tourReplayKey++
                     navigator.back()
                 },
+                onApplyWallpaperNow = { AutoWallpaperScheduler.runNow(settingsContext) },
             )
         }
     }
@@ -615,11 +618,20 @@ fun PixivNavGraph(
 
         // 内容深链等会话就绪后再交由 Navigation 处理
         if (rootRoute == ROUTE_MAIN && pendingDeepLink != null) {
-            // 已在下载管理页时直接消费，避免点击通知重复叠栈
-            val alreadyAtDownloads = pendingDeepLink.data?.host == "downloads" &&
-                navController.currentDestination?.route == ROUTE_DOWNLOADS
-            if (!alreadyAtDownloads) {
-                navController.handleDeepLink(pendingDeepLink)
+            val host = pendingDeepLink.data?.host
+            when (host) {
+                "discover" -> navController.navigate("main?search=") { launchSingleTop = true }
+                "illust_ranking" -> navController.navigate(ROUTE_ILLUST_RANKING) { launchSingleTop = true }
+                "bookmarks" -> navController.navigate(ROUTE_BOOKMARKS) { launchSingleTop = true }
+                "read_later" -> navController.navigate(ROUTE_READ_LATER) { launchSingleTop = true }
+                else -> {
+                    // 已在下载管理页时直接消费，避免点击通知重复叠栈
+                    val alreadyAtDownloads = host == "downloads" &&
+                        navController.currentDestination?.route == ROUTE_DOWNLOADS
+                    if (!alreadyAtDownloads) {
+                        navController.handleDeepLink(pendingDeepLink)
+                    }
+                }
             }
             onDeepLinkHandled(pendingDeepLink)
         }

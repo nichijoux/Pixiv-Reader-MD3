@@ -142,3 +142,48 @@ enum class ImageCacheLimit(val value: Int, val bytes: Long) {
             entries.firstOrNull { it.value == value } ?: MB_256
     }
 }
+
+enum class WidgetSource(val value: Int) {
+    DAILY_RANKING(0),
+    RECOMMENDED(1),
+    FOLLOW_NEW(2),
+    MY_BOOKMARKS(3);
+
+    companion object {
+        fun from(value: Int): WidgetSource =
+            entries.firstOrNull { it.value == value } ?: DAILY_RANKING
+    }
+}
+
+enum class AutoWallpaperSource(val value: Int) {
+    DAILY_RANKING(0),
+    RECOMMENDED(1),
+    MY_BOOKMARKS(2);
+
+    companion object {
+        fun from(value: Int): AutoWallpaperSource =
+            entries.firstOrNull { it.value == value } ?: DAILY_RANKING
+    }
+}
+
+enum class AutoWallpaperTarget(val value: Int) {
+    BOTH(0),
+    HOME(1),
+    LOCK(2);
+
+    companion object {
+        fun from(value: Int): AutoWallpaperTarget =
+            entries.firstOrNull { it.value == value } ?: BOTH
+    }
+}
+
+enum class AutoWallpaperInterval(val value: Int, val hours: Long) {
+    HOURS_6(0, 6L),
+    HOURS_12(1, 12L),
+    HOURS_24(2, 24L);
+
+    companion object {
+        fun from(value: Int): AutoWallpaperInterval =
+            entries.firstOrNull { it.value == value } ?: HOURS_24
+    }
+}
