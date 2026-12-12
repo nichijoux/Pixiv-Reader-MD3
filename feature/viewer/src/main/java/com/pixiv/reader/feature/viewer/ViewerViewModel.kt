@@ -14,17 +14,14 @@ import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ViewerOrientation
-import com.pixiv.reader.core.network.download.DownloadCoordinator
+import com.pixiv.reader.core.network.download.IllustDownloadLauncher
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.model.bestCoverUrl
 import com.pixiv.reader.core.network.model.snapshotPayload
 import com.pixiv.reader.core.network.model.toPages
-import com.pixiv.reader.core.network.download.DownloadQueue
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
-import com.pixiv.reader.core.network.download.UgoiraExportWorker
-import com.pixiv.reader.core.network.illust.IllustDownloadWorker
 import com.pixiv.reader.core.network.favorite.BookmarkEditor
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.message.MessageViewModel
@@ -32,9 +29,6 @@ import com.pixiv.reader.core.network.monitor.NetworkMonitor
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import com.pixiv.reader.core.network.ugoira.UgoiraState
-import androidx.work.OneTimeWorkRequest
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.workDataOf
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -66,7 +60,7 @@ class ViewerViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context,
     private val pixivRepository: PixivRepository,
-    private val downloads: DownloadCoordinator,
+    private val downloads: IllustDownloadLauncher,
     private val ugoiraLoader: UgoiraLoader,
     private val userPreferences: UserPreferences,
     private val favoriteActions: FavoriteActions,
@@ -389,9 +383,6 @@ class ViewerViewModel @Inject constructor(
         return BitmapFactory.Options().apply { inSampleSize = sample }
     }
 
-    /**
-     * 走 [IllustDownloadWorker] 单页任务（后台执行，切走页面不中断）；入队即建「待同步」索引条目。
-     */
     fun download(index: Int) {
         if (index !in _pages.value.indices) return
         val illust = _illust.value
@@ -406,17 +397,7 @@ class ViewerViewModel @Inject constructor(
                 height = illust?.height ?: 0,
                 payloadJson = illust?.snapshotPayload(),
             ),
-            request = OneTimeWorkRequestBuilder<IllustDownloadWorker>()
-                .setInputData(
-                    workDataOf(
-                        IllustDownloadWorker.KEY_ILLUST_ID to illustId,
-                        IllustDownloadWorker.KEY_PAGE_INDEX to index.toLong(),
-                    ),
-                )
-                .setConstraints(DownloadQueue.networkConstraints())
-                .addTag(DownloadQueue.workTag("illust", illustId, "", ""))
-                .addTag(DownloadQueue.ownerTag(pixivRepository.pixivApi.session.loggedInUid))
-                .build(),
+            pageIndex = index,
         )
     }
 
@@ -436,29 +417,15 @@ class ViewerViewModel @Inject constructor(
                 height = illust?.height ?: 0,
                 payloadJson = illust?.snapshotPayload(),
             ),
-            request = OneTimeWorkRequestBuilder<UgoiraExportWorker>()
-                .setInputData(
-                    workDataOf(
-                        UgoiraExportWorker.KEY_ILLUST_ID to illustId,
-                        UgoiraExportWorker.KEY_FORMAT to format.format,
-                    )
-                )
-                .setConstraints(DownloadQueue.networkConstraints())
-                .addTag(DownloadQueue.workTag("ugoira", illustId, format.format, ""))
-                .addTag(DownloadQueue.ownerTag(pixivRepository.pixivApi.session.loggedInUid))
-                .build(),
         )
     }
 
-    /**
-     * 单页下载与动图导出同构：先写「待同步」索引条目（卡片立即可见，断网不丢），
-     * 再入队 WorkManager 任务（网络约束：断网挂起，联网自动开始）。
-     */
-    private fun enqueueDownload(entry: DownloadEntryEntity, request: OneTimeWorkRequest) {
+    private fun enqueueDownload(entry: DownloadEntryEntity, pageIndex: Int? = null) {
+        val ownerUid = pixivRepository.pixivApi.session.loggedInUid
         viewModelScope.launch {
             try {
                 val message = when {
-                    !downloads.enqueue(entry, request) -> CoreR.string.core_msg_batch_selected_all_done
+                    !downloads.enqueue(entry, ownerUid, pageIndex) -> CoreR.string.core_msg_batch_selected_all_done
                     entry.targetType == "ugoira" -> R.string.viewer_msg_ugoira_export_started
                     else -> R.string.viewer_msg_download_started
                 }

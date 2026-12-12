@@ -12,8 +12,16 @@ class DownloadCoordinatorTest {
     private var scheduled = false
 
     private suspend fun submit(schedule: suspend () -> Unit) = submitDownload(
-        entry, claims, { row }, { row = it }, { scheduled }, schedule,
-    )
+        entry, claims, { false }, { row }, { row = it }, { scheduled }, schedule,
+    ) == Submission.ENQUEUED
+
+    @Test fun completeArtifactSkipsSchedulingAndPreservesIndex() = runTest {
+        val done = entry.copy(status = "done")
+        val result = submitDownload(
+            entry, claims, { it == done }, { done }, { error("write") }, { error("query") }, { error("submit") },
+        )
+        assertEquals(Submission.COMPLETE, result)
+    }
 
     @Test fun rejectsBusyBatchAndScheduledWork() = runTest {
         row = entry.copy(activeBatchId = 2)

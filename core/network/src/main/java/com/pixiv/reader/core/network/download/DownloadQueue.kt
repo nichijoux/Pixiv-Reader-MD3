@@ -1,21 +1,13 @@
 package com.pixiv.reader.core.network.download
 
 import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.await
 import androidx.work.workDataOf
-import com.pixiv.reader.core.database.dao.DownloadEntryDao
-import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.illust.IllustDownloadWorker
 
-/**
- * 下载队列助手：入队建 pending 条目，Worker 按网络约束在联网时起跑并覆写状态；
- * 统一检查在途批次归属，禁止独立入队或重试覆写批次正在执行的条目。
- */
+/** 唯一任务名和账号标签必须兼容升级前已排队的 Worker。 */
 object DownloadQueue {
 
     private const val TAG_PREFIX = "pixiv_download"
@@ -38,6 +30,7 @@ object DownloadQueue {
         ugoiraFormat: UgoiraExportFormat = UgoiraExportFormat.MP4,
         workTag: String,
         ownerUid: Long,
+        pageIndex: Int? = null,
     ): OneTimeWorkRequest = (if (isGif) {
         OneTimeWorkRequestBuilder<UgoiraExportWorker>().setInputData(
             workDataOf(
@@ -47,32 +40,15 @@ object DownloadQueue {
         )
     } else {
         OneTimeWorkRequestBuilder<IllustDownloadWorker>()
-            .setInputData(workDataOf(IllustDownloadWorker.KEY_ILLUST_ID to targetId))
+            .setInputData(
+                workDataOf(
+                    IllustDownloadWorker.KEY_ILLUST_ID to targetId,
+                    IllustDownloadWorker.KEY_PAGE_INDEX to (pageIndex?.toLong() ?: -1L),
+                ),
+            )
     })
         .setConstraints(networkConstraints())
         .addTag(workTag)
         .addTag(ownerTag(ownerUid))
         .build()
-
-    /** 先按需落库 pending 再唯一入队；入队失败且条目仍为本次写入时回滚至 [previous]。 */
-    suspend fun enqueueWithRollback(
-        workManager: WorkManager,
-        dao: DownloadEntryDao,
-        workTag: String,
-        request: OneTimeWorkRequest,
-        pending: DownloadEntryEntity,
-        previous: DownloadEntryEntity?,
-        writePending: Boolean = true,
-    ) {
-        if (writePending) dao.upsert(pending)
-        try {
-            workManager.enqueueUniqueWork(workTag, ExistingWorkPolicy.KEEP, request).await()
-        } catch (e: Exception) {
-            if (writePending && dao.get(pending.targetType, pending.targetId, pending.format, pending.scopeKey) == pending) {
-                if (previous == null) dao.delete(pending) else dao.upsert(previous)
-            }
-            throw e
-        }
-    }
-
 }

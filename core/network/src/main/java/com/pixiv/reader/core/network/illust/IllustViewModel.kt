@@ -1,23 +1,17 @@
 package com.pixiv.reader.core.network.illust
 
-import android.content.Context
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.work.WorkManager
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.loadFailureMessage
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
-import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
-import com.pixiv.reader.core.network.download.ArtifactKey
-import com.pixiv.reader.core.network.download.ClaimOutcome
-import com.pixiv.reader.core.network.download.DownloadClaimRegistry
-import com.pixiv.reader.core.network.download.DownloadQueue
+import com.pixiv.reader.core.network.download.IllustDownloadLauncher
 import com.pixiv.reader.core.network.favorite.BookmarkEditor
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
@@ -31,13 +25,10 @@ import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import com.pixiv.reader.core.network.ugoira.UgoiraState
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,9 +38,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 
 private const val MAX_DETAIL_CACHE_SIZE = 12
 
@@ -63,10 +51,8 @@ class IllustViewModel @Inject constructor(
     private val pixivRepository: PixivRepository,
     private val ugoiraLoader: UgoiraLoader,
     private val browseHistoryDao: BrowseHistoryDao,
-    private val downloadEntryDao: DownloadEntryDao,
-    private val downloadClaimRegistry: DownloadClaimRegistry,
+    private val downloads: IllustDownloadLauncher,
     private val favoriteActions: FavoriteActions,
-    @param:ApplicationContext private val context: Context,
 ) : MessageViewModel() {
 
     private val illustId: Long = savedStateHandle.get<Long>("illustId") ?: 0L
@@ -408,10 +394,6 @@ class IllustViewModel @Inject constructor(
         ) { bookmarkEditor.save() }
     }
 
-    /**
-     * 静态插画走 [IllustDownloadWorker]（全部页），动图走 [UgoiraExportWorker]（MP4）。
-     * 先写索引再入队、入队失败回滚索引，避免管理页残留无任务的条目。
-     */
     fun download(ugoiraFormat: UgoiraExportFormat = UgoiraExportFormat.MP4) {
         // 固定目标及详情快照，避免切换右栏后下载记录写到其他作品。
         val targetId = _illustId.value
@@ -420,11 +402,7 @@ class IllustViewModel @Inject constructor(
         val isGif = illust?.isGif() == true
         val targetType = if (isGif) "ugoira" else "illust"
         val format = if (isGif) ugoiraFormat.format else ""
-        val workTag = DownloadQueue.workTag(targetType, targetId, format, "")
-        // 网络约束：断网时 Worker 挂起（条目停留待同步），联网自动开始；tag 供删除时精确取消与去重入队。
-        val request = DownloadQueue.buildIllustOrUgoiraWorkRequest(
-            targetId, isGif, ugoiraFormat, workTag, pixivRepository.pixivApi.session.loggedInUid,
-        )
+        val ownerUid = pixivRepository.pixivApi.session.loggedInUid
         val pending = DownloadEntryEntity(
             targetId = targetId,
             targetType = targetType,
@@ -439,32 +417,14 @@ class IllustViewModel @Inject constructor(
             authorId = illust?.user?.id?.takeIf { it > 0L },
             authorName = illust?.user?.name,
         )
-        val artifactKey = ArtifactKey.fromEntry(targetType, targetId, format)
         viewModelScope.launch {
             try {
-                // 认领边界与索引落库、入队原子保护，防止覆写正在进行的批量下载条目。
-                withContext(NonCancellable + Dispatchers.IO) {
-                    downloadEnqueueMutex.withLock {
-                        val claimed = downloadClaimRegistry.withClaim(artifactKey) {
-                            val previous = downloadEntryDao.get(targetType, targetId, format)
-                            if (previous?.activeBatchId != null) return@withClaim false
-                            val alreadyActive = previous?.status == DownloadEntryEntity.STATUS_PENDING ||
-                                previous?.status == DownloadEntryEntity.STATUS_DOWNLOADING
-                            DownloadQueue.enqueueWithRollback(
-                                workManager = WorkManager.getInstance(context),
-                                dao = downloadEntryDao,
-                                workTag = workTag,
-                                request = request,
-                                pending = pending,
-                                previous = previous,
-                                writePending = !alreadyActive,
-                            )
-                            true
-                        }
-                        if (claimed is ClaimOutcome.Busy) return@withLock
-                    }
+                val message = if (downloads.enqueue(pending, ownerUid)) {
+                    CoreR.string.core_illust_download_started
+                } else {
+                    CoreR.string.core_msg_batch_selected_all_done
                 }
-                sendMessage(UiMessage(CoreR.string.core_illust_download_started))
+                sendMessage(UiMessage(message))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -476,6 +436,5 @@ class IllustViewModel @Inject constructor(
 
     private companion object {
         const val TAG = "IllustViewModel"
-        val downloadEnqueueMutex = Mutex()
     }
 }

@@ -21,16 +21,6 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-enum class UgoiraExportFormat(val format: String) {
-    MP4(DownloadEntryEntity.FORMAT_MP4),
-    GIF(DownloadEntryEntity.FORMAT_GIF),
-    ZIP(DownloadEntryEntity.FORMAT_ZIP);
-
-    companion object {
-        fun from(raw: String?): UgoiraExportFormat = entries.firstOrNull { it.format == raw } ?: MP4
-    }
-}
-
 /** 动图导出器：Range 续传帧包并导出 MP4/GIF/ZIP，全程写下载索引；MP4/GIF 同步写入系统相册并清理中间产物。 */
 @Singleton
 class UgoiraExporter @Inject constructor(
