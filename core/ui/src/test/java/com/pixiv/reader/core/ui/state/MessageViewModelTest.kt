@@ -26,6 +26,12 @@ class MessageViewModelTest {
     private class TestViewModel : MessageViewModel() {
         val state = MutableStateFlow(ToggleUiState.OFF)
         var current = true
+        val saving = MutableStateFlow(false)
+        var saves = 0
+
+        fun save(action: suspend () -> Result<Unit>) = runActionNotified(
+            saving, null, onSuccess = { saves++ }, isCurrent = { current }, action = action,
+        )
 
         fun toggle(action: suspend (Boolean) -> Result<Unit>) = runToggle(
             state,
@@ -34,6 +40,19 @@ class MessageViewModelTest {
             isCurrent = { current },
             action = action,
         )
+    }
+
+    @Test
+    fun oldEditorCannotCommitOrReleaseTheNewTargetsSave() = runTest(dispatcher) {
+        val pending = CompletableDeferred<Result<Unit>>()
+        viewModel.save { pending.await() }
+        runCurrent()
+        viewModel.current = false
+        viewModel.saving.value = true
+        pending.complete(Result.success(Unit))
+        runCurrent()
+        assertEquals(0, viewModel.saves)
+        assertEquals(true, viewModel.saving.value)
     }
 
     @Before

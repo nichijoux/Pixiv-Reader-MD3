@@ -34,17 +34,26 @@ abstract class MessageViewModel : ViewModel() {
         inFlight: MutableStateFlow<Boolean>,
         successRes: Int?,
         onSuccess: () -> Unit = {},
+        isCurrent: () -> Boolean = { true },
         action: suspend () -> Result<Unit>,
     ) {
-        if (inFlight.value) return
+        if (inFlight.value || !isCurrent()) return
+        inFlight.value = true
         viewModelScope.launch {
-            inFlight.value = true
-            action()
-                .onSuccess {
+            try {
+                if (!isCurrent()) return@launch
+                val result = try {
+                    action()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+                if (!isCurrent()) return@launch
+                result.onSuccess {
                     onSuccess()
                     successRes?.let { sendMessage(UiMessage(it, type = MessageType.SUCCESS)) }
-                }
-                .onFailure {
+                }.onFailure {
                     sendMessage(
                         UiMessage(
                             CoreR.string.core_msg_action_failed,
@@ -53,7 +62,9 @@ abstract class MessageViewModel : ViewModel() {
                         ),
                     )
                 }
-            inFlight.value = false
+            } finally {
+                if (isCurrent()) inFlight.value = false
+            }
         }
     }
 

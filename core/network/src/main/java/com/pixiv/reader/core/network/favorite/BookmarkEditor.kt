@@ -129,6 +129,7 @@ class BookmarkEditor(
     suspend fun save(): Result<Unit> {
         val requestedId = targetId()
         val requestedType = targetTypeProvider()
+        val generation = targetLoadGeneration
         val draftRestrict = _restrict.value
         val draftTags = _savedTags.value
         val result = runCatching<Unit> {
@@ -139,7 +140,9 @@ class BookmarkEditor(
             }
         }
         result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-        if (result.isSuccess && targetId() == requestedId && targetTypeProvider() == requestedType) {
+        if (result.isSuccess && generation == targetLoadGeneration &&
+            targetId() == requestedId && targetTypeProvider() == requestedType
+        ) {
             _committedRestrict.value = draftRestrict
         }
         return result

@@ -61,8 +61,8 @@ class IllustViewModel @Inject constructor(
 
     private val illustId: Long = savedStateHandle.get<Long>("illustId") ?: 0L
 
-    private val _illustId = MutableStateFlow(illustId)
-    val illustIdFlow: StateFlow<Long> = _illustId.asStateFlow()
+    private val selection = DetailSelection(illustId)
+    val illustIdFlow = selection.id
 
     private val _illust = MutableStateFlow<Illust?>(null)
     val illust: StateFlow<Illust?> = _illust.asStateFlow()
@@ -93,7 +93,7 @@ class IllustViewModel @Inject constructor(
 
     val relatedPaged = PagedState<Illust>(keySelector = { it.id })
 
-    val bookmarkEditor = editors.create(viewModelScope, "illust") { _illustId.value }
+    val bookmarkEditor = editors.create(viewModelScope, "illust") { illustIdFlow.value }
 
     private var loadJob: Job? = null
     private var relatedLoadJob: Job? = null
@@ -114,7 +114,7 @@ class IllustViewModel @Inject constructor(
     init {
         // 同步跨页收藏与关注覆写流（如从全屏查看器或列表卡片操作后返回详情页时实时更新）。
         viewModelScope.launch {
-            combine(_illustId, favoriteActions.illustBookmarks) { id, map -> id to map[id] }
+            combine(illustIdFlow, favoriteActions.illustBookmarks) { id, map -> id to map[id] }
                 .distinctUntilChanged().collect { (id, bookmarked) ->
                     if (id > 0L && bookmarked != null && _illust.value?.id == id &&
                         !_bookmarkState.value.inFlight && _bookmarkState.value.isOn != bookmarked
@@ -140,12 +140,10 @@ class IllustViewModel @Inject constructor(
 
     /** 排行右栏或详情页横滑切换选中项时调用；命中近期缓存时秒出，未命中则清空旧状态并重新加载。 */
     fun switchTo(id: Long) {
-        if (id == _illustId.value || id <= 0L) return
-        // 先取消旧作品的详情、附属加载和相关推荐，再发布新作品状态。
+        if (!selection.switchTo(id)) return
         loadJob?.cancel()
         relatedLoadJob?.cancel()
         relatedLoadJob = null
-        _illustId.value = id
         _ugoiraState.value = UgoiraState.Idle
         _error.value = null
         _isEditorSaving.value = false
@@ -184,7 +182,7 @@ class IllustViewModel @Inject constructor(
 
     /** 附属请求挂在同一任务下，随作品切换一起取消。 */
     fun load() {
-        val requestedId = _illustId.value
+        val requestedId = illustIdFlow.value
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _isLoading.value = true
@@ -266,6 +264,7 @@ class IllustViewModel @Inject constructor(
             _authorFollowState,
             CoreR.string.core_msg_followed_author,
             CoreR.string.core_msg_unfollowed,
+            isCurrent = selection.currentCheck(),
         ) { favoriteActions.toggleFollowUser(userId, it) }
     }
 
@@ -289,6 +288,7 @@ class IllustViewModel @Inject constructor(
             _seriesWatchlistState,
             CoreR.string.core_msg_watching_added,
             CoreR.string.core_msg_watching_removed,
+            isCurrent = selection.currentCheck(),
         ) { favoriteActions.toggleMangaWatchlist(seriesId, it) }
     }
 
@@ -331,7 +331,7 @@ class IllustViewModel @Inject constructor(
 
     fun loadRelated() {
         if (relatedLoadJob?.isActive == true) return
-        val requestedId = _illustId.value
+        val requestedId = illustIdFlow.value
         relatedLoadJob = viewModelScope.launch {
             // 请求固定使用发起时的 ID，切换时同时重置分页的游标代次。
             relatedPaged.loadInitial(
@@ -351,14 +351,17 @@ class IllustViewModel @Inject constructor(
 
     /** 成功静默（图标即时反馈），仅失败发通知。 */
     fun toggleBookmark() {
+        val id = illustIdFlow.value
+        val current = selection.currentCheck()
         runToggle(
             _bookmarkState,
             addedRes = null,
             removedRes = null,
+            isCurrent = current,
         ) { target ->
-            favoriteActions.toggleIllustFavorite(_illustId.value, target).onSuccess {
+            favoriteActions.toggleIllustFavorite(id, target).onSuccess {
                 // 收藏成功 → 编辑器回显当前设置；取消收藏 → 清空回显
-                bookmarkEditor.onTargetLoaded(target)
+                if (current()) bookmarkEditor.onTargetLoaded(target)
             }
         }
     }
@@ -369,15 +372,16 @@ class IllustViewModel @Inject constructor(
             CoreR.string.core_msg_bookmark_updated,
             {
                 _bookmarkState.value = ToggleUiState.ON
-                favoriteActions.setIllustBookmarkState(_illustId.value, true)
+                favoriteActions.setIllustBookmarkState(illustIdFlow.value, true)
                 bookmarkEditor.close()
             },
+            isCurrent = selection.currentCheck(),
         ) { bookmarkEditor.save() }
     }
 
     fun download(ugoiraFormat: UgoiraExportFormat = UgoiraExportFormat.MP4) {
         // 固定目标及详情快照，避免切换右栏后下载记录写到其他作品。
-        val targetId = _illustId.value
+        val targetId = illustIdFlow.value
         if (targetId <= 0L) return
         val illust = _illust.value
         val isGif = illust?.isGif() == true

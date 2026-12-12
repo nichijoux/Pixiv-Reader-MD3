@@ -48,7 +48,8 @@ class NovelViewModel @Inject constructor(
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
 
-    private var requestedId: Long = savedStateHandle.get<Long>("novelId") ?: 0L
+    private val selection = DetailSelection(savedStateHandle.get<Long>("novelId") ?: 0L)
+    private val requestedId get() = selection.id.value
 
     private val _novel = MutableStateFlow<Novel?>(null)
     val novel: StateFlow<Novel?> = _novel.asStateFlow()
@@ -114,7 +115,7 @@ class NovelViewModel @Inject constructor(
 
     /** 排行右栏切换选中项时调用；先清空旧状态避免加载期间错位。 */
     fun switchTo(id: Long) {
-        if (id == requestedId || id <= 0L) return
+        if (!selection.switchTo(id)) return
         exportObserverJob?.cancel()
         _novel.value = null
         _progress.value = null
@@ -127,18 +128,19 @@ class NovelViewModel @Inject constructor(
         _watchlistState.value = ToggleUiState.OFF
         _authorFollowState.value = ToggleUiState.OFF
         _exportState.value = ExportState.Idle
-        load(id)
+        load()
     }
 
-    fun load(id: Long = requestedId) {
-        requestedId = id
+    fun load() {
+        val id = requestedId
+        val current = selection.currentCheck()
         viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
             try {
                 val detail = novels.detail(id)
                 // 响应到达时已切到其他小说：丢弃（旧数据不覆盖新目标状态）
-                if (requestedId != id) return@launch
+                if (!current()) return@launch
                 if (detail == null) {
                     _error.value = UiMessage(CoreR.string.core_novel_load_failed)
                     return@launch
@@ -150,23 +152,23 @@ class NovelViewModel @Inject constructor(
                 bookmarkEditor.onTargetLoaded(bookmarked)
                 // 详情内嵌 user.is_followed 可能缺失，用 user/detail 权威刷新关注态（失败保留内嵌值）
                 _authorFollowState.value = ToggleUiState.from(detail.user?.is_followed == true)
-                detail.user?.id?.let { loadAuthorFollowState(it, id) }
+                detail.user?.id?.let { loadAuthorFollowState(it, current) }
                 recordHistory(detail)
                 val progress = novels.onlineProgress(id)
-                if (requestedId != id) return@launch
+                if (!current()) return@launch
                 _progress.value = progress
                 loadSeries(detail)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (requestedId != id) return@launch
+                if (!current()) return@launch
                 _error.value = loadFailureMessage(
                     e,
                     CoreR.string.core_novel_load_failed_reason,
                     CoreR.string.core_novel_load_failed,
                 )
             } finally {
-                if (requestedId == id) _isLoading.value = false
+                if (current()) _isLoading.value = false
             }
         }
     }
@@ -177,11 +179,11 @@ class NovelViewModel @Inject constructor(
 
     private fun loadSeries(detail: Novel) {
         val seriesId = detail.series?.id ?: return
-        val expectedNovelId = detail.id
+        val current = selection.currentCheck()
         viewModelScope.launch {
             runCatching { series.novel(seriesId) }
                 .onSuccess { resp ->
-                    if ((_novel.value?.id ?: requestedId) != expectedNovelId) return@onSuccess
+                    if (!current()) return@onSuccess
                     _seriesNovels.value = resp.novels.orEmpty()
                     _watchlistState.value = ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
                 }
@@ -190,14 +192,16 @@ class NovelViewModel @Inject constructor(
 
     /** 收藏 id 取自当前展示小说（排行右栏路由 novelId=0）。 */
     fun toggleBookmark() {
+        val current = selection.currentCheck()
         val id = _novel.value?.id ?: requestedId
         runToggle(
             _bookmarkState,
             CoreR.string.core_msg_bookmarked,
             CoreR.string.core_msg_unbookmarked,
+            isCurrent = current,
         ) { target ->
             favoriteActions.toggleNovelFavorite(id, target).onSuccess {
-                bookmarkEditor.onTargetLoaded(target)
+                if (current()) bookmarkEditor.onTargetLoaded(target)
             }
         }
     }
@@ -211,6 +215,7 @@ class NovelViewModel @Inject constructor(
                 favoriteActions.setNovelBookmarkState(_novel.value?.id ?: requestedId, true)
                 bookmarkEditor.close()
             },
+            isCurrent = selection.currentCheck(),
         ) { bookmarkEditor.save() }
     }
 
@@ -221,17 +226,18 @@ class NovelViewModel @Inject constructor(
             _watchlistState,
             CoreR.string.core_msg_watching_added,
             CoreR.string.core_msg_watching_removed,
+            isCurrent = selection.currentCheck(),
         ) { favoriteActions.toggleNovelWatchlist(seriesId, it) }
     }
 
     // ── 关注作者 ─────────────────────────────────────────────────────────────
 
     /** best-effort：失败保留内嵌值，并校验目标未切换。 */
-    private fun loadAuthorFollowState(userId: Long, expectedNovelId: Long) {
+    private fun loadAuthorFollowState(userId: Long, current: () -> Boolean) {
         viewModelScope.launch {
             runCatching { authors.detail(userId) }
                 .onSuccess { resp ->
-                    if ((_novel.value?.id ?: requestedId) != expectedNovelId) return@onSuccess
+                    if (!current()) return@onSuccess
                     resp.user?.is_followed?.let { followed ->
                         _authorFollowState.value = ToggleUiState.from(followed)
                         favoriteActions.setUserFollowState(userId, followed)
@@ -246,6 +252,7 @@ class NovelViewModel @Inject constructor(
             _authorFollowState,
             CoreR.string.core_msg_followed_author,
             CoreR.string.core_msg_unfollowed,
+            isCurrent = selection.currentCheck(),
         ) { favoriteActions.toggleFollowUser(userId, it) }
     }
 
@@ -262,29 +269,25 @@ class NovelViewModel @Inject constructor(
         val scopeKey = if ((seriesId ?: 0L) > 0L) "series" else ""
         _exportState.value = ExportState.Running(context.getString(CoreR.string.core_msg_export_queued))
         exportObserverJob?.cancel()
+        val current = selection.currentCheck()
         exportObserverJob = viewModelScope.launch {
             try {
-                if (!downloads.enqueue(detail, seriesId, formatName, downloadOwner)) {
-                    _exportState.value = ExportState.Idle
+                val queued = downloads.enqueue(detail, seriesId, formatName, downloadOwner)
+                if (!current()) return@launch
+                if (!queued) {
                     trySendMessage(UiMessage(CoreR.string.core_msg_batch_selected_all_done))
                     return@launch
                 }
                 trySendMessage(UiMessage(CoreR.string.core_msg_export_queued))
-                observeExportStateReset(detail.id, formatName, scopeKey)
+                records.awaitNovelExport(detail.id, formatName, scopeKey)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _exportState.value = ExportState.Idle
+                if (!current()) return@launch
                 trySendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(e.message.orEmpty())))
+            } finally {
+                if (current()) _exportState.value = ExportState.Idle
             }
-        }
-    }
-
-    private suspend fun observeExportStateReset(id: Long, format: String, scopeKey: String) {
-        try {
-            records.awaitNovelExport(id, format, scopeKey)
-        } finally {
-            _exportState.value = ExportState.Idle
         }
     }
 }
