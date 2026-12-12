@@ -29,6 +29,7 @@ import com.pixiv.reader.core.novel.model.percentageAt
 import com.pixiv.reader.feature.reader.R
 import com.pixiv.reader.feature.reader.data.NovelTextSearch
 import com.pixiv.reader.feature.reader.data.ReaderChapterCache
+import com.pixiv.reader.feature.reader.data.ReaderSessionCaches
 import com.pixiv.reader.feature.reader.data.loadLocalDocument
 import com.zqc.opencc.android.lib.ChineseConverter
 import com.zqc.opencc.android.lib.ConversionType
@@ -116,7 +117,7 @@ class ReaderViewModel @Inject constructor(
     private val readingProgressDao: ReadingProgressDao,
     private val downloadEntryDao: DownloadEntryDao,
     private val userPreferences: UserPreferences,
-    private val readerChapterCache: ReaderChapterCache,
+    private val sessionCaches: ReaderSessionCaches,
     private val favoriteActions: FavoriteActions,
     @ApplicationContext private val context: Context,
 ) : MessageViewModel() {
@@ -127,6 +128,7 @@ class ReaderViewModel @Inject constructor(
         val source: ReaderSource,
     )
 
+    private val readerChapterCache = sessionCaches.current()
     private val novelId: Long = savedStateHandle.get<Long>("novelId") ?: 0L
     private val localFormat = savedStateHandle.get<String>("format")
     private val localScope = savedStateHandle.get<String>("scope").orEmpty()
@@ -319,6 +321,7 @@ class ReaderViewModel @Inject constructor(
     }
 
     private suspend fun applyLoaded(detail: Novel, document: NovelDocument) {
+        if (sessionCaches.current() !== readerChapterCache) return
         val content = LoadedContent(detail, document, ReaderSource.ONLINE)
         loadedContent = content
         // 目录构建含系列小说列表的网络请求，放到 IO 之外异步执行
@@ -368,7 +371,7 @@ class ReaderViewModel @Inject constructor(
     private fun loadServerState(detail: Novel) {
         viewModelScope.launch {
             try {
-                // 优先保留当前会话中的操作结果，其次回退接口详情自带的收藏状态并写入覆盖流。
+                if (sessionCaches.current() !== readerChapterCache) return@launch
                 val initialBookmarked = favoriteActions.novelBookmarks.value[novelId]
                     ?: (detail.is_bookmarked == true)
                 _bookmarkState.value = ToggleUiState.from(initialBookmarked)

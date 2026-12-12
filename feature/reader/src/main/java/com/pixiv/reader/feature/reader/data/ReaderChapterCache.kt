@@ -1,18 +1,27 @@
 package com.pixiv.reader.feature.reader.data
 
+import com.pixiv.api.auth.SessionManager
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.novel.model.NovelDocument
 import java.util.LinkedHashMap
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * 进程级内存 LRU 缓存（上限 [MAX_CHAPTERS] 章 + 系列目录），进程结束即失效，非持久化离线缓存。
- * 供上下章切换秒开与新阅读器复用目录，避免重复拉取与解析。
- */
 @Singleton
-class ReaderChapterCache @Inject constructor() {
+class ReaderSessionCaches internal constructor(private val generation: () -> Long) {
+    @Inject constructor(session: SessionManager) : this({ session.snapshot().generation })
+
+    private var cache: ReaderChapterCache? = null
+
+    // 阅读器固定持有创建时的缓存，旧预加载即使晚到也只能写回旧对象。
+    @Synchronized
+    fun current(): ReaderChapterCache {
+        val id = generation()
+        return cache?.takeIf { it.generation == id } ?: ReaderChapterCache(id).also { cache = it }
+    }
+}
+
+class ReaderChapterCache internal constructor(internal val generation: Long) {
 
     data class Entry(val novel: Novel, val document: NovelDocument)
 
@@ -22,7 +31,10 @@ class ReaderChapterCache @Inject constructor() {
         ): Boolean = size > MAX_CHAPTERS
     }
 
-    private val tocCache = ConcurrentHashMap<Long, List<Novel>>()
+    private val tocCache = object : LinkedHashMap<Long, List<Novel>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, List<Novel>>?) =
+            size > MAX_SERIES
+    }
 
     @Synchronized
     fun getChapter(novelId: Long): Entry? = chapterCache[novelId]
@@ -32,13 +44,16 @@ class ReaderChapterCache @Inject constructor() {
         chapterCache[novelId] = entry
     }
 
+    @Synchronized
     fun getToc(seriesId: Long): List<Novel>? = tocCache[seriesId]
 
+    @Synchronized
     fun putToc(seriesId: Long, novels: List<Novel>) {
         if (novels.isNotEmpty()) tocCache[seriesId] = novels
     }
 
     private companion object {
         const val MAX_CHAPTERS = 6
+        const val MAX_SERIES = 6
     }
 }
