@@ -1,18 +1,14 @@
 package com.pixiv.reader.core.datastore
 
 import android.content.Context
-import androidx.datastore.core.DataStore
-import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.AutoWallpaperInterval
 import com.pixiv.reader.core.common.config.AutoWallpaperSource
@@ -33,126 +29,15 @@ import com.pixiv.reader.core.common.config.WidgetSource
 import com.pixiv.reader.core.common.format.IllustFileNameTemplate
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.config.ViewerOrientation
-import com.tencent.mmkv.MMKV
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 import javax.inject.Singleton
 
-// 启动读与运行期监听共用同一个实例；文件损坏时统一恢复为默认偏好。
-internal val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "pixiv_prefs",
-    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
-)
-
-internal val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
-internal val KEY_ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
-private val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
-private val KEY_COLOR_STYLE = booleanPreferencesKey("color_style_enabled")
-private val KEY_BOTTOM_NAV_BAR_STYLE = intPreferencesKey("bottom_nav_bar_style")
-private val KEY_THEME_MODE = intPreferencesKey("theme_mode")
-private val KEY_APP_FONT_SCALE = floatPreferencesKey("app_font_scale")
-private val KEY_APP_FONT_FOLLOW_SYSTEM = booleanPreferencesKey("app_font_follow_system")
 private val KEY_SAVED_SEARCHES = stringPreferencesKey("saved_searches")
-private val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
-private val KEY_PRIVACY_SCREEN_ENABLED = booleanPreferencesKey("privacy_screen_enabled")
-private val KEY_IMAGE_CACHE_LIMIT = intPreferencesKey("image_cache_limit")
-
-private fun Preferences.appFontFollowsSystem(): Boolean =
-    this[KEY_APP_FONT_FOLLOW_SYSTEM] ?: !contains(KEY_APP_FONT_SCALE)
-
-/** 冷启动首帧同步偏好快照：避免首帧先渲染默认主题/底栏再异步闪切。 */
-data class StartupPrefs(
-    val appLanguage: String = AppLanguage.SYSTEM,
-    val onboardingComplete: Boolean = false,
-    val themeMode: ThemeMode = ThemeMode.FOLLOW_SYSTEM,
-    val dynamicColor: Boolean = true,
-    val colorStyleEnabled: Boolean = false,
-    val bottomNavBarStyle: BottomNavBarStyle = BottomNavBarStyle.DOCKED,
-    val appFontScale: Float = 1f,
-    val appFontFollowsSystem: Boolean = true,
-    val appLockEnabled: Boolean = false,
-    val privacyScreenEnabled: Boolean = false,
-    val imageCacheLimit: ImageCacheLimit = ImageCacheLimit.MB_256,
-)
-
-private const val STARTUP_MMKV_ID = "pixiv_startup_prefs"
-private const val MK_MIGRATED = "startup_migrated_v2"
-
-/**
- * 冷启动镜像缓存（MMKV mmap 微秒级同步读）：仅在未迁移时回退一次 DataStore 同步读并落盘镜像，
- * 后续冷启动主线程零 runBlocking 阻塞；无原生库环境（JVM 单测）自动安全降级。
- */
-private fun openStartupMmkv(context: Context): MMKV? = runCatching {
-    if (MMKV.getRootDir().isNullOrEmpty()) {
-        MMKV.initialize(context.applicationContext ?: context)
-    }
-    MMKV.mmkvWithID(STARTUP_MMKV_ID)
-}.getOrNull()
-
-private fun writeStartupSnapshotToMmkv(kv: MMKV, s: StartupPrefs) {
-    kv.encode(KEY_APP_LANGUAGE.name, s.appLanguage)
-    kv.encode(KEY_ONBOARDING_COMPLETE.name, s.onboardingComplete)
-    kv.encode(KEY_THEME_MODE.name, s.themeMode.value)
-    kv.encode(KEY_DYNAMIC_COLOR.name, s.dynamicColor)
-    kv.encode(KEY_COLOR_STYLE.name, s.colorStyleEnabled)
-    kv.encode(KEY_BOTTOM_NAV_BAR_STYLE.name, s.bottomNavBarStyle.value)
-    kv.encode(KEY_APP_FONT_SCALE.name, s.appFontScale)
-    kv.encode(KEY_APP_FONT_FOLLOW_SYSTEM.name, s.appFontFollowsSystem)
-    kv.encode(KEY_APP_LOCK_ENABLED.name, s.appLockEnabled)
-    kv.encode(KEY_PRIVACY_SCREEN_ENABLED.name, s.privacyScreenEnabled)
-    kv.encode(KEY_IMAGE_CACHE_LIMIT.name, s.imageCacheLimit.value)
-    kv.encode(MK_MIGRATED, true)
-}
-
-/** 供 MainActivity 首帧一次性同步读取启动偏好（命中 MMKV 时零阻塞）。 */
-fun readStartupPrefsSync(context: Context): StartupPrefs {
-    val kv = openStartupMmkv(context)
-    if (kv != null && kv.decodeBool(MK_MIGRATED, false)) {
-        return StartupPrefs(
-            appLanguage = kv.decodeString(KEY_APP_LANGUAGE.name, AppLanguage.SYSTEM) ?: AppLanguage.SYSTEM,
-            onboardingComplete = kv.decodeBool(KEY_ONBOARDING_COMPLETE.name, false),
-            themeMode = ThemeMode.from(kv.decodeInt(KEY_THEME_MODE.name, ThemeMode.FOLLOW_SYSTEM.value)),
-            dynamicColor = kv.decodeBool(KEY_DYNAMIC_COLOR.name, true),
-            colorStyleEnabled = kv.decodeBool(KEY_COLOR_STYLE.name, false),
-            bottomNavBarStyle = BottomNavBarStyle.from(kv.decodeInt(KEY_BOTTOM_NAV_BAR_STYLE.name, BottomNavBarStyle.DOCKED.value)),
-            appFontScale = kv.decodeFloat(KEY_APP_FONT_SCALE.name, 1f),
-            appFontFollowsSystem = kv.decodeBool(KEY_APP_FONT_FOLLOW_SYSTEM.name, true),
-            appLockEnabled = kv.decodeBool(KEY_APP_LOCK_ENABLED.name, false),
-            privacyScreenEnabled = kv.decodeBool(KEY_PRIVACY_SCREEN_ENABLED.name, false),
-            imageCacheLimit = ImageCacheLimit.from(kv.decodeInt(KEY_IMAGE_CACHE_LIMIT.name, ImageCacheLimit.MB_256.value)),
-        )
-    }
-    val prefs = runBlocking { context.dataStore.data.first() }
-    val snapshot = StartupPrefs(
-        appLanguage = prefs[KEY_APP_LANGUAGE] ?: AppLanguage.SYSTEM,
-        onboardingComplete = prefs[KEY_ONBOARDING_COMPLETE] ?: false,
-        themeMode = ThemeMode.from(prefs[KEY_THEME_MODE] ?: ThemeMode.FOLLOW_SYSTEM.value),
-        dynamicColor = prefs[KEY_DYNAMIC_COLOR] ?: true,
-        colorStyleEnabled = prefs[KEY_COLOR_STYLE] ?: false,
-        bottomNavBarStyle = BottomNavBarStyle.from(prefs[KEY_BOTTOM_NAV_BAR_STYLE] ?: BottomNavBarStyle.DOCKED.value),
-        appFontScale = prefs[KEY_APP_FONT_SCALE] ?: 1f,
-        appFontFollowsSystem = prefs.appFontFollowsSystem(),
-        appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false,
-        privacyScreenEnabled = prefs[KEY_PRIVACY_SCREEN_ENABLED] ?: false,
-        imageCacheLimit = ImageCacheLimit.from(prefs[KEY_IMAGE_CACHE_LIMIT] ?: ImageCacheLimit.MB_256.value),
-    )
-    kv?.let { writeStartupSnapshotToMmkv(it, snapshot) }
-    return snapshot
-}
-
-/** 供 MainActivity.attachBaseContext 在 Hilt 装配前调用；优先命中 MMKV 镜像，零磁盘阻塞。 */
-fun readAppLanguageSync(context: Context): String {
-    val kv = openStartupMmkv(context)
-    if (kv != null && kv.decodeBool(MK_MIGRATED, false)) {
-        return kv.decodeString(KEY_APP_LANGUAGE.name, AppLanguage.SYSTEM) ?: AppLanguage.SYSTEM
-    }
-    return readStartupPrefsSync(context).appLanguage
-}
 
 @Singleton
 class UserPreferences @Inject constructor(
@@ -654,60 +539,3 @@ class UserPreferences @Inject constructor(
         val KEY_AUTO_WALLPAPER_WIFI_ONLY = booleanPreferencesKey("auto_wallpaper_wifi_only")
     }
 }
-
-/** 仅含可迁移的用户偏好与本地过滤规则，不含 OAuth Token、Cookie 等敏感会话信息。 */
-data class PreferencesBackupSnapshot(
-    val themeMode: Int? = null,
-    val dynamicColor: Boolean? = null,
-    val colorStyleEnabled: Boolean? = null,
-    val bottomNavBarStyle: Int? = null,
-    val appFontScale: Float? = null,
-    val appFontFollowsSystem: Boolean? = null,
-    val appLanguage: String? = null,
-    val waterfallColumnsPortrait: Int? = null,
-    val waterfallColumnsLandscape: Int? = null,
-    val illustCompactCard: Boolean? = null,
-    val thumbImageQuality: Int? = null,
-    val detailImageQuality: Int? = null,
-    val imageCacheLimit: Int? = null,
-    val hideR18: Boolean? = null,
-    val hideAi: Boolean? = null,
-    val defaultBookmarkPrivate: Boolean? = null,
-    val viewerOrientation: Int? = null,
-    val viewerVolumeKeyPaging: Boolean? = null,
-    val followSortMode: Int? = null,
-    val clipboardLinkPrompt: Boolean? = null,
-    val novelDefaultTab: Int? = null,
-    val novelDefaultLanguage: Int? = null,
-    val autoUpdate: Boolean? = null,
-    val updateChannel: Int? = null,
-    val illustFolderByAuthor: Boolean? = null,
-    val illustFileNameTemplate: String? = null,
-    val novelFileNameTemplate: String? = null,
-    val novelFileNameTemplateSeries: String? = null,
-    val filterSpamComments: Boolean? = null,
-    val commentFilterRules: List<String>? = null,
-    val mutedTags: List<String>? = null,
-    val blockedTargets: List<String>? = null,
-    val blockedUsers: List<String>? = null,
-    val savedSearchesJson: String? = null,
-    val saucenaoApiKey: String? = null,
-    val widgetSource: Int? = null,
-    val widgetShowInfo: Boolean? = null,
-    val autoWallpaperEnabled: Boolean? = null,
-    val autoWallpaperSource: Int? = null,
-    val autoWallpaperTarget: Int? = null,
-    val autoWallpaperInterval: Int? = null,
-    val autoWallpaperWifiOnly: Boolean? = null,
-    val readerFontSize: Float? = null,
-    val readerLineSpacing: Float? = null,
-    val readerFontFamily: String? = null,
-    val readerTheme: Int? = null,
-    val readerPageMode: Int? = null,
-    val readerDualPageMode: Int? = null,
-    val readerFontWeight: Int? = null,
-    val readerChineseConvert: Int? = null,
-    val readerParagraphIndent: Int? = null,
-    val readerParagraphSpacing: Float? = null,
-    val readerLetterSpacing: Float? = null,
-)
