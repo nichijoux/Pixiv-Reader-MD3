@@ -1,0 +1,67 @@
+name: Android checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Check translations and ViewModel boundaries
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/check_android_sources.py
+      - name: Compile and test
+        run: bash gradlew checkModuleDependencies :app:compileDebugKotlin testDebugUnitTest --console=plain
+      - name: Check Room schemas
+        run: |
+          bash gradlew :core:database:kspDebugKotlin --rerun
+          git diff --exit-code -- core/database/schemas
+          test -z "$(git ls-files --others --exclude-standard -- core/database/schemas)"
+      - name: Android Lint
+        run: bash gradlew lintDebug --continue --max-workers=3 --console=plain
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: check-reports
+          path: '**/build/reports/**'
+
+  migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable emulator acceleration
+        run: sudo setfacl -m "u:$USER:rw" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          script: bash gradlew :core:database:connectedDebugAndroidTest --console=plain
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: migration-reports
+          path: core/database/build/reports/androidTests/
