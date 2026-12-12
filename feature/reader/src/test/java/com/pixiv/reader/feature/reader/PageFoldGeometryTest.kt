@@ -3,8 +3,10 @@ package com.pixiv.reader.feature.reader
 import androidx.compose.ui.geometry.Offset
 import com.pixiv.reader.feature.reader.ui.BookGeometry
 import com.pixiv.reader.feature.reader.ui.TurnDirection
+import com.pixiv.reader.feature.reader.ui.backMatrix
 import com.pixiv.reader.feature.reader.ui.clampDragPoint
 import com.pixiv.reader.feature.reader.ui.computeFold
+import com.pixiv.reader.feature.reader.ui.shouldCompleteTurn
 import com.pixiv.reader.feature.reader.ui.turnCorner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -16,6 +18,50 @@ import kotlin.math.hypot
 class PageFoldGeometryTest {
 
     private val geom = BookGeometry(pageWidth = 300f, pageHeight = 500f)
+
+    @Test
+    fun `慢拖双向均按视口半宽判定`() {
+        for (width in listOf(300f, 600f)) {
+            for (direction in TurnDirection.entries) {
+                val half = if (direction == TurnDirection.FORWARD) -width / 2 else width / 2
+                assertTrue(shouldCompleteTurn(direction, half, width, 0f, 1200f))
+                assertTrue(!shouldCompleteTurn(direction, half * 0.99f, width, 0f, 1200f))
+                assertTrue(!shouldCompleteTurn(direction, -half, width, 0f, 1200f))
+            }
+        }
+    }
+
+    @Test
+    fun `短甩可翻页而快速撤回优先回弹`() {
+        assertTrue(shouldCompleteTurn(TurnDirection.FORWARD, -40f, 300f, -1500f, 1200f))
+        assertTrue(!shouldCompleteTurn(TurnDirection.BACKWARD, 200f, 300f, -1500f, 1200f))
+        assertTrue(!shouldCompleteTurn(TurnDirection.FORWARD, 0f, 300f, -1500f, 1200f))
+    }
+
+    @Test
+    fun `双页水平斜向和末帧背面角点始终跟随拖动点`() {
+        val spine = Offset(geom.pageWidth, 0f)
+        for (direction in TurnDirection.entries) {
+            val corner = turnCorner(geom, direction, false)
+            val source = spine + Offset(-corner.x, corner.y)
+            for (touch in listOf(Offset(corner.x / 2, corner.y), Offset(15f, 290f), source - spine)) {
+                val fold = computeFold(geom, corner, touch)!!.fold
+                val mapped = fold.backMatrix(geom.pageWidth, true, direction).map(source)
+                assertTrue((mapped - (touch + spine)).getDistance() < 0.001f)
+            }
+        }
+    }
+
+    @Test
+    fun `单页回看背面镜像且完成时完全移出屏幕`() {
+        val corner = Offset.Zero
+        for (x in listOf(100f, 600f)) {
+            val fold = computeFold(geom, corner, Offset(x, 0f))!!.fold
+            val matrix = fold.backMatrix(geom.pageWidth, false, TurnDirection.BACKWARD)
+            assertEquals(x, matrix.map(corner).x, 0.001f)
+            assertEquals(x - geom.pageWidth, matrix.map(Offset(geom.pageWidth, 0f)).x, 0.001f)
+        }
+    }
 
     private fun polygonArea(poly: List<Offset>): Float {
         var s = 0f

@@ -1,8 +1,8 @@
 package com.pixiv.reader.feature.reader.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
-import kotlin.math.atan2
 import kotlin.math.hypot
 
 // 折页几何（书脊坐标系）：书脊 x=0，右页 [0,W]×[0,H]，左页 [-W,0]×[0,H]。
@@ -23,14 +23,46 @@ internal fun Offset.isFinite(): Boolean = x.isFinite() && y.isFinite()
 
 internal data class BookGeometry(val pageWidth: Float, val pageHeight: Float)
 
-/** 折痕垂直平分线（[normal] 指向 B 侧；[spineHitY] 为与书脊 x=0 交点，允许落在页外作旋转中心）。 */
 internal data class FoldLine(
     val midPoint: Offset,
     val normal: Offset,
-    val angleDeg: Float,
-    val spineHitY: Float?,
-    val parallelToSpine: Boolean,
 )
+
+// 背面先从阅读位置映回纸张正面，再沿屏幕折痕反射。单页回看直接反射当前页。
+internal fun FoldLine.backMatrix(pageWidth: Float, dualPage: Boolean, direction: TurnDirection): Matrix {
+    val spine = if (dualPage) pageWidth else 0f
+    val mirror = dualPage || direction == TurnDirection.FORWARD
+    val originX = when {
+        dualPage -> 2f * spine
+        mirror -> pageWidth
+        else -> 0f
+    }
+    val origin = reflectAcrossFold(Offset(originX, 0f), midPoint + Offset(spine, 0f), normal.x, normal.y)
+    val sign = if (mirror) -1f else 1f
+    // 反射的线性部分为 I - 2nnᵀ，平移量为原点的像。
+    return Matrix().apply {
+        this[0, 0] = sign * (1f - 2f * normal.x * normal.x)
+        this[0, 1] = sign * (-2f * normal.x * normal.y)
+        this[1, 0] = -2f * normal.x * normal.y
+        this[1, 1] = 1f - 2f * normal.y * normal.y
+        this[3, 0] = origin.x
+        this[3, 1] = origin.y
+    }
+}
+
+// 单页手指行程只有一页宽，双页可跨越整本书。纵向位移仅影响折痕。
+internal fun shouldCompleteTurn(
+    direction: TurnDirection,
+    horizontalDelta: Float,
+    viewportWidth: Float,
+    velocityX: Float,
+    flingThreshold: Float,
+): Boolean {
+    val sign = if (direction == TurnDirection.FORWARD) -1f else 1f
+    if (viewportWidth <= 0f || horizontalDelta * sign <= 0f) return false
+    if (kotlin.math.abs(velocityX) >= flingThreshold) return velocityX * sign > 0f
+    return horizontalDelta * sign >= viewportWidth / 2f
+}
 
 /** 折叠结果（书脊坐标）；[progress] 为 |A-B|/2W 归一化进度。 */
 internal data class FoldResult(
@@ -78,18 +110,7 @@ internal fun computeFold(geom: BookGeometry, corner: Offset, touch: Offset): Fol
     if (!nx.isFinite() || !ny.isFinite()) return null
     val mid = Offset((touch.x + corner.x) / 2f, (touch.y + corner.y) / 2f)
 
-    // 折痕方向角（线方向垂直于法向 N）：d = (ny, -nx)
-    val angleDeg = Math.toDegrees(atan2(-nx, ny).toDouble()).toFloat()
 
-    // 折痕与书脊 x=0 交点允许落在页外（斜向折叠旋转中心）；平行书脊时无交点
-    val dirX = ny
-    val parallelToSpine = kotlin.math.abs(dirX) <= 1e-6f
-    val spineHitY = if (!parallelToSpine) {
-        val t = -mid.x / dirX
-        mid.y + t * (-nx)
-    } else {
-        null
-    }
 
     val pageRect = if (corner.x >= 0f) {
         listOf(Offset(0f, 0f), Offset(w, 0f), Offset(w, h), Offset(0f, h))
@@ -107,9 +128,6 @@ internal fun computeFold(geom: BookGeometry, corner: Offset, touch: Offset): Fol
     val fold = FoldLine(
         midPoint = mid,
         normal = Offset(nx, ny),
-        angleDeg = angleDeg,
-        spineHitY = spineHitY,
-        parallelToSpine = parallelToSpine,
     )
     val progress = (dist / (2f * w)).coerceIn(0f, 1f)
     return FoldResult(

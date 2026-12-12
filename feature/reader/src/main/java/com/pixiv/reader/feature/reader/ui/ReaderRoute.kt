@@ -505,8 +505,6 @@ fun ReaderRoute(
                                         spreads.getOrNull(index)?.let { viewModel.reportPage(it.startChar) }
                                     }
                                     if (prefs.pageMode == ReaderPageMode.SIMULATION) {
-                                        // 仿真模式：位置驱动的贝塞尔卷页（legado 移植）；
-                                        // 双页为真书单叶翻页（被翻半页绕中缝卷起）
                                         SimulationPageContent(
                                             spreads = spreads,
                                             columns = if (dualPageActive) 2 else 1,

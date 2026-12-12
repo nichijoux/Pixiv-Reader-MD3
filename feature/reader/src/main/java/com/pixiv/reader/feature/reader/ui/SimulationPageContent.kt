@@ -3,6 +3,7 @@ package com.pixiv.reader.feature.reader.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -31,9 +32,12 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.feature.reader.R
@@ -42,6 +46,7 @@ import com.pixiv.reader.feature.reader.state.ReaderSpread
 import com.pixiv.reader.feature.reader.state.ReaderTapZone
 import com.pixiv.reader.feature.reader.state.readerTapZone
 import com.pixiv.reader.feature.reader.state.spreadIndexForChar
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** 回弹/翻过动画基准时长（ms，按剩余行程比例缩短）。 */
@@ -50,19 +55,11 @@ private const val SETTLE_BASE_MS = 300
 /** 回弹/翻过动画最短时长（ms）。 */
 private const val SETTLE_MIN_MS = 120
 
-/** 松手完成阈值：翻页进度 ≥ 0.5 判定翻过（否则回弹）。 */
-private const val SETTLE_PROGRESS_THRESHOLD = 0.5f
-
-/** 甩动翻页速度阈值（书页坐标 px/s，沿翻页方向）。 */
-private const val SETTLE_FLING_VELOCITY = 1200f
-
-/** 速度采样窗口（ms）：松手判定取最近该时段的位移。 */
-private const val VELOCITY_WINDOW_MS = 120L
+private val flingSpeed = 1200.dp
 
 /** 折痕阴影长度（单页宽比例）。 */
 private const val FOLD_SHADOW_FRACTION = 0.35f
 
-/** 翻页阶段（规则十：PRESS 并入 DRAGGING 起手，SETTLING 后仅 COMPLETED/CANCELED 两出边）。 */
 private enum class Phase { IDLE, DRAGGING, SETTLING }
 
 /**
@@ -75,15 +72,14 @@ private data class TurnState(
     val topCorner: Boolean,
     val touch: Offset,
     val press: Offset,
+    val chapterBoundary: Boolean = false,
 )
 
 /**
  * 仿真翻页：物理纸张双面翻转 + 动态折痕 + 半平面裁剪。跨页 N = 左页 P(2N-1) | 右页 P(2N)，
  * 相邻两页是同一张纸的正反面；折痕 = 拖动点 A 与角点 B 的垂直平分线，正反面共享同一张纸，
  * 经 reflect(折痕)∘reflect(书脊) 复合变换映射，全翻时退化为恒等、背面恰好平铺到目标页槽。
- * 单页（[columns] = 1）屏幕页 = 书的右页（书脊在屏幕左缘），两方向动作与双页相反。
- *
- * 松手按进度 ≥ 0.5 或沿翻向甩动速度判定完成/回弹，settle 动画驱动同一拖动点走同一几何管线。
+ * 单页回看从屏幕左缘掀起，背面直接反射当前页。
  */
 @Composable
 fun SimulationPageContent(
@@ -119,57 +115,32 @@ fun SimulationPageContent(
     val currentOnPageChange by rememberUpdatedState(onPageChange)
     val currentOnPageInfo by rememberUpdatedState(onPageInfo)
     val currentOnJumpHandled by rememberUpdatedState(onJumpHandled)
-    // 翻页阶段与正在翻转的纸张（规则十五：唯一 TurningSheet；完成时才改 currentIndex）
     var phase by remember { mutableStateOf(Phase.IDLE) }
     var turn by remember { mutableStateOf<TurnState?>(null) }
-    var pageW by remember { mutableStateOf(0f) }
-    var pageH by remember { mutableStateOf(0f) }
-    // 松手速度判定样本（事件时间 ms → 拖动点 A.x），仅 onDragEnd 读取，无需触发重组
-    val velocitySamples = remember { mutableListOf<Pair<Long, Float>>() }
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    var positioned by remember(spreads, columns) { mutableStateOf(false) }
 
-    LaunchedEffect(spreads, restoreCharOffset) {
-        if (restored || spreads.isEmpty()) return@LaunchedEffect
-        val index = spreads.spreadIndexForChar(restoreCharOffset).coerceIn(0, spreads.lastIndex)
+    fun cancelTurn() {
+        settleJob?.cancel()
+        settleJob = null
+        turn = null
+        phase = Phase.IDLE
+    }
+
+    LaunchedEffect(spreads, columns, jumpToChar) {
+        if (positioned && jumpToChar == null) return@LaunchedEffect
+        cancelTurn()
+        if (spreads.isEmpty()) return@LaunchedEffect
+        positioned = true
+        val anchor = jumpToChar ?: if (restored) anchorChar else restoreCharOffset
+        val index = spreads.spreadIndexForChar(anchor)
         currentIndex.intValue = index
-        anchorChar = restoreCharOffset
+        anchorChar = anchor
         restored = true
         currentOnPageInfo(index, spreads.size)
         currentOnPageChange(index)
-    }
-
-    // 排版重排（字号/行距/双页/简繁切换）后按当前字符锚点重新定位，避免页码越界或错位。
-    LaunchedEffect(spreads) {
-        if (!restored || spreads.isEmpty()) return@LaunchedEffect
-        val target = spreads.spreadIndexForChar(anchorChar).coerceIn(0, spreads.lastIndex)
-        turn = null
-        phase = Phase.IDLE
-        if (currentIndex.intValue != target) {
-            currentIndex.intValue = target
-        } else {
-            currentOnPageInfo(target, spreads.size)
-            currentOnPageChange(target)
-        }
-    }
-
-    LaunchedEffect(currentIndex.intValue) {
-        if (restored && currentSpreads.isNotEmpty()) {
-            val idx = currentIndex.intValue.coerceIn(0, currentSpreads.lastIndex)
-            anchorChar = currentSpreads[idx].startChar
-            currentOnPageInfo(idx, currentSpreads.size)
-            currentOnPageChange(idx)
-        }
-    }
-
-    // 目录/搜索跳转：随时可打断翻页动画，就绪后通知外层清空锚点。
-    LaunchedEffect(jumpToChar, spreads.isNotEmpty()) {
-        val j = jumpToChar ?: return@LaunchedEffect
-        if (spreads.isEmpty()) return@LaunchedEffect
-        val idx = spreads.spreadIndexForChar(j).coerceIn(0, spreads.lastIndex)
-        currentIndex.intValue = idx
-        anchorChar = j
-        turn = null
-        phase = Phase.IDLE
-        currentOnJumpHandled()
+        if (jumpToChar != null) currentOnJumpHandled()
     }
 
     if (spreads.isEmpty()) {
@@ -185,14 +156,8 @@ fun SimulationPageContent(
 
     /** 书页几何快照（页宽 = 双页半屏 / 单页整屏，页高 = 排版页高）。 */
     fun geomFor(w: Float, h: Float): BookGeometry = BookGeometry(if (columns >= 2) w / 2f else w, h)
-    fun currentGeom(): BookGeometry = geomFor(pageW, pageH)
+    fun currentGeom() = geomFor(viewport.width.toFloat(), viewport.height.toFloat())
 
-    /**
-     * 被翻页角点 B：双页按方向取对侧叶缘；**单页向前（回看）取书脊侧角 (0, cy)**——
-     * 对齐 e0864dd 卷角实现（上一页固定左下/左上角）：角点在屏内书脊上，
-     * 卷角从按下第一刻就在屏内可见（可掀起一角、跟手扩展），A 飞出右缘切页；
-     * 单页向后取右缘 (W, cy)（现几何）。
-     */
     fun turnCornerFor(t: TurnState, geom: BookGeometry): Offset =
         if (columns <= 1 && t.direction == TurnDirection.BACKWARD) {
             Offset(0f, if (t.topCorner) 0f else geom.pageHeight)
@@ -200,45 +165,12 @@ fun SimulationPageContent(
             turnCorner(geom, t.direction, t.topCorner)
         }
 
-    /**
-     * 松手判定（规则十一）：进度 ≥ 阈值，或近窗速度沿翻向超过甩动阈值 → 完成，否则回弹。
-     * 单页向前角点在书脊上，A 行程为 [0, W]（progress 上限 0.5），阈值取 0.25（卷过半屏）。
-     */
-    fun judgeSettle(): Boolean {
-        val t = turn ?: return false
-        val geom = currentGeom()
-        val corner = turnCornerFor(t, geom)
-        val progress = computeFold(geom, corner, t.touch)?.progress ?: 0f
-        val threshold = if (columns <= 1 && t.direction == TurnDirection.BACKWARD) {
-            SETTLE_PROGRESS_THRESHOLD / 2f
-        } else {
-            SETTLE_PROGRESS_THRESHOLD
-        }
-        if (progress >= threshold) return true
-        if (velocitySamples.size < 2) return false
-        val (t0, x0) = velocitySamples.first()
-        val (t1, x1) = velocitySamples.last()
-        val dt = (t1 - t0).coerceAtLeast(1L).toFloat()
-        val vx = (x1 - x0) / dt * 1000f
-        return when (t.direction) {
-            TurnDirection.FORWARD -> vx < -SETTLE_FLING_VELOCITY
-            TurnDirection.BACKWARD -> vx > SETTLE_FLING_VELOCITY
-        }
-    }
 
-    /**
-     * 收尾动画：驱动拖动点 A 连续运动到目标位（完成 → reflect(书脊)(B)，回弹 → B），
-     * 全程走同一折页几何管线；结束后才提交跨页变更。
-     */
     suspend fun settleTurn(complete: Boolean) {
         val t = turn ?: return
         val geom = currentGeom()
-        phase = Phase.SETTLING
         val corner = turnCornerFor(t, geom)
-        // 完成目标：回弹 = 角点；翻过 = 飞出对侧边缘。
-        // 单页向前角点在书脊上，须飞到 2W（折痕扫过右缘）：A=W 时折痕仅到半屏，
-        // 页面卷到一半就切页会显得"翻一半消失"；A=2W 时折痕 = W，当前页完全卷出
-        // 右缘（折回区整体滑出屏外），末帧 = 纯底层上一页，与静态渲染无缝衔接
+        // 单页回看时折痕只走拖动点的一半，需移动到 2W 才能完全露出上一页。
         val target = when {
             !complete -> corner
             columns <= 1 && t.direction == TurnDirection.BACKWARD ->
@@ -265,9 +197,12 @@ fun SimulationPageContent(
         }
         if (phase != Phase.SETTLING) return
         if (complete && currentSpreads.isNotEmpty()) {
-            // 仅此刻修改正式跨页（规则十五），并限制在合法页范围内。
             val delta = if (t.direction == TurnDirection.FORWARD) 1 else -1
-            currentIndex.intValue = (currentIndex.intValue + delta).coerceIn(0, currentSpreads.lastIndex)
+            val index = (currentIndex.intValue + delta).coerceIn(0, currentSpreads.lastIndex)
+            currentIndex.intValue = index
+            anchorChar = currentSpreads[index].startChar
+            currentOnPageInfo(index, currentSpreads.size)
+            currentOnPageChange(index)
         }
         turn = null
         phase = Phase.IDLE
@@ -281,7 +216,8 @@ fun SimulationPageContent(
         val t = TurnState(direction, topCorner, touch = Offset.Zero, press = Offset.Zero)
         // A = B 起手：首帧无折叠（静态），动画随拖动点远离角点连续展开
         turn = t.copy(touch = turnCornerFor(t, geom))
-        scope.launch { settleTurn(complete = true) }
+        phase = Phase.SETTLING
+        settleJob = scope.launch { settleTurn(complete = true) }
     }
 
     fun handleSideTap(direction: TurnDirection, offset: Offset, w: Float, h: Float) {
@@ -295,14 +231,28 @@ fun SimulationPageContent(
         }
     }
 
-    fun finishDrag() {
-        val complete = judgeSettle()
-        velocitySamples.clear()
-        scope.launch { settleTurn(complete) }
+    fun finishDrag(complete: Boolean) {
+        if (phase != Phase.DRAGGING) return
+        val t = turn ?: return
+        if (t.chapterBoundary) {
+            turn = null
+            phase = Phase.IDLE
+            if (complete) {
+                if (t.direction == TurnDirection.FORWARD) currentOnNextChapter()
+                else currentOnPrevChapter()
+            }
+        } else {
+            phase = Phase.SETTLING
+            settleJob = scope.launch { settleTurn(complete) }
+        }
     }
 
     BoxWithConstraints(
         modifier = modifier
+            .onSizeChanged {
+                cancelTurn()
+                viewport = it
+            }
             .pointerInput(columns) {
                 detectTapGestures(onTap = { offset ->
                     if (currentSpreads.isEmpty()) return@detectTapGestures
@@ -317,92 +267,74 @@ fun SimulationPageContent(
                     }
                 })
             }
-            .pointerInput(columns) {
+            .pointerInput(columns, spreads, viewport, jumpToChar) {
+                val tracker = VelocityTracker()
+                val threshold = flingSpeed.toPx()
                 detectDragGestures(
-                    onDragStart = { pos ->
+                    orientationLock = Orientation.Horizontal,
+                    shouldAwaitTouchSlop = { true },
+                    onDragStart = { down, slop, _ ->
                         if (phase != Phase.IDLE || currentSpreads.isEmpty()) return@detectDragGestures
-                        val w = size.width.toFloat()
-                        val h = size.height.toFloat()
-                        // 方向：双页按落点半屏；单页左 1/3 为向后（上一张纸自屏外翻入），其余向前
-                        val direction =
-                            if (pos.x >= (if (columns >= 2) w / 2f else w / 3f)) {
-                                TurnDirection.FORWARD
-                            } else {
-                                TurnDirection.BACKWARD
-                            }
-                        // 边界（规则十三）：无对应页时不伪造页面，转交章节切换
-                        when (direction) {
-                            TurnDirection.FORWARD ->
-                                if (!canTurnForward()) {
-                                    currentOnNextChapter()
-                                    return@detectDragGestures
-                                }
-                            TurnDirection.BACKWARD ->
-                                if (!canTurnBackward()) {
-                                    currentOnPrevChapter()
-                                    return@detectDragGestures
-                                }
+                        if (currentBarsVisible) {
+                            currentOnCloseBars()
+                            return@detectDragGestures
                         }
-                        val geom = geomFor(w, h)
-                        val topCorner = pos.y < h / 2f
-                        val corner = turnCornerFor(
-                            TurnState(direction, topCorner, touch = Offset.Zero, press = pos),
-                            geom,
-                        )
-                        // 起手 = 角点（零折叠）：按下瞬间不产生任何翻页量、不露出下层内容，
-                        // 折叠量由后续手指相对按下点的位移驱动（规则十 PRESS → DRAGGING）。
-                        // 单页向前角点在书脊上（屏内），一拖折痕/卷角立即屏内可见
-                        velocitySamples.clear()
-                        turn = TurnState(
+                        val forward = slop.position.x < down.position.x
+                        val direction = if (forward) TurnDirection.FORWARD else TurnDirection.BACKWARD
+                        val geom = geomFor(size.width.toFloat(), size.height.toFloat())
+                        val t = TurnState(
                             direction = direction,
-                            topCorner = topCorner,
-                            touch = corner,
-                            press = pos,
+                            topCorner = down.position.y < geom.pageHeight / 2f,
+                            touch = Offset.Zero,
+                            press = down.position,
+                            chapterBoundary = if (forward) !canTurnForward() else !canTurnBackward(),
                         )
+                        tracker.resetTracking()
+                        tracker.addPosition(down.uptimeMillis, down.position)
+                        turn = t.copy(touch = turnCornerFor(t, geom))
                         phase = Phase.DRAGGING
                     },
                     onDrag = { change, _ ->
                         if (phase != Phase.DRAGGING) return@detectDragGestures
-                        change.consume()
                         val t = turn ?: return@detectDragGestures
+                        change.consume()
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        if (t.chapterBoundary) return@detectDragGestures
                         val geom = geomFor(size.width.toFloat(), size.height.toFloat())
                         val corner = turnCornerFor(t, geom)
-                        // 相对位移驱动：A = 角点 + （手指 - 按下点）。
-                        // 向后（去下一页）角点在右缘：往左拖展开；
-                        // 向前（回看）角点在书脊左缘：往右拖展开
-                        val delta = Offset(
-                            change.position.x - t.press.x,
-                            change.position.y - t.press.y,
-                        )
-                        // 拖动点合法化后重算折痕（规则五：T 必须先 clamp 再进几何）
-                        val a = clampDragPoint(geom, corner, corner + delta)
-                        // 近窗速度采样（松手甩动判定用）
-                        velocitySamples += (change.uptimeMillis to a.x)
-                        val cutoff = change.uptimeMillis - VELOCITY_WINDOW_MS
-                        while (velocitySamples.size > 2 && velocitySamples.first().first < cutoff) {
-                            velocitySamples.removeAt(0)
+                        val delta = change.position - t.press
+                        val inward = if (t.direction == TurnDirection.FORWARD) -delta.x else delta.x
+                        val touch = if (inward <= 0f) corner else {
+                            val dy = delta.y.coerceIn(-inward, inward)
+                            clampDragPoint(geom, corner, corner + Offset(delta.x, dy))
                         }
-                        turn = t.copy(touch = a)
+                        turn = t.copy(touch = touch)
                     },
-                    onDragEnd = { finishDrag() },
-                    onDragCancel = { finishDrag() },
+                    onDragEnd = { up ->
+                        val t = turn ?: return@detectDragGestures
+                        tracker.addPosition(up.uptimeMillis, up.position)
+                        finishDrag(
+                            shouldCompleteTurn(
+                                t.direction, up.position.x - t.press.x, size.width.toFloat(),
+                                tracker.calculateVelocity().x, threshold,
+                            ),
+                        )
+                    },
+                    onDragCancel = { finishDrag(false) },
                 )
             },
     ) {
-        pageW = constraints.maxWidth.toFloat()
-        pageH = constraints.maxHeight.toFloat()
+        val pageW = constraints.maxWidth.toFloat()
 
         val density = LocalDensity.current
         val bookW = if (columns >= 2) pageW / 2f else pageW
         val spineScreenX = if (columns >= 2) bookW else 0f
         val slotWidthDp = with(density) { bookW.toDp() }
         val i = currentIndex.intValue
-        val turnV = turn
+        val turnV = turn?.takeUnless { it.chapterBoundary }
         val forward = turnV?.direction != TurnDirection.BACKWARD
 
-        // ── 规则八：静态底层（双页向前 = currentLeft | nextRight；双页向后 = prevLeft | currentRight；
-        //    单页向前 = 下一页（随掀页逐渐露出）；单页向后 = 当前页（保持不动直至完成）；
-        //    静止 = 当前跨页）。单页模式静态页恒走左槽整宽渲染。──
+        // 静态层保留未翻动的一侧，并在被掀起的纸下铺好目标页。
         val staticPair: Pair<ReaderPage?, ReaderPage?> = when {
             turnV == null -> {
                 val s = spreads.getOrNull(i)
@@ -422,7 +354,6 @@ fun SimulationPageContent(
                     val s = spreads.getOrNull(i)
                     p?.left to s?.right
                 }
-                // 单页向前（回看）：底层 = 上一页（当前页向右卷走后露出并落定为它）
                 else -> spreads.getOrNull(i - 1)?.left to null
             }
         }
@@ -448,26 +379,16 @@ fun SimulationPageContent(
             val flatPath = foldResult?.let { polygonToPath(it.flatPolygon.map(toScreen)) }
             val shadowLen = bookW * FOLD_SHADOW_FRACTION
 
-            // 正面（正在翻的纸的平展部分）与背面（纸翻到位后朝上的那面）内容归属：
-            // 双页向前：正面 = 当前右页（右槽）、背面 = 下一跨页左页（终位左槽）；
-            // 双页向后：正面 = 当前左页（左槽）、背面 = 上一跨页右页（终位右槽）；
-            // 单页向后（去下一页）：当前页从右缘往左翻走，背面 = 下一页（终位左槽屏外）；
-            // 单页向前（回上一页，对齐 e0864dd 卷角）：当前页从书脊左缘向右卷走，
-            //   正面 = 当前页（整宽），背面 = 当前页自身（经折痕反射后呈镜像透字，
-            //   灰化后即纸背隐约透字观感），上一页由底层静态层随卷过区域渐显
             val frontPage: ReaderPage?
             val backPage: ReaderPage?
             var frontAlign = Alignment.CenterStart
             var backAlign = Alignment.CenterEnd
-            // 背面终位槽位偏移（单页两方向 = 书脊左侧屏外）
-            var backSlotOffsetXDp = 0.dp
             when {
                 columns <= 1 -> {
                     frontPage = spreads.getOrNull(i)?.left
                     backPage = spreads.getOrNull(if (forward) i + 1 else i)?.left
                     frontAlign = Alignment.CenterStart
                     backAlign = Alignment.CenterStart
-                    backSlotOffsetXDp = -slotWidthDp
                 }
                 forward -> {
                     frontPage = spreads.getOrNull(i)?.right
@@ -490,7 +411,7 @@ fun SimulationPageContent(
                     .drawWithContent {
                         val clip = flatPath
                         val fold = foldResult
-                        if (clip == null || fold == null) {
+                        if (clip == null) {
                             // 零折叠起始帧：正面槽位先铺纸再画内容（纸只铺被翻页所在
                             // 槽位，对侧槽位的静态页保持可见），完全遮住静态下一页
                             val slotX = if (frontAlign == Alignment.CenterEnd) spineScreenX else 0f
@@ -541,17 +462,12 @@ fun SimulationPageContent(
                 }
             }
 
-            // ── 层 2：背面翻起部分（页矩形 ∩ B 侧半平面沿折痕反射）──
-            // 双面共享几何（规则九）：背面内容画在「翻完后的阅读位」，
-            // 经 reflect(折痕) ∘ reflect(书脊) 复合变换映射到当前翻起位置；
-            // 全翻时折痕=书脊、复合变换=恒等，背面恰好可读平铺目标页槽。
-            // 零折叠帧无翻起部分，不渲染。
             if (foldResult != null) {
                 val flapPath = polygonToPath(foldResult.flapReflected.map(toScreen))
                 val midScreen = toScreen(foldResult.fold.midPoint)
                 val dragScreen = toScreen(turnV.touch)
                 val foldLine = foldResult.fold
-                val slotOffsetPx = with(density) { backSlotOffsetXDp.toPx() }
+                val backMatrix = foldLine.backMatrix(bookW, columns >= 2, turnV.direction)
                 val shadowBrush = Brush.linearGradient(
                     colors = listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent),
                     start = midScreen,
@@ -569,39 +485,8 @@ fun SimulationPageContent(
                     shadowBrush = shadowBrush,
                     modifier = Modifier.fillMaxSize(),
                     drawTransformedContent = { drawPage ->
-                        if (columns <= 1) {
-                            // 单页（手机端）：槽位平移 → reflect(书脊 x=0) → reflect(折痕)
-                            withTransform({
-                                rotate(degrees = foldLine.angleDeg, pivot = foldLine.midPoint)
-                                scale(scaleX = 1f, scaleY = -1f, pivot = foldLine.midPoint)
-                                rotate(degrees = -foldLine.angleDeg, pivot = foldLine.midPoint)
-                            }) {
-                                withTransform({
-                                    rotate(degrees = 90f, pivot = Offset.Zero)
-                                    scale(scaleX = 1f, scaleY = -1f, pivot = Offset.Zero)
-                                    rotate(degrees = -90f, pivot = Offset.Zero)
-                                }) {
-                                    withTransform({ translate(left = slotOffsetPx, top = 0f) }) {
-                                        drawPage()
-                                    }
-                                }
-                            }
-                        } else {
-                            // 双页（平板端）：reflect(折痕)∘reflect(书脊) = 绕「折痕×书脊交点」旋转 2(θ−90°)
-                            withTransform({
-                                if (foldLine.parallelToSpine) {
-                                    translate(left = 2f * (foldLine.midPoint.x - spineScreenX), top = 0f)
-                                } else {
-                                    rotate(
-                                        degrees = 2f * (foldLine.angleDeg - 90f),
-                                        pivot = Offset(spineScreenX, foldLine.spineHitY ?: 0f),
-                                    )
-                                }
-                            }) {
-                                withTransform({ translate(left = slotOffsetPx, top = 0f) }) {
-                                    drawPage()
-                                }
-                            }
+                        withTransform({ transform(backMatrix) }) {
+                            drawPage()
                         }
                     },
                 )
