@@ -28,8 +28,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+data class NovelDetailUiState(
+    val novel: Novel? = null,
+    val progress: ReadingProgressEntity? = null,
+    val seriesNovels: List<Novel> = emptyList(),
+    val isLoading: Boolean = true,
+    val error: UiMessage? = null,
+)
 
 /**
  * 小说详情 ViewModel：详情 / 系列章节 / 阅读进度 / 收藏 / 追更（评论已独立）。
@@ -51,20 +61,9 @@ class NovelViewModel @Inject constructor(
     private val selection = DetailSelection(savedStateHandle.get<Long>("novelId") ?: 0L)
     private val requestedId get() = selection.id.value
 
-    private val _novel = MutableStateFlow<Novel?>(null)
-    val novel: StateFlow<Novel?> = _novel.asStateFlow()
-
-    private val _seriesNovels = MutableStateFlow<List<Novel>>(emptyList())
-    val seriesNovels: StateFlow<List<Novel>> = _seriesNovels.asStateFlow()
-
-    private val _isLoading = MutableStateFlow(true)
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
-
-    private val _error = MutableStateFlow<UiMessage?>(null)
-    val error: StateFlow<UiMessage?> = _error.asStateFlow()
-
-    private val _progress = MutableStateFlow<ReadingProgressEntity?>(null)
-    val progress: StateFlow<ReadingProgressEntity?> = _progress.asStateFlow()
+    private val _uiState = MutableStateFlow(NovelDetailUiState())
+    val uiState = _uiState.asStateFlow()
+    private val selectedNovel = uiState.map { it.novel }.distinctUntilChanged()
 
     private val _bookmarkState = MutableStateFlow(ToggleUiState.OFF)
     val bookmarkState: StateFlow<ToggleUiState> = _bookmarkState.asStateFlow()
@@ -81,14 +80,14 @@ class NovelViewModel @Inject constructor(
     private val _exportState = MutableStateFlow<ExportState>(ExportState.Idle)
     val exportState: StateFlow<ExportState> = _exportState.asStateFlow()
 
-    val bookmarkEditor = editors.create(viewModelScope, "novel") { _novel.value?.id ?: requestedId }
+    val bookmarkEditor = editors.create(viewModelScope, "novel") { _uiState.value.novel?.id ?: requestedId }
 
     private var exportObserverJob: Job? = null
 
     init {
         // 同步跨页小说收藏与作者关注覆写流，保证卡片与详情双向一致。
         viewModelScope.launch {
-            combine(_novel, favoriteActions.novelBookmarks) { current, map ->
+            combine(selectedNovel, favoriteActions.novelBookmarks) { current, map ->
                 (current?.id ?: 0L).let { id -> id to map[id] }
             }.distinctUntilChanged().collect { (targetId, bookmarked) ->
                 if (targetId > 0L && bookmarked != null &&
@@ -100,7 +99,7 @@ class NovelViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            combine(_novel, favoriteActions.followedUsers) { current, map ->
+            combine(selectedNovel, favoriteActions.followedUsers) { current, map ->
                 current?.user?.id?.let { uid -> uid to map[uid] }
             }.distinctUntilChanged().collect { pair ->
                 val followed = pair?.second ?: return@collect
@@ -117,11 +116,7 @@ class NovelViewModel @Inject constructor(
     fun switchTo(id: Long) {
         if (!selection.switchTo(id)) return
         exportObserverJob?.cancel()
-        _novel.value = null
-        _progress.value = null
-        _seriesNovels.value = emptyList()
-        _error.value = null
-        // 三对开关状态机 + 编辑器保存标志整体复位（成对生命周期：一条流清一条）
+        _uiState.value = NovelDetailUiState()
         _bookmarkState.value = ToggleUiState.OFF
         _isEditorSaving.value = false
         bookmarkEditor.onTargetLoaded(false)
@@ -135,17 +130,17 @@ class NovelViewModel @Inject constructor(
         val id = requestedId
         val current = selection.currentCheck()
         viewModelScope.launch {
-            _isLoading.value = true
-            _error.value = null
+            _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val detail = novels.detail(id)
                 // 响应到达时已切到其他小说：丢弃（旧数据不覆盖新目标状态）
                 if (!current()) return@launch
                 if (detail == null) {
-                    _error.value = UiMessage(CoreR.string.core_novel_load_failed)
+                    val error = UiMessage(CoreR.string.core_novel_load_failed)
+                    _uiState.update { it.copy(isLoading = false, error = error) }
                     return@launch
                 }
-                _novel.value = detail
+                _uiState.update { it.copy(novel = detail) }
                 val bookmarked = detail.is_bookmarked == true
                 _bookmarkState.value = ToggleUiState.from(bookmarked)
                 favoriteActions.setNovelBookmarkState(detail.id, bookmarked)
@@ -156,19 +151,18 @@ class NovelViewModel @Inject constructor(
                 recordHistory(detail)
                 val progress = novels.onlineProgress(id)
                 if (!current()) return@launch
-                _progress.value = progress
+                _uiState.update { it.copy(progress = progress, isLoading = false) }
                 loadSeries(detail)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (!current()) return@launch
-                _error.value = loadFailureMessage(
+                val error = loadFailureMessage(
                     e,
                     CoreR.string.core_novel_load_failed_reason,
                     CoreR.string.core_novel_load_failed,
                 )
-            } finally {
-                if (current()) _isLoading.value = false
+                _uiState.update { it.copy(isLoading = false, error = error) }
             }
         }
     }
@@ -184,7 +178,7 @@ class NovelViewModel @Inject constructor(
             runCatching { series.novel(seriesId) }
                 .onSuccess { resp ->
                     if (!current()) return@onSuccess
-                    _seriesNovels.value = resp.novels.orEmpty()
+                    _uiState.update { it.copy(seriesNovels = resp.novels.orEmpty()) }
                     _watchlistState.value = ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
                 }
         }
@@ -193,7 +187,7 @@ class NovelViewModel @Inject constructor(
     /** 收藏 id 取自当前展示小说（排行右栏路由 novelId=0）。 */
     fun toggleBookmark() {
         val current = selection.currentCheck()
-        val id = _novel.value?.id ?: requestedId
+        val id = _uiState.value.novel?.id ?: requestedId
         runToggle(
             _bookmarkState,
             CoreR.string.core_msg_bookmarked,
@@ -212,7 +206,7 @@ class NovelViewModel @Inject constructor(
             CoreR.string.core_msg_bookmark_updated,
             {
                 _bookmarkState.value = ToggleUiState.ON
-                favoriteActions.setNovelBookmarkState(_novel.value?.id ?: requestedId, true)
+                favoriteActions.setNovelBookmarkState(_uiState.value.novel?.id ?: requestedId, true)
                 bookmarkEditor.close()
             },
             isCurrent = selection.currentCheck(),
@@ -221,7 +215,7 @@ class NovelViewModel @Inject constructor(
 
     /** [ToggleUiState] 状态机；断网由 [FavoriteActions] 入队。 */
     fun toggleWatchlist() {
-        val seriesId = _novel.value?.series?.id ?: return
+        val seriesId = _uiState.value.novel?.series?.id ?: return
         runToggle(
             _watchlistState,
             CoreR.string.core_msg_watching_added,
@@ -247,7 +241,7 @@ class NovelViewModel @Inject constructor(
     }
 
     fun toggleFollowAuthor() {
-        val userId = _novel.value?.user?.id ?: return
+        val userId = _uiState.value.novel?.user?.id ?: return
         runToggle(
             _authorFollowState,
             CoreR.string.core_msg_followed_author,
@@ -262,7 +256,7 @@ class NovelViewModel @Inject constructor(
 
     // 按完整复合主键观察，避免其他格式的完成记录提前结束等待。
     fun export(formatName: String, series: Boolean = false) {
-        val detail = _novel.value ?: return
+        val detail = _uiState.value.novel ?: return
         if (_exportState.value.isRunning) return
         val seriesId = if (series) detail.series?.id else null
         if (series && seriesId == null) return

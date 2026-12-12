@@ -81,10 +81,11 @@ fun NovelDetailPane(
     var showComments by remember(activeId) { mutableStateOf(false) }
     // 评论 → 详情，需先于外层 pane 关闭的 BackHandler 触发
     BackHandler(enabled = showComments) { showComments = false }
-    val novel by viewModel.novel.collectAsStateWithLifecycle()
-    val progress by viewModel.progress.collectAsStateWithLifecycle()
-    val seriesNovels by viewModel.seriesNovels.collectAsStateWithLifecycle()
-    val error by viewModel.error.collectAsStateWithLifecycle()
+    val detailState by viewModel.uiState.collectAsStateWithLifecycle()
+    val novel = detailState.novel
+    val progress = detailState.progress
+    val seriesNovels = detailState.seriesNovels
+    val error = detailState.error
     // 切卡首帧 LaunchedEffect 尚未执行，按 activeId 过滤避免闪现上一小说封面与数据
     val matchedNovel = novel?.takeIf { it.id == activeId }
     val matchedSeriesNovels = if (matchedNovel != null) seriesNovels else emptyList()
@@ -109,7 +110,7 @@ fun NovelDetailPane(
             activeId == null -> PanePlaceholder(text = placeholder)
 
             error != null && matchedNovel == null -> ErrorBox(
-                message = error?.let { stringResource(it.res, *it.args.toTypedArray()) },
+                message = stringResource(error.res, *error.args.toTypedArray()),
                 onRetry = viewModel::load,
             )
 

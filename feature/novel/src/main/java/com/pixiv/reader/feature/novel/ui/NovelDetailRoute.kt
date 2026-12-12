@@ -68,11 +68,12 @@ fun NovelDetailRoute(
     onSearchTag: (String) -> Unit = {},
     viewModel: NovelViewModel = hiltViewModel(),
 ) {
-    val novel by viewModel.novel.collectAsStateWithLifecycle()
-    val progress by viewModel.progress.collectAsStateWithLifecycle()
-    val seriesNovels by viewModel.seriesNovels.collectAsStateWithLifecycle()
-    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-    val error by viewModel.error.collectAsStateWithLifecycle()
+    val detailState by viewModel.uiState.collectAsStateWithLifecycle()
+    val novel = detailState.novel
+    val progress = detailState.progress
+    val seriesNovels = detailState.seriesNovels
+    val isLoading = detailState.isLoading
+    val error = detailState.error
     // 三对开关状态机：单流收集后派生展示态 / 进行中
     val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
     val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
@@ -123,7 +124,7 @@ fun NovelDetailRoute(
         ) {
             when {
                 error != null && novel == null -> ErrorBox(
-                    message = error?.let { stringResource(it.res, *it.args.toTypedArray()) }.orEmpty(),
+                    message = stringResource(error.res, *error.args.toTypedArray()),
                     onRetry = viewModel::load,
                 )
 

@@ -117,9 +117,10 @@ fun IllustDetailRoute(
     onSearchTag: (String) -> Unit,
     viewModel: IllustViewModel = hiltViewModel(),
 ) {
-    val illust by viewModel.illust.collectAsStateWithLifecycle()
+    val detailState by viewModel.uiState.collectAsStateWithLifecycle()
+    val illust = detailState.illust
     // 取路由参数而非 illust.id：数据未到时也要能定位 hero key
-    val routeIllustId by viewModel.illustIdFlow.collectAsStateWithLifecycle()
+    val routeIllustId = detailState.illustId
     // 路由首次组合锁定初始作品 ID 与横滑会话，后续横滑切图复用本路由实例且不影响返回栈上层会话
     val initialRouteId = remember { routeIllustId }
     val browseSession = remember(initialRouteId) {
@@ -131,9 +132,9 @@ fun IllustDetailRoute(
         initialPage = (browseSession?.initialIndex ?: 0).coerceIn(0, (sessionIds.size - 1).coerceAtLeast(0)),
         pageCount = { sessionIds.size },
     )
-    val pages by viewModel.pages.collectAsStateWithLifecycle()
+    val pages = detailState.pages
     val ugoiraState by viewModel.ugoiraState.collectAsStateWithLifecycle()
-    val error by viewModel.error.collectAsStateWithLifecycle()
+    val error = detailState.error
     val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
     val isBookmarked = bookmarkState.isOn
     val isBookmarking = bookmarkState.inFlight
@@ -312,7 +313,7 @@ fun IllustDetailRoute(
                     val hasPagerContent = activePages.isNotEmpty() || pageSeed != null
                     when {
                         error != null && activeIllust == null -> ErrorBox(
-                            message = error?.let { stringResource(it.res, *it.args.toTypedArray()) },
+                            message = stringResource(error.res, *error.args.toTypedArray()),
                             onRetry = viewModel::load,
                         )
                         // 深链进入（无种子且数据未到）：完整骨架兜底

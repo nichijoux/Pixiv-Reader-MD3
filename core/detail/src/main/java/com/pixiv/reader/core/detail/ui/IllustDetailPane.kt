@@ -70,11 +70,12 @@ fun IllustDetailPane(
     var showComments by remember(activeId) { mutableStateOf(false) }
     BackHandler(enabled = showComments) { showComments = false }
 
-    val illust by viewModel.illust.collectAsStateWithLifecycle()
-    val pages by viewModel.pages.collectAsStateWithLifecycle()
+    val detailState by viewModel.uiState.collectAsStateWithLifecycle()
+    val illust = detailState.illust
+    val pages = detailState.pages
     val ugoiraState by viewModel.ugoiraState.collectAsStateWithLifecycle()
-    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-    val error by viewModel.error.collectAsStateWithLifecycle()
+    val isLoading = detailState.isLoading
+    val error = detailState.error
     val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
     val isBookmarked = bookmarkState.isOn
     val isBookmarking = bookmarkState.inFlight
@@ -112,7 +113,7 @@ fun IllustDetailPane(
             }
 
             error != null && matchedIllust == null -> ErrorBox(
-                message = error?.let { stringResource(it.res, *it.args.toTypedArray()) },
+                message = stringResource(error.res, *error.args.toTypedArray()),
                 onRetry = viewModel::load,
             )
 

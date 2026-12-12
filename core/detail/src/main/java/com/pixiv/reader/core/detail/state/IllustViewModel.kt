@@ -37,10 +37,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private const val MAX_DETAIL_CACHE_SIZE = 12
+
+data class IllustDetailUiState(
+    val illustId: Long,
+    val illust: Illust? = null,
+    val pages: List<IllustPageInfo> = emptyList(),
+    val isLoading: Boolean = true,
+    val error: UiMessage? = null,
+)
 
 /**
  * 插画详情路由与排行右栏共用。
@@ -62,22 +71,13 @@ class IllustViewModel @Inject constructor(
     private val illustId: Long = savedStateHandle.get<Long>("illustId") ?: 0L
 
     private val selection = DetailSelection(illustId)
-    val illustIdFlow = selection.id
+    private val illustIdFlow = selection.id
 
-    private val _illust = MutableStateFlow<Illust?>(null)
-    val illust: StateFlow<Illust?> = _illust.asStateFlow()
-
-    private val _pages = MutableStateFlow<List<IllustPageInfo>>(emptyList())
-    val pages: StateFlow<List<IllustPageInfo>> = _pages.asStateFlow()
+    private val _uiState = MutableStateFlow(IllustDetailUiState(illustId))
+    val uiState = _uiState.asStateFlow()
 
     private val _ugoiraState = MutableStateFlow<UgoiraState>(UgoiraState.Idle)
     val ugoiraState: StateFlow<UgoiraState> = _ugoiraState.asStateFlow()
-
-    private val _isLoading = MutableStateFlow(true)
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
-
-    private val _error = MutableStateFlow<UiMessage?>(null)
-    val error: StateFlow<UiMessage?> = _error.asStateFlow()
 
     private val _bookmarkState = MutableStateFlow(ToggleUiState.OFF)
     val bookmarkState: StateFlow<ToggleUiState> = _bookmarkState.asStateFlow()
@@ -116,7 +116,7 @@ class IllustViewModel @Inject constructor(
         viewModelScope.launch {
             combine(illustIdFlow, favoriteActions.illustBookmarks) { id, map -> id to map[id] }
                 .distinctUntilChanged().collect { (id, bookmarked) ->
-                    if (id > 0L && bookmarked != null && _illust.value?.id == id &&
+                    if (id > 0L && bookmarked != null && _uiState.value.illust?.id == id &&
                         !_bookmarkState.value.inFlight && _bookmarkState.value.isOn != bookmarked
                     ) {
                         _bookmarkState.value = ToggleUiState.from(bookmarked)
@@ -125,8 +125,8 @@ class IllustViewModel @Inject constructor(
                 }
         }
         viewModelScope.launch {
-            combine(_illust, favoriteActions.followedUsers) { ill, map ->
-                ill?.user?.id?.let { uid -> uid to map[uid] }
+            combine(uiState, favoriteActions.followedUsers) { state, map ->
+                state.illust?.user?.id?.let { uid -> uid to map[uid] }
             }.distinctUntilChanged().collect { pair ->
                 val followed = pair?.second ?: return@collect
                 if (!_authorFollowState.value.inFlight && _authorFollowState.value.isOn != followed) {
@@ -145,7 +145,6 @@ class IllustViewModel @Inject constructor(
         relatedLoadJob?.cancel()
         relatedLoadJob = null
         _ugoiraState.value = UgoiraState.Idle
-        _error.value = null
         _isEditorSaving.value = false
         _seriesWatchlistState.value = ToggleUiState.OFF
         relatedPaged.reset()
@@ -153,14 +152,12 @@ class IllustViewModel @Inject constructor(
         val cached = detailCache[id]
         if (cached != null) {
             val ill = cached.illust
-            _illust.value = ill
-            _pages.value = cached.pages
+            _uiState.value = IllustDetailUiState(id, ill, cached.pages, isLoading = false)
             val bookmarked = favoriteActions.illustBookmarks.value[id] ?: (ill.is_bookmarked == true)
             _bookmarkState.value = ToggleUiState.from(bookmarked)
             bookmarkEditor.onTargetLoaded(bookmarked)
             val followed = ill.user?.id?.let { favoriteActions.followedUsers.value[it] } ?: (ill.user?.is_followed == true)
             _authorFollowState.value = ToggleUiState.from(followed)
-            _isLoading.value = false
             loadJob = viewModelScope.launch {
                 ill.series?.id?.takeIf { it > 0L }?.let { seriesId ->
                     launch { loadSeriesWatchlistState(seriesId) }
@@ -172,8 +169,7 @@ class IllustViewModel @Inject constructor(
             return
         }
 
-        _illust.value = null
-        _pages.value = emptyList()
+        _uiState.value = IllustDetailUiState(id)
         _bookmarkState.value = ToggleUiState.OFF
         bookmarkEditor.onTargetLoaded(false)
         _authorFollowState.value = ToggleUiState.OFF
@@ -185,18 +181,17 @@ class IllustViewModel @Inject constructor(
         val requestedId = illustIdFlow.value
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _isLoading.value = true
-            _error.value = null
+            _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val ill = illustrations.detail(requestedId)
                 ensureActive()
                 if (ill == null) {
-                    _error.value = UiMessage(CoreR.string.core_illust_load_failed)
+                    val error = UiMessage(CoreR.string.core_illust_load_failed)
+                    _uiState.update { it.copy(isLoading = false, error = error) }
                     return@launch
                 }
-                _illust.value = ill
                 val resolvedPages = ill.toPages()
-                _pages.value = resolvedPages
+                _uiState.value = IllustDetailUiState(requestedId, ill, resolvedPages, isLoading = false)
                 detailCache[ill.id] = CachedIllustDetail(ill, resolvedPages)
                 val bookmarked = ill.is_bookmarked == true
                 _bookmarkState.value = ToggleUiState.from(bookmarked)
@@ -216,14 +211,12 @@ class IllustViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 ensureActive()
-                _error.value = loadFailureMessage(
+                val error = loadFailureMessage(
                     e,
                     CoreR.string.core_illust_load_failed_reason,
                     CoreR.string.core_illust_load_failed,
                 )
-            } finally {
-                // 取消的旧任务不能结束新作品的加载指示。
-                if (isActive) _isLoading.value = false
+                _uiState.update { it.copy(isLoading = false, error = error) }
             }
         }
     }
@@ -259,7 +252,7 @@ class IllustViewModel @Inject constructor(
 
     /** [ToggleUiState] 状态机：进行中保留旧文案并禁用防连点，失败回滚。 */
     fun toggleFollowAuthor() {
-        val userId = _illust.value?.user?.id ?: return
+        val userId = _uiState.value.illust?.user?.id ?: return
         runToggle(
             _authorFollowState,
             CoreR.string.core_msg_followed_author,
@@ -283,7 +276,7 @@ class IllustViewModel @Inject constructor(
 
     /** [ToggleUiState] 状态机；断网时由 [FavoriteActions] 自动入队待恢复。 */
     fun toggleSeriesWatchlist() {
-        val seriesId = _illust.value?.series?.id ?: return
+        val seriesId = _uiState.value.illust?.series?.id ?: return
         runToggle(
             _seriesWatchlistState,
             CoreR.string.core_msg_watching_added,
@@ -297,8 +290,8 @@ class IllustViewModel @Inject constructor(
         try {
             val sizes = illustrations.pageSizes(requestedId)
             currentCoroutineContext().ensureActive()
-            val resolved = _pages.value.withPageSizes(sizes, requireSameCount = false)
-            _pages.value = resolved
+            val resolved = _uiState.value.pages.withPageSizes(sizes, requireSameCount = false)
+            _uiState.update { it.copy(pages = resolved) }
             detailCache[requestedId]?.let { detailCache[requestedId] = it.copy(pages = resolved) }
         } catch (e: CancellationException) {
             throw e
@@ -383,7 +376,7 @@ class IllustViewModel @Inject constructor(
         // 固定目标及详情快照，避免切换右栏后下载记录写到其他作品。
         val targetId = illustIdFlow.value
         if (targetId <= 0L) return
-        val illust = _illust.value
+        val illust = _uiState.value.illust
         val isGif = illust?.isGif() == true
         val targetType = if (isGif) "ugoira" else "illust"
         val format = if (isGif) ugoiraFormat.format else ""
