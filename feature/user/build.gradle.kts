@@ -22,17 +22,17 @@ composeCompiler {
 }
 
 dependencies {
-    api(project(":core:ui"))
-    api(project(":core:network"))
+    implementation(project(":core:common"))
+    implementation(project(":core:ui"))
+    implementation(project(":core:network"))
     implementation(project(":core:detail"))
     implementation(project(":core:data"))
     implementation(project(":core:download"))
     implementation(project(":core:comment"))
-    api(project(":core:database"))
-    api(project(":core:datastore"))
-    api(libs.androidx.navigation.compose)
+    implementation(project(":core:database"))
+    implementation(project(":core:datastore"))
 
-    api(libs.hilt.android)
+    implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.android)

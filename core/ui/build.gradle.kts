@@ -21,7 +21,7 @@ composeCompiler {
 
 dependencies {
     api(project(":core:common"))
-    api(project(":core:network"))
+    implementation(project(":core:network"))
 
     api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.ui)

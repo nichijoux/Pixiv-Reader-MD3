@@ -17,12 +17,13 @@ android {
 
 dependencies {
     api(project(":lib:pixivapi"))
-    api(project(":core:common"))
-    api(project(":core:novel"))
-    api(project(":core:database"))
+    implementation(project(":core:common"))
+    implementation(project(":core:novel"))
+    implementation(project(":core:database"))
 
-    api(libs.mmkv)
-    api(libs.hilt.android)
+    implementation(libs.jsoup)
+    implementation(libs.mmkv)
+    implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.kotlinx.coroutines.android)
 

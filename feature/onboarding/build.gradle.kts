@@ -20,6 +20,7 @@ composeCompiler {
 }
 
 dependencies {
-    api(project(":core:ui"))
+    implementation(project(":core:common"))
+    implementation(project(":core:ui"))
     testImplementation(libs.junit)
 }

@@ -15,7 +15,7 @@ android {
 }
 
 dependencies {
-    api(project(":core:common"))
+    implementation(project(":core:common"))
     api(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     implementation(libs.hilt.android)
