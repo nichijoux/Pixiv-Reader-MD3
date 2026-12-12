@@ -477,7 +477,6 @@ class ReaderViewModel @Inject constructor(
     fun onParagraphSpacingChange(value: Float) = updatePref(value, { copy(paragraphSpacing = it) }) { setReaderParagraphSpacing(it) }
     fun onLetterSpacingChange(value: Float) = updatePref(value, { copy(letterSpacing = it) }) { setReaderLetterSpacing(it) }
     fun onChineseConvertChange(value: Int) = updatePref(value, { copy(chineseConvert = it) }) { setReaderChineseConvert(it) }
-    fun onReaderThemeChange(value: ReaderThemeMode) = updatePref(value, { copy(readerTheme = it) }) { setReaderTheme(it) }
     fun onManualReaderThemeChange(value: ReaderThemeMode) =
         updatePref(value, { copy(readerTheme = it, followSystem = false) }) { setReaderManualTheme(it) }
 

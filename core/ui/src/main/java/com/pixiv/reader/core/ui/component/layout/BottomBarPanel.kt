@@ -16,13 +16,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,20 +39,6 @@ data class BottomBarPanelAction(
     val enabled: Boolean = true,
     val content: @Composable (enabled: Boolean, dismiss: () -> Unit) -> Unit,
 )
-
-@Composable
-fun BottomBarPanelEffect(
-    onChange: ((BottomBarPanelAction?) -> Unit)?,
-    icon: ImageVector,
-    @StringRes labelRes: Int,
-    content: @Composable (enabled: Boolean, dismiss: () -> Unit) -> Unit,
-) {
-    val latestContent by rememberUpdatedState(content)
-    DisposableEffect(onChange, icon, labelRes) {
-        onChange?.invoke(BottomBarPanelAction(icon, labelRes) { enabled, dismiss -> latestContent(enabled, dismiss) })
-        onDispose { onChange?.invoke(null) }
-    }
-}
 
 @Stable
 class BottomBarPanelState {

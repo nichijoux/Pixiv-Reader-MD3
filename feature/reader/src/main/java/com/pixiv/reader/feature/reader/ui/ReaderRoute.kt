@@ -299,7 +299,7 @@ fun ReaderRoute(
     val pagerStateRef =
         remember { mutableStateOf<androidx.compose.foundation.pager.PagerState?>(null) }
 
-    val onKeyboardPrevPage: () -> Unit = {
+    val turnPrevPage: () -> Unit = {
         val ps = pagerStateRef.value
         if (ps != null && ps.currentPage > 0) {
             readerScope.launch { ps.animateScrollToPage(ps.currentPage - 1, animationSpec = tween(220)) }
@@ -307,7 +307,7 @@ fun ReaderRoute(
             onPrevChapterRequest()
         }
     }
-    val onKeyboardNextPage: () -> Unit = {
+    val turnNextPage: () -> Unit = {
         val ps = pagerStateRef.value
         if (ps != null && ps.currentPage < ps.pageCount - 1) {
             readerScope.launch { ps.animateScrollToPage(ps.currentPage + 1, animationSpec = tween(220)) }
@@ -340,14 +340,14 @@ fun ReaderRoute(
                     !confirmClearFont && activePanel != ReaderPanel.SEARCH &&
                         (event.key == Key.DirectionRight || event.key == Key.PageDown || event.key == Key.Spacebar) -> {
                         if (prefs.pageMode == ReaderPageMode.PAGINATE) {
-                            onKeyboardNextPage()
+                            turnNextPage()
                             true
                         } else false
                     }
                     !confirmClearFont && activePanel != ReaderPanel.SEARCH &&
                         (event.key == Key.DirectionLeft || event.key == Key.PageUp) -> {
                         if (prefs.pageMode == ReaderPageMode.PAGINATE) {
-                            onKeyboardPrevPage()
+                            turnPrevPage()
                             true
                         } else false
                     }
@@ -374,24 +374,8 @@ fun ReaderRoute(
                             isBarsVisible = { barsVisible },
                             onToggleBars = { setBarsVisible(!barsVisible) },
                             onCloseBars = { setBarsVisible(false) },
-                            onPrevPage = {
-                                val ps = pagerStateRef.value
-                                if (ps != null && ps.currentPage > 0) {
-                                    readerScope.launch { ps.animateScrollToPage(ps.currentPage - 1, animationSpec = tween(220)) }
-                                } else if (ps != null) {
-                                    // 当前章首页向前翻：系列跳上一章尾页，非系列无操作
-                                    onPrevChapterRequest()
-                                }
-                            },
-                            onNextPage = {
-                                val ps = pagerStateRef.value
-                                if (ps != null && ps.currentPage < ps.pageCount - 1) {
-                                    readerScope.launch { ps.animateScrollToPage(ps.currentPage + 1, animationSpec = tween(220)) }
-                                } else if (ps != null) {
-                                    // 当前章末页向后翻：系列跳下一章开头，非系列无操作
-                                    onNextChapterRequest()
-                                }
-                            },
+                            onPrevPage = turnPrevPage,
+                            onNextPage = turnNextPage,
                         )
 
                         ReaderPageMode.SCROLL -> Modifier.tapZones(

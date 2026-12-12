@@ -15,9 +15,6 @@ interface SearchHistoryDao {
     @Query("SELECT * FROM search_history ORDER BY searchedAt DESC LIMIT :limit")
     fun observeRecent(limit: Int = 20): Flow<List<SearchHistoryEntity>>
 
-    @Query("SELECT * FROM search_history WHERE keyword = :keyword LIMIT 1")
-    suspend fun getByKeyword(keyword: String): SearchHistoryEntity?
-
     @Query("SELECT * FROM search_history")
     suspend fun getAll(): List<SearchHistoryEntity>
 

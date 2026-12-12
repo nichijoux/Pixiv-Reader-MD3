@@ -49,7 +49,6 @@ data class BatchDownloadSpec(
 
     companion object {
         const val DEFAULT_MAX_PER_CATEGORY = 20
-        val PRESET_LIMITS: List<Int> = listOf(20, 50, 100)
 
         fun fromJson(raw: String): BatchDownloadSpec? = runCatching {
             val obj = JsonParser.parseString(raw).asJsonObject

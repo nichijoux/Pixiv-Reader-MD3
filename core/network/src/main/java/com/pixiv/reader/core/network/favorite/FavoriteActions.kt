@@ -16,7 +16,7 @@ import com.pixiv.reader.core.network.session.PixivRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 收藏 / 关注 / 追更统一动作，维护进程级乐观覆盖状态供跨页面同步；失败或取消时自动回滚。 */
+/** 收藏和关注维护跨页面的乐观状态，追更状态由各页面自行维护。 */
 @Singleton
 class FavoriteActions private constructor(
     private val currentApi: () -> AppApi,
@@ -40,12 +40,6 @@ class FavoriteActions private constructor(
     private val _followedUsers = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
     val followedUsers: StateFlow<Map<Long, Boolean>> = _followedUsers.asStateFlow()
 
-    private val _mangaWatchlist = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
-    val mangaWatchlist: StateFlow<Map<Long, Boolean>> = _mangaWatchlist.asStateFlow()
-
-    private val _novelWatchlist = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
-    val novelWatchlist: StateFlow<Map<Long, Boolean>> = _novelWatchlist.asStateFlow()
-
     fun setIllustBookmarkState(illustId: Long, isBookmarked: Boolean) {
         _illustBookmarks.update { it + (illustId to isBookmarked) }
     }
@@ -62,8 +56,6 @@ class FavoriteActions private constructor(
         _illustBookmarks.value = emptyMap()
         _novelBookmarks.value = emptyMap()
         _followedUsers.value = emptyMap()
-        _mangaWatchlist.value = emptyMap()
-        _novelWatchlist.value = emptyMap()
     }
 
     suspend fun toggleIllustFavorite(
@@ -129,7 +121,7 @@ class FavoriteActions private constructor(
     suspend fun toggleMangaWatchlist(
         seriesId: Long,
         nowWatchlisted: Boolean,
-    ): Result<Unit> = runOptimisticToggle(_mangaWatchlist, seriesId, nowWatchlisted) {
+    ): Result<Unit> = runDirect<Unit> {
         if (nowWatchlisted) api.addWatchlistManga(seriesId)
         else api.removeWatchlistManga(seriesId)
     }
@@ -137,7 +129,7 @@ class FavoriteActions private constructor(
     suspend fun toggleNovelWatchlist(
         seriesId: Long,
         nowWatchlisted: Boolean,
-    ): Result<Unit> = runOptimisticToggle(_novelWatchlist, seriesId, nowWatchlisted) {
+    ): Result<Unit> = runDirect<Unit> {
         if (nowWatchlisted) api.addWatchlistNovel(seriesId)
         else api.removeWatchlistNovel(seriesId)
     }

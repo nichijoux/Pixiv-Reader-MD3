@@ -180,6 +180,26 @@ class FavoriteActionsTest {
         assertEquals(listOf("illust:10:private", "novel:20:private", "illust:30:public"), recorded)
     }
 
+    @Test
+    fun `追更按作品类型转发请求并将失败交给页面`() = runTest {
+        val calls = mutableListOf<Long>()
+        val api = object : AppApi by unsupportedApi() {
+            override suspend fun addWatchlistManga(seriesId: Long): NullResponse {
+                calls.add(seriesId)
+                return NullResponse()
+            }
+
+            override suspend fun removeWatchlistNovel(seriesId: Long): NullResponse {
+                calls.add(seriesId)
+                error("请求失败")
+            }
+        }
+        val actions = FavoriteActions(api)
+        assertTrue(actions.toggleMangaWatchlist(1L, true).isSuccess)
+        assertTrue(actions.toggleNovelWatchlist(2L, false).isFailure)
+        assertEquals(listOf(1L, 2L), calls)
+    }
+
     private fun followApi(
         follow: suspend (Long, String) -> Unit = { _, _ -> throw AssertionError("unexpected follow") },
         unfollow: suspend (Long) -> Unit = { throw AssertionError("unexpected unfollow") },

@@ -51,10 +51,7 @@ class NovelViewModel @Inject constructor(
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
 
-    private val novelId: Long = savedStateHandle.get<Long>("novelId") ?: 0L
-
-    private val _novelId = MutableStateFlow(novelId)
-    val novelIdFlow: StateFlow<Long> = _novelId.asStateFlow()
+    private var requestedId: Long = savedStateHandle.get<Long>("novelId") ?: 0L
 
     private val _novel = MutableStateFlow<Novel?>(null)
     val novel: StateFlow<Novel?> = _novel.asStateFlow()
@@ -97,7 +94,7 @@ class NovelViewModel @Inject constructor(
         scope = viewModelScope,
         currentApi = { pixivRepository.api },
         targetType = "novel",
-        targetId = { _novel.value?.id ?: _novelId.value },
+        targetId = { _novel.value?.id ?: requestedId },
         uid = { pixivRepository.pixivApi.session.loggedInUid },
     )
 
@@ -128,15 +125,15 @@ class NovelViewModel @Inject constructor(
             }
         }
         // 详情路由必有 id；排行右栏（无路由参数）不预载，等 switchTo
-        if (novelId > 0L) load()
+        if (requestedId > 0L) load()
     }
 
     /** 排行右栏切换选中项时调用；先清空旧状态避免加载期间错位。 */
     fun switchTo(id: Long) {
-        if (id == _novelId.value || id <= 0L) return
+        if (id == requestedId || id <= 0L) return
         exportObserverJob?.cancel()
-        _novelId.value = id
         _novel.value = null
+        _progress.value = null
         _seriesNovels.value = emptyList()
         _error.value = null
         // 三对开关状态机 + 编辑器保存标志整体复位（成对生命周期：一条流清一条）
@@ -149,11 +146,8 @@ class NovelViewModel @Inject constructor(
         load(id)
     }
 
-    private var requestedId: Long = novelId
-
-    fun load(id: Long = _novelId.value) {
+    fun load(id: Long = requestedId) {
         requestedId = id
-        _novelId.value = id
         viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
@@ -175,7 +169,9 @@ class NovelViewModel @Inject constructor(
                 _authorFollowState.value = ToggleUiState.from(detail.user?.is_followed == true)
                 detail.user?.id?.let { loadAuthorFollowState(it, id) }
                 recordHistory(detail)
-                loadProgress(id)
+                val progress = readingProgressDao.getByNovel(id)
+                if (requestedId != id) return@launch
+                _progress.value = progress
                 loadSeries(detail)
             } catch (e: CancellationException) {
                 throw e
@@ -210,10 +206,6 @@ class NovelViewModel @Inject constructor(
         }
     }
 
-    private suspend fun loadProgress(id: Long) {
-        _progress.value = readingProgressDao.getByNovel(id)
-    }
-
     private fun loadSeries(detail: Novel) {
         val seriesId = detail.series?.id ?: return
         val expectedNovelId = detail.id
@@ -227,9 +219,9 @@ class NovelViewModel @Inject constructor(
         }
     }
 
-    /** 收藏 id 取自当前展示小说（排行右栏路由 novelId=0）；断网由 [FavoriteActions] 入队。 */
+    /** 收藏 id 取自当前展示小说（排行右栏路由 novelId=0）。 */
     fun toggleBookmark() {
-        val id = _novel.value?.id ?: _novelId.value
+        val id = _novel.value?.id ?: requestedId
         runToggle(
             _bookmarkState,
             CoreR.string.core_msg_bookmarked,
@@ -247,7 +239,7 @@ class NovelViewModel @Inject constructor(
             CoreR.string.core_msg_bookmark_updated,
             {
                 _bookmarkState.value = ToggleUiState.ON
-                favoriteActions.setNovelBookmarkState(_novel.value?.id ?: _novelId.value, true)
+                favoriteActions.setNovelBookmarkState(_novel.value?.id ?: requestedId, true)
                 bookmarkEditor.close()
             },
         ) { bookmarkEditor.save() }

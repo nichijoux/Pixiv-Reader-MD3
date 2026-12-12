@@ -99,8 +99,6 @@ object AppUpdateVersion {
         return parsed.channelRank < 3
     }
 
-    internal fun parseSegments(version: String): List<Int>? = parse(version)?.segments
-
     private fun parse(version: String): ParsedVersion? {
         val cleaned = version.trim().removePrefix("v").removePrefix("V")
         val dashIdx = cleaned.indexOf('-')
@@ -227,7 +225,7 @@ class AppUpdateChecker internal constructor(
                     404 -> return@runCatching null
                     // 403/429：常见于共享代理出口触发匿名 60 次/小时限流，自动降级至网页端
                     403, 429 -> {
-                        val bodyPreview = response.body?.string().orEmpty()
+                        val bodyPreview = response.body.string()
                         val remaining = response.header("X-RateLimit-Remaining")
                         val resetEpoch = response.header("X-RateLimit-Reset")?.trim()?.toLongOrNull()
                         val isRateLimited = response.code == 429 ||
@@ -243,7 +241,7 @@ class AppUpdateChecker internal constructor(
                     }
                 }
                 check(response.isSuccessful) { "GitHub API HTTP ${response.code}" }
-                val body = response.body?.string().orEmpty()
+                val body = response.body.string()
                 val parsed = when (channel) {
                     UpdateChannel.STABLE -> parseRelease(body) ?: error("Release 响应缺少必要字段")
                     UpdateChannel.PRERELEASE -> parseLatestFromList(body, includePrerelease = true)
@@ -312,7 +310,7 @@ class AppUpdateChecker internal constructor(
             check(response.isSuccessful) { "GitHub Web HTTP ${response.code}" }
             // 部分代理可能透明跟随重定向，兜底从最终 URL 或正文链接提取
             parseTagFromRedirectLocation(response.request.url.toString())?.let { return it }
-            val html = response.body?.string().orEmpty()
+            val html = response.body.string()
             return parseTagFromRedirectLocation(html)
         }
     }
@@ -326,7 +324,7 @@ class AppUpdateChecker internal constructor(
         client.newCall(request).execute().use { response ->
             if (response.code == 404) return null
             check(response.isSuccessful) { "GitHub Atom HTTP ${response.code}" }
-            return parseReleasesAtomEntries(response.body?.string().orEmpty(), webBaseUrl)
+            return parseReleasesAtomEntries(response.body.string(), webBaseUrl)
         }
     }
 
@@ -338,7 +336,7 @@ class AppUpdateChecker internal constructor(
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return emptyList()
-            return parseExpandedAssetsHtml(response.body?.string().orEmpty(), webBaseUrl)
+            return parseExpandedAssetsHtml(response.body.string(), webBaseUrl)
         }
     }
 

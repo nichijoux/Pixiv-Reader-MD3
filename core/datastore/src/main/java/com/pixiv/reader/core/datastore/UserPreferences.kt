@@ -322,7 +322,6 @@ class UserPreferences @Inject constructor(
     suspend fun setReaderFontSize(value: Float) = setPref(KEY_FONT_SIZE, value)
     suspend fun setReaderLineSpacing(value: Float) = setPref(KEY_LINE_HEIGHT, value)
     suspend fun setReaderFontFamily(value: String) = setPref(KEY_FONT_FAMILY, value)
-    suspend fun setReaderTheme(value: ReaderThemeMode) = setPref(KEY_READER_THEME, value.value)
     suspend fun setReaderManualTheme(value: ReaderThemeMode) {
         context.dataStore.edit {
             it[KEY_READER_THEME] = value.value

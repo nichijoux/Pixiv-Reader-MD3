@@ -13,7 +13,6 @@ import dagger.hilt.components.SingletonComponent
 interface DownloadWorkerEntryPoint {
     fun downloadAccountGuard(): DownloadAccountGuard
     fun pixivRepository(): PixivRepository
-    fun illustPageDownloader(): IllustPageDownloader
     fun illustWorkExecutor(): IllustWorkExecutor
     fun downloadEntryDao(): DownloadEntryDao
     fun ugoiraExporter(): UgoiraExporter
