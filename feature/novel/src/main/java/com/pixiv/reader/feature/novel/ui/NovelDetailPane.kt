@@ -24,7 +24,7 @@ import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.comment.state.CommentTarget
-import com.pixiv.reader.core.network.novel.NovelViewModel
+import com.pixiv.reader.core.detail.state.NovelViewModel
 import com.pixiv.reader.core.comment.ui.CommentPane
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
 import com.pixiv.reader.core.ui.component.detail.novelCoverKey

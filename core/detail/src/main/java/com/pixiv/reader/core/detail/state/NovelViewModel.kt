@@ -1,26 +1,24 @@
-package com.pixiv.reader.core.network.novel
+package com.pixiv.reader.core.detail.state
 
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.google.gson.Gson
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.ExportState
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.loadFailureMessage
 import com.pixiv.reader.core.common.R as CoreR
-import com.pixiv.reader.core.common.model.toCardData
-import com.pixiv.reader.core.database.dao.BrowseHistoryDao
-import com.pixiv.reader.core.database.dao.DownloadEntryDao
-import com.pixiv.reader.core.database.dao.ReadingProgressDao
-import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
-import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
-import com.pixiv.reader.core.network.favorite.BookmarkEditor
+import com.pixiv.reader.core.network.favorite.BookmarkEditorFactory
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.message.MessageViewModel
-import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.api.auth.SessionManager
+import com.pixiv.reader.core.data.NovelRepository
+import com.pixiv.reader.core.data.DownloadRepository
+import com.pixiv.reader.core.network.novel.NovelDownloadLauncher
+import com.pixiv.reader.core.data.UserRepository
+import com.pixiv.reader.core.data.SeriesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -30,7 +28,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -41,10 +38,12 @@ import javax.inject.Inject
 class NovelViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     @param:ApplicationContext private val context: Context,
-    private val pixivRepository: PixivRepository,
-    private val readingProgressDao: ReadingProgressDao,
-    private val browseHistoryDao: BrowseHistoryDao,
-    private val downloadEntryDao: DownloadEntryDao,
+    private val novels: NovelRepository,
+    private val records: DownloadRepository,
+    session: SessionManager,
+    private val authors: UserRepository,
+    private val series: SeriesRepository,
+    editors: BookmarkEditorFactory,
     private val downloads: NovelDownloadLauncher,
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
@@ -81,13 +80,7 @@ class NovelViewModel @Inject constructor(
     private val _exportState = MutableStateFlow<ExportState>(ExportState.Idle)
     val exportState: StateFlow<ExportState> = _exportState.asStateFlow()
 
-    val bookmarkEditor = BookmarkEditor(
-        scope = viewModelScope,
-        currentApi = { pixivRepository.api },
-        targetType = "novel",
-        targetId = { _novel.value?.id ?: requestedId },
-        uid = { pixivRepository.pixivApi.session.loggedInUid },
-    )
+    val bookmarkEditor = editors.create(viewModelScope, "novel") { _novel.value?.id ?: requestedId }
 
     private var exportObserverJob: Job? = null
 
@@ -143,10 +136,9 @@ class NovelViewModel @Inject constructor(
             _isLoading.value = true
             _error.value = null
             try {
-                val resp = pixivRepository.api.getNovel(id)
+                val detail = novels.detail(id)
                 // 响应到达时已切到其他小说：丢弃（旧数据不覆盖新目标状态）
                 if (requestedId != id) return@launch
-                val detail = resp.novel
                 if (detail == null) {
                     _error.value = UiMessage(CoreR.string.core_novel_load_failed)
                     return@launch
@@ -160,7 +152,7 @@ class NovelViewModel @Inject constructor(
                 _authorFollowState.value = ToggleUiState.from(detail.user?.is_followed == true)
                 detail.user?.id?.let { loadAuthorFollowState(it, id) }
                 recordHistory(detail)
-                val progress = readingProgressDao.getByNovel(id)
+                val progress = novels.onlineProgress(id)
                 if (requestedId != id) return@launch
                 _progress.value = progress
                 loadSeries(detail)
@@ -179,29 +171,15 @@ class NovelViewModel @Inject constructor(
         }
     }
 
-    /** 打开详情时原子写入浏览历史（先删旧再插实现去重置顶；payloadJson 存完整卡片数据供历史页展示）。 */
     private fun recordHistory(detail: Novel) {
-        viewModelScope.launch {
-            runCatching {
-                val card = detail.toCardData()
-                browseHistoryDao.replaceTop(
-                    BrowseHistoryEntity(
-                        targetType = "novel",
-                        targetId = detail.id,
-                        title = detail.title,
-                        coverUrl = detail.image_urls?.medium ?: detail.image_urls?.square_medium,
-                        payloadJson = Gson().toJson(card),
-                    ),
-                )
-            }
-        }
+        viewModelScope.launch { runCatching { novels.recordVisit(detail) } }
     }
 
     private fun loadSeries(detail: Novel) {
         val seriesId = detail.series?.id ?: return
         val expectedNovelId = detail.id
         viewModelScope.launch {
-            runCatching { pixivRepository.api.getNovelSeries(seriesId) }
+            runCatching { series.novel(seriesId) }
                 .onSuccess { resp ->
                     if ((_novel.value?.id ?: requestedId) != expectedNovelId) return@onSuccess
                     _seriesNovels.value = resp.novels.orEmpty()
@@ -251,7 +229,7 @@ class NovelViewModel @Inject constructor(
     /** best-effort：失败保留内嵌值，并校验目标未切换。 */
     private fun loadAuthorFollowState(userId: Long, expectedNovelId: Long) {
         viewModelScope.launch {
-            runCatching { pixivRepository.api.getUserDetail(userId) }
+            runCatching { authors.detail(userId) }
                 .onSuccess { resp ->
                     if ((_novel.value?.id ?: requestedId) != expectedNovelId) return@onSuccess
                     resp.user?.is_followed?.let { followed ->
@@ -273,7 +251,7 @@ class NovelViewModel @Inject constructor(
 
     // ── 下载 / 导出 ──────────────────────────────────────────────────────────
 
-    private val downloadOwner = pixivRepository.pixivApi.session.loggedInUid
+    private val downloadOwner = session.loggedInUid
 
     // 按完整复合主键观察，避免其他格式的完成记录提前结束等待。
     fun export(formatName: String, series: Boolean = false) {
@@ -304,11 +282,7 @@ class NovelViewModel @Inject constructor(
 
     private suspend fun observeExportStateReset(id: Long, format: String, scopeKey: String) {
         try {
-            downloadEntryDao.observeStatus("novel", id, format, scopeKey).first { status ->
-                status == null ||
-                    status == DownloadEntryEntity.STATUS_DONE ||
-                    status == DownloadEntryEntity.STATUS_FAILED
-            }
+            records.awaitNovelExport(id, format, scopeKey)
         } finally {
             _exportState.value = ExportState.Idle
         }

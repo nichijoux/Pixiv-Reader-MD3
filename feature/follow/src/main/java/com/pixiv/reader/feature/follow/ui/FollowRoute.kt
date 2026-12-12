@@ -32,8 +32,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
-import com.pixiv.reader.core.network.illust.IllustViewModel
-import com.pixiv.reader.core.network.novel.NovelViewModel
+import com.pixiv.reader.core.detail.state.IllustViewModel
+import com.pixiv.reader.core.detail.state.NovelViewModel
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox

@@ -31,8 +31,8 @@ import com.pixiv.reader.core.comment.R
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.comment.state.CommentSortOrder
 import com.pixiv.reader.core.comment.state.CommentTarget
-import com.pixiv.reader.core.network.illust.IllustViewModel
-import com.pixiv.reader.core.ui.component.detail.IllustDetailPane
+import com.pixiv.reader.core.detail.state.IllustViewModel
+import com.pixiv.reader.core.detail.ui.IllustDetailPane
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect

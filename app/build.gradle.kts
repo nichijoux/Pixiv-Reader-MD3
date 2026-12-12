@@ -138,6 +138,7 @@ dependencies {
     implementation(project(":feature:home"))
     implementation(project(":feature:discover"))
     implementation(project(":core:comment"))
+    implementation(project(":core:detail"))
     implementation(project(":feature:illust"))
     implementation(project(":feature:viewer"))
     implementation(project(":feature:novel"))

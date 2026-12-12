@@ -63,7 +63,7 @@ import com.pixiv.reader.core.ui.component.card.SeriesCard
 import com.pixiv.reader.core.ui.component.card.toSeriesCardData
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.comment.state.CommentListViewModel
-import com.pixiv.reader.core.network.novel.NovelViewModel
+import com.pixiv.reader.core.detail.state.NovelViewModel
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState

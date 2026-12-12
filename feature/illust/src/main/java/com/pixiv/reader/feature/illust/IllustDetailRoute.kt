@@ -63,7 +63,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
-import com.pixiv.reader.core.network.illust.IllustViewModel
+import com.pixiv.reader.core.detail.state.IllustViewModel
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet

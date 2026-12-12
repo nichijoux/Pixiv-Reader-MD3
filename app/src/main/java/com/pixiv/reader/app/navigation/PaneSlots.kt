@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.pixiv.reader.core.comment.state.CommentListViewModel
-import com.pixiv.reader.core.network.novel.NovelViewModel
+import com.pixiv.reader.core.detail.state.NovelViewModel
 import com.pixiv.reader.feature.novel.state.NovelSeriesViewModel
 import com.pixiv.reader.feature.novel.ui.NovelDetailPane
 import com.pixiv.reader.feature.novel.ui.NovelSeriesPane

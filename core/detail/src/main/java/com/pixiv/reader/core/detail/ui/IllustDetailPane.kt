@@ -1,4 +1,4 @@
-package com.pixiv.reader.core.ui.component.detail
+package com.pixiv.reader.core.detail.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -18,12 +18,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.reader.core.network.illust.IllustViewModel
+import com.pixiv.reader.core.detail.state.IllustViewModel
 import com.pixiv.reader.core.network.ugoira.UgoiraState
+import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
+import com.pixiv.reader.core.ui.component.detail.IllustDetailContent
+import com.pixiv.reader.core.ui.component.detail.IllustDetailSkeleton
+import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
+import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
+import com.pixiv.reader.core.ui.component.detail.illustCoverKey
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 
 /**
- * Master-Detail 右栏详情 pane：评论 UI 经 [comments] 槽位注入以避免 core:ui 反向依赖 core:comment；
+ * Master-Detail 右栏详情 pane：评论 UI 经 [comments] 槽位注入以避免 core:detail 反向依赖 core:comment；
  * 内嵌评论的 BackHandler 先于外层关闭 pane 触发（导航链：评论 → 详情 → 列表）。
  */
 @Composable

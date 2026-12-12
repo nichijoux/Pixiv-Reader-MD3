@@ -1,4 +1,4 @@
-package com.pixiv.reader.core.network.illust
+package com.pixiv.reader.core.detail.state
 
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
@@ -8,20 +8,21 @@ import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.loadFailureMessage
 import com.pixiv.reader.core.common.R as CoreR
-import com.pixiv.reader.core.database.dao.BrowseHistoryDao
-import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.download.IllustDownloadLauncher
-import com.pixiv.reader.core.network.favorite.BookmarkEditor
+import com.pixiv.reader.core.network.favorite.BookmarkEditorFactory
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.model.bestCoverUrl
-import com.pixiv.reader.core.network.model.snapshotPayload
 import com.pixiv.reader.core.network.model.toPages
 import com.pixiv.reader.core.network.paging.PagedState
-import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.api.auth.SessionManager
+import com.pixiv.reader.core.data.IllustRepository
+import com.pixiv.reader.core.data.withPageSizes
+import com.pixiv.reader.core.data.UserRepository
+import com.pixiv.reader.core.data.SeriesRepository
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import com.pixiv.reader.core.network.ugoira.UgoiraState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -42,15 +43,18 @@ import kotlinx.coroutines.launch
 private const val MAX_DETAIL_CACHE_SIZE = 12
 
 /**
- * 插画详情 ViewModel（core:network 下沉，供 feature:illust 详情路由与 feature:manga 排行右栏共用）。
+ * 插画详情路由与排行右栏共用。
  * illustId 取自 SavedStateHandle；排行右栏无该参数（=0）不预载，由 [switchTo] 驱动加载。
  */
 @HiltViewModel
 class IllustViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val pixivRepository: PixivRepository,
+    private val illustrations: IllustRepository,
+    private val session: SessionManager,
+    private val authors: UserRepository,
+    private val series: SeriesRepository,
+    editors: BookmarkEditorFactory,
     private val ugoiraLoader: UgoiraLoader,
-    private val browseHistoryDao: BrowseHistoryDao,
     private val downloads: IllustDownloadLauncher,
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
@@ -89,13 +93,7 @@ class IllustViewModel @Inject constructor(
 
     val relatedPaged = PagedState<Illust>(keySelector = { it.id })
 
-    val bookmarkEditor = BookmarkEditor(
-        scope = viewModelScope,
-        currentApi = { pixivRepository.api },
-        targetType = "illust",
-        targetId = { _illustId.value },
-        uid = { pixivRepository.pixivApi.session.loggedInUid },
-    )
+    val bookmarkEditor = editors.create(viewModelScope, "illust") { _illustId.value }
 
     private var loadJob: Job? = null
     private var relatedLoadJob: Job? = null
@@ -192,7 +190,7 @@ class IllustViewModel @Inject constructor(
             _isLoading.value = true
             _error.value = null
             try {
-                val ill = pixivRepository.api.getIllust(requestedId).illust
+                val ill = illustrations.detail(requestedId)
                 ensureActive()
                 if (ill == null) {
                     _error.value = UiMessage(CoreR.string.core_illust_load_failed)
@@ -237,15 +235,7 @@ class IllustViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 // 浏览过的作品即使随即切换也保留，在同一事务内原子去重置顶。
-                browseHistoryDao.replaceTop(
-                    BrowseHistoryEntity(
-                        targetType = "illust",
-                        targetId = ill.id,
-                        title = ill.title,
-                        coverUrl = ill.bestCoverUrl,
-                        payloadJson = ill.snapshotPayload(),
-                    ),
-                )
+                illustrations.recordVisit(ill)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -257,7 +247,7 @@ class IllustViewModel @Inject constructor(
     /** 作品内嵌的关注态可能过期，用作者详情校正。 */
     private suspend fun loadAuthorFollowState(userId: Long) {
         try {
-            val followed = pixivRepository.api.getUserDetail(userId).user?.is_followed ?: return
+            val followed = authors.followed(userId) ?: return
             currentCoroutineContext().ensureActive()
             _authorFollowState.value = ToggleUiState.from(followed)
             favoriteActions.setUserFollowState(userId, followed)
@@ -281,7 +271,7 @@ class IllustViewModel @Inject constructor(
 
     private suspend fun loadSeriesWatchlistState(seriesId: Long) {
         try {
-            val watching = pixivRepository.api.getIllustSeries(seriesId)
+            val watching = series.manga(seriesId)
                 .illust_series_detail?.watchlist_added ?: return
             currentCoroutineContext().ensureActive()
             _seriesWatchlistState.value = ToggleUiState.from(watching)
@@ -305,18 +295,9 @@ class IllustViewModel @Inject constructor(
     /** 网页接口按原页序给尺寸，缺失项保留已有值。 */
     private suspend fun loadRealSizes(requestedId: Long) {
         try {
-            val sizes = pixivRepository.webApi.getIllustPages(requestedId).body.orEmpty()
+            val sizes = illustrations.pageSizes(requestedId)
             currentCoroutineContext().ensureActive()
-            // 网页接口按原页序给出尺寸，保留缺失尺寸的已有页面。
-            if (sizes.isEmpty()) return
-            val resolved = _pages.value.mapIndexed { index, page ->
-                val size = sizes.getOrNull(index)
-                if (size != null && size.width > 0 && size.height > 0) {
-                    page.copy(width = size.width, height = size.height)
-                } else {
-                    page
-                }
-            }
+            val resolved = _pages.value.withPageSizes(sizes, requireSameCount = false)
             _pages.value = resolved
             detailCache[requestedId]?.let { detailCache[requestedId] = it.copy(pages = resolved) }
         } catch (e: CancellationException) {
@@ -354,8 +335,8 @@ class IllustViewModel @Inject constructor(
         relatedLoadJob = viewModelScope.launch {
             // 请求固定使用发起时的 ID，切换时同时重置分页的游标代次。
             relatedPaged.loadInitial(
-                fetch = { pixivRepository.api.getRelatedIllusts(requestedId) },
-                fetchNext = { pixivRepository.api.getNextIllusts(it) },
+                fetch = { illustrations.related(requestedId) },
+                fetchNext = illustrations::nextRelated,
             )
         }
     }
@@ -402,7 +383,7 @@ class IllustViewModel @Inject constructor(
         val isGif = illust?.isGif() == true
         val targetType = if (isGif) "ugoira" else "illust"
         val format = if (isGif) ugoiraFormat.format else ""
-        val ownerUid = pixivRepository.pixivApi.session.loggedInUid
+        val ownerUid = session.loggedInUid
         val pending = DownloadEntryEntity(
             targetId = targetId,
             targetType = targetType,
