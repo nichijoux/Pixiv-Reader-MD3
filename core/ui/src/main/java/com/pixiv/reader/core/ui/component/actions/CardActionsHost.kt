@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -225,6 +226,7 @@ fun CardActionsHost(
     var menuTarget by remember { mutableStateOf<CardActionTarget?>(null) }
     val notificationHostState = rememberNotificationHostState()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     // 根部单次采集到 MutableState 且不在本组合体读 .value，状态变动零触发宿主重组，仅精准唤醒命中卡片
@@ -302,9 +304,9 @@ fun CardActionsHost(
                 fun toggleAndNotify(msgRes: Int, action: () -> Unit) {
                     action()
                     notificationHostState.show(
-                        text = context.getString(msgRes),
+                        text = resources.getString(msgRes),
                         type = NotificationType.Success,
-                        actionText = context.getString(R.string.action_undo),
+                        actionText = resources.getString(R.string.action_undo),
                         onAction = action,
                     )
                     menuTarget = null
@@ -329,7 +331,7 @@ fun CardActionsHost(
                                     else -> R.string.card_msg_download_busy to NotificationType.Info
                                 }
                                 msg?.let { (resId, type) ->
-                                    notificationHostState.show(context.getString(resId), type = type)
+                                    notificationHostState.show(resources.getString(resId), type = type)
                                 }
                             }
                         }
@@ -345,7 +347,7 @@ fun CardActionsHost(
                     onCopyId = {
                         copyTextToClipboard(context, "pixiv_id", target.targetId.toString())
                         notificationHostState.show(
-                            text = context.getString(R.string.card_msg_id_copied, target.targetId),
+                            text = resources.getString(R.string.card_msg_id_copied, target.targetId),
                             type = NotificationType.Success,
                         )
                         menuTarget = null
@@ -353,7 +355,7 @@ fun CardActionsHost(
                     onCopyLink = {
                         copyTextToClipboard(context, "pixiv_url", shareUrl)
                         notificationHostState.show(
-                            text = context.getString(R.string.card_msg_link_copied),
+                            text = resources.getString(R.string.card_msg_link_copied),
                             type = NotificationType.Success,
                         )
                         menuTarget = null
@@ -393,12 +395,12 @@ fun CardActionsHost(
                         val wasMuted = tag.trim().lowercase() in mutedTags
                         c.toggleMutedTag(tag)
                         notificationHostState.show(
-                            text = context.getString(
+                            text = resources.getString(
                                 if (wasMuted) R.string.card_msg_tag_unmuted else R.string.card_msg_tag_muted,
                                 tag,
                             ),
                             type = NotificationType.Success,
-                            actionText = context.getString(R.string.action_undo),
+                            actionText = resources.getString(R.string.action_undo),
                             onAction = { c.toggleMutedTag(tag) },
                         )
                     },
@@ -415,13 +417,13 @@ fun CardActionsHost(
                         actions.saveQuickBookmark(
                             onSuccess = {
                                 notificationHostState.show(
-                                    text = context.getString(R.string.card_msg_bookmark_saved),
+                                    text = resources.getString(R.string.card_msg_bookmark_saved),
                                     type = NotificationType.Success,
                                 )
                             },
                             onError = { reason ->
                                 notificationHostState.show(
-                                    text = context.getString(R.string.card_msg_bookmark_failed, reason),
+                                    text = resources.getString(R.string.card_msg_bookmark_failed, reason),
                                     type = NotificationType.Error,
                                 )
                             },

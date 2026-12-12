@@ -97,8 +97,9 @@ internal fun SearchResultPager(
     onOpenSeries: (Long) -> Unit,
 ) {
     // 初始页跟随 VM 当前类型，否则深链 setType(NOVEL) 后首组合 page=0 会同步回插画并重复搜索
+    val searchType by viewModel.type.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(
-        initialPage = viewModel.type.value.ordinal,
+        initialPage = searchType.ordinal,
         pageCount = { SearchType.entries.size },
     )
     val scope = rememberCoroutineScope()

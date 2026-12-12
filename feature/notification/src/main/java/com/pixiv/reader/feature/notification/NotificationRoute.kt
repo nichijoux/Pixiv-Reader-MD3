@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +83,7 @@ fun NotificationRoute(
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding)) {
             val context = LocalContext.current
+            val resources = LocalResources.current
             val notificationHost = com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState()
             Column(modifier = Modifier.fillMaxSize()) {
                 // 私信入口固定置于列表上方，避免通知列表为空或加载失败时一并消失
@@ -98,7 +100,7 @@ fun NotificationRoute(
                             )
                         }.onFailure {
                             notificationHost.show(
-                                text = context.getString(R.string.notification_open_browser_failed),
+                                text = resources.getString(R.string.notification_open_browser_failed),
                                 type = com.pixiv.reader.core.ui.component.feedback.NotificationType.Error,
                             )
                         }
@@ -128,7 +130,7 @@ fun NotificationRoute(
                                         val handled = openNotificationTarget(item, onOpenUser, onOpenIllust, onOpenNovel)
                                         if (!handled) {
                                             notificationHost.show(
-                                                text = context.getString(R.string.notification_unsupported_target),
+                                                text = resources.getString(R.string.notification_unsupported_target),
                                                 type = com.pixiv.reader.core.ui.component.feedback.NotificationType.Info,
                                             )
                                         }

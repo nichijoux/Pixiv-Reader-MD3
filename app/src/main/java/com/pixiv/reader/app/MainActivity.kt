@@ -66,6 +66,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
@@ -287,6 +288,7 @@ class MainActivity : ComponentActivity() {
             val notificationHostState = rememberNotificationHostState()
             val updateRelease = remember { mutableStateOf<AppRelease?>(null) }
             val context = LocalContext.current
+            val resources = LocalResources.current
             val lifecycleOwner = LocalLifecycleOwner.current
             val hasActiveDownloads by downloadCompletionNotifier.hasActiveDownloads
                 .collectAsStateWithLifecycle()
@@ -315,7 +317,7 @@ class MainActivity : ComponentActivity() {
                 lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     downloadCompletionNotifier.events.collect { msg ->
                         notificationHostState.show(
-                            context.getString(msg.res, *msg.args.toTypedArray()),
+                            resources.getString(msg.res, *msg.args.toTypedArray()),
                             type = msg.type.toNotificationType(),
                         )
                     }
@@ -325,7 +327,7 @@ class MainActivity : ComponentActivity() {
                 if (pendingInvalidShare) {
                     pendingInvalidShare = false
                     notificationHostState.show(
-                        text = context.getString(R.string.shared_link_invalid),
+                        text = resources.getString(R.string.shared_link_invalid),
                         type = NotificationType.Error,
                     )
                 }
@@ -340,9 +342,9 @@ class MainActivity : ComponentActivity() {
                 // 弹窗切入后台下载后，完成后通过右上角通知提供一键安装入口
                 if (updateRelease.value == null) {
                     notificationHostState.show(
-                        text = context.getString(CoreUiR.string.update_bg_ready_toast, ready.tagName),
+                        text = resources.getString(CoreUiR.string.update_bg_ready_toast, ready.tagName),
                         type = NotificationType.Success,
-                        actionText = context.getString(CoreUiR.string.update_action_install_now),
+                        actionText = resources.getString(CoreUiR.string.update_action_install_now),
                         onAction = { launchApkInstall(context, ready.apkFile) },
                     )
                 }
@@ -637,6 +639,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // 在窗口分发前配对拦截音量键，AndroidX 的父类实现标记为库内 API。
+    @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {

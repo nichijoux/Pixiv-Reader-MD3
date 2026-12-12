@@ -61,13 +61,14 @@ private val DOWNLOAD_DOCUMENT_URI = Uri.parse(
 @Composable
 internal fun rememberExportDirName(novelExportDir: String): String {
     val context = LocalContext.current
-    return remember(novelExportDir) {
+    val defaultDir = stringResource(R.string.me_export_dir_default)
+    return remember(novelExportDir, defaultDir) {
         if (novelExportDir.isBlank()) {
-            context.getString(R.string.me_export_dir_default)
+            defaultDir
         } else {
             androidx.documentfile.provider.DocumentFile.fromTreeUri(context, Uri.parse(novelExportDir))?.name
                 ?.takeIf { it.isNotBlank() }
-                ?: context.getString(R.string.me_export_dir_default)
+                ?: defaultDir
         }
     }
 }

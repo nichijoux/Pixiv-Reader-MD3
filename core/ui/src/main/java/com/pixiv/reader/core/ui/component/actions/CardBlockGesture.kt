@@ -22,7 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.Illust
@@ -70,7 +70,7 @@ internal fun rememberCardBlockGesture(
     isBookmarked: Boolean = false,
 ): CardBlockGesture {
     val controller = LocalCardActionsHost.current
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val targetKey = remember(controller, targetType, targetId) {
         controller?.keyOf(targetType, targetId)
     }
@@ -109,7 +109,7 @@ internal fun rememberCardBlockGesture(
             when {
                 !rawBlocked -> onClick()
                 revealed -> controller?.showMessage(
-                    context.getString(R.string.card_msg_blocked_no_detail),
+                    resources.getString(R.string.card_msg_blocked_no_detail),
                 )
                 else -> revealed = true
             }

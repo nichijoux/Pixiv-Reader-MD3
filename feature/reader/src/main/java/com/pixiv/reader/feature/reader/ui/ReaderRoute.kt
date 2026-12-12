@@ -1,6 +1,6 @@
 package com.pixiv.reader.feature.reader.ui
 
-import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -54,7 +54,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
@@ -269,7 +268,7 @@ fun ReaderRoute(
     // 亮度联动系统（真实屏幕亮度，非遮罩）：
     // screenBrightness 为窗口属性——滑块值直接应用（0.05~1.0），拖到最右 1.0 = 跟随系统（不覆盖）；
     // reader 页在 MainActivity 内，离开页面需恢复进入前的窗口亮度
-    val window = (LocalContext.current as? Activity)?.window
+    val window = LocalActivity.current?.window
     val originalScreenBrightness = remember {
         window?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
     }
@@ -444,7 +443,7 @@ fun ReaderRoute(
                                     // 阅读器主题文字色（NIGHT/DEEP_BLACK 下正文可读）
                                     textColor = themeColors.text,
                                 )
-                                val restoreOffset = viewModel.charOffset.value
+                                val restoreOffset = viewModel.restoreOffset
 
                                 if (prefs.pageMode == ReaderPageMode.SCROLL) {
                                     // 行元素流：与分页模式共用同一排版引擎（行是元素，段落只是排版输入）

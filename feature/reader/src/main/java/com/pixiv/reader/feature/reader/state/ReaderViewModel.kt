@@ -182,7 +182,8 @@ class ReaderViewModel @Inject constructor(
 
     // ── 阅读进度 ──
     private val _charOffset = MutableStateFlow(0)
-    val charOffset: StateFlow<Int> = _charOffset.asStateFlow()
+    // 重排时读取锚点，持续订阅会让滚动写回的进度再次触发定位。
+    val restoreOffset: Int get() = _charOffset.value
 
     private val _percentage = MutableStateFlow(0)
     val percentage: StateFlow<Int> = _percentage.asStateFlow()

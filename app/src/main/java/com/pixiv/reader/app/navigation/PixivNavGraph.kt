@@ -1,6 +1,6 @@
 package com.pixiv.reader.app.navigation
 
-import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
@@ -164,7 +164,7 @@ fun PixivNavGraph(
     // 仅外层确实位于栈底时退出 Activity，避免拦截叠加的搜索主壳返回
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     BackHandler(enabled = currentRoute == rootRoutePattern && navController.previousBackStackEntry == null) {
         activity?.finish()
     }

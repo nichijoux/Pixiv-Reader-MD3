@@ -86,6 +86,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -143,6 +144,7 @@ fun DownloadsRoute(
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val visibleBatches by viewModel.visibleBatches.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val notificationHostState = rememberNotificationHostState()
     val openFailedMessage = stringResource(R.string.downloads_open_failed)
@@ -187,7 +189,7 @@ fun DownloadsRoute(
         val targets = if (currentTab == DownloadFilter.ILLUST) activeTabEntries else emptyList()
         if (targets.isEmpty()) {
             scope.launch {
-                notificationHostState.show(context.getString(R.string.downloads_export_links_empty), NotificationType.Info)
+                notificationHostState.show(resources.getString(R.string.downloads_export_links_empty), NotificationType.Info)
             }
             return
         }
@@ -196,7 +198,7 @@ fun DownloadsRoute(
             try {
                 val urls = viewModel.collectOriginalUrls(targets)
                 if (urls.isEmpty()) {
-                    notificationHostState.show(context.getString(R.string.downloads_export_links_empty), NotificationType.Info)
+                    notificationHostState.show(resources.getString(R.string.downloads_export_links_empty), NotificationType.Info)
                     return@launch
                 }
                 val text = urls.joinToString("\n")
@@ -207,14 +209,14 @@ fun DownloadsRoute(
                     }
                     runCatching {
                         context.startActivity(
-                            Intent.createChooser(shareIntent, context.getString(R.string.downloads_export_links_title)),
+                            Intent.createChooser(shareIntent, resources.getString(R.string.downloads_export_links_title)),
                         )
                     }
                 } else {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     clipboard?.setPrimaryClip(ClipData.newPlainText("pixiv_urls", text))
                     notificationHostState.show(
-                        context.getString(R.string.downloads_export_links_copied, urls.size),
+                        resources.getString(R.string.downloads_export_links_copied, urls.size),
                         NotificationType.Success,
                     )
                 }
