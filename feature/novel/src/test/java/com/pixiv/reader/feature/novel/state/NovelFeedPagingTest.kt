@@ -1,7 +1,7 @@
 package com.pixiv.reader.feature.novel.state
 
 import com.pixiv.api.Pageable
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.PagedState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals

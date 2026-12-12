@@ -1,7 +1,7 @@
 package com.pixiv.reader.feature.comic.state
 
 import com.pixiv.api.model.ComicWork
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.PagedState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch

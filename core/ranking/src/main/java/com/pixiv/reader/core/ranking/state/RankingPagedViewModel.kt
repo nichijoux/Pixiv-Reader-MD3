@@ -2,8 +2,8 @@ package com.pixiv.reader.core.ranking.state
 
 import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.common.UiMessage
-import com.pixiv.reader.core.network.paging.PagedState
-import com.pixiv.reader.core.network.message.MessageViewModel
+import com.pixiv.reader.core.ui.state.PagedState
+import com.pixiv.reader.core.ui.state.MessageViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

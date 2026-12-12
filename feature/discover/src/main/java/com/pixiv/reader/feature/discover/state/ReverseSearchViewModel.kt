@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.datastore.UserPreferences
-import com.pixiv.reader.core.network.message.MessageViewModel
+import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.network.search.SauceNaoApiException
 import com.pixiv.reader.core.network.search.SauceNaoClient
 import com.pixiv.reader.core.network.search.SauceNaoMatch

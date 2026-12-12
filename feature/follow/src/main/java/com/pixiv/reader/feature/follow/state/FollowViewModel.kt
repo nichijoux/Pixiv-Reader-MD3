@@ -9,7 +9,7 @@ import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.data.UserRepository
 import com.pixiv.reader.core.data.FeedRepository
 import com.pixiv.reader.feature.follow.data.FollowFeedItem

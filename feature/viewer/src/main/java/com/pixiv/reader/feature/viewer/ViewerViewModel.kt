@@ -24,7 +24,7 @@ import com.pixiv.reader.core.network.model.toPages
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.network.favorite.BookmarkEditorFactory
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.network.message.MessageViewModel
+import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.network.monitor.NetworkMonitor
 import com.pixiv.reader.core.data.IllustRepository
 import com.pixiv.reader.core.data.withPageSizes

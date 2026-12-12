@@ -11,8 +11,8 @@ import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.filter.CommentSpamFilter
 import com.pixiv.reader.core.datastore.UserPreferences
-import com.pixiv.reader.core.network.message.MessageViewModel
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.MessageViewModel
+import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SessionRepository
 import com.pixiv.reader.core.network.translate.TextTranslator

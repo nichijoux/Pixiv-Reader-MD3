@@ -45,7 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet

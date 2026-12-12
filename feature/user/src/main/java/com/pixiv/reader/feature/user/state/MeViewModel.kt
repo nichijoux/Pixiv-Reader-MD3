@@ -26,7 +26,7 @@ import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.feed.FeedSnapshotStore
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
-import com.pixiv.reader.core.network.message.MessageViewModel
+import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.network.session.SessionRepository
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.NetworkSettings

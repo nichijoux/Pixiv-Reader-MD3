@@ -4,7 +4,7 @@ import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.ranking.state.RankingModeInfo
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.ranking.state.RankingPagedViewModel
 import com.pixiv.reader.core.network.session.PixivRepository
 

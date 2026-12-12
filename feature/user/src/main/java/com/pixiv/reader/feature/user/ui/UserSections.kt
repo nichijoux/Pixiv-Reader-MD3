@@ -32,7 +32,7 @@ import com.pixiv.api.model.MangaSeriesItem
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.NovelSeriesItem
 import com.pixiv.api.model.UserPreview
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
 import com.pixiv.reader.core.ui.component.card.NovelCard

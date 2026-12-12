@@ -2,7 +2,7 @@ package com.pixiv.reader.feature.comic.state
 
 import com.pixiv.api.Pageable
 import com.pixiv.api.model.ComicWork
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.PagedState
 
 internal suspend fun PagedState<ComicWork>.loadComicSearch(
     keyword: String,

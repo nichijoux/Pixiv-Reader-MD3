@@ -1,4 +1,4 @@
-package com.pixiv.reader.core.network.paging
+package com.pixiv.reader.core.ui.state
 
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals

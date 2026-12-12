@@ -41,5 +41,7 @@ dependencies {
     api(libs.reveal.shapes) { exclude(group = "com.svenjacobs.reveal", module = "reveal-common") }
     // 简介富文本（Pixiv caption HTML → AnnotatedString）解析
     implementation(libs.jsoup)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

@@ -1,4 +1,4 @@
-package com.pixiv.reader.core.network.message
+package com.pixiv.reader.core.ui.state
 
 import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.common.ToggleUiState

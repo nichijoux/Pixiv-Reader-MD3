@@ -7,7 +7,7 @@ import com.pixiv.api.model.TrendingTag
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.data.FeedRepository
 import com.pixiv.reader.core.data.HomeFeed
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.PagedState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job

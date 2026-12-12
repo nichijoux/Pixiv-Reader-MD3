@@ -12,7 +12,7 @@ import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.network.favorite.BookmarkEditorFactory
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.network.message.MessageViewModel
+import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.data.NovelRepository
 import com.pixiv.reader.core.data.DownloadRepository

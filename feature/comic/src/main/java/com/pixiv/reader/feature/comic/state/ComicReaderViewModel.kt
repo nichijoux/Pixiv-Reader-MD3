@@ -8,7 +8,7 @@ import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.loadFailureMessage
 import com.pixiv.reader.core.network.comic.ComicPageLoader
 import com.pixiv.reader.core.network.comic.ComicRepository
-import com.pixiv.reader.core.network.message.MessageViewModel
+import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.feature.comic.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File

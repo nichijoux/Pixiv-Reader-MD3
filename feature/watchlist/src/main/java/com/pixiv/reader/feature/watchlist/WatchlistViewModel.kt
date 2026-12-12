@@ -7,8 +7,8 @@ import com.pixiv.api.model.WatchlistSeries
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.network.message.MessageViewModel
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.MessageViewModel
+import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.data.FeedRepository
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.data.SeriesRepository

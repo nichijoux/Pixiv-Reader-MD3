@@ -2,7 +2,7 @@ package com.pixiv.reader.feature.discover.state
 
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Article
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject

@@ -2,7 +2,7 @@ package com.pixiv.reader.feature.watchlist
 
 import com.pixiv.api.model.WatchlistResponse
 import com.pixiv.api.model.WatchlistSeries
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.PagedState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch

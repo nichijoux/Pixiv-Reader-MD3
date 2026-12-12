@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.data.FeedRepository
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import dagger.hilt.android.lifecycle.HiltViewModel

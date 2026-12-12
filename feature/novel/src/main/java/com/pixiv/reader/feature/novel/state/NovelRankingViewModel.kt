@@ -7,7 +7,7 @@ import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.ranking.state.RankingModeInfo
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.ranking.state.RankingPagedViewModel
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.feature.novel.R

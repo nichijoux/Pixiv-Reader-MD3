@@ -7,8 +7,8 @@ import com.pixiv.api.model.FanboxPostList
 import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
-import com.pixiv.reader.core.network.message.MessageViewModel
-import com.pixiv.reader.core.network.paging.PagedState
+import com.pixiv.reader.core.ui.state.MessageViewModel
+import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.feature.fanbox.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject

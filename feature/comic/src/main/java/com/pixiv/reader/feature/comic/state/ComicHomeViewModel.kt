@@ -6,7 +6,7 @@ import com.pixiv.api.model.ComicWorkSummary
 import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.loadFailureMessage
 import com.pixiv.reader.core.network.comic.ComicRepository
-import com.pixiv.reader.core.network.message.MessageViewModel
+import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.feature.comic.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
