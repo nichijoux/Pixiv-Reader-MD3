@@ -7,15 +7,15 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
-import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.download.BatchNovelExporter
+import com.pixiv.reader.core.download.BatchWorkerEntryPoint
 import com.pixiv.reader.core.download.BatchDownloadSpec
 import com.pixiv.reader.core.download.ClaimOutcome
 import com.pixiv.reader.core.download.DownloadRateLimiter
 import com.pixiv.reader.core.download.IntegrityResult
 import com.pixiv.reader.core.download.RateLimitSource
 import com.pixiv.reader.core.download.UserWorksPaginator
-import com.pixiv.reader.feature.novel.data.NovelExportFormat
-import com.pixiv.reader.feature.novel.data.SafExportPermissionException
+import com.pixiv.reader.core.download.SafExportPermissionException
 import dagger.hilt.android.EntryPointAccessors
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -44,11 +44,11 @@ class UserBatchDownloadWorker(
         val repo = ep.pixivRepository()
         val sessionRepo = ep.sessionRepository()
         val illustExecutor = ep.illustWorkExecutor()
-        val novelExporter = ep.novelExporter()
+        val novelExporter = ep.batchNovelExporter()
         val claimRegistry = ep.downloadClaimRegistry()
         val rateLimiter = ep.downloadRateLimiter()
         val integrityChecker = ep.downloadIntegrityChecker()
-        val launcher = ep.batchDownloadLauncher() as? BatchDownloadLauncherImpl
+        val launcher = ep.batchDownloadLauncher()
 
         val startedAtMs = System.currentTimeMillis()
         var batch = batchDao.getBatch(batchId) ?: return Result.success()
@@ -73,7 +73,7 @@ class UserBatchDownloadWorker(
         }
 
         suspend fun deferContinuation(delayMs: Long, errorCode: String? = null) {
-            launcher?.scheduleContinuationIfGeneration(batchId, expectedGen, spec.unmeteredOnly, delayMs, errorCode)
+            launcher.scheduleContinuationIfGeneration(batchId, expectedGen, spec.unmeteredOnly, delayMs, errorCode)
         }
 
         suspend fun resetItemAndClean(item: BatchDownloadItemEntity, attemptCount: Int = item.attemptCount) {
@@ -464,7 +464,7 @@ class UserBatchDownloadWorker(
         forceOverwrite: Boolean,
         refreshedPages: MutableSet<Int>,
         illustExecutor: com.pixiv.reader.core.download.IllustWorkExecutor,
-        novelExporter: com.pixiv.reader.feature.novel.data.NovelExporter,
+        novelExporter: BatchNovelExporter,
     ) {
         when (item.targetType) {
             "illust" -> {
@@ -489,18 +489,7 @@ class UserBatchDownloadWorker(
                     )
                 }
             }
-            "novel" -> {
-                val format = runCatching {
-                    NovelExportFormat.valueOf(item.format.ifBlank { DownloadEntryEntity.FORMAT_EPUB })
-                }.getOrDefault(NovelExportFormat.EPUB)
-                novelExporter.exportResumable(
-                    novelId = item.targetId,
-                    format = format,
-                    seriesId = null,
-                    chapterIds = null,
-                    activeBatchId = batchId,
-                ).getOrThrow()
-            }
+            "novel" -> novelExporter.export(item.targetId, item.format, batchId)
             else -> error("unsupported targetType=${item.targetType}")
         }
     }

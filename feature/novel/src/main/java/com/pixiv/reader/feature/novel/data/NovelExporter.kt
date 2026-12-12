@@ -20,6 +20,7 @@ import com.pixiv.reader.core.common.format.renderNovelFileName
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
+import com.pixiv.reader.core.download.SafExportPermissionException
 import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.novel.NovelContentLoader
 import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
@@ -55,10 +56,6 @@ internal fun novelScopeKey(seriesId: Long?, chapterIds: List<Long>?): String = w
     else -> "partial"
 }
 
-
-/** 目标 SAF 导出目录失去写入授权或不可用时抛出，供批量下载区分当前目录失权与旧文件失权。 */
-class SafExportPermissionException(message: String, cause: Throwable? = null) :
-    IllegalStateException(message, cause)
 
 internal inline fun <T> publishMediaStoreEntry(
     publish: () -> T,

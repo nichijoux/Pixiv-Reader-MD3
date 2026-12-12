@@ -1,20 +1,13 @@
-package com.pixiv.reader.app.download
+package com.pixiv.reader.core.download
 
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
-import com.pixiv.reader.core.download.BatchDownloadLauncher
-import com.pixiv.reader.core.download.DownloadClaimRegistry
-import com.pixiv.reader.core.download.DownloadIntegrityChecker
-import com.pixiv.reader.core.download.DownloadRateLimiter
-import com.pixiv.reader.core.download.IllustWorkExecutor
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SessionRepository
-import com.pixiv.reader.feature.novel.data.NovelExporter
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
-/** 组合根批量下载 Worker 与广播接收器入口：同时访问 core:network 与 feature:novel。 */
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface BatchWorkerEntryPoint {
@@ -23,9 +16,9 @@ interface BatchWorkerEntryPoint {
     fun pixivRepository(): PixivRepository
     fun sessionRepository(): SessionRepository
     fun illustWorkExecutor(): IllustWorkExecutor
-    fun novelExporter(): NovelExporter
+    fun batchNovelExporter(): BatchNovelExporter
     fun downloadClaimRegistry(): DownloadClaimRegistry
     fun downloadRateLimiter(): DownloadRateLimiter
     fun downloadIntegrityChecker(): DownloadIntegrityChecker
-    fun batchDownloadLauncher(): BatchDownloadLauncher
+    fun batchDownloadLauncher(): BatchDownloadLauncherImpl
 }

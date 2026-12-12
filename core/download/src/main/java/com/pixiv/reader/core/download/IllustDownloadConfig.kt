@@ -7,7 +7,7 @@ data class IllustDownloadConfig(
     val fileNameTemplate: String = IllustFileNameTemplate.DEFAULT,
 )
 
-/** 屏蔽 core:network 对 core:datastore 的反向依赖，由 app 层绑定实现。 */
+/** 下载模块由 app 注入用户设置，避免直接依赖偏好存储。 */
 interface IllustDownloadConfigProvider {
     suspend fun current(): IllustDownloadConfig
 }

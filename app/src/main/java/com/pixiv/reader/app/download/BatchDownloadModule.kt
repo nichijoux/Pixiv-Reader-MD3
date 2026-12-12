@@ -1,6 +1,7 @@
 package com.pixiv.reader.app.download
 
 import com.pixiv.reader.core.download.BatchDownloadLauncher
+import com.pixiv.reader.core.download.BatchDownloadLauncherImpl
 import com.pixiv.reader.core.download.IllustDownloadConfigProvider
 import com.pixiv.reader.core.download.IllustDownloadEnqueuer
 import com.pixiv.reader.core.network.download.IllustDownloadLauncher

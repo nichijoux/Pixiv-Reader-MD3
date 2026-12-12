@@ -1,6 +1,7 @@
 package com.pixiv.reader.feature.novel.data
 
 import com.pixiv.api.model.Novel
+import com.pixiv.reader.core.download.BatchNovelExporter
 import com.pixiv.reader.core.download.DownloadCoordinator
 import com.pixiv.reader.core.network.novel.NovelDownloadLauncher
 import dagger.Module
@@ -11,6 +12,12 @@ import dagger.hilt.components.SingletonComponent
 @Module
 @InstallIn(SingletonComponent::class)
 object NovelDownloadModule {
+    @Provides
+    fun provideBatchNovelExporter(exporter: NovelExporter) = BatchNovelExporter { novelId, name, batchId ->
+        val format = NovelExportFormat.entries.firstOrNull { it.name == name } ?: NovelExportFormat.EPUB
+        exporter.exportResumable(novelId, format, activeBatchId = batchId).getOrThrow()
+    }
+
     @Provides
     fun provideNovelDownloadLauncher(downloads: DownloadCoordinator) = NovelDownloadLauncher { novel: Novel, seriesId, name, ownerUid ->
         val format = NovelExportFormat.valueOf(name)

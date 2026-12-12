@@ -78,7 +78,13 @@ sealed interface BatchStartResult {
     data class Failed(val reason: String) : BatchStartResult
 }
 
-/** 跨模块批量下载启动/控制契约：由 `:app` 组合根实现并经 Hilt 绑定，供 `:feature:user` 调用。 */
+fun interface BatchNovelExporter {
+    suspend fun export(novelId: Long, format: String, batchId: Long)
+}
+
+class SafExportPermissionException(message: String, cause: Throwable? = null) :
+    IllegalStateException(message, cause)
+
 interface BatchDownloadLauncher {
     suspend fun start(spec: BatchDownloadSpec): BatchStartResult
     suspend fun cancel(batchId: Long, requireCurrentAccount: Boolean = true)

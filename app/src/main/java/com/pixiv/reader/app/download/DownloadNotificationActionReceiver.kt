@@ -8,6 +8,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.work.WorkManager
 import androidx.work.await
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.download.BatchWorkerEntryPoint
 import com.pixiv.reader.core.download.DownloadQueue
 import com.pixiv.reader.core.download.DownloadWorkerEntryPoint
 import dagger.hilt.android.EntryPointAccessors
