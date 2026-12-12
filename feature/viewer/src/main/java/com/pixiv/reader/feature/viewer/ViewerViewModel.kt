@@ -22,11 +22,13 @@ import com.pixiv.reader.core.network.model.bestCoverUrl
 import com.pixiv.reader.core.network.model.snapshotPayload
 import com.pixiv.reader.core.network.model.toPages
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
-import com.pixiv.reader.core.network.favorite.BookmarkEditor
+import com.pixiv.reader.core.network.favorite.BookmarkEditorFactory
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.monitor.NetworkMonitor
-import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.reader.core.data.IllustRepository
+import com.pixiv.reader.core.data.withPageSizes
+import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import com.pixiv.reader.core.network.ugoira.UgoiraState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -49,7 +51,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.Request
 
 /**
  * 全屏查看器：多图横滑 / 动图 / 预览·原图 / 壁纸 / 收藏 / 当前页与动图导出下载。
@@ -59,7 +60,9 @@ import okhttp3.Request
 class ViewerViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context,
-    private val pixivRepository: PixivRepository,
+    private val illustrations: IllustRepository,
+    private val session: SessionManager,
+    editors: BookmarkEditorFactory,
     private val downloads: IllustDownloadLauncher,
     private val ugoiraLoader: UgoiraLoader,
     private val userPreferences: UserPreferences,
@@ -103,13 +106,7 @@ class ViewerViewModel @Inject constructor(
     val volumeKeyPaging: StateFlow<Boolean> =
         userPreferences.viewerVolumeKeyPaging.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    val bookmarkEditor = BookmarkEditor(
-        scope = viewModelScope,
-        currentApi = { pixivRepository.api },
-        targetType = "illust",
-        targetId = { illustId },
-        uid = { pixivRepository.pixivApi.session.loggedInUid },
-    )
+    val bookmarkEditor = editors.create(viewModelScope, "illust") { illustId }
 
     private var loadJob: Job? = null
 
@@ -152,7 +149,7 @@ class ViewerViewModel @Inject constructor(
             // 尺寸可并发获取，详情成功发布页面后再取结果进行合并。
             val sizes = async { loadRealSizes() }
             val ill = try {
-                pixivRepository.api.getIllust(illustId).illust
+                illustrations.detail(illustId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -193,23 +190,12 @@ class ViewerViewModel @Inject constructor(
 
             val realSizes = sizes.await()
             currentCoroutineContext().ensureActive()
-            // 网页尺寸模型无 URL；只有同作品页数一致时，才按接口页序匹配，并保留解码期已回填的尺寸。
-            val latestPages = _pages.value
-            if (latestPages.isNotEmpty() && latestPages.size == realSizes.size) {
-                _pages.value = latestPages.mapIndexed { index, page ->
-                    val size = realSizes[index]
-                    if (size.width > 0 && size.height > 0) {
-                        page.copy(width = size.width, height = size.height)
-                    } else {
-                        page
-                    }
-                }
-            }
+            _pages.value = _pages.value.withPageSizes(realSizes, requireSameCount = true)
         }
     }
 
     private suspend fun loadRealSizes(): List<WebIllustPage> = try {
-        pixivRepository.webApi.getIllustPages(illustId).body.orEmpty()
+        illustrations.pageSizes(illustId)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -323,15 +309,7 @@ class ViewerViewModel @Inject constructor(
                     // 原始响应写到临时文件，避免压缩数据和解码位图同时占用堆内存。
                     val file = File.createTempFile("wallpaper_", ".img", context.cacheDir)
                     try {
-                        pixivRepository.imageClient.newCall(Request.Builder().url(url).build())
-                            .execute()
-                            .use { response ->
-                                check(response.isSuccessful)
-                                val body = checkNotNull(response.body)
-                                file.outputStream().use { output ->
-                                    body.byteStream().use { input -> input.copyTo(output) }
-                                }
-                            }
+                        illustrations.saveImage(url, file)
                         currentCoroutineContext().ensureActive()
                         val manager = WallpaperManager.getInstance(context)
                         val options = wallpaperDecodeOptions(file, manager)
@@ -421,7 +399,7 @@ class ViewerViewModel @Inject constructor(
     }
 
     private fun enqueueDownload(entry: DownloadEntryEntity, pageIndex: Int? = null) {
-        val ownerUid = pixivRepository.pixivApi.session.loggedInUid
+        val ownerUid = session.loggedInUid
         viewModelScope.launch {
             try {
                 val message = when {
