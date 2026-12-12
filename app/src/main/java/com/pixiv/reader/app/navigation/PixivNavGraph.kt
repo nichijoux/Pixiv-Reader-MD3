@@ -23,6 +23,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDeepLink
+import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.toRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -93,20 +96,7 @@ const val ROUTE_MAIN = "main"
 // search 为跨 Tab 搜索词，sn=1 表示小说标签
 private const val MAIN_ROUTE_PATTERN = "main?search={search}&sn={sn}"
 
-const val ROUTE_ILLUST = "illust/{illustId}"
-const val ROUTE_ILLUST_BOOKMARK_USERS = "illust_bookmark_users/{illustId}"
-const val ROUTE_VIEWER = "viewer/{illustId}?page={page}"
-const val ROUTE_NOVEL = "novel/{novelId}"
 const val ROUTE_COMMENTS = "comments/{type}/{targetId}"
-
-/** toEnd=true 时定位到文档末尾（系列上一章尾页翻入）。 */
-const val ROUTE_READER = "reader/{novelId}?toEnd={toEnd}"
-
-const val ROUTE_USER = "user/{userId}"
-const val ROUTE_USER_BOOKMARKS = "user_bookmarks/{userId}"
-const val ROUTE_USER_FOLLOWING = "user_following/{userId}"
-const val ROUTE_NOVEL_SERIES = "novel_series/{seriesId}"
-const val ROUTE_MANGA_SERIES = "illust_series/{seriesId}"
 const val ROUTE_PIXIVISION = "pixivision"
 const val ROUTE_USER_RANKING = "user_ranking"
 const val ROUTE_AI_RANKING = "ai_ranking"
@@ -125,7 +115,6 @@ const val ROUTE_MANGA_RANKING = "manga_ranking"
 const val ROUTE_ILLUST_RANKING = "illust_ranking"
 const val ROUTE_NOVEL_RANKING = "novel_ranking"
 const val ROUTE_IMAGE_PREVIEW = "image_preview?url={url}&title={title}"
-const val ROUTE_LOCAL_READER = "local_reader/{novelId}/{format}?scope={scope}"
 const val ROUTE_FANBOX_HOME = "fanbox_home"
 const val ROUTE_FANBOX_POST = "fanbox_post/{postId}"
 const val ROUTE_FANBOX_WEB = "fanbox_web?url={url}&title={title}"
@@ -173,22 +162,23 @@ fun PixivNavGraph(
     val motionScheme = MaterialTheme.motionScheme
     val navigator = androidx.compose.runtime.remember(navController) { AppNavigator(navController) }
     // 插画/小说详情自带封面 sharedBounds hero，走无位移容器淡入微缩，避免与全局侧滑打架
-    fun isHeroDetailRoute(route: String?): Boolean = route == ROUTE_ILLUST || route == ROUTE_NOVEL
+    fun isHeroDetailRoute(destination: NavDestination) =
+        destination.hasRoute<IllustDestination>() || destination.hasRoute<NovelDestination>()
 
     NavHost(
         navController = navController,
         startDestination = startDestination,
         enterTransition = {
-            if (isHeroDetailRoute(targetState.destination.route)) pixivHeroNavEnter(motionScheme) else pixivNavEnter(motionScheme)
+            if (isHeroDetailRoute(targetState.destination)) pixivHeroNavEnter(motionScheme) else pixivNavEnter(motionScheme)
         },
         exitTransition = {
-            if (isHeroDetailRoute(targetState.destination.route)) pixivHeroNavExit(motionScheme) else pixivNavExit(motionScheme)
+            if (isHeroDetailRoute(targetState.destination)) pixivHeroNavExit(motionScheme) else pixivNavExit(motionScheme)
         },
         popEnterTransition = {
-            if (isHeroDetailRoute(initialState.destination.route)) pixivHeroNavPopEnter(motionScheme) else pixivNavPopEnter(motionScheme)
+            if (isHeroDetailRoute(initialState.destination)) pixivHeroNavPopEnter(motionScheme) else pixivNavPopEnter(motionScheme)
         },
         popExitTransition = {
-            if (isHeroDetailRoute(initialState.destination.route)) pixivHeroNavPopExit(motionScheme) else pixivNavPopExit(motionScheme)
+            if (isHeroDetailRoute(initialState.destination)) pixivHeroNavPopExit(motionScheme) else pixivNavPopExit(motionScheme)
         },
     ) {
         composable(ROUTE_AUTH) {
@@ -217,9 +207,7 @@ fun PixivNavGraph(
                 initialSearchTagType = initialTagType,
             )
         }
-        heroComposable(
-            route = ROUTE_ILLUST,
-            arguments = listOf(longArg("illustId")),
+        heroComposable<IllustDestination>(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://illust/{illustId}" }),
         ) {
             IllustDetailTourHost(
@@ -237,19 +225,10 @@ fun PixivNavGraph(
                 )
             }
         }
-        composable(
-            route = ROUTE_ILLUST_BOOKMARK_USERS,
-            arguments = listOf(longArg("illustId")),
-        ) {
+        composable<BookmarkUsersDestination> {
             IllustBookmarkUsersRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
         }
-        composable(
-            route = ROUTE_VIEWER,
-            arguments = listOf(
-                longArg("illustId"),
-                navArgument("page") { type = NavType.IntType; defaultValue = 0 },
-            ),
-        ) {
+        composable<ViewerDestination> {
             ViewerRoute(onBack = navigator::back)
         }
         composable(
@@ -262,12 +241,10 @@ fun PixivNavGraph(
                 onBack = navigator::back,
             )
         }
-        heroComposable(
-            route = ROUTE_NOVEL,
-            arguments = listOf(longArg("novelId")),
+        heroComposable<NovelDestination>(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://novel/{novelId}" }),
         ) { backStackEntry ->
-            val novelId = backStackEntry.arguments?.getLong("novelId") ?: 0L
+            val novelId = backStackEntry.toRoute<NovelDestination>().novelId
             NovelDetailTourHost(
                 active = !novelDetailTourComplete,
                 onFinish = onCompleteNovelDetailTour,
@@ -294,20 +271,14 @@ fun PixivNavGraph(
             CommentListRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
         }
         // 显式方向过渡，覆盖全局默认以适配章节 replace 切换方向
-        composable(
-            route = ROUTE_READER,
-            arguments = listOf(
-                longArg("novelId"),
-                navArgument("toEnd") { type = NavType.BoolType; defaultValue = false },
-            ),
+        composable<ReaderDestination>(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://reader/{novelId}" }),
             enterTransition = { slideInHorizontally(tween(220)) { it } + fadeIn(tween(220)) },
             exitTransition = { slideOutHorizontally(tween(220)) { -it } + fadeOut(tween(220)) },
             popEnterTransition = { slideInHorizontally(tween(220)) { -it } + fadeIn(tween(220)) },
             popExitTransition = { slideOutHorizontally(tween(220)) { it } + fadeOut(tween(220)) },
         ) { backStackEntry ->
-            val novelId = backStackEntry.arguments?.getLong("novelId") ?: 0L
-            val toEnd = backStackEntry.arguments?.getBoolean("toEnd") ?: false
+            val (novelId, toEnd) = backStackEntry.toRoute<ReaderDestination>()
             ReaderRoute(
                 novelId = novelId,
                 toEnd = toEnd,
@@ -317,12 +288,10 @@ fun PixivNavGraph(
                 onOpenImage = navigator::openCover,
             )
         }
-        heroComposable(
-            route = ROUTE_USER,
-            arguments = listOf(longArg("userId")),
+        heroComposable<UserDestination>(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://user/{userId}" }),
         ) { backStackEntry ->
-            val userId = backStackEntry.arguments?.getLong("userId") ?: 0L
+            val userId = backStackEntry.toRoute<UserDestination>().userId
             UserRoute(
                 onBack = navigator::back,
                 onOpenIllust = navigator::openIllust,
@@ -334,8 +303,8 @@ fun PixivNavGraph(
                 onNovelSearchTag = navigator::searchNovelTag,
                 onOpenSeries = navigator::openSeries,
                 onOpenMangaSeries = navigator::openMangaSeries,
-                onOpenUserBookmarks = { navigator.open("user_bookmarks/$userId") },
-                onOpenUserFollowing = { navigator.open("user_following/$userId") },
+                onOpenUserBookmarks = { navController.navigate(UserBookmarksDestination(userId)) },
+                onOpenUserFollowing = { navController.navigate(UserFollowingDestination(userId)) },
                 onOpenDownloads = { navigator.open(ROUTE_DOWNLOADS) },
                 novelDetailPane = { selectedId, novelVm, commentVm, onOpenSeries ->
                     NovelDetailPaneSlot(
@@ -360,19 +329,17 @@ fun PixivNavGraph(
                 },
             )
         }
-        heroComposable(ROUTE_USER_BOOKMARKS, arguments = listOf(longArg("userId"))) {
+        heroComposable<UserBookmarksDestination> {
             UserBookmarksRoute(
                 onBack = navigator::back,
                 onOpenIllust = navigator::openIllust,
                 onOpenUser = navigator::openUser,
             )
         }
-        composable(ROUTE_USER_FOLLOWING, arguments = listOf(longArg("userId"))) {
+        composable<UserFollowingDestination> {
             UserFollowingRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
         }
-        heroComposable(
-            route = ROUTE_NOVEL_SERIES,
-            arguments = listOf(longArg("seriesId")),
+        heroComposable<NovelSeriesDestination>(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://series/{seriesId}" }),
         ) {
             NovelSeriesRoute(
@@ -384,9 +351,7 @@ fun PixivNavGraph(
                 onOpenSeries = navigator::openSeries,
             )
         }
-        heroComposable(
-            route = ROUTE_MANGA_SERIES,
-            arguments = listOf(longArg("seriesId")),
+        heroComposable<MangaSeriesDestination>(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://manga_series/{seriesId}" }),
         ) {
             MangaSeriesRoute(
@@ -471,21 +436,13 @@ fun PixivNavGraph(
                 onOpenIllust = navigator::openIllust,
                 onOpenNovel = navigator::openNovel,
                 onOpenLocalReader = { entry ->
-                    val scope = if (entry.scopeKey.isEmpty()) "" else "?scope=${Uri.encode(entry.scopeKey)}"
-                    navigator.open("local_reader/${entry.targetId}/${Uri.encode(entry.format)}$scope")
+                    navController.navigate(LocalReaderDestination(entry.targetId, entry.format, entry.scopeKey))
                 },
             )
         }
-        composable(
-            route = ROUTE_LOCAL_READER,
-            arguments = listOf(
-                longArg("novelId"),
-                navArgument("format") { type = NavType.StringType },
-                navArgument("scope") { type = NavType.StringType; defaultValue = "" },
-            ),
-        ) { backStackEntry ->
+        composable<LocalReaderDestination> { backStackEntry ->
             ReaderRoute(
-                novelId = backStackEntry.arguments?.getLong("novelId") ?: 0L,
+                novelId = backStackEntry.toRoute<LocalReaderDestination>().novelId,
                 onBack = navigator::back,
                 onOpenNovel = navigator::openReader,
                 onOpenImage = navigator::openCover,
@@ -645,16 +602,16 @@ fun PixivNavGraph(
 internal class AppNavigator(val nav: NavHostController) {
     fun back() = nav.safeBack()
     fun open(route: String) = nav.navigate(route)
-    fun openIllust(id: Long) = open("illust/$id")
-    fun openNovel(id: Long) = open("novel/$id")
-    fun openUser(id: Long) = open("user/$id")
-    fun openSeries(id: Long) = open("novel_series/$id")
-    fun openMangaSeries(id: Long) = open("illust_series/$id")
-    fun openViewer(id: Long, page: Int) = open("viewer/$id?page=$page")
-    fun openReader(id: Long) = open("reader/$id")
+    fun openIllust(id: Long) = nav.navigate(IllustDestination(id))
+    fun openNovel(id: Long) = nav.navigate(NovelDestination(id))
+    fun openUser(id: Long) = nav.navigate(UserDestination(id))
+    fun openSeries(id: Long) = nav.navigate(NovelSeriesDestination(id))
+    fun openMangaSeries(id: Long) = nav.navigate(MangaSeriesDestination(id))
+    fun openViewer(id: Long, page: Int) = nav.navigate(ViewerDestination(id, page))
+    fun openReader(id: Long) = nav.navigate(ReaderDestination(id))
     fun openIllustComments(id: Long) = open("comments/illust/$id")
     fun openNovelComments(id: Long) = open("comments/novel/$id")
-    fun openBookmarkUsers(id: Long) = open("illust_bookmark_users/$id")
+    fun openBookmarkUsers(id: Long) = nav.navigate(BookmarkUsersDestination(id))
     fun openWatchlist(segment: WatchlistSegment) = open("watchlist?type=${segment.routeValue}")
     fun openCover(url: String) = open("image_preview?url=${Uri.encode(url)}")
     fun openImage(url: String, title: String) = open("image_preview?url=${Uri.encode(url)}&title=${Uri.encode(title)}")
@@ -670,8 +627,7 @@ internal class AppNavigator(val nav: NavHostController) {
 
     // 章节切换用 popUpTo(inclusive=true) 替换栈，使返回键直接退出阅读器
     fun replaceReader(id: Long, toEnd: Boolean) {
-        val suffix = if (toEnd) "?toEnd=true" else ""
-        nav.navigate("reader/$id$suffix") { popUpTo(ROUTE_READER) { inclusive = true } }
+        nav.navigate(ReaderDestination(id, toEnd)) { popUpTo<ReaderDestination> { inclusive = true } }
     }
 }
 
@@ -681,6 +637,17 @@ private fun nullableStringArg(name: String): NamedNavArgument = navArgument(name
     type = NavType.StringType
     nullable = true
     defaultValue = null
+}
+
+private inline fun <reified T : Any> NavGraphBuilder.heroComposable(
+    deepLinks: List<NavDeepLink> = emptyList(),
+    noinline content: @Composable (NavBackStackEntry) -> Unit,
+) {
+    composable<T>(deepLinks = deepLinks) { entry ->
+        CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
+            content(entry)
+        }
+    }
 }
 
 private fun NavGraphBuilder.heroComposable(
@@ -726,15 +693,11 @@ private fun NavHostController.safeBack() {
     if (previousBackStackEntry != null) {
         navigateUp()
     } else if (
-        currentDestination?.route in setOf(
-            ROUTE_ILLUST,
-            ROUTE_NOVEL,
-            ROUTE_READER,
-            ROUTE_USER,
-            ROUTE_DOWNLOADS,
-            ROUTE_NOVEL_SERIES,
-            ROUTE_MANGA_SERIES,
-        )
+        currentDestination?.run {
+            route == ROUTE_DOWNLOADS || hasRoute<IllustDestination>() || hasRoute<NovelDestination>() ||
+                hasRoute<ReaderDestination>() || hasRoute<UserDestination>() ||
+                hasRoute<NovelSeriesDestination>() || hasRoute<MangaSeriesDestination>()
+        } == true
     ) {
         navigate(ROUTE_MAIN) {
             popUpTo(graph.id) { inclusive = true }

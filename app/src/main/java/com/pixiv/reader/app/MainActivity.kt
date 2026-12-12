@@ -77,6 +77,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.toRoute
+import com.pixiv.reader.app.navigation.AppNavigator
+import com.pixiv.reader.app.navigation.IllustDestination
+import com.pixiv.reader.app.navigation.NovelDestination
+import com.pixiv.reader.app.navigation.NovelSeriesDestination
+import com.pixiv.reader.app.navigation.MangaSeriesDestination
+import com.pixiv.reader.app.navigation.UserDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.pixiv.api.network.PixivLang
@@ -373,6 +381,7 @@ class MainActivity : ComponentActivity() {
             val thumbImageQuality by userPreferences.thumbImageQuality.collectAsStateWithLifecycle(initialValue = ThumbImageQuality.MEDIUM)
             val detailImageQuality by userPreferences.detailImageQuality.collectAsStateWithLifecycle(initialValue = DetailImageQuality.LARGE)
             val navController = rememberNavController()
+            val navigator = remember(navController) { AppNavigator(navController) }
             val lastHandledClip = rememberSaveable { mutableStateOf<String?>(null) }
             var commandPaletteOpen by rememberSaveable { mutableStateOf(false) }
             val currentIsLoggedIn by rememberUpdatedState(isLoggedIn)
@@ -585,11 +594,11 @@ class MainActivity : ComponentActivity() {
                                 CommandPaletteDialog(
                                     actions = cmdActions,
                                     onDismiss = { commandPaletteOpen = false },
-                                    onOpenIllust = { id -> navController.navigate("illust/$id") },
-                                    onOpenNovel = { id -> navController.navigate("novel/$id") },
-                                    onOpenUser = { id -> navController.navigate("user/$id") },
-                                    onOpenSeries = { id -> navController.navigate("novel_series/$id") },
-                                    onOpenMangaSeries = { id -> navController.navigate("illust_series/$id") },
+                                    onOpenIllust = navigator::openIllust,
+                                    onOpenNovel = navigator::openNovel,
+                                    onOpenUser = navigator::openUser,
+                                    onOpenSeries = navigator::openSeries,
+                                    onOpenMangaSeries = navigator::openMangaSeries,
                                     onSearchKeyword = { kw -> navController.navigate("main?search=${Uri.encode(kw)}") },
                                 )
                             }
@@ -796,33 +805,30 @@ private fun checkClipboardLink(
     val link = PixivUrlParser.parse(text) ?: return
     if (text == lastHandledClip.value) return
     val currentEntry = navController.currentBackStackEntry
-    val currentRoute = currentEntry?.destination?.route
-    val currentArgs = currentEntry?.arguments
     val alreadyOnTarget = when (link.type) {
-        PixivLinkType.ILLUST -> currentRoute == com.pixiv.reader.app.navigation.ROUTE_ILLUST &&
-            currentArgs?.getLong("illustId") == link.id
-        PixivLinkType.NOVEL -> currentRoute == com.pixiv.reader.app.navigation.ROUTE_NOVEL &&
-            currentArgs?.getLong("novelId") == link.id
-        PixivLinkType.SERIES -> currentRoute == com.pixiv.reader.app.navigation.ROUTE_NOVEL_SERIES &&
-            currentArgs?.getLong("seriesId") == link.id
-        PixivLinkType.MANGA_SERIES -> currentRoute == com.pixiv.reader.app.navigation.ROUTE_MANGA_SERIES &&
-            currentArgs?.getLong("seriesId") == link.id
-        PixivLinkType.USER -> currentRoute == com.pixiv.reader.app.navigation.ROUTE_USER &&
-            currentArgs?.getLong("userId") == link.id
+        PixivLinkType.ILLUST -> currentEntry?.destination?.hasRoute<IllustDestination>() == true &&
+            currentEntry.toRoute<IllustDestination>().illustId == link.id
+        PixivLinkType.NOVEL -> currentEntry?.destination?.hasRoute<NovelDestination>() == true &&
+            currentEntry.toRoute<NovelDestination>().novelId == link.id
+        PixivLinkType.SERIES -> currentEntry?.destination?.hasRoute<NovelSeriesDestination>() == true &&
+            currentEntry.toRoute<NovelSeriesDestination>().seriesId == link.id
+        PixivLinkType.MANGA_SERIES -> currentEntry?.destination?.hasRoute<MangaSeriesDestination>() == true &&
+            currentEntry.toRoute<MangaSeriesDestination>().seriesId == link.id
+        PixivLinkType.USER -> currentEntry?.destination?.hasRoute<UserDestination>() == true &&
+            currentEntry.toRoute<UserDestination>().userId == link.id
         PixivLinkType.TAG -> false
     }
     if (alreadyOnTarget) {
         lastHandledClip.value = text
         return
     }
-    val (message, route) = when (link.type) {
-        PixivLinkType.NOVEL -> context.getString(R.string.clipboard_link_novel) to "novel/${link.id}"
-        PixivLinkType.SERIES -> context.getString(R.string.clipboard_link_series) to "novel_series/${link.id}"
-        PixivLinkType.MANGA_SERIES -> context.getString(R.string.clipboard_link_manga_series) to "illust_series/${link.id}"
-        PixivLinkType.ILLUST -> context.getString(R.string.clipboard_link_illust) to "illust/${link.id}"
-        PixivLinkType.USER -> context.getString(R.string.clipboard_link_user) to "user/${link.id}"
-        PixivLinkType.TAG -> context.getString(R.string.clipboard_link_tag, link.tag.orEmpty()) to
-            "main?search=${Uri.encode(link.tag.orEmpty())}"
+    val message = when (link.type) {
+        PixivLinkType.ILLUST -> context.getString(R.string.clipboard_link_illust)
+        PixivLinkType.NOVEL -> context.getString(R.string.clipboard_link_novel)
+        PixivLinkType.SERIES -> context.getString(R.string.clipboard_link_series)
+        PixivLinkType.MANGA_SERIES -> context.getString(R.string.clipboard_link_manga_series)
+        PixivLinkType.USER -> context.getString(R.string.clipboard_link_user)
+        PixivLinkType.TAG -> context.getString(R.string.clipboard_link_tag, link.tag.orEmpty())
     }
     // 展示一次即记住，避免用户忽略或划掉后每次回前台反复弹窗打扰
     lastHandledClip.value = text
@@ -831,7 +837,15 @@ private fun checkClipboardLink(
         type = NotificationType.Info,
         actionText = context.getString(R.string.clipboard_link_open),
         onAction = {
-            navController.navigate(route)
+            val navigator = AppNavigator(navController)
+            when (link.type) {
+                PixivLinkType.ILLUST -> navigator.openIllust(link.id)
+                PixivLinkType.NOVEL -> navigator.openNovel(link.id)
+                PixivLinkType.SERIES -> navigator.openSeries(link.id)
+                PixivLinkType.MANGA_SERIES -> navigator.openMangaSeries(link.id)
+                PixivLinkType.USER -> navigator.openUser(link.id)
+                PixivLinkType.TAG -> navController.navigate("main?search=${Uri.encode(link.tag.orEmpty())}")
+            }
         },
     )
 }

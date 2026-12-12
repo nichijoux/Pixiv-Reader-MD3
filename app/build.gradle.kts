@@ -28,6 +28,7 @@ abstract class GenerateChangelogAssetTask : DefaultTask() {
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
@@ -158,6 +159,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.kotlinx.serialization.core)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.hilt.android)
     // 组合根 pane 槽位内 hiltViewModel()（系列 pane VM 由 app 层创建）
