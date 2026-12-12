@@ -48,7 +48,7 @@
 | 解析 | jsoup；PDFBox（PDF 导出）；Android-OpenCC（简繁转换） |
 | 图片 / 交互 | Coil（自动 Referer）、Telephoto（相册级缩放）、Reveal（实景聚光灯引导） |
 
-模块主依赖方向为 `app → feature/* → core/ui → core/network → core/database → core/common → lib:pixivapi`，另有 `core/datastore`、`core/novel`、`core/comment` 和 `core/ranking`。`core/download` 统一管理下载任务，依赖 `core/network`、`core/database` 和 `core/common`。`feature` 之间禁止互相依赖，共享逻辑下沉到 core。
+各 Feature 独立声明依赖，禁止相互引用。`core/data` 的业务仓库协调网络、Room 和缓存，`core/detail` 复用插画和小说详情状态，`core/download` 负责下载调度。通用分页和消息状态位于 `core/ui/state`，评论和排行组件分别位于 `core/comment` 和 `core/ranking`。
 
 ## 构建
 
@@ -61,13 +61,13 @@ $env:JAVA_HOME = "C:\Users\<user>\.jdks\jbr-21.0.11"
 $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 
 # 快速编译（推荐验证手段）
-.\gradlew.bat :app:compileDebugKotlin --console=plain
+.\gradlew.bat checkModuleDependencies :app:compileDebugKotlin --console=plain
 
 # 构建 Debug APK
 .\gradlew.bat :app:assembleDebug --console=plain
 
 # 单测（改动涉及模块时）
-.\gradlew.bat :core:novel:testDebugUnitTest :core:network:testDebugUnitTest :core:download:testDebugUnitTest --console=plain
+.\gradlew.bat testDebugUnitTest --console=plain
 ```
 
 ## 发布

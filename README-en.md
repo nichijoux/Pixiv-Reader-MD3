@@ -48,7 +48,7 @@
 | Parsing | jsoup; PDFBox (PDF export); Android-OpenCC (simplified/traditional Chinese) |
 | Images / Interaction | Coil (automatic Referer), Telephoto (gallery-grade zoom), Reveal (spotlight tour) |
 
-The main dependency chain is `app → feature/* → core/ui → core/network → core/database → core/common → lib:pixivapi`. Other shared modules include `core/datastore`, `core/novel`, `core/comment` and `core/ranking`. `core/download` coordinates downloads and depends on `core/network`, `core/database` and `core/common`. Features must not depend on each other. Shared logic lives in `core`.
+Features declare their dependencies directly and cannot depend on each other. Repositories in `core/data` coordinate network requests, Room and caches. `core/detail` shares illustration and novel detail state across screens. `core/download` schedules downloads. Shared paging and message state live in `core/ui/state`, with comments and rankings in `core/comment` and `core/ranking`.
 
 ## Build
 
@@ -61,13 +61,13 @@ $env:JAVA_HOME = "C:\Users\<user>\.jdks\jbr-21.0.11"
 $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 
 # Quick compile (recommended sanity check)
-.\gradlew.bat :app:compileDebugKotlin --console=plain
+.\gradlew.bat checkModuleDependencies :app:compileDebugKotlin --console=plain
 
 # Build Debug APK
 .\gradlew.bat :app:assembleDebug --console=plain
 
 # Unit tests (for touched modules)
-.\gradlew.bat :core:novel:testDebugUnitTest :core:network:testDebugUnitTest :core:download:testDebugUnitTest --console=plain
+.\gradlew.bat testDebugUnitTest --console=plain
 ```
 
 ## Releases
