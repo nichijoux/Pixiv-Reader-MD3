@@ -6,7 +6,7 @@ import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.paging.PagedState
-import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.reader.core.data.FeedRepository
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -23,7 +23,7 @@ enum class MangaContentType { MANGA, ILLUST, UGOIRA }
  */
 @HiltViewModel
 class MangaViewModel @Inject constructor(
-    private val pixivRepository: PixivRepository,
+    private val feeds: FeedRepository,
     val ugoiraLoader: UgoiraLoader,
     private val favoriteActions: FavoriteActions,
 ) : ViewModel() {
@@ -69,20 +69,15 @@ class MangaViewModel @Inject constructor(
     private suspend fun loadInitial(type: MangaContentType, refresh: Boolean = false) {
         val fetch: suspend () -> Pageable<Illust> = {
             when (type) {
-                MangaContentType.MANGA -> pixivRepository.api.getRecommendedManga()
-                MangaContentType.ILLUST -> pixivRepository.api.getRecommendedIllusts(includeRanking = true)
-                MangaContentType.UGOIRA -> pixivRepository.api.searchIllusts(
-                    word = UGOIRA_TAG,
-                    // 显式最新排序，避免服务端默认排序导致刷新重复旧序。
-                    sort = "date_desc",
-                    contentType = UGOIRA_CONTENT_TYPE,
-                )
+                MangaContentType.MANGA -> feeds.recommendedManga()
+                MangaContentType.ILLUST -> feeds.recommendedIllusts()
+                MangaContentType.UGOIRA -> feeds.recentUgoira()
             }
         }
         pagedFor(type).loadFirstPage(
             refresh = refresh,
             fetch = fetch,
-            fetchNext = { pixivRepository.api.getNextIllusts(it) },
+            fetchNext = feeds::nextIllusts,
         )
     }
 
@@ -102,10 +97,4 @@ class MangaViewModel @Inject constructor(
     /** nowFavorite 是目标状态（组件回调传入），无需先读本地缓存。 */
     fun toggleIllustFavorite(illustId: Long, nowFavorite: Boolean) =
         favoriteActions.toggleIllustFavoriteSilent(viewModelScope, illustId, nowFavorite)
-
-    companion object {
-        /** 无专门动图推荐接口，只能靠高频 tag 过滤出纯动图（避免空词搜索）。 */
-        private const val UGOIRA_TAG = "動画"
-        private const val UGOIRA_CONTENT_TYPE = "ugoira"
-    }
 }
