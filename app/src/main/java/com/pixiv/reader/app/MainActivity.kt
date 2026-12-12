@@ -1,7 +1,6 @@
 package com.pixiv.reader.app
 
 import android.Manifest
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -32,21 +31,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
@@ -77,15 +64,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.toRoute
 import com.pixiv.reader.app.navigation.AppNavigator
-import com.pixiv.reader.app.navigation.IllustDestination
-import com.pixiv.reader.app.navigation.NovelDestination
-import com.pixiv.reader.app.navigation.NovelSeriesDestination
-import com.pixiv.reader.app.navigation.MangaSeriesDestination
-import com.pixiv.reader.app.navigation.UserDestination
-import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.pixiv.api.network.PixivLang
 import com.pixiv.reader.app.navigation.PixivNavGraph
@@ -93,7 +72,6 @@ import com.pixiv.reader.app.security.AppLockOverlay
 import com.pixiv.reader.core.common.parse.PixivLinkType
 import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
-import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
@@ -114,13 +92,10 @@ import com.pixiv.reader.core.network.update.AppUpdateDownloader
 import com.pixiv.reader.core.network.update.AppUpdateVersion
 import com.pixiv.reader.core.network.update.UpdateDownloadState
 import com.pixiv.reader.core.ui.R as CoreUiR
-import com.pixiv.reader.core.ui.component.command.CommandAction
-import com.pixiv.reader.core.ui.component.command.CommandPaletteDialog
 import com.pixiv.reader.core.ui.component.feedback.LocalIsOnline
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.LocalOpenDownloads
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
-import com.pixiv.reader.core.ui.component.feedback.NotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.core.ui.component.feedback.OfflineStatusBanner
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
@@ -519,87 +494,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             if (commandPaletteOpen && isLoggedIn) {
-                                val cmdActions = listOf(
-                                    CommandAction(
-                                        id = "cmd_search",
-                                        title = stringResource(R.string.cmd_nav_search),
-                                        icon = Icons.Filled.Search,
-                                        keywords = "search discover find 发现 搜索",
-                                        onRun = { navController.navigate("main?search=") { launchSingleTop = true } },
-                                    ),
-                                    CommandAction(
-                                        id = "cmd_bookmarks",
-                                        title = stringResource(R.string.cmd_nav_bookmarks),
-                                        icon = Icons.Filled.Favorite,
-                                        keywords = "bookmark favorite 收藏",
-                                        onRun = { navController.navigate(com.pixiv.reader.app.navigation.ROUTE_BOOKMARKS) { launchSingleTop = true } },
-                                    ),
-                                    CommandAction(
-                                        id = "cmd_downloads",
-                                        title = stringResource(R.string.cmd_nav_downloads),
-                                        icon = Icons.Filled.Download,
-                                        keywords = "download offline 下载 离线",
-                                        onRun = ::openDownloadsRoute,
-                                    ),
-                                    CommandAction(
-                                        id = "cmd_read_later",
-                                        title = stringResource(R.string.cmd_nav_read_later),
-                                        icon = Icons.Filled.Schedule,
-                                        keywords = "read later 稍后再看",
-                                        onRun = { navController.navigate(com.pixiv.reader.app.navigation.ROUTE_READ_LATER) { launchSingleTop = true } },
-                                    ),
-                                    CommandAction(
-                                        id = "cmd_history",
-                                        title = stringResource(R.string.cmd_nav_history),
-                                        icon = Icons.Filled.History,
-                                        keywords = "history 历史",
-                                        onRun = { navController.navigate(com.pixiv.reader.app.navigation.ROUTE_HISTORY) { launchSingleTop = true } },
-                                    ),
-                                    CommandAction(
-                                        id = "cmd_watchlist",
-                                        title = stringResource(R.string.cmd_nav_watchlist),
-                                        icon = Icons.Filled.Bookmark,
-                                        keywords = "watchlist 追更",
-                                        onRun = { navController.navigate(com.pixiv.reader.app.navigation.ROUTE_WATCHLIST) { launchSingleTop = true } },
-                                    ),
-                                    CommandAction(
-                                        id = "cmd_notifications",
-                                        title = stringResource(R.string.cmd_nav_notifications),
-                                        icon = Icons.Filled.Notifications,
-                                        keywords = "notification message 通知 消息",
-                                        onRun = { navController.navigate(com.pixiv.reader.app.navigation.ROUTE_NOTIFICATION) { launchSingleTop = true } },
-                                    ),
-                                    CommandAction(
-                                        id = "cmd_blocked",
-                                        title = stringResource(R.string.cmd_nav_blocked),
-                                        icon = Icons.Filled.Block,
-                                        keywords = "block mute filter 屏蔽 过滤",
-                                        onRun = { navController.navigate(com.pixiv.reader.app.navigation.ROUTE_BLOCKED) { launchSingleTop = true } },
-                                    ),
-                                    CommandAction(
-                                        id = "cmd_comic",
-                                        title = stringResource(R.string.cmd_nav_comic),
-                                        icon = Icons.AutoMirrored.Filled.MenuBook,
-                                        keywords = "comic 漫画",
-                                        onRun = { navController.navigate(com.pixiv.reader.app.navigation.ROUTE_COMIC_HOME) { launchSingleTop = true } },
-                                    ),
-                                    CommandAction(
-                                        id = "cmd_fanbox",
-                                        title = stringResource(R.string.cmd_nav_fanbox),
-                                        icon = Icons.Filled.Star,
-                                        keywords = "fanbox 赞助",
-                                        onRun = { navController.navigate(com.pixiv.reader.app.navigation.ROUTE_FANBOX_HOME) { launchSingleTop = true } },
-                                    ),
-                                )
-                                CommandPaletteDialog(
-                                    actions = cmdActions,
+                                AppCommandPalette(
+                                    navigator = navigator,
+                                    onDownloads = ::openDownloadsRoute,
                                     onDismiss = { commandPaletteOpen = false },
-                                    onOpenIllust = navigator::openIllust,
-                                    onOpenNovel = navigator::openNovel,
-                                    onOpenUser = navigator::openUser,
-                                    onOpenSeries = navigator::openSeries,
-                                    onOpenMangaSeries = navigator::openMangaSeries,
-                                    onSearchKeyword = { kw -> navController.navigate("main?search=${Uri.encode(kw)}") },
                                 )
                             }
                             // 置于 LocalNotificationHostState 提供域外层，由根宿主统一在右上角安全区渲染
@@ -793,76 +691,6 @@ private fun StandardFontSize(fontScale: Float?, content: @Composable () -> Unit)
         }
         return Intent(Intent.ACTION_VIEW, Uri.parse("pixiv://$host/$id"))
     }
-}
-
-private fun checkClipboardLink(
-    context: Context,
-    navController: NavHostController,
-    notificationState: NotificationHostState,
-    lastHandledClip: MutableState<String?>,
-) {
-    val text = readClipboardText(context) ?: return
-    val link = PixivUrlParser.parse(text) ?: return
-    if (text == lastHandledClip.value) return
-    val currentEntry = navController.currentBackStackEntry
-    val alreadyOnTarget = when (link.type) {
-        PixivLinkType.ILLUST -> currentEntry?.destination?.hasRoute<IllustDestination>() == true &&
-            currentEntry.toRoute<IllustDestination>().illustId == link.id
-        PixivLinkType.NOVEL -> currentEntry?.destination?.hasRoute<NovelDestination>() == true &&
-            currentEntry.toRoute<NovelDestination>().novelId == link.id
-        PixivLinkType.SERIES -> currentEntry?.destination?.hasRoute<NovelSeriesDestination>() == true &&
-            currentEntry.toRoute<NovelSeriesDestination>().seriesId == link.id
-        PixivLinkType.MANGA_SERIES -> currentEntry?.destination?.hasRoute<MangaSeriesDestination>() == true &&
-            currentEntry.toRoute<MangaSeriesDestination>().seriesId == link.id
-        PixivLinkType.USER -> currentEntry?.destination?.hasRoute<UserDestination>() == true &&
-            currentEntry.toRoute<UserDestination>().userId == link.id
-        PixivLinkType.TAG -> false
-    }
-    if (alreadyOnTarget) {
-        lastHandledClip.value = text
-        return
-    }
-    val message = when (link.type) {
-        PixivLinkType.ILLUST -> context.getString(R.string.clipboard_link_illust)
-        PixivLinkType.NOVEL -> context.getString(R.string.clipboard_link_novel)
-        PixivLinkType.SERIES -> context.getString(R.string.clipboard_link_series)
-        PixivLinkType.MANGA_SERIES -> context.getString(R.string.clipboard_link_manga_series)
-        PixivLinkType.USER -> context.getString(R.string.clipboard_link_user)
-        PixivLinkType.TAG -> context.getString(R.string.clipboard_link_tag, link.tag.orEmpty())
-    }
-    // 展示一次即记住，避免用户忽略或划掉后每次回前台反复弹窗打扰
-    lastHandledClip.value = text
-    notificationState.show(
-        text = message,
-        type = NotificationType.Info,
-        actionText = context.getString(R.string.clipboard_link_open),
-        onAction = {
-            val navigator = AppNavigator(navController)
-            when (link.type) {
-                PixivLinkType.ILLUST -> navigator.openIllust(link.id)
-                PixivLinkType.NOVEL -> navigator.openNovel(link.id)
-                PixivLinkType.SERIES -> navigator.openSeries(link.id)
-                PixivLinkType.MANGA_SERIES -> navigator.openMangaSeries(link.id)
-                PixivLinkType.USER -> navigator.openUser(link.id)
-                PixivLinkType.TAG -> navController.navigate("main?search=${Uri.encode(link.tag.orEmpty())}")
-            }
-        },
-    )
-}
-
-private fun readClipboardText(context: Context): String? {
-    val clip =
-        (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager) ?: return null
-    val items = clip.primaryClip ?: return null
-    for (i in 0 until items.itemCount) {
-        val item = items.getItemAt(i) ?: continue
-        val text = item.text?.toString()
-        if (!text.isNullOrBlank()) return text
-        // 部分 App 分享链接存在 uri 项而非 text 项
-        val uriText = item.uri?.toString()
-        if (!uriText.isNullOrBlank() && uriText.startsWith("http")) return uriText
-    }
-    return null
 }
 
 
