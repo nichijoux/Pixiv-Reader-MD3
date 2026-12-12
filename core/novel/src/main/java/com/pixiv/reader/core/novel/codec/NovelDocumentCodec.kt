@@ -2,13 +2,11 @@ package com.pixiv.reader.core.novel.codec
 
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
+import com.pixiv.reader.core.novel.model.assignCharRanges
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * NovelDocument 编解码（JSON）。导出小说时把解析后的文档序列化进下载条目的 payloadJson，重试/恢复时直接反序列化重建，
- * 无需重新拉取解析。用 Android 内置 org.json（零额外依赖）；图片块只存最终 URL，图片文件未缓存时渲染层显示占位。
- */
+/** 导出断点保留正文和图片 URL，字符区间在恢复时按原文重建。 */
 object NovelDocumentCodec {
 
     /** 块类型编码：`p` 段落 / `h` 标题(带 level) / `q` 引用 / `i` 图片(带 url/caption) / `s` 分隔线。 */
@@ -78,6 +76,6 @@ object NovelDocumentCodec {
                 }
             }
         }
-        NovelDocument(blocks = blocks, fullText = fullText, textLength = textLength)
+        NovelDocument(blocks = assignCharRanges(blocks), fullText = fullText, textLength = textLength)
     }.getOrNull()
 }

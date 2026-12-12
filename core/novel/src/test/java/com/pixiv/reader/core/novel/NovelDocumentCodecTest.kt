@@ -26,6 +26,8 @@ class NovelDocumentCodecTest {
         val restored = NovelDocumentCodec.decode(NovelDocumentCodec.encode(document))
         assertNotNull(restored)
         assertEquals(5, restored!!.blocks.size)
+        assertEquals(listOf(0, 4, 7, 0, 0), restored.blocks.map { it.startChar })
+        assertEquals(listOf(3, 6, 9, 0, 0), restored.blocks.map { it.endChar })
         assertEquals("第一段", (restored.blocks[0] as NovelBlock.Paragraph).text)
         assertEquals(3, (restored.blocks[1] as NovelBlock.Heading).level)
         assertEquals("引用", (restored.blocks[2] as NovelBlock.Quote).text)
