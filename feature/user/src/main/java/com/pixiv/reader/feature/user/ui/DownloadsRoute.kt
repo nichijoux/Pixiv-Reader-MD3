@@ -167,7 +167,7 @@ fun DownloadsRoute(
     var exportingLinks by remember { mutableStateOf(false) }
     val pagerState = rememberPagerState(pageCount = { DownloadFilter.entries.size })
     val downloadsByType = remember(entries) {
-        entries.filter { it.targetType in DOWNLOAD_TARGET_TYPES }
+        entries.asSequence().filter { it.targetType in DOWNLOAD_TARGET_TYPES }
             .groupBy { if (it.targetType == "novel") DownloadFilter.NOVEL else DownloadFilter.ILLUST }
             .mapValues { (_, values) -> values.sortedBy { downloadQueuePriority(it.status) } }
     }
@@ -179,7 +179,7 @@ fun DownloadsRoute(
 
     fun exportUrls(share: Boolean) {
         if (exportingLinks) return
-        val targets = activeTabEntries.filter { it.targetType != "novel" }
+        val targets = if (currentTab == DownloadFilter.ILLUST) activeTabEntries else emptyList()
         if (targets.isEmpty()) {
             scope.launch {
                 notificationHostState.show(context.getString(R.string.downloads_export_links_empty), NotificationType.Info)

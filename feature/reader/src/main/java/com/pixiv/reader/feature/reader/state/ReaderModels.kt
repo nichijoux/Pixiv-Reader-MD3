@@ -43,7 +43,7 @@ sealed class PageElement {
     }
 }
 
-/** 具备半开全文字符区间 [startChar, endChar) 的分页单元（负值视为无效），供 [indexForChar] 统一查找。 */
+/** [indexForChar] 要求按正文顺序排列，纯图片页沿用上一页结束偏移，区间可为空。 */
 internal interface CharAnchored {
     val startChar: Int
     val endChar: Int
@@ -84,7 +84,7 @@ fun buildSpreads(pages: List<ReaderPage>, columns: Int): List<ReaderSpread> {
     return if (columns <= 1) {
         pages.map { ReaderSpread(left = it, right = null, columns = 1) }
     } else {
-        pages.chunked(2).map { pair ->
+        pages.chunked(2) { pair ->
             ReaderSpread(
                 left = pair.getOrNull(0),
                 right = pair.getOrNull(1),

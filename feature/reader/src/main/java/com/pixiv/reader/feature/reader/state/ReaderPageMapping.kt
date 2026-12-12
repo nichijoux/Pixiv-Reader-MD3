@@ -1,15 +1,15 @@
 package com.pixiv.reader.feature.reader.state
 
 internal fun <T : CharAnchored> List<T>.indexForChar(offset: Int): Int {
-    if (isEmpty()) return 0
-    val index = indexOfFirst { page ->
-        page.startChar >= 0 && page.endChar >= 0 &&
-                offset >= page.startChar && offset < page.endChar
+    if (offset < 0 || isEmpty() || last().endChar == 0) return 0
+    // 分页器按正文顺序产生不重叠区间。跳过同一锚点的空页，字符间隙落在前一页。
+    var low = 0
+    var high = size
+    while (low < high) {
+        val mid = (low + high) ushr 1
+        if (this[mid].endChar <= offset) low = mid + 1 else high = mid
     }
-    if (index >= 0) return index
-    val lastLe = lastOrNull { page -> page.startChar in 0..offset }
-        ?: first()
-    return indexOf(lastLe)
+    return if (low < size && this[low].startChar <= offset) low else (low - 1).coerceAtLeast(0)
 }
 
 fun List<ReaderPage>.pageIndexForChar(charOffset: Int): Int = indexForChar(charOffset)

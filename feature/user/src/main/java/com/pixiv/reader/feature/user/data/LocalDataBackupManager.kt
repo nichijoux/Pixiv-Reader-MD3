@@ -94,13 +94,7 @@ class LocalDataBackupManager @Inject constructor(
             }
 
             val progressEntities = doc.readingProgress.orEmpty().mapNotNull { it.toEntityOrNull() }
-            if (progressEntities.isNotEmpty()) {
-                val merged = progressEntities.filter { incoming ->
-                    val existing = readingProgressDao.getByNovel(incoming.novelId, "")
-                    existing == null || incoming.updatedAt >= existing.updatedAt
-                }
-                if (merged.isNotEmpty()) readingProgressDao.upsertAll(merged)
-            }
+            if (progressEntities.isNotEmpty()) readingProgressDao.mergeOnlineProgress(progressEntities)
 
             BackupSummary(
                 historyCount = historyEntities.size,

@@ -71,12 +71,9 @@ class ComicReaderViewModel @Inject constructor(
                 // 两步流：viewer 页 salt → read_v4；失败走统一错误态
                 val episode = comicRepository.fetchReadEpisode(episodeId)
                 if (gen != loadGeneration) return@launch
-                _state.value = ComicReaderUiState.Ready(
-                    episode = episode,
-                    pages = episode.pages.orEmpty().map { ComicPageUi.Loading },
-                )
-                // 页数据齐了才排产；逐页协程 + loader 内信号量限流
-                episode.pages.orEmpty().forEachIndexed { index, page -> launchPageLoad(gen, index, page) }
+                val pages = episode.pages.orEmpty()
+                _state.value = ComicReaderUiState.Ready(episode, List(pages.size) { ComicPageUi.Loading })
+                pages.forEachIndexed { index, page -> launchPageLoad(gen, index, page) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -90,7 +87,7 @@ class ComicReaderViewModel @Inject constructor(
     fun retryPage(index: Int) {
         val ready = _state.value as? ComicReaderUiState.Ready ?: return
         val page = ready.episode.pages?.getOrNull(index) ?: return
-        if (ready.pages.getOrNull(index) is ComicPageUi.Ready) return
+        if (ready.pages.getOrNull(index) != ComicPageUi.Failed) return
         updatePage(index, ComicPageUi.Loading)
         launchPageLoad(loadGeneration, index, page)
     }

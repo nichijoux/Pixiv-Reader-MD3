@@ -253,7 +253,7 @@ fun ViewerRoute(
             activeOverlay = ViewerOverlay.GIF_EXPORT
         } else {
             activeOverlay = null
-            pages.getOrNull(currentIndex)?.let(viewModel::download)
+            viewModel.download(currentIndex)
         }
     }
     val notificationHostState = rememberNotificationHostState()

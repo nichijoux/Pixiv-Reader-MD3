@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -368,11 +369,12 @@ private fun FanboxPostCard(post: FanboxPost, onClick: () -> Unit, modifier: Modi
                         modifier = Modifier.padding(top = Spacing.xs),
                     )
                 }
-                // 列表密度优先，不上 chip
-                val tags = post.tags.orEmpty().filter { it.isNotEmpty() }
+                val tags = remember(post.tags) {
+                    post.tags.orEmpty().asSequence().filter(String::isNotEmpty).joinToString("  ") { "#$it" }
+                }
                 if (tags.isNotEmpty()) {
                     Text(
-                        text = tags.joinToString("  ") { "#$it" },
+                        text = tags,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -538,7 +540,7 @@ private fun FanboxCreatorCard(creator: FanboxCreator, onClick: () -> Unit, modif
                     modifier = Modifier.padding(top = Spacing.xs),
                 )
             }
-            val previews = creator.profileItems.orEmpty().take(4)
+            val previews = remember(creator.profileItems) { creator.profileItems.orEmpty().take(4) }
             if (previews.isNotEmpty()) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),

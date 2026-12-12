@@ -35,9 +35,13 @@ data class PixivNetwork(
     }
 
     companion object {
+        private val hostLabel = Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+        private val whitespace = Regex("\\s+")
+        private val ipv4Octet = Regex("[0-9]{1,3}")
+
         fun checkHost(host: String): String {
             require(host.length in 1..253 && host.split('.').all { label ->
-                label.matches(Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"))
+                label.matches(hostLabel)
             })
             return host.lowercase()
         }
@@ -49,13 +53,13 @@ data class PixivNetwork(
 
         fun staticDns(entries: String, fallback: Dns = Dns.SYSTEM): Dns {
             val addresses = entries.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.map { line ->
-                val fields = line.split(Regex("\\s+"))
+                val fields = line.split(whitespace)
                 require(fields.size == 2)
                 val host = checkHost(fields[0])
                 val octets = fields[1].split('.')
-                require(octets.size == 4 && octets.all { it.matches(Regex("[0-9]{1,3}")) && it.toInt() <= 255 })
+                require(octets.size == 4 && octets.all { it.matches(ipv4Octet) && it.toInt() <= 255 })
                 host to InetAddress.getByAddress(octets.map { it.toInt().toByte() }.toByteArray())
-            }.toList().groupBy({ it.first }, { it.second })
+            }.groupBy({ it.first }, { it.second })
             require(addresses.isNotEmpty())
             return object : Dns {
                 override fun lookup(hostname: String) = addresses[hostname.lowercase()] ?: fallback.lookup(hostname)

@@ -222,24 +222,23 @@ class DownloadCompletionNotifier internal constructor(
         dao: BatchDownloadDao,
     ) {
         mutex.withLock {
-            val activeNow = batches.filter {
+            val activeNow = batches.asSequence().filter {
                 it.isActive && it.status != BatchDownloadEntity.STATUS_PAUSED_AUTH
-            }
-            val activeIds = activeNow.map { it.id }.toSet()
+            }.associateBy { it.id }
 
             // 已离开活跃态的批次撤销独立进度通知；冷启动首快照对近期非活跃批次也补撤一次防重启残留
             activeBatchSnapshots.keys.forEach { prevId ->
-                if (prevId !in activeIds) {
+                if (prevId !in activeNow) {
                     notificationSink.cancelBatchProgress(prevId)
                 }
             }
             if (!batchInitialized) {
-                batches.filter { it.id !in activeIds }.take(10).forEach { stale ->
+                batches.asSequence().filter { it.id !in activeNow }.take(10).forEach { stale ->
                     notificationSink.cancelBatchProgress(stale.id)
                 }
                 batchInitialized = true
             }
-            activeNow.forEach { batch ->
+            activeNow.values.forEach { batch ->
                 val prev = activeBatchSnapshots[batch.id]
                 if (prev == null ||
                     prev.status != batch.status ||
@@ -249,7 +248,7 @@ class DownloadCompletionNotifier internal constructor(
                     notificationSink.showBatchProgress(batch)
                 }
             }
-            activeBatchSnapshots = activeNow.associateBy { it.id }
+            activeBatchSnapshots = activeNow
             batchActive = activeNow.isNotEmpty()
             _hasActiveDownloads.value = regularActive || batchActive
 

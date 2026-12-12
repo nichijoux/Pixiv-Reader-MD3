@@ -8,9 +8,44 @@ import com.pixiv.reader.feature.reader.state.pageIndexForChar
 import com.pixiv.reader.feature.reader.state.spreadIndexForChar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReaderPageMappingTest {
+
+    @Test
+    fun `十万页按字符定位只需对数次读取`() {
+        var reads = 0
+        val large = object : AbstractList<ReaderPage>() {
+            override val size = 100_000
+            override fun get(index: Int): ReaderPage {
+                reads++
+                return ReaderPage(index * 10, index * 10 + 8, emptyList())
+            }
+        }
+        assertEquals(88_888, large.pageIndexForChar(888_889))
+        assertTrue(reads <= 19)
+    }
+
+    @Test
+    fun `纯图片章节没有字符位置时从第一屏打开`() {
+        val images = List(5) { ReaderPage(0, 0, emptyList()) }
+        assertEquals(0, images.pageIndexForChar(0))
+        assertEquals(0, buildSpreads(images, 2).spreadIndexForChar(0))
+    }
+
+    @Test
+    fun `空页共享锚点时命中正文而间隙保留前页`() {
+        val mixed = listOf(
+            ReaderPage(0, 8, emptyList()),
+            ReaderPage(8, 8, emptyList()),
+            ReaderPage(8, 20, emptyList()),
+            ReaderPage(22, 30, emptyList()),
+        )
+        assertEquals(2, mixed.pageIndexForChar(8))
+        assertEquals(2, mixed.pageIndexForChar(21))
+        assertEquals(1, buildSpreads(mixed, 2).spreadIndexForChar(8))
+    }
 
     private val pages = listOf(
         ReaderPage(startChar = 0, endChar = 100, elements = emptyList()),

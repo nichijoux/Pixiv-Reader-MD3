@@ -339,6 +339,21 @@ p { text-indent: 2em; }"""
     }
 
     @Test
+    fun `EPUB 按章节和插图序号匹配且同序号优先采用第一张`() {
+        val chapters = (1L..2L).map { id ->
+            sampleNovel(id, "章节$id") to document(NovelBlock.Image("image"))
+        }
+        val images = listOf("img_1_0.png", "img_0_0.jpg", "img_0_0.webp").map {
+            ExportImage(it, byteArrayOf(1))
+        }
+        val bytes = buildEpub(chapters, null, images, sampleCss)
+        val first = readChapter(bytes, 1)
+        assertTrue(first.contains("img_0_0.jpg"))
+        assertFalse(first.contains("img_0_0.webp"))
+        assertTrue(readChapter(bytes, 2).contains("img_1_0.png"))
+    }
+
+    @Test
     fun `buildEpub 章标题拆第N章徽标与章题并引用样式`() {
         val chapters = listOf(
             sampleNovel(1L, "第一章 奈菲妮丝篇") to document(NovelBlock.Paragraph("内容")),

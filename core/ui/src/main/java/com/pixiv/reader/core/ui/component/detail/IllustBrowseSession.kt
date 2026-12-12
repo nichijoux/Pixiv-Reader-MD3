@@ -26,24 +26,24 @@ object IllustBrowseSessionStore {
             clear()
             return
         }
-        val unique = ArrayList<Illust>(illusts.size)
-        val seen = HashSet<Long>(illusts.size)
+        val window = ArrayDeque<Illust>(MAX_SESSION_ITEMS)
+        val seen = HashSet<Long>()
+        var rawIndex = -1
         for (illust in illusts) {
-            if (illust.id > 0L && seen.add(illust.id)) {
-                unique.add(illust)
-            }
+            if (illust.id <= 0L || !seen.add(illust.id)) continue
+            if (illust.id == clickedId) rawIndex = seen.size - 1
+            if (window.size == MAX_SESSION_ITEMS) window.removeFirst()
+            window.addLast(illust)
+            // 点击项右侧已够半窗后，后续作品不再影响窗口位置。
+            if (rawIndex >= 0 && seen.size >= rawIndex + MAX_SESSION_ITEMS / 2 &&
+                window.size == MAX_SESSION_ITEMS
+            ) break
         }
-        val rawIndex = unique.indexOfFirst { it.id == clickedId }
-        if (rawIndex < 0 || unique.size <= 1) {
+        if (rawIndex < 0 || window.size <= 1) {
             clear()
             return
         }
-        // 超长列表按点击位置窗口裁剪，避免持有过大列表与种子映射
-        val halfWindow = MAX_SESSION_ITEMS / 2
-        val start = (rawIndex - halfWindow).coerceAtLeast(0)
-        val endExclusive = (start + MAX_SESSION_ITEMS).coerceAtMost(unique.size)
-        val adjustedStart = (endExclusive - MAX_SESSION_ITEMS).coerceAtLeast(0)
-        val window = unique.subList(adjustedStart, endExclusive)
+        val adjustedStart = seen.size - window.size
         val ids = window.map { it.id }
         val seeds = HashMap<Long, HeroSeed>(window.size)
         for (illust in window) {

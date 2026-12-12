@@ -69,19 +69,17 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun startLogin() {
+    fun startLogin() = openLoginPage(sessionRepository::buildLoginUrl)
+
+    fun startProvisionalAccount() = openLoginPage(sessionRepository::buildProvisionalAccountUrl)
+
+    private fun openLoginPage(buildUrl: () -> String) {
         if (_uiState.value is AuthUiState.Loading) return
         viewModelScope.launch {
             _uiState.value = AuthUiState.Loading
-            val url = sessionRepository.buildLoginUrl()
+            val url = buildUrl()
             _uiState.value = AuthUiState.Idle
             _events.send(AuthEvent.OpenLoginPage(url))
-        }
-    }
-
-    fun startProvisionalAccount() {
-        viewModelScope.launch {
-            _events.send(AuthEvent.OpenLoginPage(sessionRepository.buildProvisionalAccountUrl()))
         }
     }
 

@@ -3,6 +3,7 @@ package com.pixiv.reader.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.gson.reflect.TypeToken
+import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.reader.core.network.favorite.FavoriteActions
@@ -50,10 +51,7 @@ class HomeViewModel @Inject constructor(
     init {
         snapshotRestoreJob = restoreSnapshots()
         loadTrendingTags()
-        viewModelScope.launch {
-            snapshotRestoreJob.join()
-            loadRecommend().join()
-        }
+        retry(HomeTab.RECOMMEND)
     }
 
     private fun restoreSnapshots(): Job = viewModelScope.launch {
@@ -67,112 +65,46 @@ class HomeViewModel @Inject constructor(
 
     fun selectTab(tab: HomeTab) {
         _tab.value = tab
-        when (tab) {
-            HomeTab.RECOMMEND -> {
-                if (recommendPaged.items.value.isEmpty() && !recommendPaged.isLoading.value) {
-                    loadRecommend()
-                }
-            }
-            HomeTab.FOLLOW -> {
-                val shouldLoad = followingPaged.items.value.isEmpty() || followingPaged.isStale.value
-                if (shouldLoad && !followingPaged.isLoading.value) {
-                    loadFollowing()
-                }
-            }
-        }
+        val page = pagedFor(tab)
+        if (page.items.value.isEmpty() || page.isStale.value) retry(tab)
+    }
+
+    private fun pagedFor(tab: HomeTab) = when (tab) {
+        HomeTab.RECOMMEND -> recommendPaged
+        HomeTab.FOLLOW -> followingPaged
     }
 
     fun loadMore(targetTab: HomeTab = _tab.value) {
-        viewModelScope.launch {
-            when (targetTab) {
-                HomeTab.RECOMMEND -> recommendPaged.loadMore()
-                HomeTab.FOLLOW -> followingPaged.loadMore()
-            }
-        }
+        viewModelScope.launch { pagedFor(targetTab).loadMore() }
     }
 
     fun retry(targetTab: HomeTab = _tab.value) {
-        when (targetTab) {
-            HomeTab.RECOMMEND -> loadRecommend()
-            HomeTab.FOLLOW -> loadFollowing()
-        }
-    }
-
-    /**
-     * fetch 内含快照回写；返回 [Job] 供调用方 join 等网络真正结束。
-     */
-    private fun loadRecommend(): Job {
-        return viewModelScope.launch {
-            recommendPaged.loadInitial(
-                fetch = {
-                    pixivRepository.api.getRecommendedIllusts(includeRanking = true).also { page ->
-                        snapshotStore.save(FeedSnapshotStore.KEY_HOME_RECOMMEND, page.items, illustListType, page.nextPageUrl)
-                    }
-                },
-                fetchNext = { pixivRepository.api.getNextIllusts(it) },
-            )
-        }
-    }
-
-    /**
-     * fetch 内含快照回写；返回 [Job] 供调用方 join 等网络真正结束。
-     */
-    private fun loadFollowing(): Job {
-        return viewModelScope.launch {
+        viewModelScope.launch {
             snapshotRestoreJob.join()
-            followingPaged.loadInitial(
-                fetch = {
-                    pixivRepository.api.getFollowingIllusts("all").also { page ->
-                        snapshotStore.save(FeedSnapshotStore.KEY_HOME_FOLLOW, page.items, illustListType, page.nextPageUrl)
-                    }
-                },
-                fetchNext = { pixivRepository.api.getNextIllusts(it) },
-            )
+            pagedFor(targetTab).loadInitial({ fetchPage(targetTab) }, ::fetchNext)
         }
     }
 
-    /**
-     * 重拉当前 Tab 第一页，等网络结束后才复位指示（防重入）。复用 load* 使其 fetch 顺带回写快照——
-     * 刷新后的数据即下次冷启动的秒开内容。
-     */
+    private suspend fun fetchPage(tab: HomeTab): Pageable<Illust> {
+        val (key, page) = when (tab) {
+            HomeTab.RECOMMEND -> FeedSnapshotStore.KEY_HOME_RECOMMEND to
+                pixivRepository.api.getRecommendedIllusts(includeRanking = true)
+            HomeTab.FOLLOW -> FeedSnapshotStore.KEY_HOME_FOLLOW to
+                pixivRepository.api.getFollowingIllusts("all")
+        }
+        snapshotStore.save(key, page.items, illustListType, page.nextPageUrl)
+        return page
+    }
+
+    private suspend fun fetchNext(url: String) = pixivRepository.api.getNextIllusts(url)
+
     fun pullRefresh(targetTab: HomeTab = _tab.value) {
         if (_isRefreshing.value) return
         viewModelScope.launch {
             _isRefreshing.value = true
             try {
-                when (targetTab) {
-                    HomeTab.RECOMMEND -> {
-                        recommendPaged.refreshPreserving(
-                            fetch = {
-                                pixivRepository.api.getRecommendedIllusts(includeRanking = true).also { page ->
-                                    snapshotStore.save(
-                                        FeedSnapshotStore.KEY_HOME_RECOMMEND,
-                                        page.items,
-                                        illustListType,
-                                        page.nextPageUrl,
-                                    )
-                                }
-                            },
-                            fetchNext = { pixivRepository.api.getNextIllusts(it) },
-                        )
-                    }
-
-                    HomeTab.FOLLOW -> {
-                        followingPaged.refreshPreserving(
-                            fetch = {
-                                pixivRepository.api.getFollowingIllusts("all").also { page ->
-                                    snapshotStore.save(
-                                        FeedSnapshotStore.KEY_HOME_FOLLOW,
-                                        page.items,
-                                        illustListType,
-                                        page.nextPageUrl,
-                                    )
-                                }
-                            },
-                            fetchNext = { pixivRepository.api.getNextIllusts(it) },
-                        )
-                    }
-                }
+                snapshotRestoreJob.join()
+                pagedFor(targetTab).refreshPreserving({ fetchPage(targetTab) }, ::fetchNext)
             } finally {
                 _isRefreshing.value = false
             }
@@ -184,6 +116,7 @@ class HomeViewModel @Inject constructor(
             runCatching { pixivRepository.api.getTrendingTags("illust") }
                 .onSuccess { tags ->
                     val top = tags.trend_tags.take(10)
+                    snapshotRestoreJob.join()
                     _trendingTags.value = top
                     snapshotStore.save(FeedSnapshotStore.KEY_HOME_TAGS, top, tagListType)
                 }

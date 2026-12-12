@@ -323,7 +323,7 @@ class IllustViewModel @Inject constructor(
             currentCoroutineContext().ensureActive()
             // 网页接口按原页序给出尺寸，保留缺失尺寸的已有页面。
             if (sizes.isEmpty()) return
-            _pages.value = _pages.value.mapIndexed { index, page ->
+            val resolved = _pages.value.mapIndexed { index, page ->
                 val size = sizes.getOrNull(index)
                 if (size != null && size.width > 0 && size.height > 0) {
                     page.copy(width = size.width, height = size.height)
@@ -331,6 +331,8 @@ class IllustViewModel @Inject constructor(
                     page
                 }
             }
+            _pages.value = resolved
+            detailCache[requestedId]?.let { detailCache[requestedId] = it.copy(pages = resolved) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

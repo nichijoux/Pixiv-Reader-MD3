@@ -19,6 +19,73 @@ private data class FakePage<T>(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PagedStateTest {
+    @Test
+    fun `撤销保留后续分页和其他删除且不能跨查询恢复`() = runTest {
+        val state = PagedState<Int> { it }
+        state.loadInitial({ FakePage(listOf(1, 2, 3), "next") }, { FakePage(listOf(4)) })
+        val restore = checkNotNull(state.removeByKey(2))
+        state.removeByKey(3)
+        state.loadMore()
+        restore()
+        restore()
+        assertEquals(listOf(1, 2, 4), state.items.value)
+        val old = checkNotNull(state.removeByKey(1))
+        state.reset()
+        state.restoreSnapshot(listOf(7), null)
+        old()
+        assertEquals(listOf(7), state.items.value)
+    }
+
+    @Test
+    fun `静默刷新失败后仍能撤销而成功替换后不能插回旧项`() = runTest {
+        val state = PagedState<Int> { it }
+        state.restoreSnapshot(listOf(1, 2), null)
+        val restore = checkNotNull(state.removeByKey(1))
+        state.refreshPreserving({ error("失败") }, { FakePage(emptyList()) })
+        restore()
+        assertEquals(listOf(1, 2), state.items.value)
+        val old = checkNotNull(state.removeByKey(2))
+        state.refreshPreserving({ FakePage(listOf(7)) }, { FakePage(emptyList()) })
+        old()
+        assertEquals(listOf(7), state.items.value)
+    }
+
+    @Test
+    fun `连续分页只提取新增页的键并保留空键`() = runTest {
+        var calls = 0
+        val state = PagedState<Int> { id ->
+            calls++
+            id.takeIf { it > 0 }
+        }
+        state.loadInitial(
+            fetch = { FakePage(listOf(1, 1, 0), "2") },
+            fetchNext = { FakePage(listOf(1, it.toInt(), 0), (it.toInt() + 1).toString()) },
+        )
+        repeat(99) { state.loadMore() }
+        assertEquals(300, calls)
+        assertEquals((1..100).flatMap { listOf(it, 0) }, state.items.value)
+        state.updateItems { it.filterNot { id -> id == 1 } + 101 }
+        state.loadMore()
+        assertEquals(1, state.items.value.count { it == 1 })
+        assertEquals(1, state.items.value.count { it == 101 })
+    }
+
+    @Test
+    fun `静默刷新期间不能串用旧游标且失败后沿用旧请求`() = runTest {
+        val state = PagedState<Int> { it }
+        state.loadInitial({ FakePage(listOf(1), "old") }, { FakePage(listOf(2)) })
+        val wait = CompletableDeferred<FakePage<Int>>()
+        val job = launch {
+            state.refreshPreserving({ wait.await() }, { FakePage(listOf(99)) })
+        }
+        runCurrent()
+        state.loadMore()
+        assertEquals(listOf(1), state.items.value)
+        wait.completeExceptionally(IllegalStateException("刷新失败"))
+        job.join()
+        state.loadMore()
+        assertEquals(listOf(1, 2), state.items.value)
+    }
 
     @Test
     fun `loadInitial populates items and hasMore from next_url`() = runTest {

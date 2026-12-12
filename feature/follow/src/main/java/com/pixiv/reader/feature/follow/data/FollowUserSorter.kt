@@ -18,7 +18,7 @@ object FollowUserSorter {
     private val nameCollator: Collator =
         Collator.getInstance(Locale.CHINA).apply { strength = Collator.PRIMARY }
 
-    private val nameAsc = Comparator<UserPreview> { a, b ->
+    private fun byName(descending: Boolean) = Comparator<UserPreview> { a, b ->
         val na = a.user?.name.orEmpty()
         val nb = b.user?.name.orEmpty()
         val blankA = na.isBlank()
@@ -27,6 +27,7 @@ object FollowUserSorter {
             blankA && blankB -> 0
             blankA -> 1
             blankB -> -1
+            descending -> nameCollator.compare(nb, na)
             else -> nameCollator.compare(na, nb)
         }
     }
@@ -37,21 +38,8 @@ object FollowUserSorter {
      */
     fun sort(users: List<UserPreview>, mode: FollowSortMode) = when (mode) {
         FollowSortMode.FOLLOW_TIME -> users
-        FollowSortMode.NAME_ASC -> users.sortedWith(nameAsc)
-        FollowSortMode.NAME_DESC -> users.sortedWith(Comparator { a, b ->
-            val na = a.user?.name.orEmpty()
-            val nb = b.user?.name.orEmpty()
-            val blankA = na.isBlank()
-            val blankB = nb.isBlank()
-            when {
-                blankA && blankB -> 0
-                // 降序时空白/缺失名同样恒排最后（不能直接 reversed，会破坏此约定）
-                blankA -> 1
-                blankB -> -1
-                else -> nameCollator.compare(nb, na)
-            }
-        })
-
+        FollowSortMode.NAME_ASC -> users.sortedWith(byName(descending = false))
+        FollowSortMode.NAME_DESC -> users.sortedWith(byName(descending = true))
         FollowSortMode.LATEST_WORK -> users.sortedWith(
             compareByDescending { it.illusts.firstOrNull()?.create_date ?: "" },
         )

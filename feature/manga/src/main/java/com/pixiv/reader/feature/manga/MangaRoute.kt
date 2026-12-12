@@ -190,11 +190,7 @@ fun MangaRoute(
                         onRefresh = viewModel::pullRefresh,
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        val paged = when (tab) {
-                            MangaContentType.MANGA -> viewModel.recommendPaged
-                            MangaContentType.ILLUST -> viewModel.illustPaged
-                            MangaContentType.UGOIRA -> viewModel.ugoiraPaged
-                        }
+                        val paged = viewModel.pagedFor(tab)
                         val emptyTextRes = when (tab) {
                             MangaContentType.MANGA -> R.string.manga_empty
                             MangaContentType.ILLUST -> R.string.manga_illust_empty

@@ -125,7 +125,7 @@ fun IllustDetailRoute(
     val browseSession = remember(initialRouteId) {
         IllustBrowseSessionStore.consumeFor(initialRouteId)
     }
-    val sessionIds = browseSession?.illustIds ?: listOf(initialRouteId)
+    val sessionIds = remember(browseSession) { browseSession?.illustIds ?: listOf(initialRouteId) }
     val hasSwipeSession = sessionIds.size > 1
     val illustPagerState = rememberPagerState(
         initialPage = (browseSession?.initialIndex ?: 0).coerceIn(0, (sessionIds.size - 1).coerceAtLeast(0)),

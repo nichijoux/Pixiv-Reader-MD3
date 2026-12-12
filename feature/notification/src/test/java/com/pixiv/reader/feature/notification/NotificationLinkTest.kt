@@ -41,7 +41,14 @@ class NotificationLinkTest {
     }
 
     @Test
+    fun `片段不影响作品编号`() {
+        assertEquals(NotificationTarget.Novel(12L), parseNotificationTarget("pixiv://novels/12#chapter"))
+    }
+
+    @Test
     fun `未知类型与非法 id 返回 Unknown`() {
+        assertEquals(NotificationTarget.Unknown, parseNotificationTarget("pixiv://users/0"))
+        assertEquals(NotificationTarget.Unknown, parseNotificationTarget("pixiv://illust/-1"))
         assertEquals(NotificationTarget.Unknown, parseNotificationTarget("pixiv://stamps/3"))
         assertEquals(NotificationTarget.Unknown, parseNotificationTarget("pixiv://users/abc"))
         assertEquals(NotificationTarget.Unknown, parseNotificationTarget("pixiv://users"))

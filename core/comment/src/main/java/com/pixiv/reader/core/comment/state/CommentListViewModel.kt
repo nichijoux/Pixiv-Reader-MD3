@@ -399,17 +399,13 @@ class CommentListViewModel @Inject constructor(
     fun deleteComment(commentId: Long) {
         val generation = targetGeneration
         val apiType = _type.value.apiValue
-        val previousItems = commentsPaged.items.value
-        val wasTopLevel = previousItems.any { it.id == commentId }
-        if (wasTopLevel) {
-            commentsPaged.updateItems { it.filterNot { c -> c.id == commentId } }
-        }
+        val restore = commentsPaged.removeByKey(commentId)
         viewModelScope.launch {
             runCatching { pixivRepository.api.deleteComment(apiType, commentId) }
                 .onSuccess {
                     if (generation != targetGeneration) return@onSuccess
                     sendMessage(UiMessage(CoreR.string.core_comment_deleted, type = MessageType.SUCCESS))
-                    if (!wasTopLevel) {
+                    if (restore == null) {
                         // 子回复被删时仅刷新子回复缓存与静默更新主列表，保留其余评论观感
                         replyLoads.clear()
                         refreshCommentsPreserving()
@@ -418,9 +414,7 @@ class CommentListViewModel @Inject constructor(
                 .onFailure {
                     if (it is CancellationException) throw it
                     if (generation == targetGeneration) {
-                        if (wasTopLevel) {
-                            commentsPaged.updateItems { previousItems }
-                        }
+                        restore?.invoke()
                         sendMessage(UiMessage(
                             CoreR.string.core_comment_delete_failed,
                             listOf(it.message ?: ""),

@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -259,19 +257,28 @@ private fun <T> RankingPage(
     val contentFilter = LocalContentFilter.current
     // 名次取该项在原始 items 中的位置 + 1（过滤只隐藏不匹配项，不重排）。
     // 结果随 (items, filterKey, contentFilter) 记忆：filter 谓词本身不稳定，避免每次重组全量重算
-    val visibleIndexed = remember(items, filterKey, contentFilter) {
-        items.withIndex().filter { (_, item) ->
-            contentFilter.acceptsAny(item) && (filter == null || filter(item))
-        }.toList()
+    val visibleIndices = remember(items, filterKey, contentFilter) {
+        if (!contentFilter.isActive && filter == null) null else {
+            val indices = IntArray(items.size)
+            var count = 0
+            items.forEachIndexed { index, item ->
+                if (contentFilter.acceptsAny(item) && (filter == null || filter(item))) {
+                    indices[count++] = index
+                }
+            }
+            if (count == items.size) null else indices.copyOf(count)
+        }
     }
-    if (visibleIndexed.isNotEmpty()) {
+    val visibleCount = visibleIndices?.size ?: items.size
+    fun originalIndex(position: Int) = visibleIndices?.get(position) ?: position
+    if (visibleCount > 0) {
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val listPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl + navBarBottom)
         if (gridMinColumnWidth != null) {
             val gridState = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
             LazyStaggeredGridPrefetchEffect(
                 state = gridState,
-                itemCount = visibleIndexed.size,
+                itemCount = visibleCount,
                 hasMore = canContinue,
                 isLoadingMore = isLoadingMore,
                 error = error,
@@ -286,8 +293,9 @@ private fun <T> RankingPage(
                 verticalItemSpacing = Spacing.sm,
             ) {
                 // key 用原始榜单索引：过滤只隐藏不改序、分页只追加，列表内稳定唯一
-                itemsIndexed(visibleIndexed, key = { _, indexed -> indexed.index }) { _, (index, item) ->
-                    Box(modifier = Modifier.fillMaxWidth()) { itemContent(item, index + 1) }
+                items(count = visibleCount, key = { originalIndex(it) }) { position ->
+                    val index = originalIndex(position)
+                    Box(modifier = Modifier.fillMaxWidth()) { itemContent(items[index], index + 1) }
                 }
                 if (canContinue) {
                     item(key = "load_more", span = StaggeredGridItemSpan.FullLine) {
@@ -299,15 +307,16 @@ private fun <T> RankingPage(
             val listState = androidx.compose.foundation.lazy.rememberLazyListState()
             LazyListPrefetchEffect(
                 state = listState,
-                itemCount = visibleIndexed.size,
+                itemCount = visibleCount,
                 hasMore = canContinue,
                 isLoadingMore = isLoadingMore,
                 error = error,
                 onLoadMore = { onLoadMore(modeValue) },
             )
             LazyColumn(state = listState, modifier = modifier.fillMaxSize(), contentPadding = listPadding) {
-                itemsIndexed(visibleIndexed, key = { _, indexed -> indexed.index }) { _, (index, item) ->
-                    Box(modifier = Modifier.fillMaxWidth()) { itemContent(item, index + 1) }
+                items(count = visibleCount, key = { originalIndex(it) }) { position ->
+                    val index = originalIndex(position)
+                    Box(modifier = Modifier.fillMaxWidth()) { itemContent(items[index], index + 1) }
                 }
                 if (canContinue) {
                     item(key = "load_more") {

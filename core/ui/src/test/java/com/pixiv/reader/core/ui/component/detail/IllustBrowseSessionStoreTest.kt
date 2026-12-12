@@ -48,6 +48,26 @@ class IllustBrowseSessionStoreTest {
     }
 
     @Test
+    fun `点击前部作品只读取去重后首窗且末尾作品向前补足`() {
+        var reads = 0
+        val list = object : AbstractList<Illust>() {
+            override val size = 100_000
+            override fun get(index: Int): Illust {
+                reads++
+                return fakeIllust((index / 2 + 1).toLong())
+            }
+        }
+        IllustBrowseSessionStore.publish(list, 20L)
+        val first = checkNotNull(IllustBrowseSessionStore.consumeFor(20L))
+        assertEquals(399, reads)
+        assertEquals((1L..200L).toList(), first.illustIds)
+        IllustBrowseSessionStore.publish(list.take(500), 250L)
+        val last = checkNotNull(IllustBrowseSessionStore.consumeFor(250L))
+        assertEquals((51L..250L).toList(), last.illustIds)
+        assertEquals(199, last.initialIndex)
+    }
+
+    @Test
     fun `超长列表按窗口裁剪且保留点击位置`() {
         val list = (1L..350L).map { fakeIllust(it) }
         IllustBrowseSessionStore.publish(list, clickedId = 250L)

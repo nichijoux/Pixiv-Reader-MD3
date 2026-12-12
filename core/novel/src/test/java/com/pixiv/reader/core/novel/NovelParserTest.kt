@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.novel.parser
 
 import com.pixiv.reader.core.novel.model.NovelBlock
+import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.model.blockContaining
 import com.pixiv.reader.core.novel.model.percentageAt
 import java.io.File
@@ -13,6 +14,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NovelParserTest {
+
+    @Test
+    fun `超长文档进度计算不溢出`() {
+        val doc = NovelDocument(emptyList(), "", textLength = 50_000_000)
+        assertEquals(50, doc.percentageAt(25_000_000))
+        assertEquals(100, doc.percentageAt(Int.MAX_VALUE))
+    }
 
     private val structuredHtml = """
         <html><body>

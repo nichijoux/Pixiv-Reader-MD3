@@ -85,10 +85,7 @@ class WatchlistViewModel @Inject constructor(
     fun removeWatchlist(series: WatchlistSeries) {
         val type = _type.value
         val paged = stateFor(type)
-        val currentList = paged.items.value
-        val removedIdx = currentList.indexOfFirst { it.id == series.id }
-        if (removedIdx < 0) return
-        paged.updateItems { it.filterNot { item -> item.id == series.id } }
+        val restore = paged.removeByKey(series.id) ?: return
 
         viewModelScope.launch {
             val toggle = if (type == TYPE_MANGA) favoriteActions::toggleMangaWatchlist
@@ -102,22 +99,14 @@ class WatchlistViewModel @Inject constructor(
                             actionRes = CoreR.string.core_action_undo,
                             onAction = {
                                 viewModelScope.launch {
-                                    toggle(series.id, true).onSuccess {
-                                        paged.updateItems { list ->
-                                            if (list.any { it.id == series.id }) list
-                                            else list.toMutableList().apply { add(removedIdx.coerceIn(0, size), series) }
-                                        }
-                                    }
+                                    toggle(series.id, true).onSuccess { restore() }
                                 }
                             },
                         ),
                     )
                 }
                 .onFailure {
-                    paged.updateItems { list ->
-                        if (list.any { it.id == series.id }) list
-                        else list.toMutableList().apply { add(removedIdx.coerceIn(0, size), series) }
-                    }
+                    restore()
                     sendMessage(
                         UiMessage(
                             CoreR.string.core_msg_action_failed,

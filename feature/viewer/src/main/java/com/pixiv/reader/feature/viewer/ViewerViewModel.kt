@@ -396,9 +396,8 @@ class ViewerViewModel @Inject constructor(
     /**
      * 走 [IllustDownloadWorker] 单页任务（后台执行，切走页面不中断）；入队即建「待同步」索引条目。
      */
-    fun download(page: IllustPageInfo) {
-        // 宽高可能刚被网页结果补齐，按地址定位同一张图。
-        val index = _pages.value.indexOfFirst { it.hasSameImageAs(page) }.coerceAtLeast(0)
+    fun download(index: Int) {
+        if (index !in _pages.value.indices) return
         val illust = _illust.value
         trySendMessage(UiMessage(R.string.viewer_msg_download_started))
         enqueueDownload(

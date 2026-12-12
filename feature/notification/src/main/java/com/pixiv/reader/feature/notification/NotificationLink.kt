@@ -24,11 +24,11 @@ sealed interface NotificationTarget {
 fun parseNotificationTarget(url: String?): NotificationTarget {
     if (url.isNullOrBlank()) return NotificationTarget.Unknown
     if (!url.startsWith("pixiv://", ignoreCase = true)) return NotificationTarget.Unknown
-    val body = url.substring("pixiv://".length).substringBefore('?')
+    val body = url.substring("pixiv://".length).substringBefore('?').substringBefore('#')
     val parts = body.split('/').filter { it.isNotBlank() }
     if (parts.size < 2) return NotificationTarget.Unknown
     val kind = parts[0].lowercase().removeSuffix("s")
-    val id = parts[1].toLongOrNull() ?: return NotificationTarget.Unknown
+    val id = parts[1].toLongOrNull()?.takeIf { it > 0L } ?: return NotificationTarget.Unknown
     return when (kind) {
         "user" -> NotificationTarget.User(id)
         "illust" -> NotificationTarget.Illust(id)

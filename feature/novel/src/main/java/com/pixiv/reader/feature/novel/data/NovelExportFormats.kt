@@ -411,10 +411,15 @@ internal fun buildEpub(
         zip.writeEntry("OEBPS/toc.ncx", buildNcx(chapters, seriesTitle))
         zip.writeEntry("OEBPS/Styles/Main.css", css)
         zip.writeEntry("OEBPS/Text/Section0.xhtml", buildTitlePage(chapters, seriesTitle))
+        val imageRefs = HashMap<String, String>(images.size)
+        for (image in images) {
+            val key = image.ref.substringBefore('.', missingDelimiterValue = "")
+            if (key.isNotEmpty()) imageRefs.putIfAbsent(key, image.ref)
+        }
         chapters.forEachIndexed { index, (novel, document) ->
             zip.writeEntry(
                 "OEBPS/Text/Section${index + 1}.xhtml",
-                buildChapterXhtml(novel, document, chapterIndex = index, images = images),
+                buildChapterXhtml(novel, document, chapterIndex = index, imageRefs = imageRefs),
             )
         }
         images.forEach { img ->
@@ -600,7 +605,7 @@ internal fun buildChapterXhtml(
     novel: Novel,
     document: NovelDocument,
     chapterIndex: Int,
-    images: List<ExportImage>,
+    imageRefs: Map<String, String>,
 ): String {
     val rawTitle = novel.title.orEmpty()
     val chapterNum = extractChapterPrefix(rawTitle)
@@ -628,12 +633,10 @@ internal fun buildChapterXhtml(
                 // 样书场景分隔 = 一段破折号 <p>（非 <hr/>）
                 is NovelBlock.Separator -> append("<p>${escapeXml(block.symbol)}</p>\n")
                 is NovelBlock.Image -> {
-                    val prefix = "img_${chapterIndex}_${imgIndex}."
-                    imgIndex++
-                    val matched = images.firstOrNull { it.ref.startsWith(prefix) }
-                    if (matched != null) {
+                    val ref = imageRefs["img_${chapterIndex}_${imgIndex++}"]
+                    if (ref != null) {
                         append(
-                            """<div class="Header-image-dk"><img class="width100" src="../Images/${matched.ref}" alt="插图"/></div>"""
+                            """<div class="Header-image-dk"><img class="width100" src="../Images/$ref" alt="插图"/></div>"""
                         ).append('\n')
                         block.caption?.takeIf { it.isNotBlank() }?.let {
                             append("<p>${escapeXml(it)}</p>\n")

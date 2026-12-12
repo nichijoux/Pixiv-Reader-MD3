@@ -36,6 +36,7 @@ import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.tencent.mmkv.MMKV
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
@@ -158,11 +159,11 @@ class UserPreferences @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val data get() = context.dataStore.data
-    private fun <T> pref(key: Preferences.Key<T>, default: T): Flow<T> = data.map { it[key] ?: default }
+    private fun <T> pref(key: Preferences.Key<T>, default: T): Flow<T> = data.map { it[key] ?: default }.distinctUntilChanged()
     private fun <E> enumPref(key: Preferences.Key<Int>, default: Int, from: (Int) -> E): Flow<E> =
-        data.map { from(it[key] ?: default) }
+        pref(key, default).map { from(it) }
     private fun lineListPref(key: Preferences.Key<String>): Flow<List<String>> =
-        data.map { it[key]?.split("\n")?.filter(String::isNotBlank).orEmpty() }
+        pref(key, "").map { it.splitToSequence('\n').filter(String::isNotBlank).toList() }
     private suspend fun <T> setPref(key: Preferences.Key<T>, value: T) {
         context.dataStore.edit { it[key] = value }
     }
@@ -261,9 +262,9 @@ class UserPreferences @Inject constructor(
     val blockedTargets: Flow<Set<String>> = pref(KEY_BLOCKED_TARGETS, emptySet())
 
     /** 纯本地屏蔽画师集合，持久化格式 `userId|userName`，不上报服务端、不受官方拉黑名额限制。 */
-    val blockedUsers: Flow<Map<Long, String>> = data.map { prefs ->
+    val blockedUsers: Flow<Map<Long, String>> = pref(KEY_BLOCKED_USERS, emptySet()).map { entries ->
         buildMap {
-            for (raw in prefs[KEY_BLOCKED_USERS].orEmpty()) {
+            for (raw in entries) {
                 val sep = raw.indexOf('|')
                 val id = (if (sep >= 0) raw.substring(0, sep) else raw).toLongOrNull() ?: continue
                 put(id, if (sep >= 0) raw.substring(sep + 1) else "")
@@ -376,20 +377,20 @@ class UserPreferences @Inject constructor(
         context.dataStore.edit { it[KEY_BLOCKED_TARGETS] = (it[KEY_BLOCKED_TARGETS] ?: emptySet()) - "$type:$id" }
     }
     suspend fun addBlockedUser(userId: Long, name: String? = null) {
-        if (userId <= 0L) return
-        val cleanName = name.orEmpty().replace('\n', ' ').trim()
-        context.dataStore.edit { prefs ->
-            val current = prefs[KEY_BLOCKED_USERS].orEmpty()
-                .filterNot { it == userId.toString() || it.startsWith("$userId|") }
-                .toSet()
-            prefs[KEY_BLOCKED_USERS] = current + "$userId|$cleanName"
-        }
+        if (userId > 0L) updateBlockedUser(userId, name.orEmpty().replace('\n', ' ').trim())
     }
-    suspend fun removeBlockedUser(userId: Long) {
+
+    suspend fun removeBlockedUser(userId: Long) = updateBlockedUser(userId, null)
+
+    private suspend fun updateBlockedUser(userId: Long, name: String?) {
+        val id = userId.toString()
+        val prefix = "$id|"
         context.dataStore.edit { prefs ->
-            prefs[KEY_BLOCKED_USERS] = prefs[KEY_BLOCKED_USERS].orEmpty()
-                .filterNot { it == userId.toString() || it.startsWith("$userId|") }
-                .toSet()
+            val entries = prefs[KEY_BLOCKED_USERS].orEmpty().filterNotTo(linkedSetOf()) {
+                it == id || it.startsWith(prefix)
+            }
+            if (name != null) entries.add(prefix + name)
+            prefs[KEY_BLOCKED_USERS] = entries
         }
     }
 
@@ -558,7 +559,7 @@ class UserPreferences @Inject constructor(
                     val name = if (sep >= 0) raw.substring(sep + 1) else ""
                     if (id !in merged || merged[id].isNullOrBlank()) merged[id] = name
                 }
-                prefs[KEY_BLOCKED_USERS] = merged.entries.map { "${it.key}|${it.value}" }.toSet()
+                prefs[KEY_BLOCKED_USERS] = merged.entries.mapTo(linkedSetOf()) { "${it.key}|${it.value}" }
             }
             snapshot.savedSearchesJson?.takeIf { it.isNotBlank() }?.let { prefs[KEY_SAVED_SEARCHES] = it }
             snapshot.saucenaoApiKey?.takeIf { it.isNotBlank() }?.let { prefs[KEY_SAUCENAO_API_KEY] = it }

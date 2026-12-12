@@ -5,7 +5,9 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.pixiv.api.model.AutocompleteTag
 import com.pixiv.api.model.Illust
+import com.pixiv.api.model.IllustResponse
 import com.pixiv.api.model.Novel
+import com.pixiv.api.model.NovelResponse
 import com.pixiv.api.model.SearchGenreOption
 import com.pixiv.api.model.SearchLangOption
 import com.pixiv.api.model.TrendingTag
@@ -379,11 +381,11 @@ class DiscoverViewModel @Inject constructor(
                             heightMin = res?.heightMin,
                             heightMax = res?.heightMax,
                         )
-                        resp.copy(illusts = resp.illusts.filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) })
+                        resp.filteredBy(f)
                     },
                     fetchNext = { url ->
                         val resp = pixivRepository.api.getNextIllusts(url)
-                        resp.copy(illusts = resp.illusts.filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) })
+                        resp.filteredBy(f)
                     },
                 )
                 illustPaged.loadMoreWhenSearchIsEmpty()
@@ -413,11 +415,11 @@ class DiscoverViewModel @Inject constructor(
                             readingTimeMin = body.readMin,
                             readingTimeMax = body.readMax,
                         )
-                        resp.copy(novels = resp.novels.filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) })
+                        resp.filteredBy(f)
                     },
                     fetchNext = { url ->
                         val resp = pixivRepository.api.getNextNovels(url)
-                        resp.copy(novels = resp.novels.filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) })
+                        resp.filteredBy(f)
                     },
                 )
                 novelPaged.loadMoreWhenSearchIsEmpty()
@@ -489,6 +491,17 @@ class DiscoverViewModel @Inject constructor(
             SearchType.USER -> Unit
         }
     }
+
+    private val SearchFilters.needsClientFilter: Boolean
+        get() = aiType == AiFilter.AI_ONLY || r18Mode != R18Filter.ALL
+
+    private fun IllustResponse.filteredBy(f: SearchFilters): IllustResponse =
+        if (!f.needsClientFilter) this
+        else copy(illusts = illusts.filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) })
+
+    private fun NovelResponse.filteredBy(f: SearchFilters): NovelResponse =
+        if (!f.needsClientFilter) this
+        else copy(novels = novels.filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) })
 
     private fun matchesClientFilter(aiType: Int, xRestrict: Int?, f: SearchFilters): Boolean =
         (f.aiType != AiFilter.AI_ONLY || aiType == 2) && r18Accept(xRestrict, f.r18Mode)

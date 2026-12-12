@@ -187,10 +187,12 @@ class ReaderPaginator internal constructor(
             if (page.isEmpty()) return
             val firstText = page.firstOrNull { it is PageElement.TextLine } as? PageElement.TextLine
             val lastText = page.lastOrNull { it is PageElement.TextLine } as? PageElement.TextLine
+            // 纯图片页沿用上一页末尾，避免阅读进度跳回开头并保持页锚点有序。
+            val start = firstText?.startChar ?: pages.lastOrNull()?.endChar ?: 0
             pages.add(
                 ReaderPage(
-                    startChar = firstText?.startChar ?: 0,
-                    endChar = lastText?.endChar ?: 0,
+                    startChar = start,
+                    endChar = lastText?.endChar ?: start,
                     elements = page.toList(),
                 ),
             )

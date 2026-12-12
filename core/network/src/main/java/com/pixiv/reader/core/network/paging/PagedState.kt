@@ -35,6 +35,10 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
      * 首载刷新和 [reset] 均作废旧代次，避免旧续页覆盖新数据或复位新请求的加载状态。
      */
     private var generation = 0
+    // 请求发起即废弃旧响应，只有实际换表才废弃旧撤销。
+    private var contentGeneration = 0
+    private var refreshing = false
+    private var knownKeys: HashSet<Any>? = null
 
     suspend fun loadFirstPage(
         refresh: Boolean,
@@ -53,18 +57,15 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
         fetchNext: suspend (String) -> Pageable<T>,
     ): Result<Unit> {
         val gen = ++generation
-        nextFetch = fetchNext
+        refreshing = true
         _isLoadingMore.value = false
         val hadItems = _items.value.isNotEmpty()
-        if (!hadItems) _isLoading.value = true
+        _isLoading.value = !hadItems
         _error.value = null
         return try {
             val page = fetch()
             if (gen != generation) return Result.success(Unit)
-            _items.value = mergePage(emptyList(), page.items)
-            next = page.nextPageUrl
-            _hasMore.value = page.nextPageUrl != null
-            _isStale.value = false
+            replacePage(page, fetchNext)
             Result.success(Unit)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -74,13 +75,39 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
             }
             Result.failure(e)
         } finally {
-            if (gen == generation && !hadItems) _isLoading.value = false
+            if (gen == generation) {
+                refreshing = false
+                _isLoading.value = false
+            }
         }
     }
 
     /** 乐观局部变更当前列表条目（如取消收藏/撤销恢复/发评插头），不丢失分页游标。 */
     fun updateItems(transform: (List<T>) -> List<T>) {
-        _items.value = transform(_items.value)
+        val updated = transform(_items.value)
+        knownKeys = null
+        _items.value = updated
+    }
+
+    /** 只恢复被移除的条目，保留后续分页。刷新成功或切换查询后旧撤销失效。 */
+    fun removeByKey(key: Any): (() -> Unit)? {
+        val select = keySelector ?: return null
+        val list = _items.value
+        val index = list.indexOfFirst { select(it) == key }
+        if (index < 0) return null
+        val removed = list[index]
+        val gen = contentGeneration
+        knownKeys?.remove(key)
+        _items.value = list.toMutableList().apply { removeAt(index) }
+        return restore@{
+            if (gen != contentGeneration) return@restore
+            val current = _items.value
+            val keys = knownKeys
+            if (keys != null) {
+                if (!keys.add(key)) return@restore
+            } else if (current.any { select(it) == key }) return@restore
+            _items.value = current.toMutableList().apply { add(index.coerceAtMost(size), removed) }
+        }
     }
 
     /** 加载中重复调用直接忽略；失败置 error 并停用加载更多。 */
@@ -90,7 +117,7 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
     ) {
         if (_isLoading.value) return
         val gen = ++generation
-        nextFetch = fetchNext
+        refreshing = false
         _isLoading.value = true
         _isLoadingMore.value = false
         _error.value = null
@@ -98,10 +125,7 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
             val page = fetch()
             if (gen != generation) return
             // 首页始终替换快照或旧分页，去重仅针对本次返回的数据。
-            _items.value = mergePage(emptyList(), page.items)
-            next = page.nextPageUrl
-            _hasMore.value = page.nextPageUrl != null
-            _isStale.value = false
+            replacePage(page, fetchNext)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             if (gen != generation) return
@@ -116,7 +140,7 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
     /** 用上次返回的 next_url 追加；失败仅报错，不清空已有数据。 */
     suspend fun loadMore() {
         val url = next ?: return
-        if (!_hasMore.value || _isLoading.value || _isLoadingMore.value) return
+        if (refreshing || !_hasMore.value || _isLoading.value || _isLoadingMore.value) return
         val gen = generation
         val fetcher = nextFetch ?: return
         _isLoadingMore.value = true
@@ -139,15 +163,27 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
         }
     }
 
-    /**
-     * 合并本页条目，保留已有列表与页内首次出现顺序。
-     */
+    private fun replacePage(page: Pageable<T>, fetchNext: suspend (String) -> Pageable<T>) {
+        val first = mergePage(emptyList(), page.items)
+        contentGeneration++
+        _items.value = first
+        next = page.nextPageUrl
+        nextFetch = fetchNext
+        _hasMore.value = next != null
+        _isStale.value = false
+    }
+
     private fun mergePage(existing: List<T>, incoming: List<T>): List<T> {
-        val selectKey = keySelector ?: return if (existing.isEmpty()) incoming else existing + incoming
-        // 先登记已有非空键，避免续页覆盖或重排已展示条目。
-        val seen = existing.mapNotNullTo(HashSet<Any>(), selectKey)
-        return existing + incoming.filter { item ->
-            selectKey(item)?.let(seen::add) ?: true
+        val select = keySelector ?: return if (existing.isEmpty()) incoming else existing + incoming
+        val keys = if (existing.isEmpty()) HashSet() else knownKeys ?: existing.mapNotNullTo(HashSet(), select)
+        // 提取键失败时丢弃半成品索引，下次从已发布列表重建。
+        knownKeys = null
+        val added = incoming.filter { item -> select(item)?.let(keys::add) ?: true }
+        knownKeys = keys
+        return when {
+            added.isEmpty() -> existing
+            existing.isEmpty() -> added
+            else -> existing + added
         }
     }
 
@@ -157,6 +193,10 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
      */
     fun reset() {
         generation++
+        contentGeneration++
+        refreshing = false
+        knownKeys = null
+        nextFetch = null
         next = null
         _items.value = emptyList()
         _error.value = null
@@ -173,6 +213,7 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
     fun restoreSnapshot(items: List<T>, nextUrl: String?) {
         if (_items.value.isNotEmpty()) return
         // 老快照可能保存了重复键，首次展示前沿用首页去重规则。
+        contentGeneration++
         _items.value = mergePage(emptyList(), items)
         next = nextUrl
         _hasMore.value = nextUrl != null

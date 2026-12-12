@@ -1,7 +1,9 @@
 package com.pixiv.reader.core.common.format
 
+private val invalidFileNameChars = Regex("""[\\/:*?"<>|\r\n]""")
+
 fun sanitizeFileName(name: String): String =
-    name.replace(Regex("""[\\/:*?"<>|\r\n]"""), "_")
+    name.replace(invalidFileNameChars, "_")
         .trim()
         .ifBlank { "novel" }
         .take(80)

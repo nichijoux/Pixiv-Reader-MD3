@@ -38,7 +38,7 @@ internal fun assignCharRanges(raw: List<NovelBlock>): List<NovelBlock> {
 }
 
 internal fun buildFullText(blocks: List<NovelBlock>): String =
-    blocks.filter { it.isTextBlock }.joinToString("\n") { block ->
+    blocks.asSequence().filter { it.isTextBlock }.joinToString("\n") { block ->
         when (block) {
             is NovelBlock.Paragraph -> block.text
             is NovelBlock.Heading -> block.text
@@ -56,5 +56,5 @@ fun NovelDocument.blockContaining(charOffset: Int): NovelBlock? {
 
 fun NovelDocument.percentageAt(charOffset: Int): Int {
     if (textLength <= 0) return 0
-    return (charOffset.coerceIn(0, textLength) * 100 / textLength).coerceIn(0, 100)
+    return (charOffset.coerceIn(0, textLength) * 100L / textLength).toInt()
 }

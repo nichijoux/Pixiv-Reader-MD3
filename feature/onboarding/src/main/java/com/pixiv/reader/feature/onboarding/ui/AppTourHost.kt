@@ -531,7 +531,7 @@ private fun SpotlightTourHost(
     val haptic = rememberHapticCue()
     var currentTarget by rememberSaveable { mutableStateOf<AppTourTarget?>(null) }
     var lastRequestedTab by rememberSaveable { mutableStateOf<String?>(null) }
-    val stepIndex = resolveTourStepIndex(steps, currentTarget)
+    val stepIndex = remember(steps, currentTarget) { resolveTourStepIndex(steps, currentTarget) }
 
     suspend fun resetTour(hideOverlay: Boolean = true, notifyFinish: Boolean = false) {
         currentTarget = null

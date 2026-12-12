@@ -28,9 +28,9 @@ class MangaViewModel @Inject constructor(
     private val favoriteActions: FavoriteActions,
 ) : ViewModel() {
 
-    val recommendPaged = PagedState<Illust>(keySelector = { it.id })
-    val illustPaged = PagedState<Illust>(keySelector = { it.id })
-    val ugoiraPaged = PagedState<Illust>(keySelector = { it.id })
+    private val recommendPaged = PagedState<Illust>(keySelector = { it.id })
+    private val illustPaged = PagedState<Illust>(keySelector = { it.id })
+    private val ugoiraPaged = PagedState<Illust>(keySelector = { it.id })
 
     // 默认选中插画；菜单展示顺序由 MangaRoute 的 MENU_ORDER 决定，与枚举声明顺序解耦
     private val _tab = MutableStateFlow(MangaContentType.ILLUST)
@@ -60,7 +60,7 @@ class MangaViewModel @Inject constructor(
         viewModelScope.launch { loadInitial(target) }
     }
 
-    private fun pagedFor(type: MangaContentType): PagedState<Illust> = when (type) {
+    internal fun pagedFor(type: MangaContentType): PagedState<Illust> = when (type) {
         MangaContentType.MANGA -> recommendPaged
         MangaContentType.ILLUST -> illustPaged
         MangaContentType.UGOIRA -> ugoiraPaged

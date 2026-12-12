@@ -297,19 +297,10 @@ class BookmarkViewModel @Inject constructor(
         // 同一作品的收藏请求串行化，避免多个结果反向覆盖。
         val pending = type to id
         if (!pendingFavorites.add(pending)) return
-        val removedIllust = if (!nowFavorite && type == BookmarkType.ILLUST) {
-            val list = illustPaged.items.value
-            val idx = list.indexOfFirst { it.id == id }
-            if (idx >= 0) idx to list[idx] else null
-        } else null
-        val removedNovel = if (!nowFavorite && type == BookmarkType.NOVEL) {
-            val list = novelPaged.items.value
-            val idx = list.indexOfFirst { it.id == id }
-            if (idx >= 0) idx to list[idx] else null
-        } else null
-        // 乐观移出当前列表条目，不重拉第 1 页丢分页游标
-        if (removedIllust != null) illustPaged.updateItems { it.filterNot { item -> item.id == id } }
-        if (removedNovel != null) novelPaged.updateItems { it.filterNot { item -> item.id == id } }
+        val restore = if (nowFavorite) null else when (type) {
+            BookmarkType.ILLUST -> illustPaged.removeByKey(id)
+            BookmarkType.NOVEL -> novelPaged.removeByKey(id)
+        }
         val currentRestrict = _restrict.value.apiValue
         val currentTag = _selectedTag.value
 
@@ -320,7 +311,7 @@ class BookmarkViewModel @Inject constructor(
                     BookmarkType.NOVEL -> favoriteActions.toggleNovelFavorite(id, nowFavorite)
                 }
                 result.onSuccess {
-                    if (!nowFavorite && (removedIllust != null || removedNovel != null)) {
+                    if (restore != null) {
                         trySendMessage(
                             UiMessage(
                                 res = CoreR.string.core_msg_unbookmarked,
@@ -343,20 +334,7 @@ class BookmarkViewModel @Inject constructor(
                                                 tags = tags,
                                             )
                                         }
-                                        restoreResult.onSuccess {
-                                            removedIllust?.let { (idx, item) ->
-                                                illustPaged.updateItems { list ->
-                                                    if (list.any { it.id == item.id }) list
-                                                    else list.toMutableList().apply { add(idx.coerceIn(0, size), item) }
-                                                }
-                                            }
-                                            removedNovel?.let { (idx, item) ->
-                                                novelPaged.updateItems { list ->
-                                                    if (list.any { it.id == item.id }) list
-                                                    else list.toMutableList().apply { add(idx.coerceIn(0, size), item) }
-                                                }
-                                            }
-                                        }
+                                        restoreResult.onSuccess { restore() }
                                     }
                                 },
                             ),
@@ -364,18 +342,7 @@ class BookmarkViewModel @Inject constructor(
                     }
                 }.onFailure {
                     // 失败回滚列表项并弹错误提示
-                    removedIllust?.let { (idx, item) ->
-                        illustPaged.updateItems { list ->
-                            if (list.any { it.id == item.id }) list
-                            else list.toMutableList().apply { add(idx.coerceIn(0, size), item) }
-                        }
-                    }
-                    removedNovel?.let { (idx, item) ->
-                        novelPaged.updateItems { list ->
-                            if (list.any { it.id == item.id }) list
-                            else list.toMutableList().apply { add(idx.coerceIn(0, size), item) }
-                        }
-                    }
+                    restore?.invoke()
                     trySendMessage(
                         UiMessage(CoreR.string.core_msg_action_failed, listOf(it.message.orEmpty()), MessageType.ERROR),
                     )

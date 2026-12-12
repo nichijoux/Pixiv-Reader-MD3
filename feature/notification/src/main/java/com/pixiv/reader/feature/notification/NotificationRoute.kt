@@ -1,7 +1,6 @@
 package com.pixiv.reader.feature.notification
 
 import android.content.Intent
-import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,8 +59,6 @@ import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
-
-private const val TAG = "Notification"
 
 /**
  * 通知中心（/v1/notification/list）。`view_more != null` 的行是分组头，点击进子列表页。
@@ -165,16 +162,11 @@ internal fun openNotificationTarget(
     onOpenNovel: (Long) -> Unit,
 ): Boolean {
     val target = parseNotificationTarget(item.target_url)
-    // 真机上每条都打，便于收集真实 target_url 形态；Unknown 另起 W 级便于过滤
-    Log.d(TAG, "通知跳转: ${item.target_url} -> $target")
     return when (target) {
         is NotificationTarget.User -> { onOpenUser(target.userId); true }
         is NotificationTarget.Illust -> { onOpenIllust(target.illustId); true }
         is NotificationTarget.Novel -> { onOpenNovel(target.novelId); true }
-        NotificationTarget.Unknown -> {
-            Log.w(TAG, "未识别的通知跳转目标: ${item.target_url}")
-            false
-        }
+        NotificationTarget.Unknown -> false
     }
 }
 

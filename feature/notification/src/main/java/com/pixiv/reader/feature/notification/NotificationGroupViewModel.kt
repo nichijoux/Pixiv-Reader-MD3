@@ -2,7 +2,6 @@ package com.pixiv.reader.feature.notification
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.NotificationItem
 import com.pixiv.reader.core.network.paging.PagedState
@@ -38,11 +37,6 @@ class NotificationGroupViewModel @Inject constructor(
                 fetch = { pixivRepository.api.getNotificationMore(groupId) },
                 fetchNext = { pixivRepository.api.getNextNotifications(it) },
             )
-            Log.d(
-                TAG,
-                "分组[$groupId]加载完成: ${paged.items.value.size} 条, hasMore=${paged.hasMore.value}" +
-                    (paged.error.value?.let { ", error=$it" } ?: ""),
-            )
         }
     }
 
@@ -50,5 +44,3 @@ class NotificationGroupViewModel @Inject constructor(
         viewModelScope.launch { paged.loadMore() }
     }
 }
-
-private const val TAG = "Notification"
