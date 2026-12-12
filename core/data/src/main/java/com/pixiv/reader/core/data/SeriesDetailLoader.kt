@@ -1,6 +1,7 @@
-package com.pixiv.reader.core.network.session
+package com.pixiv.reader.core.data
 
-import javax.inject.Inject
+import com.pixiv.reader.core.common.model.SeriesDetailInfo
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,7 +14,7 @@ import kotlinx.coroutines.sync.withPermit
  * 系列详情批量补齐器：先同步回填缓存命中的条目，再限并发补齐缺失项
  * （缓存与 in-flight 去重仍在 [SeriesDetailCache]，本类只负责编排）。
  */
-class SeriesDetailLoader @Inject constructor(private val cache: SeriesDetailCache) {
+internal class SeriesDetailLoader(private val cache: SeriesDetailCache = SeriesDetailCache()) {
 
     /** 详情本体原样写入的便捷入口（大多数列表页用这个）。 */
     suspend fun backfillInfos(

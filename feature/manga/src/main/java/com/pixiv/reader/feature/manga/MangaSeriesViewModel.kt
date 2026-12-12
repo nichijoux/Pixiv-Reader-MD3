@@ -9,7 +9,7 @@ import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
-import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.reader.core.data.SeriesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class MangaSeriesViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val pixivRepository: PixivRepository,
+    private val series: SeriesRepository,
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
 
@@ -49,7 +49,7 @@ class MangaSeriesViewModel @Inject constructor(
         viewModelScope.launch {
             paged.loadInitial(
                 fetch = {
-                    pixivRepository.api.getIllustSeries(seriesId).also { resp ->
+                    series.manga(seriesId).also { resp ->
                         _detail.value = resp.illust_series_detail
                         // 追更态以服务端返回为准（重试 / 重新加载时同步刷新）
                         _watchlistState.value =
@@ -57,7 +57,7 @@ class MangaSeriesViewModel @Inject constructor(
                             else ToggleUiState.OFF
                     }
                 },
-                fetchNext = { pixivRepository.api.getNextIllustSeries(it) },
+                fetchNext = series::nextMangaPage,
             )
         }
     }

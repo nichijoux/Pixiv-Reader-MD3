@@ -1,9 +1,6 @@
 package com.pixiv.reader.feature.novel.state
 
-import android.util.Log
 import androidx.lifecycle.viewModelScope
-import com.google.gson.reflect.TypeToken
-import com.pixiv.api.Pageable
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.WatchlistSeries
 import com.pixiv.reader.core.common.config.NovelDefaultTab
@@ -17,16 +14,13 @@ import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.network.feed.FeedSnapshotStore
-import com.pixiv.reader.core.network.session.PixivRepository
-import com.pixiv.reader.core.network.session.SeriesDetailInfo
-import com.pixiv.reader.core.network.session.SeriesDetailLoader
-import com.pixiv.reader.core.network.session.toDetailInfo
+import com.pixiv.reader.core.data.FeedRepository
+import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.data.SeriesRepository
 import com.pixiv.reader.feature.novel.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -39,26 +33,15 @@ import kotlinx.coroutines.launch
 /** 冷启动先恢复推荐流快照再联网替换：秒开，且弱网/离线时快照内容仍保留。 */
 @HiltViewModel
 class NovelFeedViewModel @Inject constructor(
-    private val pixivRepository: PixivRepository,
+    private val feeds: FeedRepository,
     private val userPreferences: UserPreferences,
-    private val seriesDetailLoader: SeriesDetailLoader,
+    private val series: SeriesRepository,
     private val favoriteActions: FavoriteActions,
-    private val snapshotStore: FeedSnapshotStore,
     private val readingProgressDao: ReadingProgressDao,
 ) : MessageViewModel() {
 
-    private companion object {
-        const val TAG = "NovelWatchlist"
-    }
-
-    private val novelListType = object : TypeToken<List<Novel>>() {}.type
-    private val fetchFeedPage: suspend () -> Pageable<Novel> = {
-        pixivRepository.api.getRecommendedNovels().also { page ->
-            snapshotStore.save(FeedSnapshotStore.KEY_NOVEL_FEED, page.items, novelListType, page.nextPageUrl)
-        }
-    }
-    private val fetchNextFeedPage: suspend (String) -> Pageable<Novel> =
-        { pixivRepository.api.getNextNovels(it) }
+    private val fetchFeedPage = feeds::recommendedNovels
+    private val fetchNextFeedPage = feeds::nextNovels
 
     val feed = PagedState<Novel>(keySelector = { it.id })
     val recentReading = readingProgressDao.observeRecentUnfinished(limit = 20)
@@ -102,7 +85,7 @@ class NovelFeedViewModel @Inject constructor(
     }
 
     private fun restoreFeedSnapshot(): Job = viewModelScope.launch {
-        snapshotStore.restore<Novel>(FeedSnapshotStore.KEY_NOVEL_FEED, novelListType)
+        feeds.restoreNovels()
             ?.let { (items, nextUrl) -> feed.restoreSnapshot(items, nextUrl) }
     }
 
@@ -139,7 +122,7 @@ class NovelFeedViewModel @Inject constructor(
     private suspend fun loadFollowPage(reset: Boolean) {
         if (reset) follow.reset()
         follow.loadInitial(
-            fetch = { pixivRepository.api.getFollowingNovels("public") },
+            fetch = { feeds.followingNovels("public") },
             fetchNext = fetchNextFeedPage,
         )
     }
@@ -161,7 +144,7 @@ class NovelFeedViewModel @Inject constructor(
 
     fun pullRefreshFollow() = runRefreshing(_isFollowRefreshing) {
         follow.refreshPreserving(
-            fetch = { pixivRepository.api.getFollowingNovels("public") },
+            fetch = { feeds.followingNovels("public") },
             fetchNext = fetchNextFeedPage,
         ).onFailure {
             sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
@@ -171,8 +154,8 @@ class NovelFeedViewModel @Inject constructor(
     private suspend fun loadWatchlistPage(reset: Boolean) {
         if (reset) watchlist.reset()
         watchlist.loadInitial(
-            fetch = { pixivRepository.api.getWatchlistNovel() },
-            fetchNext = { pixivRepository.api.getNextWatchlist(it) },
+            fetch = feeds::novelWatchlist,
+            fetchNext = feeds::nextWatchlist,
         )
         loadWatchlistInfos()
     }
@@ -190,8 +173,8 @@ class NovelFeedViewModel @Inject constructor(
 
     fun pullRefreshWatchlist() = runRefreshing(_isWatchlistRefreshing) {
         watchlist.refreshPreserving(
-            fetch = { pixivRepository.api.getWatchlistNovel() },
-            fetchNext = { pixivRepository.api.getNextWatchlist(it) },
+            fetch = feeds::novelWatchlist,
+            fetchNext = feeds::nextWatchlist,
         ).onSuccess {
             loadWatchlistInfos()
         }.onFailure {
@@ -206,28 +189,8 @@ class NovelFeedViewModel @Inject constructor(
         }
     }
 
-    /**
-     * 列表项无封面/简介字段，需批量补详情；并发限 6 避免首屏一批请求打满连接池。
-     * 已缓存命中也要回填 [_watchlistInfos]——VM 重建后本地流为空，不回填则二次进入封面全空白。
-     * 隐藏系列 getNovelSeries 会抛非 2xx 异常，必须逐条捕获，否则整批中断并闪退。
-     */
     private suspend fun loadWatchlistInfos() {
-        val ids = watchlist.items.value.map { it.id }
-        seriesDetailLoader.backfillInfos(
-            target = _watchlistInfos,
-            ids = ids,
-            concurrency = 6,
-        ) { id ->
-            // 共享请求也可能被系列详情页等待，列表补图失败时返回空值。
-            try {
-                pixivRepository.api.getNovelSeries(id).toDetailInfo()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "getNovelSeries($id) 请求异常", e)
-                null
-            }
-        }
+        series.loadNovelInfos(watchlist.items.value.map { it.id }, _watchlistInfos)
     }
 
     /** 取真实落盘值而非 stateIn 占位（首帧定位用）。 */

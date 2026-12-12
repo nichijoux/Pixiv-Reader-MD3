@@ -39,7 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.WatchlistSeries
 import com.pixiv.reader.core.common.format.formatCountForNovel
-import com.pixiv.reader.core.network.session.SeriesDetailInfo
+import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.theme.AppShapes

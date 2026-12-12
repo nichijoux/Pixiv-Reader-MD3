@@ -9,10 +9,9 @@ import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
-import com.pixiv.reader.core.network.session.PixivRepository
-import com.pixiv.reader.core.network.session.SeriesDetailInfo
-import com.pixiv.reader.core.network.session.SeriesDetailLoader
-import com.pixiv.reader.core.network.session.toDetailInfo
+import com.pixiv.reader.core.data.FeedRepository
+import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.data.SeriesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,13 +21,13 @@ import kotlinx.coroutines.launch
 
 /**
  * 「类型 × 分页」缓存与排行榜同款：每类型独立 [PagedState]，首次选中才请求，切回不重复请求。
- * 列表项不带封面，漫画封面 / 小说详情逐个经 [SeriesDetailLoader] 补齐，与系列详情页共享缓存。
+ * 列表项不带封面，漫画封面 / 小说详情逐个经 [SeriesRepository] 补齐。
  */
 @HiltViewModel
 class WatchlistViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val pixivRepository: PixivRepository,
-    private val seriesDetailLoader: SeriesDetailLoader,
+    private val feeds: FeedRepository,
+    private val seriesRepository: SeriesRepository,
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
 
@@ -124,49 +123,20 @@ class WatchlistViewModel @Inject constructor(
         viewModelScope.launch {
             stateFor(type).reloadWatchlist(
                 fetch = {
-                    if (type == TYPE_MANGA) pixivRepository.api.getWatchlistManga()
-                    else pixivRepository.api.getWatchlistNovel()
+                    if (type == TYPE_MANGA) feeds.mangaWatchlist()
+                    else feeds.novelWatchlist()
                 },
-                fetchNext = { pixivRepository.api.getNextWatchlist(it) },
+                fetchNext = feeds::nextWatchlist,
             )
         }
     }
 
-    /**
-     * 已缓存条目也必须同步回填 [_mangaCovers]：VM 重建后本地流为空，缓存命中 ≠ 无需回填，
-     * 否则二次进入封面全空白。并发度与详情页一致（Semaphore 4，与漫画系列详情页共享缓存）。
-     */
     fun loadMangaCovers(series: List<WatchlistSeries>) {
-        viewModelScope.launch {
-            seriesDetailLoader.backfillInto(
-                target = _mangaCovers,
-                ids = series.map { it.id },
-                select = { info -> info.coverUrl?.takeIf { it.isNotBlank() } },
-            ) { id ->
-                pixivRepository.api.getIllustSeries(id).let { resp ->
-                    SeriesDetailInfo(
-                        coverUrl = resp.illust_series_first_illust?.image_urls?.medium
-                            ?: resp.illust_series_first_illust?.image_urls?.square_medium,
-                        caption = resp.illust_series_detail?.caption,
-                        isConcluded = resp.illust_series_detail?.is_concluded,
-                        updatedAt = resp.illust_series_latest_illust?.create_date,
-                    )
-                }
-            }
-        }
+        viewModelScope.launch { seriesRepository.loadMangaCovers(series.map { it.id }, _mangaCovers) }
     }
 
-    /**
-     * 同上：已缓存条目先同步回填 [_novelInfos]（VM 重建后本地流为空），仅真正缺失的走网络。
-     * 隐藏（masked）系列 getNovelSeries 可能抛异常——失败项留兜底展示，不中断整批。
-     */
     fun loadNovelInfos(series: List<WatchlistSeries>) {
-        viewModelScope.launch {
-            seriesDetailLoader.backfillInfos(
-                target = _novelInfos,
-                ids = series.map { it.id },
-            ) { id -> pixivRepository.api.getNovelSeries(id).toDetailInfo() }
-        }
+        viewModelScope.launch { seriesRepository.loadNovelInfos(series.map { it.id }, _novelInfos, concurrency = 4) }
     }
 }
 

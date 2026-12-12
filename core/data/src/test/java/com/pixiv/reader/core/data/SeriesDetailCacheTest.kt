@@ -1,9 +1,12 @@
-package com.pixiv.reader.core.network.session
+package com.pixiv.reader.core.data
+
+import com.pixiv.reader.core.common.model.SeriesDetailInfo
 
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -11,6 +14,20 @@ import org.junit.Test
 
 /** 并发去重与缓存命中回归：旧实现（eager async + 无条件 remove）会重复发请求并误删胜者表项。 */
 class SeriesDetailCacheTest {
+    @Test
+    fun sameIdKeepsMangaAndNovelIndependent() = runBlocking {
+        val caches = SeriesCaches()
+        val novel = SeriesDetailInfo("novel", null, false)
+        val manga = SeriesDetailInfo("manga", null, false)
+        val novelInfos = MutableStateFlow(emptyMap<Long, SeriesDetailInfo>())
+        val mangaInfos = MutableStateFlow(emptyMap<Long, SeriesDetailInfo>())
+        caches.novelCache.getOrFetch(1L) { novel }
+        caches.manga.backfillInfos(mangaInfos, listOf(1L)) { manga }
+        caches.novels.backfillInfos(novelInfos, listOf(1L)) { error("expected cache hit") }
+        assertEquals(novel, novelInfos.value[1L])
+        assertEquals(manga, mangaInfos.value[1L])
+    }
+
 
     @Test
     fun `并发调用同一 seriesId 只发一次请求且结果一致`() = runBlocking {

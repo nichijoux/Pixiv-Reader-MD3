@@ -1,9 +1,9 @@
-package com.pixiv.reader.core.network.session
+package com.pixiv.reader.core.data
+
+import com.pixiv.reader.core.common.model.SeriesDetailInfo
 
 import com.pixiv.api.model.NovelSeriesResp
 import java.util.concurrent.ConcurrentHashMap
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -11,15 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 
-data class SeriesDetailInfo(
-    val coverUrl: String?,
-    val caption: String?,
-    val isConcluded: Boolean?,
-    val totalChars: Int = 0,
-    val updatedAt: String? = null,
-)
-
-fun NovelSeriesResp.toDetailInfo(): SeriesDetailInfo = SeriesDetailInfo(
+internal fun NovelSeriesResp.toDetailInfo(): SeriesDetailInfo = SeriesDetailInfo(
     coverUrl = novel_series_first_novel?.image_urls?.medium
         ?: novel_series_first_novel?.image_urls?.square_medium,
     caption = novel_series_detail?.caption,
@@ -32,8 +24,7 @@ fun NovelSeriesResp.toDetailInfo(): SeriesDetailInfo = SeriesDetailInfo(
  * 系列详情进程级缓存：列表项不返回封面/简介/连载状态/总字数，逐个调 getNovelSeries 开销大。
  * in-flight 去重：同一 seriesId 并发只发一次网络调用；重启失效（封面可能变，会话级足够）。
  */
-@Singleton
-class SeriesDetailCache @Inject constructor() {
+internal class SeriesDetailCache {
 
     private val infos = ConcurrentHashMap<Long, SeriesDetailInfo>()
 

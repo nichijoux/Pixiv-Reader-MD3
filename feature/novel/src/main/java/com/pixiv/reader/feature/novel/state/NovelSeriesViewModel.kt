@@ -15,10 +15,8 @@ import com.pixiv.reader.core.download.DownloadCoordinator
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
 import com.pixiv.reader.core.network.session.PixivRepository
-import com.pixiv.reader.core.network.session.SeriesDetailCache
-import com.pixiv.reader.core.network.session.toDetailInfo
+import com.pixiv.reader.core.data.SeriesRepository
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.data.NovelExportFormat
 import com.pixiv.reader.feature.novel.data.NovelExportQueue
@@ -37,7 +35,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * 系列无独立封面，取首册 medium 并经 [SeriesDetailCache] 与用户主页系列列表共享缓存。
+ * 系列无独立封面，取首册 medium 并经 [SeriesRepository] 与用户主页系列列表共享缓存。
  * 关注态以 detail 内嵌 `is_followed` 初始 + getUserDetail 权威刷新；导出整系列/部分分册合并为单文件。
  */
 @HiltViewModel
@@ -45,7 +43,7 @@ class NovelSeriesViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     @param:ApplicationContext private val context: Context,
     private val pixivRepository: PixivRepository,
-    private val seriesDetailCache: SeriesDetailCache,
+    private val series: SeriesRepository,
     private val downloadEntryDao: DownloadEntryDao,
     private val downloads: DownloadCoordinator,
     private val favoriteActions: FavoriteActions,
@@ -127,11 +125,11 @@ class NovelSeriesViewModel @Inject constructor(
         detailLoadJob = viewModelScope.launch {
             paged.loadInitial(
                 fetch = {
-                    val resp = pixivRepository.api.getNovelSeries(request.seriesId)
+                    val resp = series.novel(request.seriesId)
                     if (requestGate.isCurrent(request)) {
                         _detail.value = resp.novel_series_detail
                         _watchlistState.value = ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
-                        val info = seriesDetailCache.getOrFetch(request.seriesId) { resp.toDetailInfo() }
+                        val info = series.rememberNovel(request.seriesId, resp)
                         if (requestGate.isCurrent(request)) {
                             _firstNovelCover.value = info?.coverUrl
                             val seriesDetail = resp.novel_series_detail
@@ -143,7 +141,7 @@ class NovelSeriesViewModel @Inject constructor(
                     }
                     resp
                 },
-                fetchNext = { pixivRepository.api.getNextNovelSeriesDetail(it) },
+                fetchNext = series::nextNovelPage,
             )
         }
     }
@@ -206,7 +204,7 @@ class NovelSeriesViewModel @Inject constructor(
         chapterLoadJob = viewModelScope.launch {
             val result = LinkedHashMap<Long, Novel>().apply { initial.forEach { put(it.id, it) } }
             runCatching {
-                fetchAllSeriesChapters(pixivRepository, request.seriesId, maxPages = 200)
+                series.allChapters(request.seriesId)
                     .forEach { result[it.id] = it }
             }.onSuccess {
                 if (requestGate.isCurrent(request)) _allChapters.value = result.values.toList()

@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.user.state
 
-import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -29,8 +28,8 @@ import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.session.PixivRepository
-import com.pixiv.reader.core.network.session.SeriesDetailLoader
-import com.pixiv.reader.core.network.session.SeriesDetailInfo
+import com.pixiv.reader.core.data.SeriesRepository
+import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.feature.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -44,8 +43,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-private const val TAG = "UserSeries"
-
 enum class UserSection(@param:StringRes val labelRes: Int) {
     ILLUST(R.string.user_section_illust),
     MANGA(R.string.user_section_manga),
@@ -58,7 +55,7 @@ enum class UserSection(@param:StringRes val labelRes: Int) {
 class UserViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val pixivRepository: PixivRepository,
-    private val seriesDetailLoader: SeriesDetailLoader,
+    private val series: SeriesRepository,
     private val browseHistoryDao: BrowseHistoryDao,
     private val batchDownloadDao: BatchDownloadDao,
     private val batchDownloadLauncher: BatchDownloadLauncher,
@@ -115,7 +112,7 @@ class UserViewModel @Inject constructor(
     val mangaSeriesPaged = PagedState<MangaSeriesItem>(keySelector = { it.id })
     val relatedUsersPaged = PagedState<UserPreview>(keySelector = { it.user?.id })
 
-    /** 列表项无封面/简介等字段，经 SeriesDetailLoader 批量补齐。 */
+    /** 列表项无封面/简介等字段，经 SeriesRepository 批量补齐。 */
     private val _seriesInfos = MutableStateFlow<Map<Long, SeriesDetailInfo>>(emptyMap())
     val seriesInfos: StateFlow<Map<Long, SeriesDetailInfo>> = _seriesInfos.asStateFlow()
 
@@ -285,31 +282,8 @@ class UserViewModel @Inject constructor(
         }
     }
 
-    /**
-     * 并发限 6，避免首屏一批详情请求打满连接池。
-     * 缓存命中项必须同步回填 [_seriesInfos]：VM 重建后本地流为空（否则二次进入封面/简介全空白），仅真缺失的走网络。
-     */
     private fun loadSeriesInfos(seriesIds: List<Long>) {
-        viewModelScope.launch {
-            seriesDetailLoader.backfillInfos(
-                target = _seriesInfos,
-                ids = seriesIds,
-                concurrency = 6,
-                onError = { id, e ->
-                    Log.e(TAG, "loadSeriesInfos: series=$id 详情获取失败: ${e.message}")
-                },
-            ) { id ->
-                pixivRepository.api.getNovelSeries(id).let { resp ->
-                    SeriesDetailInfo(
-                        coverUrl = resp.novel_series_first_novel?.image_urls?.medium,
-                        caption = resp.novel_series_detail?.caption,
-                        isConcluded = resp.novel_series_detail?.is_concluded,
-                        totalChars = resp.novel_series_detail?.total_character_count ?: 0,
-                        updatedAt = resp.novel_series_latest_novel?.create_date,
-                    )
-                }
-            }
-        }
+        viewModelScope.launch { series.loadNovelInfos(seriesIds, _seriesInfos) }
     }
 
     /**

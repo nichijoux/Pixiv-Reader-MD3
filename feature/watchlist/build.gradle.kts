@@ -24,6 +24,7 @@ composeCompiler {
 dependencies {
     api(project(":core:ui"))
     api(project(":core:network"))
+    implementation(project(":core:data"))
     api(libs.androidx.navigation.compose)
 
     api(libs.hilt.android)
