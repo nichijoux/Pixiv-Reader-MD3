@@ -9,13 +9,13 @@ import com.pixiv.reader.core.common.ExportState
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
-import com.pixiv.reader.core.database.dao.DownloadEntryDao
+import com.pixiv.reader.core.data.DownloadRepository
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.download.DownloadCoordinator
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.reader.core.data.UserRepository
 import com.pixiv.reader.core.data.SeriesRepository
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.data.NovelExportFormat
@@ -31,7 +31,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -42,9 +41,9 @@ import kotlinx.coroutines.launch
 class NovelSeriesViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     @param:ApplicationContext private val context: Context,
-    private val pixivRepository: PixivRepository,
+    private val authors: UserRepository,
     private val series: SeriesRepository,
-    private val downloadEntryDao: DownloadEntryDao,
+    private val records: DownloadRepository,
     private val downloads: DownloadCoordinator,
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
@@ -157,7 +156,7 @@ class NovelSeriesViewModel @Inject constructor(
         authorFollowJob?.cancel()
         authorFollowJob = viewModelScope.launch {
             try {
-                val followed = pixivRepository.api.getUserDetail(userId).user?.is_followed ?: return@launch
+                val followed = authors.followed(userId) ?: return@launch
                 if (!requestGate.isCurrent(request)) return@launch
                 _authorFollowState.value = ToggleUiState.from(followed)
                 favoriteActions.setUserFollowState(userId, followed)
@@ -236,7 +235,7 @@ class NovelSeriesViewModel @Inject constructor(
             publishDate = firstNovel.create_date,
         )
         val request = NovelExportQueue.buildRequest(
-            ownerUid = pixivRepository.pixivApi.session.loggedInUid,
+            ownerUid = authors.accountId,
             novelId = novelId,
             seriesId = targetSeriesId,
             chapterIds = chapterIds,
@@ -252,11 +251,7 @@ class NovelSeriesViewModel @Inject constructor(
                 }
                 if (!requestGate.isCurrent(requestToken)) return@launch
                 trySendMessage(UiMessage(R.string.novel_msg_export_queued))
-                downloadEntryDao.observeStatus("novel", novelId, format.name, scopeKey).first { status ->
-                    status == null ||
-                        status == DownloadEntryEntity.STATUS_DONE ||
-                        status == DownloadEntryEntity.STATUS_FAILED
-                }
+                records.awaitNovelExport(novelId, format.name, scopeKey)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -10,8 +10,8 @@ import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.paging.PagedState
-import com.pixiv.reader.core.network.session.PixivRepository
-import com.pixiv.reader.core.network.session.SessionRepository
+import com.pixiv.reader.core.data.UserRepository
+import com.pixiv.reader.core.data.FeedRepository
 import com.pixiv.reader.feature.follow.data.FollowFeedItem
 import com.pixiv.reader.feature.follow.data.FollowFeedMerger
 import com.pixiv.reader.feature.follow.data.FollowType
@@ -36,13 +36,13 @@ import kotlinx.coroutines.launch
  */
 @HiltViewModel
 class FollowViewModel @Inject constructor(
-    private val pixivRepository: PixivRepository,
-    sessionRepository: SessionRepository,
+    private val authors: UserRepository,
+    private val feeds: FeedRepository,
     userPreferences: UserPreferences,
     private val favoriteActions: FavoriteActions,
 ) : ViewModel() {
 
-    private val loggedInUid: Long = sessionRepository.session.loggedInUid
+    private val loggedInUid: Long = authors.accountId
 
     // 跨页重复 ID 会让列表撞 key 崩溃；用户预览无 user 时返回 null（不参与去重）
     val usersPaged = PagedState<UserPreview>(keySelector = { it.user?.id })
@@ -75,22 +75,22 @@ class FollowViewModel @Inject constructor(
 
     // 首页/续页请求成对传入 loadInitial，多个调用点复用收敛为属性避免漂移
     private val fetchFollowUsers: suspend () -> Pageable<UserPreview> =
-        { pixivRepository.api.getFollowingUsers(loggedInUid, _followRestrict.value, null) }
+        { authors.following(_followRestrict.value) }
 
     private val fetchFollowUsersNext: suspend (String) -> Pageable<UserPreview> =
-        { pixivRepository.api.getNextUsers(it) }
+        authors::nextUsers
 
     private val fetchFollowIllust: suspend () -> Pageable<Illust> =
-        { pixivRepository.api.getFollowingIllusts("all") }
+        feeds::followingIllusts
 
     private val fetchFollowIllustNext: suspend (String) -> Pageable<Illust> =
-        { pixivRepository.api.getNextIllusts(it) }
+        feeds::nextIllusts
 
     private val fetchFollowNovel: suspend () -> Pageable<Novel> =
-        { pixivRepository.api.getFollowingNovels("all") }
+        { feeds.followingNovels("all") }
 
     private val fetchFollowNovelNext: suspend (String) -> Pageable<Novel> =
-        { pixivRepository.api.getNextNovels(it) }
+        feeds::nextNovels
 
     /** 单用户请求代次：过期代次不得收起当前画师的骨架。 */
     private var userWorksGeneration = 0L
@@ -252,20 +252,20 @@ class FollowViewModel @Inject constructor(
                 // 立即进入 loadInitial 记录分页代次，再挂起等待接口返回。
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     userIllustPaged.loadInitial(
-                        fetch = { pixivRepository.api.getUserIllusts(userId, "illust") },
-                        fetchNext = { pixivRepository.api.getNextIllusts(it) },
+                        fetch = { authors.illustrations(userId) },
+                        fetchNext = feeds::nextIllusts,
                     )
                 }
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     userMangaPaged.loadInitial(
-                        fetch = { pixivRepository.api.getUserIllusts(userId, "manga") },
-                        fetchNext = { pixivRepository.api.getNextIllusts(it) },
+                        fetch = { authors.manga(userId) },
+                        fetchNext = feeds::nextIllusts,
                     )
                 }
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     userNovelPaged.loadInitial(
-                        fetch = { pixivRepository.api.getUserNovels(userId) },
-                        fetchNext = { pixivRepository.api.getNextNovels(it) },
+                        fetch = { authors.novels(userId) },
+                        fetchNext = feeds::nextNovels,
                     )
                 }
             }

@@ -4,7 +4,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.PixivConstants
-import com.pixiv.api.model.BlockSaveRequest
+import com.pixiv.reader.core.data.CsrfUnavailableException
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.MangaSeriesItem
 import com.pixiv.api.model.Novel
@@ -16,10 +16,8 @@ import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
-import com.pixiv.reader.core.database.dao.BatchDownloadDao
-import com.pixiv.reader.core.database.dao.BrowseHistoryDao
+import com.pixiv.reader.core.data.DownloadRepository
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
-import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.download.BatchDownloadLauncher
 import com.pixiv.reader.core.download.BatchDownloadSpec
@@ -27,7 +25,8 @@ import com.pixiv.reader.core.download.BatchStartResult
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.reader.core.data.UserRepository
+import com.pixiv.reader.core.data.FeedRepository
 import com.pixiv.reader.core.data.SeriesRepository
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.feature.user.R
@@ -54,17 +53,17 @@ enum class UserSection(@param:StringRes val labelRes: Int) {
 @HiltViewModel
 class UserViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val pixivRepository: PixivRepository,
+    private val authors: UserRepository,
+    private val feeds: FeedRepository,
     private val series: SeriesRepository,
-    private val browseHistoryDao: BrowseHistoryDao,
-    private val batchDownloadDao: BatchDownloadDao,
+    records: DownloadRepository,
     private val batchDownloadLauncher: BatchDownloadLauncher,
     private val favoriteActions: FavoriteActions,
     private val userPreferences: UserPreferences,
 ) : MessageViewModel() {
 
     private val userId: Long = savedStateHandle.get<Long>("userId") ?: 0L
-    val isSelf: Boolean = userId > 0L && userId == pixivRepository.pixivApi.session.loggedInUid
+    val isSelf: Boolean = userId > 0L && userId == authors.accountId
 
     val isLocalBlocked: StateFlow<Boolean> = userPreferences.blockedUserIds
         .map { userId > 0L && userId in it }
@@ -73,15 +72,7 @@ class UserViewModel @Inject constructor(
 
     /** 按「当前登录账号 + 目标作者」唯一锁键观察，严格隔离多账号批次互不挡路。 */
     val activeBatch: StateFlow<BatchDownloadEntity?> =
-        pixivRepository.pixivApi.session.loggedInUid.let { ownerUid ->
-            if (ownerUid > 0L) {
-                batchDownloadDao.observeActiveByLockKey(
-                    BatchDownloadEntity.activeLockKey(ownerUid, userId),
-                )
-            } else {
-                kotlinx.coroutines.flow.flowOf(null)
-            }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        records.activeBatch(userId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _user = MutableStateFlow<User?>(null)
     val user: StateFlow<User?> = _user.asStateFlow()
@@ -135,14 +126,14 @@ class UserViewModel @Inject constructor(
         viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
-            runCatching { pixivRepository.api.getUserDetail(userId) }
+            runCatching { authors.detail(userId) }
                 .onSuccess { resp ->
                     _user.value = resp.user
                     _profile.value = resp.profile
                     val followed = resp.user?.is_followed == true
                     _followState.value = if (followed) ToggleUiState.ON else ToggleUiState.OFF
                     favoriteActions.setUserFollowState(userId, followed)
-                    recordHistory(resp.user)
+                    resp.user?.let { user -> viewModelScope.launch { runCatching { authors.recordVisit(user) } } }
                     loadSection(_section.value)
                     loadBlockState()
                 }
@@ -154,28 +145,10 @@ class UserViewModel @Inject constructor(
         }
     }
 
-    /** replaceTop 事务原子写入，避免并发写入产生重复用户条目。 */
-    private fun recordHistory(user: User?) {
-        if (user == null) return
-        viewModelScope.launch {
-            runCatching {
-                browseHistoryDao.replaceTop(
-                    BrowseHistoryEntity(
-                        targetType = "user",
-                        targetId = user.id,
-                        title = user.name,
-                        coverUrl = user.profile_image_urls?.best(),
-                    ),
-                )
-            }
-        }
-    }
-
-    /** app API 不含拉黑态，只能走网页版详情的 isBlocking。 */
     private fun loadBlockState() {
         viewModelScope.launch {
             runCatching {
-                pixivRepository.webApi.getWebUserDetail(userId).body?.isBlocking
+                authors.blocked(userId)
             }.onSuccess { blocked ->
                 if (blocked != null) {
                     _blockState.value = if (blocked) ToggleUiState.ON else ToggleUiState.OFF
@@ -202,29 +175,29 @@ class UserViewModel @Inject constructor(
         viewModelScope.launch {
             when (section) {
                 UserSection.ILLUST -> illustPaged.loadInitial(
-                    fetch = { pixivRepository.api.getUserIllusts(userId, "illust") },
-                    fetchNext = { pixivRepository.api.getNextIllusts(it) },
+                    fetch = { authors.illustrations(userId) },
+                    fetchNext = feeds::nextIllusts,
                 )
                 UserSection.MANGA -> mangaPaged.loadInitial(
-                    fetch = { pixivRepository.api.getUserIllusts(userId, "manga") },
-                    fetchNext = { pixivRepository.api.getNextIllusts(it) },
+                    fetch = { authors.manga(userId) },
+                    fetchNext = feeds::nextIllusts,
                 )
                 UserSection.NOVEL -> novelPaged.loadInitial(
-                    fetch = { pixivRepository.api.getUserNovels(userId) },
-                    fetchNext = { pixivRepository.api.getNextNovels(it) },
+                    fetch = { authors.novels(userId) },
+                    fetchNext = feeds::nextNovels,
                 )
                 UserSection.SERIES -> {
                     seriesPaged.loadInitial(
-                        fetch = { pixivRepository.api.getUserNovelSeries(userId) },
-                        fetchNext = { pixivRepository.api.getNextNovelSeries(it) },
+                        fetch = { authors.novelSeries(userId) },
+                        fetchNext = authors::nextNovelSeries,
                     )
                     loadSeriesInfos(seriesPaged.items.value.map { it.id })
                     // 漫画系列随系列分区首载一起拉取（漫画段切换零等待）
                     loadMangaSeries()
                 }
                 UserSection.RELATED -> relatedUsersPaged.loadInitial(
-                    fetch = { pixivRepository.api.getRelatedUsers(userId) },
-                    fetchNext = { pixivRepository.api.getNextUsers(it) },
+                    fetch = { authors.related(userId) },
+                    fetchNext = authors::nextUsers,
                 )
             }
         }
@@ -234,8 +207,8 @@ class UserViewModel @Inject constructor(
         if (mangaSeriesPaged.items.value.isNotEmpty() || mangaSeriesPaged.isLoading.value) return
         viewModelScope.launch {
             mangaSeriesPaged.loadInitial(
-                fetch = { pixivRepository.api.getUserIllustSeries(userId) },
-                fetchNext = { pixivRepository.api.getNextMangaSeries(it) },
+                fetch = { authors.mangaSeries(userId) },
+                fetchNext = authors::nextMangaSeries,
             )
         }
     }
@@ -244,8 +217,8 @@ class UserViewModel @Inject constructor(
         viewModelScope.launch {
             mangaSeriesPaged.reset()
             mangaSeriesPaged.loadInitial(
-                fetch = { pixivRepository.api.getUserIllustSeries(userId) },
-                fetchNext = { pixivRepository.api.getNextMangaSeries(it) },
+                fetch = { authors.mangaSeries(userId) },
+                fetchNext = authors::nextMangaSeries,
             )
         }
     }
@@ -258,8 +231,8 @@ class UserViewModel @Inject constructor(
         viewModelScope.launch {
             relatedUsersPaged.reset()
             relatedUsersPaged.loadInitial(
-                fetch = { pixivRepository.api.getRelatedUsers(userId) },
-                fetchNext = { pixivRepository.api.getNextUsers(it) },
+                fetch = { authors.related(userId) },
+                fetchNext = authors::nextUsers,
             )
         }
     }
@@ -331,26 +304,7 @@ class UserViewModel @Inject constructor(
                     UiMessage(CoreR.string.core_msg_action_failed, listOf(e.message ?: ""))
                 }
             },
-        ) { target ->
-            val token = pixivRepository.csrfToken()
-            if (token.isNullOrBlank()) {
-                return@runToggle Result.failure(CsrfUnavailableException())
-            }
-            try {
-                pixivRepository.webApi.saveBlock(
-                    token,
-                    BlockSaveRequest(
-                        user_id = userId.toString(),
-                        action = if (target) "block" else "unblock",
-                    ),
-                )
-                Result.success(Unit)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
-        }
+        ) { target -> authors.setBlocked(userId, target) }
     }
 
     fun toggleIllustFavorite(illustId: Long, nowFavorite: Boolean) =
@@ -392,5 +346,4 @@ class UserViewModel @Inject constructor(
         }
     }
 
-    private class CsrfUnavailableException : IllegalStateException("csrf token unavailable")
 }
