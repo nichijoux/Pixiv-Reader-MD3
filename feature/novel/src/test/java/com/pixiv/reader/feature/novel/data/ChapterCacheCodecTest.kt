@@ -1,0 +1,33 @@
+package com.pixiv.reader.feature.novel.data
+
+import com.pixiv.api.model.ImageUrls
+import com.pixiv.api.model.Novel
+import com.pixiv.api.model.Series
+import com.pixiv.api.model.User
+import com.pixiv.reader.core.novel.model.NovelBlock
+import com.pixiv.reader.core.novel.model.NovelDocument
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ChapterCacheCodecTest {
+    @Test
+    fun resumeKeepsChapterTextAndExportMetadata() {
+        val novel = Novel(
+            id = 11,
+            title = "序章",
+            user = User(id = 23, name = "作者", profile_image_urls = ImageUrls(medium = "avatar")),
+            series = Series(3, "系列"),
+            image_urls = ImageUrls(medium = "cover"),
+        )
+        val document = NovelDocument(listOf(NovelBlock.Paragraph("正文", 0, 2)), "正文")
+        val restored = decodeChapterCache(encodeChapterCache(novel, document))
+        assertEquals(novel to document, restored)
+    }
+
+    @Test
+    fun damagedCheckpointRequiresReload() {
+        assertNull(decodeChapterCache("{"))
+        assertNull(decodeChapterCache("""{"id":11,"document":"broken"}"""))
+    }
+}

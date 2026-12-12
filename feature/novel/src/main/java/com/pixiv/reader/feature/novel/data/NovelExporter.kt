@@ -1,33 +1,21 @@
 package com.pixiv.reader.feature.novel.data
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
-import android.os.Build
-import android.os.Environment
 import android.provider.MediaStore
-import androidx.annotation.RequiresApi
-import androidx.core.net.toUri
-import androidx.documentfile.provider.DocumentFile
-import com.pixiv.api.model.ImageUrls
 import com.pixiv.api.model.Novel
-import com.pixiv.api.model.Series
-import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.format.renderNovelFileName
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
-import com.pixiv.reader.core.download.SafExportPermissionException
 import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.novel.NovelContentLoader
 import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
-import com.pixiv.reader.core.novel.codec.NovelDocumentCodec
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
-import com.pixiv.reader.core.novel.util.htmlToPlainText
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.ui.component.card.toCardData
 import com.pixiv.reader.feature.novel.R
@@ -44,7 +32,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.Request
-import org.json.JSONObject
 
 /**
  * 下载范围键：区分同一小说（同 targetId+format）的不同下载范围，避免互相顶替索引条目。
@@ -54,45 +41,6 @@ internal fun novelScopeKey(seriesId: Long?, chapterIds: List<Long>?): String = w
     seriesId == null || seriesId <= 0L -> ""
     chapterIds.isNullOrEmpty() -> "series"
     else -> "partial"
-}
-
-
-internal inline fun <T> publishMediaStoreEntry(
-    publish: () -> T,
-    rollback: () -> Unit,
-): T = try {
-    publish()
-} catch (e: Exception) {
-    runCatching(rollback)
-    throw e
-}
-
-internal fun writePrivateExport(dir: File, name: String, id: Long, bytes: ByteArray): File {
-    var file = File(dir, name)
-    var suffix = 0
-    while (!file.createNewFile()) {
-        val extra = if (suffix == 0) "_$id" else "_${id}_$suffix"
-        file = File(dir, name.substringBeforeLast('.') + extra + "." + name.substringAfterLast('.'))
-        suffix++
-    }
-    try {
-        file.writeBytes(bytes)
-        return file
-    } catch (e: Exception) {
-        file.delete()
-        throw e
-    }
-}
-
-internal fun cleanupReplacedMediaStoreEntry(
-    oldPath: String?,
-    newPath: String,
-    delete: (String) -> Int,
-): Boolean {
-    val replaced = oldPath?.takeIf {
-        it.startsWith("content://media/") && newPath.startsWith("content://media/") && it != newPath
-    } ?: return true
-    return runCatching { delete(replaced) > 0 }.getOrDefault(false)
 }
 
 /**
@@ -107,8 +55,7 @@ class NovelExporter @Inject constructor(
     private val downloadEntryDao: DownloadEntryDao,
     private val userPreferences: UserPreferences,
 ) {
-    private val exportDir: File
-        get() = File(context.filesDir, "Downloads/novels").apply { mkdirs() }
+    private val storage = NovelExportStorage(context, userPreferences)
 
     /** 断点缓存目录 `filesDir/Downloads/novels/.export_*`，按小说 ID、格式与 scopeKey 隔离防互相污染。 */
     private fun cacheDir(novelId: Long, format: NovelExportFormat, scopeKey: String): File {
@@ -154,7 +101,7 @@ class NovelExporter @Inject constructor(
             val cache = cacheDir(novelId, format, scopeKey)
             val committedMarker = File(cache, COMMITTED_PATH_MARKER)
             // 写盘后、落库前中断的重跑恢复：若上次已发布文件仍可读，直接复用其路径补写索引，避免 MediaStore 产生重复副本
-            val reusedPath = readReusableCommittedPath(committedMarker)
+            val reusedPath = storage.readReusableCommittedPath(committedMarker)
             val existingOwnPath = downloadEntryDao.get("novel", novelId, format.name, scopeKey)?.localPath
             val seriesTitle = coverNovel.series?.title
             val localPath = reusedPath ?: run {
@@ -167,7 +114,7 @@ class NovelExporter @Inject constructor(
                     NovelExportFormat.DOCX -> buildDocxBytes(formatted, seriesTitle, fileName)
                     NovelExportFormat.PDF -> buildPdfBytes(formatted, seriesTitle, fileName)
                 }
-                writeExportFile(
+                storage.writeExportFile(
                     fileName = fileName,
                     mime = mime,
                     bytes = bytes,
@@ -187,24 +134,7 @@ class NovelExporter @Inject constructor(
                 chapters.size,
                 scopeKey,
             )
-            if (!cleanupReplacedMediaStoreEntry(existingOwnPath, localPath) { oldPath ->
-                    context.contentResolver.delete(oldPath.toUri(), null, null)
-                }) {
-                Log.w(TAG, "清理旧 MediaStore 导出失败 oldPath=$existingOwnPath newPath=$localPath")
-            }
-            runCatching {
-                if (existingOwnPath != null && existingOwnPath != localPath) {
-                    if (existingOwnPath.startsWith("content://") && localPath.startsWith("content://") &&
-                        existingOwnPath.toUri().pathSegments.firstOrNull() == "tree" &&
-                        existingOwnPath.substringBefore("/document/") == localPath.substringBefore("/document/")
-                    ) {
-                        DocumentFile.fromSingleUri(context, existingOwnPath.toUri())?.delete()
-                    } else if (!existingOwnPath.startsWith("content://") && !localPath.startsWith("content://")) {
-                        val old = File(existingOwnPath).canonicalFile
-                        if (old.parentFile == exportDir.canonicalFile && old != File(localPath).canonicalFile) old.delete()
-                    }
-                }
-            }.onFailure { Log.w(TAG, "清理旧小说导出失败", it) }
+            storage.cleanupReplaced(existingOwnPath, localPath)
             cache.deleteRecursively()
             ExportResult(localPath, coverNovel, chapters.size)
         }.onSuccess { result ->
@@ -281,60 +211,6 @@ class NovelExporter @Inject constructor(
         Log.d(TAG, "章节网络加载完成 index=$index chapterId=$chapterId title=${detail.title}")
         return detail to loaded.second
     }
-
-    /** 断点缓存 JSON 契约：`document` 字段经 [NovelDocumentCodec.encode] 写入，由 [decodeChapterCache] 恢复断点（运行时在用）。 */
-    private fun encodeChapterCache(novel: Novel, document: NovelDocument): String {
-        val obj = JSONObject()
-        obj.put("id", novel.id)
-        obj.put("title", novel.title.orEmpty())
-        obj.put("caption", novel.caption.orEmpty())
-        novel.create_date?.let { obj.put("createDate", it) }
-        novel.text_length?.let { obj.put("textLength", it) }
-        novel.total_bookmarks?.let { obj.put("totalBookmarks", it) }
-        novel.series?.let {
-            obj.put("seriesId", it.id)
-            obj.put("seriesTitle", it.title.orEmpty())
-        }
-        novel.user?.let {
-            obj.put("userName", it.name.orEmpty())
-            // 作者 ID 与头像一并缓存，断点续传后文件名模板与下载索引快照仍可取回完整作者信息。
-            obj.put("userId", it.id)
-            it.profile_image_urls?.best()?.let { avatar -> obj.put("userAvatar", avatar) }
-        }
-        novel.image_urls?.medium?.let { obj.put("cover", it) }
-        obj.put("document", NovelDocumentCodec.encode(document))
-        return obj.toString()
-    }
-
-    /** 与 [encodeChapterCache] 配对，经 [NovelDocumentCodec.decode] 恢复断点缓存，损坏返回 null。 */
-    private fun decodeChapterCache(json: String): Pair<Novel, NovelDocument>? = runCatching {
-        val obj = JSONObject(json)
-        val id = obj.optLong("id")
-        val doc = NovelDocumentCodec.decode(obj.optString("document")) ?: return@runCatching null
-        val userAvatar = obj.optString("userAvatar").ifEmpty { null }
-        val novel = Novel(
-            id = id,
-            title = obj.optString("title"),
-            caption = obj.optString("caption").ifEmpty { null },
-            image_urls = ImageUrls(medium = obj.optString("cover").ifEmpty { null }),
-            create_date = obj.optString("createDate").ifEmpty { null },
-            text_length = if (obj.has("textLength")) obj.optInt("textLength") else null,
-            total_bookmarks = if (obj.has("totalBookmarks")) obj.optInt("totalBookmarks") else null,
-            series = if (obj.has("seriesId")) Series(
-                obj.optLong("seriesId"),
-                obj.optString("seriesTitle")
-            ) else null,
-            user = obj.optString("userName").takeIf { it.isNotEmpty() }
-                ?.let {
-                    User(
-                        id = obj.optLong("userId", 0L),
-                        name = it,
-                        profile_image_urls = userAvatar?.let { url -> ImageUrls(medium = url) },
-                    )
-                },
-        )
-        novel to doc
-    }.getOrNull()
 
     /**
      * 系列/部分导出卡片维度为系列而非首章，`title`/`payloadJson` 传 null 以保留入队快照不被首章覆盖；
@@ -634,112 +510,6 @@ class NovelExporter @Inject constructor(
         )
     }
 
-    private suspend fun writeExportFile(
-        fileName: String,
-        mime: String,
-        bytes: ByteArray,
-        novelId: Long,
-        existingOwnPath: String?,
-    ): String {
-        Log.d(TAG, "writeExportFile 开始 fileName=$fileName mime=$mime size=${bytes.size} bytes")
-        val dirUri = userPreferences.novelExportDir.first()
-        if (dirUri.isBlank()) {
-            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                Log.d(
-                    TAG,
-                    "writeExportFile 目标=MediaStore(Download/PixivReader) sdk=${Build.VERSION.SDK_INT}"
-                )
-                writeToMediaStore(fileName, mime, bytes)
-            } else {
-                writePrivateExport(exportDir, fileName, novelId, bytes).path
-            }
-        }
-        Log.d(TAG, "writeExportFile 目标=SAF树 dirUri=$dirUri")
-        val tree = try {
-            DocumentFile.fromTreeUri(context, dirUri.toUri())
-        } catch (e: SecurityException) {
-            throw SafExportPermissionException(context.getString(R.string.novel_export_dir_unavailable), e)
-        }
-        if (tree == null || !tree.exists() || !tree.canWrite()) {
-            throw SafExportPermissionException(context.getString(R.string.novel_export_dir_unavailable))
-        }
-        // 旧文档在新文件发布并写入索引后才允许清理。
-        val finalName = if (tree.findFile(fileName) == null) fileName else disambiguateFileName(fileName, novelId)
-        val availableName = if (tree.findFile(finalName) == null) finalName else disambiguateFileName(finalName, System.currentTimeMillis())
-        val doc = try {
-            tree.createFile(mime, availableName)
-        } catch (e: SecurityException) {
-            throw SafExportPermissionException(context.getString(R.string.novel_export_create_failed), e)
-        } ?: error(context.getString(R.string.novel_export_create_failed))
-        check(doc.uri.toString() != existingOwnPath) { context.getString(R.string.novel_export_create_failed) }
-        try {
-            context.contentResolver.openOutputStream(doc.uri)?.use { it.write(bytes) }
-                ?: error(context.getString(R.string.novel_export_write_failed))
-        } catch (e: SecurityException) {
-            runCatching { doc.delete() }
-            throw SafExportPermissionException(context.getString(R.string.novel_export_write_failed), e)
-        } catch (e: Exception) {
-            runCatching { doc.delete() }
-            throw e
-        }
-        Log.d(TAG, "writeExportFile SAF写入完成 uri=${doc.uri}")
-        return doc.uri.toString()
-    }
-
-    private fun readReusableCommittedPath(marker: File): String? {
-        if (!marker.exists()) return null
-        val path = runCatching { marker.readText(Charsets.UTF_8).trim() }.getOrNull()
-            ?.takeIf { it.isNotEmpty() } ?: return null
-        val readable = if (path.startsWith("content://")) {
-            runCatching {
-                context.contentResolver.openAssetFileDescriptor(path.toUri(), "r")?.use { it.length != 0L } == true
-            }.getOrDefault(false)
-        } else {
-            val f = File(path)
-            f.exists() && f.length() > 0L
-        }
-        return if (readable) path else null
-    }
-
-    private fun disambiguateFileName(fileName: String, novelId: Long): String {
-        val dot = fileName.lastIndexOf('.')
-        return if (dot > 0) {
-            "${fileName.substring(0, dot)}_$novelId${fileName.substring(dot)}"
-        } else {
-            "${fileName}_$novelId"
-        }
-    }
-
-    @RequiresApi(Build.VERSION_CODES.Q)
-    private fun writeToMediaStore(fileName: String, mime: String, bytes: ByteArray): String {
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-            put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(
-                MediaStore.Downloads.RELATIVE_PATH,
-                Environment.DIRECTORY_DOWNLOADS + "/PixivReader"
-            )
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: error(context.getString(R.string.novel_export_create_failed))
-        Log.d(TAG, "writeToMediaStore 占位条目插入成功 uri=$uri")
-        return publishMediaStoreEntry(
-            publish = {
-                resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                    ?: error(context.getString(R.string.novel_export_write_failed))
-                Log.d(TAG, "writeToMediaStore 写入完成 size=${bytes.size} bytes")
-                val published = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-                val updated = resolver.update(uri, published, null, null)
-                check(updated > 0) { context.getString(R.string.novel_export_write_failed) }
-                Log.d(TAG, "writeToMediaStore IS_PENDING 置 0 完成 updated=$updated uri=$uri")
-                uri.toString()
-            },
-            rollback = { resolver.delete(uri, null, null) },
-        )
-    }
-
     private fun formatMeta(format: NovelExportFormat): Pair<String, String> = when (format) {
         NovelExportFormat.TXT -> "txt" to "text/plain"
         NovelExportFormat.EPUB -> "epub" to "application/epub+zip"
@@ -805,7 +575,6 @@ class NovelExporter @Inject constructor(
         }
         return contents
     }
-
 
     private suspend fun downloadImage(url: String): ByteArray? = try {
         val request = Request.Builder().url(url).build()
