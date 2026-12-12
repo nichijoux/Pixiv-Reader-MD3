@@ -22,7 +22,6 @@ import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.network.novel.NovelContentLoader
 import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
 import com.pixiv.reader.core.network.session.PixivRepository
-import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.model.percentageAt
 import com.pixiv.reader.feature.reader.R
@@ -30,8 +29,6 @@ import com.pixiv.reader.feature.reader.data.NovelTextSearch
 import com.pixiv.reader.feature.reader.data.ReaderChapterCache
 import com.pixiv.reader.feature.reader.data.ReaderSessionCaches
 import com.pixiv.reader.feature.reader.data.loadLocalDocument
-import com.zqc.opencc.android.lib.ChineseConverter
-import com.zqc.opencc.android.lib.ConversionType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -86,28 +83,6 @@ sealed interface ReaderLoadState {
     data class Error(val message: UiMessage) : ReaderLoadState
 }
 
-data class ReaderPrefsState(
-    val fontSize: Float = 17f,
-    /** 行距增量（em，-1.0..1.0）；实际行高倍数 = 1.6 + 增量。 */
-    val lineHeight: Float = 0.45f,
-    val fontFamily: String = "serif",
-    val readerTheme: ReaderThemeMode = ReaderThemeMode.PAPER,
-    val pageMode: ReaderPageMode = ReaderPageMode.SCROLL,
-    /** 仅翻页与仿真模式生效。 */
-    val dualPageMode: ReaderDualPageMode = ReaderDualPageMode.LANDSCAPE_OR_TABLET,
-    val brightness: Float = 1f,
-    val followSystem: Boolean = false,
-    val customFontPath: String = "",
-    val fontWeight: Int = 400,
-    val paragraphIndent: Int = 2,
-    val paragraphSpacing: Float = 0.6f,
-    val letterSpacing: Float = 0f,
-    /** 0 关闭 / 1 简体→繁体 / 2 繁体→简体 */
-    val chineseConvert: Int = 0,
-    /** 设置面板据此决定是否显示简繁转换区。 */
-    val appLanguage: String = "system",
-)
-
 @HiltViewModel
 class ReaderViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -127,6 +102,7 @@ class ReaderViewModel @Inject constructor(
         val source: ReaderSource,
     )
 
+    private val documentConverter = ReaderDocumentConverter(context)
     private val readerChapterCache = sessionCaches.current()
     private val novelId: Long = savedStateHandle.get<Long>("novelId") ?: 0L
     private val localFormat = savedStateHandle.get<String>("format")
@@ -160,7 +136,7 @@ class ReaderViewModel @Inject constructor(
                     mode == 0 -> flowOf(doc)
                     else -> flow {
                         emit(doc) // 先显示原文，避免转换空窗
-                        emit(convertedDocument(doc, mode))
+                        emit(documentConverter.convert(doc, mode))
                     }.flowOn(Dispatchers.Default)
                 }
             }
@@ -487,47 +463,6 @@ class ReaderViewModel @Inject constructor(
     fun onDualPageModeChange(value: ReaderDualPageMode) = updatePref(value, { copy(dualPageMode = it) }) { setReaderDualPageMode(it) }
     fun onBrightnessChange(value: Float) = updatePref(value, { copy(brightness = it) }) { setReaderBrightness(it) }
     fun onFollowSystemChange(value: Boolean) = updatePref(value, { copy(followSystem = it) }) { setReaderFollowSystem(it) }
-
-    /** 文档实例 + 模式 → 转换后文档：VM 存活期内避免重复全章转换。 */
-    private val convertCache = HashMap<Pair<Int, Int>, NovelDocument>()
-
-    private fun convertedDocument(document: NovelDocument, mode: Int): NovelDocument {
-        if (mode == 0) return document
-        val key = System.identityHashCode(document) to mode
-        synchronized(convertCache) {
-            convertCache[key]?.let { return it }
-        }
-        val converted = convertDocument(document, mode)
-        synchronized(convertCache) {
-            convertCache[key] = converted
-        }
-        return converted
-    }
-
-    /**
-     * 只转换 Paragraph/Heading/Quote 的 text，Image/Separator 原样；startChar/endChar/textLength/fullText
-     * 保留原始值——阅读进度与全文搜索锚点不随转换漂移。
-     */
-    private fun convertDocument(document: NovelDocument, mode: Int): NovelDocument {
-        if (mode == 0) return document
-        val type = if (mode == 1) ConversionType.S2T else ConversionType.T2S
-        val convert: (String) -> String = { text ->
-            runCatching { ChineseConverter.convert(text, type, context) }.getOrDefault(text)
-        }
-        val newBlocks = document.blocks.map { block ->
-            when (block) {
-                is NovelBlock.Paragraph -> block.copy(text = convert(block.text))
-                is NovelBlock.Heading -> block.copy(text = convert(block.text))
-                is NovelBlock.Quote -> block.copy(text = convert(block.text))
-                else -> block
-            }
-        }
-        return NovelDocument(
-            blocks = newBlocks,
-            fullText = document.fullText,
-            textLength = document.textLength,
-        )
-    }
 
     // ── 目录 / 搜索 ──
 
