@@ -35,6 +35,18 @@ enum class DownloadFilter(@param:StringRes val labelRes: Int) {
     NOVEL(R.string.downloads_filter_novel),
 }
 
+internal fun deletePrivateArtifact(filesDir: File, entry: DownloadEntryEntity, file: File) {
+    val root = filesDir.canonicalFile
+    val target = file.canonicalFile
+    if (target == root || !target.toPath().startsWith(root.toPath())) return
+    // 旧版待下载动图指向多种格式共用的目录，只有插画拥有整个作品目录。
+    if (target.isFile) {
+        target.delete()
+    } else if (entry.targetType == "illust" && target == File(root, "Downloads/pixiv_${entry.targetId}")) {
+        target.deleteRecursively()
+    }
+}
+
 @HiltViewModel
 class DownloadsViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -110,11 +122,7 @@ class DownloadsViewModel @Inject constructor(
                             if (path.startsWith("content://")) {
                                 context.contentResolver.delete(path.toUri(), null, null)
                             } else {
-                                val file = File(path)
-                                if (file.exists() && file.canonicalPath.startsWith(context.filesDir.canonicalPath)) {
-                                    // 多页插画下载存的是目录（Downloads/pixiv_{id}/）
-                                    if (file.isDirectory) file.deleteRecursively() else file.delete()
-                                }
+                                deletePrivateArtifact(context.filesDir, entry, File(path))
                             }
                         }
                     }

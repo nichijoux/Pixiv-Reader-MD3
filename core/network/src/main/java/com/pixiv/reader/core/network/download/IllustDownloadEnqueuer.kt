@@ -69,7 +69,7 @@ class IllustDownloadEnqueuer @Inject constructor(
                         return@withClaim ItemEnqueueOutcome.BUSY
                     }
                     val localPath = if (isGif) {
-                        File(context.filesDir, "Downloads/ugoira_${illust.id}").path
+                        null
                     } else {
                         File(context.filesDir, "Downloads/pixiv_${illust.id}").path
                     }
