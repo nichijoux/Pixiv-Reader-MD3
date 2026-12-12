@@ -12,7 +12,7 @@ import com.pixiv.reader.app.wallpaper.AutoWallpaperScheduler
 import com.pixiv.reader.app.widget.DailyRankingWidgetProvider
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.datastore.readStartupPrefsSync
-import com.pixiv.reader.core.network.download.BatchDownloadLauncher
+import com.pixiv.reader.core.download.BatchDownloadLauncher
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SessionRepository
 import dagger.Lazy

@@ -22,9 +22,9 @@ import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
-import com.pixiv.reader.core.network.download.BatchDownloadLauncher
-import com.pixiv.reader.core.network.download.BatchDownloadSpec
-import com.pixiv.reader.core.network.download.BatchStartResult
+import com.pixiv.reader.core.download.BatchDownloadLauncher
+import com.pixiv.reader.core.download.BatchDownloadSpec
+import com.pixiv.reader.core.download.BatchStartResult
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.favorite.FavoriteActions

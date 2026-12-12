@@ -1,8 +1,8 @@
 package com.pixiv.reader.app.download
 
-import com.pixiv.reader.core.network.download.BatchDownloadLauncher
-import com.pixiv.reader.core.network.download.IllustDownloadConfigProvider
-import com.pixiv.reader.core.network.download.IllustDownloadEnqueuer
+import com.pixiv.reader.core.download.BatchDownloadLauncher
+import com.pixiv.reader.core.download.IllustDownloadConfigProvider
+import com.pixiv.reader.core.download.IllustDownloadEnqueuer
 import com.pixiv.reader.core.network.download.IllustDownloadLauncher
 import dagger.Binds
 import dagger.Module

@@ -5,8 +5,8 @@ import android.util.Log
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.workDataOf
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
-import com.pixiv.reader.core.network.download.DownloadQueue
-import com.pixiv.reader.core.network.download.DownloadWorkerEntryPoint
+import com.pixiv.reader.core.download.DownloadQueue
+import com.pixiv.reader.core.download.DownloadWorkerEntryPoint
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.feature.novel.data.NovelExportFormat
 import com.pixiv.reader.feature.novel.data.NovelExportWorker

@@ -10,11 +10,11 @@ import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
-import com.pixiv.reader.core.network.download.ArtifactKey
-import com.pixiv.reader.core.network.download.BatchDownloadLauncher
-import com.pixiv.reader.core.network.download.ClaimOutcome
-import com.pixiv.reader.core.network.download.DownloadClaimRegistry
-import com.pixiv.reader.core.network.download.DownloadQueue
+import com.pixiv.reader.core.download.ArtifactKey
+import com.pixiv.reader.core.download.BatchDownloadLauncher
+import com.pixiv.reader.core.download.ClaimOutcome
+import com.pixiv.reader.core.download.DownloadClaimRegistry
+import com.pixiv.reader.core.download.DownloadQueue
 import com.pixiv.reader.core.network.model.toPages
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.feature.user.R

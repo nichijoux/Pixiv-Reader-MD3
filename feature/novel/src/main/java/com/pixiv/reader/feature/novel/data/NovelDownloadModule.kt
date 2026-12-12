@@ -1,7 +1,7 @@
 package com.pixiv.reader.feature.novel.data
 
 import com.pixiv.api.model.Novel
-import com.pixiv.reader.core.network.download.DownloadCoordinator
+import com.pixiv.reader.core.download.DownloadCoordinator
 import com.pixiv.reader.core.network.novel.NovelDownloadLauncher
 import dagger.Module
 import dagger.Provides

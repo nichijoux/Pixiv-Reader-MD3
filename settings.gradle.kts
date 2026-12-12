@@ -33,6 +33,7 @@ include(":lib:pixivapi")
 // core 层
 include(":core:common")
 include(":core:network")
+include(":core:download")
 include(":core:database")
 include(":core:datastore")
 include(":core:ui")

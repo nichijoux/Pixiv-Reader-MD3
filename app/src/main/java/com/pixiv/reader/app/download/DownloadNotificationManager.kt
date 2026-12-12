@@ -20,7 +20,7 @@ import com.pixiv.reader.app.MainActivity
 import com.pixiv.reader.app.R
 import com.pixiv.reader.core.database.dao.DownloadStatusRow
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
-import com.pixiv.reader.core.network.download.BatchDownloadSpec
+import com.pixiv.reader.core.download.BatchDownloadSpec
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject

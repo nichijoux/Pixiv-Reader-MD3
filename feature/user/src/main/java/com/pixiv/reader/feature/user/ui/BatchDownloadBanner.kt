@@ -24,7 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
-import com.pixiv.reader.core.network.download.BatchDownloadSpec
+import com.pixiv.reader.core.download.BatchDownloadSpec
 import com.pixiv.reader.core.ui.component.card.StatusPill
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.theme.AppShapes

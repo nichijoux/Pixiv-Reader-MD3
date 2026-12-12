@@ -10,10 +10,10 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
-import com.pixiv.reader.core.network.download.ArtifactKey
-import com.pixiv.reader.core.network.download.ClaimOutcome
-import com.pixiv.reader.core.network.download.DownloadClaimRegistry
-import com.pixiv.reader.core.network.download.DownloadAccountGuard
+import com.pixiv.reader.core.download.ArtifactKey
+import com.pixiv.reader.core.download.ClaimOutcome
+import com.pixiv.reader.core.download.DownloadClaimRegistry
+import com.pixiv.reader.core.download.DownloadAccountGuard
 import kotlinx.coroutines.CancellationException
 @EntryPoint
 @InstallIn(SingletonComponent::class)

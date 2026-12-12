@@ -8,12 +8,12 @@ import androidx.work.WorkerParameters
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
-import com.pixiv.reader.core.network.download.BatchDownloadSpec
-import com.pixiv.reader.core.network.download.ClaimOutcome
-import com.pixiv.reader.core.network.download.DownloadRateLimiter
-import com.pixiv.reader.core.network.download.IntegrityResult
-import com.pixiv.reader.core.network.download.RateLimitSource
-import com.pixiv.reader.core.network.download.UserWorksPaginator
+import com.pixiv.reader.core.download.BatchDownloadSpec
+import com.pixiv.reader.core.download.ClaimOutcome
+import com.pixiv.reader.core.download.DownloadRateLimiter
+import com.pixiv.reader.core.download.IntegrityResult
+import com.pixiv.reader.core.download.RateLimitSource
+import com.pixiv.reader.core.download.UserWorksPaginator
 import com.pixiv.reader.feature.novel.data.NovelExportFormat
 import com.pixiv.reader.feature.novel.data.SafExportPermissionException
 import dagger.hilt.android.EntryPointAccessors
@@ -463,7 +463,7 @@ class UserBatchDownloadWorker(
         batchId: Long,
         forceOverwrite: Boolean,
         refreshedPages: MutableSet<Int>,
-        illustExecutor: com.pixiv.reader.core.network.illust.IllustWorkExecutor,
+        illustExecutor: com.pixiv.reader.core.download.IllustWorkExecutor,
         novelExporter: com.pixiv.reader.feature.novel.data.NovelExporter,
     ) {
         when (item.targetType) {

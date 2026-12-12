@@ -4,7 +4,7 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.workDataOf
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
-import com.pixiv.reader.core.network.download.DownloadQueue
+import com.pixiv.reader.core.download.DownloadQueue
 import org.json.JSONArray
 import org.json.JSONObject
 

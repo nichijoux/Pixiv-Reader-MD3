@@ -14,10 +14,10 @@ import androidx.work.workDataOf
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
-import com.pixiv.reader.core.network.download.BatchDownloadLauncher
-import com.pixiv.reader.core.network.download.BatchDownloadSpec
-import com.pixiv.reader.core.network.download.BatchStartResult
-import com.pixiv.reader.core.network.download.UserWorksPaginator
+import com.pixiv.reader.core.download.BatchDownloadLauncher
+import com.pixiv.reader.core.download.BatchDownloadSpec
+import com.pixiv.reader.core.download.BatchStartResult
+import com.pixiv.reader.core.download.UserWorksPaginator
 import com.pixiv.reader.core.network.monitor.NetworkMonitor
 import com.pixiv.reader.core.network.session.SessionRepository
 import dagger.hilt.android.qualifiers.ApplicationContext

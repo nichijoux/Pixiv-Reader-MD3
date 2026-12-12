@@ -13,7 +13,7 @@ import java.util.zip.ZipEntry
  * ugoira 帧 zip 解压（导出器与在线加载器共用）：按 ZIP 长度和 CRC 校验断点帧，完整写入后发布。
  * 本对象统一抛异常，错误策略由调用方决定（导出器删 zip 后重抛 → failed；加载器删 zip 后返回 null）。
  */
-internal object UgoiraFrameExtractor {
+object UgoiraFrameExtractor {
 
     /** 帧延时下限 10ms；`frame.file` 为 null 的帧跳过。 */
     fun unzip(zip: File, destDir: File, frames: List<GifFrame>): List<UgoiraFrame> =

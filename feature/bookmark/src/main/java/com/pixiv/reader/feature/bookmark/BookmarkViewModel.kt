@@ -8,7 +8,7 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
-import com.pixiv.reader.core.network.download.IllustDownloadEnqueuer
+import com.pixiv.reader.core.download.IllustDownloadEnqueuer
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState

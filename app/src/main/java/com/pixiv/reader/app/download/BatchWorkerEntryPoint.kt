@@ -2,11 +2,11 @@ package com.pixiv.reader.app.download
 
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
-import com.pixiv.reader.core.network.download.BatchDownloadLauncher
-import com.pixiv.reader.core.network.download.DownloadClaimRegistry
-import com.pixiv.reader.core.network.download.DownloadIntegrityChecker
-import com.pixiv.reader.core.network.download.DownloadRateLimiter
-import com.pixiv.reader.core.network.illust.IllustWorkExecutor
+import com.pixiv.reader.core.download.BatchDownloadLauncher
+import com.pixiv.reader.core.download.DownloadClaimRegistry
+import com.pixiv.reader.core.download.DownloadIntegrityChecker
+import com.pixiv.reader.core.download.DownloadRateLimiter
+import com.pixiv.reader.core.download.IllustWorkExecutor
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SessionRepository
 import com.pixiv.reader.feature.novel.data.NovelExporter

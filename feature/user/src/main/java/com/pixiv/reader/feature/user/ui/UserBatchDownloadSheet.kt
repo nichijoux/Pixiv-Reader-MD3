@@ -49,7 +49,7 @@ import com.pixiv.api.model.Profile
 import com.pixiv.api.model.User
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
-import com.pixiv.reader.core.network.download.BatchDownloadSpec
+import com.pixiv.reader.core.download.BatchDownloadSpec
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics.HapticCue

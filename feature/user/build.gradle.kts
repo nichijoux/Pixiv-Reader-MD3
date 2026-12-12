@@ -24,6 +24,7 @@ composeCompiler {
 dependencies {
     api(project(":core:ui"))
     api(project(":core:network"))
+    implementation(project(":core:download"))
     implementation(project(":core:comment"))
     api(project(":core:database"))
     api(project(":core:datastore"))

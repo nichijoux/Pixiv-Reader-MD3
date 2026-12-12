@@ -1,8 +1,8 @@
 package com.pixiv.reader.app.download
 
 import com.pixiv.reader.core.datastore.UserPreferences
-import com.pixiv.reader.core.network.download.IllustDownloadConfig
-import com.pixiv.reader.core.network.download.IllustDownloadConfigProvider
+import com.pixiv.reader.core.download.IllustDownloadConfig
+import com.pixiv.reader.core.download.IllustDownloadConfigProvider
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
