@@ -9,7 +9,7 @@ import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.datastore.UserPreferences
-import com.pixiv.reader.core.database.dao.ReadingProgressDao
+import com.pixiv.reader.core.data.NovelRepository
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
@@ -37,14 +37,14 @@ class NovelFeedViewModel @Inject constructor(
     private val userPreferences: UserPreferences,
     private val series: SeriesRepository,
     private val favoriteActions: FavoriteActions,
-    private val readingProgressDao: ReadingProgressDao,
+    private val novels: NovelRepository,
 ) : MessageViewModel() {
 
     private val fetchFeedPage = feeds::recommendedNovels
     private val fetchNextFeedPage = feeds::nextNovels
 
     val feed = PagedState<Novel>(keySelector = { it.id })
-    val recentReading = readingProgressDao.observeRecentUnfinished(limit = 20)
+    val recentReading = novels.recentReading()
         .combine(userPreferences.blockedTargets) { entries, blocked ->
             entries.asSequence().filterNot { "novel:${it.novelId}" in blocked }.take(4).toList()
         }
@@ -199,23 +199,15 @@ class NovelFeedViewModel @Inject constructor(
     /** 移除单条继续阅读记录；系列小说按 seriesId 清理，支持短时撤销写回。 */
     fun removeContinueReading(entry: ReadingProgressEntity) {
         viewModelScope.launch {
-            val snapshot = if (entry.seriesId > 0L) {
-                readingProgressDao.getOnlineBySeries(entry.seriesId).ifEmpty { listOf(entry) }
-            } else {
-                listOf(entry)
-            }
-            if (entry.seriesId > 0L) {
-                readingProgressDao.deleteOnlineBySeries(entry.seriesId)
-            } else {
-                readingProgressDao.deleteOnlineByNovel(entry.novelId)
-            }
+            val snapshot = novels.removeReading(entry)
+            if (snapshot.isEmpty()) return@launch
             sendMessage(
                 UiMessage(
                     res = R.string.novel_continue_reading_removed,
                     type = MessageType.INFO,
                     actionRes = CoreR.string.core_action_undo,
                     onAction = {
-                        viewModelScope.launch { runCatching { readingProgressDao.upsertAll(snapshot) } }
+                        viewModelScope.launch { runCatching { novels.undoRemoval(snapshot) } }
                     },
                 ),
             )
@@ -225,16 +217,15 @@ class NovelFeedViewModel @Inject constructor(
     /** 清除全部在线小说阅读进度（不影响本地 TXT/EPUB/MD 文件进度），支持短时撤销写回。 */
     fun clearContinueReading() {
         viewModelScope.launch {
-            val snapshot = runCatching { readingProgressDao.getAllOnline() }.getOrDefault(emptyList())
+            val snapshot = runCatching { novels.clearReading() }.getOrDefault(emptyList())
             if (snapshot.isEmpty()) return@launch
-            readingProgressDao.clearOnlineProgress()
             sendMessage(
                 UiMessage(
                     res = R.string.novel_continue_reading_cleared,
                     type = MessageType.INFO,
                     actionRes = CoreR.string.core_action_undo,
                     onAction = {
-                        viewModelScope.launch { runCatching { readingProgressDao.upsertAll(snapshot) } }
+                        viewModelScope.launch { runCatching { novels.undoRemoval(snapshot) } }
                     },
                 ),
             )

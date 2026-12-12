@@ -70,6 +70,24 @@ interface ReadingProgressDao {
         }
     }
 
+    @Transaction
+    suspend fun takeOnlineProgress(entry: ReadingProgressEntity?): List<ReadingProgressEntity> {
+        if (entry == null) {
+            val snapshot = getAllOnline()
+            if (snapshot.isNotEmpty()) clearOnlineProgress()
+            return snapshot
+        }
+        if (entry.sourceKey.isNotEmpty()) return emptyList()
+        if (entry.seriesId > 0L) {
+            val snapshot = getOnlineBySeries(entry.seriesId)
+            deleteOnlineBySeries(entry.seriesId)
+            return snapshot
+        }
+        val snapshot = getByNovel(entry.novelId) ?: return emptyList()
+        deleteOnlineByNovel(entry.novelId)
+        return listOf(snapshot)
+    }
+
     @Delete
     suspend fun delete(entity: ReadingProgressEntity)
 
