@@ -34,7 +34,7 @@ import com.pixiv.reader.core.database.entity.SearchHistoryEntity
         BatchDownloadItemEntity::class,
     ],
     version = 9,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class PixivDatabase : RoomDatabase() {
     abstract fun readingProgressDao(): ReadingProgressDao

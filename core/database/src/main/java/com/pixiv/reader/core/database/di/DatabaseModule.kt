@@ -24,9 +24,11 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): PixivDatabase =
-        Room.databaseBuilder(context, PixivDatabase::class.java, "pixiv_reader.db")
-            // 不启用 fallbackToDestructiveMigration：迁移链 1→8 完整，漏写迁移时应在开发期
-            // 抛 IllegalStateException 暴露问题，而不是静默清空用户数据
+        open(context, "pixiv_reader.db")
+
+    internal fun open(context: Context, name: String): PixivDatabase =
+        Room.databaseBuilder(context, PixivDatabase::class.java, name)
+            // 保留完整迁移链，缺失迁移时不得静默清库。
             .addMigrations(
                 PixivDatabase.MIGRATION_1_2,
                 PixivDatabase.MIGRATION_2_3,
