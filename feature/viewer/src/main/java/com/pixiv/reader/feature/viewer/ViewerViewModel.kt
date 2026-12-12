@@ -14,7 +14,7 @@ import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ViewerOrientation
-import com.pixiv.reader.core.database.dao.DownloadEntryDao
+import com.pixiv.reader.core.network.download.DownloadCoordinator
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.model.IllustPageInfo
@@ -32,11 +32,8 @@ import com.pixiv.reader.core.network.monitor.NetworkMonitor
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import com.pixiv.reader.core.network.ugoira.UgoiraState
-import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.await
 import androidx.work.workDataOf
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -69,8 +66,7 @@ class ViewerViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context,
     private val pixivRepository: PixivRepository,
-    private val downloadEntryDao: DownloadEntryDao,
-    private val downloadClaimRegistry: com.pixiv.reader.core.network.download.DownloadClaimRegistry,
+    private val downloads: DownloadCoordinator,
     private val ugoiraLoader: UgoiraLoader,
     private val userPreferences: UserPreferences,
     private val favoriteActions: FavoriteActions,
@@ -399,7 +395,6 @@ class ViewerViewModel @Inject constructor(
     fun download(index: Int) {
         if (index !in _pages.value.indices) return
         val illust = _illust.value
-        trySendMessage(UiMessage(R.string.viewer_msg_download_started))
         enqueueDownload(
             entry = DownloadEntryEntity(
                 targetId = illustId,
@@ -453,7 +448,6 @@ class ViewerViewModel @Inject constructor(
                 .addTag(DownloadQueue.ownerTag(pixivRepository.pixivApi.session.loggedInUid))
                 .build(),
         )
-        viewModelScope.launch { sendMessage(UiMessage(R.string.viewer_msg_ugoira_export_started)) }
     }
 
     /**
@@ -461,15 +455,14 @@ class ViewerViewModel @Inject constructor(
      * 再入队 WorkManager 任务（网络约束：断网挂起，联网自动开始）。
      */
     private fun enqueueDownload(entry: DownloadEntryEntity, request: OneTimeWorkRequest) {
-        val workTag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
         viewModelScope.launch {
             try {
-                // 与认领表共用原子边界，防止覆写正在进行的批量下载条目。
-                val canEnqueue = DownloadQueue.markPendingIfFree(downloadEntryDao, downloadClaimRegistry, entry)
-                if (!canEnqueue) return@launch
-                WorkManager.getInstance(context)
-                    .enqueueUniqueWork(workTag, ExistingWorkPolicy.KEEP, request)
-                    .await()
+                val message = when {
+                    !downloads.enqueue(entry, request) -> CoreR.string.core_msg_batch_selected_all_done
+                    entry.targetType == "ugoira" -> R.string.viewer_msg_ugoira_export_started
+                    else -> R.string.viewer_msg_download_started
+                }
+                sendMessage(UiMessage(message))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

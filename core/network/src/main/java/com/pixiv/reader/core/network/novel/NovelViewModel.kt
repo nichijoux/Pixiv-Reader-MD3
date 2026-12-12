@@ -17,7 +17,6 @@ import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
-import com.pixiv.reader.core.network.download.DownloadQueue
 import com.pixiv.reader.core.network.favorite.BookmarkEditor
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.message.MessageViewModel
@@ -37,7 +36,6 @@ import javax.inject.Inject
 
 /**
  * 小说详情 ViewModel：详情 / 系列章节 / 阅读进度 / 收藏 / 追更（评论已独立）。
- * 导出经 [exportRequest] 回调交 feature 层（core 不依赖 feature 的 Worker/Format）。
  */
 @HiltViewModel
 class NovelViewModel @Inject constructor(
@@ -47,7 +45,7 @@ class NovelViewModel @Inject constructor(
     private val readingProgressDao: ReadingProgressDao,
     private val browseHistoryDao: BrowseHistoryDao,
     private val downloadEntryDao: DownloadEntryDao,
-    private val downloadClaimRegistry: com.pixiv.reader.core.network.download.DownloadClaimRegistry,
+    private val downloads: NovelDownloadLauncher,
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
 
@@ -82,13 +80,6 @@ class NovelViewModel @Inject constructor(
 
     private val _exportState = MutableStateFlow<ExportState>(ExportState.Idle)
     val exportState: StateFlow<ExportState> = _exportState.asStateFlow()
-
-    /** feature 层接线（先落库 pending 再以唯一任务入队）；core 只转发触发参数并管理导出态。 */
-    var exportRequest: (suspend (novelId: Long, seriesId: Long?, formatName: String) -> Unit)? = null
-
-    /** 挂起等待落库完成，保证 Worker 启动前索引已存在；若正被活跃批次认领则跳过避免覆盖。 */
-    suspend fun markDownloadPending(entry: DownloadEntryEntity): Boolean =
-        DownloadQueue.markPendingIfFree(downloadEntryDao, downloadClaimRegistry, entry)
 
     val bookmarkEditor = BookmarkEditor(
         scope = viewModelScope,
@@ -282,7 +273,7 @@ class NovelViewModel @Inject constructor(
 
     // ── 下载 / 导出 ──────────────────────────────────────────────────────────
 
-    val downloadOwner = pixivRepository.pixivApi.session.loggedInUid
+    private val downloadOwner = pixivRepository.pixivApi.session.loggedInUid
 
     // 按完整复合主键观察，避免其他格式的完成记录提前结束等待。
     fun export(formatName: String, series: Boolean = false) {
@@ -290,13 +281,16 @@ class NovelViewModel @Inject constructor(
         if (_exportState.value.isRunning) return
         val seriesId = if (series) detail.series?.id else null
         if (series && seriesId == null) return
-        val requestHandler = exportRequest ?: return
         val scopeKey = if ((seriesId ?: 0L) > 0L) "series" else ""
         _exportState.value = ExportState.Running(context.getString(CoreR.string.core_msg_export_queued))
         exportObserverJob?.cancel()
         exportObserverJob = viewModelScope.launch {
             try {
-                requestHandler(detail.id, seriesId, formatName)
+                if (!downloads.enqueue(detail, seriesId, formatName, downloadOwner)) {
+                    _exportState.value = ExportState.Idle
+                    trySendMessage(UiMessage(CoreR.string.core_msg_batch_selected_all_done))
+                    return@launch
+                }
                 trySendMessage(UiMessage(CoreR.string.core_msg_export_queued))
                 observeExportStateReset(detail.id, formatName, scopeKey)
             } catch (e: CancellationException) {

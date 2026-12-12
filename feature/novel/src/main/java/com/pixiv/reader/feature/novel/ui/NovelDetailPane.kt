@@ -99,7 +99,6 @@ fun NovelDetailPane(
     var showDownloadDialog by remember { mutableStateOf(false) }
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
-    BindNovelExportRequest(viewModel)
 
     Box(
         modifier = Modifier

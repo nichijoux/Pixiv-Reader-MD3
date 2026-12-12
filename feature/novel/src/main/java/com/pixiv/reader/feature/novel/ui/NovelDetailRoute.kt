@@ -30,16 +30,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
-import androidx.work.ExistingWorkPolicy
-import androidx.work.WorkManager
-import androidx.work.await
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.ExportState
-import com.pixiv.reader.core.network.download.DownloadQueue
 import com.pixiv.reader.core.network.novel.NovelViewModel
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
@@ -56,8 +51,6 @@ import com.pixiv.reader.core.ui.component.layout.computeDetailActionBarBottomPad
 import com.pixiv.reader.core.ui.component.layout.rememberBottomBarAutoHideController
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.novel.R
-import com.pixiv.reader.feature.novel.data.NovelExportFormat
-import com.pixiv.reader.feature.novel.data.NovelExportQueue
 
 /**
  * 沉浸式 banner + 标题信息 + 操作行 + 系列目录（手机限高滚动 / 平板左栏固定，滚动互不影响）。
@@ -111,7 +104,6 @@ fun NovelDetailRoute(
 
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
-    BindNovelExportRequest(viewModel)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -204,52 +196,6 @@ fun NovelDetailRoute(
         saving = editorSaving,
         onConfirm = viewModel::saveBookmarkEditor,
     )
-}
-
-/** 导出触发接线（全屏页 / 右栏 pane 共用）：先落库 pending 再按复合主键唯一入队。 */
-@Composable
-internal fun BindNovelExportRequest(viewModel: NovelViewModel) {
-    val context = LocalContext.current.applicationContext
-    DisposableEffect(viewModel, context) {
-        val request: suspend (Long, Long?, String) -> Unit = { targetNovelId, seriesId, formatName ->
-            val format = runCatching { NovelExportFormat.valueOf(formatName) }
-                .getOrDefault(NovelExportFormat.TXT)
-            val detail = viewModel.novel.value
-            val entry = NovelExportQueue.pendingEntry(
-                novelId = targetNovelId,
-                seriesId = seriesId,
-                chapterIds = emptyList(),
-                format = format,
-                title = if ((seriesId ?: 0L) > 0L) detail?.series?.title ?: detail?.title else detail?.title,
-                coverUrl = detail?.image_urls?.medium,
-                seriesTitle = detail?.series?.title,
-                authorName = detail?.user?.name,
-                authorAvatarUrl = detail?.user?.profile_image_urls?.best(),
-                wordCount = detail?.text_length ?: 0,
-                favoriteCount = detail?.total_bookmarks ?: 0,
-                publishDate = detail?.create_date,
-            )
-            viewModel.markDownloadPending(entry)
-            val workTag = DownloadQueue.workTag("novel", entry.targetId, entry.format, entry.scopeKey)
-            WorkManager.getInstance(context)
-                .enqueueUniqueWork(
-                    workTag,
-                    ExistingWorkPolicy.KEEP,
-                    NovelExportQueue.buildRequest(
-                        ownerUid = viewModel.downloadOwner,
-                        novelId = targetNovelId,
-                        seriesId = seriesId,
-                        chapterIds = emptyList(),
-                        format = format,
-                    ),
-                )
-                .await()
-        }
-        viewModel.exportRequest = request
-        onDispose {
-            if (viewModel.exportRequest === request) viewModel.exportRequest = null
-        }
-    }
 }
 
 /**

@@ -1,0 +1,33 @@
+package com.pixiv.reader.feature.novel.data
+
+import com.pixiv.api.model.Novel
+import com.pixiv.reader.core.network.download.DownloadCoordinator
+import com.pixiv.reader.core.network.novel.NovelDownloadLauncher
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+
+@Module
+@InstallIn(SingletonComponent::class)
+object NovelDownloadModule {
+    @Provides
+    fun provideNovelDownloadLauncher(downloads: DownloadCoordinator) = NovelDownloadLauncher { novel: Novel, seriesId, name, ownerUid ->
+        val format = NovelExportFormat.valueOf(name)
+        val entry = NovelExportQueue.pendingEntry(
+            novelId = novel.id,
+            seriesId = seriesId,
+            chapterIds = emptyList(),
+            format = format,
+            title = if ((seriesId ?: 0L) > 0L) novel.series?.title ?: novel.title else novel.title,
+            coverUrl = novel.image_urls?.medium,
+            seriesTitle = novel.series?.title,
+            authorName = novel.user?.name,
+            authorAvatarUrl = novel.user?.profile_image_urls?.best(),
+            wordCount = novel.text_length ?: 0,
+            favoriteCount = novel.total_bookmarks ?: 0,
+            publishDate = novel.create_date,
+        )
+        downloads.enqueue(entry, NovelExportQueue.buildRequest(ownerUid, novel.id, seriesId, emptyList(), format))
+    }
+}

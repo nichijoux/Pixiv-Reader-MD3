@@ -3,9 +3,6 @@ package com.pixiv.reader.feature.novel.state
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.work.ExistingWorkPolicy
-import androidx.work.WorkManager
-import androidx.work.await
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.NovelSeriesDetail
 import com.pixiv.reader.core.common.ExportState
@@ -14,7 +11,7 @@ import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
-import com.pixiv.reader.core.network.download.DownloadQueue
+import com.pixiv.reader.core.network.download.DownloadCoordinator
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.paging.PagedState
 import com.pixiv.reader.core.network.favorite.FavoriteActions
@@ -50,6 +47,7 @@ class NovelSeriesViewModel @Inject constructor(
     private val pixivRepository: PixivRepository,
     private val seriesDetailCache: SeriesDetailCache,
     private val downloadEntryDao: DownloadEntryDao,
+    private val downloads: DownloadCoordinator,
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
 
@@ -225,7 +223,6 @@ class NovelSeriesViewModel @Inject constructor(
         val firstNovel = _allChapters.value.firstOrNull() ?: paged.items.value.firstOrNull()
         val novelId = firstNovel?.id ?: return
         val scopeKey = novelScopeKey(targetSeriesId, chapterIds.takeIf { it.isNotEmpty() })
-        val workTag = DownloadQueue.workTag("novel", novelId, format.name, scopeKey)
         val entry = NovelExportQueue.pendingEntry(
             novelId = novelId,
             seriesId = targetSeriesId,
@@ -251,11 +248,10 @@ class NovelSeriesViewModel @Inject constructor(
         exportObserverJob?.cancel()
         exportObserverJob = viewModelScope.launch {
             try {
-                // 等 pending 落库及唯一入队完成后再观察终态
-                DownloadQueue.markPending(downloadEntryDao, entry)
-                WorkManager.getInstance(context)
-                    .enqueueUniqueWork(workTag, ExistingWorkPolicy.KEEP, request)
-                    .await()
+                if (!downloads.enqueue(entry, request)) {
+                    if (requestGate.isCurrent(requestToken)) trySendMessage(UiMessage(CoreR.string.core_msg_batch_selected_all_done))
+                    return@launch
+                }
                 if (!requestGate.isCurrent(requestToken)) return@launch
                 trySendMessage(UiMessage(R.string.novel_msg_export_queued))
                 downloadEntryDao.observeStatus("novel", novelId, format.name, scopeKey).first { status ->

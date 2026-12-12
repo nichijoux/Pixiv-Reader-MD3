@@ -2,13 +2,9 @@ package com.pixiv.reader.app.download
 
 import android.content.Context
 import android.util.Log
-import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.await
 import androidx.work.workDataOf
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
-import com.pixiv.reader.core.network.download.ArtifactKey
 import com.pixiv.reader.core.network.download.DownloadQueue
 import com.pixiv.reader.core.network.download.DownloadWorkerEntryPoint
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
@@ -64,17 +60,7 @@ suspend fun retryDownload(context: Context, entry: DownloadEntryEntity) {
         else -> null
     } ?: return
     try {
-        val dao = ep.downloadEntryDao()
-        val claimRegistry = ep.downloadClaimRegistry()
-        // 认领边界内校验非批次在途后再写 pending 并唯一入队，防独立重试覆写进行中的批次条目
-        val key = ArtifactKey.fromEntry(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
-        claimRegistry.withClaim(key) {
-            val marked = DownloadQueue.markPending(dao, entry)
-            if (!marked) return@withClaim
-            WorkManager.getInstance(context)
-                .enqueueUniqueWork(workTag, ExistingWorkPolicy.KEEP, work)
-                .await()
-        }
+        ep.downloadCoordinator().enqueue(entry, work)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

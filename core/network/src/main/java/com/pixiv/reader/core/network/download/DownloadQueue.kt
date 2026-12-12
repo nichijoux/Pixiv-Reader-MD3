@@ -75,47 +75,4 @@ object DownloadQueue {
         }
     }
 
-    /**
-     * 若目标已被活跃批次认领，拒绝覆写并返回 false；否则写入 pending（清 activeBatchId）返回 true。
-     */
-    suspend fun markPending(dao: DownloadEntryDao, entry: DownloadEntryEntity): Boolean {
-        val existing = dao.get(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
-        if (existing?.activeBatchId != null) return false
-        dao.upsert(
-            entry.copy(
-                status = DownloadEntryEntity.STATUS_PENDING,
-                localPath = if (entry.targetType == "novel") existing?.localPath else entry.localPath,
-                activeBatchId = null,
-                updatedAt = System.currentTimeMillis(),
-            ),
-        )
-        return true
-    }
-
-    /** 与 [DownloadClaimRegistry] 共用原子边界，确保入队期间不会与批次或并发 Worker 撞车。 */
-    suspend fun markPendingIfFree(
-        dao: DownloadEntryDao,
-        claimRegistry: DownloadClaimRegistry,
-        entry: DownloadEntryEntity,
-    ): Boolean {
-        val key = ArtifactKey.fromEntry(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
-        val outcome = claimRegistry.withClaim(key) {
-            val existing = dao.get(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
-            if (existing?.activeBatchId != null) return@withClaim false
-            val alreadyActive = existing?.status == DownloadEntryEntity.STATUS_PENDING ||
-                existing?.status == DownloadEntryEntity.STATUS_DOWNLOADING
-            if (!alreadyActive) {
-                dao.upsert(
-                    entry.copy(
-                        status = DownloadEntryEntity.STATUS_PENDING,
-                        localPath = if (entry.targetType == "novel") existing?.localPath else entry.localPath,
-                        activeBatchId = null,
-                        updatedAt = System.currentTimeMillis(),
-                    ),
-                )
-            }
-            true
-        }
-        return outcome is ClaimOutcome.Acquired && outcome.value
-    }
 }
