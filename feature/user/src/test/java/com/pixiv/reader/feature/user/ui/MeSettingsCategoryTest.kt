@@ -9,6 +9,8 @@ class MeSettingsCategoryTest {
     fun parseMatchesKnownRouteValuesAndFallsBackToAppearance() {
         assertEquals(MeSettingsCategory.APPEARANCE, MeSettingsCategory.parse("appearance"))
         assertEquals(MeSettingsCategory.BROWSE, MeSettingsCategory.parse("browse"))
+        assertEquals(MeSettingsCategory.PRIVACY, MeSettingsCategory.parse("privacy"))
+        assertEquals(MeSettingsCategory.DESKTOP_WALLPAPER, MeSettingsCategory.parse("desktop_wallpaper"))
         assertEquals(MeSettingsCategory.STORAGE, MeSettingsCategory.parse("storage"))
         assertEquals(MeSettingsCategory.ABOUT, MeSettingsCategory.parse("about"))
         assertEquals(MeSettingsCategory.APPEARANCE, MeSettingsCategory.parse(null))

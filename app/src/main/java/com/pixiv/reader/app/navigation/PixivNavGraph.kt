@@ -598,6 +598,7 @@ fun PixivNavGraph(
                     navigator.back()
                 },
                 onApplyWallpaperNow = { AutoWallpaperScheduler.runNow(settingsContext) },
+                onOpenBlocked = { navigator.open(ROUTE_BLOCKED) },
             )
         }
     }

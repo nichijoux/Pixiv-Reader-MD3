@@ -24,8 +24,10 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -93,6 +95,11 @@ fun MeRoute(
     val followSortMode by viewModel.followSortMode.collectAsStateWithLifecycle()
     val hideR18 by viewModel.hideR18.collectAsStateWithLifecycle()
     val hideAi by viewModel.hideAi.collectAsStateWithLifecycle()
+    val appLockEnabled by viewModel.appLockEnabled.collectAsStateWithLifecycle()
+    val privacyScreenEnabled by viewModel.privacyScreenEnabled.collectAsStateWithLifecycle()
+    val widgetSource by viewModel.widgetSource.collectAsStateWithLifecycle()
+    val autoWallpaperEnabled by viewModel.autoWallpaperEnabled.collectAsStateWithLifecycle()
+    val autoWallpaperInterval by viewModel.autoWallpaperInterval.collectAsStateWithLifecycle()
     val cacheSize by viewModel.cacheSize.collectAsStateWithLifecycle()
     val novelExportDir by viewModel.novelExportDir.collectAsStateWithLifecycle()
 
@@ -117,12 +124,26 @@ fun MeRoute(
     val exportDirName = rememberExportDirName(novelExportDir)
 
     val appearanceSummary = "${themeModeLabel(themeMode)} · ${appearanceLanguageLabel(appLanguage)}"
-    val browseSummary = buildList {
+    val browseSummary = "${viewerOrientationLabel(viewerOrientation)} · ${followSortModeLabel(followSortMode)}"
+    val privacySummary = buildList {
         if (hideR18) add(stringResource(R.string.me_settings_filter_r18_short))
         if (hideAi) add(stringResource(R.string.me_settings_filter_ai_short))
-        add(viewerOrientationLabel(viewerOrientation))
-        if (!hideR18 && !hideAi) add(followSortModeLabel(followSortMode))
+        if (appLockEnabled) add(stringResource(R.string.me_app_lock_title))
+        if (privacyScreenEnabled) add(stringResource(R.string.me_privacy_screen_title))
+    }.ifEmpty {
+        listOf(stringResource(R.string.me_settings_privacy_summary_none))
     }.joinToString(" · ")
+    val desktopWallpaperSummary = if (autoWallpaperEnabled) {
+        stringResource(
+            R.string.me_settings_desktop_summary_wallpaper_on,
+            autoWallpaperIntervalLabel(autoWallpaperInterval),
+        )
+    } else {
+        stringResource(
+            R.string.me_settings_desktop_summary_widget,
+            widgetSourceLabel(widgetSource),
+        )
+    }
     val storageSummary = "${stringResource(R.string.me_cache_size, cacheSize)} · $exportDirName"
     val aboutSummary = stringResource(R.string.me_settings_about_summary, viewModel.versionName)
 
@@ -252,6 +273,20 @@ fun MeRoute(
                             description = browseSummary,
                             accent = SettingAccentBlue,
                             onClick = { onOpenSettings(MeSettingsCategory.BROWSE) },
+                        ),
+                        SettingsCardItem(
+                            icon = Icons.Filled.Shield,
+                            title = stringResource(R.string.me_settings_privacy_title),
+                            description = privacySummary,
+                            accent = SettingAccentPink,
+                            onClick = { onOpenSettings(MeSettingsCategory.PRIVACY) },
+                        ),
+                        SettingsCardItem(
+                            icon = Icons.Filled.Wallpaper,
+                            title = stringResource(R.string.me_settings_desktop_wallpaper_title),
+                            description = desktopWallpaperSummary,
+                            accent = SettingAccentOrange,
+                            onClick = { onOpenSettings(MeSettingsCategory.DESKTOP_WALLPAPER) },
                         ),
                         SettingsCardItem(
                             icon = Icons.Filled.FolderCopy,

@@ -61,6 +61,8 @@ enum class MeSettingsCategory(
 ) {
     APPEARANCE("appearance", R.string.me_settings_appearance_title),
     BROWSE("browse", R.string.me_settings_browse_title),
+    PRIVACY("privacy", R.string.me_settings_privacy_title),
+    DESKTOP_WALLPAPER("desktop_wallpaper", R.string.me_settings_desktop_wallpaper_title),
     STORAGE("storage", R.string.me_settings_storage_title),
     ABOUT("about", R.string.me_settings_about_title);
 
@@ -77,6 +79,7 @@ fun MeSettingsRoute(
     onBack: () -> Unit,
     onReplayTour: () -> Unit = {},
     onApplyWallpaperNow: () -> Unit = {},
+    onOpenBlocked: (() -> Unit)? = null,
     viewModel: MeViewModel = hiltViewModel(),
 ) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -208,10 +211,6 @@ fun MeSettingsRoute(
                         )
 
                         MeSettingsCategory.BROWSE -> MeBrowseSection(
-                            hideR18 = hideR18,
-                            hideAi = hideAi,
-                            appLockEnabled = appLockEnabled,
-                            privacyScreenEnabled = privacyScreenEnabled,
                             novelDefaultTab = novelDefaultTab,
                             novelDefaultLanguage = novelDefaultLanguage,
                             viewerOrientation = viewerOrientation,
@@ -221,13 +220,22 @@ fun MeSettingsRoute(
                             defaultBookmarkPrivate = defaultBookmarkPrivate,
                             followSortMode = followSortMode,
                             clipboardLinkPrompt = clipboardLinkPrompt,
-                            widgetSource = widgetSource,
-                            widgetShowInfo = widgetShowInfo,
-                            autoWallpaperEnabled = autoWallpaperEnabled,
-                            autoWallpaperSource = autoWallpaperSource,
-                            autoWallpaperTarget = autoWallpaperTarget,
-                            autoWallpaperInterval = autoWallpaperInterval,
-                            autoWallpaperWifiOnly = autoWallpaperWifiOnly,
+                            onSetNovelDefaultTab = viewModel::setNovelDefaultTab,
+                            onSetNovelDefaultLanguage = viewModel::setNovelDefaultLanguage,
+                            onSetViewerOrientation = viewModel::setViewerOrientation,
+                            onSetViewerVolumeKeyPaging = viewModel::setViewerVolumeKeyPaging,
+                            onSetThumbImageQuality = viewModel::setThumbImageQuality,
+                            onSetDetailImageQuality = viewModel::setDetailImageQuality,
+                            onSetDefaultBookmarkPrivate = viewModel::setDefaultBookmarkPrivate,
+                            onSetFollowSortMode = viewModel::setFollowSortMode,
+                            onSetClipboardLinkPrompt = viewModel::setClipboardLinkPrompt,
+                        )
+
+                        MeSettingsCategory.PRIVACY -> MePrivacySection(
+                            hideR18 = hideR18,
+                            hideAi = hideAi,
+                            appLockEnabled = appLockEnabled,
+                            privacyScreenEnabled = privacyScreenEnabled,
                             onSetHideR18 = viewModel::setHideR18,
                             onSetHideAi = viewModel::setHideAi,
                             onSetAppLockEnabled = { enabled ->
@@ -240,15 +248,17 @@ fun MeSettingsRoute(
                                 }
                             },
                             onSetPrivacyScreenEnabled = viewModel::setPrivacyScreenEnabled,
-                            onSetNovelDefaultTab = viewModel::setNovelDefaultTab,
-                            onSetNovelDefaultLanguage = viewModel::setNovelDefaultLanguage,
-                            onSetViewerOrientation = viewModel::setViewerOrientation,
-                            onSetViewerVolumeKeyPaging = viewModel::setViewerVolumeKeyPaging,
-                            onSetThumbImageQuality = viewModel::setThumbImageQuality,
-                            onSetDetailImageQuality = viewModel::setDetailImageQuality,
-                            onSetDefaultBookmarkPrivate = viewModel::setDefaultBookmarkPrivate,
-                            onSetFollowSortMode = viewModel::setFollowSortMode,
-                            onSetClipboardLinkPrompt = viewModel::setClipboardLinkPrompt,
+                            onOpenBlocked = onOpenBlocked,
+                        )
+
+                        MeSettingsCategory.DESKTOP_WALLPAPER -> MeDesktopWallpaperSection(
+                            widgetSource = widgetSource,
+                            widgetShowInfo = widgetShowInfo,
+                            autoWallpaperEnabled = autoWallpaperEnabled,
+                            autoWallpaperSource = autoWallpaperSource,
+                            autoWallpaperTarget = autoWallpaperTarget,
+                            autoWallpaperInterval = autoWallpaperInterval,
+                            autoWallpaperWifiOnly = autoWallpaperWifiOnly,
                             onSetWidgetSource = viewModel::setWidgetSource,
                             onSetWidgetShowInfo = viewModel::setWidgetShowInfo,
                             onSetAutoWallpaperEnabled = viewModel::setAutoWallpaperEnabled,

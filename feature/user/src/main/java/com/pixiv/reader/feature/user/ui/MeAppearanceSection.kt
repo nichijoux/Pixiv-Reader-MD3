@@ -109,9 +109,9 @@ internal fun MeAppearanceSection(
 
         SectionSpacer()
         SectionTitle(
-            text = stringResource(R.string.me_settings_group_layout_text),
-            icon = Icons.Filled.FormatSize,
-            accent = SettingAccentBlue,
+            text = stringResource(R.string.me_settings_group_layout_cards),
+            icon = Icons.Filled.GridView,
+            accent = SettingAccentTeal,
         )
         MeGroupCard {
             // 仅手机端生效（平板为左侧栏）
@@ -128,47 +128,6 @@ internal fun MeAppearanceSection(
                 accent = SettingAccentOrange,
                 onSelect = onSetBottomNavBarStyle,
             )
-            MeSwitchRow(
-                icon = Icons.Filled.FormatSize,
-                title = stringResource(R.string.me_font_follow_system),
-                subtitle = stringResource(R.string.me_font_follow_system_desc),
-                checked = fontFollowsSystem,
-                accent = SettingAccentBlue,
-                onCheckedChange = onSetFontFollowsSystem,
-            )
-            if (!fontFollowsSystem) {
-                MeRow(
-                    icon = Icons.Filled.FormatSize,
-                    title = stringResource(R.string.me_font_scale),
-                    subtitle = stringResource(R.string.me_font_scale_desc),
-                    accent = SettingAccentBlue,
-                    trailing = {
-                        Text(
-                            text = "${(selectedFontScale * 100).roundToInt()}%",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                )
-                Slider(
-                    value = selectedFontScale,
-                    onValueChange = { onSetFontScale(snapAppearanceFontScale(it)) },
-                    valueRange = 0.8f..1.3f,
-                    steps = 4,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
-                )
-            }
-        }
-
-        SectionSpacer()
-        SectionTitle(
-            text = stringResource(R.string.me_settings_group_waterfall),
-            icon = Icons.Filled.GridView,
-            accent = SettingAccentTeal,
-        )
-        MeGroupCard {
             MeSegmentedRow(
                 icon = Icons.Filled.GridView,
                 title = stringResource(R.string.me_waterfall_columns_portrait),
@@ -207,11 +166,43 @@ internal fun MeAppearanceSection(
 
         SectionSpacer()
         SectionTitle(
-            text = stringResource(R.string.me_settings_group_language),
-            icon = Icons.Filled.Translate,
-            accent = SettingAccentTeal,
+            text = stringResource(R.string.me_settings_group_text_language),
+            icon = Icons.Filled.FormatSize,
+            accent = SettingAccentBlue,
         )
         MeGroupCard {
+            MeSwitchRow(
+                icon = Icons.Filled.FormatSize,
+                title = stringResource(R.string.me_font_follow_system),
+                subtitle = stringResource(R.string.me_font_follow_system_desc),
+                checked = fontFollowsSystem,
+                accent = SettingAccentBlue,
+                onCheckedChange = onSetFontFollowsSystem,
+            )
+            if (!fontFollowsSystem) {
+                MeRow(
+                    icon = Icons.Filled.FormatSize,
+                    title = stringResource(R.string.me_font_scale),
+                    subtitle = stringResource(R.string.me_font_scale_desc),
+                    accent = SettingAccentBlue,
+                    trailing = {
+                        Text(
+                            text = "${(selectedFontScale * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                )
+                Slider(
+                    value = selectedFontScale,
+                    onValueChange = { onSetFontScale(snapAppearanceFontScale(it)) },
+                    valueRange = 0.8f..1.3f,
+                    steps = 4,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
+                )
+            }
             MeDropdownRow(
                 icon = Icons.Filled.Translate,
                 title = stringResource(R.string.me_language),

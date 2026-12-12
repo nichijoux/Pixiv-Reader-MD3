@@ -189,15 +189,6 @@ internal fun MeSystemSection(
                 trailing = { MeArrowTrailing() },
                 onClick = onOpenFileNameTemplate,
             )
-        }
-
-        SectionSpacer()
-        SectionTitle(
-            text = stringResource(R.string.me_settings_group_notif_cache),
-            icon = Icons.Filled.NotificationsActive,
-            accent = SettingAccentTeal,
-        )
-        MeGroupCard {
             MeRow(
                 icon = Icons.Filled.NotificationsActive,
                 title = stringResource(R.string.me_download_notifications),
@@ -223,6 +214,15 @@ internal fun MeSystemSection(
                     }
                 },
             )
+        }
+
+        SectionSpacer()
+        SectionTitle(
+            text = stringResource(R.string.me_settings_group_storage_cache),
+            icon = Icons.Filled.Storage,
+            accent = SettingAccentTeal,
+        )
+        MeGroupCard {
             val cacheLimitOptions = listOf(
                 ImageCacheLimit.MB_256 to R.string.me_cache_limit_256mb,
                 ImageCacheLimit.MB_512 to R.string.me_cache_limit_512mb,
