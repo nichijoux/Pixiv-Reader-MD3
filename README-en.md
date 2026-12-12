@@ -48,7 +48,7 @@
 | Parsing | jsoup; PDFBox (PDF export); Android-OpenCC (simplified/traditional Chinese) |
 | Images / Interaction | Coil (automatic Referer), Telephoto (gallery-grade zoom), Reveal (spotlight tour) |
 
-Module dependency (hard constraint): `app → feature/* → core/ui → core/network → core/database · datastore → core/common → lib:pixivapi` (plus vertical-slice modules `core/novel`, `core/comment`, `core/ranking`). Features must not depend on each other; shared logic lives in `core`.
+The main dependency chain is `app → feature/* → core/ui → core/network → core/database → core/common → lib:pixivapi`. Other shared modules include `core/datastore`, `core/novel`, `core/comment` and `core/ranking`. `core/download` coordinates downloads and depends on `core/network`, `core/database` and `core/common`. Features must not depend on each other. Shared logic lives in `core`.
 
 ## Build
 
@@ -67,7 +67,7 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 .\gradlew.bat :app:assembleDebug --console=plain
 
 # Unit tests (for touched modules)
-.\gradlew.bat :core:novel:testDebugUnitTest :core:network:testDebugUnitTest --console=plain
+.\gradlew.bat :core:novel:testDebugUnitTest :core:network:testDebugUnitTest :core:download:testDebugUnitTest --console=plain
 ```
 
 ## Releases

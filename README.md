@@ -48,7 +48,7 @@
 | 解析 | jsoup；PDFBox（PDF 导出）；Android-OpenCC（简繁转换） |
 | 图片 / 交互 | Coil（自动 Referer）、Telephoto（相册级缩放）、Reveal（实景聚光灯引导） |
 
-模块依赖（硬约束）：`app → feature/* → core/ui → core/network → core/database · datastore → core/common → lib:pixivapi`（另含 `core/novel`、`core/comment`、`core/ranking` 竖切模块），`feature` 之间禁止互相依赖，共享逻辑下沉 core。
+模块主依赖方向为 `app → feature/* → core/ui → core/network → core/database → core/common → lib:pixivapi`，另有 `core/datastore`、`core/novel`、`core/comment` 和 `core/ranking`。`core/download` 统一管理下载任务，依赖 `core/network`、`core/database` 和 `core/common`。`feature` 之间禁止互相依赖，共享逻辑下沉到 core。
 
 ## 构建
 
@@ -67,7 +67,7 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 .\gradlew.bat :app:assembleDebug --console=plain
 
 # 单测（改动涉及模块时）
-.\gradlew.bat :core:novel:testDebugUnitTest :core:network:testDebugUnitTest --console=plain
+.\gradlew.bat :core:novel:testDebugUnitTest :core:network:testDebugUnitTest :core:download:testDebugUnitTest --console=plain
 ```
 
 ## 发布
