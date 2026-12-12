@@ -15,7 +15,6 @@ import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
-import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.favorite.FavoriteActions
@@ -270,7 +269,7 @@ class ReaderViewModel @Inject constructor(
                 }
                 if (localFormat != null) {
                     val entry = downloadEntryDao.get("novel", novelId, localFormat, localScope)
-                        ?.takeIf { it.status == DownloadEntryEntity.STATUS_DONE }
+                        ?.takeIf { it.hasPublishedNovel }
                     val document = entry?.let { loadLocalDocument(context, it) }
                     if (entry == null || document == null) {
                         _loadState.value = ReaderLoadState.Error(UiMessage(R.string.reader_error_local_file))

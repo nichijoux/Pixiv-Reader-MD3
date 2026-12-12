@@ -70,6 +70,23 @@ internal inline fun <T> publishMediaStoreEntry(
     throw e
 }
 
+internal fun writePrivateExport(dir: File, name: String, id: Long, bytes: ByteArray): File {
+    var file = File(dir, name)
+    var suffix = 0
+    while (!file.createNewFile()) {
+        val extra = if (suffix == 0) "_$id" else "_${id}_$suffix"
+        file = File(dir, name.substringBeforeLast('.') + extra + "." + name.substringAfterLast('.'))
+        suffix++
+    }
+    try {
+        file.writeBytes(bytes)
+        return file
+    } catch (e: Exception) {
+        file.delete()
+        throw e
+    }
+}
+
 internal fun cleanupReplacedMediaStoreEntry(
     oldPath: String?,
     newPath: String,
@@ -178,6 +195,19 @@ class NovelExporter @Inject constructor(
                 }) {
                 Log.w(TAG, "清理旧 MediaStore 导出失败 oldPath=$existingOwnPath newPath=$localPath")
             }
+            runCatching {
+                if (existingOwnPath != null && existingOwnPath != localPath) {
+                    if (existingOwnPath.startsWith("content://") && localPath.startsWith("content://") &&
+                        existingOwnPath.toUri().pathSegments.firstOrNull() == "tree" &&
+                        existingOwnPath.substringBefore("/document/") == localPath.substringBefore("/document/")
+                    ) {
+                        DocumentFile.fromSingleUri(context, existingOwnPath.toUri())?.delete()
+                    } else if (!existingOwnPath.startsWith("content://") && !localPath.startsWith("content://")) {
+                        val old = File(existingOwnPath).canonicalFile
+                        if (old.parentFile == exportDir.canonicalFile && old != File(localPath).canonicalFile) old.delete()
+                    }
+                }
+            }.onFailure { Log.w(TAG, "清理旧小说导出失败", it) }
             cache.deleteRecursively()
             ExportResult(localPath, coverNovel, chapters.size)
         }.onSuccess { result ->
@@ -425,7 +455,8 @@ class NovelExporter @Inject constructor(
                     // 新标题（无后缀基底）加格式后缀；中间态回退现有标题（已含后缀，不再重复拼接）
                     title = if (title != null) "$title（${format.name}）" else existing?.title,
                     coverUrl = coverUrl ?: existing?.coverUrl,
-                    localPath = localPath,
+                    // 只有新文件发布成功后才能替换上一次的可读路径。
+                    localPath = localPath ?: existing?.localPath,
                     status = status,
                     progress = progress,
                     pageCount = chapterCount,
@@ -623,16 +654,7 @@ class NovelExporter @Inject constructor(
                 )
                 writeToMediaStore(fileName, mime, bytes)
             } else {
-                // Android 8-9 公共目录需运行时权限，后台 Worker 无法申请，回退私有目录；同名冲突附加 novelId 避免覆盖他作
-                val initial = File(exportDir, fileName)
-                val target = if (initial.exists() && initial.path != existingOwnPath) {
-                    File(exportDir, disambiguateFileName(fileName, novelId))
-                } else {
-                    initial
-                }
-                target.writeBytes(bytes)
-                Log.d(TAG, "writeExportFile 目标=私有目录 path=${target.path} size=${target.length()}")
-                target.path
+                writePrivateExport(exportDir, fileName, novelId, bytes).path
             }
         }
         Log.d(TAG, "writeExportFile 目标=SAF树 dirUri=$dirUri")
@@ -644,28 +666,15 @@ class NovelExporter @Inject constructor(
         if (tree == null || !tree.exists() || !tree.canWrite()) {
             throw SafExportPermissionException(context.getString(R.string.novel_export_dir_unavailable))
         }
-        // 仅当同名文件确属同一小说的旧产物时覆写，否则追加 novelId 防批量导出同名小说互相覆盖
-        val existingDoc = runCatching { tree.findFile(fileName) }.getOrNull()
-        val finalName = when {
-            existingDoc == null -> fileName
-            existingDoc.uri.toString() == existingOwnPath -> {
-                existingDoc.delete()
-                fileName
-            }
-            else -> {
-                val unique = disambiguateFileName(fileName, novelId)
-                val uniqueExisting = runCatching { tree.findFile(unique) }.getOrNull()
-                if (uniqueExisting?.uri?.toString() == existingOwnPath) {
-                    uniqueExisting?.delete()
-                }
-                unique
-            }
-        }
+        // 旧文档在新文件发布并写入索引后才允许清理。
+        val finalName = if (tree.findFile(fileName) == null) fileName else disambiguateFileName(fileName, novelId)
+        val availableName = if (tree.findFile(finalName) == null) finalName else disambiguateFileName(finalName, System.currentTimeMillis())
         val doc = try {
-            tree.createFile(mime, finalName)
+            tree.createFile(mime, availableName)
         } catch (e: SecurityException) {
             throw SafExportPermissionException(context.getString(R.string.novel_export_create_failed), e)
         } ?: error(context.getString(R.string.novel_export_create_failed))
+        check(doc.uri.toString() != existingOwnPath) { context.getString(R.string.novel_export_create_failed) }
         try {
             context.contentResolver.openOutputStream(doc.uri)?.use { it.write(bytes) }
                 ?: error(context.getString(R.string.novel_export_write_failed))

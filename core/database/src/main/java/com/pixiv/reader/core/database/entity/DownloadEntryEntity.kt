@@ -42,6 +42,9 @@ data class DownloadEntryEntity(
     val authorId: Long? = null,
 ) {
 
+    val hasPublishedNovel: Boolean
+        get() = targetType == "novel" && !localPath.isNullOrBlank()
+
     companion object {
         const val STATUS_PENDING = "pending"
         const val STATUS_DOWNLOADING = "downloading"

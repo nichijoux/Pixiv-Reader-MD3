@@ -360,7 +360,7 @@ fun DownloadsRoute(
                                 entries = visibleEntries,
                                 context = context,
                                 onOpen = { entry ->
-                                    if (entry.status != DownloadEntryEntity.STATUS_DONE) {
+                                    if (!entry.hasPublishedNovel) {
                                         onOpenNovel(entry.targetId)
                                     } else {
                                         when (ExportFormat.from(entry.format)?.openMethod) {

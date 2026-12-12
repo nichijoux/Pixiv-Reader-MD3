@@ -84,6 +84,7 @@ object DownloadQueue {
         dao.upsert(
             entry.copy(
                 status = DownloadEntryEntity.STATUS_PENDING,
+                localPath = if (entry.targetType == "novel") existing?.localPath else entry.localPath,
                 activeBatchId = null,
                 updatedAt = System.currentTimeMillis(),
             ),
@@ -107,6 +108,7 @@ object DownloadQueue {
                 dao.upsert(
                     entry.copy(
                         status = DownloadEntryEntity.STATUS_PENDING,
+                        localPath = if (entry.targetType == "novel") existing?.localPath else entry.localPath,
                         activeBatchId = null,
                         updatedAt = System.currentTimeMillis(),
                     ),
