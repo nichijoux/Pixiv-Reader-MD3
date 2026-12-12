@@ -217,6 +217,20 @@ class DownloadCompletionNotifierTest {
     }
 
     @Test
+    fun `取消重新导出恢复旧路径不提醒而发布新文件仍提醒`() = runTest {
+        val pending = row(4, "pending", format = "TXT", targetType = "novel")
+            .copy(publishedNovelPath = "content://media/old")
+        val restored = pending.copy(status = "done")
+        val published = restored.copy(publishedNovelPath = "content://media/new")
+        val events = collectForegroundEvents(
+            listOf(pending, restored, pending, published).map { listOf(it) },
+            sink = FakeSink(),
+        )
+        assertEquals(1, events.size)
+        assertEquals(MessageType.SUCCESS, events.single().type)
+    }
+
+    @Test
     fun `downloading 到 failed 迁移发失败通知`() = runTest {
         val events = collectForegroundEvents(
             listOf(

@@ -1,32 +1,24 @@
 package com.pixiv.reader.feature.user.state
 
-import android.content.Context
 import androidx.annotation.StringRes
-import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.work.WorkManager
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
-import com.pixiv.reader.core.download.ArtifactKey
 import com.pixiv.reader.core.download.BatchDownloadLauncher
-import com.pixiv.reader.core.download.ClaimOutcome
-import com.pixiv.reader.core.download.DownloadClaimRegistry
-import com.pixiv.reader.core.download.DownloadQueue
+import com.pixiv.reader.core.download.DownloadCoordinator
 import com.pixiv.reader.core.network.model.toPages
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.feature.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import javax.inject.Inject
 
 /** 作品段涵盖插画/漫画/动图，小说段含 txt/epub/md/pdf/docx。 */
@@ -35,25 +27,12 @@ enum class DownloadFilter(@param:StringRes val labelRes: Int) {
     NOVEL(R.string.downloads_filter_novel),
 }
 
-internal fun deletePrivateArtifact(filesDir: File, entry: DownloadEntryEntity, file: File) {
-    val root = filesDir.canonicalFile
-    val target = file.canonicalFile
-    if (target == root || !target.toPath().startsWith(root.toPath())) return
-    // 旧版待下载动图指向多种格式共用的目录，只有插画拥有整个作品目录。
-    if (target.isFile) {
-        target.delete()
-    } else if (entry.targetType == "illust" && target == File(root, "Downloads/pixiv_${entry.targetId}")) {
-        target.deleteRecursively()
-    }
-}
-
 @HiltViewModel
 class DownloadsViewModel @Inject constructor(
-    @param:ApplicationContext private val context: Context,
-    private val downloadEntryDao: DownloadEntryDao,
+    downloadEntryDao: DownloadEntryDao,
     batchDownloadDao: BatchDownloadDao,
     private val batchDownloadLauncher: BatchDownloadLauncher,
-    private val downloadClaimRegistry: DownloadClaimRegistry,
+    private val downloads: DownloadCoordinator,
     private val pixivRepository: PixivRepository,
 ) : ViewModel() {
 
@@ -86,9 +65,6 @@ class DownloadsViewModel @Inject constructor(
         viewModelScope.launch { batchDownloadLauncher.dismiss(batchId) }
     }
 
-    /**
-     * 认领边界内校验并条件删除：防止确认弹窗期间批次接管同一作品后被旧快照误删目录或行。
-     */
     fun delete(
         entry: DownloadEntryEntity,
         onBlocked: () -> Unit = {},
@@ -98,40 +74,7 @@ class DownloadsViewModel @Inject constructor(
             return false
         }
         viewModelScope.launch {
-            val key = ArtifactKey.fromEntry(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
-            val outcome = downloadClaimRegistry.withClaim(key) {
-                val latest = downloadEntryDao.get(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
-                if (latest?.activeBatchId != null) return@withClaim false
-                if (entry.status != DownloadEntryEntity.STATUS_DONE) {
-                    runCatching {
-                        WorkManager.getInstance(context).cancelAllWorkByTag(
-                            DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey),
-                        )
-                    }
-                }
-                val deletedRows = downloadEntryDao.deleteIfUnowned(
-                    type = entry.targetType,
-                    targetId = entry.targetId,
-                    format = entry.format,
-                    scopeKey = entry.scopeKey,
-                )
-                if (deletedRows <= 0) return@withClaim false
-                withContext(Dispatchers.IO) {
-                    (latest?.localPath ?: entry.localPath)?.let { path ->
-                        runCatching {
-                            if (path.startsWith("content://")) {
-                                context.contentResolver.delete(path.toUri(), null, null)
-                            } else {
-                                deletePrivateArtifact(context.filesDir, entry, File(path))
-                            }
-                        }
-                    }
-                }
-                true
-            }
-            if (outcome is ClaimOutcome.Busy || (outcome is ClaimOutcome.Acquired && !outcome.value)) {
-                onBlocked()
-            }
+            if (!downloads.delete(entry)) onBlocked()
         }
         return true
     }

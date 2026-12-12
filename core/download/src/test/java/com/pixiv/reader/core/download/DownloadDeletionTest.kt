@@ -1,4 +1,4 @@
-package com.pixiv.reader.feature.user.state
+package com.pixiv.reader.core.download
 
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import org.junit.Assert.assertFalse
@@ -9,6 +9,15 @@ import org.junit.rules.TemporaryFolder
 
 class DownloadDeletionTest {
     @get:Rule val root = TemporaryFolder()
+
+    @Test fun notificationCannotCancelFinishedOrBatchOwnedEntries() {
+        val entry = DownloadEntryEntity(1, "novel")
+        assertTrue(entry.canCancelFromNotification())
+        assertTrue(entry.copy(status = "downloading").canCancelFromNotification())
+        assertFalse(entry.copy(activeBatchId = 42).canCancelFromNotification())
+        assertFalse(entry.copy(status = "done").canCancelFromNotification())
+        assertFalse(entry.copy(status = "failed").canCancelFromNotification())
+    }
 
     @Test fun deletingPendingMp4PreservesSharedDirectoryAndZip() {
         val dir = root.newFolder("Downloads", "ugoira_1")

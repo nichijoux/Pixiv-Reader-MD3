@@ -60,7 +60,7 @@ class DownloadCompletionNotifier internal constructor(
     private var trailingFlushJob: Job? = null
 
     private var initialized = false
-    private var prevStatuses: Map<DownloadTaskKey, String> = emptyMap()
+    private var previousRows: Map<DownloadTaskKey, DownloadStatusRow> = emptyMap()
     private var lastShownState: DownloadProgressState? = null
     private var lastShownAtMs: Long = 0L
 
@@ -115,9 +115,13 @@ class DownloadCompletionNotifier internal constructor(
             if (initialized) {
                 regularRows.forEach { row ->
                     val key = DownloadTaskKey(row)
-                    val before = prevStatuses[key]
-                    if (before != null && !isTerminal(before) && isTerminal(row.status)) {
+                    val before = previousRows[key]
+                    if (before != null && !isTerminal(before.status) && isTerminal(row.status)) {
                         val isSuccess = row.status == DownloadEntryEntity.STATUS_DONE
+                        // 取消重新导出或入队回滚时恢复的是旧文件，不应再次提醒下载成功。
+                        if (isSuccess && row.publishedNovelPath != null &&
+                            row.publishedNovelPath == before.publishedNovelPath
+                        ) return@forEach
                         if (_events.subscriptionCount.value > 0) {
                             _events.tryEmit(
                                 UiMessage(
@@ -133,7 +137,7 @@ class DownloadCompletionNotifier internal constructor(
                 }
             }
             initialized = true
-            prevStatuses = regularRows.associate { DownloadTaskKey(it) to it.status }
+            previousRows = regularRows.associateBy { DownloadTaskKey(it) }
 
             val activeState = buildProgressState(regularRows)
             trailingFlushJob?.cancel()

@@ -21,6 +21,7 @@ data class DownloadStatusRow(
     val scopeKey: String = "",
     val progress: Int = 0,
     val activeBatchId: Long? = null,
+    val publishedNovelPath: String? = null,
 )
 
 @Dao
@@ -29,7 +30,10 @@ interface DownloadEntryDao {
     @Query("SELECT * FROM download_entry ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<DownloadEntryEntity>>
 
-    @Query("SELECT targetType, targetId, format, status, title, scopeKey, progress, activeBatchId FROM download_entry")
+    @Query(
+        "SELECT targetType, targetId, format, status, title, scopeKey, progress, activeBatchId, " +
+            "CASE WHEN targetType = 'novel' THEN localPath END AS publishedNovelPath FROM download_entry",
+    )
     fun observeAllStatuses(): Flow<List<DownloadStatusRow>>
 
     @Query("SELECT status FROM download_entry WHERE targetType = :targetType AND targetId = :targetId")

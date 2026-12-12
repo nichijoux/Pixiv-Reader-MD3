@@ -1,6 +1,8 @@
 package com.pixiv.reader.core.download
 
 import android.content.Context
+import android.net.Uri
+import android.util.Log
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
@@ -8,18 +10,32 @@ import androidx.work.await
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal enum class Submission { ENQUEUED, COMPLETE, BUSY }
 
+@Singleton
 class DownloadCoordinator @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val dao: DownloadEntryDao,
     private val claims: DownloadClaimRegistry,
 ) {
+    // 先串行化同一作品的调度操作，再认领产物。取消执行中的 Worker 要先停任务，才能拿到它持有的产物锁。
+    private val operations = Array(32) { Mutex() }
+
+    private suspend fun <T> serialized(entry: DownloadEntryEntity, block: suspend () -> T): T =
+        withContext(Dispatchers.IO + NonCancellable) {
+            operations[(entry.targetId % operations.size).toInt().coerceAtLeast(0)].withLock { block() }
+        }
+
     suspend fun enqueue(entry: DownloadEntryEntity, request: OneTimeWorkRequest): Boolean =
         enqueueIfNeeded(entry, request) { false } == Submission.ENQUEUED
 
@@ -28,7 +44,7 @@ class DownloadCoordinator @Inject constructor(
         request: OneTimeWorkRequest,
         complete: (DownloadEntryEntity?) -> Boolean,
     ): Submission =
-        withContext(Dispatchers.IO + NonCancellable) {
+        serialized(entry) {
             val manager = WorkManager.getInstance(context)
             val tag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
             require(tag in request.tags)
@@ -40,6 +56,69 @@ class DownloadCoordinator @Inject constructor(
                 schedule = { manager.enqueueUniqueWork(tag, ExistingWorkPolicy.KEEP, request).await() },
             )
         }
+
+    suspend fun delete(entry: DownloadEntryEntity): Boolean = remove(entry, deleteFiles = true)
+
+    suspend fun cancelActive() {
+        dao.observeAll().first().filter { it.canCancelFromNotification() }.forEach {
+            remove(it, deleteFiles = false)
+        }
+    }
+
+    private suspend fun remove(entry: DownloadEntryEntity, deleteFiles: Boolean): Boolean = serialized(entry) {
+        val key = ArtifactKey.fromEntry(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
+        val tag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
+        suspend fun latest() = dao.get(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
+        suspend fun cancel() = WorkManager.getInstance(context).cancelAllWorkByTag(tag).await()
+        try {
+            if (!deleteFiles) {
+                if (latest()?.canCancelFromNotification() != true) return@serialized false
+                cancel()
+            }
+            val outcome = claims.withClaim(key, retryCount = if (deleteFiles) 0 else 20, retryDelayMs = 50) {
+                val current = latest() ?: return@withClaim false
+                if (current.activeBatchId != null) return@withClaim false
+                if (deleteFiles) {
+                    if (current != entry) return@withClaim false
+                    if (current.status != DownloadEntryEntity.STATUS_DONE) cancel()
+                } else {
+                    if (!current.canCancelFromNotification()) return@withClaim false
+                    if (current.hasPublishedNovel) {
+                        dao.upsert(current.copy(status = DownloadEntryEntity.STATUS_DONE, progress = 100))
+                        return@withClaim true
+                    }
+                }
+                if (dao.deleteIfUnowned(entry.targetType, entry.targetId, entry.format, entry.scopeKey) == 0) {
+                    return@withClaim false
+                }
+                if (deleteFiles) current.localPath?.let { path ->
+                    if (path.startsWith("content://")) context.contentResolver.delete(Uri.parse(path), null, null)
+                    else deletePrivateArtifact(context.filesDir, current, File(path))
+                }
+                true
+            }
+            outcome is ClaimOutcome.Acquired && outcome.value
+        } catch (e: Exception) {
+            Log.w("DownloadCoordinator", "取消或删除失败 key=$key", e)
+            false
+        }
+    }
+}
+
+internal fun DownloadEntryEntity.canCancelFromNotification(): Boolean =
+    activeBatchId == null &&
+        (status == DownloadEntryEntity.STATUS_DOWNLOADING || status == DownloadEntryEntity.STATUS_PENDING)
+
+internal fun deletePrivateArtifact(filesDir: File, entry: DownloadEntryEntity, file: File) {
+    val root = filesDir.canonicalFile
+    val target = file.canonicalFile
+    if (target == root || !target.toPath().startsWith(root.toPath())) return
+    // 旧版待下载动图指向多种格式共用的目录，只有插画拥有整个作品目录。
+    if (target.isFile) {
+        target.delete()
+    } else if (entry.targetType == "illust" && target == File(root, "Downloads/pixiv_${entry.targetId}")) {
+        target.deleteRecursively()
+    }
 }
 
 internal suspend fun submitDownload(
