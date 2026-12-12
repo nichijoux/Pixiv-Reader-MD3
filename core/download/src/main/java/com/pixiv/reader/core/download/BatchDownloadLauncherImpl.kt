@@ -256,7 +256,7 @@ class BatchDownloadLauncherImpl @Inject constructor(
                 if (currentUid <= 0L || currentUid != batch.ownerAccountId) {
                     if (batchDownloadDao.pauseBatchForAuthIfActive(batch.id, batch.runGeneration, now)) {
                         runCatching { workManager.cancelUniqueWork(workName(batch.id)).await() }
-                        downloadEntryDao.deleteUnfinishedByBatch(batch.id)
+                        downloadEntryDao.discardBatchWork(batch.id)
                     }
                     return@forEach
                 }
@@ -314,7 +314,7 @@ class BatchDownloadLauncherImpl @Inject constructor(
     private suspend fun cancelBatchWorkAndCleanup(workManager: WorkManager, batchId: Long) {
         runCatching { workManager.cancelUniqueWork(workName(batchId)).await() }
         runCatching { workManager.cancelAllWorkByTag(batchTag(batchId)).await() }
-        downloadEntryDao.deleteUnfinishedByBatch(batchId)
+        downloadEntryDao.discardBatchWork(batchId)
     }
 
     private fun initialStatusFor(spec: BatchDownloadSpec): String {

@@ -5,6 +5,8 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
+import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -83,6 +85,27 @@ interface DownloadEntryDao {
         format: String = "",
         scopeKey: String = "",
     ): Int
+
+    // 重新导出中断时先释放已有文件的索引，后续删除只清理本次未发布的下载。
+    @Transaction
+    suspend fun discardBatchWork(batchId: Long, item: BatchDownloadItemEntity? = null) {
+        require(item == null || item.batchId == batchId)
+        if (item == null || item.targetType == "novel") {
+            restorePublishedNovels(batchId, item?.targetId, item?.format, item?.scopeKey)
+        }
+        if (item == null) {
+            deleteUnfinishedByBatch(batchId)
+        } else {
+            deleteUnfinishedForBatchItem(item.targetType, item.targetId, item.format, item.scopeKey, batchId)
+        }
+    }
+
+    @Query(
+        "UPDATE download_entry SET status = 'done', progress = 100, activeBatchId = NULL " +
+            "WHERE activeBatchId = :batchId AND targetType = 'novel' AND localPath IS NOT NULL AND localPath != '' " +
+            "AND (:novelId IS NULL OR (targetId = :novelId AND format = :format AND scopeKey = :scopeKey))",
+    )
+    suspend fun restorePublishedNovels(batchId: Long, novelId: Long?, format: String?, scopeKey: String?)
 
     @Query("DELETE FROM download_entry WHERE activeBatchId = :batchId AND status != 'done'")
     suspend fun deleteUnfinishedByBatch(batchId: Long)

@@ -84,7 +84,7 @@ class UserBatchDownloadWorker(
                     updatedAt = System.currentTimeMillis(),
                 ),
             )
-            entryDao.deleteUnfinishedForBatchItem(item.targetType, item.targetId, item.format, item.scopeKey, batchId)
+            entryDao.discardBatchWork(batchId, item)
         }
 
         if (!ensureOwnerOrPause()) return Result.success()
@@ -510,7 +510,7 @@ class UserBatchDownloadWorker(
         expectedGen: Int,
     ) {
         if (batchDao.pauseBatchForAuthIfActive(batchId, expectedGen)) {
-            entryDao.deleteUnfinishedByBatch(batchId)
+            entryDao.discardBatchWork(batchId)
         }
     }
 

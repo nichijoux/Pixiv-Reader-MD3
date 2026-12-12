@@ -75,6 +75,8 @@ class DownloadCompletionNotifierTest {
         override suspend fun delete(entity: DownloadEntryEntity) = throw UnsupportedOperationException()
         override suspend fun deleteIfUnowned(type: String, targetId: Long, format: String, scopeKey: String): Int =
             throw UnsupportedOperationException()
+        override suspend fun restorePublishedNovels(batchId: Long, novelId: Long?, format: String?, scopeKey: String?) =
+            throw UnsupportedOperationException()
         override suspend fun deleteUnfinishedByBatch(batchId: Long) = throw UnsupportedOperationException()
         override suspend fun deleteUnfinishedForBatchItem(
             type: String,
