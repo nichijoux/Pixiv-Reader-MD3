@@ -1,8 +1,6 @@
 <resources>
     <!-- common contentDescription -->
     <string name="cd_back">Back</string>
-    <string name="cd_more">More</string>
-    <string name="cd_add">Add</string>
     <string name="cd_delete">Delete</string>
     <string name="cd_delete_tag">Delete %1$s</string>
     <string name="untitled">Untitled</string>
@@ -10,20 +8,6 @@
 
     <!-- tablet detail pane (user page right column) -->
     <string name="user_pane_placeholder">Select a work to view details</string>
-    <string name="user_illust_load_retry">Load failed · retry</string>
-    <string name="user_illust_fullscreen">Fullscreen</string>
-    <string name="user_illust_stat_view">Views</string>
-    <string name="user_illust_stat_bookmark">Bookmarks</string>
-    <string name="user_illust_stat_pages">Pages</string>
-    <string name="user_illust_expand">Show more</string>
-    <string name="user_illust_collapse">Collapse</string>
-    <string name="user_illust_follow">Follow</string>
-    <string name="user_illust_followed">Following</string>
-    <string name="user_illust_related">Related works</string>
-    <string name="user_illust_bookmark">Bookmark</string>
-    <string name="user_illust_bookmarked">Bookmarked</string>
-    <string name="user_illust_download">Download</string>
-    <string name="user_illust_comments">Comments</string>
 
     <!-- History filters -->
     <string name="history_filter_illust">Works</string>
@@ -59,10 +43,6 @@
     <string name="me_talk_desc">Chat with creators and my pixiv friends</string>
     <string name="me_pixivision_title">pixivision</string>
     <string name="me_pixivision_desc">Official features and events</string>
-    <string name="me_section_appearance">Appearance</string>
-    <string name="me_section_browse">Browsing</string>
-    <string name="me_section_system">System</string>
-    <string name="me_section_about">About</string>
     <string name="me_section_settings">Settings</string>
     <string name="me_settings_appearance_title">Appearance &amp; Display</string>
     <string name="me_settings_browse_title">Browsing &amp; Reading</string>
@@ -188,7 +168,6 @@
     <string name="me_check_update">Check for updates</string>
     <string name="me_already_latest">You are up to date</string>
     <string name="me_update_available_title">New version %1$s available</string>
-    <string name="me_update_download">Download</string>
     <string name="me_update_later">Later</string>
     <string name="me_update_check_failed">Update check failed: %1$s</string>
     <string name="me_update_rate_limited">GitHub rate limit reached on current network. Switch nodes or try again later.</string>
@@ -203,8 +182,6 @@
     <!-- History -->
     <string name="history_title">Browse history</string>
     <string name="history_clear">Clear</string>
-    <string name="history_clear_title">Clear browse history?</string>
-    <string name="history_clear_message">Delete all browse history. Cannot be undone.</string>
     <string name="history_empty_illust">No work history yet</string>
     <string name="history_empty_novel">No novel history yet</string>
     <string name="history_empty_user">No user history yet</string>
@@ -213,8 +190,6 @@
     <string name="user_series_tab_manga">Manga series</string>
     <string name="user_empty_manga_series">No manga series</string>
     <string name="read_later_title">Read later</string>
-    <string name="read_later_clear_title">Clear read later?</string>
-    <string name="read_later_clear_message">Remove all read later items. Cannot be undone.</string>
     <string name="read_later_empty_illust_title">No works saved for later</string>
     <string name="read_later_empty_novel_title">No novels saved for later</string>
     <string name="read_later_empty_hint">Long-press a card anywhere to add one</string>
@@ -223,7 +198,6 @@
     <string name="downloads_title">Downloads</string>
     <string name="downloads_empty_illust">No work downloads</string>
     <string name="downloads_empty">No downloads</string>
-    <string name="downloads_local_novel">Local novel</string>
     <string name="downloads_delete_title">Delete download?</string>
     <string name="downloads_delete_message">Delete "%1$s"? Cannot be undone.</string>
     <string name="downloads_status_pending">Waiting for network</string>
@@ -242,10 +216,6 @@
     <!-- Blocked -->
     <string name="blocked_title">Blocked</string>
     <string name="blocked_clear">Clear all</string>
-    <string name="blocked_clear_title">Clear local filter tags?</string>
-    <string name="blocked_clear_message">Delete all local filter tags. Cannot be undone.</string>
-    <string name="blocked_delete_title">Delete filter tag?</string>
-    <string name="blocked_delete_message">Delete "%1$s".</string>
     <string name="blocked_local_tags_title">Local filter tags</string>
     <string name="blocked_local_tags_desc">Tags filtered from recommendations and search</string>
     <string name="blocked_local_tags_input_hint">Enter a tag to add</string>
@@ -263,7 +233,6 @@
     <!-- User -->
     <string name="user_title_default">User profile</string>
     <string name="user_not_found">User not found</string>
-    <string name="user_follow">Follow</string>
     <string name="user_following">Following</string>
     <string name="user_block">Block</string>
     <string name="user_unblock">Unblock</string>
@@ -297,7 +266,6 @@
     <string name="user_blocked">Blocked</string>
     <string name="user_unblocked_user">Unblocked</string>
     <string name="user_csrf_unavailable">Couldn\'t obtain CSRF token, blocking is unavailable</string>
-    <string name="blocked_load_failed">Failed to load: %1$s</string>
     <string name="blocked_csrf_unavailable">Couldn\'t obtain CSRF token, action unavailable</string>
     <string name="blocked_unblocked">Unmuted</string>
 

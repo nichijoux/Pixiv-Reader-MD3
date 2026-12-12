@@ -5,7 +5,6 @@
     <string name="main_tab_manga">作品</string>
     <string name="main_tab_novel">小说</string>
     <string name="main_tab_me">我的</string>
-    <string name="network_disconnected">网络已断开</string>
     <!-- 全局下载完成通知 -->
     <string name="download_complete">下载完成：%1$s</string>
     <string name="download_failed">下载失败：%1$s</string>

@@ -4,7 +4,6 @@
     <string name="viewer_menu_unbookmark">取消收藏</string>
     <string name="viewer_menu_bookmark">收藏</string>
     <string name="viewer_menu_download_original">下載原圖</string>
-    <string name="viewer_menu_report">舉報</string>
     <string name="viewer_cd_unbookmark">取消收藏</string>
     <string name="viewer_cd_bookmark">收藏</string>
     <string name="viewer_cd_download_original">下載原圖</string>
@@ -17,7 +16,6 @@
     <string name="viewer_msg_ugoira_load_failed">動圖載入失敗</string>
     <string name="viewer_msg_wallpaper_setting">正在設定桌布…</string>
     <string name="viewer_msg_wallpaper_set">已設為桌布</string>
-    <string name="viewer_msg_wallpaper_failed">設定桌布失敗：%1$s</string>
     <string name="viewer_msg_wallpaper_failed_generic">設定桌布失敗</string>
     <string name="viewer_msg_download_started">開始下載…</string>
     <string name="viewer_msg_switched_preview">已切換預覽</string>
@@ -27,11 +25,8 @@
     <string name="viewer_gif_export_mp4_desc">通用影片，直接播放</string>
     <string name="viewer_gif_export_zip">ZIP 幀包</string>
     <string name="viewer_gif_export_zip_desc">原始幀與延時資料</string>
-    <string name="viewer_msg_report_wip">舉報功能開發中</string>
     <string name="viewer_gif_export_gif">GIF 動圖</string>
     <string name="viewer_gif_export_gif_desc">動態圖格式，並同步儲存至相簿</string>
-    <string name="viewer_menu_search_saucenao">以圖搜圖 (SauceNAO)</string>
-    <string name="viewer_menu_search_ascii2d">以圖搜圖 (Ascii2D)</string>
     <string name="viewer_menu_orientation_section">瀏覽方向</string>
     <string name="viewer_orientation_horizontal">橫向翻頁</string>
     <string name="viewer_orientation_vertical">直向翻頁</string>

@@ -4,7 +4,6 @@
     <string name="viewer_menu_unbookmark">Remove bookmark</string>
     <string name="viewer_menu_bookmark">Bookmark</string>
     <string name="viewer_menu_download_original">Download original</string>
-    <string name="viewer_menu_report">Report</string>
     <string name="viewer_cd_unbookmark">Remove bookmark</string>
     <string name="viewer_cd_bookmark">Bookmark</string>
     <string name="viewer_cd_download_original">Download original</string>
@@ -17,7 +16,6 @@
     <string name="viewer_msg_ugoira_load_failed">Failed to load animation</string>
     <string name="viewer_msg_wallpaper_setting">Setting wallpaper…</string>
     <string name="viewer_msg_wallpaper_set">Wallpaper set</string>
-    <string name="viewer_msg_wallpaper_failed">Failed to set wallpaper: %1$s</string>
     <string name="viewer_msg_wallpaper_failed_generic">Failed to set wallpaper</string>
     <string name="viewer_msg_download_started">Downloading…</string>
     <string name="viewer_msg_switched_preview">Switched to preview</string>
@@ -27,11 +25,8 @@
     <string name="viewer_gif_export_mp4_desc">Universal video, plays anywhere</string>
     <string name="viewer_gif_export_zip">ZIP frames</string>
     <string name="viewer_gif_export_zip_desc">Original frames and timing data</string>
-    <string name="viewer_msg_report_wip">Report feature is under development</string>
     <string name="viewer_gif_export_gif">GIF animation</string>
     <string name="viewer_gif_export_gif_desc">Animated GIF, also saved to gallery</string>
-    <string name="viewer_menu_search_saucenao">Reverse search (SauceNAO)</string>
-    <string name="viewer_menu_search_ascii2d">Reverse search (Ascii2D)</string>
     <string name="viewer_menu_orientation_section">Reading mode</string>
     <string name="viewer_orientation_horizontal">Horizontal pager</string>
     <string name="viewer_orientation_vertical">Vertical pager</string>

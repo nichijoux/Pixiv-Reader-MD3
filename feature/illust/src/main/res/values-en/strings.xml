@@ -8,20 +8,11 @@
     <string name="illust_menu_export_mp4">Export MP4</string>
     <string name="illust_cd_download">Download</string>
     <string name="illust_cd_comments">Comments</string>
-    <string name="illust_load_retry">Load failed · retry</string>
     <string name="illust_menu_download_original">Download original</string>
     <string name="illust_menu_unbookmark">Remove bookmark</string>
     <string name="illust_menu_bookmark">Bookmark</string>
     <string name="illust_bookmarked">Bookmarked</string>
     <string name="illust_action_fullscreen">Fullscreen</string>
-    <string name="illust_follow">Follow</string>
-    <string name="illust_followed">Following</string>
-    <string name="illust_expand">Show more</string>
-    <string name="illust_collapse">Collapse</string>
-    <string name="illust_stat_pages">Pages</string>
-    <string name="illust_stat_view">Views</string>
-    <string name="illust_stat_bookmark">Bookmarks</string>
-    <string name="illust_section_related">Related works</string>
 
     <!-- Manga series watchlist (detail bottom bar, shown when work belongs to a series) -->
     <string name="illust_watchlist">Watch</string>
@@ -29,6 +20,4 @@
     <string name="illust_bookmark_users_title">Bookmarked by</string>
     <string name="illust_bookmark_users_empty">No public bookmarks yet</string>
     <string name="illust_menu_export_gif">Export as GIF</string>
-    <string name="illust_menu_search_saucenao">Reverse search (SauceNAO)</string>
-    <string name="illust_menu_search_ascii2d">Reverse search (Ascii2D)</string>
 </resources>

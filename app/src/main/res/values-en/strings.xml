@@ -5,7 +5,6 @@
     <string name="main_tab_manga">Artworks</string>
     <string name="main_tab_novel">Novels</string>
     <string name="main_tab_me">Me</string>
-    <string name="network_disconnected">Network disconnected</string>
     <!-- Global download completion notification -->
     <string name="download_complete">Download complete: %1$s</string>
     <string name="download_failed">Download failed: %1$s</string>

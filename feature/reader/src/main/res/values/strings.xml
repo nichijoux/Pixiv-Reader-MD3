@@ -18,7 +18,6 @@
     <string name="reader_settings_font_size">字号</string>
     <string name="reader_settings_font_smaller">减小字号</string>
     <string name="reader_settings_font_larger">增大字号</string>
-    <string name="reader_settings_more_typography">更多排版设置</string>
     <string name="reader_settings_font_weight">字重</string>
     <string name="reader_settings_font_weight_thin">细体</string>
     <string name="reader_settings_font_weight_normal">常规</string>
@@ -68,7 +67,6 @@
     <!-- 底栏 / 面板 -->
     <string name="reader_cd_toc">目录</string>
     <string name="reader_cd_search">搜索</string>
-    <string name="reader_cd_settings">阅读设置</string>
     <string name="reader_bar_settings">设置</string>
     <string name="reader_bar_progress">进度</string>
     <string name="reader_cd_progress_expand">展开进度跳转</string>
@@ -85,8 +83,6 @@
     <string name="reader_search_next_match">下一处匹配</string>
     <string name="reader_search_position">第 %1$d / %2$d 处</string>
     <string name="reader_search_total">共 %1$d 处</string>
-    <string name="reader_cd_prev">上一个</string>
-    <string name="reader_cd_next">下一个</string>
     <string name="reader_empty_content">暂无正文</string>
 
     <!-- ViewModel 消息 / 错误 -->
@@ -105,6 +101,4 @@
     <string name="reader_error_local_file">无法打开本地文件。请返回下载页检查文件或重新下载。</string>
     <string name="reader_search_prompt">输入关键词搜索正文</string>
     <string name="reader_search_empty">未找到匹配内容</string>
-    <string name="reader_settings_advanced_expand">展开高级排版与字体设置</string>
-    <string name="reader_settings_advanced_collapse">收起高级排版设置</string>
 </resources>

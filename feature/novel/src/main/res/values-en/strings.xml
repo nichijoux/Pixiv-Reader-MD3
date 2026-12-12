@@ -53,8 +53,6 @@
     <string name="novel_chapter_bookmark">Bookmarks %1$s</string>
     <string name="novel_chapter_current">Current</string>
     <string name="novel_start_reading">Start reading</string>
-    <string name="novel_follow">Follow</string>
-    <string name="novel_following">Following</string>
     <string name="novel_bookmarked">Bookmarked</string>
     <string name="novel_bookmark">Bookmark</string>
     <string name="novel_watchlisted">Watching</string>
@@ -90,8 +88,6 @@
     <string name="novel_export_write_failed">Failed to write export file</string>
     <string name="novel_continue_reading">Continue reading</string>
     <string name="novel_continue_reading_clear">Clear</string>
-    <string name="novel_continue_reading_clear_title">Clear continue reading</string>
-    <string name="novel_continue_reading_clear_message">This will clear reading progress for all online novels. Local file progress will not be affected. This action cannot be undone.</string>
     <string name="novel_continue_reading_cleared">Continue reading history cleared</string>
     <string name="novel_continue_reading_remove_cd">Remove from continue reading</string>
     <string name="novel_resume_untitled">Untitled novel</string>
