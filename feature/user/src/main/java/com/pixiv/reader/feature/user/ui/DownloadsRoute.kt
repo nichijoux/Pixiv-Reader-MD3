@@ -138,7 +138,6 @@ fun DownloadsRoute(
     onOpenIllust: (Long) -> Unit,
     onOpenNovel: (Long) -> Unit,
     onOpenLocalReader: (DownloadEntryEntity) -> Unit,
-    onRetry: (DownloadEntryEntity) -> Unit,
     viewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
@@ -148,6 +147,12 @@ fun DownloadsRoute(
     val notificationHostState = rememberNotificationHostState()
     val openFailedMessage = stringResource(R.string.downloads_open_failed)
     val deleteBlockedMessage = stringResource(R.string.downloads_delete_blocked_by_batch)
+    val retryFailed = stringResource(R.string.downloads_failed)
+    val onRetry: (DownloadEntryEntity) -> Unit = { entry ->
+        viewModel.retry(entry) {
+            scope.launch { notificationHostState.show(retryFailed, NotificationType.Error) }
+        }
+    }
     val showOpenFailed: () -> Unit = {
         scope.launch { notificationHostState.show(openFailedMessage, NotificationType.Error) }
     }

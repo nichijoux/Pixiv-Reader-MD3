@@ -32,8 +32,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
-import androidx.compose.runtime.rememberCoroutineScope
-import com.pixiv.reader.app.download.retryDownload
 import com.pixiv.reader.app.wallpaper.AutoWallpaperScheduler
 import com.pixiv.reader.core.common.model.TagType
 import com.pixiv.reader.core.ui.component.detail.LocalNavAnimatedVisibilityScope
@@ -87,7 +85,6 @@ import com.pixiv.reader.feature.user.ui.UserRoute
 import com.pixiv.reader.feature.viewer.ViewerRoute
 import com.pixiv.reader.feature.watchlist.WatchlistRoute
 import com.pixiv.reader.feature.watchlist.WatchlistSegment
-import kotlinx.coroutines.launch
 
 const val ROUTE_AUTH = "auth"
 const val ROUTE_ADD_ACCOUNT = "add_account"
@@ -469,8 +466,6 @@ fun PixivNavGraph(
             route = ROUTE_DOWNLOADS,
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://downloads" }),
         ) {
-            val context = LocalContext.current
-            val retryScope = rememberCoroutineScope()
             DownloadsRoute(
                 onBack = navigator::back,
                 onOpenIllust = navigator::openIllust,
@@ -479,7 +474,6 @@ fun PixivNavGraph(
                     val scope = if (entry.scopeKey.isEmpty()) "" else "?scope=${Uri.encode(entry.scopeKey)}"
                     navigator.open("local_reader/${entry.targetId}/${Uri.encode(entry.format)}$scope")
                 },
-                onRetry = { entry -> retryScope.launch { retryDownload(context, entry) } },
             )
         }
         composable(

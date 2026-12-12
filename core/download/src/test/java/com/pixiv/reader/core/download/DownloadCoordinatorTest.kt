@@ -53,6 +53,14 @@ class DownloadCoordinatorTest {
         assertTrue(submit { assertEquals("pending", row?.status) })
     }
 
+    @Test fun staleRetryCannotReplaceFinishedWork() = runTest {
+        val result = submitDownload(
+            entry.copy(status = "failed"), claims, { false }, { entry.copy(status = "done") },
+            { error("write") }, { false }, { error("submit") },
+        )
+        assertEquals(Submission.BUSY, result)
+    }
+
     @Test fun failureCannotOverwriteNewerState() = runTest {
         val newer = entry.copy(status = "done")
         runCatching { submit { row = newer; error("late") } }

@@ -5,10 +5,35 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.workDataOf
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.download.DownloadQueue
+import com.pixiv.reader.core.download.NovelRetryRequestFactory
+import com.google.gson.JsonParser
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal object NovelExportQueue {
+internal object NovelExportQueue : NovelRetryRequestFactory {
+    override fun build(entry: DownloadEntryEntity, ownerUid: Long): OneTimeWorkRequest? {
+        val format = NovelExportFormat.entries.firstOrNull { it.name == entry.format } ?: return null
+        val seriesId = when (entry.scopeKey) {
+            "" -> null
+            "series", "partial" -> entry.seriesId?.takeIf { it > 0L } ?: return null
+            else -> return null
+        }
+        val ids = if (entry.scopeKey == "partial") retryChapterIds(entry.payloadJson) ?: return null else emptyList()
+        return buildRequest(ownerUid, entry.targetId, seriesId, ids, format)
+    }
+
+    // 分册清单不可用时保留失败记录，避免空清单退化成整系列下载。
+    internal fun retryChapterIds(payload: String?): List<Long>? {
+        if (payload == null) return null
+        return runCatching {
+            val ids = JsonParser.parseString(payload).asJsonObject.getAsJsonArray(NovelExportWorker.KEY_CHAPTER_IDS)
+            ids.map {
+                val number = it.asJsonPrimitive
+                require(number.isNumber)
+                number.asString.toLong().also { id -> require(id > 0L) }
+            }.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
 
     fun pendingEntry(
         novelId: Long,
@@ -37,8 +62,6 @@ internal object NovelExportQueue {
         wordCount = wordCount,
         favoriteCount = favoriteCount,
         publishDate = publishDate,
-        // 部分分册：分册清单必须随快照落库——失败重试时只能从这里还原导出范围，
-        // 否则 DownloadRetry 拿不到 chapterIds，会把部分导出退化成整系列
         payloadJson = chapterIds.takeIf { it.isNotEmpty() }?.let(::partialChaptersPayload),
     )
 

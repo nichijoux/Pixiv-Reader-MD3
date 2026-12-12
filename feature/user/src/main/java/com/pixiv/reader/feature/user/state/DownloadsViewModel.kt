@@ -13,6 +13,7 @@ import com.pixiv.reader.core.network.model.toPages
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.feature.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -48,6 +49,19 @@ class DownloadsViewModel @Inject constructor(
                 kotlinx.coroutines.flow.flowOf(emptyList())
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun retry(entry: DownloadEntryEntity, onFailure: () -> Unit) {
+        viewModelScope.launch {
+            val submitted = try {
+                downloads.retry(entry)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            if (!submitted) onFailure()
+        }
+    }
 
     fun cancelBatch(batchId: Long) {
         viewModelScope.launch { batchDownloadLauncher.cancel(batchId) }
