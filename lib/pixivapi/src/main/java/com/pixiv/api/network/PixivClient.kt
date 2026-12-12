@@ -8,6 +8,8 @@ import com.pixiv.api.network.AppApi
 import com.pixiv.api.network.PixivWebApi
 import com.pixiv.api.auth.AuthRefresher
 import com.pixiv.api.auth.SessionManager
+import com.pixiv.api.auth.SessionSnapshot
+import okhttp3.Call
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
@@ -26,13 +28,14 @@ object PixivClient {
         session: SessionManager,
         config: PixivOAuthConfig = PixivOAuthConfig.PIXIV_ANDROID,
         verifierStore: VerifierStore,
+        network: PixivNetwork = PixivNetwork(),
         debug: Boolean = false,
         onInvalidRefreshToken: () -> Unit = {},
     ): PixivClientBundle {
-        // 独立 OkHttp，不参与业务签名/刷新
         val oauthClient = PixivOAuthClient(
             config = config,
-            logHttp = debug,
+            baseClient = network.configure(baseClient()).build(),
+            logHttp = false,
             verifierStore = verifierStore,
         )
 
@@ -42,14 +45,14 @@ object PixivClient {
             onInvalidRefreshToken = onInvalidRefreshToken,
         )
 
-        val appOkHttp = baseClient()
+        val appOkHttp = network.configure(baseClient())
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
             .addInterceptor(HeaderInterceptor(session))
             .addInterceptor(TokenInterceptor(session, refresher, onInvalidRefreshToken))
             .apply { if (debug) addLogging() }
             .build()
 
-        val webOkHttp = baseClient()
+        val webOkHttp = network.configure(baseClient())
             .protocols(listOf(Protocol.HTTP_1_1))
             .addInterceptor(WebHeaderInterceptor(session::cookie))
             .apply { if (debug) addLogging() }
@@ -57,17 +60,20 @@ object PixivClient {
 
         // Dispatcher 默认单主机 5 并发：瀑布流每卡含封面+头像且详情页主图与相关图同主机并发，
         // 放宽到 12 并发并配齐 16 连接复用池，避免封面与小头像互相排队或频繁重做 TLS 握手。
-        val imageClient = OkHttpClient.Builder()
+        val imageClient = network.configure(OkHttpClient.Builder())
             .dispatcher(Dispatcher().apply { maxRequestsPerHost = 12 })
             .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
             .connectTimeout(PixivConstants.TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(30L, TimeUnit.SECONDS)
             .writeTimeout(30L, TimeUnit.SECONDS)
-            .addInterceptor(ImageInterceptor())
+            .addInterceptor(ImageInterceptor(network.imageHost))
             .build()
 
         return PixivClientBundle(
-            appApi = retrofit(PixivConstants.APP_API_HOST, appOkHttp).create(AppApi::class.java),
+            appApi = retrofit(PixivConstants.APP_API_HOST, Call.Factory { request ->
+                // 请求可能在 Dispatcher 队列里跨过一次账号切换，入队时就固定会话。
+                appOkHttp.newCall(request.newBuilder().tag(SessionSnapshot::class.java, session.snapshot()).build())
+            }).create(AppApi::class.java),
             webApi = retrofit(PixivConstants.WEB_API_HOST, webOkHttp).create(PixivWebApi::class.java),
             oauthClient = oauthClient,
             refresher = refresher,
@@ -80,15 +86,17 @@ object PixivClient {
         .readTimeout(PixivConstants.TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .writeTimeout(PixivConstants.TIMEOUT_SECONDS, TimeUnit.SECONDS)
 
-    private fun retrofit(baseUrl: String, client: OkHttpClient): Retrofit =
+    private fun retrofit(baseUrl: String, client: Call.Factory): Retrofit =
         Retrofit.Builder()
             .baseUrl(baseUrl)
-            .client(client)
+            .callFactory(client)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
 
     private fun OkHttpClient.Builder.addLogging() {
         addInterceptor(HttpLoggingInterceptor().apply {
+            redactHeader("Authorization")
+            redactHeader("Cookie")
             level = HttpLoggingInterceptor.Level.BODY
         })
     }

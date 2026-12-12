@@ -110,7 +110,7 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
         val diskCacheBytes = runCatching { readStartupPrefsSync(this).imageCacheLimit.bytes }
             .getOrDefault(IMAGE_DISK_CACHE_BYTES)
         return ImageLoader.Builder(this)
-            .okHttpClient { pixivRepository.get().imageClient }
+            .callFactory { pixivRepository.get().imageCalls }
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.25)

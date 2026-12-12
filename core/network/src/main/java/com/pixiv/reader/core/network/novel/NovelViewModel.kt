@@ -95,7 +95,7 @@ class NovelViewModel @Inject constructor(
 
     val bookmarkEditor = BookmarkEditor(
         scope = viewModelScope,
-        api = pixivRepository.api,
+        currentApi = { pixivRepository.api },
         targetType = "novel",
         targetId = { _novel.value?.id ?: _novelId.value },
         uid = { pixivRepository.pixivApi.session.loggedInUid },
@@ -290,10 +290,9 @@ class NovelViewModel @Inject constructor(
 
     // ── 下载 / 导出 ──────────────────────────────────────────────────────────
 
-    /**
-     * 先等 feature 层写好 pending 索引并入队，再按完整复合主键观察单条状态，
-     * 避免历史其他格式的完成记录提前结束等待。
-     */
+    val downloadOwner = pixivRepository.pixivApi.session.loggedInUid
+
+    // 按完整复合主键观察，避免其他格式的完成记录提前结束等待。
     fun export(formatName: String, series: Boolean = false) {
         val detail = _novel.value ?: return
         if (_exportState.value.isRunning) return

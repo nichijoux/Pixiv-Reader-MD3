@@ -28,6 +28,7 @@ dependencies {
     api(libs.retrofit.converter.gson)
     api(libs.okhttp)
     api(libs.okhttp.logging)
+    implementation(libs.okhttp.doh)
     api(libs.gson)
     api(libs.kotlinx.coroutines.android)
     // 纯 JVM 单测（RequestNonce 时间格式契约回归）

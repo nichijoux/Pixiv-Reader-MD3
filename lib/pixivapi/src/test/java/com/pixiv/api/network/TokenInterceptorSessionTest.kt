@@ -2,6 +2,7 @@ package com.pixiv.api.network
 
 import com.pixiv.api.auth.AuthRefresher
 import com.pixiv.api.auth.SessionStore
+import com.pixiv.api.auth.SessionSnapshot
 import com.pixiv.api.auth.SimpleSessionManager
 import com.pixiv.api.model.AccountResponse
 import com.pixiv.api.model.User
@@ -17,6 +18,17 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class TokenInterceptorSessionTest {
+    @Test(expected = IOException::class)
+    fun queuedRequestCannotUseNewCredentials() {
+        val session = session()
+        val request = Request.Builder().url("https://example.com/test")
+            .tag(SessionSnapshot::class.java, session.snapshot()).build()
+        session.saveSession(AccountResponse(access_token = "b", user = User(id = 2)))
+        OkHttpClient.Builder().addInterceptor(HeaderInterceptor(session))
+            .addInterceptor { error("must not send queued request") }
+            .build().newCall(request).execute().close()
+    }
+
     @Test
     fun `旧请求失效响应不能登出新账号`() {
         val session = session()

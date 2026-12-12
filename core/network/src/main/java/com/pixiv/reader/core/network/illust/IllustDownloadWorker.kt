@@ -35,41 +35,43 @@ class IllustDownloadWorker(
         val artifactKey = ArtifactKey.illust(illustId)
 
         val outcome = claimRegistry.withClaim(artifactKey) {
-            try {
-                executor.downloadById(
-                    illustId = illustId,
-                    pageIndex = pageIndex,
-                    activeBatchId = null,
-                )
-                Result.success()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "插画下载失败 illustId=$illustId", e)
-                val existing = runCatching { downloadEntryDao.get(TARGET_TYPE, illustId) }.getOrNull()
-                if (existing?.activeBatchId == null) {
-                    runCatching {
-                        downloadEntryDao.upsert(
-                            DownloadEntryEntity(
-                                targetId = illustId,
-                                targetType = TARGET_TYPE,
-                                title = existing?.title.orEmpty(),
-                                coverUrl = existing?.coverUrl,
-                                localPath = existing?.localPath,
-                                status = DownloadEntryEntity.STATUS_FAILED,
-                                progress = existing?.progress ?: 0,
-                                pageCount = existing?.pageCount ?: 0,
-                                width = existing?.width ?: 0,
-                                height = existing?.height ?: 0,
-                                payloadJson = existing?.payloadJson,
-                                activeBatchId = null,
-                                authorId = existing?.authorId,
-                                authorName = existing?.authorName,
-                            ),
-                        )
+            entryPoint.downloadAccountGuard().run(tags, TARGET_TYPE, illustId) {
+                try {
+                    executor.downloadById(
+                        illustId = illustId,
+                        pageIndex = pageIndex,
+                        activeBatchId = null,
+                    )
+                    Result.success()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "插画下载失败 illustId=$illustId", e)
+                    val existing = runCatching { downloadEntryDao.get(TARGET_TYPE, illustId) }.getOrNull()
+                    if (existing?.activeBatchId == null) {
+                        runCatching {
+                            downloadEntryDao.upsert(
+                                DownloadEntryEntity(
+                                    targetId = illustId,
+                                    targetType = TARGET_TYPE,
+                                    title = existing?.title.orEmpty(),
+                                    coverUrl = existing?.coverUrl,
+                                    localPath = existing?.localPath,
+                                    status = DownloadEntryEntity.STATUS_FAILED,
+                                    progress = existing?.progress ?: 0,
+                                    pageCount = existing?.pageCount ?: 0,
+                                    width = existing?.width ?: 0,
+                                    height = existing?.height ?: 0,
+                                    payloadJson = existing?.payloadJson,
+                                    activeBatchId = null,
+                                    authorId = existing?.authorId,
+                                    authorName = existing?.authorName,
+                                ),
+                            )
+                        }
                     }
+                    if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
                 }
-                if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
             }
         }
         return when (outcome) {

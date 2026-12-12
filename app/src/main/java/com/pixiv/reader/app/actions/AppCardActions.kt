@@ -98,7 +98,7 @@ class AppCardActions @Inject constructor(
         val repo = pixivRepository.get()
         return BookmarkEditor(
             scope = appScope,
-            api = repo.api,
+            currentApi = { repo.api },
             targetTypeProvider = { quickBookmarkType },
             targetId = { quickBookmarkId },
             uid = { repo.pixivApi.session.loggedInUid },

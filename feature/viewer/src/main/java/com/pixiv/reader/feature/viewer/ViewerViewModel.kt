@@ -115,7 +115,7 @@ class ViewerViewModel @Inject constructor(
 
     val bookmarkEditor = BookmarkEditor(
         scope = viewModelScope,
-        api = pixivRepository.api,
+        currentApi = { pixivRepository.api },
         targetType = "illust",
         targetId = { illustId },
         uid = { pixivRepository.pixivApi.session.loggedInUid },
@@ -421,6 +421,7 @@ class ViewerViewModel @Inject constructor(
                 )
                 .setConstraints(DownloadQueue.networkConstraints())
                 .addTag(DownloadQueue.workTag("illust", illustId, "", ""))
+                .addTag(DownloadQueue.ownerTag(pixivRepository.pixivApi.session.loggedInUid))
                 .build(),
         )
     }
@@ -450,6 +451,7 @@ class ViewerViewModel @Inject constructor(
                 )
                 .setConstraints(DownloadQueue.networkConstraints())
                 .addTag(DownloadQueue.workTag("ugoira", illustId, format.format, ""))
+                .addTag(DownloadQueue.ownerTag(pixivRepository.pixivApi.session.loggedInUid))
                 .build(),
         )
         viewModelScope.launch { sendMessage(UiMessage(R.string.viewer_msg_ugoira_export_started)) }

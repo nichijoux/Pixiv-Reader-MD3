@@ -31,6 +31,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.pixiv.api.model.User
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -72,6 +81,11 @@ private fun drawableToBitmap(drawable: Drawable): Bitmap {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoginScreen(
+    onNetwork: () -> Unit,
+    onClose: (() -> Unit)?,
+    savedAccounts: List<User>,
+    onSwitch: (Long) -> Unit,
+    onToken: (String) -> Unit,
     uiState: AuthUiState,
     onLogin: () -> Unit,
     onRegister: () -> Unit,
@@ -88,6 +102,34 @@ fun LoginScreen(
     val registerInteraction = remember { MutableInteractionSource() }
     val colorScheme = MaterialTheme.colorScheme
     val isLoading = uiState is AuthUiState.Loading
+    var showToken by remember { mutableStateOf(false) }
+    if (showToken) {
+        var token by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showToken = false },
+            title = { Text(stringResource(R.string.auth_token_title)) },
+            text = {
+                OutlinedTextField(
+                    value = token,
+                    onValueChange = { token = it },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    label = { Text(stringResource(R.string.auth_token_label)) },
+                    supportingText = { Text(stringResource(R.string.auth_token_hint)) },
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showToken = false }) { Text(stringResource(R.string.auth_cancel)) }
+            },
+            confirmButton = {
+                Button(enabled = token.isNotBlank() && !isLoading, onClick = {
+                    onToken(token.trim())
+                    showToken = false
+                }) { Text(stringResource(R.string.auth_login_button)) }
+            },
+        )
+    }
 
     Surface(
         color = colorScheme.surface,
@@ -247,6 +289,21 @@ fun LoginScreen(
                     shape = AppShapes.pill,
                 ) {
                     Text(stringResource(R.string.auth_register_button))
+                }
+
+                savedAccounts.forEach { user ->
+                    TextButton(enabled = !isLoading, onClick = { onSwitch(user.id) }) {
+                        Text(stringResource(R.string.auth_resume, user.name.orEmpty(), user.id.toString()))
+                    }
+                }
+                TextButton(enabled = !isLoading, onClick = { showToken = true }) {
+                    Text(stringResource(R.string.auth_token_title))
+                }
+                TextButton(enabled = !isLoading, onClick = onNetwork) {
+                    Text(stringResource(R.string.auth_network))
+                }
+                if (onClose != null) {
+                    TextButton(onClick = onClose) { Text(stringResource(R.string.auth_cancel)) }
                 }
 
                 Spacer(Modifier.height(Spacing.xl))

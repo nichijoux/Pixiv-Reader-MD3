@@ -1,20 +1,24 @@
 package com.pixiv.reader.core.network.feed
 
 import com.google.gson.Gson
+import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.database.dao.FeedSnapshotDao
 import com.pixiv.reader.core.database.entity.FeedSnapshotEntity
 import java.lang.reflect.Type
 import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** 信息流首屏快照存取（冷启动秒开，无 TTL，刷新即覆盖）；反序列化失败时删行自愈并返回 null。 */
-@Singleton
-class FeedSnapshotStore @Inject constructor(
+class FeedSnapshotStore internal constructor(
     private val feedSnapshotDao: FeedSnapshotDao,
+    private val owner: Long = 0L,
 ) {
+    // 每个 ViewModel 固定使用创建时的账号，旧请求晚到也不会写入新账号的首屏。
+    @Inject constructor(dao: FeedSnapshotDao, session: SessionManager) : this(dao, session.loggedInUid)
+
+    private fun key(name: String) = if (owner == 0L) name else "$owner:$name"
 
     private val gson = Gson()
 
@@ -24,7 +28,7 @@ class FeedSnapshotStore @Inject constructor(
             runCatching {
                 feedSnapshotDao.upsert(
                     FeedSnapshotEntity(
-                        feedKey = feedKey,
+                        feedKey = key(feedKey),
                         payloadJson = gson.toJson(items, elementType),
                         nextUrl = nextUrl,
                     ),
@@ -34,7 +38,7 @@ class FeedSnapshotStore @Inject constructor(
     }
 
     suspend fun <T> restore(feedKey: String, elementType: Type): Pair<List<T>, String?>? {
-        val entity = feedSnapshotDao.get(feedKey) ?: return null
+        val entity = feedSnapshotDao.get(key(feedKey)) ?: return null
         return withContext(Dispatchers.IO) {
             try {
                 val items: List<T> = gson.fromJson(entity.payloadJson, elementType)
@@ -44,7 +48,7 @@ class FeedSnapshotStore @Inject constructor(
                 // 协程取消不是数据损坏，透传取消且不删快照
                 throw e
             } catch (e: Exception) {
-                runCatching { feedSnapshotDao.delete(feedKey) }
+                runCatching { feedSnapshotDao.delete(key(feedKey)) }
                 null
             }
         }

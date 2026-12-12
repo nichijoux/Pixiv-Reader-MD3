@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -71,6 +72,7 @@ import com.pixiv.reader.feature.user.state.MeViewModel
 
 @Composable
 fun MeRoute(
+    onAddAccount: () -> Unit,
     onLogout: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenBookmarks: () -> Unit,
@@ -184,6 +186,9 @@ fun MeRoute(
                 item(key = "account") {
                     SectionTitle(stringResource(R.string.me_section_account))
                     MeAccountSection(
+                        accounts = viewModel.otherAccounts,
+                        onSwitch = viewModel::switchAccount,
+                        onAdd = onAddAccount,
                         profile = ProfileHeaderData(user),
                         onClickProfile = viewModel.ownUid?.let { uid -> { onOpenUser(uid) } },
                         onLogout = { showLogoutDialog = true },
@@ -273,6 +278,13 @@ fun MeRoute(
                             description = browseSummary,
                             accent = SettingAccentBlue,
                             onClick = { onOpenSettings(MeSettingsCategory.BROWSE) },
+                        ),
+                        SettingsCardItem(
+                            Icons.Filled.Language,
+                            stringResource(R.string.network_title),
+                            stringResource(R.string.network_summary),
+                            accent = SettingAccentTeal,
+                            onClick = { onOpenSettings(MeSettingsCategory.NETWORK) },
                         ),
                         SettingsCardItem(
                             icon = Icons.Filled.Shield,

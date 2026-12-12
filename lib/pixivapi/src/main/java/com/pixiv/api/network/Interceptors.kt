@@ -6,6 +6,7 @@ import com.pixiv.api.auth.SessionSnapshot
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
+import java.io.IOException
 import java.security.MessageDigest
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -16,15 +17,17 @@ class HeaderInterceptor(
 ) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
+        val current = session.snapshot()
+        val owner = chain.request().tag(SessionSnapshot::class.java)
+        if (owner != null && owner.generation != current.generation) throw IOException("Session changed")
         val request = chain.request().newBuilder()
-            .addHeaders(session)
+            .addHeaders(current)
             .build()
         return chain.proceed(request)
     }
 
-    private fun Request.Builder.addHeaders(session: SessionManager): Request.Builder {
+    private fun Request.Builder.addHeaders(snapshot: SessionSnapshot): Request.Builder {
         val nonce = RequestNonce.build()
-        val snapshot = session.snapshot()
         tag(SessionSnapshot::class.java, snapshot)
         if (snapshot.bearer.isNotEmpty()) {
             header(PixivConstants.HEADER_AUTH, snapshot.bearer)

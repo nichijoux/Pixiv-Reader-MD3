@@ -19,6 +19,12 @@ import com.pixiv.reader.core.network.illust.IllustDownloadWorker
 object DownloadQueue {
 
     private const val TAG_PREFIX = "pixiv_download"
+    private const val OWNER_PREFIX = "pixiv_owner:"
+
+    fun ownerTag(uid: Long) = "$OWNER_PREFIX$uid"
+
+    internal fun owner(tags: Set<String>) = tags.firstOrNull { it.startsWith(OWNER_PREFIX) }
+        ?.removePrefix(OWNER_PREFIX)?.toLongOrNull()
 
     fun networkConstraints(): Constraints =
         Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -31,6 +37,7 @@ object DownloadQueue {
         isGif: Boolean,
         ugoiraFormat: UgoiraExportFormat = UgoiraExportFormat.MP4,
         workTag: String,
+        ownerUid: Long,
     ): OneTimeWorkRequest = (if (isGif) {
         OneTimeWorkRequestBuilder<UgoiraExportWorker>().setInputData(
             workDataOf(
@@ -44,6 +51,7 @@ object DownloadQueue {
     })
         .setConstraints(networkConstraints())
         .addTag(workTag)
+        .addTag(ownerTag(ownerUid))
         .build()
 
     /** 先按需落库 pending 再唯一入队；入队失败且条目仍为本次写入时回滚至 [previous]。 */

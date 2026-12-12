@@ -31,7 +31,7 @@ class ProgressDownloader internal constructor(
     constructor(
         @ApplicationContext context: Context,
         pixivRepository: PixivRepository,
-    ) : this(File(context.filesDir, "Downloads"), pixivRepository.imageClient)
+    ) : this(File(context.filesDir, "Downloads"), pixivRepository.imageCalls)
 
     suspend fun download(
         url: String,

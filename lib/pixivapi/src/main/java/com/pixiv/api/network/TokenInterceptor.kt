@@ -60,7 +60,7 @@ class TokenInterceptor(
  * COMIC 的封面/正文图只认 `comic.pixiv.net`，需按域名分流；正文打乱图另需按页签名头，
  * 由 core:network 的 ComicPageLoader 自行下载，不经过本拦截器。
  */
-class ImageInterceptor : Interceptor {
+class ImageInterceptor(private val imageHost: String = "") : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
         if (original.url.host.endsWith(".pximg.net")) {
@@ -71,6 +71,12 @@ class ImageInterceptor : Interceptor {
             val builder = original.newBuilder()
                 .header("Referer", referer)
                 .header("User-Agent", com.pixiv.api.PixivConstants.APP_USER_AGENT)
+            if (imageHost.isNotEmpty() && original.url.host == "i.pximg.net") {
+                builder.url(original.url.newBuilder().host(imageHost).build())
+                    .removeHeader("Host")
+                    .removeHeader("Authorization")
+                    .removeHeader("Cookie")
+            }
             return chain.proceed(builder.build())
         }
         return chain.proceed(original)

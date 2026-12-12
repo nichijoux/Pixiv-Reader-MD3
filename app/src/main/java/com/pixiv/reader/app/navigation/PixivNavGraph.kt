@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NamedNavArgument
@@ -89,6 +90,7 @@ import com.pixiv.reader.feature.watchlist.WatchlistSegment
 import kotlinx.coroutines.launch
 
 const val ROUTE_AUTH = "auth"
+const val ROUTE_ADD_ACCOUNT = "add_account"
 const val ROUTE_MAIN = "main"
 
 // search 为跨 Tab 搜索词，sn=1 表示小说标签
@@ -142,7 +144,7 @@ const val ROUTE_SETTINGS = "settings/{category}"
  */
 @Composable
 fun PixivNavGraph(
-    isLoggedIn: Boolean,
+    activeUid: Long,
     onboardingComplete: Boolean,
     onCompleteOnboarding: () -> Unit,
     onLogout: () -> Unit,
@@ -156,7 +158,8 @@ fun PixivNavGraph(
     onResetDetailTours: () -> Unit = {},
 ) {
     // startDestination 只在首次装配确定，后续登录态变化通过替换返回栈切换；实景引导在登录进入主壳后展示
-    val rootRoute = if (isLoggedIn) ROUTE_MAIN else ROUTE_AUTH
+    val rootRoute = if (activeUid > 0L) ROUTE_MAIN else ROUTE_AUTH
+    var previousUid by rememberSaveable { mutableLongStateOf(activeUid) }
     val startDestination = rememberSaveable { rootRoute }
     val rootRoutePattern = if (rootRoute == ROUTE_MAIN) MAIN_ROUTE_PATTERN else rootRoute
     var tourReplayKey by rememberSaveable { mutableIntStateOf(0) }
@@ -192,8 +195,13 @@ fun PixivNavGraph(
         },
     ) {
         composable(ROUTE_AUTH) {
-            // 登录成功统一由底部 LaunchedEffect 按登录态替换栈，避免双路导航
-            AuthRoute(onLoginSuccess = {})
+            AuthRoute(onNetwork = { navigator.openSettings(MeSettingsCategory.NETWORK) })
+        }
+        composable(ROUTE_ADD_ACCOUNT) {
+            AuthRoute(
+                onNetwork = { navigator.openSettings(MeSettingsCategory.NETWORK) },
+                onClose = navigator::back,
+            )
         }
         heroComposable(
             route = MAIN_ROUTE_PATTERN,
@@ -603,13 +611,14 @@ fun PixivNavGraph(
         }
     }
 
-    LaunchedEffect(navController, rootRoute, pendingDeepLink) {
+    LaunchedEffect(navController, activeUid, pendingDeepLink) {
         // 引导完成/登录/登出时替换整栈；已登录的内容页保留当前栈
         val route = navController.currentDestination?.route
         val replaceRoot = when (rootRoute) {
-            ROUTE_MAIN -> route == ROUTE_AUTH
+            ROUTE_MAIN -> route == ROUTE_AUTH || previousUid != activeUid
             else -> route != rootRoute
         }
+        previousUid = activeUid
         if (replaceRoot) {
             navController.navigate(rootRoute) {
                 popUpTo(navController.graph.id) { inclusive = true }

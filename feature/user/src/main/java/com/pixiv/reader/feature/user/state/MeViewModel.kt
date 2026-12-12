@@ -28,6 +28,8 @@ import com.pixiv.reader.core.network.feed.FeedSnapshotStore
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
 import com.pixiv.reader.core.network.message.MessageViewModel
 import com.pixiv.reader.core.network.session.SessionRepository
+import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.reader.core.network.session.NetworkSettings
 import com.pixiv.reader.core.network.update.AppRelease
 import com.pixiv.reader.core.network.update.AppUpdateChecker
 import com.pixiv.reader.core.network.update.AppUpdateDownloader
@@ -55,6 +57,7 @@ import kotlinx.coroutines.withContext
 class MeViewModel @Inject constructor(
     @ApplicationContext context: Context,
     private val sessionRepository: SessionRepository,
+    private val repository: PixivRepository,
     private val userPreferences: UserPreferences,
     private val updateChecker: AppUpdateChecker,
     private val updateDownloader: AppUpdateDownloader,
@@ -70,6 +73,11 @@ class MeViewModel @Inject constructor(
     val user: StateFlow<User?> = _user.asStateFlow()
 
     val ownUid: Long? get() = _user.value?.id
+    val otherAccounts = sessionRepository.otherAccounts()
+    fun switchAccount(uid: Long) = sessionRepository.switchAccount(uid)
+
+    val networkSettings get() = repository.settings
+    fun saveNetwork(settings: NetworkSettings) = repository.applyNetwork(settings)
 
     /**
      * 存在 ≠ 有效：cookie 过期后原生首页按 401 引导重登（FanboxHomeViewModel）。

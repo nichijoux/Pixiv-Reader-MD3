@@ -9,6 +9,7 @@ import com.pixiv.api.auth.AuthRefresher
 import com.pixiv.api.auth.PixivOAuth
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.api.network.PixivClient
+import com.pixiv.api.network.PixivNetwork
 import okhttp3.OkHttpClient
 
 /**
@@ -33,6 +34,7 @@ class PixivApi(
         fun create(
             session: SessionManager,
             verifierStore: VerifierStore,
+            network: PixivNetwork = PixivNetwork(),
             config: PixivOAuthConfig = PixivOAuthConfig.PIXIV_ANDROID,
             debug: Boolean = false,
             onInvalidRefreshToken: () -> Unit = {},
@@ -41,6 +43,7 @@ class PixivApi(
                 session = session,
                 config = config,
                 verifierStore = verifierStore,
+                network = network,
                 debug = debug,
                 onInvalidRefreshToken = onInvalidRefreshToken,
             )

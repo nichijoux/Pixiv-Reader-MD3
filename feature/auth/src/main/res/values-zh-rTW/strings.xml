@@ -8,4 +8,11 @@
     <string name="auth_error_missing_verifier">登入狀態已過期，請重新登入</string>
     <string name="auth_error_server_rejected">登入被伺服器拒絕（%1$d）：%2$s</string>
     <string name="auth_error_network">網路錯誤，請檢查網路</string>
+    <string name="auth_token_title">使用 Refresh Token 登入</string>
+    <string name="auth_token_label">Refresh Token</string>
+    <string name="auth_token_hint">僅輸入你自己的權杖。請勿與他人分享。</string>
+    <string name="auth_token_rejected">無法使用此權杖登入，請檢查權杖或改用網頁登入。</string>
+    <string name="auth_cancel">取消</string>
+    <string name="auth_network">網路設定</string>
+    <string name="auth_resume">以 %1$s（%2$s）登入</string>
 </resources>

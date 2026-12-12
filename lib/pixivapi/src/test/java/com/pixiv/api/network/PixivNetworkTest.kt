@@ -1,0 +1,92 @@
+package com.pixiv.api.network
+
+import java.io.DataInputStream
+import java.io.IOException
+import java.net.InetAddress
+import java.net.Proxy
+import java.net.ServerSocket
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.*
+import org.junit.Test
+
+class PixivNetworkTest {
+    private fun intercepted(url: String): Request {
+        val client = OkHttpClient.Builder().addInterceptor(ImageInterceptor("mirror.example"))
+            .addInterceptor { chain ->
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("OK").body("".toResponseBody()).build()
+            }.build()
+        val request = Request.Builder().url(url).header("Range", "bytes=30-")
+            .header("Cookie", "private").header("Authorization", "secret").build()
+        return client.newCall(request).execute().use { it.request }
+    }
+
+    @Test
+    fun mirrorIsExactAndPreservesEncodedPathAndRange() {
+        val request = intercepted("https://i.pximg.net/img/a%20b?sig=a%2Fb")
+        assertEquals("https://mirror.example/img/a%20b?sig=a%2Fb", request.url.toString())
+        assertEquals("https://app-api.pixiv.net/", request.header("Referer"))
+        assertEquals("bytes=30-", request.header("Range"))
+        assertNull(request.header("Authorization"))
+        assertNull(request.header("Cookie"))
+        val comic = intercepted("https://public-img-comic.pximg.net/a")
+        assertEquals("public-img-comic.pximg.net", comic.url.host)
+        assertEquals("https://comic.pixiv.net/", comic.header("Referer"))
+        assertNull(intercepted("https://i.pximg.net.example/a").header("Referer"))
+    }
+
+    @Test
+    fun staticDnsFallsBackOnlyForUnlistedHosts() {
+        val fallback = object : Dns {
+            override fun lookup(hostname: String) = listOf(InetAddress.getLoopbackAddress())
+        }
+        val dns = PixivNetwork.staticDns("a.example 192.0.2.1\nA.example 192.0.2.2", fallback)
+        assertEquals(listOf("192.0.2.1", "192.0.2.2"), dns.lookup("a.example").map { it.hostAddress })
+        assertEquals(fallback.lookup("other"), dns.lookup("other"))
+        assertTrue(runCatching { PixivNetwork.staticDns("a.example 999.0.0.1") }.isFailure)
+        assertTrue(runCatching { PixivNetwork(imageHost = "https://host/path") }.isFailure)
+        assertTrue(runCatching { PixivNetwork.doh("http://dns.example/dns-query") }.isFailure)
+    }
+
+    @Test
+    fun sniIsOptionalAndScopedToPixiv() {
+        assertTrue(clientHello("i.pximg.net", false).contains("i.pximg.net"))
+        assertFalse(clientHello("i.pximg.net", true).contains("i.pximg.net"))
+        assertTrue(clientHello("mirror.example", true).contains("mirror.example"))
+    }
+
+    private fun clientHello(host: String, omitSni: Boolean): String {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            server.soTimeout = 4000
+            val received = CompletableFuture.supplyAsync {
+                server.accept().use { socket ->
+                    socket.soTimeout = 4000
+                    val input = DataInputStream(socket.getInputStream())
+                    assertEquals(22, input.readUnsignedByte())
+                    input.readUnsignedShort()
+                    val bytes = ByteArray(input.readUnsignedShort())
+                    input.readFully(bytes)
+                    String(bytes, Charsets.ISO_8859_1)
+                }
+            }
+            val config = PixivNetwork(dns = PixivNetwork.staticDns("$host 127.0.0.1"),
+                proxy = Proxy.NO_PROXY, omitSni = omitSni)
+            val client = config.configure(OkHttpClient.Builder()).callTimeout(4, TimeUnit.SECONDS).build()
+            val request = Request.Builder().url("https://$host:${server.localPort}/").build()
+            try {
+                client.newCall(request).execute().close()
+                fail("unsigned server accepted")
+            } catch (_: IOException) {
+                return received.get(5, TimeUnit.SECONDS)
+            }
+            error("unexpected response")
+        }
+    }
+}

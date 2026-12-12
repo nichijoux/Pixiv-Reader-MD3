@@ -8,4 +8,11 @@
     <string name="auth_error_missing_verifier">登录状态已过期，请重新登录</string>
     <string name="auth_error_server_rejected">登录被服务器拒绝（%1$d）：%2$s</string>
     <string name="auth_error_network">网络错误，请检查网络</string>
+    <string name="auth_token_title">使用 Refresh Token 登录</string>
+    <string name="auth_token_label">Refresh Token</string>
+    <string name="auth_token_hint">仅输入你自己的令牌。请勿与他人分享。</string>
+    <string name="auth_token_rejected">无法使用此令牌登录，请检查令牌或改用网页登录。</string>
+    <string name="auth_cancel">取消</string>
+    <string name="auth_network">网络设置</string>
+    <string name="auth_resume">以 %1$s（%2$s）登录</string>
 </resources>

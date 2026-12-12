@@ -241,6 +241,7 @@ class NovelSeriesViewModel @Inject constructor(
             publishDate = firstNovel.create_date,
         )
         val request = NovelExportQueue.buildRequest(
+            ownerUid = pixivRepository.pixivApi.session.loggedInUid,
             novelId = novelId,
             seriesId = targetSeriesId,
             chapterIds = chapterIds,

@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
  */
 class BookmarkEditor(
     private val scope: CoroutineScope,
-    private val api: AppApi,
+    private val currentApi: () -> AppApi,
     private val targetTypeProvider: () -> String,
     private val targetId: () -> Long,
     private val uid: () -> Long,
@@ -25,12 +25,14 @@ class BookmarkEditor(
 ) {
     constructor(
         scope: CoroutineScope,
-        api: AppApi,
+        currentApi: () -> AppApi,
         targetType: String,
         targetId: () -> Long,
         uid: () -> Long,
         defaultRestrict: () -> String = { PixivConstants.RESTRICT_PUBLIC },
-    ) : this(scope, api, { targetType }, targetId, uid, defaultRestrict)
+    ) : this(scope, currentApi, { targetType }, targetId, uid, defaultRestrict)
+
+    private val api get() = currentApi()
 
     private val _isOpen = MutableStateFlow(false)
     val isOpen: StateFlow<Boolean> = _isOpen.asStateFlow()

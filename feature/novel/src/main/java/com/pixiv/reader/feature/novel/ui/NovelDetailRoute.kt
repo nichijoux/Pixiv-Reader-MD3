@@ -236,6 +236,7 @@ internal fun BindNovelExportRequest(viewModel: NovelViewModel) {
                     workTag,
                     ExistingWorkPolicy.KEEP,
                     NovelExportQueue.buildRequest(
+                        ownerUid = viewModel.downloadOwner,
                         novelId = targetNovelId,
                         seriesId = seriesId,
                         chapterIds = emptyList(),

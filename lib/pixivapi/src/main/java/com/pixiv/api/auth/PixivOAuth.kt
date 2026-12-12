@@ -85,12 +85,21 @@ class PixivOAuth(
 
     /** 库只给 rawBody，需反序列化成本库 [AccountResponse] 才能交给 SessionManager。 */
     suspend fun handleCallback(uri: Uri): PixivAuthResult = withContext(Dispatchers.IO) {
-        when (val result = oauthClient.handleCallback(uri)) {
+        parseLogin(oauthClient.handleCallback(uri))
+    }
+
+    suspend fun loginWithRefreshToken(token: String): PixivAuthResult =
+        parseLogin(oauthClient.refreshTokenSuspend(token.trim()))
+
+    private fun parseLogin(result: PixivOAuthResult): PixivAuthResult =
+        when (result) {
             is PixivOAuthResult.Success -> {
                 val account = runCatching {
                     Gson().fromJson(result.rawBody, AccountResponse::class.java)
                 }.getOrNull()
-                if (account?.access_token != null) {
+                if (account != null && !account.access_token.isNullOrBlank() &&
+                    !account.refresh_token.isNullOrBlank() && (account.user?.id ?: 0L) > 0L
+                ) {
                     PixivAuthResult.Success(account)
                 } else {
                     PixivAuthResult.Failure.ServerRejected(400, "parse rawBody failed", null)
@@ -107,7 +116,6 @@ class PixivOAuth(
                     PixivAuthResult.Failure.NetworkError(result.cause ?: RuntimeException(result.message))
             }
         }
-    }
 }
 
 sealed interface PixivAuthResult {

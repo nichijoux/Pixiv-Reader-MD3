@@ -23,13 +23,18 @@ import org.json.JSONObject
  * 因 feature 间禁止互依，无法下沉至 feature:user，统一放在 app 层调度。
  */
 suspend fun retryDownload(context: Context, entry: DownloadEntryEntity) {
+    val ep = EntryPointAccessors.fromApplication(context.applicationContext, DownloadWorkerEntryPoint::class.java)
+    val ownerUid = ep.pixivRepository().pixivApi.session.loggedInUid
     val workTag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
     // 缺少分册选择的旧条目保持失败态，避免改变原导出范围
     val work = when (entry.targetType) {
-        "illust" -> DownloadQueue.buildIllustOrUgoiraWorkRequest(entry.targetId, isGif = false, workTag = workTag)
+        "illust" -> DownloadQueue.buildIllustOrUgoiraWorkRequest(
+            entry.targetId, isGif = false, workTag = workTag, ownerUid = ownerUid,
+        )
         "ugoira" -> DownloadQueue.buildIllustOrUgoiraWorkRequest(
             entry.targetId,
             isGif = true,
+            ownerUid = ownerUid,
             ugoiraFormat = UgoiraExportFormat.from(entry.format),
             workTag = workTag,
         )
@@ -53,13 +58,12 @@ suspend fun retryDownload(context: Context, entry: DownloadEntryEntity) {
                 .setInputData(workDataOf(*data.toTypedArray()))
                 .setConstraints(DownloadQueue.networkConstraints())
                 .addTag(workTag)
+                .addTag(DownloadQueue.ownerTag(ownerUid))
                 .build()
         }
         else -> null
     } ?: return
     try {
-        val ep = EntryPointAccessors
-            .fromApplication(context.applicationContext, DownloadWorkerEntryPoint::class.java)
         val dao = ep.downloadEntryDao()
         val claimRegistry = ep.downloadClaimRegistry()
         // 认领边界内校验非批次在途后再写 pending 并唯一入队，防独立重试覆写进行中的批次条目

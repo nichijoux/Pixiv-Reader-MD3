@@ -44,6 +44,7 @@ internal object NovelExportQueue {
 
     /** 复合主键 tag 与下载管理页取消逻辑共用，须保持一致。 */
     fun buildRequest(
+        ownerUid: Long,
         novelId: Long,
         seriesId: Long?,
         chapterIds: List<Long>,
@@ -61,6 +62,7 @@ internal object NovelExportQueue {
             .setInputData(workDataOf(*data.toTypedArray()))
             .setConstraints(DownloadQueue.networkConstraints())
             .addTag(DownloadQueue.workTag("novel", novelId, format.name, scopeKey))
+            .addTag(DownloadQueue.ownerTag(ownerUid))
             .build()
     }
 

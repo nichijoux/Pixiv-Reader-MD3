@@ -3,6 +3,7 @@ package com.pixiv.reader.core.network.download
 import android.content.Context
 import androidx.work.WorkManager
 import com.pixiv.api.model.Illust
+import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.illust.IllustDownloadWorker
@@ -34,10 +35,12 @@ class IllustDownloadEnqueuer @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val downloadEntryDao: DownloadEntryDao,
     private val downloadClaimRegistry: DownloadClaimRegistry,
+    private val session: SessionManager,
 ) {
     private val enqueueMutex = Mutex()
 
     suspend fun enqueue(illusts: List<Illust>): IllustBatchEnqueueResult = withContext(NonCancellable + Dispatchers.IO) {
+        val ownerUid = session.loggedInUid
         enqueueMutex.withLock {
             val unique = illusts.distinctBy { it.id }.filter { it.id > 0L }
             if (unique.isEmpty()) return@withLock IllustBatchEnqueueResult(0, 0, 0)
@@ -88,6 +91,7 @@ class IllustDownloadEnqueuer @Inject constructor(
                         authorName = illust.user?.name,
                     )
                     val request = DownloadQueue.buildIllustOrUgoiraWorkRequest(
+                        ownerUid = ownerUid,
                         targetId = illust.id,
                         isGif = isGif,
                         ugoiraFormat = UgoiraExportFormat.MP4,

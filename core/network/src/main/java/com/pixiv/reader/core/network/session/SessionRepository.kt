@@ -34,25 +34,28 @@ data class SessionInvalidationEvent(
  */
 @Singleton
 class SessionRepository @Inject constructor(
-    private val pixivApi: PixivApi,
+    private val repository: PixivRepository,
     private val sessionEvents: SessionEvents,
     private val favoriteActions: FavoriteActions,
     private val fanboxWebBridge: FanboxWebBridge,
     private val feedSnapshotStore: FeedSnapshotStore,
 ) {
 
+    private val pixivApi: PixivApi get() = repository.pixivApi
     private val _isLoggedIn = MutableStateFlow(pixivApi.session.isLoggedIn)
     val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
 
-    @Volatile
-    private var lastKnownUid: Long = pixivApi.session.loggedInUid
+    private val _activeUid = MutableStateFlow(pixivApi.session.loggedInUid)
+    val activeUid = _activeUid.asStateFlow()
+
+    fun otherAccounts() = session.savedAccounts().filter { it.id != session.loggedInUid }
 
     /** 会话失效事件流：带失效账号 ID 与是否主动登出；供 app 层精确中止旧账号后台下载。 */
     private val _logoutEvents = MutableSharedFlow<SessionInvalidationEvent>(extraBufferCapacity = 4)
     val logoutEvents: SharedFlow<SessionInvalidationEvent> = _logoutEvents.asSharedFlow()
 
     /** 进程级作用域：不随页面销毁取消。 */
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     init {
         scope.launch {
@@ -61,9 +64,10 @@ class SessionRepository @Inject constructor(
                 val loggedIn = pixivApi.session.isLoggedIn
                 _isLoggedIn.value = loggedIn
                 if (!loggedIn) {
-                    val invalidatedUid = lastKnownUid
-                    lastKnownUid = 0L
+                    val invalidatedUid = _activeUid.value
+                    _activeUid.value = 0L
                     clearSessionState()
+                    clearWebCookies()
                     if (invalidatedUid > 0L) {
                         _logoutEvents.tryEmit(SessionInvalidationEvent(invalidatedUid, explicitLogout = false))
                     }
@@ -79,16 +83,24 @@ class SessionRepository @Inject constructor(
 
     val currentUser: AccountResponse? get() = pixivApi.session.currentUser
 
-    /** 库内部完成 PKCE，verifier 已持久化到 MMKV。 */
-    fun buildLoginUrl(): String = pixivApi.oauth.startLoginUrl()
+    private var webOnly = false
 
-    fun buildProvisionalAccountUrl(): String = pixivApi.oauth.startProvisionalAccountUrl()
+    fun buildLoginUrl(): String {
+        webOnly = false
+        return pixivApi.oauth.startLoginUrl()
+    }
+
+    fun buildProvisionalAccountUrl(): String {
+        webOnly = false
+        return pixivApi.oauth.startProvisionalAccountUrl()
+    }
 
     fun isOAuthCallback(uri: Uri): Boolean = pixivApi.oauth.isOAuthCallback(uri)
 
     fun onOAuthCallback(uri: Uri) {
-        _pendingOAuthUri.value = uri
-        // 回调到达 = 浏览器侧 pixiv 登录态已确立（生态入口 SSO 完成）
+        // 生态入口的 SSO 回调不能留给之后打开的添加账号页消费。
+        if (!webOnly) _pendingOAuthUri.value = uri
+        webOnly = false
         markWebSsoCompleted()
     }
 
@@ -104,40 +116,64 @@ class SessionRepository @Inject constructor(
     var webSsoCompleted: Boolean = false
         private set
 
-    fun webLoginUrl(): String = pixivApi.oauth.startLoginUrl()
+    fun webLoginUrl(): String {
+        webOnly = true
+        return pixivApi.oauth.startLoginUrl()
+    }
 
     fun markWebSsoCompleted() {
         webSsoCompleted = true
     }
 
     suspend fun processLogin(uri: Uri): PixivAuthResult {
-        return when (val result = pixivApi.oauth.handleCallback(uri)) {
-            is PixivAuthResult.Success -> {
-                favoriteActions.clearSessionOverrides()
-                feedSnapshotStore.clearAll()
-                pixivApi.session.saveSession(result.account)
-                lastKnownUid = pixivApi.session.loggedInUid
-                _isLoggedIn.value = true
-                _pendingOAuthUri.value = null
-                result
-            }
-            is PixivAuthResult.Failure -> {
-                _pendingOAuthUri.value = null
-                result
-            }
+        val result = pixivApi.oauth.handleCallback(uri)
+        _pendingOAuthUri.value = null
+        return finishLogin(result)
+    }
+
+    suspend fun loginWithRefreshToken(token: String): PixivAuthResult =
+        finishLogin(pixivApi.oauth.loginWithRefreshToken(token))
+
+    private fun finishLogin(result: PixivAuthResult): PixivAuthResult {
+        if (result is PixivAuthResult.Success) {
+            session.saveSession(result.account)
+            publishAccount()
         }
+        return result
+    }
+
+    fun switchAccount(uid: Long) {
+        if (session.switchAccount(uid)) publishAccount()
+    }
+
+    private fun publishAccount() {
+        val previous = _activeUid.value
+        if (previous > 0L && previous != session.loggedInUid) {
+            clearSessionState()
+            clearWebCookies()
+            _logoutEvents.tryEmit(SessionInvalidationEvent(previous, explicitLogout = true))
+        } else {
+            favoriteActions.clearSessionOverrides()
+            scope.launch { feedSnapshotStore.clearAll() }
+        }
+        _activeUid.value = session.loggedInUid
+        _isLoggedIn.value = true
     }
 
     /** 主动登出：清会话、WebView Cookie 与会话派生缓存。 */
     fun logout() {
-        val loggedOutUid = pixivApi.session.loggedInUid.takeIf { it > 0L } ?: lastKnownUid
-        lastKnownUid = 0L
+        val loggedOutUid = _activeUid.value
         pixivApi.session.logout()
+        _activeUid.value = 0L
         _isLoggedIn.value = false
         clearSessionState()
         if (loggedOutUid > 0L) {
             _logoutEvents.tryEmit(SessionInvalidationEvent(loggedOutUid, explicitLogout = true))
         }
+        clearWebCookies()
+    }
+
+    private fun clearWebCookies() {
         // FANBOX / COMIC 网页侧用的是 WebView Cookie 体系，与 OAuth token 独立：
         // 不清 Cookie 会导致切换账号后仍沿用上一个账号的网页身份
         runCatching {
@@ -149,6 +185,7 @@ class SessionRepository @Inject constructor(
     }
 
     private fun clearSessionState() {
+        _pendingOAuthUri.value = null
         webSsoCompleted = false
         favoriteActions.clearSessionOverrides()
         fanboxWebBridge.release()

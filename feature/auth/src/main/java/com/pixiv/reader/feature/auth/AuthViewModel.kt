@@ -37,7 +37,20 @@ class AuthViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
 ) : ViewModel() {
 
-    val isLoggedIn: StateFlow<Boolean> = sessionRepository.isLoggedIn
+    private val initialUid = sessionRepository.activeUid.value
+    val savedAccounts = if (initialUid == 0L) sessionRepository.otherAccounts() else emptyList()
+
+    fun switchAccount(uid: Long) {
+        if (_uiState.value !is AuthUiState.Loading) sessionRepository.switchAccount(uid)
+    }
+
+    fun loginWithToken(token: String) {
+        if (token.isBlank() || _uiState.value is AuthUiState.Loading) return
+        _uiState.value = AuthUiState.Loading
+        viewModelScope.launch {
+            handleResult(sessionRepository.loginWithRefreshToken(token), tokenLogin = true)
+        }
+    }
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.Idle)
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
@@ -79,6 +92,10 @@ class AuthViewModel @Inject constructor(
     }
 
     private suspend fun processCallback(uri: Uri) {
+        if (_uiState.value is AuthUiState.Loading) {
+            sessionRepository.clearPendingCallback()
+            return
+        }
         val code = uri.getQueryParameter("code").orEmpty()
         if (code.isEmpty() || code == processedCode) {
             sessionRepository.clearPendingCallback()
@@ -87,10 +104,14 @@ class AuthViewModel @Inject constructor(
         processedCode = code
 
         _uiState.value = AuthUiState.Loading
-        when (val result = sessionRepository.processLogin(uri)) {
+        handleResult(sessionRepository.processLogin(uri), tokenLogin = false)
+    }
+
+    private suspend fun handleResult(result: PixivAuthResult, tokenLogin: Boolean) {
+        when (result) {
             is PixivAuthResult.Success -> {
                 _uiState.value = AuthUiState.Idle
-                _events.send(AuthEvent.LoginSuccess)
+                if (initialUid == sessionRepository.activeUid.value) _events.send(AuthEvent.LoginSuccess)
             }
             is PixivAuthResult.Failure.MissingCode ->
                 _uiState.value = AuthUiState.Error(UiMessage(R.string.auth_error_missing_code))
@@ -98,7 +119,8 @@ class AuthViewModel @Inject constructor(
                 _uiState.value = AuthUiState.Error(UiMessage(R.string.auth_error_missing_verifier))
             is PixivAuthResult.Failure.ServerRejected ->
                 _uiState.value = AuthUiState.Error(
-                    UiMessage(R.string.auth_error_server_rejected, listOf(result.httpCode, result.message)),
+                    if (tokenLogin) UiMessage(R.string.auth_token_rejected)
+                    else UiMessage(R.string.auth_error_server_rejected, listOf(result.httpCode, result.message)),
                 )
             is PixivAuthResult.Failure.NetworkError ->
                 _uiState.value = AuthUiState.Error(UiMessage(R.string.auth_error_network))

@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.SwitchAccount
+import com.pixiv.api.model.User
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +39,9 @@ import com.pixiv.reader.feature.user.R
 
 @Composable
 internal fun MeAccountSection(
+    accounts: List<User>,
+    onSwitch: (Long) -> Unit,
+    onAdd: () -> Unit,
     profile: ProfileHeaderData,
     onClickProfile: (() -> Unit)?,
     onLogout: () -> Unit,
@@ -106,6 +113,24 @@ internal fun MeAccountSection(
                 MeArrowTrailing()
             }
         }
+        accounts.forEach { user ->
+            MeRow(
+                icon = Icons.Filled.SwitchAccount,
+                title = stringResource(R.string.me_switch_account, user.name ?: user.account.orEmpty()),
+                subtitle = user.id.toString(),
+                accent = SettingAccentBlue,
+                trailing = { MeArrowTrailing() },
+                onClick = { onSwitch(user.id) },
+            )
+        }
+        MeRow(
+            icon = Icons.Filled.PersonAdd,
+            title = stringResource(R.string.me_add_account),
+            subtitle = stringResource(R.string.me_switch_hint),
+            accent = SettingAccentBlue,
+            trailing = { MeArrowTrailing() },
+            onClick = onAdd,
+        )
         MeRow(
             icon = Icons.AutoMirrored.Filled.Logout,
             title = stringResource(R.string.me_logout),

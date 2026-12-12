@@ -31,6 +31,18 @@ class FeedSnapshotStoreTest {
     private fun store() = FeedSnapshotStore(FakeDao())
 
     @Test
+    fun lateWriteKeepsOriginalOwner() = runTest {
+        val dao = FakeDao()
+        val old = FeedSnapshotStore(dao, 1L)
+        val current = FeedSnapshotStore(dao, 2L)
+        val type = object : TypeToken<List<Illust>>() {}.type
+        val key = FeedSnapshotStore.KEY_HOME_FOLLOW
+        current.save(key, listOf(Illust(id = 2)), type)
+        old.save(key, listOf(Illust(id = 1)), type)
+        assertEquals(2L, current.restore<Illust>(key, type)!!.first.single().id)
+    }
+
+    @Test
     fun `Illust 列表保存后可恢复`() = runTest {
         val s = store()
         val illusts = listOf(

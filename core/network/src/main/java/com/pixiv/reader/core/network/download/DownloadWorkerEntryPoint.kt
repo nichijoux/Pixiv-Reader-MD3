@@ -11,6 +11,7 @@ import dagger.hilt.components.SingletonComponent
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface DownloadWorkerEntryPoint {
+    fun downloadAccountGuard(): DownloadAccountGuard
     fun pixivRepository(): PixivRepository
     fun illustPageDownloader(): IllustPageDownloader
     fun illustWorkExecutor(): IllustWorkExecutor

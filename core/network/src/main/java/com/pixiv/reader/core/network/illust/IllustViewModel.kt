@@ -105,7 +105,7 @@ class IllustViewModel @Inject constructor(
 
     val bookmarkEditor = BookmarkEditor(
         scope = viewModelScope,
-        api = pixivRepository.api,
+        currentApi = { pixivRepository.api },
         targetType = "illust",
         targetId = { _illustId.value },
         uid = { pixivRepository.pixivApi.session.loggedInUid },
@@ -420,7 +420,9 @@ class IllustViewModel @Inject constructor(
         val format = if (isGif) ugoiraFormat.format else ""
         val workTag = DownloadQueue.workTag(targetType, targetId, format, "")
         // 网络约束：断网时 Worker 挂起（条目停留待同步），联网自动开始；tag 供删除时精确取消与去重入队。
-        val request = DownloadQueue.buildIllustOrUgoiraWorkRequest(targetId, isGif, ugoiraFormat, workTag)
+        val request = DownloadQueue.buildIllustOrUgoiraWorkRequest(
+            targetId, isGif, ugoiraFormat, workTag, pixivRepository.pixivApi.session.loggedInUid,
+        )
         val pending = DownloadEntryEntity(
             targetId = targetId,
             targetType = targetType,

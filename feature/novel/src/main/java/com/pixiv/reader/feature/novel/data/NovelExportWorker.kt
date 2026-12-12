@@ -13,10 +13,12 @@ import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.download.ArtifactKey
 import com.pixiv.reader.core.network.download.ClaimOutcome
 import com.pixiv.reader.core.network.download.DownloadClaimRegistry
+import com.pixiv.reader.core.network.download.DownloadAccountGuard
 import kotlinx.coroutines.CancellationException
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface NovelExportWorkerEntryPoint {
+    fun downloadAccountGuard(): DownloadAccountGuard
     fun novelExporter(): NovelExporter
     fun downloadClaimRegistry(): DownloadClaimRegistry
 }
@@ -44,17 +46,19 @@ class NovelExportWorker(
         val scopeKey = novelScopeKey(seriesId, chapterIds)
         val artifactKey = ArtifactKey.novel(novelId, format.name, scopeKey)
         val outcome = claimRegistry.withClaim(artifactKey) {
-            try {
-                // 失败状态由 exportResumable 内部写入（markFailed），这里只决定是否重试
-                novelExporter.exportResumable(novelId, format, seriesId, chapterIds, activeBatchId = null).getOrThrow()
-                Result.success()
-            } catch (e: CancellationException) {
-                // 协程取消（用户删除任务 / Worker 被系统停止）：不能当失败重试，否则会「复活」已删除的导出条目
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "小说导出失败 novelId=$novelId seriesId=$seriesId chapterIds=$chapterIds format=$format", e)
-                // 有限重试（断点续传只补缺失章），超限转 failure 防后台无限重试
-                if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+            entryPoint.downloadAccountGuard().run(tags, "novel", novelId, format.name, scopeKey) {
+                try {
+                    // 失败状态由 exportResumable 内部写入（markFailed），这里只决定是否重试
+                    novelExporter.exportResumable(novelId, format, seriesId, chapterIds, activeBatchId = null).getOrThrow()
+                    Result.success()
+                } catch (e: CancellationException) {
+                    // 协程取消（用户删除任务 / Worker 被系统停止）：不能当失败重试，否则会「复活」已删除的导出条目
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "小说导出失败 novelId=$novelId seriesId=$seriesId chapterIds=$chapterIds format=$format", e)
+                    // 有限重试（断点续传只补缺失章），超限转 failure 防后台无限重试
+                    if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+                }
             }
         }
         return when (outcome) {

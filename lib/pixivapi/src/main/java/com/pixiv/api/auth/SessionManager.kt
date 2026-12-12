@@ -1,6 +1,7 @@
 package com.pixiv.api.auth
 
 import com.pixiv.api.model.AccountResponse
+import com.pixiv.api.model.User
 
 class SessionSnapshot internal constructor(val account: AccountResponse?, val generation: Long) {
     val bearer: String get() = account?.access_token?.let { "Bearer $it" }.orEmpty()
@@ -28,6 +29,10 @@ interface SessionManager {
     fun cookie(): String
 
     fun saveSession(account: AccountResponse)
+
+    fun savedAccounts(): List<User>
+
+    fun switchAccount(uid: Long): Boolean
 
     fun snapshot(): SessionSnapshot
 
@@ -77,10 +82,22 @@ open class SimpleSessionManager(
 
     override fun saveSession(account: AccountResponse) {
         synchronized(lock) {
+            store.saveAccount(account)
             generation++
             this.account = account
-            store.saveAccount(account)
         }
+    }
+
+    override fun savedAccounts() = synchronized(lock) {
+        store.loadAccounts().mapNotNull { it.user }
+    }
+
+    override fun switchAccount(uid: Long): Boolean = synchronized(lock) {
+        if (uid <= 0 || uid == loggedInUid) return@synchronized false
+        val saved = store.loadAccounts().firstOrNull { it.user?.id == uid && !it.access_token.isNullOrBlank() }
+            ?: return@synchronized false
+        saveSession(saved)
+        true
     }
 
     override fun snapshot(): SessionSnapshot = synchronized(lock) {
@@ -100,8 +117,8 @@ open class SimpleSessionManager(
             refresh_token = refreshToken,
             expires_in = expiresIn,
         )
-        account = updated
         store.saveAccount(updated)
+        account = updated
         true
     }
 
@@ -130,7 +147,9 @@ open class SimpleSessionManager(
 /** 持久化存储抽象 */
 interface SessionStore {
     fun loadAccount(): AccountResponse?
+    fun loadAccounts(): List<AccountResponse> = listOfNotNull(loadAccount())
     fun saveAccount(account: AccountResponse)
     fun getCookie(): String
+    /** 只移除当前账号及其网页凭据，保留其他账号。 */
     fun clear()
 }

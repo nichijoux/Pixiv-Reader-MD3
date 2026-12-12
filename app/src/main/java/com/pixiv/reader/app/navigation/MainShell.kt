@@ -404,6 +404,7 @@ internal fun MainShell(
                     )
 
                     "me_tab" -> MeRoute(
+                        onAddAccount = { navigator.open(ROUTE_ADD_ACCOUNT) },
                         reselectKey = tabReselectKeys["me_tab"] ?: 0,
                         onLogout = onLogout,
                         onOpenHistory = { navigator.open(ROUTE_HISTORY) },

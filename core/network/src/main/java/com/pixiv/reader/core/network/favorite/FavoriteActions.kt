@@ -18,10 +18,12 @@ import javax.inject.Singleton
 
 /** 收藏 / 关注 / 追更统一动作，维护进程级乐观覆盖状态供跨页面同步；失败或取消时自动回滚。 */
 @Singleton
-class FavoriteActions internal constructor(
-    private val api: AppApi,
+class FavoriteActions private constructor(
+    private val currentApi: () -> AppApi,
 ) {
-    @Inject constructor(pixivRepository: PixivRepository) : this(pixivRepository.api)
+    internal constructor(api: AppApi) : this({ api })
+    @Inject constructor(pixivRepository: PixivRepository) : this({ pixivRepository.api })
+    private val api get() = currentApi()
 
     /** 全局一键收藏默认可见性（由应用层随 UserPreferences 同步更新）。 */
     @Volatile
