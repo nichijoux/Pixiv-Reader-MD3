@@ -68,7 +68,16 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 
 # Unit tests (for touched modules)
 .\gradlew.bat testDebugUnitTest --console=plain
+
+# Source checks and Android Lint
+python scripts/check_android_sources.py
+.\gradlew.bat lintDebug --continue --max-workers=3
+
+# Room migration on a connected device or emulator
+.\gradlew.bat :core:database:connectedDebugAndroidTest
 ```
+
+The convention plugins in `build-logic` configure Android libraries, Compose, Hilt and feature modules. Pull requests run these checks and verify the exported Room schemas in `core/database/schemas`.
 
 ## Releases
 

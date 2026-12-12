@@ -68,7 +68,16 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 
 # 单测（改动涉及模块时）
 .\gradlew.bat testDebugUnitTest --console=plain
+
+# 源码检查和 Android Lint
+python scripts/check_android_sources.py
+.\gradlew.bat lintDebug --continue --max-workers=3
+
+# Room 迁移测试，需连接设备或启动模拟器
+.\gradlew.bat :core:database:connectedDebugAndroidTest
 ```
+
+`build-logic` 中的约定插件统一配置 Android 库、Compose、Hilt 和功能模块。拉取请求会运行质量检查，并校验 `core/database/schemas` 中的 Room 结构快照。
 
 ## 发布
 
