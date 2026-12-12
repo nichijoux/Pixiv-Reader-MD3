@@ -54,7 +54,6 @@ data class SeriesCardData(
     val partsCount: Int = 0,
     val totalChars: Int = 0,
     val isConcluded: Boolean? = null,
-    val watchlisted: Boolean = false,
     val authorName: String? = null,
     val authorAvatarUrl: String? = null,
     val updatedAt: String? = null,
@@ -64,16 +63,15 @@ fun WatchlistSeries.toSeriesCardData(
     info: SeriesDetailInfo?,
     maskedTitle: String,
 ): SeriesCardData = SeriesCardData(
-    title = if (isMasked) mask_text ?: maskedTitle else title,
+    title = if (isMasked) maskedTitle else title,
     caption = info?.caption,
     coverUrl = info?.coverUrl,
     partsCount = published_content_count,
     totalChars = info?.totalChars ?: 0,
     isConcluded = info?.isConcluded,
-    watchlisted = true,
     authorName = user?.name,
     authorAvatarUrl = user?.profile_image_urls?.best(),
-    updatedAt = (info?.updatedAt ?: last_published_content_datetime)?.take(10),
+    updatedAt = last_published_content_datetime?.take(10),
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -199,13 +197,6 @@ fun SeriesCard(
                         } else {
                             MaterialTheme.colorScheme.onSecondaryContainer
                         },
-                    )
-                }
-                if (data.watchlisted) {
-                    StatusPill(
-                        text = stringResource(R.string.series_watchlisted),
-                        container = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        content = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

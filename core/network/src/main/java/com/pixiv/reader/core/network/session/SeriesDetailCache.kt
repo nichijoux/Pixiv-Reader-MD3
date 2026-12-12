@@ -37,7 +37,7 @@ class SeriesDetailCache @Inject constructor() {
 
     private val infos = ConcurrentHashMap<Long, SeriesDetailInfo>()
 
-    private val inFlight = ConcurrentHashMap<Long, Deferred<SeriesDetailInfo?>>()
+    private val inFlight = mutableMapOf<Long, Deferred<SeriesDetailInfo?>>()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -47,32 +47,23 @@ class SeriesDetailCache @Inject constructor() {
      * 未命中时同一 seriesId 并发只发一次 [fetcher]；结果在缓存自身作用域写回内存层，
      * 与调用方生命周期无关。
      *
-     * 以 [CoroutineStart.LAZY] 创建：先注册 in-flight 再 start，消除「检查后启动」窗口内的重复网络请求。
+     * 以 [CoroutineStart.LAZY] 创建：先注册 in-flight 再 await，消除「检查后启动」窗口内的重复网络请求。
      */
     suspend fun getOrFetch(seriesId: Long, fetcher: suspend () -> SeriesDetailInfo?): SeriesDetailInfo? {
         infos[seriesId]?.let { return it }
-        inFlight[seriesId]?.let { return it.await() }
-
-        // 为让 finally 能引用任务自身，先声明再赋值；LAZY 保证协程体在赋值完成后才执行
-        lateinit var deferred: Deferred<SeriesDetailInfo?>
-        deferred = scope.async(start = CoroutineStart.LAZY) {
-            val result = try {
-                fetcher()
-            } finally {
-                // 条件移除：仅当表项仍指向自己时清除，避免误删并发胜者的注册
-                inFlight.remove(seriesId, deferred)
+        // 只在锁内登记任务，网络请求由 await 在锁外启动。先写缓存再撤销登记。
+        val pending = synchronized(inFlight) {
+            infos[seriesId]?.let { return it }
+            inFlight.getOrPut(seriesId) {
+                scope.async(start = CoroutineStart.LAZY) {
+                    try {
+                        fetcher()?.also { infos[seriesId] = it }
+                    } finally {
+                        synchronized(inFlight) { inFlight.remove(seriesId) }
+                    }
+                }
             }
-            if (result != null) {
-                infos[seriesId] = result
-            }
-            result
         }
-        val winner = inFlight.putIfAbsent(seriesId, deferred)
-        if (winner != null) {
-            // 并发窗口内已有任务在跑，直接复用它（本方 LAZY 任务从未启动，无需取消）
-            return winner.await()
-        }
-        deferred.start()
-        return deferred.await()
+        return pending.await()
     }
 }

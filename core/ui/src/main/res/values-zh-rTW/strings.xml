@@ -47,7 +47,6 @@
     <string name="series_chars">%1$s 字</string>
     <string name="series_ongoing">連載中</string>
     <string name="series_concluded">已完結</string>
-    <string name="series_watchlisted">已追更</string>
     <!-- 排行榜日期篩選（RankingDatePickerButton / RankingDateChipRow） -->
     <string name="common_ok">確定</string>
     <string name="notification_dismiss">關閉通知</string>

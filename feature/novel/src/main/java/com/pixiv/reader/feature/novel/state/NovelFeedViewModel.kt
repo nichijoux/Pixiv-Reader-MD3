@@ -25,8 +25,8 @@ import com.pixiv.reader.core.network.session.toDetailInfo
 import com.pixiv.reader.feature.novel.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -47,7 +47,6 @@ class NovelFeedViewModel @Inject constructor(
     private val readingProgressDao: ReadingProgressDao,
 ) : MessageViewModel() {
 
-    /** 排查隐藏系列闪退：`adb logcat -s NovelWatchlist`。 */
     private companion object {
         const val TAG = "NovelWatchlist"
     }
@@ -169,27 +168,24 @@ class NovelFeedViewModel @Inject constructor(
         }
     }
 
-    private suspend fun loadWatchlistPage(reset: Boolean, step: String) {
+    private suspend fun loadWatchlistPage(reset: Boolean) {
         if (reset) watchlist.reset()
         watchlist.loadInitial(
             fetch = { pixivRepository.api.getWatchlistNovel() },
             fetchNext = { pixivRepository.api.getNextWatchlist(it) },
         )
-        logWatchlistPage(step)
         loadWatchlistInfos()
     }
 
     fun ensureWatchlistLoaded() {
         if (watchlistInitialized) return
         watchlistInitialized = true
-        Log.d(TAG, "ensureWatchlistLoaded: 首次进入追更 Tab，开始加载")
-        viewModelScope.launch { loadWatchlistPage(reset = false, step = "首载完成") }
+        viewModelScope.launch { loadWatchlistPage(reset = false) }
     }
 
     fun refreshWatchlist() {
         watchlistInitialized = true
-        Log.d(TAG, "refreshWatchlist: 重拉第一页")
-        viewModelScope.launch { loadWatchlistPage(reset = true, step = "重拉第一页完成") }
+        viewModelScope.launch { loadWatchlistPage(reset = true) }
     }
 
     fun pullRefreshWatchlist() = runRefreshing(_isWatchlistRefreshing) {
@@ -197,7 +193,6 @@ class NovelFeedViewModel @Inject constructor(
             fetch = { pixivRepository.api.getWatchlistNovel() },
             fetchNext = { pixivRepository.api.getNextWatchlist(it) },
         ).onSuccess {
-            logWatchlistPage("下拉刷新完成")
             loadWatchlistInfos()
         }.onFailure {
             sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
@@ -207,19 +202,8 @@ class NovelFeedViewModel @Inject constructor(
     fun loadMoreWatchlist() {
         viewModelScope.launch {
             watchlist.loadMore()
-            logWatchlistPage("加载更多完成")
             loadWatchlistInfos()
         }
-    }
-
-    private fun logWatchlistPage(step: String) {
-        val items = watchlist.items.value
-        Log.d(
-            TAG,
-            "$step: items=${items.size} masked=${items.count { it.isMasked }} " +
-                    "hasMore=${watchlist.hasMore.value} error=${watchlist.error.value?.take(80) ?: "null"} " +
-                    "maskedIds=${items.filter { it.isMasked }.map { it.id }}",
-        )
     }
 
     /**
@@ -233,28 +217,16 @@ class NovelFeedViewModel @Inject constructor(
             target = _watchlistInfos,
             ids = ids,
             concurrency = 6,
-            onError = { id, e -> Log.e(TAG, "getOrFetch(series=$id) 异常: ${e.message}", e) },
-        ) { id -> fetchSeriesDetail(id) }
-    }
-
-    private suspend fun fetchSeriesDetail(seriesId: Long): SeriesDetailInfo? {
-        return try {
-            val resp = pixivRepository.api.getNovelSeries(seriesId)
-            Log.d(
-                TAG,
-                "getNovelSeries($seriesId) 成功: " +
-                        "detail.id=${resp.novel_series_detail?.id} " +
-                        "detail.title=${resp.novel_series_detail?.title} " +
-                        "is_concluded=${resp.novel_series_detail?.is_concluded} " +
-                        "first=${resp.novel_series_first_novel?.id} " +
-                        "latest=${resp.novel_series_latest_novel?.id}",
-            )
-            resp.toDetailInfo()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "getNovelSeries($seriesId) 请求异常: ${e.message}", e)
-            null
+        ) { id ->
+            // 共享请求也可能被系列详情页等待，列表补图失败时返回空值。
+            try {
+                pixivRepository.api.getNovelSeries(id).toDetailInfo()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "getNovelSeries($id) 请求异常", e)
+                null
+            }
         }
     }
 

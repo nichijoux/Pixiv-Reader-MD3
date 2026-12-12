@@ -48,7 +48,6 @@
     <string name="series_chars">%1$s characters</string>
     <string name="series_ongoing">Ongoing</string>
     <string name="series_concluded">Completed</string>
-    <string name="series_watchlisted">Watching</string>
     <!-- Ranking date filter (RankingDatePickerButton / RankingDateChipRow) -->
     <string name="common_ok">OK</string>
     <string name="notification_dismiss">Dismiss notification</string>

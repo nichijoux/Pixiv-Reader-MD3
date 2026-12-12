@@ -53,7 +53,7 @@ import com.pixiv.api.model.WatchlistSeries
 import com.pixiv.reader.core.network.session.SeriesDetailInfo
 import com.pixiv.reader.core.ui.component.card.SeriesBookCover
 import com.pixiv.reader.core.ui.component.card.SeriesCard
-import com.pixiv.reader.core.ui.component.card.SeriesCardData
+import com.pixiv.reader.core.ui.component.card.toSeriesCardData
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
@@ -176,24 +176,8 @@ private fun NovelWatchlistList(
         verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
     ) {
         items(state.items, key = { "novel_${it.id}" }) { series ->
-            val info = infos[series.id]
             SeriesCard(
-                data = SeriesCardData(
-                    title = if (series.isMasked) {
-                        stringResource(R.string.watchlist_masked_series)
-                    } else {
-                        series.title
-                    },
-                    coverUrl = info?.coverUrl,
-                    caption = info?.caption,
-                    isConcluded = info?.isConcluded,
-                    partsCount = series.published_content_count,
-                    totalChars = info?.totalChars ?: 0,
-                    // 最近更新时间（ISO 取前 10 位为 yyyy-MM-dd）
-                    updatedAt = series.last_published_content_datetime?.take(10),
-                    authorName = series.user?.name,
-                    authorAvatarUrl = series.user?.profile_image_urls?.best(),
-                ),
+                data = series.toSeriesCardData(infos[series.id], stringResource(R.string.watchlist_masked_series)),
                 onClick = { onOpenSeries(series.id) },
                 modifier = animateFeedItem(Modifier, motionScheme),
             )

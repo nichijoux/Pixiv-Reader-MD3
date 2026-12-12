@@ -34,6 +34,17 @@ class SeriesDetailCacheTest {
     }
 
     @Test
+    fun `失败或空结果不阻塞同一系列重试`() = runBlocking {
+        val cache = SeriesDetailCache()
+        val failed = runCatching { cache.getOrFetch(7L) { error("失败") } }
+        assertTrue(failed.isFailure)
+        assertEquals(null, cache.getOrFetch(7L) { null })
+        val expected = SeriesDetailInfo("cover", null, false)
+        assertEquals(expected, cache.getOrFetch(7L) { expected })
+        assertEquals(expected, cache.get(7L))
+    }
+
+    @Test
     fun `命中缓存后不再执行 fetcher`() = runBlocking {
         val cache = SeriesDetailCache()
         val calls = AtomicInteger(0)
