@@ -58,7 +58,8 @@ data class NetworkSettings(
     val proxyPort: String = "",
 ) {
     val usesExplicitProxy: Boolean get() = proxyMode == "http" || proxyMode == "socks"
-    val hasCustomAdvanced: Boolean get() = dnsMode != "system" || omitSni
+    val isDirectBypass: Boolean get() = proxyMode == "direct" && dnsMode == "bypass"
+    val hasCustomAdvanced: Boolean get() = !isDirectBypass && (dnsMode != "system" || omitSni)
 
     companion object {
         // PixEz lib/er/hoster.dart 的兼容模式地址，独立于用户保存的静态解析表。
@@ -76,16 +77,25 @@ data class NetworkSettings(
             "socks" -> PixivNetwork.proxy(Proxy.Type.SOCKS, proxyHost.trim(), proxyPort.toInt())
             else -> error("proxyMode")
         }
+        val tunneled = proxy != null && proxy != Proxy.NO_PROXY
         // 隧道代理由代理端解析目标域名，避免误导用户或额外泄露解析请求。
         val dns = when {
-            proxy != null && proxy != Proxy.NO_PROXY -> Dns.SYSTEM
+            tunneled -> Dns.SYSTEM
             dnsMode == "system" -> Dns.SYSTEM
+            dnsMode == "bypass" -> PixivNetwork.directBypassDns(proxy ?: Proxy.NO_PROXY)
             dnsMode == "preset" -> PixivNetwork.staticDns(PRESET_HOSTS)
             dnsMode == "doh" -> PixivNetwork.doh(dohUrl.trim(), proxy)
             dnsMode == "static" -> PixivNetwork.staticDns(staticHosts)
             else -> error("dnsMode")
         }
-        return PixivNetwork(imageHost.trim(), dns, proxy, omitSni)
+        val fragmentTls = !tunneled && dnsMode == "bypass"
+        return PixivNetwork(
+            imageHost = imageHost.trim(),
+            dns = dns,
+            proxy = proxy,
+            omitSni = omitSni || fragmentTls,
+            fragmentTls = fragmentTls,
+        )
     }
 
     suspend fun probeTargets(): List<NetworkProbeResult> = withContext(Dispatchers.IO) {

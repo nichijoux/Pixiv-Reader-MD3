@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
@@ -147,8 +148,43 @@ internal fun MeNetworkSection(initial: NetworkSettings, save: (NetworkSettings) 
                 title = stringResource(R.string.network_mode_system_title),
                 subtitle = stringResource(R.string.network_mode_system_desc),
                 selected = draft.proxyMode == "system",
-                onSelect = { updateDraft(draft.copy(proxyMode = "system")) },
+                onSelect = {
+                    val resetBypass = draft.dnsMode == "bypass" || draft.dnsMode == "preset"
+                    updateDraft(
+                        draft.copy(
+                            proxyMode = "system",
+                            dnsMode = if (resetBypass) "system" else draft.dnsMode,
+                            omitSni = if (resetBypass) false else draft.omitSni,
+                        ),
+                    )
+                },
             )
+            ConnectionModeRow(
+                icon = Icons.Filled.Bolt,
+                accent = SettingAccentAmber,
+                title = stringResource(R.string.network_mode_bypass_title),
+                subtitle = stringResource(R.string.network_mode_bypass_desc),
+                selected = draft.isDirectBypass,
+                onSelect = {
+                    updateDraft(draft.copy(proxyMode = "direct", dnsMode = "bypass", omitSni = true))
+                },
+            )
+            AnimatedVisibility(visible = draft.isDirectBypass) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
+                    shape = AppShapes.card,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Text(
+                        text = stringResource(R.string.network_mode_bypass_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(Spacing.md),
+                    )
+                }
+            }
             ConnectionModeRow(
                 icon = Icons.Filled.VpnKey,
                 accent = SettingAccentViolet,
@@ -171,8 +207,18 @@ internal fun MeNetworkSection(initial: NetworkSettings, save: (NetworkSettings) 
                 accent = SettingAccentTeal,
                 title = stringResource(R.string.network_mode_direct_title),
                 subtitle = stringResource(R.string.network_mode_direct_desc),
-                selected = draft.proxyMode == "direct",
-                onSelect = { updateDraft(draft.copy(proxyMode = "direct")) },
+                selected = draft.proxyMode == "direct" && !draft.isDirectBypass,
+                onSelect = {
+                    val wasBypass = draft.dnsMode == "bypass"
+                    updateDraft(
+                        draft.copy(
+                            proxyMode = "direct",
+                            dnsMode = if (wasBypass) "system" else draft.dnsMode,
+                            omitSni = if (wasBypass) false else draft.omitSni,
+                        ),
+                    )
+                    advancedExpanded = true
+                },
             )
         }
 
@@ -217,7 +263,7 @@ internal fun MeNetworkSection(initial: NetworkSettings, save: (NetworkSettings) 
             }
         }
 
-        AnimatedVisibility(visible = !draft.usesExplicitProxy) {
+        AnimatedVisibility(visible = !draft.usesExplicitProxy && !draft.isDirectBypass) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SectionSpacer()
                 SectionTitle(
@@ -421,18 +467,19 @@ private fun AdvancedDnsTlsPanel(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val dnsOptions = buildList {
+                add("system" to R.string.network_system)
+                if (draft.dnsMode == "preset") {
+                    add("preset" to R.string.network_preset)
+                }
+                add("doh" to R.string.network_doh)
+                add("static" to R.string.network_static)
+            }
             PillSegmentedRow(
-                options = listOf(
-                    "system" to R.string.network_system,
-                    "preset" to R.string.network_preset,
-                    "doh" to R.string.network_doh,
-                    "static" to R.string.network_static,
-                ),
+                options = dnsOptions,
                 selected = draft.dnsMode,
                 onSelect = { mode ->
-                    // 切到兼容直连时默认联动打开省略 SNI，避免漏开开关导致直连必然被拦截。
-                    val nextOmitSni = if (mode == "preset" && draft.dnsMode != "preset") true else draft.omitSni
-                    onUpdate(draft.copy(dnsMode = mode, omitSni = nextOmitSni))
+                    onUpdate(draft.copy(dnsMode = mode))
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -664,6 +711,7 @@ private fun ProbeAdviceBox(
         anyRejected -> R.string.network_advice_rejected to MaterialTheme.extendedColors.accentAmber
         anyRefused && draft.usesExplicitProxy -> R.string.network_advice_proxy_refused to MaterialTheme.colorScheme.error
         apiOk && imageFailed -> R.string.network_advice_image_only_failed to MaterialTheme.extendedColors.accentAmber
+        draft.isDirectBypass -> R.string.network_advice_bypass_failed to MaterialTheme.colorScheme.error
         anyReset && !draft.usesExplicitProxy -> R.string.network_advice_reset to MaterialTheme.colorScheme.error
         else -> R.string.network_advice_failed to MaterialTheme.colorScheme.error
     }

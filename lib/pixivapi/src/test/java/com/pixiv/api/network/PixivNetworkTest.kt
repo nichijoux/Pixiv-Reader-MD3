@@ -95,22 +95,76 @@ class PixivNetworkTest {
         assertEquals(listOf("127.0.0.1", "mirror.example"), observedHosts)
     }
 
-    private fun clientHello(host: String, omitSni: Boolean): String {
+    @Test
+    fun fragmentTlsSplitsPixivApiSniAcrossRecordsWhileOmittingPximgSni() {
+        val apiRecords = clientHelloRecords("app-api.pixiv.net", omitSni = true, fragmentTls = true)
+        assertTrue("Expected ClientHello to be split into multiple TLS records, got ${apiRecords.size}", apiRecords.size >= 4)
+        assertTrue(apiRecords.none { String(it, Charsets.ISO_8859_1).contains("app-api.pixiv.net") })
+        val reassembledPayload = apiRecords.joinToString("") { String(it, Charsets.ISO_8859_1) }
+        assertTrue(reassembledPayload.contains("app-api.pixiv.net"))
+
+        val pximgRecords = clientHelloRecords("i.pximg.net", omitSni = true, fragmentTls = true)
+        assertEquals(1, pximgRecords.size)
+        assertFalse(String(pximgRecords.single(), Charsets.ISO_8859_1).contains("i.pximg.net"))
+
+        val mirrorRecords = clientHelloRecords("mirror.example", omitSni = true, fragmentTls = true)
+        assertEquals(1, mirrorRecords.size)
+        assertTrue(String(mirrorRecords.single(), Charsets.ISO_8859_1).contains("mirror.example"))
+    }
+
+    @Test
+    fun directBypassDnsResolvesPximgDirectlyWithoutSystemLookup() {
+        val fallback = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> = error("should not hit fallback for $hostname")
+        }
+        val dns = PixivNetwork.directBypassDns(fallback = fallback)
+        assertEquals(
+            listOf("210.140.139.133", "210.140.139.134", "210.140.139.137"),
+            dns.lookup("i.pximg.net").map { it.hostAddress },
+        )
+        assertEquals(
+            listOf("210.140.139.133", "210.140.139.134", "210.140.139.137"),
+            dns.lookup("s.pximg.net").map { it.hostAddress },
+        )
+    }
+
+    private fun clientHello(host: String, omitSni: Boolean): String =
+        clientHelloRecords(host, omitSni = omitSni, fragmentTls = false)
+            .joinToString("") { String(it, Charsets.ISO_8859_1) }
+
+    private fun clientHelloRecords(host: String, omitSni: Boolean, fragmentTls: Boolean): List<ByteArray> {
         ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
             server.soTimeout = 4000
             val received = CompletableFuture.supplyAsync {
                 server.accept().use { socket ->
                     socket.soTimeout = 4000
                     val input = DataInputStream(socket.getInputStream())
-                    assertEquals(22, input.readUnsignedByte())
-                    input.readUnsignedShort()
-                    val bytes = ByteArray(input.readUnsignedShort())
-                    input.readFully(bytes)
-                    String(bytes, Charsets.ISO_8859_1)
+                    val payloads = mutableListOf<ByteArray>()
+                    var expectedHandshakeBytes = -1
+                    var collectedHandshakeBytes = 0
+                    while (expectedHandshakeBytes == -1 || collectedHandshakeBytes < expectedHandshakeBytes) {
+                        assertEquals(22, input.readUnsignedByte())
+                        input.readUnsignedShort()
+                        val bytes = ByteArray(input.readUnsignedShort())
+                        input.readFully(bytes)
+                        if (expectedHandshakeBytes == -1 && bytes.size >= 4) {
+                            val hsLen = ((bytes[1].toInt() and 0xFF) shl 16) or
+                                ((bytes[2].toInt() and 0xFF) shl 8) or
+                                (bytes[3].toInt() and 0xFF)
+                            expectedHandshakeBytes = 4 + hsLen
+                        }
+                        collectedHandshakeBytes += bytes.size
+                        payloads += bytes
+                    }
+                    payloads
                 }
             }
-            val config = PixivNetwork(dns = PixivNetwork.staticDns("$host 127.0.0.1"),
-                proxy = Proxy.NO_PROXY, omitSni = omitSni)
+            val config = PixivNetwork(
+                dns = PixivNetwork.staticDns("$host 127.0.0.1"),
+                proxy = Proxy.NO_PROXY,
+                omitSni = omitSni,
+                fragmentTls = fragmentTls,
+            )
             val client = config.configure(OkHttpClient.Builder()).callTimeout(4, TimeUnit.SECONDS).build()
             val request = Request.Builder().url("https://$host:${server.localPort}/").build()
             try {

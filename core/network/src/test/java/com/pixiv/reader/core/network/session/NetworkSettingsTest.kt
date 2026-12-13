@@ -34,6 +34,18 @@ class NetworkSettingsTest {
     }
 
     @Test
+    fun directBypassEnablesFragmentTlsAndOmitsPximgSni() {
+        val settings = NetworkSettings(proxyMode = "direct", dnsMode = "bypass")
+        assertTrue(settings.isDirectBypass)
+        assertFalse(settings.hasCustomAdvanced)
+        val built = settings.build()
+        assertSame(Proxy.NO_PROXY, built.proxy)
+        assertTrue(built.fragmentTls)
+        assertTrue(built.omitSni)
+        assertEquals("210.140.139.133", built.dns.lookup("i.pximg.net").first().hostAddress)
+    }
+
+    @Test
     fun defaultsAndExplicitDirectAreDistinct() {
         val defaults = NetworkSettings().build()
         assertNull(defaults.proxy)
