@@ -5,8 +5,10 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.Proxy
 import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLSocketFactory
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -59,7 +61,38 @@ class PixivNetworkTest {
     fun sniIsOptionalAndScopedToPixiv() {
         assertTrue(clientHello("i.pximg.net", false).contains("i.pximg.net"))
         assertFalse(clientHello("i.pximg.net", true).contains("i.pximg.net"))
+        assertFalse(clientHello("pixiv.net", true).contains("pixiv.net"))
         assertTrue(clientHello("mirror.example", true).contains("mirror.example"))
+    }
+
+    @Test
+    fun noSniFactoryPassesPeerIpInsteadOfPixivHostnameToDelegate() {
+        val observedHosts = mutableListOf<String>()
+        val realDelegate = OkHttpClient().sslSocketFactory
+        val recordingDelegate = object : SSLSocketFactory() {
+            override fun getDefaultCipherSuites() = realDelegate.defaultCipherSuites
+            override fun getSupportedCipherSuites() = realDelegate.supportedCipherSuites
+            override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket {
+                observedHosts += host
+                return realDelegate.createSocket(s, host, port, autoClose)
+            }
+            override fun createSocket(host: String, port: Int) = realDelegate.createSocket(host, port)
+            override fun createSocket(host: String, port: Int, local: InetAddress, localPort: Int) =
+                realDelegate.createSocket(host, port, local, localPort)
+            override fun createSocket(host: InetAddress, port: Int) = realDelegate.createSocket(host, port)
+            override fun createSocket(addr: InetAddress, port: Int, local: InetAddress, localPort: Int) =
+                realDelegate.createSocket(addr, port, local, localPort)
+        }
+        val factory = NoSniFactory(recordingDelegate)
+        ServerSocket(0, 2, InetAddress.getByName("127.0.0.1")).use { server ->
+            Socket("127.0.0.1", server.localPort).use { raw ->
+                factory.createSocket(raw, "app-api.pixiv.net", server.localPort, false)
+            }
+            Socket("127.0.0.1", server.localPort).use { raw ->
+                factory.createSocket(raw, "mirror.example", server.localPort, false)
+            }
+        }
+        assertEquals(listOf("127.0.0.1", "mirror.example"), observedHosts)
     }
 
     private fun clientHello(host: String, omitSni: Boolean): String {

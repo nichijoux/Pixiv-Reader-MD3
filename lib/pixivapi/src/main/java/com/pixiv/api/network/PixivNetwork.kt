@@ -75,12 +75,16 @@ data class PixivNetwork(
     }
 }
 
-private class NoSniFactory(private val delegate: SSLSocketFactory) : SSLSocketFactory() {
+internal class NoSniFactory(private val delegate: SSLSocketFactory) : SSLSocketFactory() {
     override fun getDefaultCipherSuites() = delegate.defaultCipherSuites
     override fun getSupportedCipherSuites() = delegate.supportedCipherSuites
     override fun createSocket(socket: Socket, host: String, port: Int, autoClose: Boolean): Socket {
-        val tls = delegate.createSocket(socket, host, port, autoClose) as SSLSocket
-        if (host.endsWith(".pixiv.net") || host.endsWith(".pximg.net")) {
+        val omit = shouldOmitSni(host)
+        // Android Conscrypt 在 createSocket 时即写入 peerHostname，后续设空 serverNames 不会清除它；
+        // 命中目标域名时改传 IP 字面量，阻止 Conscrypt 发送 SNI，OkHttp 仍按原域名校验证书。
+        val peerHost = if (omit) socket.inetAddress?.hostAddress.orEmpty() else host
+        val tls = delegate.createSocket(socket, peerHost, port, autoClose) as SSLSocket
+        if (omit) {
             tls.sslParameters = tls.sslParameters.apply { serverNames = emptyList() }
         }
         return tls
@@ -91,4 +95,14 @@ private class NoSniFactory(private val delegate: SSLSocketFactory) : SSLSocketFa
     override fun createSocket(ip: InetAddress, port: Int) = delegate.createSocket(ip, port)
     override fun createSocket(ip: InetAddress, port: Int, local: InetAddress, localPort: Int) =
         delegate.createSocket(ip, port, local, localPort)
+
+    internal companion object {
+        fun shouldOmitSni(host: String): Boolean {
+            val normalized = host.lowercase()
+            return normalized == "pixiv.net" ||
+                normalized.endsWith(".pixiv.net") ||
+                normalized == "pximg.net" ||
+                normalized.endsWith(".pximg.net")
+        }
+    }
 }
