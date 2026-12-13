@@ -23,16 +23,17 @@
 
 ## Features
 
-- **Illustrations / Manga**: waterfall feed, artwork detail (Hero cover transitions, horizontal swipe to prev/next artwork in feed, bookmarked-by users list & pull-up original-aspect related works waterfall), pinch-to-zoom, ugoira (motion) playback & export (**MP4 video / ZIP frame pack**), manga series details, related artists tab on profiles, rankings (day / week / month / male / female / rookie / R-18 sections with slide-to-switch + infinite pagination).
-- **Novels**: online reading (reading-progress memory & home "Continue Reading"), default display language filter (All / Chinese only / Japanese only), novel rankings, local **TXT / EPUB / Markdown** import & reading with independent progress, export (**TXT / EPUB / Markdown / PDF / DOCX**).
-- **Discover / Ecosystem**: illustration / novel / user search with saved searches and trending tags, pixivision features, illustrator / AI / era / wallpaper rankings; native **FANBOX** (home/posts + WebView fallback) and **pixiv COMIC** (updates/rankings/search & free chapter reader); DMs open in the system browser.
+- **Illustrations / Manga**: waterfall feed (custom portrait/landscape columns & compact image-only cards), tiered thumbnail & detail/viewer image quality settings, artwork detail (Hero cover transitions, horizontal swipe to prev/next artwork in feed, bookmarked-by users list & pull-up original-aspect related works waterfall), fullscreen viewer (pinch-to-zoom, pull-down to dismiss, volume-key paging, scrubber thumbnail preview), ugoira playback & export (**MP4 video / ZIP frame pack**), manga series details, related artists tab on profiles, rankings (day / week / month / male / female / rookie / R-18 sections with slide-to-switch + infinite pagination).
+- **Novels**: online reading (progress memory, curl/slide/scroll paging, 4 independent themes, dual-page layout, Simplified/Traditional Chinese conversion & home "Continue Reading"), default display language filter (All / Chinese only / Japanese only), novel rankings, local **TXT / EPUB / Markdown** import & reading with independent progress, export (**TXT / EPUB / Markdown / PDF / DOCX**).
+- **Discover / Ecosystem**: illustration / novel / user search with saved searches and trending tags, **SauceNAO reverse image search** (local picker & Android Share sheet `image/*`), pixivision features, illustrator / AI / era / wallpaper rankings; native **FANBOX** (home/posts + WebView fallback) and **pixiv COMIC** (updates/rankings/search & free chapter reader); DMs open in the system browser.
 - **Watchlist**: follow novel / manga series, series detail pages, watchlist management (novel / manga sections + inline unfollow).
-- **Comments**: text comments + text emoji + pixiv stamps, floating dual-capsule input & emoji panel; delete your own comments.
-- **History / Read Later / Blocking**: browsing & search history; global Safe Mode (hide R-18) & hide AI-generated works toggles; unified long-press preview menu for cards to add to read later (manager with artwork / novel sections and clear-all) or block works (blurred card overlay + block manager).
-- **Downloads**: illustration / multi-page / novel export, per-artist illust folders & custom file naming templates, creator batch downloads & multi-select batch downloads in Bookmarks and Search via WorkManager, status filtering & search, system progress notifications with **Android 16 Live Updates**, and retry.
-- **Bookmarks / Favorites / Follows**: bookmark editor supports public / private and tag editing; long-press on creator profiles for private follow.
-- **Personalization**: Material 3 Expressive motion, dark mode + dynamic color + color-accent style toggle, dual-style auto-hiding bottom bar (docked / floating capsule with finger-tracking sliding indicator & midway preview), in-app **简体中文 / 繁體中文 / English** language switch, system-following or custom font scale.
-- **Misc**: home feed snapshot (instant cold start, offline browsing), in-app update check with streaming APK download & installer launch, offline current-version changelog viewer, spotlight onboarding tour, `pixiv://` deep links & Android Share sheet support.
+- **Comments**: text comments + text emoji + pixiv stamps, floating dual-capsule input & emoji panel, spam/promo comment filtering with custom keyword/regex rules; delete your own comments.
+- **Accounts & Network**: **multi-account storage and one-tap switching** (with per-account cache isolation and automatic cancellation of previous account's downloads), **OAuth PKCE & Refresh Token sign-in**; in-app **Network** settings supporting Default network, **manual proxy (HTTP / SOCKS)**, **image mirror host**, and a 3-endpoint connection test.
+- **History / Read Later / Mute & Privacy**: browsing & search history; global Safe Mode (hide R-18) & hide AI-generated works toggles; unified long-press card menu (add to Read Later, mute work/tag, bookmark editor, download & share); biometric/screen-lock **App Lock** and hide-in-recents privacy screen.
+- **Downloads & Backup**: illustration / multi-page / novel export, per-artist illust folders & custom file naming templates, creator batch downloads & multi-select batch downloads in Bookmarks and Search via WorkManager, status filtering & search, system progress notifications with **Android 16 Live Updates**, and retry; local **JSON backup import/export** (excluding credentials).
+- **Bookmarks / Favorites / Follows**: private-bookmark-by-default toggle, long-press heart bookmark editor (public / private & tag editing); long-press on creator profiles for private follow.
+- **Personalization & Home Screen**: Material 3 Expressive motion, dark mode + dynamic color + color-accent style toggle, dual-style auto-hiding bottom bar (docked / floating capsule with finger-tracking sliding indicator & midway preview), in-app **简体中文 / 繁體中文 / English** language switch, system-following or custom font scale; configurable home-screen widgets, **scheduled auto-wallpaper**, and app launcher shortcuts.
+- **Misc**: per-account home feed snapshot (instant cold start, offline browsing), in-app update check (**Stable / Pre-release** channels) with streaming APK download & installer launch, offline current-version changelog viewer, spotlight onboarding tour, `pixiv://` deep links & Android Share sheet support.
 
 ## Tech Stack
 
@@ -40,15 +41,15 @@
 |---|---|
 | Language | Kotlin 2.4 |
 | UI | Jetpack Compose (Material 3 Expressive) |
-| Architecture | Single Activity + Compose Navigation, MVVM |
+| Architecture | Single Activity + Compose Navigation (type-safe routes), MVVM |
 | DI | Hilt |
-| Data | Room, DataStore, MMKV (session tokens) |
+| Data | Room (v9), DataStore (startup prefs & JSON backup snapshot), MMKV (multi-account sessions) |
 | Network | Retrofit / OkHttp / Gson (`lib:pixivapi` is a vendored pixiv API wrapper) |
-| Background | WorkManager (downloads, export) |
+| Background | WorkManager (downloads, exports, auto-wallpaper, widget refresh) |
 | Parsing | jsoup; PDFBox (PDF export); Android-OpenCC (simplified/traditional Chinese) |
-| Images / Interaction | Coil (automatic Referer), Telephoto (gallery-grade zoom), Reveal (spotlight tour) |
+| Images / Interaction | Coil (automatic Referer & mirror rewrite), Telephoto (gallery-grade zoom), Reveal (spotlight tour) |
 
-Features declare their dependencies directly and cannot depend on each other. Repositories in `core/data` coordinate network requests, Room and caches. `core/detail` shares illustration and novel detail state across screens. `core/download` schedules downloads. Shared paging and message state live in `core/ui/state`, with comments and rankings in `core/comment` and `core/ranking`.
+Features declare their dependencies directly and cannot depend on each other. Repositories in `core/data` coordinate network requests, Room and caches. `core/detail` shares illustration and novel detail state across screens, `core/download` schedules downloads with account-switch guards, `core/novel` handles novel parsing and document models, and `core/datastore` manages preferences and backup snapshots. Shared paging and message state live in `core/ui/state`, with comments and rankings in `core/comment` and `core/ranking`; the `app` module wires type-safe navigation, App Lock, home-screen widgets, and auto-wallpaper.
 
 ## Build
 
@@ -90,7 +91,7 @@ Pushing one of these version tags triggers GitHub Actions to build and publish A
 | `v0.6.5-beta.1` | Beta prerelease |
 | `v0.6.5-rc.1` | RC prerelease |
 
-Prereleases are marked **Pre-release** and can be downloaded from GitHub Releases for testing. In-app update checks only fetch stable releases. Tags must use `vX.Y.Z` or `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N`, with a major version of 0–209, minor and patch versions of 0–99, and a prerelease number `N` of 1–99, without extra leading zeros. The calculated `versionCode` must also stay within Android's limit of 2,100,000,000.
+Prereleases are marked **Pre-release** and can be downloaded from GitHub Releases for testing. In-app update checks default to stable releases and can be switched to the pre-release channel in **About & Updates**. Tags must use `vX.Y.Z` or `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N`, with a major version of 0–209, minor and patch versions of 0–99, and a prerelease number `N` of 1–99, without extra leading zeros. The calculated `versionCode` must also stay within Android's limit of 2,100,000,000.
 
 Commit and push the code to test (including the workflow changes), then create and push a prerelease tag:
 
