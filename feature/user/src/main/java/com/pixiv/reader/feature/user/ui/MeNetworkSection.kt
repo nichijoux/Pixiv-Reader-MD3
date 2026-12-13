@@ -14,20 +14,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -53,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,10 +61,8 @@ import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.layout.SectionSpacer
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentGreen
-import com.pixiv.reader.core.ui.theme.SettingAccentOrange
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
 import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -99,7 +90,6 @@ internal fun MeNetworkSection(initial: NetworkSettings, save: (NetworkSettings) 
     var testing by remember { mutableStateOf(false) }
     var testRunId by remember { mutableIntStateOf(0) }
     var probeResults by remember { mutableStateOf<List<NetworkProbeResult>?>(null) }
-    var advancedExpanded by remember { mutableStateOf(initial.hasCustomAdvanced) }
 
     val hasUnsavedChanges = draft != saved
     val isDefaultDraft = draft == NetworkSettings()
@@ -147,44 +137,9 @@ internal fun MeNetworkSection(initial: NetworkSettings, save: (NetworkSettings) 
                 accent = SettingAccentBlue,
                 title = stringResource(R.string.network_mode_system_title),
                 subtitle = stringResource(R.string.network_mode_system_desc),
-                selected = draft.proxyMode == "system",
-                onSelect = {
-                    val resetBypass = draft.dnsMode == "bypass" || draft.dnsMode == "preset"
-                    updateDraft(
-                        draft.copy(
-                            proxyMode = "system",
-                            dnsMode = if (resetBypass) "system" else draft.dnsMode,
-                            omitSni = if (resetBypass) false else draft.omitSni,
-                        ),
-                    )
-                },
+                selected = !draft.usesExplicitProxy,
+                onSelect = { updateDraft(draft.copy(proxyMode = "system")) },
             )
-            ConnectionModeRow(
-                icon = Icons.Filled.Bolt,
-                accent = SettingAccentAmber,
-                title = stringResource(R.string.network_mode_bypass_title),
-                subtitle = stringResource(R.string.network_mode_bypass_desc),
-                selected = draft.isDirectBypass,
-                onSelect = {
-                    updateDraft(draft.copy(proxyMode = "direct", dnsMode = "bypass", omitSni = true))
-                },
-            )
-            AnimatedVisibility(visible = draft.isDirectBypass) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
-                    shape = AppShapes.card,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    Text(
-                        text = stringResource(R.string.network_mode_bypass_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(Spacing.md),
-                    )
-                }
-            }
             ConnectionModeRow(
                 icon = Icons.Filled.VpnKey,
                 accent = SettingAccentViolet,
@@ -202,24 +157,6 @@ internal fun MeNetworkSection(initial: NetworkSettings, save: (NetworkSettings) 
                     onUpdate = ::updateDraft,
                 )
             }
-            ConnectionModeRow(
-                icon = Icons.Filled.NearMe,
-                accent = SettingAccentTeal,
-                title = stringResource(R.string.network_mode_direct_title),
-                subtitle = stringResource(R.string.network_mode_direct_desc),
-                selected = draft.proxyMode == "direct" && !draft.isDirectBypass,
-                onSelect = {
-                    val wasBypass = draft.dnsMode == "bypass"
-                    updateDraft(
-                        draft.copy(
-                            proxyMode = "direct",
-                            dnsMode = if (wasBypass) "system" else draft.dnsMode,
-                            omitSni = if (wasBypass) false else draft.omitSni,
-                        ),
-                    )
-                    advancedExpanded = true
-                },
-            )
         }
 
         SectionSpacer()
@@ -260,39 +197,6 @@ internal fun MeNetworkSection(initial: NetworkSettings, save: (NetworkSettings) 
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-        }
-
-        AnimatedVisibility(visible = !draft.usesExplicitProxy && !draft.isDirectBypass) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                SectionSpacer()
-                SectionTitle(
-                    text = stringResource(R.string.network_advanced_section),
-                    icon = Icons.Filled.Tune,
-                    accent = SettingAccentAmber,
-                )
-                MeGroupCard {
-                    MeRow(
-                        icon = Icons.Filled.Tune,
-                        title = stringResource(R.string.network_advanced_title),
-                        subtitle = advancedSummary(draft),
-                        accent = SettingAccentAmber,
-                        trailing = {
-                            Icon(
-                                imageVector = if (advancedExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        onClick = { advancedExpanded = !advancedExpanded },
-                    )
-                    AnimatedVisibility(visible = advancedExpanded) {
-                        AdvancedDnsTlsPanel(
-                            draft = draft,
-                            onUpdate = ::updateDraft,
-                        )
-                    }
-                }
             }
         }
 
@@ -351,7 +255,6 @@ internal fun MeNetworkSection(initial: NetworkSettings, save: (NetworkSettings) 
                 onClick = {
                     draft = NetworkSettings()
                     probeResults = null
-                    advancedExpanded = false
                     feedback = NetworkFeedback(R.string.network_reset_done, NetworkFeedbackKind.INFO)
                 },
                 modifier = Modifier
@@ -443,101 +346,7 @@ private fun ProxyConfigPanel(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
             }
-            Text(
-                text = stringResource(R.string.network_proxy_dns),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
-    }
-}
-
-@Composable
-private fun AdvancedDnsTlsPanel(
-    draft: NetworkSettings,
-    onUpdate: (NetworkSettings) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            Text(
-                text = stringResource(R.string.network_dns_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val dnsOptions = buildList {
-                add("system" to R.string.network_system)
-                if (draft.dnsMode == "preset") {
-                    add("preset" to R.string.network_preset)
-                }
-                add("doh" to R.string.network_doh)
-                add("static" to R.string.network_static)
-            }
-            PillSegmentedRow(
-                options = dnsOptions,
-                selected = draft.dnsMode,
-                onSelect = { mode ->
-                    onUpdate(draft.copy(dnsMode = mode))
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            when (draft.dnsMode) {
-                "preset" -> {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = AppShapes.card,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(Spacing.md),
-                            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        ) {
-                            Text(
-                                text = NetworkSettings.PRESET_HOSTS,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.network_preset_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-                "doh" -> {
-                    OutlinedTextField(
-                        value = draft.dohUrl,
-                        onValueChange = { onUpdate(draft.copy(dohUrl = it)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.network_endpoint)) },
-                        placeholder = { Text(stringResource(R.string.network_endpoint_placeholder)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    )
-                }
-                "static" -> {
-                    OutlinedTextField(
-                        value = draft.staticHosts,
-                        onValueChange = { onUpdate(draft.copy(staticHosts = it)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.network_entries)) },
-                        placeholder = { Text(stringResource(R.string.network_entries_placeholder)) },
-                        minLines = 3,
-                    )
-                }
-            }
-        }
-        MeSwitchRow(
-            icon = Icons.Filled.Shield,
-            title = stringResource(R.string.network_sni),
-            subtitle = stringResource(R.string.network_sni_hint),
-            checked = draft.omitSni,
-            accent = SettingAccentOrange,
-            onCheckedChange = { onUpdate(draft.copy(omitSni = it)) },
-        )
     }
 }
 
@@ -711,7 +520,6 @@ private fun ProbeAdviceBox(
         anyRejected -> R.string.network_advice_rejected to MaterialTheme.extendedColors.accentAmber
         anyRefused && draft.usesExplicitProxy -> R.string.network_advice_proxy_refused to MaterialTheme.colorScheme.error
         apiOk && imageFailed -> R.string.network_advice_image_only_failed to MaterialTheme.extendedColors.accentAmber
-        draft.isDirectBypass -> R.string.network_advice_bypass_failed to MaterialTheme.colorScheme.error
         anyReset && !draft.usesExplicitProxy -> R.string.network_advice_reset to MaterialTheme.colorScheme.error
         else -> R.string.network_advice_failed to MaterialTheme.colorScheme.error
     }
@@ -752,24 +560,6 @@ private fun FeedbackBanner(feedback: NetworkFeedback) {
             modifier = Modifier.padding(Spacing.md),
         )
     }
-}
-
-@Composable
-private fun advancedSummary(draft: NetworkSettings): String {
-    if (!draft.hasCustomAdvanced) {
-        return stringResource(R.string.network_advanced_summary_default)
-    }
-    val parts = buildList {
-        when (draft.dnsMode) {
-            "preset" -> add(stringResource(R.string.network_preset))
-            "doh" -> add(stringResource(R.string.network_doh))
-            "static" -> add(stringResource(R.string.network_static))
-        }
-        if (draft.omitSni) {
-            add(stringResource(R.string.network_advanced_summary_sni))
-        }
-    }
-    return parts.joinToString(" · ")
 }
 
 @StringRes
