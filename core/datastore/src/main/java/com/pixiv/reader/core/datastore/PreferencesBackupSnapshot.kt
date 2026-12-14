@@ -20,6 +20,7 @@ data class PreferencesBackupSnapshot(
     val defaultBookmarkPrivate: Boolean? = null,
     val viewerOrientation: Int? = null,
     val viewerVolumeKeyPaging: Boolean? = null,
+    val viewerTapPaging: Boolean? = null,
     val followSortMode: Int? = null,
     val clipboardLinkPrompt: Boolean? = null,
     val novelDefaultTab: Int? = null,

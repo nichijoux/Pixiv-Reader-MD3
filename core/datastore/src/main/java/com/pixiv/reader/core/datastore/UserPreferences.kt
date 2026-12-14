@@ -137,6 +137,7 @@ class UserPreferences @Inject constructor(
     val viewerOrientation: Flow<ViewerOrientation> =
         enumPref(KEY_VIEWER_ORIENTATION, ViewerOrientation.HORIZONTAL.value, ViewerOrientation::from)
     val viewerVolumeKeyPaging: Flow<Boolean> = pref(KEY_VIEWER_VOLUME_KEY_PAGING, false)
+    val viewerTapPaging: Flow<Boolean> = pref(KEY_VIEWER_TAP_PAGING, false)
     val followSortMode: Flow<FollowSortMode> =
         enumPref(KEY_FOLLOW_SORT_MODE, FollowSortMode.FOLLOW_TIME.value, FollowSortMode::from)
     val hotTags: Flow<List<String>> = lineListPref(KEY_HOT_TAGS)
@@ -236,6 +237,7 @@ class UserPreferences @Inject constructor(
     suspend fun setNovelDefaultLanguage(value: NovelLanguageFilter) = setPref(KEY_NOVEL_DEFAULT_LANGUAGE, value.value)
     suspend fun setViewerOrientation(value: ViewerOrientation) = setPref(KEY_VIEWER_ORIENTATION, value.value)
     suspend fun setViewerVolumeKeyPaging(value: Boolean) = setPref(KEY_VIEWER_VOLUME_KEY_PAGING, value)
+    suspend fun setViewerTapPaging(value: Boolean) = setPref(KEY_VIEWER_TAP_PAGING, value)
     suspend fun setFollowSortMode(value: FollowSortMode) = setPref(KEY_FOLLOW_SORT_MODE, value.value)
     suspend fun setAppLanguage(value: String) = setStartupPref(KEY_APP_LANGUAGE, value)
     suspend fun setOnboardingComplete(value: Boolean) = setStartupPref(KEY_ONBOARDING_COMPLETE, value)
@@ -327,6 +329,7 @@ class UserPreferences @Inject constructor(
             defaultBookmarkPrivate = prefs[KEY_DEFAULT_BOOKMARK_PRIVATE],
             viewerOrientation = prefs[KEY_VIEWER_ORIENTATION],
             viewerVolumeKeyPaging = prefs[KEY_VIEWER_VOLUME_KEY_PAGING],
+            viewerTapPaging = prefs[KEY_VIEWER_TAP_PAGING],
             followSortMode = prefs[KEY_FOLLOW_SORT_MODE],
             clipboardLinkPrompt = prefs[KEY_CLIPBOARD_LINK_PROMPT],
             novelDefaultTab = prefs[KEY_NOVEL_DEFAULT_TAB],
@@ -414,6 +417,7 @@ class UserPreferences @Inject constructor(
             snapshot.defaultBookmarkPrivate?.let { prefs[KEY_DEFAULT_BOOKMARK_PRIVATE] = it }
             snapshot.viewerOrientation?.let { prefs[KEY_VIEWER_ORIENTATION] = ViewerOrientation.from(it).value }
             snapshot.viewerVolumeKeyPaging?.let { prefs[KEY_VIEWER_VOLUME_KEY_PAGING] = it }
+            snapshot.viewerTapPaging?.let { prefs[KEY_VIEWER_TAP_PAGING] = it }
             snapshot.followSortMode?.let { prefs[KEY_FOLLOW_SORT_MODE] = FollowSortMode.from(it).value }
             snapshot.clipboardLinkPrompt?.let { prefs[KEY_CLIPBOARD_LINK_PROMPT] = it }
             snapshot.novelDefaultTab?.let { prefs[KEY_NOVEL_DEFAULT_TAB] = NovelDefaultTab.from(it).value }
@@ -499,6 +503,7 @@ class UserPreferences @Inject constructor(
         val KEY_NOVEL_DEFAULT_LANGUAGE = intPreferencesKey("novel_default_language")
         val KEY_VIEWER_ORIENTATION = intPreferencesKey("viewer_orientation")
         val KEY_VIEWER_VOLUME_KEY_PAGING = booleanPreferencesKey("viewer_volume_key_paging")
+        val KEY_VIEWER_TAP_PAGING = booleanPreferencesKey("viewer_tap_paging")
         val KEY_FOLLOW_SORT_MODE = intPreferencesKey("follow_sort_mode")
         val KEY_HOT_TAGS = stringPreferencesKey("hot_tags")
         val KEY_HOT_TAGS_AT = longPreferencesKey("hot_tags_updated_at")

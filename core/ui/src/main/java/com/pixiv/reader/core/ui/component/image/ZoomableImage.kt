@@ -19,16 +19,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
@@ -51,9 +55,12 @@ fun ZoomableImage(
     placeholderModel: Any? = null,
     onZoomChanged: ((Boolean) -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    onTapAt: ((Offset, IntSize) -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val zoomState = rememberZoomableState()
     var retryNonce by remember(model) { mutableIntStateOf(0) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
     val context = LocalContext.current
     val request = remember(model, retryNonce, context) {
         ImageRequest.Builder(context)
@@ -134,9 +141,13 @@ fun ZoomableImage(
             SubcomposeAsyncImageContent(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(if (onTapAt != null) Modifier.onSizeChanged { containerSize = it } else Modifier)
                     .zoomable(
                         state = zoomState,
-                        onClick = { onClick?.invoke() },
+                        onClick = { offset ->
+                            if (onTapAt != null) onTapAt(offset, containerSize) else onClick?.invoke()
+                        },
+                        onLongClick = onLongClick?.let { cb -> { _: Offset -> cb() } },
                     ),
             )
         },

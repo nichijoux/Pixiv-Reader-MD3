@@ -514,4 +514,6 @@
     <string name="translation_test_ok">翻译成功 · %1$d ms</string>
     <string name="translation_test_failed">翻译失败</string>
     <string name="translation_invalid">配置有误，请检查接口地址与模型名称</string>
+    <string name="me_viewer_tap_paging">看图点击两侧翻页</string>
+    <string name="me_viewer_tap_paging_desc">全屏看图未放大时，轻点屏幕左右两侧切页</string>
 </resources>

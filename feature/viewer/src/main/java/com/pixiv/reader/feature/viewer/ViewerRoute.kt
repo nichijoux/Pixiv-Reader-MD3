@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.ViewStream
 import androidx.compose.material3.DropdownMenu
@@ -101,7 +102,9 @@ import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
 import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.image.UgoiraPlayer
 import com.pixiv.reader.core.ui.component.image.ZoomableImage
@@ -144,6 +147,8 @@ fun ViewerRoute(
     val isOriginal by viewModel.isOriginal.collectAsStateWithLifecycle()
     val orientation by viewModel.viewerOrientation.collectAsStateWithLifecycle()
     val volumeKeyPaging by viewModel.volumeKeyPaging.collectAsStateWithLifecycle()
+    val tapPaging by viewModel.tapPaging.collectAsStateWithLifecycle()
+    val haptic = rememberHapticCue()
     val bookmarkEditorOpen by viewModel.bookmarkEditor.isOpen.collectAsStateWithLifecycle()
     val editorSaving by viewModel.isEditorSaving.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -438,12 +443,19 @@ fun ViewerRoute(
                     },
             ) {
                 if (isGif) {
-                    // UgoiraPlayer 自身不消费点击，需外层包一层才能切工具栏
+                    // UgoiraPlayer 自身不消费点击，需外层包一层才能切工具栏与长按唤出快捷菜单
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .pointerInput(Unit) {
-                                detectTapGestures { barsVisible = !barsVisible }
+                                detectTapGestures(
+                                    onTap = { barsVisible = !barsVisible },
+                                    onLongPress = {
+                                        haptic(PixivHaptics.HapticCue.GESTURE_START)
+                                        barsVisible = true
+                                        activeOverlay = ViewerOverlay.MENU
+                                    },
+                                )
                             },
                     ) {
                         if (ugoiraState is UgoiraState.Failed) {
@@ -482,7 +494,25 @@ fun ViewerRoute(
                                 onZoomChanged = { zoomed ->
                                     zoomedPages = if (zoomed) zoomedPages + index else zoomedPages - index
                                 },
-                                onClick = { barsVisible = !barsVisible },
+                                onTapAt = { offset, size ->
+                                    val canTapPage = tapPaging && !anyZoomed && pages.size > 1 && size.width > 0
+                                    when {
+                                        canTapPage && offset.x < size.width * 0.28f -> {
+                                            if (barsVisible) barsVisible = false
+                                            else if (currentIndex > 0) scope.launch { pagerState.animateScrollToPage(currentIndex - 1) }
+                                        }
+                                        canTapPage && offset.x > size.width * 0.72f -> {
+                                            if (barsVisible) barsVisible = false
+                                            else if (currentIndex + 1 < pages.size) scope.launch { pagerState.animateScrollToPage(currentIndex + 1) }
+                                        }
+                                        else -> barsVisible = !barsVisible
+                                    }
+                                },
+                                onLongClick = {
+                                    haptic(PixivHaptics.HapticCue.GESTURE_START)
+                                    barsVisible = true
+                                    activeOverlay = ViewerOverlay.MENU
+                                },
                             )
                         }
                     }
@@ -691,6 +721,39 @@ fun ViewerRoute(
                                     onClick = {
                                         activeOverlay = null
                                         viewModel.setVolumeKeyPaging(!volumeKeyPaging)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.TouchApp,
+                                            contentDescription = null,
+                                            tint = if (tapPaging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(Sizes.s18),
+                                        )
+                                    },
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.viewer_menu_tap_paging),
+                                            fontWeight = if (tapPaging) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (tapPaging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    },
+                                    trailingIcon = if (tapPaging) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(Sizes.s18),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        activeOverlay = null
+                                        viewModel.setTapPaging(!tapPaging)
                                     },
                                 )
                             }

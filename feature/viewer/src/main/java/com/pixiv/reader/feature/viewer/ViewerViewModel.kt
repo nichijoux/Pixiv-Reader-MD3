@@ -105,6 +105,8 @@ class ViewerViewModel @Inject constructor(
         userPreferences.viewerOrientation.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ViewerOrientation.HORIZONTAL)
     val volumeKeyPaging: StateFlow<Boolean> =
         userPreferences.viewerVolumeKeyPaging.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val tapPaging: StateFlow<Boolean> =
+        userPreferences.viewerTapPaging.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val bookmarkEditor = editors.create(viewModelScope, "illust") { illustId }
 
@@ -290,6 +292,12 @@ class ViewerViewModel @Inject constructor(
     fun setVolumeKeyPaging(enabled: Boolean) {
         viewModelScope.launch {
             userPreferences.setViewerVolumeKeyPaging(enabled)
+        }
+    }
+
+    fun setTapPaging(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setViewerTapPaging(enabled)
         }
     }
 

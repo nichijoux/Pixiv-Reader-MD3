@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
@@ -37,6 +38,7 @@ internal fun MeBrowseSection(
     novelDefaultLanguage: NovelLanguageFilter,
     viewerOrientation: ViewerOrientation,
     viewerVolumeKeyPaging: Boolean,
+    viewerTapPaging: Boolean,
     thumbImageQuality: ThumbImageQuality,
     detailImageQuality: DetailImageQuality,
     defaultBookmarkPrivate: Boolean,
@@ -46,6 +48,7 @@ internal fun MeBrowseSection(
     onSetNovelDefaultLanguage: (NovelLanguageFilter) -> Unit,
     onSetViewerOrientation: (ViewerOrientation) -> Unit,
     onSetViewerVolumeKeyPaging: (Boolean) -> Unit,
+    onSetViewerTapPaging: (Boolean) -> Unit,
     onSetThumbImageQuality: (ThumbImageQuality) -> Unit,
     onSetDetailImageQuality: (DetailImageQuality) -> Unit,
     onSetDefaultBookmarkPrivate: (Boolean) -> Unit,
@@ -78,6 +81,14 @@ internal fun MeBrowseSection(
                 checked = viewerVolumeKeyPaging,
                 accent = SettingAccentBlue,
                 onCheckedChange = onSetViewerVolumeKeyPaging,
+            )
+            MeSwitchRow(
+                icon = Icons.Filled.TouchApp,
+                title = stringResource(R.string.me_viewer_tap_paging),
+                subtitle = stringResource(R.string.me_viewer_tap_paging_desc),
+                checked = viewerTapPaging,
+                accent = SettingAccentBlue,
+                onCheckedChange = onSetViewerTapPaging,
             )
         }
 

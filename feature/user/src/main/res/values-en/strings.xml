@@ -514,4 +514,6 @@
     <string name="translation_test_ok">Succeeded · %1$d ms</string>
     <string name="translation_test_failed">Translation failed</string>
     <string name="translation_invalid">Invalid settings; check URL and model name</string>
+    <string name="me_viewer_tap_paging">Tap sides to turn pages</string>
+    <string name="me_viewer_tap_paging_desc">Tap left or right edges in fullscreen viewer when unzoomed</string>
 </resources>
