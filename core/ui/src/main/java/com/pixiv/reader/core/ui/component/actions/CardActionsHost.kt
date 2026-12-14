@@ -4,6 +4,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,7 +38,6 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
@@ -45,6 +50,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -76,6 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -473,7 +480,7 @@ private fun QuickBookmarkOverlay(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun CardActionSheet(
     target: CardActionTarget,
@@ -661,6 +668,7 @@ private fun CardActionSheet(
                             )
                         }
                         if (uniqueTags.isNotEmpty()) {
+                            val motionScheme = MaterialTheme.motionScheme
                             val mutedCount = remember(uniqueTags, mutedTags) {
                                 uniqueTags.count { it.trim().lowercase() in mutedTags }
                             }
@@ -669,16 +677,28 @@ private fun CardActionSheet(
                             } else {
                                 "${uniqueTags.size}"
                             }
+                            val chevronRotation = animateFloatAsState(
+                                targetValue = if (tagsExpanded) 180f else 0f,
+                                animationSpec = motionScheme.fastEffectsSpec(),
+                                label = "tagsChevronRotation",
+                            )
                             // 默认折叠：避免首帧一次组合测量多枚 FilterChip 并压低弹层初始高度
                             CardActionRow(
                                 icon = Icons.Filled.Tag,
                                 title = stringResource(R.string.card_action_mute_tags),
                                 accent = SettingAccentTeal,
                                 trailingText = badgeText,
-                                trailingIcon = if (tagsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                trailingIcon = Icons.Filled.ExpandMore,
+                                trailingIconRotation = chevronRotation::value,
                                 onClick = { tagsExpanded = !tagsExpanded },
                             )
-                            if (tagsExpanded) {
+                            AnimatedVisibility(
+                                visible = tagsExpanded,
+                                enter = expandVertically(motionScheme.fastSpatialSpec()) +
+                                    fadeIn(motionScheme.fastEffectsSpec()),
+                                exit = shrinkVertically(motionScheme.fastSpatialSpec()) +
+                                    fadeOut(motionScheme.fastEffectsSpec()),
+                            ) {
                                 FlowRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -897,6 +917,7 @@ private fun CardActionRow(
     destructive: Boolean = false,
     trailingText: String? = null,
     trailingIcon: ImageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+    trailingIconRotation: (() -> Float)? = null,
     onClick: () -> Unit,
 ) {
     val haptic = rememberHapticCue()
@@ -967,6 +988,11 @@ private fun CardActionRow(
             imageVector = trailingIcon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = if (trailingIconRotation != null) {
+                Modifier.graphicsLayer { rotationZ = trailingIconRotation() }
+            } else {
+                Modifier
+            },
         )
     }
 }
