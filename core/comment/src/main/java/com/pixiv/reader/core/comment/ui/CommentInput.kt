@@ -321,9 +321,9 @@ private fun CommentInputRow(
                         Modifier.padding(horizontal = Spacing.xs)
                     } else {
                         Modifier
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp))
+                            .clip(AppShapes.pill)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), AppShapes.pill)
                             .padding(horizontal = Spacing.md)
                     },
                 ),

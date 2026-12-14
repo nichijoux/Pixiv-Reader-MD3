@@ -43,7 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,6 +62,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.ui.component.input.PixivTextField
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -623,12 +623,11 @@ private fun SauceNaoApiKeyDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
+                PixivTextField(
                     value = draft,
                     onValueChange = { draft = it },
-                    placeholder = { Text(stringResource(R.string.reverse_search_api_key_hint)) },
-                    singleLine = true,
-                    shape = AppShapes.card,
+                    placeholder = stringResource(R.string.reverse_search_api_key_hint),
+                    showClear = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(

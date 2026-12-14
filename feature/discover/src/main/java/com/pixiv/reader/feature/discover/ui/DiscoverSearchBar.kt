@@ -20,8 +20,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,9 +29,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
+import com.pixiv.reader.core.ui.component.input.PixivTextField
 import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.core.ui.theme.Spacing
 
@@ -64,28 +62,24 @@ internal fun SearchField(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        OutlinedTextField(
+        PixivTextField(
             value = query,
             onValueChange = onQueryChange,
             modifier = Modifier
                 .weight(1f)
                 .then(fieldModifier),
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.search_placeholder),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            placeholder = stringResource(R.string.search_placeholder),
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
             trailingIcon = when {
                 query.isNotBlank() -> {
                     {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = onClear) {
-                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_clear))
+                            IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.search_clear),
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
                             TextButton(onClick = onSearch) {
                                 Text(
@@ -99,27 +93,24 @@ internal fun SearchField(
                 }
                 onOpenReverseSearch != null -> {
                     {
-                        IconButton(onClick = onOpenReverseSearch) {
+                        IconButton(onClick = onOpenReverseSearch, modifier = Modifier.size(36.dp)) {
                             Icon(
                                 Icons.Filled.ImageSearch,
                                 contentDescription = stringResource(R.string.discover_entry_reverse_search),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
                 }
                 else -> null
             },
-            singleLine = true,
             shape = AppShapes.pill,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Text,
                 imeAction = ImeAction.Search,
             ),
             keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         )
         if (showFilter) {
             IconButton(

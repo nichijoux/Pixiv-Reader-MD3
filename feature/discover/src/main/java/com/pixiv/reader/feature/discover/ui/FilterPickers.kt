@@ -25,7 +25,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
+import com.pixiv.reader.core.ui.component.input.PixivTextField
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.AiFilter
@@ -303,11 +303,10 @@ private fun BodyLengthRangeDialog(
                         else R.string.filter_body_length_bounds_hint,
                     ),
                 )
-                OutlinedTextField(
+                PixivTextField(
                     value = minInput,
                     onValueChange = { minInput = it },
-                    label = { Text(stringResource(R.string.filter_body_length_minimum)) },
-                    singleLine = true,
+                    label = stringResource(R.string.filter_body_length_minimum),
                     isError = invalidMin || reversed,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
@@ -315,11 +314,10 @@ private fun BodyLengthRangeDialog(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                PixivTextField(
                     value = maxInput,
                     onValueChange = { maxInput = it },
-                    label = { Text(stringResource(R.string.filter_body_length_maximum)) },
-                    singleLine = true,
+                    label = stringResource(R.string.filter_body_length_maximum),
                     isError = invalidMax || reversed,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,

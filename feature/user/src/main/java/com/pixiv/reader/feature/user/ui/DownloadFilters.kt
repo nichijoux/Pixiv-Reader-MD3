@@ -17,7 +17,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -46,6 +44,7 @@ import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.PillSelectButton
 import com.pixiv.reader.core.ui.component.input.PillSelectMenuItem
 import com.pixiv.reader.core.ui.component.input.PillSelectSectionHeader
+import com.pixiv.reader.core.ui.component.input.PixivTextField
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -288,30 +287,15 @@ internal fun DownloadSearchDialog(
             null
         },
         bodyContent = {
-            OutlinedTextField(
+            PixivTextField(
                 value = draft,
                 onValueChange = { draft = it },
-                placeholder = { Text(stringResource(R.string.downloads_search_completed)) },
-                singleLine = true,
-                shape = AppShapes.card,
-                trailingIcon = if (draft.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { draft = "" }) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.downloads_search_clear),
-                                modifier = Modifier.size(Sizes.s18),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
+                placeholder = stringResource(R.string.downloads_search_completed),
+                showClear = true,
+                focusRequester = focusRequester,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onApply(draft) }),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
+                modifier = Modifier.fillMaxWidth(),
             )
         },
     )

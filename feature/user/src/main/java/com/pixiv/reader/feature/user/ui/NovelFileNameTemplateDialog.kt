@@ -25,7 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
@@ -46,6 +45,7 @@ import com.pixiv.reader.core.common.format.renderNovelFileName
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
 import com.pixiv.reader.core.ui.component.input.PixivSheetHeader
+import com.pixiv.reader.core.ui.component.input.PixivTextField
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
 import com.pixiv.reader.core.ui.theme.Sizes
@@ -102,21 +102,16 @@ internal fun NovelFileNameTemplateDialog(
                     .fillMaxWidth()
                     .padding(top = Spacing.md),
             )
-            OutlinedTextField(
+            PixivTextField(
                 value = activeTemplate,
                 onValueChange = { value ->
                     if (editingSeries) seriesTemplate = value else singleTemplate = value
                 },
-                singleLine = true,
-                shape = AppShapes.card,
-                label = {
-                    Text(
-                        stringResource(
-                            if (editingSeries) R.string.me_file_name_scope_series
-                            else R.string.me_file_name_scope_single
-                        )
-                    )
-                },
+                label = stringResource(
+                    if (editingSeries) R.string.me_file_name_scope_series
+                    else R.string.me_file_name_scope_single,
+                ),
+                showClear = true,
                 modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
             )
         },

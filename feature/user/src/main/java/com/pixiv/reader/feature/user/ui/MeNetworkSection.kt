@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Language
@@ -27,10 +26,8 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,6 +55,7 @@ import com.pixiv.reader.core.network.session.NetworkSettings
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
+import com.pixiv.reader.core.ui.component.input.PixivTextField
 import com.pixiv.reader.core.ui.component.layout.SectionSpacer
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -171,26 +169,14 @@ internal fun MeNetworkSection(initial: NetworkSettings, save: (NetworkSettings) 
                 modifier = Modifier.padding(Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
-                OutlinedTextField(
+                PixivTextField(
                     value = draft.imageHost,
                     onValueChange = { updateDraft(draft.copy(imageHost = it)) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.network_image_host)) },
-                    placeholder = { Text(stringResource(R.string.network_image_host_placeholder)) },
-                    singleLine = true,
+                    label = stringResource(R.string.network_image_host),
+                    placeholder = stringResource(R.string.network_image_host_placeholder),
+                    showClear = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    trailingIcon = if (draft.imageHost.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { updateDraft(draft.copy(imageHost = "")) }) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = stringResource(R.string.network_image_clear),
-                                )
-                            }
-                        }
-                    } else {
-                        null
-                    },
                 )
                 Text(
                     text = stringResource(R.string.network_mirror_hint),
@@ -325,24 +311,22 @@ private fun ProxyConfigPanel(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
-                OutlinedTextField(
+                PixivTextField(
                     value = draft.proxyHost,
                     onValueChange = { onUpdate(draft.copy(proxyHost = it)) },
                     modifier = Modifier.weight(1.8f),
-                    label = { Text(stringResource(R.string.network_host)) },
-                    placeholder = { Text(stringResource(R.string.network_host_placeholder)) },
-                    singleLine = true,
+                    label = stringResource(R.string.network_host),
+                    placeholder = stringResource(R.string.network_host_placeholder),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
-                OutlinedTextField(
+                PixivTextField(
                     value = draft.proxyPort,
                     onValueChange = { input ->
                         onUpdate(draft.copy(proxyPort = input.filter(Char::isDigit).take(5)))
                     },
                     modifier = Modifier.weight(1f),
-                    label = { Text(stringResource(R.string.network_port)) },
-                    placeholder = { Text(stringResource(R.string.network_port_placeholder)) },
-                    singleLine = true,
+                    label = stringResource(R.string.network_port),
+                    placeholder = stringResource(R.string.network_port_placeholder),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
             }

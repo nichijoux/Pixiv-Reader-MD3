@@ -23,7 +23,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,6 +43,7 @@ import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
 import com.pixiv.reader.core.ui.component.input.PixivSheetHeader
+import com.pixiv.reader.core.ui.component.input.PixivTextField
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.list.isolateVerticalNestedScroll
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -168,12 +168,10 @@ fun BookmarkEditSheet(
                     .padding(top = Spacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedTextField(
+                PixivTextField(
                     value = newTagDraft,
                     onValueChange = { newTagDraft = it },
-                    placeholder = { Text(stringResource(R.string.bookmark_new_tag_hint)) },
-                    singleLine = true,
-                    shape = AppShapes.card,
+                    placeholder = stringResource(R.string.bookmark_new_tag_hint),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(
                         onDone = {

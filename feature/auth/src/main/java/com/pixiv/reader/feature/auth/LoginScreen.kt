@@ -32,13 +32,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.pixiv.api.model.User
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -63,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.pixiv.reader.core.ui.component.input.PixivTextField
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
@@ -109,14 +108,14 @@ fun LoginScreen(
             onDismissRequest = { showToken = false },
             title = { Text(stringResource(R.string.auth_token_title)) },
             text = {
-                OutlinedTextField(
+                PixivTextField(
                     value = token,
                     onValueChange = { token = it },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    label = stringResource(R.string.auth_token_label),
+                    supportingText = stringResource(R.string.auth_token_hint),
+                    isPassword = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    label = { Text(stringResource(R.string.auth_token_label)) },
-                    supportingText = { Text(stringResource(R.string.auth_token_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             },
             dismissButton = {

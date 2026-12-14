@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,7 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.pixiv.reader.core.common.format.IllustFileNameTemplate
 import com.pixiv.reader.core.common.format.renderIllustAuthorFolder
 import com.pixiv.reader.core.common.format.renderIllustFileName
-import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.component.input.PixivTextField
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
 
@@ -64,12 +63,11 @@ internal fun IllustFileNameTemplateDialog(
         onReset = onReset,
         onDismiss = onDismiss,
         inputContent = {
-            OutlinedTextField(
+            PixivTextField(
                 value = template,
                 onValueChange = { template = it },
-                singleLine = true,
-                shape = AppShapes.card,
-                placeholder = { Text(IllustFileNameTemplate.DEFAULT) },
+                placeholder = IllustFileNameTemplate.DEFAULT,
+                showClear = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = Spacing.md),

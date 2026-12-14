@@ -41,7 +41,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,7 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import com.pixiv.reader.core.ui.component.input.PixivTextField
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -553,30 +552,15 @@ private fun BlockedInputDialog(
         icon = icon,
         accent = SettingAccentTeal,
         bodyContent = {
-            OutlinedTextField(
+            PixivTextField(
                 value = draft,
                 onValueChange = { draft = it },
-                placeholder = { Text(stringResource(placeholderRes)) },
-                singleLine = true,
-                shape = AppShapes.card,
-                trailingIcon = if (showClearButton && draft.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { draft = "" }) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = null,
-                                modifier = Modifier.size(Sizes.s18),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
+                placeholder = stringResource(placeholderRes),
+                showClear = showClearButton,
+                focusRequester = focusRequester,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
+                modifier = Modifier.fillMaxWidth(),
             )
         },
     )

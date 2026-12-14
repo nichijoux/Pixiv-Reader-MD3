@@ -6,17 +6,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,10 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import com.pixiv.reader.core.ui.component.input.PixivTextField
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.reader.R
@@ -54,34 +50,21 @@ internal fun ReaderSearchPanel(
     )
     ReaderPanelSurface(themeColors) {
         Column(Modifier.padding(horizontal = Spacing.md).padding(top = Spacing.sm)) {
-            OutlinedTextField(
+            PixivTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                modifier = Modifier.fillMaxWidth(),
                 enabled = enabled,
-                placeholder = { Text(stringResource(R.string.reader_search_placeholder)) },
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { onQueryChange("") }, enabled = enabled, colors = iconColors) {
-                            Icon(Icons.Filled.Close, stringResource(R.string.reader_settings_clear))
-                        }
-                    }
-                } else null,
-                singleLine = true,
-                shape = AppShapes.large,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = themeColors.text,
-                    unfocusedTextColor = themeColors.text,
-                    disabledTextColor = themeColors.text,
-                    focusedBorderColor = themeColors.secondary,
-                    unfocusedBorderColor = themeColors.divider,
-                    disabledBorderColor = themeColors.divider,
-                    focusedPlaceholderColor = themeColors.secondary,
-                    unfocusedPlaceholderColor = themeColors.secondary,
-                    disabledPlaceholderColor = themeColors.secondary,
-                    cursorColor = themeColors.text,
-                    selectionColors = TextSelectionColors(themeColors.text, themeColors.text.copy(alpha = 0.24f)),
-                ),
+                placeholder = stringResource(R.string.reader_search_placeholder),
+                showClear = true,
+                focusRequester = focusRequester,
+                shape = AppShapes.pill,
+                containerColor = themeColors.divider.copy(alpha = 0.28f),
+                textColor = themeColors.text,
+                placeholderColor = themeColors.secondary,
+                focusedBorderColor = themeColors.secondary,
+                unfocusedBorderColor = themeColors.divider,
+                cursorColor = themeColors.text,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
             )
