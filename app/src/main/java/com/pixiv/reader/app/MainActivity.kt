@@ -100,6 +100,7 @@ import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.core.ui.component.feedback.OfflineStatusBanner
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyDispatcher
+import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyPagingEnabled
 import com.pixiv.reader.core.ui.component.input.UpdateReleaseDialog
 import com.pixiv.reader.core.ui.component.input.VolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.input.launchApkInstall
@@ -356,6 +357,7 @@ class MainActivity : ComponentActivity() {
             val thumbImageQuality by userPreferences.thumbImageQuality.collectAsStateWithLifecycle(initialValue = ThumbImageQuality.MEDIUM)
             val detailImageQuality by userPreferences.detailImageQuality.collectAsStateWithLifecycle(initialValue = DetailImageQuality.LARGE)
             val doubleTapBookmark by userPreferences.doubleTapBookmark.collectAsStateWithLifecycle(initialValue = true)
+            val volumeKeyPaging by userPreferences.viewerVolumeKeyPaging.collectAsStateWithLifecycle(initialValue = false)
             val navController = rememberNavController()
             val navigator = remember(navController) { AppNavigator(navController) }
             val lastHandledClip = rememberSaveable { mutableStateOf<String?>(null) }
@@ -417,6 +419,7 @@ class MainActivity : ComponentActivity() {
                     LocalIsOnline provides isOnline,
                     LocalOpenDownloads provides (if (isLoggedIn) ::openDownloadsRoute else null),
                     LocalVolumeKeyDispatcher provides volumeKeyDispatcher,
+                    LocalVolumeKeyPagingEnabled provides volumeKeyPaging,
                 ) {
                     // 不消费系统栏 insets，让 MainShell 底栏与阅读器等沉浸页自行处理
                     Scaffold(

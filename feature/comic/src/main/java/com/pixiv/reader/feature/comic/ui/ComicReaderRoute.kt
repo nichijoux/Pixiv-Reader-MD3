@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.comic.ui
 
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -10,6 +11,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,6 +50,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +64,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -82,6 +86,8 @@ import com.pixiv.reader.core.ui.component.feedback.NotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.image.ZoomableVerticalCanvas
+import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyDispatcher
+import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyPagingEnabled
 import com.pixiv.reader.core.ui.component.layout.ExpandableBottomPanel
 import com.pixiv.reader.core.ui.component.layout.ExpandablePanelTriggerButton
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -93,6 +99,7 @@ import com.pixiv.reader.feature.comic.state.ComicReaderUiState
 import com.pixiv.reader.feature.comic.state.ComicReaderViewModel
 import com.pixiv.reader.feature.comic.state.comicPageAtViewportCenter
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * 沉浸式竖向连续滚动（条漫）；页级失败可单页重试，末尾提供「下一话」续读入口。
@@ -199,6 +206,30 @@ private fun ComicReaderPager(
             .focusable(),
     ) {
         val footerHeight = maxHeight / 2
+        val scope = rememberCoroutineScope()
+        val pageScrollStepPx = with(LocalDensity.current) { (maxHeight * 0.85f).toPx() }
+        val volumeKeyDispatcher = LocalVolumeKeyDispatcher.current
+        val volumeKeyPaging = LocalVolumeKeyPagingEnabled.current
+        DisposableEffect(volumeKeyDispatcher, volumeKeyPaging, progressExpanded, pageScrollStepPx) {
+            if (volumeKeyDispatcher == null || !volumeKeyPaging || progressExpanded || pageScrollStepPx <= 0f) {
+                onDispose {}
+            } else {
+                val unregister = volumeKeyDispatcher.register { keyCode ->
+                    when (keyCode) {
+                        AndroidKeyEvent.KEYCODE_VOLUME_DOWN -> {
+                            scope.launch { listState.animateScrollBy(pageScrollStepPx) }
+                            true
+                        }
+                        AndroidKeyEvent.KEYCODE_VOLUME_UP -> {
+                            scope.launch { listState.animateScrollBy(-pageScrollStepPx) }
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                onDispose { unregister() }
+            }
+        }
         ZoomableVerticalCanvas(
             contentKey = episode.id,
             state = listState,

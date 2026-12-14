@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ui.component.input
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
@@ -23,3 +24,4 @@ class VolumeKeyDispatcher {
 }
 
 val LocalVolumeKeyDispatcher = staticCompositionLocalOf<VolumeKeyDispatcher?> { null }
+val LocalVolumeKeyPagingEnabled = compositionLocalOf { false }
