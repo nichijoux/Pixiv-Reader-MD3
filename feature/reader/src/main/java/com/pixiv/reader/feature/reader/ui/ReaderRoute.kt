@@ -91,6 +91,8 @@ import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
+import com.pixiv.reader.core.ui.component.feedback.GestureHintCard
+import com.pixiv.reader.core.ui.component.feedback.GestureHintItem
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
@@ -202,6 +204,7 @@ fun ReaderRoute(
     val isOffline = readyState?.source == ReaderSource.LOCAL
     val displayDocument by viewModel.displayDocument.collectAsStateWithLifecycle()
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
+    val gestureHintComplete by viewModel.gestureHintComplete.collectAsStateWithLifecycle()
 
     // 简繁转换区仅应用语言为中文（简体/繁体）时显示
     val systemLanguage = LocalConfiguration.current.locales[0].language
@@ -861,6 +864,33 @@ fun ReaderRoute(
                 }
             }
         }
+
+        val showGestureHint = !gestureHintComplete &&
+            readyState != null &&
+            displayDocument != null &&
+            activePanel == null &&
+            !confirmClearFont &&
+            !barsVisible
+        val gestureHints = remember(prefs.pageMode, prefs.volumeKeyPaging) {
+            buildReaderGestureHints(prefs.pageMode, prefs.volumeKeyPaging)
+        }.map { kind ->
+            GestureHintItem(icon = kind.icon, text = stringResource(kind.textRes))
+        }
+        GestureHintCard(
+            visible = showGestureHint,
+            title = stringResource(R.string.reader_hint_title),
+            items = gestureHints,
+            onDismiss = viewModel::dismissGestureHint,
+            containerColor = themeColors.topBar,
+            contentColor = themeColors.text,
+            secondaryContentColor = themeColors.secondary,
+            accentColor = themeColors.text,
+            borderColor = themeColors.divider,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = Spacing.xl),
+        )
 
         NotificationHost(
             state = notificationHostState,

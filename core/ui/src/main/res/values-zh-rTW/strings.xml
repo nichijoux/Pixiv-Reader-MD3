@@ -152,4 +152,5 @@
     <string name="card_msg_bookmark_failed">更新收藏失敗：%1$s</string>
     <string name="illust_card_mode_compact">已切換為純圖緊湊卡片</string>
     <string name="illust_card_mode_full">已切換為完整資訊卡片</string>
+    <string name="gesture_hint_got_it">知道了</string>
 </resources>

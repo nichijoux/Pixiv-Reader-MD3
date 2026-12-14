@@ -101,4 +101,9 @@
     <string name="reader_error_local_file">Could not open the local file. Check it in Downloads or download it again.</string>
     <string name="reader_search_prompt">Type keywords to search text</string>
     <string name="reader_search_empty">No matches found</string>
+    <string name="reader_hint_title">Reader gesture tips</string>
+    <string name="reader_hint_center_toolbar">Tap the center to show toolbar for TOC, search, and settings</string>
+    <string name="reader_hint_pinch_font">Pinch in or spread out anywhere to adjust font size live</string>
+    <string name="reader_hint_left_brightness">Slide along the left edge for brightness; tap sides to turn pages</string>
+    <string name="reader_hint_volume_paging">Left edge adjusts brightness; volume keys and side taps turn pages</string>
 </resources>

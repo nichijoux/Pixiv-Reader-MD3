@@ -7,135 +7,78 @@
     <string name="tour_step_counter">%1$d / %2$d</string>
 
     <string name="tour_search_title">搜索与发现</string>
-    <string name="tour_search_desc">搜索插画、小说与画师，支持多维筛选、保存搜索条件、按 ID 直达及剪贴板链接自动识别。</string>
-    <string name="tour_search_tag_filter">多维筛选与保存</string>
-    <string name="tour_search_tag_id">ID / 剪贴板直达</string>
-    <string name="tour_search_tag_special">特色榜与专题</string>
-    <string name="tour_search_tag_batch">多选批量下载</string>
+    <string name="tour_search_desc">搜索插画、小说与画师，支持 SauceNAO 以图搜源、多维筛选与搜索结果多选批量操作。</string>
+    <string name="tour_search_tag_reverse">以图搜图</string>
+    <string name="tour_search_tag_filter">条件筛选</string>
+    <string name="tour_search_tag_batch">批量收藏/下载</string>
 
-    <string name="tour_notifications_title">通知中心</string>
-    <string name="tour_notifications_desc">集中查看点赞、评论、新关注与聚合动态，下载任务同步支持通知栏与实况进度。</string>
-    <string name="tour_notifications_tag_interact">点赞与评论</string>
-    <string name="tour_notifications_tag_group">聚合动态</string>
-    <string name="tour_notifications_tag_download">下载进度通知</string>
+    <string name="tour_feed_title">信息流与捏合手势</string>
+    <string name="tour_feed_desc">左右滑动切换推荐与关注；在首页与作品页列表双指捏合或展开，可快速切换纯图与完整信息卡片。</string>
+    <string name="tour_feed_tag_pinch">双指捏合/展开</string>
+    <string name="tour_feed_tag_compact">纯图紧凑卡片</string>
+    <string name="tour_feed_tag_full">完整信息卡片</string>
 
-    <string name="tour_feed_title">信息流与浏览手势</string>
-    <string name="tour_feed_desc">点击或左右滑切换推荐、关注与热门标签；详情页支持左右横滑切图、底部上滑看相关推荐，长按卡片可稍后再看或本地屏蔽。</string>
-    <string name="tour_feed_tag_swipe">详情横滑切图</string>
-    <string name="tour_feed_tag_related">上滑相关推荐</string>
-    <string name="tour_feed_tag_card">长按稍后再看/屏蔽</string>
-    <string name="tour_feed_tag_private">长按私密收藏</string>
-
-    <string name="tour_home_nav_title">导航手势与样式</string>
-    <string name="tour_home_nav_desc">再次点击当前页签即可一键回到顶部；按住底栏左右滑动可跟手切换页面，外观设置支持贴边栏与悬浮胶囊双样式。</string>
-    <string name="tour_home_nav_tag_top">点当前页回顶</string>
+    <string name="tour_home_nav_title">快速导航</string>
+    <string name="tour_home_nav_desc">再次点击当前页签即可一键回到顶部，按住底栏左右滑动可跟手切换页面。</string>
+    <string name="tour_home_nav_tag_top">再点回顶</string>
     <string name="tour_home_nav_tag_scrub">按住底栏横滑</string>
-    <string name="tour_home_nav_tag_style">贴边/悬浮双样式</string>
 
     <string name="tour_rail_toggle_title">侧边导航与双栏预览</string>
-    <string name="tour_rail_toggle_desc">点击此处随时展开或收起侧栏标签，再点当前页签回到顶部；平板端点击作品卡片可在右侧双栏直接预览详情与评论。</string>
+    <string name="tour_rail_toggle_desc">点击此处展开或收起侧栏标签，再点当前页签回到顶部；平板点击作品可在右侧双栏直接预览详情与评论。</string>
     <string name="tour_rail_tag_toggle">可折叠侧栏</string>
     <string name="tour_rail_tag_dual">双栏详情预览</string>
     <string name="tour_rail_tag_comment">内嵌评论栏</string>
 
-    <string name="tour_manga_title">作品与多维榜单</string>
-    <string name="tour_manga_desc">浏览插画、漫画与动图，内置日/周/月/新人/R-18 等多维榜单及历史日期筛选，支持动图播放与 MP4/ZIP 导出。</string>
-    <string name="tour_manga_tag_stream">插画/漫画/动图</string>
-    <string name="tour_manga_tag_date">历史日期榜单</string>
-    <string name="tour_manga_tag_series">漫画系列追更</string>
-    <string name="tour_manga_tag_ugoira">动图 MP4 导出</string>
+    <string name="tour_manga_title">作品与快捷操作</string>
+    <string name="tour_manga_desc">切换插画、漫画、动图与多维榜单；长按卡片打开下载、按标签或画师屏蔽等快捷菜单，长按红心管理私密收藏。</string>
+    <string name="tour_manga_tag_quick_menu">长按快捷菜单</string>
+    <string name="tour_manga_tag_mute">按标签/画师屏蔽</string>
+    <string name="tour_manga_tag_private">长按私密收藏</string>
 
-    <string name="tour_novel_title">小说与离线阅读</string>
-    <string name="tour_novel_desc">内置四套阅读主题、排版自定义、简繁转换、连载追更与继续阅读，支持多格式离线导出与本地 TXT/EPUB/MD 阅读。</string>
-    <string name="tour_novel_tag_theme">四套阅读主题</string>
-    <string name="tour_novel_tag_convert">简繁转换</string>
-    <string name="tour_novel_tag_export">五格式离线导出</string>
-    <string name="tour_novel_tag_local">本地文件阅读</string>
-
-    <string name="tour_follow_title">关注动态</string>
-    <string name="tour_follow_desc">集中追踪已关注画师与作者的最新插画、漫画与小说，支持按创作者筛选及多种排序，画师主页还能发现相似画师。</string>
-    <string name="tour_follow_tag_creator">按创作者筛选</string>
-    <string name="tour_follow_tag_sort">多种排序方式</string>
-    <string name="tour_follow_tag_similar">相似画师推荐</string>
+    <string name="tour_novel_title">小说与连载追更</string>
+    <string name="tour_novel_desc">在推荐、关注、排行榜与追更中发现小说，有阅读记录时顶部自动展示「继续阅读」，一键回到上次进度。</string>
+    <string name="tour_novel_tag_resume">继续阅读</string>
+    <string name="tour_novel_tag_watchlist">连载追更</string>
+    <string name="tour_novel_tag_ranking">多维榜单</string>
 
     <string name="tour_me_title">我的、生态与设置</string>
-    <string name="tour_me_desc">一站管理收藏、历史、稍后再看、屏蔽与作者批量下载；直达原生 FANBOX 与 pixiv COMIC；分类设置支持安全模式、去 AI 过滤与自定义命名模板。</string>
-    <string name="tour_me_tag_eco">FANBOX &amp; COMIC</string>
-    <string name="tour_me_tag_filter">安全/去 AI 过滤</string>
-    <string name="tour_me_tag_batch">作者批量下载</string>
-    <string name="tour_me_tag_template">自定义命名模板</string>
+    <string name="tour_me_desc">集中管理收藏、下载、历史与屏蔽，直达 FANBOX 与 pixiv COMIC；支持多账号、翻译引擎、应用锁、备份与桌面组件。</string>
+    <string name="tour_me_tag_account">多账号切换</string>
+    <string name="tour_me_tag_translate_privacy">翻译与隐私锁</string>
+    <string name="tour_me_tag_backup_widget">备份与桌面组件</string>
 
-    <string name="tour_manga_switcher_title">切换插画、漫画与动图</string>
-    <string name="tour_manga_switcher_desc">点按左上角药丸即可在插画、漫画与动图三流间切换，各自独立分页与下拉刷新。</string>
-    <string name="tour_manga_switcher_tag_illust">插画推荐</string>
-    <string name="tour_manga_switcher_tag_manga">漫画推荐</string>
-    <string name="tour_manga_switcher_tag_ugoira">动图精选</string>
+    <string name="tour_illust_viewer_title">全屏看图与横滑切图</string>
+    <string name="tour_illust_viewer_desc">点击大图或全屏按钮进入查看器；从列表进入时支持左右横滑直接切换前后作品。</string>
+    <string name="tour_illust_viewer_tag_fullscreen">全屏查看器</string>
+    <string name="tour_illust_viewer_tag_swipe">左右横滑切图</string>
 
-    <string name="tour_manga_ranking_title">作品榜单与追更入口</string>
-    <string name="tour_manga_ranking_desc">右上角可直达日/周/月/新人/R-18 多维榜单并按历史日期筛选；切换漫画流时还可一键打开漫画追更。</string>
-    <string name="tour_manga_ranking_tag_modes">多维榜单</string>
-    <string name="tour_manga_ranking_tag_date">历史日期筛选</string>
-    <string name="tour_manga_ranking_tag_watchlist">漫画追更</string>
+    <string name="tour_illust_bookmark_title">双击与长按收藏</string>
+    <string name="tour_illust_bookmark_desc">双击主图快速收藏，长按红心可设为私密收藏并编辑标签；滑到底部再次上滑可展开相关推荐。</string>
+    <string name="tour_illust_bookmark_tag_double_tap">双击快速收藏</string>
+    <string name="tour_illust_bookmark_tag_long">长按私密标签</string>
+    <string name="tour_illust_bookmark_tag_related">底部上滑推荐</string>
 
-    <string name="tour_novel_tabs_title">推荐、关注与连载追更</string>
-    <string name="tour_novel_tabs_desc">点按或左右滑切换推荐、关注与追更小说；有阅读记录时上方会自动展示「继续阅读」，一键回到上次进度。</string>
-    <string name="tour_novel_tabs_tag_rec">个性推荐</string>
-    <string name="tour_novel_tabs_tag_follow">关注更新</string>
-    <string name="tour_novel_tabs_tag_watch">连载追更</string>
-    <string name="tour_novel_tabs_tag_resume">继续阅读</string>
+    <string name="tour_illust_download_title">原图导出与更多操作</string>
+    <string name="tour_illust_download_desc">一键保存原图，动图支持 GIF、MP4 与 ZIP 导出；引导结束后还可通过底栏更多操作快速选页与查看评论。</string>
+    <string name="tour_illust_download_tag_original">原图下载</string>
+    <string name="tour_illust_download_tag_gif">动图 GIF 导出</string>
+    <string name="tour_illust_download_tag_pages">多页快速选页</string>
 
-    <string name="tour_novel_ranking_title">小说排行与默认偏好</string>
-    <string name="tour_novel_ranking_desc">点击右上角进入小说多维排行榜，支持按日期回溯；可在「我的 → 浏览设置」自定义小说默认语言与初始页签。</string>
-    <string name="tour_novel_ranking_tag_list">六段小说榜</string>
-    <string name="tour_novel_ranking_tag_lang">语言偏好过滤</string>
-    <string name="tour_novel_ranking_tag_default">自定义初始页</string>
-
-    <string name="tour_illust_more_title">横滑切图与更多操作</string>
-    <string name="tour_illust_more_desc">从列表进入时支持左右滑动直接切换前后作品；右上角菜单提供原图下载、收藏切换与私密收藏标签设置。</string>
-    <string name="tour_illust_more_tag_swipe">左右横滑切图</string>
-    <string name="tour_illust_more_tag_private">私密收藏标签</string>
-    <string name="tour_illust_more_tag_original">原图下载</string>
-
-    <string name="tour_illust_viewer_title">全屏看图与动图播放</string>
-    <string name="tour_illust_viewer_desc">点击全屏按钮或作品大图即可高清浏览，支持捏合缩放与多页连看；动图作品支持帧级流畅播放与 MP4/ZIP 导出。</string>
-    <string name="tour_illust_viewer_tag_zoom">高清捏合缩放</string>
-    <string name="tour_illust_viewer_tag_pages">多页连看</string>
-    <string name="tour_illust_viewer_tag_ugoira">动图播放导出</string>
-
-    <string name="tour_illust_bookmark_title">收藏手势与相关推荐</string>
-    <string name="tour_illust_bookmark_desc">轻点一键公开收藏，长按可设为私密收藏并管理标签；向下滑到底部后再次上滑即可展开相关推荐瀑布流。</string>
-    <string name="tour_illust_bookmark_tag_tap">轻点公开收藏</string>
-    <string name="tour_illust_bookmark_tag_long">长按私密与标签</string>
-    <string name="tour_illust_bookmark_tag_related">底部上滑看推荐</string>
-
-    <string name="tour_illust_download_title">原图导出与互动评论</string>
-    <string name="tour_illust_download_desc">一键按自定义命名模板保存原图或按画师分目录整理；右侧评论入口支持查看回复并发送 Pixiv 表情贴纸。</string>
-    <string name="tour_illust_download_tag_template">自定义命名</string>
-    <string name="tour_illust_download_tag_author_dir">按画师分目录</string>
-    <string name="tour_illust_download_tag_comments">表情贴纸评论</string>
-
-    <string name="tour_novel_detail_read_title">关注作者与沉浸阅读</string>
-    <string name="tour_novel_detail_read_desc">点击作者进入主页或一键关注，下方「开始阅读」可进入阅读器，支持四套主题、简繁转换、排版微调与目录跳转。</string>
+    <string name="tour_novel_detail_read_title">作者与沉浸阅读</string>
+    <string name="tour_novel_detail_read_desc">点击作者进入主页或一键关注，下方「开始阅读」可进入阅读器，支持四套主题、排版微调与简繁转换。</string>
     <string name="tour_novel_detail_read_tag_follow">关注作者</string>
-    <string name="tour_novel_detail_read_tag_theme">四套主题</string>
+    <string name="tour_novel_detail_read_tag_theme">四套阅读主题</string>
     <string name="tour_novel_detail_read_tag_convert">简繁转换</string>
-    <string name="tour_novel_detail_read_tag_toc">章节目录</string>
 
-    <string name="tour_novel_detail_bookmark_title">轻点收藏与长按私密</string>
-    <string name="tour_novel_detail_bookmark_desc">轻点即可快速公开收藏小说，长按底部收藏按钮可切换私密收藏并自由增删收藏标签。</string>
-    <string name="tour_novel_detail_bookmark_tag_tap">公开收藏</string>
+    <string name="tour_novel_detail_bookmark_title">收藏与连载追更</string>
+    <string name="tour_novel_detail_bookmark_desc">轻点公开收藏，长按红心管理私密收藏与标签；连载系列可通过追更按钮追踪更新并记录各章进度。</string>
     <string name="tour_novel_detail_bookmark_tag_private">长按私密收藏</string>
     <string name="tour_novel_detail_bookmark_tag_tags">标签管理</string>
+    <string name="tour_novel_detail_bookmark_tag_watch">连载追更</string>
 
-    <string name="tour_novel_detail_watch_title">连载追更与系列目录</string>
-    <string name="tour_novel_detail_watch_desc">属于连载系列的小说可一键加入追更列表，详情页下方还能直接查看全部分册并自动记录各章阅读进度。</string>
-    <string name="tour_novel_detail_watch_tag_series">连载追更</string>
-    <string name="tour_novel_detail_watch_tag_toc">系列目录</string>
-    <string name="tour_novel_detail_watch_tag_progress">自动记录进度</string>
-
-    <string name="tour_novel_detail_export_title">五格式导出与本地阅读</string>
-    <string name="tour_novel_detail_export_desc">支持将单本或整套系列导出为 TXT、EPUB、Markdown、PDF 或 DOCX，导出后可在下载管理直接打开本地阅读。</string>
+    <string name="tour_novel_detail_export_title">多格式导出与本地阅读</string>
+    <string name="tour_novel_detail_export_desc">支持单本或系列导出为 TXT、EPUB、Markdown、PDF 或 DOCX；前三者可在下载管理直接离线阅读。</string>
     <string name="tour_novel_detail_export_tag_formats">五种导出格式</string>
     <string name="tour_novel_detail_export_tag_series">单本/整系列</string>
-    <string name="tour_novel_detail_export_tag_local">本地离线阅读</string>
+    <string name="tour_novel_detail_export_tag_local">应用内本地阅读</string>
 </resources>

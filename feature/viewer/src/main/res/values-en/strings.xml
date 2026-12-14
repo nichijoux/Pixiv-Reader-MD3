@@ -35,4 +35,11 @@
     <string name="viewer_menu_tap_paging">Tap sides to turn pages</string>
     <string name="viewer_cd_scrubber_expand">Expand page progress panel</string>
     <string name="viewer_cd_scrubber_collapse">Collapse page progress panel</string>
+    <string name="viewer_hint_title">Viewer gesture tips</string>
+    <string name="viewer_hint_zoom_menu">Pinch or double-tap to zoom, tap to toggle bars, long-press for quick menu</string>
+    <string name="viewer_hint_seamless">Scroll seamlessly vertically and pinch to zoom the whole canvas</string>
+    <string name="viewer_hint_ugoira">Ugoira plays automatically; tap download to export GIF, MP4, or ZIP</string>
+    <string name="viewer_hint_multipage">Swipe to turn pages, or open the bottom page pill for thumbnail scrubbing</string>
+    <string name="viewer_hint_paging_options">Enable side-tap and volume-key paging anytime from the top-right menu</string>
+    <string name="viewer_hint_pull_dismiss">Swipe down while unzoomed to close the viewer quickly</string>
 </resources>

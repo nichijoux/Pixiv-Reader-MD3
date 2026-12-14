@@ -35,4 +35,11 @@
     <string name="viewer_menu_tap_paging">點擊兩側翻頁</string>
     <string name="viewer_cd_scrubber_expand">展開頁碼進度</string>
     <string name="viewer_cd_scrubber_collapse">收起頁碼進度</string>
+    <string name="viewer_hint_title">看圖手勢提示</string>
+    <string name="viewer_hint_zoom_menu">雙指縮放或雙擊放大，輕點顯示工具列，長按開啟快捷選單</string>
+    <string name="viewer_hint_seamless">上下連續無縫瀏覽，雙指可縮放整幅畫布並自由拖曳</string>
+    <string name="viewer_hint_ugoira">動圖自動播放，點擊下載可匯出為 GIF、MP4 或 ZIP</string>
+    <string name="viewer_hint_multipage">滑動翻頁，點擊底列頁碼按鈕可展開縮圖並快速跳轉</string>
+    <string name="viewer_hint_paging_options">可在右上角選單開啟兩側點擊翻頁與音量鍵翻頁</string>
+    <string name="viewer_hint_pull_dismiss">未放大時向下滑動圖片即可快速退出檢視器</string>
 </resources>

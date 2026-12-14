@@ -27,15 +27,9 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,7 +60,6 @@ import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentGreen
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
@@ -83,6 +76,7 @@ import com.svenjacobs.reveal.effect.dim.DimRevealOverlayEffect
 import com.svenjacobs.reveal.rememberRevealState
 import com.svenjacobs.reveal.shapes.balloon.Arrow
 import com.svenjacobs.reveal.shapes.balloon.Balloon
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -113,7 +107,6 @@ private val PHONE_NAV_HOME_STEP = AppTourStep(
     highlightRes = listOf(
         R.string.tour_home_nav_tag_top,
         R.string.tour_home_nav_tag_scrub,
-        R.string.tour_home_nav_tag_style,
     ),
     requiredTab = TOUR_TAB_HOME,
 )
@@ -142,24 +135,9 @@ private val BASE_TOP_STEPS = listOf(
         titleRes = R.string.tour_search_title,
         descRes = R.string.tour_search_desc,
         highlightRes = listOf(
+            R.string.tour_search_tag_reverse,
             R.string.tour_search_tag_filter,
-            R.string.tour_search_tag_id,
-            R.string.tour_search_tag_special,
             R.string.tour_search_tag_batch,
-        ),
-        requiredTab = TOUR_TAB_HOME,
-    ),
-    AppTourStep(
-        target = AppTourTarget.HOME_NOTIFICATIONS,
-        zone = TourAnchorZone.TOP_BAR,
-        icon = Icons.Filled.Notifications,
-        accent = SettingAccentAmber,
-        titleRes = R.string.tour_notifications_title,
-        descRes = R.string.tour_notifications_desc,
-        highlightRes = listOf(
-            R.string.tour_notifications_tag_interact,
-            R.string.tour_notifications_tag_group,
-            R.string.tour_notifications_tag_download,
         ),
         requiredTab = TOUR_TAB_HOME,
     ),
@@ -171,10 +149,9 @@ private val BASE_TOP_STEPS = listOf(
         titleRes = R.string.tour_feed_title,
         descRes = R.string.tour_feed_desc,
         highlightRes = listOf(
-            R.string.tour_feed_tag_swipe,
-            R.string.tour_feed_tag_related,
-            R.string.tour_feed_tag_card,
-            R.string.tour_feed_tag_private,
+            R.string.tour_feed_tag_pinch,
+            R.string.tour_feed_tag_compact,
+            R.string.tour_feed_tag_full,
         ),
         requiredTab = TOUR_TAB_HOME,
     ),
@@ -189,38 +166,9 @@ private val BASE_NAV_STEPS = listOf(
         titleRes = R.string.tour_manga_title,
         descRes = R.string.tour_manga_desc,
         highlightRes = listOf(
-            R.string.tour_manga_tag_stream,
-            R.string.tour_manga_tag_date,
-            R.string.tour_manga_tag_series,
-            R.string.tour_manga_tag_ugoira,
-        ),
-        requiredTab = TOUR_TAB_MANGA,
-    ),
-    AppTourStep(
-        target = AppTourTarget.MANGA_TYPE_SWITCHER,
-        zone = TourAnchorZone.TOP_BAR,
-        icon = Icons.Filled.Tune,
-        accent = SettingAccentViolet,
-        titleRes = R.string.tour_manga_switcher_title,
-        descRes = R.string.tour_manga_switcher_desc,
-        highlightRes = listOf(
-            R.string.tour_manga_switcher_tag_illust,
-            R.string.tour_manga_switcher_tag_manga,
-            R.string.tour_manga_switcher_tag_ugoira,
-        ),
-        requiredTab = TOUR_TAB_MANGA,
-    ),
-    AppTourStep(
-        target = AppTourTarget.MANGA_RANKING,
-        zone = TourAnchorZone.TOP_BAR,
-        icon = Icons.Filled.Leaderboard,
-        accent = SettingAccentAmber,
-        titleRes = R.string.tour_manga_ranking_title,
-        descRes = R.string.tour_manga_ranking_desc,
-        highlightRes = listOf(
-            R.string.tour_manga_ranking_tag_modes,
-            R.string.tour_manga_ranking_tag_date,
-            R.string.tour_manga_ranking_tag_watchlist,
+            R.string.tour_manga_tag_quick_menu,
+            R.string.tour_manga_tag_mute,
+            R.string.tour_manga_tag_private,
         ),
         requiredTab = TOUR_TAB_MANGA,
     ),
@@ -232,54 +180,11 @@ private val BASE_NAV_STEPS = listOf(
         titleRes = R.string.tour_novel_title,
         descRes = R.string.tour_novel_desc,
         highlightRes = listOf(
-            R.string.tour_novel_tag_theme,
-            R.string.tour_novel_tag_convert,
-            R.string.tour_novel_tag_export,
-            R.string.tour_novel_tag_local,
+            R.string.tour_novel_tag_resume,
+            R.string.tour_novel_tag_watchlist,
+            R.string.tour_novel_tag_ranking,
         ),
         requiredTab = TOUR_TAB_NOVEL,
-    ),
-    AppTourStep(
-        target = AppTourTarget.NOVEL_TABS,
-        zone = TourAnchorZone.TOP_BAR,
-        icon = Icons.Filled.ViewCarousel,
-        accent = SettingAccentTeal,
-        titleRes = R.string.tour_novel_tabs_title,
-        descRes = R.string.tour_novel_tabs_desc,
-        highlightRes = listOf(
-            R.string.tour_novel_tabs_tag_rec,
-            R.string.tour_novel_tabs_tag_follow,
-            R.string.tour_novel_tabs_tag_watch,
-            R.string.tour_novel_tabs_tag_resume,
-        ),
-        requiredTab = TOUR_TAB_NOVEL,
-    ),
-    AppTourStep(
-        target = AppTourTarget.NOVEL_RANKING,
-        zone = TourAnchorZone.TOP_BAR,
-        icon = Icons.Filled.Leaderboard,
-        accent = SettingAccentAmber,
-        titleRes = R.string.tour_novel_ranking_title,
-        descRes = R.string.tour_novel_ranking_desc,
-        highlightRes = listOf(
-            R.string.tour_novel_ranking_tag_list,
-            R.string.tour_novel_ranking_tag_lang,
-            R.string.tour_novel_ranking_tag_default,
-        ),
-        requiredTab = TOUR_TAB_NOVEL,
-    ),
-    AppTourStep(
-        target = AppTourTarget.TAB_FOLLOW,
-        zone = TourAnchorZone.NAV_BAR,
-        icon = Icons.Filled.Favorite,
-        accent = SettingAccentPink,
-        titleRes = R.string.tour_follow_title,
-        descRes = R.string.tour_follow_desc,
-        highlightRes = listOf(
-            R.string.tour_follow_tag_creator,
-            R.string.tour_follow_tag_sort,
-            R.string.tour_follow_tag_similar,
-        ),
     ),
     AppTourStep(
         target = AppTourTarget.TAB_ME,
@@ -289,28 +194,14 @@ private val BASE_NAV_STEPS = listOf(
         titleRes = R.string.tour_me_title,
         descRes = R.string.tour_me_desc,
         highlightRes = listOf(
-            R.string.tour_me_tag_eco,
-            R.string.tour_me_tag_filter,
-            R.string.tour_me_tag_batch,
-            R.string.tour_me_tag_template,
+            R.string.tour_me_tag_account,
+            R.string.tour_me_tag_translate_privacy,
+            R.string.tour_me_tag_backup_widget,
         ),
     ),
 )
 
 private val ILLUST_DETAIL_STEPS = listOf(
-    AppTourStep(
-        target = AppTourTarget.ILLUST_MORE_MENU,
-        zone = TourAnchorZone.TOP_BAR,
-        icon = Icons.Filled.MoreVert,
-        accent = SettingAccentBlue,
-        titleRes = R.string.tour_illust_more_title,
-        descRes = R.string.tour_illust_more_desc,
-        highlightRes = listOf(
-            R.string.tour_illust_more_tag_swipe,
-            R.string.tour_illust_more_tag_private,
-            R.string.tour_illust_more_tag_original,
-        ),
-    ),
     AppTourStep(
         target = AppTourTarget.ILLUST_ACTION_FULLSCREEN,
         zone = TourAnchorZone.BOTTOM_BAR,
@@ -319,9 +210,8 @@ private val ILLUST_DETAIL_STEPS = listOf(
         titleRes = R.string.tour_illust_viewer_title,
         descRes = R.string.tour_illust_viewer_desc,
         highlightRes = listOf(
-            R.string.tour_illust_viewer_tag_zoom,
-            R.string.tour_illust_viewer_tag_pages,
-            R.string.tour_illust_viewer_tag_ugoira,
+            R.string.tour_illust_viewer_tag_fullscreen,
+            R.string.tour_illust_viewer_tag_swipe,
         ),
     ),
     AppTourStep(
@@ -332,7 +222,7 @@ private val ILLUST_DETAIL_STEPS = listOf(
         titleRes = R.string.tour_illust_bookmark_title,
         descRes = R.string.tour_illust_bookmark_desc,
         highlightRes = listOf(
-            R.string.tour_illust_bookmark_tag_tap,
+            R.string.tour_illust_bookmark_tag_double_tap,
             R.string.tour_illust_bookmark_tag_long,
             R.string.tour_illust_bookmark_tag_related,
         ),
@@ -345,9 +235,9 @@ private val ILLUST_DETAIL_STEPS = listOf(
         titleRes = R.string.tour_illust_download_title,
         descRes = R.string.tour_illust_download_desc,
         highlightRes = listOf(
-            R.string.tour_illust_download_tag_template,
-            R.string.tour_illust_download_tag_author_dir,
-            R.string.tour_illust_download_tag_comments,
+            R.string.tour_illust_download_tag_original,
+            R.string.tour_illust_download_tag_gif,
+            R.string.tour_illust_download_tag_pages,
         ),
     ),
 )
@@ -364,7 +254,6 @@ private val NOVEL_DETAIL_STEPS = listOf(
             R.string.tour_novel_detail_read_tag_follow,
             R.string.tour_novel_detail_read_tag_theme,
             R.string.tour_novel_detail_read_tag_convert,
-            R.string.tour_novel_detail_read_tag_toc,
         ),
     ),
     AppTourStep(
@@ -375,22 +264,9 @@ private val NOVEL_DETAIL_STEPS = listOf(
         titleRes = R.string.tour_novel_detail_bookmark_title,
         descRes = R.string.tour_novel_detail_bookmark_desc,
         highlightRes = listOf(
-            R.string.tour_novel_detail_bookmark_tag_tap,
             R.string.tour_novel_detail_bookmark_tag_private,
             R.string.tour_novel_detail_bookmark_tag_tags,
-        ),
-    ),
-    AppTourStep(
-        target = AppTourTarget.NOVEL_DETAIL_WATCHLIST,
-        zone = TourAnchorZone.BOTTOM_BAR,
-        icon = Icons.Filled.NotificationsActive,
-        accent = SettingAccentAmber,
-        titleRes = R.string.tour_novel_detail_watch_title,
-        descRes = R.string.tour_novel_detail_watch_desc,
-        highlightRes = listOf(
-            R.string.tour_novel_detail_watch_tag_series,
-            R.string.tour_novel_detail_watch_tag_toc,
-            R.string.tour_novel_detail_watch_tag_progress,
+            R.string.tour_novel_detail_bookmark_tag_watch,
         ),
     ),
     AppTourStep(
@@ -531,6 +407,7 @@ private fun SpotlightTourHost(
     val haptic = rememberHapticCue()
     var currentTarget by rememberSaveable { mutableStateOf<AppTourTarget?>(null) }
     var lastRequestedTab by rememberSaveable { mutableStateOf<String?>(null) }
+    var moveJob by remember { mutableStateOf<Job?>(null) }
     val stepIndex = remember(steps, currentTarget) { resolveTourStepIndex(steps, currentTarget) }
 
     suspend fun resetTour(hideOverlay: Boolean = true, notifyFinish: Boolean = false) {
@@ -541,7 +418,8 @@ private fun SpotlightTourHost(
     }
 
     fun finishTour() {
-        scope.launch { resetTour(notifyFinish = true) }
+        moveJob?.cancel()
+        moveJob = scope.launch { resetTour(notifyFinish = true) }
     }
 
     suspend fun revealStepIfPossible(step: AppTourStep): Boolean {
@@ -567,7 +445,8 @@ private fun SpotlightTourHost(
     }
 
     fun moveToStep(targetIndex: Int) {
-        scope.launch {
+        moveJob?.cancel()
+        moveJob = scope.launch {
             val direction = if (targetIndex >= stepIndex) 1 else -1
             var idx = targetIndex
             while (idx in steps.indices) {
@@ -597,6 +476,7 @@ private fun SpotlightTourHost(
     }
 
     LaunchedEffect(active, useRail) {
+        moveJob?.cancel()
         if (!active || steps.isEmpty()) {
             resetTour()
             return@LaunchedEffect
@@ -622,12 +502,14 @@ private fun SpotlightTourHost(
             if (fallbackIndex >= 0 && revealState.tryReveal(steps[fallbackIndex].target)) {
                 currentTarget = steps[fallbackIndex].target
             } else {
-                resetTour(hideOverlay = false, notifyFinish = true)
+                // 从未展示过时不误标为已完成，待下次布局就绪再触发
+                resetTour(hideOverlay = false, notifyFinish = false)
             }
         } else {
-            // 详情页需等真实正文与底栏挂载后才触发，避免网络加载期误判结束或点亮骨架
+            // 详情页需等真实正文与底栏挂载后才触发，有限等待避免加载失败时无限空转
             val gateTarget = steps.last().target
-            while (active) {
+            repeat(66) {
+                if (!active) return@LaunchedEffect
                 if (revealState.containsRevealable(gateTarget) &&
                     revealState.containsRevealable(desiredStep.target)
                 ) {

@@ -153,4 +153,5 @@
     <string name="card_msg_bookmark_failed">Failed to update bookmark: %1$s</string>
     <string name="illust_card_mode_compact">Switched to image-only cards</string>
     <string name="illust_card_mode_full">Switched to full info cards</string>
+    <string name="gesture_hint_got_it">Got it</string>
 </resources>

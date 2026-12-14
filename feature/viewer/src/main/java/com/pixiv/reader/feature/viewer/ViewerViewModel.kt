@@ -107,6 +107,8 @@ class ViewerViewModel @Inject constructor(
         userPreferences.viewerVolumeKeyPaging.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val tapPaging: StateFlow<Boolean> =
         userPreferences.viewerTapPaging.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val gestureHintComplete: StateFlow<Boolean> =
+        userPreferences.viewerGestureHintComplete.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     val bookmarkEditor = editors.create(viewModelScope, "illust") { illustId }
 
@@ -298,6 +300,12 @@ class ViewerViewModel @Inject constructor(
     fun setTapPaging(enabled: Boolean) {
         viewModelScope.launch {
             userPreferences.setViewerTapPaging(enabled)
+        }
+    }
+
+    fun dismissGestureHint() {
+        viewModelScope.launch {
+            userPreferences.setViewerGestureHintComplete(true)
         }
     }
 

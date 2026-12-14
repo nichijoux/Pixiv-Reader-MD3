@@ -119,6 +119,9 @@ class ReaderViewModel @Inject constructor(
     private val _prefs = MutableStateFlow(ReaderPrefsState())
     val prefs: StateFlow<ReaderPrefsState> = _prefs.asStateFlow()
 
+    val gestureHintComplete: StateFlow<Boolean> = userPreferences.readerGestureHintComplete
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     /**
      * 渲染用正文：只换字符，NovelDocument 的 startChar/endChar/textLength 与 fullText 保留原值——
      * 阅读进度与搜索锚点不随转换漂移。document 就绪时先发原文再发转换结果（否则转换期
@@ -663,6 +666,10 @@ class ReaderViewModel @Inject constructor(
             R.string.reader_msg_watching_added,
             R.string.reader_msg_watching_removed,
         ) { favoriteActions.toggleNovelWatchlist(seriesId, it) }
+    }
+
+    fun dismissGestureHint() {
+        viewModelScope.launch { userPreferences.setReaderGestureHintComplete(true) }
     }
 
     private companion object {

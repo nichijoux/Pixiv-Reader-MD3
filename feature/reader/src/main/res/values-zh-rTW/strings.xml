@@ -101,4 +101,9 @@
     <string name="reader_error_local_file">無法開啟本機檔案。請返回下載頁檢查檔案或重新下載。</string>
     <string name="reader_search_prompt">輸入關鍵字搜尋正文</string>
     <string name="reader_search_empty">未找到相符內容</string>
+    <string name="reader_hint_title">閱讀手勢提示</string>
+    <string name="reader_hint_center_toolbar">輕點螢幕中央顯示工具列，快速開啟目錄、搜尋與設定</string>
+    <string name="reader_hint_pinch_font">雙指捏合或展開正文，即時調整閱讀字號</string>
+    <string name="reader_hint_left_brightness">在左邊緣上下滑動可調整閱讀亮度，左右輕點可翻頁</string>
+    <string name="reader_hint_volume_paging">左邊緣滑調亮度，已開啟音量鍵翻頁與左右點擊翻頁</string>
 </resources>

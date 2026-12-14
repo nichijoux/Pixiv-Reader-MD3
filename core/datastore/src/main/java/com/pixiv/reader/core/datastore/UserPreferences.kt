@@ -126,6 +126,8 @@ class UserPreferences @Inject constructor(
     val onboardingComplete: Flow<Boolean> = pref(KEY_ONBOARDING_COMPLETE, false)
     val illustDetailTourComplete: Flow<Boolean> = pref(KEY_ILLUST_DETAIL_TOUR_COMPLETE, false)
     val novelDetailTourComplete: Flow<Boolean> = pref(KEY_NOVEL_DETAIL_TOUR_COMPLETE, false)
+    val viewerGestureHintComplete: Flow<Boolean> = pref(KEY_VIEWER_GESTURE_HINT_COMPLETE, false)
+    val readerGestureHintComplete: Flow<Boolean> = pref(KEY_READER_GESTURE_HINT_COMPLETE, false)
     val clipboardLinkPrompt: Flow<Boolean> = pref(KEY_CLIPBOARD_LINK_PROMPT, true)
     val autoUpdate: Flow<Boolean> = pref(KEY_AUTO_UPDATE, true)
     val updateChannel: Flow<UpdateChannel> =
@@ -244,10 +246,14 @@ class UserPreferences @Inject constructor(
     suspend fun setOnboardingComplete(value: Boolean) = setStartupPref(KEY_ONBOARDING_COMPLETE, value)
     suspend fun setIllustDetailTourComplete(value: Boolean) = setPref(KEY_ILLUST_DETAIL_TOUR_COMPLETE, value)
     suspend fun setNovelDetailTourComplete(value: Boolean) = setPref(KEY_NOVEL_DETAIL_TOUR_COMPLETE, value)
+    suspend fun setViewerGestureHintComplete(value: Boolean) = setPref(KEY_VIEWER_GESTURE_HINT_COMPLETE, value)
+    suspend fun setReaderGestureHintComplete(value: Boolean) = setPref(KEY_READER_GESTURE_HINT_COMPLETE, value)
     suspend fun resetDetailTours() {
         context.dataStore.edit {
             it[KEY_ILLUST_DETAIL_TOUR_COMPLETE] = false
             it[KEY_NOVEL_DETAIL_TOUR_COMPLETE] = false
+            it[KEY_VIEWER_GESTURE_HINT_COMPLETE] = false
+            it[KEY_READER_GESTURE_HINT_COMPLETE] = false
         }
     }
     suspend fun setClipboardLinkPrompt(value: Boolean) = setPref(KEY_CLIPBOARD_LINK_PROMPT, value)
@@ -535,6 +541,8 @@ class UserPreferences @Inject constructor(
         val KEY_SEARCH_AI_TYPE = intPreferencesKey("search_filter_ai_type")
         val KEY_ILLUST_DETAIL_TOUR_COMPLETE = booleanPreferencesKey("illust_detail_tour_complete")
         val KEY_NOVEL_DETAIL_TOUR_COMPLETE = booleanPreferencesKey("novel_detail_tour_complete")
+        val KEY_VIEWER_GESTURE_HINT_COMPLETE = booleanPreferencesKey("viewer_gesture_hint_complete")
+        val KEY_READER_GESTURE_HINT_COMPLETE = booleanPreferencesKey("reader_gesture_hint_complete")
         val KEY_WATERFALL_COLUMNS_PORTRAIT = intPreferencesKey("waterfall_columns_portrait")
         val KEY_WATERFALL_COLUMNS_LANDSCAPE = intPreferencesKey("waterfall_columns_landscape")
         val KEY_ILLUST_COMPACT_CARD = booleanPreferencesKey("illust_compact_card")

@@ -101,4 +101,9 @@
     <string name="reader_error_local_file">无法打开本地文件。请返回下载页检查文件或重新下载。</string>
     <string name="reader_search_prompt">输入关键词搜索正文</string>
     <string name="reader_search_empty">未找到匹配内容</string>
+    <string name="reader_hint_title">阅读手势提示</string>
+    <string name="reader_hint_center_toolbar">轻点屏幕中央显隐工具栏，快速打开目录、搜索与设置</string>
+    <string name="reader_hint_pinch_font">双指捏合或展开正文，实时调节阅读字号</string>
+    <string name="reader_hint_left_brightness">在左边缘上下滑动可调节阅读亮度，左右轻点可翻页</string>
+    <string name="reader_hint_volume_paging">左边缘滑调亮度，已开启音量键翻页与左右点击翻页</string>
 </resources>

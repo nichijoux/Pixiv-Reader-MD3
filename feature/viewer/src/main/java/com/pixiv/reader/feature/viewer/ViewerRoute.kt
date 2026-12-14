@@ -101,6 +101,8 @@ import com.pixiv.reader.core.network.ugoira.UgoiraState
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
 import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
+import com.pixiv.reader.core.ui.component.feedback.GestureHintCard
+import com.pixiv.reader.core.ui.component.feedback.GestureHintItem
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
@@ -148,6 +150,7 @@ fun ViewerRoute(
     val orientation by viewModel.viewerOrientation.collectAsStateWithLifecycle()
     val volumeKeyPaging by viewModel.volumeKeyPaging.collectAsStateWithLifecycle()
     val tapPaging by viewModel.tapPaging.collectAsStateWithLifecycle()
+    val gestureHintComplete by viewModel.gestureHintComplete.collectAsStateWithLifecycle()
     val haptic = rememberHapticCue()
     val bookmarkEditorOpen by viewModel.bookmarkEditor.isOpen.collectAsStateWithLifecycle()
     val editorSaving by viewModel.isEditorSaving.collectAsStateWithLifecycle()
@@ -915,6 +918,33 @@ fun ViewerRoute(
             animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
             label = "viewerNotificationBottom",
         )
+        val showGestureHint = !gestureHintComplete &&
+            !isLoading &&
+            loadError == null &&
+            (pages.isNotEmpty() || isGif) &&
+            activeOverlay == null &&
+            !bookmarkEditorOpen
+        val gestureHints = remember(isGif, pages.size, orientation) {
+            buildViewerGestureHints(isGif = isGif, pageCount = pages.size, orientation = orientation)
+        }.map { kind ->
+            GestureHintItem(icon = kind.icon, text = stringResource(kind.textRes))
+        }
+        GestureHintCard(
+            visible = showGestureHint,
+            title = stringResource(R.string.viewer_hint_title),
+            items = gestureHints,
+            onDismiss = viewModel::dismissGestureHint,
+            containerColor = Color(0xE618181E),
+            contentColor = Color.White,
+            secondaryContentColor = Color.White.copy(alpha = 0.84f),
+            accentColor = MaterialTheme.colorScheme.primaryContainer,
+            borderColor = Color.White.copy(alpha = 0.16f),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = notificationBottomPadding),
+        )
+
         NotificationHost(
             state = notificationHostState,
             modifier = Modifier
