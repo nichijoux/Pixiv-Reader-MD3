@@ -17,8 +17,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import kotlinx.coroutines.launch
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDeepLink
@@ -65,6 +70,10 @@ import com.pixiv.reader.feature.notification.NotificationRoute
 import com.pixiv.reader.feature.novel.ui.NovelDetailRoute
 import com.pixiv.reader.feature.novel.ui.NovelRankingRoute
 import com.pixiv.reader.feature.novel.ui.NovelSeriesRoute
+import com.pixiv.reader.feature.onboarding.R as OnboardingR
+import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupDraft
+import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupMode
+import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupScreen
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerMode
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerScreen
 import com.pixiv.reader.feature.onboarding.ui.IllustDetailTourHost
@@ -118,6 +127,7 @@ const val ROUTE_COMIC_READER = "comic_reader/{episodeId}"
 const val ROUTE_COMIC_SEARCH = "comic_search"
 const val ROUTE_SETTINGS = "settings/{category}"
 const val ROUTE_DISCLAIMER = "disclaimer"
+const val ROUTE_APPEARANCE_SETUP = "appearance_setup"
 
 /**
  * 应用根导航：除 main 外全部全屏隐藏底栏；内层 Tab 须经 MainShell 回调上抛至顶层路由。
@@ -137,6 +147,8 @@ fun PixivNavGraph(
     novelDetailTourComplete: Boolean = true,
     onCompleteNovelDetailTour: () -> Unit = {},
     onResetDetailTours: () -> Unit = {},
+    appearanceDraft: AppearanceSetupDraft = AppearanceSetupDraft(),
+    onApplyAppearanceSetup: suspend (AppearanceSetupDraft) -> Unit = {},
 ) {
     // startDestination 只在首次装配确定，后续登录态变化通过替换返回栈切换；实景引导在登录进入主壳后展示
     val rootRoute = if (activeUid > 0L) ROUTE_MAIN else ROUTE_AUTH
@@ -501,12 +513,42 @@ fun PixivNavGraph(
                 onApplyWallpaperNow = { AutoWallpaperScheduler.runNow(settingsContext) },
                 onOpenBlocked = { navigator.open(ROUTE_BLOCKED) },
                 onOpenDisclaimer = { navigator.open(ROUTE_DISCLAIMER) },
+                onOpenAppearanceSetup = { navigator.open(ROUTE_APPEARANCE_SETUP) },
             )
         }
         composable(ROUTE_DISCLAIMER) {
             DisclaimerScreen(
                 mode = DisclaimerMode.READ_ONLY,
                 onBack = navigator::back,
+            )
+        }
+        composable(ROUTE_APPEARANCE_SETUP) {
+            val scope = rememberCoroutineScope()
+            val resources = LocalResources.current
+            var saving by remember { mutableStateOf(false) }
+            var errorMessage by remember { mutableStateOf<String?>(null) }
+            AppearanceSetupScreen(
+                mode = AppearanceSetupMode.SETTINGS,
+                initialDraft = appearanceDraft,
+                saving = saving,
+                errorMessage = errorMessage,
+                onBack = navigator::back,
+                onApply = { draft ->
+                    if (saving) return@AppearanceSetupScreen
+                    saving = true
+                    errorMessage = null
+                    scope.launch {
+                        runCatching { onApplyAppearanceSetup(draft) }
+                            .onSuccess {
+                                saving = false
+                                navigator.back()
+                            }
+                            .onFailure {
+                                saving = false
+                                errorMessage = resources.getString(OnboardingR.string.appearance_setup_save_failed)
+                            }
+                    }
+                },
             )
         }
     }

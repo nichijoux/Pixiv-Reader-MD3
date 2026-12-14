@@ -1,6 +1,8 @@
 package com.pixiv.reader.app.startup
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StartupStageTest {
@@ -11,16 +13,16 @@ class StartupStageTest {
             StartupStage.DISCLAIMER,
             resolveStartupStage(
                 disclaimerAcceptedVersion = 0,
-                requiredDisclaimerVersion = 1,
                 appearanceSetupComplete = false,
+                requiredDisclaimerVersion = 1,
             ),
         )
         assertEquals(
             StartupStage.DISCLAIMER,
             resolveStartupStage(
                 disclaimerAcceptedVersion = 0,
-                requiredDisclaimerVersion = 1,
                 appearanceSetupComplete = true,
+                requiredDisclaimerVersion = 1,
             ),
         )
     }
@@ -31,8 +33,8 @@ class StartupStageTest {
             StartupStage.DISCLAIMER,
             resolveStartupStage(
                 disclaimerAcceptedVersion = 1,
-                requiredDisclaimerVersion = 2,
                 appearanceSetupComplete = true,
+                requiredDisclaimerVersion = 2,
             ),
         )
     }
@@ -43,24 +45,63 @@ class StartupStageTest {
             StartupStage.APPEARANCE_SETUP,
             resolveStartupStage(
                 disclaimerAcceptedVersion = 1,
-                requiredDisclaimerVersion = 1,
                 appearanceSetupComplete = false,
+                requiredDisclaimerVersion = 1,
             ),
         )
         assertEquals(
             StartupStage.READY,
             resolveStartupStage(
                 disclaimerAcceptedVersion = 1,
-                requiredDisclaimerVersion = 1,
                 appearanceSetupComplete = true,
+                requiredDisclaimerVersion = 1,
             ),
         )
         assertEquals(
             StartupStage.READY,
             resolveStartupStage(
                 disclaimerAcceptedVersion = 2,
-                requiredDisclaimerVersion = 1,
                 appearanceSetupComplete = true,
+                requiredDisclaimerVersion = 1,
+            ),
+        )
+    }
+
+    @Test
+    fun `老用户升级自动跳过外观向导且新用户保留展示`() {
+        assertFalse(
+            resolveInitialAppearanceSetupComplete(
+                stored = null,
+                onboardingComplete = false,
+                activeUid = 0L,
+            ),
+        )
+        assertTrue(
+            resolveInitialAppearanceSetupComplete(
+                stored = null,
+                onboardingComplete = false,
+                activeUid = 12345L,
+            ),
+        )
+        assertTrue(
+            resolveInitialAppearanceSetupComplete(
+                stored = null,
+                onboardingComplete = true,
+                activeUid = 0L,
+            ),
+        )
+        assertFalse(
+            resolveInitialAppearanceSetupComplete(
+                stored = false,
+                onboardingComplete = true,
+                activeUid = 12345L,
+            ),
+        )
+        assertTrue(
+            resolveInitialAppearanceSetupComplete(
+                stored = true,
+                onboardingComplete = false,
+                activeUid = 0L,
             ),
         )
     }

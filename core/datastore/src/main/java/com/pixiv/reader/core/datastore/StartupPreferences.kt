@@ -29,10 +29,12 @@ const val CURRENT_DISCLAIMER_VERSION = 1
 
 internal val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
 internal val KEY_DISCLAIMER_ACCEPTED_VERSION = intPreferencesKey("disclaimer_accepted_version")
+internal val KEY_APPEARANCE_SETUP_COMPLETE = booleanPreferencesKey("appearance_setup_complete")
 internal val KEY_ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
 internal val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
 internal val KEY_COLOR_STYLE = booleanPreferencesKey("color_style_enabled")
 internal val KEY_BOTTOM_NAV_BAR_STYLE = intPreferencesKey("bottom_nav_bar_style")
+internal val KEY_ILLUST_COMPACT_CARD = booleanPreferencesKey("illust_compact_card")
 internal val KEY_THEME_MODE = intPreferencesKey("theme_mode")
 internal val KEY_APP_FONT_SCALE = floatPreferencesKey("app_font_scale")
 internal val KEY_APP_FONT_FOLLOW_SYSTEM = booleanPreferencesKey("app_font_follow_system")
@@ -47,11 +49,14 @@ internal fun Preferences.appFontFollowsSystem(): Boolean =
 data class StartupPrefs(
     val appLanguage: String = AppLanguage.SYSTEM,
     val disclaimerAcceptedVersion: Int = 0,
+    /** null 表示尚未完成首次老用户归类，避免在无会话上下文的冷启动读取期提前固化为 false。 */
+    val appearanceSetupComplete: Boolean? = null,
     val onboardingComplete: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.FOLLOW_SYSTEM,
     val dynamicColor: Boolean = true,
     val colorStyleEnabled: Boolean = false,
     val bottomNavBarStyle: BottomNavBarStyle = BottomNavBarStyle.DOCKED,
+    val illustCompactCard: Boolean = false,
     val appFontScale: Float = 1f,
     val appFontFollowsSystem: Boolean = true,
     val appLockEnabled: Boolean = false,
@@ -73,11 +78,13 @@ internal fun openStartupMmkv(context: Context): MMKV? = runCatching {
 private fun writeStartupSnapshotToMmkv(kv: MMKV, s: StartupPrefs) {
     kv.encode(KEY_APP_LANGUAGE.name, s.appLanguage)
     kv.encode(KEY_DISCLAIMER_ACCEPTED_VERSION.name, s.disclaimerAcceptedVersion)
+    s.appearanceSetupComplete?.let { kv.encode(KEY_APPEARANCE_SETUP_COMPLETE.name, it) }
     kv.encode(KEY_ONBOARDING_COMPLETE.name, s.onboardingComplete)
     kv.encode(KEY_THEME_MODE.name, s.themeMode.value)
     kv.encode(KEY_DYNAMIC_COLOR.name, s.dynamicColor)
     kv.encode(KEY_COLOR_STYLE.name, s.colorStyleEnabled)
     kv.encode(KEY_BOTTOM_NAV_BAR_STYLE.name, s.bottomNavBarStyle.value)
+    kv.encode(KEY_ILLUST_COMPACT_CARD.name, s.illustCompactCard)
     kv.encode(KEY_APP_FONT_SCALE.name, s.appFontScale)
     kv.encode(KEY_APP_FONT_FOLLOW_SYSTEM.name, s.appFontFollowsSystem)
     kv.encode(KEY_APP_LOCK_ENABLED.name, s.appLockEnabled)
@@ -93,11 +100,17 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
         return StartupPrefs(
             appLanguage = kv.decodeString(KEY_APP_LANGUAGE.name, AppLanguage.SYSTEM) ?: AppLanguage.SYSTEM,
             disclaimerAcceptedVersion = kv.decodeInt(KEY_DISCLAIMER_ACCEPTED_VERSION.name, 0),
+            appearanceSetupComplete = if (kv.containsKey(KEY_APPEARANCE_SETUP_COMPLETE.name)) {
+                kv.decodeBool(KEY_APPEARANCE_SETUP_COMPLETE.name, false)
+            } else {
+                null
+            },
             onboardingComplete = kv.decodeBool(KEY_ONBOARDING_COMPLETE.name, false),
             themeMode = ThemeMode.from(kv.decodeInt(KEY_THEME_MODE.name, ThemeMode.FOLLOW_SYSTEM.value)),
             dynamicColor = kv.decodeBool(KEY_DYNAMIC_COLOR.name, true),
             colorStyleEnabled = kv.decodeBool(KEY_COLOR_STYLE.name, false),
             bottomNavBarStyle = BottomNavBarStyle.from(kv.decodeInt(KEY_BOTTOM_NAV_BAR_STYLE.name, BottomNavBarStyle.DOCKED.value)),
+            illustCompactCard = kv.decodeBool(KEY_ILLUST_COMPACT_CARD.name, false),
             appFontScale = kv.decodeFloat(KEY_APP_FONT_SCALE.name, 1f),
             appFontFollowsSystem = kv.decodeBool(KEY_APP_FONT_FOLLOW_SYSTEM.name, true),
             appLockEnabled = kv.decodeBool(KEY_APP_LOCK_ENABLED.name, false),
@@ -109,11 +122,13 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
     val snapshot = StartupPrefs(
         appLanguage = prefs[KEY_APP_LANGUAGE] ?: AppLanguage.SYSTEM,
         disclaimerAcceptedVersion = prefs[KEY_DISCLAIMER_ACCEPTED_VERSION] ?: 0,
+        appearanceSetupComplete = prefs[KEY_APPEARANCE_SETUP_COMPLETE],
         onboardingComplete = prefs[KEY_ONBOARDING_COMPLETE] ?: false,
         themeMode = ThemeMode.from(prefs[KEY_THEME_MODE] ?: ThemeMode.FOLLOW_SYSTEM.value),
         dynamicColor = prefs[KEY_DYNAMIC_COLOR] ?: true,
         colorStyleEnabled = prefs[KEY_COLOR_STYLE] ?: false,
         bottomNavBarStyle = BottomNavBarStyle.from(prefs[KEY_BOTTOM_NAV_BAR_STYLE] ?: BottomNavBarStyle.DOCKED.value),
+        illustCompactCard = prefs[KEY_ILLUST_COMPACT_CARD] ?: false,
         appFontScale = prefs[KEY_APP_FONT_SCALE] ?: 1f,
         appFontFollowsSystem = prefs.appFontFollowsSystem(),
         appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false,

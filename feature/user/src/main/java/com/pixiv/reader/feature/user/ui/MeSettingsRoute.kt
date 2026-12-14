@@ -83,6 +83,7 @@ fun MeSettingsRoute(
     onApplyWallpaperNow: () -> Unit = {},
     onOpenBlocked: (() -> Unit)? = null,
     onOpenDisclaimer: () -> Unit = {},
+    onOpenAppearanceSetup: () -> Unit = {},
     viewModel: MeViewModel = hiltViewModel(),
 ) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -223,6 +224,7 @@ fun MeSettingsRoute(
                                 }
                             },
                             onLanguageApplied = { activity?.recreate() },
+                            onOpenAppearanceSetup = onOpenAppearanceSetup,
                         )
 
                         MeSettingsCategory.BROWSE -> MeBrowseSection(

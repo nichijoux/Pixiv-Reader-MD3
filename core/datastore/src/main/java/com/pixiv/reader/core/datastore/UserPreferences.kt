@@ -124,6 +124,7 @@ class UserPreferences @Inject constructor(
 
     val appLanguage: Flow<String> = pref(KEY_APP_LANGUAGE, AppLanguage.SYSTEM)
     val disclaimerAcceptedVersion: Flow<Int> = pref(KEY_DISCLAIMER_ACCEPTED_VERSION, 0)
+    val appearanceSetupComplete: Flow<Boolean?> = data.map { it[KEY_APPEARANCE_SETUP_COMPLETE] }.distinctUntilChanged()
     val onboardingComplete: Flow<Boolean> = pref(KEY_ONBOARDING_COMPLETE, false)
     val illustDetailTourComplete: Flow<Boolean> = pref(KEY_ILLUST_DETAIL_TOUR_COMPLETE, false)
     val novelDetailTourComplete: Flow<Boolean> = pref(KEY_NOVEL_DETAIL_TOUR_COMPLETE, false)
@@ -245,6 +246,35 @@ class UserPreferences @Inject constructor(
     suspend fun setFollowSortMode(value: FollowSortMode) = setPref(KEY_FOLLOW_SORT_MODE, value.value)
     suspend fun setAppLanguage(value: String) = setStartupPref(KEY_APP_LANGUAGE, value)
     suspend fun setDisclaimerAcceptedVersion(value: Int) = setStartupPref(KEY_DISCLAIMER_ACCEPTED_VERSION, value)
+    suspend fun setAppearanceSetupComplete(value: Boolean) = setStartupPref(KEY_APPEARANCE_SETUP_COMPLETE, value)
+
+    /** 一次性批量提交外观向导所选风格并同步 MMKV 启动镜像，避免逐项写入引起多次重组。 */
+    suspend fun applyAppearanceSetup(
+        themeMode: ThemeMode,
+        dynamicColor: Boolean,
+        colorStyleEnabled: Boolean,
+        bottomNavBarStyle: BottomNavBarStyle,
+        illustCompactCard: Boolean,
+        markComplete: Boolean,
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_THEME_MODE] = themeMode.value
+            prefs[KEY_DYNAMIC_COLOR] = dynamicColor
+            prefs[KEY_COLOR_STYLE] = colorStyleEnabled
+            prefs[KEY_BOTTOM_NAV_BAR_STYLE] = bottomNavBarStyle.value
+            prefs[KEY_ILLUST_COMPACT_CARD] = illustCompactCard
+            if (markComplete) prefs[KEY_APPEARANCE_SETUP_COMPLETE] = true
+        }
+        openStartupMmkv(context)?.let { kv ->
+            kv.encode(KEY_THEME_MODE.name, themeMode.value)
+            kv.encode(KEY_DYNAMIC_COLOR.name, dynamicColor)
+            kv.encode(KEY_COLOR_STYLE.name, colorStyleEnabled)
+            kv.encode(KEY_BOTTOM_NAV_BAR_STYLE.name, bottomNavBarStyle.value)
+            kv.encode(KEY_ILLUST_COMPACT_CARD.name, illustCompactCard)
+            if (markComplete) kv.encode(KEY_APPEARANCE_SETUP_COMPLETE.name, true)
+        }
+    }
+
     suspend fun setOnboardingComplete(value: Boolean) = setStartupPref(KEY_ONBOARDING_COMPLETE, value)
     suspend fun setIllustDetailTourComplete(value: Boolean) = setPref(KEY_ILLUST_DETAIL_TOUR_COMPLETE, value)
     suspend fun setNovelDetailTourComplete(value: Boolean) = setPref(KEY_NOVEL_DETAIL_TOUR_COMPLETE, value)
@@ -415,7 +445,10 @@ class UserPreferences @Inject constructor(
             }
             snapshot.waterfallColumnsPortrait?.takeIf { it == 0 || it in 2..6 }?.let { prefs[KEY_WATERFALL_COLUMNS_PORTRAIT] = it }
             snapshot.waterfallColumnsLandscape?.takeIf { it == 0 || it in 2..6 }?.let { prefs[KEY_WATERFALL_COLUMNS_LANDSCAPE] = it }
-            snapshot.illustCompactCard?.let { prefs[KEY_ILLUST_COMPACT_CARD] = it }
+            snapshot.illustCompactCard?.let {
+                prefs[KEY_ILLUST_COMPACT_CARD] = it
+                kv?.encode(KEY_ILLUST_COMPACT_CARD.name, it)
+            }
             snapshot.thumbImageQuality?.let { prefs[KEY_THUMB_IMAGE_QUALITY] = ThumbImageQuality.from(it).value }
             snapshot.detailImageQuality?.let { prefs[KEY_DETAIL_IMAGE_QUALITY] = DetailImageQuality.from(it).value }
             snapshot.imageCacheLimit?.let {
@@ -489,7 +522,7 @@ class UserPreferences @Inject constructor(
     suspend fun setNotificationPermissionPrompted(value: Boolean) = setPref(KEY_NOTIFICATION_PERMISSION_PROMPTED, value)
     suspend fun setWaterfallColumnsPortrait(value: Int) = setPref(KEY_WATERFALL_COLUMNS_PORTRAIT, value)
     suspend fun setWaterfallColumnsLandscape(value: Int) = setPref(KEY_WATERFALL_COLUMNS_LANDSCAPE, value)
-    suspend fun setIllustCompactCard(value: Boolean) = setPref(KEY_ILLUST_COMPACT_CARD, value)
+    suspend fun setIllustCompactCard(value: Boolean) = setStartupPref(KEY_ILLUST_COMPACT_CARD, value)
     suspend fun setThumbImageQuality(value: ThumbImageQuality) = setPref(KEY_THUMB_IMAGE_QUALITY, value.value)
     suspend fun setDetailImageQuality(value: DetailImageQuality) = setPref(KEY_DETAIL_IMAGE_QUALITY, value.value)
     suspend fun setImageCacheLimit(value: ImageCacheLimit) = setStartupPref(KEY_IMAGE_CACHE_LIMIT, value.value)
@@ -547,7 +580,6 @@ class UserPreferences @Inject constructor(
         val KEY_READER_GESTURE_HINT_COMPLETE = booleanPreferencesKey("reader_gesture_hint_complete")
         val KEY_WATERFALL_COLUMNS_PORTRAIT = intPreferencesKey("waterfall_columns_portrait")
         val KEY_WATERFALL_COLUMNS_LANDSCAPE = intPreferencesKey("waterfall_columns_landscape")
-        val KEY_ILLUST_COMPACT_CARD = booleanPreferencesKey("illust_compact_card")
         val KEY_THUMB_IMAGE_QUALITY = intPreferencesKey("thumb_image_quality")
         val KEY_DETAIL_IMAGE_QUALITY = intPreferencesKey("detail_image_quality")
         val KEY_WIDGET_SOURCE = intPreferencesKey("widget_source")

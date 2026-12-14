@@ -526,4 +526,6 @@
     <string name="translation_fetch_models">Fetch models</string>
     <string name="me_disclaimer">Disclaimer &amp; Terms</string>
     <string name="me_disclaimer_desc">Review third-party client risks and privacy notice</string>
+    <string name="me_appearance_setup_wizard">Appearance setup wizard</string>
+    <string name="me_appearance_setup_wizard_desc">Preview and pick UI styles with side-by-side comparisons</string>
 </resources>

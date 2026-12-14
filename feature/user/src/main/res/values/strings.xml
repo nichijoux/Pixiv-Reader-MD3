@@ -526,4 +526,6 @@
     <string name="translation_fetch_models">拉取模型</string>
     <string name="me_disclaimer">免责声明与使用须知</string>
     <string name="me_disclaimer_desc">查看第三方客户端风险与隐私说明</string>
+    <string name="me_appearance_setup_wizard">外观风格向导</string>
+    <string name="me_appearance_setup_wizard_desc">通过左右组件对比直观预览并选择界面风格</string>
 </resources>

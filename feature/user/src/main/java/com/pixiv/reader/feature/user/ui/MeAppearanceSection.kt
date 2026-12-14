@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +62,7 @@ internal fun MeAppearanceSection(
     onSetIllustCompactCard: (Boolean) -> Unit,
     onSetAppLanguage: (String, () -> Unit) -> Unit,
     onLanguageApplied: () -> Unit,
+    onOpenAppearanceSetup: () -> Unit = {},
 ) {
     val selectedFontScale = snapAppearanceFontScale(fontScale)
     // 将旧版滑块写入的档间值迁到最近的档位，使预览与实际字号一致。
@@ -75,6 +77,14 @@ internal fun MeAppearanceSection(
             accent = SettingAccentViolet,
         )
         MeGroupCard {
+            MeRow(
+                icon = Icons.Filled.Style,
+                title = stringResource(R.string.me_appearance_setup_wizard),
+                subtitle = stringResource(R.string.me_appearance_setup_wizard_desc),
+                accent = SettingAccentViolet,
+                trailing = { MeArrowTrailing() },
+                onClick = onOpenAppearanceSetup,
+            )
             val themeModes = listOf(
                 ThemeMode.FOLLOW_SYSTEM to R.string.me_theme_follow_system,
                 ThemeMode.LIGHT to R.string.me_theme_light,

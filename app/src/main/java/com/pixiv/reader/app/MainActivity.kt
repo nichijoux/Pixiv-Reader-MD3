@@ -70,6 +70,7 @@ import com.pixiv.api.network.PixivLang
 import com.pixiv.reader.app.navigation.PixivNavGraph
 import com.pixiv.reader.app.security.AppLockOverlay
 import com.pixiv.reader.app.startup.StartupStage
+import com.pixiv.reader.app.startup.resolveInitialAppearanceSetupComplete
 import com.pixiv.reader.app.startup.resolveStartupStage
 import com.pixiv.reader.core.common.parse.PixivLinkType
 import com.pixiv.reader.core.common.parse.PixivUrlParser
@@ -108,6 +109,9 @@ import com.pixiv.reader.core.ui.component.input.UpdateReleaseDialog
 import com.pixiv.reader.core.ui.component.input.VolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.input.launchApkInstall
 import com.pixiv.reader.feature.onboarding.R as OnboardingR
+import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupDraft
+import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupMode
+import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupScreen
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerMode
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerScreen
 import com.pixiv.reader.feature.user.R as UserR
@@ -228,10 +232,29 @@ class MainActivity : ComponentActivity() {
             val disclaimerAcceptedVersion by userPreferences.disclaimerAcceptedVersion.collectAsStateWithLifecycle(
                 initialValue = startupPrefs.disclaimerAcceptedVersion,
             )
+            val initialAppearanceSetupComplete = remember {
+                resolveInitialAppearanceSetupComplete(
+                    stored = startupPrefs.appearanceSetupComplete,
+                    onboardingComplete = startupPrefs.onboardingComplete,
+                    activeUid = sessionRepository.activeUid.value,
+                )
+            }
+            val storedAppearanceSetupComplete by userPreferences.appearanceSetupComplete.collectAsStateWithLifecycle(
+                initialValue = startupPrefs.appearanceSetupComplete,
+            )
+            val appearanceSetupComplete = storedAppearanceSetupComplete ?: initialAppearanceSetupComplete
+            LaunchedEffect(Unit) {
+                if (startupPrefs.appearanceSetupComplete == null) {
+                    runCatching { userPreferences.setAppearanceSetupComplete(initialAppearanceSetupComplete) }
+                }
+            }
             var savingDisclaimer by remember { mutableStateOf(false) }
             var disclaimerSaveError by remember { mutableStateOf<String?>(null) }
+            var savingAppearanceSetup by remember { mutableStateOf(false) }
+            var appearanceSetupError by remember { mutableStateOf<String?>(null) }
             val startupStage = resolveStartupStage(
                 disclaimerAcceptedVersion = disclaimerAcceptedVersion,
+                appearanceSetupComplete = appearanceSetupComplete,
             )
             val startupReady = startupStage == StartupStage.READY && !isAppLocked
             var autoUpdateChecked by rememberSaveable { mutableStateOf(false) }
@@ -374,12 +397,21 @@ class MainActivity : ComponentActivity() {
             val hideAi by userPreferences.hideAi.collectAsStateWithLifecycle(initialValue = false)
             val waterfallColumnsPortrait by userPreferences.waterfallColumnsPortrait.collectAsStateWithLifecycle(initialValue = 0)
             val waterfallColumnsLandscape by userPreferences.waterfallColumnsLandscape.collectAsStateWithLifecycle(initialValue = 0)
-            val illustCompactCard by userPreferences.illustCompactCard.collectAsStateWithLifecycle(initialValue = false)
+            val illustCompactCard by userPreferences.illustCompactCard.collectAsStateWithLifecycle(
+                initialValue = startupPrefs.illustCompactCard,
+            )
             var pendingCompactCard by remember { mutableStateOf<Boolean?>(null) }
             LaunchedEffect(illustCompactCard, pendingCompactCard) {
                 if (pendingCompactCard == illustCompactCard) pendingCompactCard = null
             }
             val effectiveCompactCard = pendingCompactCard ?: illustCompactCard
+            val currentAppearanceDraft = AppearanceSetupDraft(
+                themeMode = themeMode,
+                dynamicColor = dynamicColor,
+                colorStyleEnabled = colorStyleEnabled,
+                bottomNavBarStyle = bottomNavBarStyle,
+                illustCompactCard = effectiveCompactCard,
+            )
             val onCompactCardChange = remember {
                 { compact: Boolean ->
                     pendingCompactCard = compact
@@ -489,9 +521,53 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        StartupStage.APPEARANCE_SETUP,
-                        StartupStage.READY,
-                        -> {
+                        StartupStage.APPEARANCE_SETUP -> {
+                            AppearanceSetupScreen(
+                                mode = AppearanceSetupMode.STARTUP,
+                                initialDraft = currentAppearanceDraft,
+                                saving = savingAppearanceSetup,
+                                errorMessage = appearanceSetupError,
+                                onApply = { draft ->
+                                    if (savingAppearanceSetup) return@AppearanceSetupScreen
+                                    savingAppearanceSetup = true
+                                    appearanceSetupError = null
+                                    lifecycleScope.launch {
+                                        runCatching {
+                                            userPreferences.applyAppearanceSetup(
+                                                themeMode = draft.themeMode,
+                                                dynamicColor = draft.dynamicColor,
+                                                colorStyleEnabled = draft.colorStyleEnabled,
+                                                bottomNavBarStyle = draft.bottomNavBarStyle,
+                                                illustCompactCard = draft.illustCompactCard,
+                                                markComplete = true,
+                                            )
+                                        }.onFailure {
+                                            appearanceSetupError = resources.getString(
+                                                OnboardingR.string.appearance_setup_save_failed,
+                                            )
+                                        }
+                                        savingAppearanceSetup = false
+                                    }
+                                },
+                                onSkip = {
+                                    if (savingAppearanceSetup) return@AppearanceSetupScreen
+                                    savingAppearanceSetup = true
+                                    appearanceSetupError = null
+                                    lifecycleScope.launch {
+                                        runCatching {
+                                            userPreferences.setAppearanceSetupComplete(true)
+                                        }.onFailure {
+                                            appearanceSetupError = resources.getString(
+                                                OnboardingR.string.appearance_setup_save_failed,
+                                            )
+                                        }
+                                        savingAppearanceSetup = false
+                                    }
+                                },
+                            )
+                        }
+
+                        StartupStage.READY -> {
                             // 不消费系统栏 insets，让 MainShell 底栏与阅读器等沉浸页自行处理
                             Scaffold(
                                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -564,6 +640,17 @@ class MainActivity : ComponentActivity() {
                                                             launchPref { userPreferences.setNovelDetailTourComplete(true) }
                                                         },
                                                         onResetDetailTours = { launchPref { userPreferences.resetDetailTours() } },
+                                                        appearanceDraft = currentAppearanceDraft,
+                                                        onApplyAppearanceSetup = { draft ->
+                                                            userPreferences.applyAppearanceSetup(
+                                                                themeMode = draft.themeMode,
+                                                                dynamicColor = draft.dynamicColor,
+                                                                colorStyleEnabled = draft.colorStyleEnabled,
+                                                                bottomNavBarStyle = draft.bottomNavBarStyle,
+                                                                illustCompactCard = draft.illustCompactCard,
+                                                                markComplete = false,
+                                                            )
+                                                        },
                                                     )
                                                 }
                                             }
