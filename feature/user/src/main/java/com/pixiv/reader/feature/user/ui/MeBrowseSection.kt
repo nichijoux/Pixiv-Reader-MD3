@@ -42,6 +42,7 @@ internal fun MeBrowseSection(
     thumbImageQuality: ThumbImageQuality,
     detailImageQuality: DetailImageQuality,
     defaultBookmarkPrivate: Boolean,
+    doubleTapBookmark: Boolean,
     followSortMode: FollowSortMode,
     clipboardLinkPrompt: Boolean,
     onSetNovelDefaultTab: (NovelDefaultTab) -> Unit,
@@ -52,6 +53,7 @@ internal fun MeBrowseSection(
     onSetThumbImageQuality: (ThumbImageQuality) -> Unit,
     onSetDetailImageQuality: (DetailImageQuality) -> Unit,
     onSetDefaultBookmarkPrivate: (Boolean) -> Unit,
+    onSetDoubleTapBookmark: (Boolean) -> Unit,
     onSetFollowSortMode: (FollowSortMode) -> Unit,
     onSetClipboardLinkPrompt: (Boolean) -> Unit,
 ) {
@@ -187,6 +189,14 @@ internal fun MeBrowseSection(
                 checked = defaultBookmarkPrivate,
                 accent = SettingAccentPink,
                 onCheckedChange = onSetDefaultBookmarkPrivate,
+            )
+            MeSwitchRow(
+                icon = Icons.Filled.TouchApp,
+                title = stringResource(R.string.me_double_tap_bookmark),
+                subtitle = stringResource(R.string.me_double_tap_bookmark_desc),
+                checked = doubleTapBookmark,
+                accent = SettingAccentPink,
+                onCheckedChange = onSetDoubleTapBookmark,
             )
             MeSwitchRow(
                 icon = Icons.Filled.ContentPaste,

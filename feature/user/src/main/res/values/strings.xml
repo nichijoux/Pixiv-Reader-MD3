@@ -516,4 +516,6 @@
     <string name="translation_invalid">配置有误，请检查接口地址与模型名称</string>
     <string name="me_viewer_tap_paging">看图点击两侧翻页</string>
     <string name="me_viewer_tap_paging_desc">全屏看图未放大时，轻点屏幕左右两侧切页</string>
+    <string name="me_double_tap_bookmark">双击作品主图快速收藏</string>
+    <string name="me_double_tap_bookmark_desc">在插画详情页双击封面即可收藏作品</string>
 </resources>

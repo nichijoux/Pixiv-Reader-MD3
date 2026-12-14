@@ -110,6 +110,7 @@ fun MeSettingsRoute(
     val hideR18 by viewModel.hideR18.collectAsStateWithLifecycle()
     val hideAi by viewModel.hideAi.collectAsStateWithLifecycle()
     val defaultBookmarkPrivate by viewModel.defaultBookmarkPrivate.collectAsStateWithLifecycle()
+    val doubleTapBookmark by viewModel.doubleTapBookmark.collectAsStateWithLifecycle()
     val appLockEnabled by viewModel.appLockEnabled.collectAsStateWithLifecycle()
     val privacyScreenEnabled by viewModel.privacyScreenEnabled.collectAsStateWithLifecycle()
     val illustFolderByAuthor by viewModel.illustFolderByAuthor.collectAsStateWithLifecycle()
@@ -229,6 +230,7 @@ fun MeSettingsRoute(
                             thumbImageQuality = thumbImageQuality,
                             detailImageQuality = detailImageQuality,
                             defaultBookmarkPrivate = defaultBookmarkPrivate,
+                            doubleTapBookmark = doubleTapBookmark,
                             followSortMode = followSortMode,
                             clipboardLinkPrompt = clipboardLinkPrompt,
                             onSetNovelDefaultTab = viewModel::setNovelDefaultTab,
@@ -239,6 +241,7 @@ fun MeSettingsRoute(
                             onSetThumbImageQuality = viewModel::setThumbImageQuality,
                             onSetDetailImageQuality = viewModel::setDetailImageQuality,
                             onSetDefaultBookmarkPrivate = viewModel::setDefaultBookmarkPrivate,
+                            onSetDoubleTapBookmark = viewModel::setDoubleTapBookmark,
                             onSetFollowSortMode = viewModel::setFollowSortMode,
                             onSetClipboardLinkPrompt = viewModel::setClipboardLinkPrompt,
                         )

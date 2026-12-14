@@ -18,6 +18,7 @@ data class PreferencesBackupSnapshot(
     val hideR18: Boolean? = null,
     val hideAi: Boolean? = null,
     val defaultBookmarkPrivate: Boolean? = null,
+    val doubleTapBookmark: Boolean? = null,
     val viewerOrientation: Int? = null,
     val viewerVolumeKeyPaging: Boolean? = null,
     val viewerTapPaging: Boolean? = null,

@@ -390,6 +390,7 @@ fun IllustDetailContent(
         if (hasPager) {
             item(key = "pager", span = StaggeredGridItemSpan.FullLine, contentType = "pager") {
                 Box(modifier = Modifier.fillMaxWidth().fullBleed(Spacing.md)) {
+                    val displayConfig = LocalIllustDisplayConfig.current
                     IllustPagePager(
                         pages = pages,
                         ugoiraState = ugoiraState,
@@ -397,13 +398,18 @@ fun IllustDetailContent(
                         onOpenViewer = onOpenViewer,
                         strings = strings,
                         illustId = illust?.id ?: heroIllustId,
-                        placeholderUrl = illust?.cardCoverUrl(LocalIllustDisplayConfig.current.thumbQuality),
+                        placeholderUrl = illust?.cardCoverUrl(displayConfig.thumbQuality),
                         // 用 illust 宽高兜底首页比例，避免 pages 补齐尺寸前落到 1.5f 导致接棒跳变
                         fallbackRatio = illust
                             ?.takeIf { it.width > 0 && it.height > 0 }
                             ?.let { it.width.toFloat() / it.height.toFloat() },
                         seed = seed,
                         state = pagingState?.pagerState,
+                        onDoubleTapFavorite = if (illust != null && displayConfig.doubleTapBookmark) {
+                            { if (!isBookmarked && !isBookmarking) onToggleBookmark() }
+                        } else {
+                            null
+                        },
                     )
                 }
             }

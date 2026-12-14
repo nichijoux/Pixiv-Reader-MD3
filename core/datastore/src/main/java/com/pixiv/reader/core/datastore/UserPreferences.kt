@@ -181,6 +181,7 @@ class UserPreferences @Inject constructor(
     val hideR18: Flow<Boolean> = pref(KEY_HIDE_R18, false)
     val hideAi: Flow<Boolean> = pref(KEY_HIDE_AI, false)
     val defaultBookmarkPrivate: Flow<Boolean> = pref(KEY_DEFAULT_BOOKMARK_PRIVATE, false)
+    val doubleTapBookmark: Flow<Boolean> = pref(KEY_DOUBLE_TAP_BOOKMARK, true)
     val saucenaoApiKey: Flow<String> = pref(KEY_SAUCENAO_API_KEY, "")
     val widgetSource: Flow<WidgetSource> =
         enumPref(KEY_WIDGET_SOURCE, WidgetSource.DAILY_RANKING.value, WidgetSource::from)
@@ -298,6 +299,7 @@ class UserPreferences @Inject constructor(
     suspend fun setHideR18(value: Boolean) = setPref(KEY_HIDE_R18, value)
     suspend fun setHideAi(value: Boolean) = setPref(KEY_HIDE_AI, value)
     suspend fun setDefaultBookmarkPrivate(value: Boolean) = setPref(KEY_DEFAULT_BOOKMARK_PRIVATE, value)
+    suspend fun setDoubleTapBookmark(value: Boolean) = setPref(KEY_DOUBLE_TAP_BOOKMARK, value)
     suspend fun setSaucenaoApiKey(value: String) = setPref(KEY_SAUCENAO_API_KEY, value)
     suspend fun setWidgetSource(value: WidgetSource) = setPref(KEY_WIDGET_SOURCE, value.value)
     suspend fun setWidgetShowInfo(value: Boolean) = setPref(KEY_WIDGET_SHOW_INFO, value)
@@ -327,6 +329,7 @@ class UserPreferences @Inject constructor(
             hideR18 = prefs[KEY_HIDE_R18],
             hideAi = prefs[KEY_HIDE_AI],
             defaultBookmarkPrivate = prefs[KEY_DEFAULT_BOOKMARK_PRIVATE],
+            doubleTapBookmark = prefs[KEY_DOUBLE_TAP_BOOKMARK],
             viewerOrientation = prefs[KEY_VIEWER_ORIENTATION],
             viewerVolumeKeyPaging = prefs[KEY_VIEWER_VOLUME_KEY_PAGING],
             viewerTapPaging = prefs[KEY_VIEWER_TAP_PAGING],
@@ -415,6 +418,7 @@ class UserPreferences @Inject constructor(
             snapshot.hideR18?.let { prefs[KEY_HIDE_R18] = it }
             snapshot.hideAi?.let { prefs[KEY_HIDE_AI] = it }
             snapshot.defaultBookmarkPrivate?.let { prefs[KEY_DEFAULT_BOOKMARK_PRIVATE] = it }
+            snapshot.doubleTapBookmark?.let { prefs[KEY_DOUBLE_TAP_BOOKMARK] = it }
             snapshot.viewerOrientation?.let { prefs[KEY_VIEWER_ORIENTATION] = ViewerOrientation.from(it).value }
             snapshot.viewerVolumeKeyPaging?.let { prefs[KEY_VIEWER_VOLUME_KEY_PAGING] = it }
             snapshot.viewerTapPaging?.let { prefs[KEY_VIEWER_TAP_PAGING] = it }
@@ -518,6 +522,7 @@ class UserPreferences @Inject constructor(
         val KEY_HIDE_R18 = booleanPreferencesKey("hide_r18")
         val KEY_HIDE_AI = booleanPreferencesKey("hide_ai")
         val KEY_DEFAULT_BOOKMARK_PRIVATE = booleanPreferencesKey("default_bookmark_private")
+        val KEY_DOUBLE_TAP_BOOKMARK = booleanPreferencesKey("double_tap_bookmark")
         val KEY_SAUCENAO_API_KEY = stringPreferencesKey("saucenao_api_key")
         val KEY_ILLUST_FOLDER_BY_AUTHOR = booleanPreferencesKey("illust_folder_by_author")
         val KEY_ILLUST_FILE_NAME_TEMPLATE = stringPreferencesKey("illust_file_name_template")

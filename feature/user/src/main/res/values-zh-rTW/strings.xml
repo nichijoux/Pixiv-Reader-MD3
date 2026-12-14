@@ -516,4 +516,6 @@
     <string name="translation_invalid">設定有誤，請檢查介面位址與模型名稱</string>
     <string name="me_viewer_tap_paging">看圖點擊兩側翻頁</string>
     <string name="me_viewer_tap_paging_desc">全螢幕看圖未放大時，輕點螢幕左右兩側切頁</string>
+    <string name="me_double_tap_bookmark">雙擊作品主圖快速收藏</string>
+    <string name="me_double_tap_bookmark_desc">在插畫詳情頁雙擊封面即可收藏作品</string>
 </resources>

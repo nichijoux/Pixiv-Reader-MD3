@@ -355,6 +355,7 @@ class MainActivity : ComponentActivity() {
             val illustCompactCard by userPreferences.illustCompactCard.collectAsStateWithLifecycle(initialValue = false)
             val thumbImageQuality by userPreferences.thumbImageQuality.collectAsStateWithLifecycle(initialValue = ThumbImageQuality.MEDIUM)
             val detailImageQuality by userPreferences.detailImageQuality.collectAsStateWithLifecycle(initialValue = DetailImageQuality.LARGE)
+            val doubleTapBookmark by userPreferences.doubleTapBookmark.collectAsStateWithLifecycle(initialValue = true)
             val navController = rememberNavController()
             val navigator = remember(navController) { AppNavigator(navController) }
             val lastHandledClip = rememberSaveable { mutableStateOf<String?>(null) }
@@ -411,6 +412,7 @@ class MainActivity : ComponentActivity() {
                         thumbQuality = thumbImageQuality,
                         detailQuality = detailImageQuality,
                         isUnmeteredNetwork = isUnmetered,
+                        doubleTapBookmark = doubleTapBookmark,
                     ),
                     LocalIsOnline provides isOnline,
                     LocalOpenDownloads provides (if (isLoggedIn) ::openDownloadsRoute else null),

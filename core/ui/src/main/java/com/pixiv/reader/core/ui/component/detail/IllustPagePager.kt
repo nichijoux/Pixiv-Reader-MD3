@@ -2,9 +2,13 @@ package com.pixiv.reader.core.ui.component.detail
 
 import android.annotation.SuppressLint
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.semantics.Role
@@ -23,6 +27,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -38,11 +43,14 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -54,6 +62,8 @@ import coil.request.ImageRequest
 import coil.size.Precision
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.ugoira.UgoiraState
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.image.UgoiraPlayer
@@ -61,6 +71,8 @@ import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.extendedColors
+import kotlinx.coroutines.delay
 
 private sealed interface PageImageState {
     data object Loading : PageImageState
@@ -93,6 +105,7 @@ fun IllustPagePager(
     fallbackRatio: Float? = null,
     seed: HeroSeed? = null,
     state: PagerState? = null,
+    onDoubleTapFavorite: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val useOriginalDetail = LocalIllustDisplayConfig.current.shouldUseOriginalDetail()
@@ -172,11 +185,43 @@ fun IllustPagePager(
             Modifier
         }
 
+        var heartBurstNonce by remember { mutableIntStateOf(0) }
+        val heartScale = remember { Animatable(0f) }
+        val heartAlpha = remember { Animatable(0f) }
+        val haptic = rememberHapticCue()
+        val latestDoubleTap by rememberUpdatedState(onDoubleTapFavorite)
+        LaunchedEffect(heartBurstNonce) {
+            if (heartBurstNonce == 0) return@LaunchedEffect
+            heartAlpha.snapTo(1f)
+            heartScale.snapTo(0.4f)
+            heartScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+            )
+            delay(220)
+            heartAlpha.animateTo(0f, tween(220))
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(heightAnim.value)
-                .then(heroModifier),
+                .then(heroModifier)
+                .then(
+                    if (onDoubleTapFavorite != null && !placeholderOnly) {
+                        Modifier.pointerInput(illustId) {
+                            detectTapGestures(
+                                onDoubleTap = {
+                                    haptic(PixivHaptics.HapticCue.SUCCESS)
+                                    heartBurstNonce++
+                                    latestDoubleTap?.invoke()
+                                },
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             val previewRequest = remember(context, page0PreviewUrl) {
                 page0PreviewUrl?.let {
@@ -378,6 +423,21 @@ fun IllustPagePager(
                         }
                     }
                 }
+            }
+            if (heartAlpha.value > 0.01f) {
+                Icon(
+                    imageVector = Icons.Filled.Favorite,
+                    contentDescription = null,
+                    tint = MaterialTheme.extendedColors.favoriteOnScrim,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(72.dp)
+                        .graphicsLayer {
+                            scaleX = heartScale.value
+                            scaleY = heartScale.value
+                            alpha = heartAlpha.value
+                        },
+                )
             }
         }
     }

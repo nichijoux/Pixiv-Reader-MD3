@@ -8,6 +8,7 @@ data class IllustDisplayConfig(
     val thumbQuality: ThumbImageQuality = ThumbImageQuality.MEDIUM,
     val detailQuality: DetailImageQuality = DetailImageQuality.LARGE,
     val isUnmeteredNetwork: Boolean = false,
+    val doubleTapBookmark: Boolean = true,
 ) {
     fun resolvedColumns(isLandscape: Boolean): Int? {
         val count = if (isLandscape) landscapeColumns else portraitColumns
