@@ -65,6 +65,28 @@ data class TranslationTestResult(
 }
 
 @Keep
+data class LlmPreset(
+    val name: String = "",
+    val baseUrl: String = "",
+    val apiKey: String = "",
+    val model: String = "",
+    val systemPrompt: String = "",
+) {
+    fun sanitizedOrNull(): LlmPreset? {
+        val cleanName = (name as String?).orEmpty().trim()
+        val cleanUrl = (baseUrl as String?).orEmpty().trim()
+        if (cleanName.isEmpty() || cleanUrl.isEmpty()) return null
+        return LlmPreset(
+            name = cleanName,
+            baseUrl = cleanUrl,
+            apiKey = (apiKey as String?).orEmpty().trim(),
+            model = (model as String?).orEmpty().trim(),
+            systemPrompt = (systemPrompt as String?).orEmpty().trim(),
+        )
+    }
+}
+
+@Keep
 data class TranslationSettings(
     val provider: String = TranslationProvider.GOOGLE.id,
     val targetLanguage: String = TranslationTargetLanguage.AUTO.code,
@@ -74,6 +96,7 @@ data class TranslationSettings(
     val llmApiKey: String = "",
     val llmModel: String = DEFAULT_LLM_MODEL,
     val llmSystemPrompt: String = "",
+    val llmPresets: List<LlmPreset> = emptyList(),
 ) {
     val providerEnum: TranslationProvider get() = TranslationProvider.fromId(provider)
     val targetLanguageEnum: TranslationTargetLanguage get() = TranslationTargetLanguage.fromCode(targetLanguage)
@@ -95,6 +118,7 @@ data class TranslationSettings(
         llmApiKey = (llmApiKey as String?).orEmpty().trim(),
         llmModel = (llmModel as String?).orEmpty().trim(),
         llmSystemPrompt = (llmSystemPrompt as String?).orEmpty().trim(),
+        llmPresets = (llmPresets as List<LlmPreset>?).orEmpty().mapNotNull { it.sanitizedOrNull() },
     )
 
     fun validate(): Result<TranslationSettings> = runCatching {
@@ -148,6 +172,20 @@ data class TranslationSettings(
             val suffix = if (parsed.pathSegments.any { it.isNotEmpty() }) "/chat/completions" else "/v1/chat/completions"
             return "$cleaned$suffix".toHttpUrlOrNull()?.toString()
         }
+
+        internal fun resolveLlmModelsUrl(raw: String): String? {
+            val cleaned = raw.trim().removeSuffix("#").trim().trimEnd('/')
+            if (cleaned.isEmpty()) return null
+            val parsed = cleaned.toHttpUrlOrNull()?.takeIf { it.scheme == "http" || it.scheme == "https" } ?: return null
+            val target = when {
+                cleaned.endsWith("/models", ignoreCase = true) -> cleaned
+                cleaned.endsWith("/chat/completions", ignoreCase = true) ->
+                    cleaned.dropLast("/chat/completions".length) + "/models"
+                parsed.pathSegments.any { it.isNotEmpty() } -> "$cleaned/models"
+                else -> "$cleaned/v1/models"
+            }
+            return target.toHttpUrlOrNull()?.toString()
+        }
     }
 }
 
@@ -194,10 +232,46 @@ class TextTranslator private constructor(
 
     @Synchronized
     fun applySettings(value: TranslationSettings) {
-        val validated = value.validate().getOrThrow()
+        val validated = value.validate().getOrThrow().copy(llmPresets = _settings.value.llmPresets)
         persistSettings(validated)
         _settings.value = validated
         synchronized(cache) { cache.clear() }
+    }
+
+    @Synchronized
+    fun saveLlmPreset(preset: LlmPreset) {
+        val clean = preset.sanitizedOrNull() ?: error("Invalid preset")
+        require(TranslationSettings.resolveLlmUrl(clean.baseUrl) != null) { "Invalid LLM API URL" }
+        val updated = _settings.value.llmPresets.filterNot { it.name.equals(clean.name, ignoreCase = true) } + clean
+        val next = _settings.value.copy(llmPresets = updated)
+        persistSettings(next)
+        _settings.value = next
+    }
+
+    @Synchronized
+    fun deleteLlmPreset(name: String) {
+        val updated = _settings.value.llmPresets.filterNot { it.name.equals(name.trim(), ignoreCase = true) }
+        val next = _settings.value.copy(llmPresets = updated)
+        persistSettings(next)
+        _settings.value = next
+    }
+
+    suspend fun fetchLlmModels(baseUrl: String, apiKey: String): Result<List<String>> = withContext(Dispatchers.IO) {
+        try {
+            val url = TranslationSettings.resolveLlmModelsUrl(baseUrl) ?: error("Invalid LLM API URL")
+            val trimmedKey = apiKey.trim()
+            val req = Request.Builder().url(url)
+                .header("Accept", "application/json")
+                .apply { if (trimmedKey.isNotEmpty()) header("Authorization", "Bearer $trimmedKey") }
+                .build()
+            val models = parseLlmModelsJson(executeChecked(req))
+            if (models.isEmpty()) error("No models found")
+            Result.success(models)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
     }
 
     suspend fun translate(
@@ -520,6 +594,27 @@ class TextTranslator private constructor(
                 else -> return null
             }
             return THINK_TAG_REGEX.replace(raw, "").trim().takeIf { it.isNotEmpty() }
+        }
+
+        internal fun parseLlmModelsJson(body: String): List<String> {
+            val root = runCatching { JsonParser.parseString(body) }.getOrNull() ?: return emptyList()
+            val array = when {
+                root.isJsonArray -> root.asJsonArray
+                root.isJsonObject -> root.asJsonObject.getAsJsonArray("data")
+                    ?: root.asJsonObject.getAsJsonArray("models")
+                else -> null
+            } ?: return emptyList()
+            return array.mapNotNull { el ->
+                when {
+                    el.isJsonPrimitive -> el.asString
+                    el.isJsonObject -> {
+                        val obj = el.asJsonObject
+                        obj.get("id")?.takeIf { it.isJsonPrimitive }?.asString
+                            ?: obj.get("name")?.takeIf { it.isJsonPrimitive }?.asString
+                    }
+                    else -> null
+                }?.trim()?.takeIf { it.isNotEmpty() }
+            }.distinct().sorted()
         }
 
         internal fun extractErrorMessage(body: String): String? {

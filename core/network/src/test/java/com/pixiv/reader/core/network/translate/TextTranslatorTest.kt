@@ -49,6 +49,11 @@ class TextTranslatorTest {
         assertEquals("https://api.deepseek.com/v1/chat/completions", TranslationSettings.resolveLlmUrl("https://api.deepseek.com/v1/chat/completions"))
         assertEquals("https://example.com/custom", TranslationSettings.resolveLlmUrl("https://example.com/custom#"))
         assertNull(TranslationSettings.resolveLlmUrl("ftp://bad"))
+        assertEquals("https://api.openai.com/v1/models", TranslationSettings.resolveLlmModelsUrl("https://api.openai.com"))
+        assertEquals("https://api.openai.com/v1/models", TranslationSettings.resolveLlmModelsUrl("https://api.openai.com/v1/chat/completions"))
+        assertEquals("https://generativelanguage.googleapis.com/v1beta/openai/models", TranslationSettings.resolveLlmModelsUrl("https://generativelanguage.googleapis.com/v1beta/openai"))
+        assertEquals(listOf("deepseek-chat", "gpt-4o-mini"), TextTranslator.parseLlmModelsJson("""{"data":[{"id":"gpt-4o-mini"},{"id":"deepseek-chat"},{"id":"gpt-4o-mini"}]}"""))
+        assertEquals(listOf("qwen2.5:7b"), TextTranslator.parseLlmModelsJson("""{"models":[{"name":"qwen2.5:7b"}]}"""))
         assertEquals("https://libre.example.com/translate", TranslationSettings.resolveLibreUrl("https://libre.example.com/"))
 
         val partial = TranslationSettings.fromJson("""{"provider":"custom_llm"}""")
@@ -82,6 +87,10 @@ class TextTranslatorTest {
                     url == "https://api.example.com/v1/chat/completions" -> {
                         lastLlmAuth = req.header("Authorization")
                         200 to """{"choices":[{"message":{"content":"LLM 译文"}}]}"""
+                    }
+                    url == "https://api.example.com/v1/models" -> {
+                        lastLlmAuth = req.header("Authorization")
+                        200 to """{"data":[{"id":"m-2"},{"id":"m-1"}]}"""
                     }
                     else -> 404 to "{}"
                 }
@@ -119,5 +128,16 @@ class TextTranslatorTest {
         assertEquals(llmDraft, persisted)
         assertEquals("LLM 译文", translator.translate("テスト").getOrThrow())
         assertFalse(translator.testTranslation(llmDraft.copy(llmModel = ""), "テスト").isSuccess)
+
+        // 预设保存、覆盖、删除与拉取模型
+        val preset = LlmPreset("MyLLM", "https://api.example.com/v1", "sk-test", "m-1", "")
+        translator.saveLlmPreset(preset)
+        assertEquals(listOf(preset), translator.settings.value.llmPresets)
+        translator.applySettings(TranslationSettings()) // 切换配置不丢失已保存预设
+        assertEquals(listOf(preset), translator.settings.value.llmPresets)
+        translator.deleteLlmPreset("MyLLM")
+        assertTrue(translator.settings.value.llmPresets.isEmpty())
+
+        assertEquals(listOf("m-1", "m-2"), translator.fetchLlmModels("https://api.example.com/v1", "sk-test").getOrThrow())
     }
 }

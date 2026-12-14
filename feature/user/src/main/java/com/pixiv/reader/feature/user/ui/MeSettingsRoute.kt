@@ -185,8 +185,11 @@ fun MeSettingsRoute(
                 item(key = category.routeValue) {
                     when (category) {
                         MeSettingsCategory.TRANSLATION -> MeTranslationSection(
-                            initial = translationSettings,
+                            settings = translationSettings,
                             onSave = viewModel::saveTranslationSettings,
+                            onSavePreset = viewModel::saveLlmPreset,
+                            onDeletePreset = viewModel::deleteLlmPreset,
+                            onFetchModels = viewModel::fetchLlmModels,
                             onTest = viewModel::testTranslation,
                         )
                         MeSettingsCategory.NETWORK -> MeNetworkSection(viewModel.networkSettings, viewModel::saveNetwork)

@@ -30,6 +30,7 @@ import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.network.session.SessionRepository
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.NetworkSettings
+import com.pixiv.reader.core.network.translate.LlmPreset
 import com.pixiv.reader.core.network.translate.TextTranslator
 import com.pixiv.reader.core.network.translate.TranslationSettings
 import com.pixiv.reader.core.network.translate.TranslationTestResult
@@ -85,6 +86,10 @@ class MeViewModel @Inject constructor(
 
     val translationSettings: StateFlow<TranslationSettings> = textTranslator.settings
     fun saveTranslationSettings(settings: TranslationSettings) = textTranslator.applySettings(settings)
+    fun saveLlmPreset(preset: LlmPreset) = textTranslator.saveLlmPreset(preset)
+    fun deleteLlmPreset(name: String) = textTranslator.deleteLlmPreset(name)
+    suspend fun fetchLlmModels(baseUrl: String, apiKey: String): Result<List<String>> =
+        textTranslator.fetchLlmModels(baseUrl, apiKey)
     suspend fun testTranslation(draft: TranslationSettings, sampleText: String): TranslationTestResult =
         textTranslator.testTranslation(draft, sampleText)
 
