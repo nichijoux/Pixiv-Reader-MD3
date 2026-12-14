@@ -61,6 +61,7 @@ enum class MeSettingsCategory(
 ) {
     APPEARANCE("appearance", R.string.me_settings_appearance_title),
     BROWSE("browse", R.string.me_settings_browse_title),
+    TRANSLATION("translation", R.string.me_settings_translation_title),
     NETWORK("network", R.string.network_title),
     PRIVACY("privacy", R.string.me_settings_privacy_title),
     DESKTOP_WALLPAPER("desktop_wallpaper", R.string.me_settings_desktop_wallpaper_title),
@@ -126,6 +127,7 @@ fun MeSettingsRoute(
     val autoWallpaperTarget by viewModel.autoWallpaperTarget.collectAsStateWithLifecycle()
     val autoWallpaperInterval by viewModel.autoWallpaperInterval.collectAsStateWithLifecycle()
     val autoWallpaperWifiOnly by viewModel.autoWallpaperWifiOnly.collectAsStateWithLifecycle()
+    val translationSettings by viewModel.translationSettings.collectAsStateWithLifecycle()
 
     val notificationHostState = rememberNotificationHostState()
     val scope = rememberCoroutineScope()
@@ -180,6 +182,11 @@ fun MeSettingsRoute(
             ) {
                 item(key = category.routeValue) {
                     when (category) {
+                        MeSettingsCategory.TRANSLATION -> MeTranslationSection(
+                            initial = translationSettings,
+                            onSave = viewModel::saveTranslationSettings,
+                            onTest = viewModel::testTranslation,
+                        )
                         MeSettingsCategory.NETWORK -> MeNetworkSection(viewModel.networkSettings, viewModel::saveNetwork)
                         MeSettingsCategory.APPEARANCE -> MeAppearanceSection(
                             themeMode = themeMode,

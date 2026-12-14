@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,8 +42,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.network.translate.TextTranslator
+import com.pixiv.reader.core.network.translate.TranslationProvider
+import com.pixiv.reader.core.network.translate.TranslationSettings
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -83,16 +87,20 @@ fun CaptionTranslateBlock(
     expandToggle: CaptionExpandToggle? = null,
 ) {
     val translator = LocalTextTranslator.current
+    val translationSettings = translator?.settings?.collectAsState()?.value ?: TranslationSettings()
+    val settingsKey = remember(translationSettings) {
+        translationSettings.cacheKeyPrefix(translationSettings.effectiveTargetLang())
+    }
     val plainText = remember(rawHtml) { extractPlainTextFromCaptionHtml(rawHtml) }
     val canTranslate = translator != null && plainText.isNotBlank()
     if (!canTranslate && expandToggle == null) return
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var translated by remember(rawHtml) { mutableStateOf<String?>(null) }
-    var visible by remember(rawHtml) { mutableStateOf(false) }
-    var loading by remember(rawHtml) { mutableStateOf(false) }
-    var failed by remember(rawHtml) { mutableStateOf(false) }
+    var translated by remember(rawHtml, settingsKey) { mutableStateOf<String?>(null) }
+    var visible by remember(rawHtml, settingsKey) { mutableStateOf(false) }
+    var loading by remember(rawHtml, settingsKey) { mutableStateOf(false) }
+    var failed by remember(rawHtml, settingsKey) { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -167,8 +175,12 @@ fun CaptionTranslateBlock(
                     .clip(AppShapes.small)
                     .clickable(role = Role.Button) {
                         runCatching {
+                            val targetLang = translationSettings.effectiveTargetLang()
                             context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(TextTranslator.webTranslateUrl(plainText))),
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(TextTranslator.webTranslateUrl(plainText, targetLang)),
+                                ),
                             )
                         }
                     }
@@ -190,12 +202,26 @@ fun CaptionTranslateBlock(
                     .padding(Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
-                Text(
-                    text = stringResource(R.string.translate_result_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    Text(
+                        text = stringResource(R.string.translate_result_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = translationEngineTag(translationSettings),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
                     text = translated.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
@@ -246,4 +272,12 @@ private fun CaptionActionPill(
             color = contentColor,
         )
     }
+}
+
+private fun translationEngineTag(settings: TranslationSettings): String = when (settings.providerEnum) {
+    TranslationProvider.GOOGLE -> "Google"
+    TranslationProvider.MICROSOFT -> "Bing"
+    TranslationProvider.MYMEMORY -> "MyMemory"
+    TranslationProvider.LIBRE_TRANSLATE -> "LibreTranslate"
+    TranslationProvider.CUSTOM_LLM -> settings.llmModel.trim().ifEmpty { "LLM" }
 }

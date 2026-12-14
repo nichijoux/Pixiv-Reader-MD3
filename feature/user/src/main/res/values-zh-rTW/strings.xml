@@ -493,4 +493,25 @@
     <string name="network_reset_done">已恢復預設，點擊儲存生效</string>
     <string name="network_invalid">設定有誤，請檢查主機、連接埠或鏡像網域</string>
     <string name="network_reset">還原預設值</string>
+    <string name="me_settings_translation_title">翻譯設定</string>
+    <string name="translation_provider_section">翻譯介面</string>
+    <string name="translation_provider_google">Google 翻譯</string>
+    <string name="translation_provider_google_desc">預設免金鑰，部分網路環境需代理</string>
+    <string name="translation_provider_microsoft">微軟翻譯</string>
+    <string name="translation_provider_microsoft_desc">免費免金鑰，直連穩定</string>
+    <string name="translation_provider_mymemory_desc">免費公開介面，自動分段翻譯</string>
+    <string name="translation_provider_libre_desc">開源免費協定，支援自訂執行個體</string>
+    <string name="translation_provider_llm">自訂 LLM</string>
+    <string name="translation_provider_llm_desc">OpenAI 相容介面（DeepSeek / Ollama 等）</string>
+    <string name="translation_endpoint">介面位址</string>
+    <string name="translation_api_key_optional">API Key（選填）</string>
+    <string name="translation_llm_model">模型名稱</string>
+    <string name="translation_llm_prompt">系統提示詞（選填）</string>
+    <string name="translation_llm_hint">自動補全 /chat/completions；尾端加 # 強制原樣請求</string>
+    <string name="translation_target_label">目標語言</string>
+    <string name="translation_target_auto">跟隨應用程式語言</string>
+    <string name="translation_test_action">測試翻譯</string>
+    <string name="translation_test_ok">翻譯成功 · %1$d ms</string>
+    <string name="translation_test_failed">翻譯失敗</string>
+    <string name="translation_invalid">設定有誤，請檢查介面位址與模型名稱</string>
 </resources>

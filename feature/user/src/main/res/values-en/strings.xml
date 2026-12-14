@@ -493,4 +493,25 @@
     <string name="network_reset_done">Reset to defaults; tap Save to apply</string>
     <string name="network_invalid">Invalid settings; check host, port or mirror</string>
     <string name="network_reset">Restore defaults</string>
+    <string name="me_settings_translation_title">Translation</string>
+    <string name="translation_provider_section">Translation provider</string>
+    <string name="translation_provider_google">Google Translate</string>
+    <string name="translation_provider_google_desc">Default keyless engine; may require a proxy</string>
+    <string name="translation_provider_microsoft">Microsoft Translator</string>
+    <string name="translation_provider_microsoft_desc">Free keyless engine with direct access</string>
+    <string name="translation_provider_mymemory_desc">Free public REST API with auto chunking</string>
+    <string name="translation_provider_libre_desc">Open-source protocol; supports custom instances</string>
+    <string name="translation_provider_llm">Custom LLM</string>
+    <string name="translation_provider_llm_desc">OpenAI-compatible API (DeepSeek / Ollama, etc.)</string>
+    <string name="translation_endpoint">Endpoint URL</string>
+    <string name="translation_api_key_optional">API Key (Optional)</string>
+    <string name="translation_llm_model">Model name</string>
+    <string name="translation_llm_prompt">System prompt (Optional)</string>
+    <string name="translation_llm_hint">Auto-appends /chat/completions; trailing # keeps exact URL</string>
+    <string name="translation_target_label">Target language</string>
+    <string name="translation_target_auto">Follow app language</string>
+    <string name="translation_test_action">Test</string>
+    <string name="translation_test_ok">Succeeded · %1$d ms</string>
+    <string name="translation_test_failed">Translation failed</string>
+    <string name="translation_invalid">Invalid settings; check URL and model name</string>
 </resources>

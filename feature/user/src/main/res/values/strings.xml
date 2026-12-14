@@ -493,4 +493,25 @@
     <string name="network_reset_done">已恢复默认，点击保存生效</string>
     <string name="network_invalid">配置有误，请检查主机、端口或镜像域名</string>
     <string name="network_reset">恢复默认设置</string>
+    <string name="me_settings_translation_title">翻译设置</string>
+    <string name="translation_provider_section">翻译接口</string>
+    <string name="translation_provider_google">Google 翻译</string>
+    <string name="translation_provider_google_desc">默认免 Key，部分网络环境需代理</string>
+    <string name="translation_provider_microsoft">微软翻译</string>
+    <string name="translation_provider_microsoft_desc">免费免 Key，直连稳定</string>
+    <string name="translation_provider_mymemory_desc">免费公开接口，自动分段翻译</string>
+    <string name="translation_provider_libre_desc">开源免费协议，支持自定义实例</string>
+    <string name="translation_provider_llm">自定义 LLM</string>
+    <string name="translation_provider_llm_desc">OpenAI 兼容接口（DeepSeek / Ollama 等）</string>
+    <string name="translation_endpoint">接口地址</string>
+    <string name="translation_api_key_optional">API Key（可选）</string>
+    <string name="translation_llm_model">模型名称</string>
+    <string name="translation_llm_prompt">系统提示词（可选）</string>
+    <string name="translation_llm_hint">自动补全 /chat/completions；末尾加 # 强制原样请求</string>
+    <string name="translation_target_label">目标语言</string>
+    <string name="translation_target_auto">跟随应用语言</string>
+    <string name="translation_test_action">测试翻译</string>
+    <string name="translation_test_ok">翻译成功 · %1$d ms</string>
+    <string name="translation_test_failed">翻译失败</string>
+    <string name="translation_invalid">配置有误，请检查接口地址与模型名称</string>
 </resources>

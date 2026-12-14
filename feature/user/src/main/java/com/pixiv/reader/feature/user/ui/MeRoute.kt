@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wallpaper
@@ -104,6 +105,7 @@ fun MeRoute(
     val autoWallpaperInterval by viewModel.autoWallpaperInterval.collectAsStateWithLifecycle()
     val cacheSize by viewModel.cacheSize.collectAsStateWithLifecycle()
     val novelExportDir by viewModel.novelExportDir.collectAsStateWithLifecycle()
+    val translationSettings by viewModel.translationSettings.collectAsStateWithLifecycle()
 
     val notificationHostState = rememberNotificationHostState()
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -127,6 +129,7 @@ fun MeRoute(
 
     val appearanceSummary = "${themeModeLabel(themeMode)} · ${appearanceLanguageLabel(appLanguage)}"
     val browseSummary = "${viewerOrientationLabel(viewerOrientation)} · ${followSortModeLabel(followSortMode)}"
+    val translationSummary = translationSettingsSummary(translationSettings)
     val privacySummary = buildList {
         if (hideR18) add(stringResource(R.string.me_settings_filter_r18_short))
         if (hideAi) add(stringResource(R.string.me_settings_filter_ai_short))
@@ -278,6 +281,13 @@ fun MeRoute(
                             description = browseSummary,
                             accent = SettingAccentBlue,
                             onClick = { onOpenSettings(MeSettingsCategory.BROWSE) },
+                        ),
+                        SettingsCardItem(
+                            icon = Icons.Filled.Translate,
+                            title = stringResource(R.string.me_settings_translation_title),
+                            description = translationSummary,
+                            accent = SettingAccentAmber,
+                            onClick = { onOpenSettings(MeSettingsCategory.TRANSLATION) },
                         ),
                         SettingsCardItem(
                             Icons.Filled.Language,

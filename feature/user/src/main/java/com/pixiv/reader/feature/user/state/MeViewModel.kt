@@ -30,6 +30,9 @@ import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.network.session.SessionRepository
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.NetworkSettings
+import com.pixiv.reader.core.network.translate.TextTranslator
+import com.pixiv.reader.core.network.translate.TranslationSettings
+import com.pixiv.reader.core.network.translate.TranslationTestResult
 import com.pixiv.reader.core.network.update.AppRelease
 import com.pixiv.reader.core.network.update.AppUpdateChecker
 import com.pixiv.reader.core.network.update.AppUpdateDownloader
@@ -65,6 +68,7 @@ class MeViewModel @Inject constructor(
     private val readingProgressDao: ReadingProgressDao,
     private val fanboxRepository: FanboxRepository,
     private val localDataBackupManager: LocalDataBackupManager,
+    private val textTranslator: TextTranslator,
 ) : MessageViewModel() {
 
     private val appContext: Context = context.applicationContext
@@ -78,6 +82,11 @@ class MeViewModel @Inject constructor(
 
     val networkSettings get() = repository.settings
     fun saveNetwork(settings: NetworkSettings) = repository.applyNetwork(settings)
+
+    val translationSettings: StateFlow<TranslationSettings> = textTranslator.settings
+    fun saveTranslationSettings(settings: TranslationSettings) = textTranslator.applySettings(settings)
+    suspend fun testTranslation(draft: TranslationSettings, sampleText: String): TranslationTestResult =
+        textTranslator.testTranslation(draft, sampleText)
 
     /**
      * 存在 ≠ 有效：cookie 过期后原生首页按 401 引导重登（FanboxHomeViewModel）。

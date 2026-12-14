@@ -1,7 +1,14 @@
 package com.pixiv.reader.core.network.translate
 
 import java.util.Locale
+import kotlinx.coroutines.test.runTest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,27 +16,108 @@ import org.junit.Test
 class TextTranslatorTest {
 
     @Test
-    fun `parseGoogleTranslateJson joins multi-sentence segments`() {
-        val raw = """[[["你好，世界。","Hello, world.",null,null,1],["第二句。","Second sentence.",null,null,1]],null,"en"]"""
-        assertEquals("你好，世界。第二句。", TextTranslator.parseGoogleTranslateJson(raw))
-    }
-
-    @Test
-    fun `parseGoogleTranslateJson returns null for invalid json`() {
+    fun `parsers handle google microsoft mymemory libre and llm payloads`() {
+        assertEquals(
+            "你好，世界。第二句。",
+            TextTranslator.parseGoogleTranslateJson("""[[["你好，世界。","Hello",null,null,1],["第二句。","Two",null,null,1]],null,"en"]"""),
+        )
         assertNull(TextTranslator.parseGoogleTranslateJson("not json"))
         assertNull(TextTranslator.parseGoogleTranslateJson("[]"))
+
+        assertEquals(
+            "你好世界",
+            TextTranslator.parseMicrosoftTranslateJson("""[{"translations":[{"text":"你好世界","to":"zh-Hans"}]}]"""),
+        )
+        assertEquals(
+            "Rock & Roll's",
+            TextTranslator.parseMyMemoryJson("""{"responseData":{"translatedText":"Rock &amp; Roll&#39;s"},"responseStatus":200}"""),
+        )
+        assertTrue(runCatching {
+            TextTranslator.parseMyMemoryJson("""{"responseStatus":403,"responseDetails":"LIMIT"}""")
+        }.isFailure)
+
+        assertEquals("你好", TextTranslator.parseLibreTranslateJson("""{"translatedText":"你好"}"""))
+        assertEquals("翻译结果", TextTranslator.parseLlmTranslateJson("""{"choices":[{"message":{"content":"<think>x</think>\n翻译结果"}}]}"""))
+        assertEquals("AB", TextTranslator.parseLlmTranslateJson("""{"choices":[{"message":{"content":[{"type":"text","text":"A"},{"type":"text","text":"B"}]}}]}"""))
+        assertEquals("Invalid key", TextTranslator.extractErrorMessage("""{"error":{"message":"Invalid key"}}"""))
     }
 
     @Test
-    fun `targetLangForLocale distinguishes simplified traditional and english`() {
+    fun `url resolution validation and language helpers work`() {
+        assertEquals("https://api.openai.com/v1/chat/completions", TranslationSettings.resolveLlmUrl("https://api.openai.com"))
+        assertEquals("https://api.openai.com/v1/chat/completions", TranslationSettings.resolveLlmUrl("https://api.openai.com/v1/"))
+        assertEquals("https://api.deepseek.com/v1/chat/completions", TranslationSettings.resolveLlmUrl("https://api.deepseek.com/v1/chat/completions"))
+        assertEquals("https://example.com/custom", TranslationSettings.resolveLlmUrl("https://example.com/custom#"))
+        assertNull(TranslationSettings.resolveLlmUrl("ftp://bad"))
+        assertEquals("https://libre.example.com/translate", TranslationSettings.resolveLibreUrl("https://libre.example.com/"))
+
+        val partial = TranslationSettings.fromJson("""{"provider":"custom_llm"}""")
+        assertEquals(TranslationProvider.CUSTOM_LLM, partial.providerEnum)
+        assertEquals("", partial.llmApiKey)
+        assertTrue(partial.copy(llmModel = "").validate().isFailure)
+        assertTrue(partial.copy(llmBaseUrl = "http://127.0.0.1:11434/v1", llmModel = "qwen2.5:7b").validate().isSuccess)
+
         assertEquals("zh-CN", TextTranslator.targetLangForLocale(Locale.SIMPLIFIED_CHINESE))
         assertEquals("zh-TW", TextTranslator.targetLangForLocale(Locale.TRADITIONAL_CHINESE))
         assertEquals("en", TextTranslator.targetLangForLocale(Locale.US))
+        assertTrue(TextTranslator.webTranslateUrl("こんにちは", "zh-CN").startsWith("https://translate.google.com/?sl=auto&tl=zh-CN&text="))
+        assertEquals("ja", TextTranslator.detectSourceLangForMyMemory("こんにちは", "zh-CN"))
+        assertEquals(listOf("a\nb", "c\nd"), TextTranslator.splitTextIntoChunks("a\nb\nc\nd", 4))
     }
 
     @Test
-    fun `webTranslateUrl encodes query text`() {
-        val url = TextTranslator.webTranslateUrl("こんにちは", "zh-CN")
-        assertTrue(url.startsWith("https://translate.google.com/?sl=auto&tl=zh-CN&text="))
+    fun `translate caches results retries expired microsoft token and isolates draft tests`() = runTest {
+        var msAuthCalls = 0
+        var msTranslateCalls = 0
+        var lastLlmAuth: String? = null
+        val jsonType = "application/json; charset=utf-8".toMediaType()
+        val mockClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val url = req.url.toString()
+                val (code, body) = when {
+                    url.startsWith("https://edge.microsoft.com/translate/auth") -> 200 to "tok-${++msAuthCalls}"
+                    url.startsWith("https://api-edge.cognitive.microsofttranslator.com/translate") ->
+                        if (++msTranslateCalls == 1) 401 to """{"error":"expired"}""" else 200 to """[{"translations":[{"text":"微软译文"}]}]"""
+                    url == "https://api.example.com/v1/chat/completions" -> {
+                        lastLlmAuth = req.header("Authorization")
+                        200 to """{"choices":[{"message":{"content":"LLM 译文"}}]}"""
+                    }
+                    else -> 404 to "{}"
+                }
+                Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(code).message("OK")
+                    .body(body.toResponseBody(jsonType)).build()
+            }
+            .build()
+
+        var persisted: TranslationSettings? = null
+        val translator = TextTranslator(
+            initialSettings = TranslationSettings(provider = TranslationProvider.MICROSOFT.id, targetLanguage = "zh-CN"),
+            client = mockClient,
+            persistSettings = { persisted = it },
+        )
+
+        assertEquals("微软译文", translator.translate("テスト").getOrThrow())
+        assertEquals(2, msAuthCalls)
+        assertEquals("微软译文", translator.translate("テスト").getOrThrow())
+        assertEquals(2, msTranslateCalls)
+
+        val llmDraft = TranslationSettings(
+            provider = TranslationProvider.CUSTOM_LLM.id,
+            targetLanguage = "zh-CN",
+            llmBaseUrl = "https://api.example.com/v1",
+            llmApiKey = "sk-test",
+            llmModel = "test-model",
+        )
+        val probe = translator.testTranslation(llmDraft, "テスト")
+        assertTrue(probe.isSuccess)
+        assertEquals("LLM 译文", probe.translatedText)
+        assertEquals("Bearer sk-test", lastLlmAuth)
+        assertEquals(TranslationProvider.MICROSOFT, translator.settings.value.providerEnum)
+
+        translator.applySettings(llmDraft)
+        assertEquals(llmDraft, persisted)
+        assertEquals("LLM 译文", translator.translate("テスト").getOrThrow())
+        assertFalse(translator.testTranslation(llmDraft.copy(llmModel = ""), "テスト").isSuccess)
     }
 }
