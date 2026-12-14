@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.ThemeMode
+import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.common.ui.useRail
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
@@ -196,26 +198,32 @@ fun AppearanceSetupScreen(
                             ),
                         )
                     } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .statusBarsPadding()
-                                .padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            TextButton(
-                                onClick = {
-                                    haptic(PixivHaptics.HapticCue.SELECT)
-                                    onSkip()
-                                },
-                                enabled = !saving,
+                            Row(
+                                modifier = Modifier
+                                    .widthIn(max = MAX_CONTENT_WIDTH_DP.dp)
+                                    .fillMaxWidth()
+                                    .statusBarsPadding()
+                                    .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = stringResource(R.string.onboarding_skip),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                TextButton(
+                                    onClick = {
+                                        haptic(PixivHaptics.HapticCue.SELECT)
+                                        onSkip()
+                                    },
+                                    enabled = !saving,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.onboarding_skip),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -230,9 +238,13 @@ fun AppearanceSetupScreen(
                             HorizontalDivider(
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                             )
-                            AdaptiveContentBox {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Column(
                                     modifier = Modifier
+                                        .widthIn(max = MAX_CONTENT_WIDTH_DP.dp)
                                         .fillMaxWidth()
                                         .navigationBarsPadding()
                                         .padding(horizontal = Spacing.lg, vertical = Spacing.md),
