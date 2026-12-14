@@ -150,4 +150,6 @@
     <string name="card_msg_tag_unmuted">已取消封鎖標籤 #%1$s</string>
     <string name="card_msg_bookmark_saved">收藏設定已更新</string>
     <string name="card_msg_bookmark_failed">更新收藏失敗：%1$s</string>
+    <string name="illust_card_mode_compact">已切換為純圖緊湊卡片</string>
+    <string name="illust_card_mode_full">已切換為完整資訊卡片</string>
 </resources>

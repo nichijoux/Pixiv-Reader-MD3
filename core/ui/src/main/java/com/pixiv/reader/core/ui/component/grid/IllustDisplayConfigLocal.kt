@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import com.pixiv.api.model.Illust
@@ -12,6 +13,9 @@ import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 
 val LocalIllustDisplayConfig = compositionLocalOf { IllustDisplayConfig() }
+
+/** 切换纯图紧凑卡片偏好的宿主回调（由 MainActivity 注入并持久化）。 */
+val LocalOnCompactCardChange = staticCompositionLocalOf<((Boolean) -> Unit)?> { null }
 
 @Composable
 fun rememberWaterfallGridCells(defaultMinColumnWidth: Dp): StaggeredGridCells {

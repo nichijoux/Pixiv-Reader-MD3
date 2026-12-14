@@ -74,6 +74,7 @@ fun IllustWaterfallGrid(
     selectionMode: Boolean = false,
     selectedIds: Set<Long> = emptySet(),
     onToggleSelect: ((Long) -> Unit)? = null,
+    pinchToToggleCompactCard: Boolean = false,
 ) {
     val contentFilter = LocalContentFilter.current
     val visibleIllusts = remember(illusts, contentFilter) {
@@ -105,7 +106,9 @@ fun IllustWaterfallGrid(
     LazyVerticalStaggeredGrid(
         state = gridState,
         columns = rememberWaterfallGridCells(minColumnWidth),
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .pinchToToggleCompactCard(enabled = pinchToToggleCompactCard && !selectionMode),
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalItemSpacing = Spacing.sm,

@@ -115,6 +115,7 @@ import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.LocalFavoriteActions
 import com.pixiv.reader.core.ui.component.detail.LocalSharedTransitionScope
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
+import com.pixiv.reader.core.ui.component.grid.LocalOnCompactCardChange
 import com.pixiv.reader.core.ui.component.text.LocalTextTranslator
 import com.pixiv.reader.core.ui.theme.Spacing
 import dagger.hilt.android.AndroidEntryPoint
@@ -354,6 +355,23 @@ class MainActivity : ComponentActivity() {
             val waterfallColumnsPortrait by userPreferences.waterfallColumnsPortrait.collectAsStateWithLifecycle(initialValue = 0)
             val waterfallColumnsLandscape by userPreferences.waterfallColumnsLandscape.collectAsStateWithLifecycle(initialValue = 0)
             val illustCompactCard by userPreferences.illustCompactCard.collectAsStateWithLifecycle(initialValue = false)
+            var pendingCompactCard by remember { mutableStateOf<Boolean?>(null) }
+            LaunchedEffect(illustCompactCard, pendingCompactCard) {
+                if (pendingCompactCard == illustCompactCard) pendingCompactCard = null
+            }
+            val effectiveCompactCard = pendingCompactCard ?: illustCompactCard
+            val onCompactCardChange = remember {
+                { compact: Boolean ->
+                    pendingCompactCard = compact
+                    lifecycleScope.launch {
+                        runCatching { userPreferences.setIllustCompactCard(compact) }
+                            .onFailure {
+                                if (pendingCompactCard == compact) pendingCompactCard = null
+                            }
+                    }
+                    Unit
+                }
+            }
             val thumbImageQuality by userPreferences.thumbImageQuality.collectAsStateWithLifecycle(initialValue = ThumbImageQuality.MEDIUM)
             val detailImageQuality by userPreferences.detailImageQuality.collectAsStateWithLifecycle(initialValue = DetailImageQuality.LARGE)
             val doubleTapBookmark by userPreferences.doubleTapBookmark.collectAsStateWithLifecycle(initialValue = true)
@@ -410,12 +428,13 @@ class MainActivity : ComponentActivity() {
                     LocalIllustDisplayConfig provides IllustDisplayConfig(
                         portraitColumns = waterfallColumnsPortrait,
                         landscapeColumns = waterfallColumnsLandscape,
-                        compactCard = illustCompactCard,
+                        compactCard = effectiveCompactCard,
                         thumbQuality = thumbImageQuality,
                         detailQuality = detailImageQuality,
                         isUnmeteredNetwork = isUnmetered,
                         doubleTapBookmark = doubleTapBookmark,
                     ),
+                    LocalOnCompactCardChange provides onCompactCardChange,
                     LocalIsOnline provides isOnline,
                     LocalOpenDownloads provides (if (isLoggedIn) ::openDownloadsRoute else null),
                     LocalVolumeKeyDispatcher provides volumeKeyDispatcher,

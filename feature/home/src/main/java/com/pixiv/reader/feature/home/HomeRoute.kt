@@ -392,6 +392,7 @@ private fun HomeFeedContent(
                     onOpenUser = onOpenUser,
                     onTagClick = onSearchTag,
                     scrollToTopKey = scrollToTopKey,
+                    pinchToToggleCompactCard = true,
                 )
             }
         }

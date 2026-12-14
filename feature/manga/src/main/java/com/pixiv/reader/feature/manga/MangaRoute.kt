@@ -327,6 +327,7 @@ private fun MangaContentList(
             header = rankingBanner,
             onTagClick = onTagClick,
             scrollToTopKey = scrollToTopKey,
+            pinchToToggleCompactCard = true,
         )
     }
 }
