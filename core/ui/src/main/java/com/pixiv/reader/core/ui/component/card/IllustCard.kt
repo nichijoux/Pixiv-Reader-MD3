@@ -130,7 +130,7 @@ fun IllustCard(
         targetId = illust.id,
         title = { illust.title },
         payload = { gson.toJson(illust) },
-        coverUrl = { illust.image_urls?.square_medium ?: illust.image_urls?.medium },
+        coverUrl = { coverUrl },
         authorId = illust.user?.id,
         authorName = { illust.user?.name },
         onClick = {

@@ -14,13 +14,9 @@
     <string name="card_target_illust">插画</string>
     <string name="card_target_novel">小说</string>
     <string name="card_action_read_later">稍后再看</string>
-    <string name="card_action_read_later_desc">暂存到稍后再看列表，方便后续查看</string>
     <string name="card_action_read_later_remove">移出稍后再看</string>
-    <string name="card_action_read_later_remove_desc">从稍后再看列表中移出该作品</string>
     <string name="card_action_block">屏蔽</string>
-    <string name="card_action_block_desc">本地打码隐藏，不会上报至 Pixiv</string>
     <string name="card_action_unblock">取消屏蔽</string>
-    <string name="card_action_unblock_desc">恢复正常显示该作品</string>
     <string name="card_blocked_badge">已屏蔽</string>
     <string name="card_blocked_reveal_hint">轻点显示</string>
     <!-- 长按动作成功提示 -->
@@ -88,9 +84,7 @@
     <string name="select_mode_add_bookmarks">批量收藏</string>
     <string name="select_mode_action_bookmark">收藏</string>
     <string name="card_action_block_author">本地屏蔽该画师</string>
-    <string name="card_action_block_author_desc">仅在本地折叠该画师的全部作品，不占官方拉黑名额</string>
     <string name="card_action_unblock_author">取消本地屏蔽该画师</string>
-    <string name="card_action_unblock_author_desc">恢复该画师作品的正常显示</string>
     <string name="card_msg_author_blocked">已在本地屏蔽该画师</string>
     <string name="card_msg_author_unblocked">已取消本地屏蔽该画师</string>
     <string name="translate_action">翻译</string>
@@ -142,14 +136,11 @@
     <string name="cmd_search_keyword">搜索“%1$s”</string>
     <string name="card_heart_long_press_cd">打开收藏设置</string>
     <string name="card_action_download">一键下载原图</string>
-    <string name="card_action_download_desc">立即加入后台下载队列</string>
     <string name="card_action_bookmark_edit">收藏设置</string>
-    <string name="card_action_bookmark_edit_desc">选择公开 / 私密可见性与收藏标签</string>
     <string name="card_action_copy_id">复制 ID</string>
     <string name="card_action_copy_link">复制链接</string>
     <string name="card_action_share">分享</string>
     <string name="card_action_mute_tags">按标签屏蔽</string>
-    <string name="card_action_mute_tags_desc">点选标签加入或移出本地过滤列表</string>
     <string name="card_msg_id_copied">已复制作品 ID：%1$d</string>
     <string name="card_msg_link_copied">已复制作品链接</string>
     <string name="card_msg_download_enqueued">已加入下载队列</string>

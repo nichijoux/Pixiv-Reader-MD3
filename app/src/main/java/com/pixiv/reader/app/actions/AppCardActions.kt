@@ -112,12 +112,14 @@ class AppCardActions @Inject constructor(
             if (key in _readLaterIds.value) {
                 readLaterDao.deleteByTarget(target.targetType, target.targetId)
             } else {
+                // 仅在新增落库分支于 Dispatchers.Default 延迟序列化快照，避免长按弹窗时阻塞主线程
+                val payload = target.resolvePayloadJson()
                 readLaterDao.replaceTop(
                     ReadLaterEntity(
                         targetType = target.targetType,
                         targetId = target.targetId,
                         title = target.title,
-                        payloadJson = target.payloadJson,
+                        payloadJson = payload,
                     ),
                 )
             }

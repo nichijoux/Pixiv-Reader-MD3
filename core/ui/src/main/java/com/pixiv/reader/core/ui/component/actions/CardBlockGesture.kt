@@ -121,7 +121,7 @@ internal fun rememberCardBlockGesture(
                         targetType = targetType,
                         targetId = targetId,
                         title = title(),
-                        payloadJson = payload(),
+                        payloadProvider = payload,
                         coverUrl = coverUrl(),
                         authorId = authorId,
                         authorName = authorName(),
