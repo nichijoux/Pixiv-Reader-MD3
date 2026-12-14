@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.reader.ui
 
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.LocalActivity
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -16,7 +17,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -29,10 +32,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,15 +51,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -74,14 +88,19 @@ import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
+import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.ImageScrim
+import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.reader.R
+import com.pixiv.reader.feature.reader.state.ReaderFontSizeRange
 import com.pixiv.reader.feature.reader.state.ReaderLoadState
 import com.pixiv.reader.feature.reader.state.ReaderPanel
 import com.pixiv.reader.feature.reader.state.ReaderSource
@@ -99,6 +118,9 @@ import com.pixiv.reader.feature.reader.state.readerTapZone
 import com.pixiv.reader.feature.reader.state.spreadIndexForChar
 import com.pixiv.reader.feature.reader.state.toggle
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -116,6 +138,7 @@ private fun Modifier.quickTap(onTap: (Offset, Size) -> Unit): Modifier =
                 // awaitPointerEvent 默认 Main pass：下层 Pager/LazyColumn/卷页 消费的移动事件仍可见，
                 // 翻页/滚动手势的松手 up 不会因消费被跳过 → 配合下方移动判定取消误判点击
                 val event = awaitPointerEvent()
+                if (event.changes.size > 1) break
                 val change = event.changes.firstOrNull { it.id == down.id } ?: continue
                 if (change.changedToUpIgnoreConsumed()) {
                     // 抬起：按住时长 < 长按阈值 且 无移动 → 快速点击
@@ -294,26 +317,71 @@ fun ReaderRoute(
     }
 
     val readerScope = rememberCoroutineScope()
-    // 翻页模式：把 pagerState 提到外层，供左右边缘点击翻页与 HorizontalPager 共用
+    val volumeKeyDispatcher = LocalVolumeKeyDispatcher.current
+    // 翻页模式：把 pagerState 提到外层，供左右边缘点击、键盘与音量键共用
     val pagerStateRef =
         remember { mutableStateOf<androidx.compose.foundation.pager.PagerState?>(null) }
+    val simTurnRef = remember { mutableStateOf<Pair<() -> Unit, () -> Unit>?>(null) }
 
     val turnPrevPage: () -> Unit = {
-        val ps = pagerStateRef.value
-        if (ps != null && ps.currentPage > 0) {
-            readerScope.launch { ps.animateScrollToPage(ps.currentPage - 1, animationSpec = tween(220)) }
-        } else if (ps != null) {
-            onPrevChapterRequest()
+        if (prefs.pageMode == ReaderPageMode.SIMULATION) {
+            simTurnRef.value?.first?.invoke()
+        } else {
+            val ps = pagerStateRef.value
+            if (ps != null && ps.currentPage > 0) {
+                readerScope.launch { ps.animateScrollToPage(ps.currentPage - 1, animationSpec = tween(220)) }
+            } else if (ps != null) {
+                onPrevChapterRequest()
+            }
         }
     }
     val turnNextPage: () -> Unit = {
-        val ps = pagerStateRef.value
-        if (ps != null && ps.currentPage < ps.pageCount - 1) {
-            readerScope.launch { ps.animateScrollToPage(ps.currentPage + 1, animationSpec = tween(220)) }
-        } else if (ps != null) {
-            onNextChapterRequest()
+        if (prefs.pageMode == ReaderPageMode.SIMULATION) {
+            simTurnRef.value?.second?.invoke()
+        } else {
+            val ps = pagerStateRef.value
+            if (ps != null && ps.currentPage < ps.pageCount - 1) {
+                readerScope.launch { ps.animateScrollToPage(ps.currentPage + 1, animationSpec = tween(220)) }
+            } else if (ps != null) {
+                onNextChapterRequest()
+            }
         }
     }
+
+    val currentTurnPrev by rememberUpdatedState(turnPrevPage)
+    val currentTurnNext by rememberUpdatedState(turnNextPage)
+    DisposableEffect(volumeKeyDispatcher, prefs.volumeKeyPaging, prefs.pageMode, activePanel, confirmClearFont) {
+        val enabled = volumeKeyDispatcher != null &&
+            prefs.volumeKeyPaging &&
+            prefs.pageMode != ReaderPageMode.SCROLL &&
+            activePanel == null &&
+            !confirmClearFont
+        if (!enabled) {
+            onDispose {}
+        } else {
+            val unregister = volumeKeyDispatcher.register { keyCode ->
+                when (keyCode) {
+                    AndroidKeyEvent.KEYCODE_VOLUME_DOWN -> { currentTurnNext(); true }
+                    AndroidKeyEvent.KEYCODE_VOLUME_UP -> { currentTurnPrev(); true }
+                    else -> false
+                }
+            }
+            onDispose { unregister() }
+        }
+    }
+
+    var gestureHud by remember { mutableStateOf<Pair<ImageVector, String>?>(null) }
+    var gestureHudActive by remember { mutableStateOf(false) }
+    LaunchedEffect(gestureHud, gestureHudActive) {
+        if (gestureHud != null && !gestureHudActive) {
+            delay(800)
+            gestureHud = null
+        }
+    }
+    val currentBrightness by rememberUpdatedState(prefs.brightness)
+    val currentFontSize by rememberUpdatedState(prefs.fontSize)
+    val currentBarsVisible by rememberUpdatedState(barsVisible)
+    val currentPageMode by rememberUpdatedState(prefs.pageMode)
 
     Box(
         modifier = Modifier
@@ -338,14 +406,14 @@ fun ReaderRoute(
                     }
                     !confirmClearFont && activePanel != ReaderPanel.SEARCH &&
                         (event.key == Key.DirectionRight || event.key == Key.PageDown || event.key == Key.Spacebar) -> {
-                        if (prefs.pageMode == ReaderPageMode.PAGINATE) {
+                        if (prefs.pageMode != ReaderPageMode.SCROLL) {
                             turnNextPage()
                             true
                         } else false
                     }
                     !confirmClearFont && activePanel != ReaderPanel.SEARCH &&
                         (event.key == Key.DirectionLeft || event.key == Key.PageUp) -> {
-                        if (prefs.pageMode == ReaderPageMode.PAGINATE) {
+                        if (prefs.pageMode != ReaderPageMode.SCROLL) {
                             turnPrevPage()
                             true
                         } else false
@@ -363,6 +431,81 @@ fun ReaderRoute(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                // 左边缘纵滑调亮度（仅翻页/仿真模式防与滚动冲突）+ 双指捏合调字号（全模式可用）
+                .pointerInput(Unit) {
+                    val touchSlop = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val startInLeftEdge = down.position.x < size.width * 0.16f
+                        var totalDx = 0f
+                        var totalDy = 0f
+                        var mode = 0 // 0=未定 1=亮度 2=捏合字号
+                        var dragBrightness = currentBrightness
+                        var pinchStartSize = currentFontSize
+                        var pinchScale = 1f
+                        var lastAppliedSize = currentFontSize
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val pressed = event.changes.filter { it.pressed }
+                                if (pressed.isEmpty()) break
+                                if (currentBarsVisible) break
+
+                                if (pressed.size >= 2) {
+                                    val zoom = event.calculateZoom()
+                                    if (zoom != 1f) {
+                                        pinchScale *= zoom
+                                        if (mode == 0 && abs(pinchScale - 1f) > 0.04f) {
+                                            mode = 2
+                                            pinchStartSize = currentFontSize
+                                            lastAppliedSize = pinchStartSize
+                                            gestureHudActive = true
+                                        }
+                                        if (mode == 2) {
+                                            event.changes.forEach { it.consume() }
+                                            val next = (pinchStartSize * pinchScale)
+                                                .roundToInt()
+                                                .toFloat()
+                                                .coerceIn(ReaderFontSizeRange.start, ReaderFontSizeRange.endInclusive)
+                                            if (next != lastAppliedSize) {
+                                                lastAppliedSize = next
+                                                viewModel.onFontSizeChange(next, persist = false)
+                                            }
+                                            gestureHud = Icons.Filled.FormatSize to "${next.roundToInt()} sp"
+                                        }
+                                    }
+                                    continue
+                                }
+
+                                if (mode == 2) break
+                                if (!startInLeftEdge || currentPageMode == ReaderPageMode.SCROLL) continue
+                                val change = pressed.firstOrNull { it.id == down.id } ?: continue
+                                val delta = change.positionChange()
+                                totalDx += delta.x
+                                totalDy += delta.y
+                                if (mode == 0) {
+                                    if (abs(totalDx) > touchSlop && abs(totalDx) >= abs(totalDy)) break
+                                    if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx) * 1.4f) {
+                                        mode = 1
+                                        dragBrightness = currentBrightness
+                                        gestureHudActive = true
+                                    }
+                                }
+                                if (mode == 1) {
+                                    change.consume()
+                                    val step = -delta.y / (size.height * 0.65f).coerceAtLeast(1f)
+                                    dragBrightness = (dragBrightness + step).coerceIn(0.05f, 1f)
+                                    viewModel.onBrightnessChange(dragBrightness, persist = false)
+                                    gestureHud = Icons.Filled.Brightness6 to "${(dragBrightness * 100f).roundToInt()}%"
+                                }
+                            }
+                        } finally {
+                            if (mode == 1) viewModel.onBrightnessChange(dragBrightness, persist = true)
+                            else if (mode == 2) viewModel.onFontSizeChange(lastAppliedSize, persist = true)
+                            if (mode != 0) gestureHudActive = false
+                        }
+                    }
+                }
                 // 触控井字九宫格：宽高各三等分，仅中间格点击切换工具栏（唤出/关闭）；
                 // 其余 8 格沿中间对称轴平分左右两半——工具栏显示时点击关闭（避免误翻页），
                 // 隐藏时左半区翻上一页、右半区翻下一页（滑动模式无翻页，左右半区仅关闭工具栏）；
@@ -505,6 +648,7 @@ fun ReaderRoute(
                                             onPrevChapterRequest = onPrevChapterRequest,
                                             onNextChapterRequest = onNextChapterRequest,
                                             onJumpHandled = { jumpToChar = null },
+                                            onBindTurnActions = { prev, next -> simTurnRef.value = prev to next },
                                         )
                                     } else {
                                         val pagerState = rememberPagerState(
@@ -695,6 +839,27 @@ fun ReaderRoute(
                     )
                 },
             )
+        }
+
+        AnimatedVisibility(
+            visible = gestureHud != null,
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(180)),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            gestureHud?.let { (icon, text) ->
+                Row(
+                    modifier = Modifier
+                        .clip(AppShapes.pill)
+                        .background(ImageScrim)
+                        .padding(horizontal = Spacing.lg, vertical = Spacing.smPlus),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(Sizes.s20))
+                    Text(text, style = MaterialTheme.typography.titleSmall, color = Color.White)
+                }
+            }
         }
 
         NotificationHost(

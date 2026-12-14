@@ -24,4 +24,5 @@ data class ReaderPrefsState(
     val chineseConvert: Int = 0,
     /** 设置面板据此决定是否显示简繁转换区。 */
     val appLanguage: String = "system",
+    val volumeKeyPaging: Boolean = false,
 )

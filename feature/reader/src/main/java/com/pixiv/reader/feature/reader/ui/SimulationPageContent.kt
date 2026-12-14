@@ -99,6 +99,7 @@ fun SimulationPageContent(
     onPrevChapterRequest: () -> Unit = {},
     onNextChapterRequest: () -> Unit = {},
     onJumpHandled: () -> Unit = {},
+    onBindTurnActions: ((prev: () -> Unit, next: () -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -229,6 +230,21 @@ fun SimulationPageContent(
             else if (direction == TurnDirection.FORWARD) currentOnNextChapter()
             else currentOnPrevChapter()
         }
+    }
+
+    androidx.compose.runtime.SideEffect {
+        onBindTurnActions?.invoke(
+            {
+                if (viewport.width > 0 && viewport.height > 0) {
+                    handleSideTap(TurnDirection.BACKWARD, Offset(0f, viewport.height * 0.5f), viewport.width.toFloat(), viewport.height.toFloat())
+                }
+            },
+            {
+                if (viewport.width > 0 && viewport.height > 0) {
+                    handleSideTap(TurnDirection.FORWARD, Offset(viewport.width.toFloat(), viewport.height * 0.5f), viewport.width.toFloat(), viewport.height.toFloat())
+                }
+            },
+        )
     }
 
     fun finishDrag(complete: Boolean) {

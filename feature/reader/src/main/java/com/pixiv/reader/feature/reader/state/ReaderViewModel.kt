@@ -215,6 +215,7 @@ class ReaderViewModel @Inject constructor(
         bindPref(userPreferences.readerLetterSpacing) { copy(letterSpacing = it) }
         bindPref(userPreferences.readerChineseConvert) { copy(chineseConvert = it) }
         bindPref(userPreferences.appLanguage) { copy(appLanguage = it) }
+        bindPref(userPreferences.viewerVolumeKeyPaging) { copy(volumeKeyPaging = it) }
     }
 
     /** 订阅偏好流 → 内存态；异常就地处理，保留协程取消语义。 */
@@ -448,7 +449,10 @@ class ReaderViewModel @Inject constructor(
 
     // ── 阅读偏好写入 ──
 
-    fun onFontSizeChange(value: Float) = updatePref(value, { copy(fontSize = it) }) { setReaderFontSize(it) }
+    fun onFontSizeChange(value: Float, persist: Boolean = true) {
+        if (persist) updatePref(value, { copy(fontSize = it) }) { setReaderFontSize(it) }
+        else _prefs.update { it.copy(fontSize = value) }
+    }
     fun onLineHeightChange(value: Float) = updatePref(value, { copy(lineHeight = it) }) { setReaderLineSpacing(it) }
     fun onFontFamilyChange(value: String) = updatePref(value, { copy(fontFamily = it) }) { setReaderFontFamily(it) }
     fun onFontWeightChange(value: Int) = updatePref(value, { copy(fontWeight = it) }) { setReaderFontWeight(it) }
@@ -461,7 +465,10 @@ class ReaderViewModel @Inject constructor(
 
     fun onPageModeChange(value: ReaderPageMode) = updatePref(value, { copy(pageMode = it) }) { setReaderPageMode(it) }
     fun onDualPageModeChange(value: ReaderDualPageMode) = updatePref(value, { copy(dualPageMode = it) }) { setReaderDualPageMode(it) }
-    fun onBrightnessChange(value: Float) = updatePref(value, { copy(brightness = it) }) { setReaderBrightness(it) }
+    fun onBrightnessChange(value: Float, persist: Boolean = true) {
+        if (persist) updatePref(value, { copy(brightness = it) }) { setReaderBrightness(it) }
+        else _prefs.update { it.copy(brightness = value) }
+    }
     fun onFollowSystemChange(value: Boolean) = updatePref(value, { copy(followSystem = it) }) { setReaderFollowSystem(it) }
 
     // ── 目录 / 搜索 ──
