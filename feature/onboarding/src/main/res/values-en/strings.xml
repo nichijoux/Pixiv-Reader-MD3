@@ -81,4 +81,28 @@
     <string name="tour_novel_detail_export_tag_formats">5 export formats</string>
     <string name="tour_novel_detail_export_tag_series">Single / series</string>
     <string name="tour_novel_detail_export_tag_local">Built-in local reader</string>
+
+    <string name="disclaimer_title">Disclaimer &amp; Terms of Use</string>
+    <string name="disclaimer_subtitle">Thank you for using Pixiv Reader. Please review the following risks and notices before continuing.</string>
+    <string name="disclaimer_unofficial_title">Unofficial Open-Source Client</string>
+    <string name="disclaimer_unofficial_body">Pixiv Reader is an unofficial open-source third-party client licensed under GPL-2.0. It is not affiliated with, authorized, or endorsed by Pixiv Inc. or its pixiv, pixiv COMIC, or FANBOX services.</string>
+    <string name="disclaimer_account_title">Account &amp; Service Risks</string>
+    <string name="disclaimer_account_body_1">This app accesses Pixiv through third-party client methods including OAuth, Refresh Token, and Cookie authentication.</string>
+    <string name="disclaimer_account_body_2">Using an unofficial client, making frequent requests, or running batch downloads may trigger platform rate limits, restrictions, or account suspension. Keep your credentials safe and use at your own discretion.</string>
+    <string name="disclaimer_copyright_title">Copyright &amp; Compliance</string>
+    <string name="disclaimer_copyright_body_1">All illustrations, manga, novels, and other works belong to their respective creators or rights holders.</string>
+    <string name="disclaimer_copyright_body_2">Use download, export, and wallpaper features only within permitted or lawful personal use. Do not redistribute, repost, or use works commercially without permission.</string>
+    <string name="disclaimer_copyright_body_3">Please comply with Pixiv’s Terms of Use, applicable local laws, and age-rating rules. Users under 18 must not access R-18 or R-18G content.</string>
+    <string name="disclaimer_privacy_title">Privacy &amp; Third-Party Services</string>
+    <string name="disclaimer_privacy_body_1">Credentials, search history, and local mute rules stay on your device and are not sent to any developer server.</string>
+    <string name="disclaimer_privacy_body_2">When you actively use the following features, relevant requests or content are sent to the corresponding third-party service:</string>
+    <string name="disclaimer_service_proxy">Proxy &amp; image mirror: traffic passes through the proxy or mirror host you configure.</string>
+    <string name="disclaimer_service_saucenao">Reverse image search: selected or shared images are uploaded to SauceNAO.</string>
+    <string name="disclaimer_service_translation">Online translation: selected text is sent to your chosen translation or custom LLM endpoint.</string>
+    <string name="disclaimer_service_update">Update check: release metadata is fetched from GitHub.</string>
+    <string name="disclaimer_footer_note">Please evaluate external services before use and avoid sending sensitive data. You can review this disclaimer anytime in Me → About &amp; Updates.</string>
+    <string name="disclaimer_acknowledge">I have read and understand the information and risks above</string>
+    <string name="disclaimer_accept">Agree and continue</string>
+    <string name="disclaimer_decline">Decline and exit</string>
+    <string name="disclaimer_save_failed">Failed to save confirmation. Please try again.</string>
 </resources>

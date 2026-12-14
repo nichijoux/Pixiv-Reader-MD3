@@ -65,6 +65,8 @@ import com.pixiv.reader.feature.notification.NotificationRoute
 import com.pixiv.reader.feature.novel.ui.NovelDetailRoute
 import com.pixiv.reader.feature.novel.ui.NovelRankingRoute
 import com.pixiv.reader.feature.novel.ui.NovelSeriesRoute
+import com.pixiv.reader.feature.onboarding.ui.DisclaimerMode
+import com.pixiv.reader.feature.onboarding.ui.DisclaimerScreen
 import com.pixiv.reader.feature.onboarding.ui.IllustDetailTourHost
 import com.pixiv.reader.feature.onboarding.ui.NovelDetailTourHost
 import com.pixiv.reader.feature.reader.ui.ReaderRoute
@@ -115,6 +117,7 @@ const val ROUTE_COMIC_WORK = "comic_work/{workId}"
 const val ROUTE_COMIC_READER = "comic_reader/{episodeId}"
 const val ROUTE_COMIC_SEARCH = "comic_search"
 const val ROUTE_SETTINGS = "settings/{category}"
+const val ROUTE_DISCLAIMER = "disclaimer"
 
 /**
  * 应用根导航：除 main 外全部全屏隐藏底栏；内层 Tab 须经 MainShell 回调上抛至顶层路由。
@@ -497,6 +500,13 @@ fun PixivNavGraph(
                 },
                 onApplyWallpaperNow = { AutoWallpaperScheduler.runNow(settingsContext) },
                 onOpenBlocked = { navigator.open(ROUTE_BLOCKED) },
+                onOpenDisclaimer = { navigator.open(ROUTE_DISCLAIMER) },
+            )
+        }
+        composable(ROUTE_DISCLAIMER) {
+            DisclaimerScreen(
+                mode = DisclaimerMode.READ_ONLY,
+                onBack = navigator::back,
             )
         }
     }

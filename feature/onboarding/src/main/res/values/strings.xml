@@ -81,4 +81,28 @@
     <string name="tour_novel_detail_export_tag_formats">五种导出格式</string>
     <string name="tour_novel_detail_export_tag_series">单本/整系列</string>
     <string name="tour_novel_detail_export_tag_local">应用内本地阅读</string>
+
+    <string name="disclaimer_title">免责声明与使用须知</string>
+    <string name="disclaimer_subtitle">感谢使用 Pixiv Reader。在继续使用前，请先阅读并了解以下风险与说明。</string>
+    <string name="disclaimer_unofficial_title">非官方开源客户端</string>
+    <string name="disclaimer_unofficial_body">Pixiv Reader 是一款遵循 GPL-2.0 许可证的开源第三方客户端，与 Pixiv Inc. 及其旗下 pixiv、pixiv COMIC、FANBOX 等服务无官方关联，亦未获得官方授权或背书。</string>
+    <string name="disclaimer_account_title">账号与风控风险</string>
+    <string name="disclaimer_account_body_1">本应用通过第三方客户端方式访问 Pixiv 服务，支持 OAuth、Refresh Token 及 Cookie 等认证方式。</string>
+    <string name="disclaimer_account_body_2">使用非官方客户端、频繁请求或批量下载可能触发平台风控，导致访问受限、账号冻结或封禁。请妥善保管登录凭据，并自行评估与承担相关使用风险。</string>
+    <string name="disclaimer_copyright_title">版权与内容合规</string>
+    <string name="disclaimer_copyright_body_1">应用内展示的插画、漫画、小说等内容，其版权归原作者或其他合法权利人所有。</string>
+    <string name="disclaimer_copyright_body_2">请在获得许可或法律允许的范围内使用下载、导出与壁纸功能，仅供个人学习与欣赏；未经授权请勿转载、二次分发或用于商业用途。</string>
+    <string name="disclaimer_copyright_body_3">请遵守 Pixiv 服务条款、所在地法律法规及年龄分级限制，未满 18 周岁不得访问 R-18、R-18G 内容。</string>
+    <string name="disclaimer_privacy_title">隐私与第三方服务</string>
+    <string name="disclaimer_privacy_body_1">登录凭据、搜索历史与本地屏蔽规则等数据保存在您的设备上，本应用不会主动上传至开发者服务器。</string>
+    <string name="disclaimer_privacy_body_2">主动使用以下功能时，对应请求或内容会发往您选择的第三方服务：</string>
+    <string name="disclaimer_service_proxy">代理与图床镜像：网络请求会经过您自行配置的代理或镜像节点。</string>
+    <string name="disclaimer_service_saucenao">以图搜图：选取或外部分享的图片会发送至 SauceNAO。</string>
+    <string name="disclaimer_service_translation">在线翻译：待翻译文本会发送至所选翻译接口或自定义大语言模型服务。</string>
+    <string name="disclaimer_service_update">检查更新：应用会向 GitHub 请求版本与发布信息。</string>
+    <string name="disclaimer_footer_note">请自行评估外部服务的可信度，避免提交敏感信息。后续可随时在「我的 → 关于与更新」再次查看本声明。</string>
+    <string name="disclaimer_acknowledge">我已阅读并了解上述内容及相关风险</string>
+    <string name="disclaimer_accept">同意并继续</string>
+    <string name="disclaimer_decline">不同意并退出</string>
+    <string name="disclaimer_save_failed">保存确认状态失败，请重试</string>
 </resources>

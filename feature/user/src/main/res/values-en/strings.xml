@@ -524,4 +524,6 @@
     <string name="translation_preset_save">Save preset</string>
     <string name="translation_preset_name_hint">Preset name</string>
     <string name="translation_fetch_models">Fetch models</string>
+    <string name="me_disclaimer">Disclaimer &amp; Terms</string>
+    <string name="me_disclaimer_desc">Review third-party client risks and privacy notice</string>
 </resources>

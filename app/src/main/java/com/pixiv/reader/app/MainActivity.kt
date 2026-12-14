@@ -69,6 +69,8 @@ import androidx.navigation.compose.rememberNavController
 import com.pixiv.api.network.PixivLang
 import com.pixiv.reader.app.navigation.PixivNavGraph
 import com.pixiv.reader.app.security.AppLockOverlay
+import com.pixiv.reader.app.startup.StartupStage
+import com.pixiv.reader.app.startup.resolveStartupStage
 import com.pixiv.reader.core.common.parse.PixivLinkType
 import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
@@ -79,6 +81,7 @@ import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.localeFor
 import com.pixiv.reader.core.common.config.pixivLanguageCode
+import com.pixiv.reader.core.datastore.CURRENT_DISCLAIMER_VERSION
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.datastore.readAppLanguageSync
 import com.pixiv.reader.core.datastore.readStartupPrefsSync
@@ -104,6 +107,9 @@ import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyPagingEnabled
 import com.pixiv.reader.core.ui.component.input.UpdateReleaseDialog
 import com.pixiv.reader.core.ui.component.input.VolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.input.launchApkInstall
+import com.pixiv.reader.feature.onboarding.R as OnboardingR
+import com.pixiv.reader.feature.onboarding.ui.DisclaimerMode
+import com.pixiv.reader.feature.onboarding.ui.DisclaimerScreen
 import com.pixiv.reader.feature.user.R as UserR
 import com.pixiv.reader.core.ui.component.feedback.toNotificationType
 import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
@@ -219,6 +225,16 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val startupPrefs = remember { initialStartupPrefs }
+            val disclaimerAcceptedVersion by userPreferences.disclaimerAcceptedVersion.collectAsStateWithLifecycle(
+                initialValue = startupPrefs.disclaimerAcceptedVersion,
+            )
+            var savingDisclaimer by remember { mutableStateOf(false) }
+            var disclaimerSaveError by remember { mutableStateOf<String?>(null) }
+            val startupStage = resolveStartupStage(
+                disclaimerAcceptedVersion = disclaimerAcceptedVersion,
+            )
+            val startupReady = startupStage == StartupStage.READY && !isAppLocked
+            var autoUpdateChecked by rememberSaveable { mutableStateOf(false) }
             var onboardingComplete by rememberSaveable {
                 mutableStateOf(startupPrefs.onboardingComplete)
             }
@@ -284,9 +300,9 @@ class MainActivity : ComponentActivity() {
                     downloadCompletionNotifier.refreshNotification()
                 }
             }
-            // 仅首次出现活跃下载时申请通知权限，避免拒后反复弹窗
-            LaunchedEffect(hasActiveDownloads) {
-                if (hasActiveDownloads && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // 仅首次出现活跃下载时申请通知权限，避免拒后反复弹窗；前置门控未完成时不打扰
+            LaunchedEffect(startupReady, hasActiveDownloads) {
+                if (startupReady && hasActiveDownloads && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     val granted = ContextCompat.checkSelfPermission(
                         context,
                         Manifest.permission.POST_NOTIFICATIONS,
@@ -297,8 +313,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            // 仅 STARTED 前台订阅应用内提示，退后台自动取消以交由系统通知栏避免双响
-            LaunchedEffect(lifecycleOwner) {
+            // 仅 STARTED 前台且已完成前置门控时订阅应用内提示，退后台自动取消以交由系统通知栏避免双响
+            LaunchedEffect(lifecycleOwner, startupReady) {
+                if (!startupReady) return@LaunchedEffect
                 lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     downloadCompletionNotifier.events.collect { msg ->
                         notificationHostState.show(
@@ -308,8 +325,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            LaunchedEffect(pendingInvalidShare) {
-                if (pendingInvalidShare) {
+            LaunchedEffect(startupReady, pendingInvalidShare) {
+                if (startupReady && pendingInvalidShare) {
                     pendingInvalidShare = false
                     notificationHostState.show(
                         text = resources.getString(R.string.shared_link_invalid),
@@ -319,7 +336,8 @@ class MainActivity : ComponentActivity() {
             }
             val updateDownloadState by updateDownloader.state.collectAsStateWithLifecycle()
             var lastNotifiedUpdateApk by remember { mutableStateOf<String?>(null) }
-            LaunchedEffect(updateDownloadState) {
+            LaunchedEffect(startupReady, updateDownloadState) {
+                if (!startupReady) return@LaunchedEffect
                 val ready = updateDownloadState as? UpdateDownloadState.ReadyToInstall ?: return@LaunchedEffect
                 val apkPath = ready.apkFile.absolutePath
                 if (lastNotifiedUpdateApk == apkPath) return@LaunchedEffect
@@ -334,7 +352,9 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            LaunchedEffect(Unit) {
+            LaunchedEffect(startupReady) {
+                if (!startupReady || autoUpdateChecked) return@LaunchedEffect
+                autoUpdateChecked = true
                 if (!userPreferences.autoUpdate.first()) return@LaunchedEffect
                 val channel = userPreferences.updateChannel.first()
                 updateChecker.latestRelease(channel).onSuccess { release ->
@@ -382,6 +402,7 @@ class MainActivity : ComponentActivity() {
             var commandPaletteOpen by rememberSaveable { mutableStateOf(false) }
             val currentIsLoggedIn by rememberUpdatedState(isLoggedIn)
             val currentClipboardPrompt by rememberUpdatedState(clipboardLinkPrompt)
+            val currentStartupReady by rememberUpdatedState(startupReady)
             fun triggerClipboardCheck() = checkClipboardLink(context, navController, notificationHostState, lastHandledClip)
             fun openDownloadsRoute() {
                 if (navController.currentDestination?.route != com.pixiv.reader.app.navigation.ROUTE_DOWNLOADS) {
@@ -398,23 +419,24 @@ class MainActivity : ComponentActivity() {
             }
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME && currentIsLoggedIn && currentClipboardPrompt) {
+                    if (event == Lifecycle.Event.ON_RESUME && currentStartupReady && currentIsLoggedIn && currentClipboardPrompt) {
                         triggerClipboardCheck()
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
-            LaunchedEffect(isLoggedIn, clipboardLinkPrompt) {
-                if (isLoggedIn && clipboardLinkPrompt &&
+            LaunchedEffect(startupReady, isLoggedIn, clipboardLinkPrompt) {
+                if (startupReady && isLoggedIn && clipboardLinkPrompt &&
                     lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                 ) {
                     triggerClipboardCheck()
                 }
             }
-            LaunchedEffect(Unit) {
+            LaunchedEffect(startupReady) {
+                if (!startupReady) return@LaunchedEffect
                 delay(800.milliseconds)
-                if (currentIsLoggedIn && currentClipboardPrompt) triggerClipboardCheck()
+                if (currentStartupReady && currentIsLoggedIn && currentClipboardPrompt) triggerClipboardCheck()
             }
             StandardFontSize(fontScale) {
             PixivReaderTheme(
@@ -440,120 +462,152 @@ class MainActivity : ComponentActivity() {
                     LocalVolumeKeyDispatcher provides volumeKeyDispatcher,
                     LocalVolumeKeyPagingEnabled provides volumeKeyPaging,
                 ) {
-                    // 不消费系统栏 insets，让 MainShell 底栏与阅读器等沉浸页自行处理
-                    Scaffold(
-                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    ) { padding ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(padding)
-                                .onPreviewKeyEvent { event ->
-                                    if (event.type == KeyEventType.KeyDown &&
-                                        (event.isCtrlPressed || event.isMetaPressed) &&
-                                        event.key == Key.K &&
-                                        currentIsLoggedIn
-                                    ) {
-                                        commandPaletteOpen = !commandPaletteOpen
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                }
-                                .onKeyEvent { event ->
-                                    if (event.type == KeyEventType.KeyDown &&
-                                        event.key == Key.Escape &&
-                                        !commandPaletteOpen &&
-                                        navController.previousBackStackEntry != null
-                                    ) {
-                                        navController.navigateUp()
-                                        true
-                                    } else {
-                                        false
+                    when (startupStage) {
+                        StartupStage.DISCLAIMER -> {
+                            DisclaimerScreen(
+                                mode = DisclaimerMode.REQUIRED,
+                                saving = savingDisclaimer,
+                                errorMessage = disclaimerSaveError,
+                                onAccept = {
+                                    if (savingDisclaimer) return@DisclaimerScreen
+                                    savingDisclaimer = true
+                                    disclaimerSaveError = null
+                                    lifecycleScope.launch {
+                                        runCatching {
+                                            userPreferences.setDisclaimerAcceptedVersion(CURRENT_DISCLAIMER_VERSION)
+                                        }.onFailure {
+                                            disclaimerSaveError = resources.getString(OnboardingR.string.disclaimer_save_failed)
+                                        }
+                                        savingDisclaimer = false
                                     }
                                 },
-                        ) {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                OfflineStatusBanner(
-                                    isOnline = isOnline,
-                                    onOpenDownloads = if (isLoggedIn) ::openDownloadsRoute else null,
-                                )
-                                // SharedTransitionLayout 提升至根部，使内层 Tab 与外层详情跨 NavHost 共用同一坐标系
-                                SharedTransitionLayout(modifier = Modifier.weight(1f).fillMaxSize()) {
-                                    CompositionLocalProvider(
-                                        LocalSharedTransitionScope provides this,
-                                        LocalFavoriteActions provides favoriteActions,
-                                        LocalTextTranslator provides textTranslator,
-                                        LocalNotificationHostState provides notificationHostState,
-                                    ) {
-                                        CardActionsHost(
-                                            actions = appCardActions,
-                                            favoriteActions = favoriteActions,
-                                        ) {
-                                            PixivNavGraph(
-                                                activeUid = activeUid,
-                                                onboardingComplete = onboardingComplete,
-                                                onCompleteOnboarding = {
-                                                    onboardingComplete = true
-                                                    launchPref { userPreferences.setOnboardingComplete(true) }
-                                                },
-                                                onLogout = { sessionRepository.logout() },
-                                                navController = navController,
-                                                pendingDeepLink = pendingDeepLink,
-                                                onDeepLinkHandled = { handled ->
-                                                    if (pendingDeepLink === handled) pendingDeepLink = null
-                                                },
-                                                illustDetailTourComplete = illustDetailTourComplete,
-                                                onCompleteIllustDetailTour = {
-                                                    launchPref { userPreferences.setIllustDetailTourComplete(true) }
-                                                },
-                                                novelDetailTourComplete = novelDetailTourComplete,
-                                                onCompleteNovelDetailTour = {
-                                                    launchPref { userPreferences.setNovelDetailTourComplete(true) }
-                                                },
-                                                onResetDetailTours = { launchPref { userPreferences.resetDetailTours() } },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            if (commandPaletteOpen && isLoggedIn) {
-                                AppCommandPalette(
-                                    navigator = navigator,
-                                    onDownloads = ::openDownloadsRoute,
-                                    onDismiss = { commandPaletteOpen = false },
-                                )
-                            }
-                            // 置于 LocalNotificationHostState 提供域外层，由根宿主统一在右上角安全区渲染
-                            NotificationHost(
-                                state = notificationHostState,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .windowInsetsPadding(
-                                        WindowInsets.safeDrawing.only(
-                                            WindowInsetsSides.Top + WindowInsetsSides.End,
-                                        ),
-                                    )
-                                    .padding(top = Spacing.sm, end = Spacing.md),
+                                onDecline = {
+                                    pendingDeepLink = null
+                                    pendingInvalidShare = false
+                                    finish()
+                                },
                             )
                         }
-                    }
-                    updateRelease.value?.let { release ->
-                        UpdateReleaseDialog(
-                            release = release,
-                            title = stringResource(UserR.string.me_update_available_title, release.tagName),
-                            dismissText = stringResource(UserR.string.me_update_later),
-                            downloadState = updateDownloadState,
-                            onStartDownload = {
-                                if (!updateDownloader.startDownload(release)) {
-                                    openExternalUrl(release.htmlUrl)
-                                    updateRelease.value = null
+
+                        StartupStage.APPEARANCE_SETUP,
+                        StartupStage.READY,
+                        -> {
+                            // 不消费系统栏 insets，让 MainShell 底栏与阅读器等沉浸页自行处理
+                            Scaffold(
+                                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                            ) { padding ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(padding)
+                                        .onPreviewKeyEvent { event ->
+                                            if (event.type == KeyEventType.KeyDown &&
+                                                (event.isCtrlPressed || event.isMetaPressed) &&
+                                                event.key == Key.K &&
+                                                currentIsLoggedIn
+                                            ) {
+                                                commandPaletteOpen = !commandPaletteOpen
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        }
+                                        .onKeyEvent { event ->
+                                            if (event.type == KeyEventType.KeyDown &&
+                                                event.key == Key.Escape &&
+                                                !commandPaletteOpen &&
+                                                navController.previousBackStackEntry != null
+                                            ) {
+                                                navController.navigateUp()
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        },
+                                ) {
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        OfflineStatusBanner(
+                                            isOnline = isOnline,
+                                            onOpenDownloads = if (isLoggedIn) ::openDownloadsRoute else null,
+                                        )
+                                        // SharedTransitionLayout 提升至根部，使内层 Tab 与外层详情跨 NavHost 共用同一坐标系
+                                        SharedTransitionLayout(modifier = Modifier.weight(1f).fillMaxSize()) {
+                                            CompositionLocalProvider(
+                                                LocalSharedTransitionScope provides this,
+                                                LocalFavoriteActions provides favoriteActions,
+                                                LocalTextTranslator provides textTranslator,
+                                                LocalNotificationHostState provides notificationHostState,
+                                            ) {
+                                                CardActionsHost(
+                                                    actions = appCardActions,
+                                                    favoriteActions = favoriteActions,
+                                                ) {
+                                                    PixivNavGraph(
+                                                        activeUid = activeUid,
+                                                        onboardingComplete = onboardingComplete,
+                                                        onCompleteOnboarding = {
+                                                            onboardingComplete = true
+                                                            launchPref { userPreferences.setOnboardingComplete(true) }
+                                                        },
+                                                        onLogout = { sessionRepository.logout() },
+                                                        navController = navController,
+                                                        pendingDeepLink = pendingDeepLink,
+                                                        onDeepLinkHandled = { handled ->
+                                                            if (pendingDeepLink === handled) pendingDeepLink = null
+                                                        },
+                                                        illustDetailTourComplete = illustDetailTourComplete,
+                                                        onCompleteIllustDetailTour = {
+                                                            launchPref { userPreferences.setIllustDetailTourComplete(true) }
+                                                        },
+                                                        novelDetailTourComplete = novelDetailTourComplete,
+                                                        onCompleteNovelDetailTour = {
+                                                            launchPref { userPreferences.setNovelDetailTourComplete(true) }
+                                                        },
+                                                        onResetDetailTours = { launchPref { userPreferences.resetDetailTours() } },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (commandPaletteOpen && isLoggedIn) {
+                                        AppCommandPalette(
+                                            navigator = navigator,
+                                            onDownloads = ::openDownloadsRoute,
+                                            onDismiss = { commandPaletteOpen = false },
+                                        )
+                                    }
+                                    // 置于 LocalNotificationHostState 提供域外层，由根宿主统一在右上角安全区渲染
+                                    NotificationHost(
+                                        state = notificationHostState,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .windowInsetsPadding(
+                                                WindowInsets.safeDrawing.only(
+                                                    WindowInsetsSides.Top + WindowInsetsSides.End,
+                                                ),
+                                            )
+                                            .padding(top = Spacing.sm, end = Spacing.md),
+                                    )
                                 }
-                            },
-                            onCancelDownload = updateDownloader::cancel,
-                            onOpenBrowser = { openExternalUrl(release.htmlUrl) },
-                            onDismiss = { updateRelease.value = null },
-                        )
+                            }
+                            updateRelease.value?.let { release ->
+                                UpdateReleaseDialog(
+                                    release = release,
+                                    title = stringResource(UserR.string.me_update_available_title, release.tagName),
+                                    dismissText = stringResource(UserR.string.me_update_later),
+                                    downloadState = updateDownloadState,
+                                    onStartDownload = {
+                                        if (!updateDownloader.startDownload(release)) {
+                                            openExternalUrl(release.htmlUrl)
+                                            updateRelease.value = null
+                                        }
+                                    },
+                                    onCancelDownload = updateDownloader::cancel,
+                                    onOpenBrowser = { openExternalUrl(release.htmlUrl) },
+                                    onDismiss = { updateRelease.value = null },
+                                )
+                            }
+                        }
                     }
                 }
                 if (isAppLocked) {

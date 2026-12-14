@@ -24,7 +24,11 @@ internal val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
+/** 免责声明内容发生实质性变更时递增，触发所有用户重新确认。 */
+const val CURRENT_DISCLAIMER_VERSION = 1
+
 internal val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
+internal val KEY_DISCLAIMER_ACCEPTED_VERSION = intPreferencesKey("disclaimer_accepted_version")
 internal val KEY_ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
 internal val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
 internal val KEY_COLOR_STYLE = booleanPreferencesKey("color_style_enabled")
@@ -42,6 +46,7 @@ internal fun Preferences.appFontFollowsSystem(): Boolean =
 /** 冷启动首帧同步偏好快照：避免首帧先渲染默认主题/底栏再异步闪切。 */
 data class StartupPrefs(
     val appLanguage: String = AppLanguage.SYSTEM,
+    val disclaimerAcceptedVersion: Int = 0,
     val onboardingComplete: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.FOLLOW_SYSTEM,
     val dynamicColor: Boolean = true,
@@ -67,6 +72,7 @@ internal fun openStartupMmkv(context: Context): MMKV? = runCatching {
 
 private fun writeStartupSnapshotToMmkv(kv: MMKV, s: StartupPrefs) {
     kv.encode(KEY_APP_LANGUAGE.name, s.appLanguage)
+    kv.encode(KEY_DISCLAIMER_ACCEPTED_VERSION.name, s.disclaimerAcceptedVersion)
     kv.encode(KEY_ONBOARDING_COMPLETE.name, s.onboardingComplete)
     kv.encode(KEY_THEME_MODE.name, s.themeMode.value)
     kv.encode(KEY_DYNAMIC_COLOR.name, s.dynamicColor)
@@ -86,6 +92,7 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
     if (kv != null && kv.decodeBool(MK_MIGRATED, false)) {
         return StartupPrefs(
             appLanguage = kv.decodeString(KEY_APP_LANGUAGE.name, AppLanguage.SYSTEM) ?: AppLanguage.SYSTEM,
+            disclaimerAcceptedVersion = kv.decodeInt(KEY_DISCLAIMER_ACCEPTED_VERSION.name, 0),
             onboardingComplete = kv.decodeBool(KEY_ONBOARDING_COMPLETE.name, false),
             themeMode = ThemeMode.from(kv.decodeInt(KEY_THEME_MODE.name, ThemeMode.FOLLOW_SYSTEM.value)),
             dynamicColor = kv.decodeBool(KEY_DYNAMIC_COLOR.name, true),
@@ -101,6 +108,7 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
     val prefs = runBlocking { context.dataStore.data.first() }
     val snapshot = StartupPrefs(
         appLanguage = prefs[KEY_APP_LANGUAGE] ?: AppLanguage.SYSTEM,
+        disclaimerAcceptedVersion = prefs[KEY_DISCLAIMER_ACCEPTED_VERSION] ?: 0,
         onboardingComplete = prefs[KEY_ONBOARDING_COMPLETE] ?: false,
         themeMode = ThemeMode.from(prefs[KEY_THEME_MODE] ?: ThemeMode.FOLLOW_SYSTEM.value),
         dynamicColor = prefs[KEY_DYNAMIC_COLOR] ?: true,

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +72,7 @@ internal fun MeAboutSection(
     onReplayTour: () -> Unit,
     onOpenChangelog: () -> Unit,
     onCheckUpdate: () -> Unit,
+    onOpenDisclaimer: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // feature 模块访问不到 app 资源，运行时经 PackageManager 取真实启动器图标
@@ -202,6 +204,14 @@ internal fun MeAboutSection(
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OPEN_SOURCE_LICENSE_URL)))
                     }
                 },
+            )
+            MeRow(
+                icon = Icons.Filled.Shield,
+                title = stringResource(R.string.me_disclaimer),
+                subtitle = stringResource(R.string.me_disclaimer_desc),
+                accent = SettingAccentAmber,
+                trailing = { MeArrowTrailing() },
+                onClick = onOpenDisclaimer,
             )
         }
     }

@@ -82,6 +82,7 @@ fun MeSettingsRoute(
     onReplayTour: () -> Unit = {},
     onApplyWallpaperNow: () -> Unit = {},
     onOpenBlocked: (() -> Unit)? = null,
+    onOpenDisclaimer: () -> Unit = {},
     viewModel: MeViewModel = hiltViewModel(),
 ) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -339,6 +340,7 @@ fun MeSettingsRoute(
                                 activeDialog = SettingsDialog.CHANGELOG
                             },
                             onCheckUpdate = { viewModel.checkUpdate() },
+                            onOpenDisclaimer = onOpenDisclaimer,
                         )
                     }
                 }

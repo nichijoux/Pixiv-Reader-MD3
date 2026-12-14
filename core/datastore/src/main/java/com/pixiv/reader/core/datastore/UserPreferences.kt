@@ -123,6 +123,7 @@ class UserPreferences @Inject constructor(
     }
 
     val appLanguage: Flow<String> = pref(KEY_APP_LANGUAGE, AppLanguage.SYSTEM)
+    val disclaimerAcceptedVersion: Flow<Int> = pref(KEY_DISCLAIMER_ACCEPTED_VERSION, 0)
     val onboardingComplete: Flow<Boolean> = pref(KEY_ONBOARDING_COMPLETE, false)
     val illustDetailTourComplete: Flow<Boolean> = pref(KEY_ILLUST_DETAIL_TOUR_COMPLETE, false)
     val novelDetailTourComplete: Flow<Boolean> = pref(KEY_NOVEL_DETAIL_TOUR_COMPLETE, false)
@@ -243,6 +244,7 @@ class UserPreferences @Inject constructor(
     suspend fun setViewerTapPaging(value: Boolean) = setPref(KEY_VIEWER_TAP_PAGING, value)
     suspend fun setFollowSortMode(value: FollowSortMode) = setPref(KEY_FOLLOW_SORT_MODE, value.value)
     suspend fun setAppLanguage(value: String) = setStartupPref(KEY_APP_LANGUAGE, value)
+    suspend fun setDisclaimerAcceptedVersion(value: Int) = setStartupPref(KEY_DISCLAIMER_ACCEPTED_VERSION, value)
     suspend fun setOnboardingComplete(value: Boolean) = setStartupPref(KEY_ONBOARDING_COMPLETE, value)
     suspend fun setIllustDetailTourComplete(value: Boolean) = setPref(KEY_ILLUST_DETAIL_TOUR_COMPLETE, value)
     suspend fun setNovelDetailTourComplete(value: Boolean) = setPref(KEY_NOVEL_DETAIL_TOUR_COMPLETE, value)

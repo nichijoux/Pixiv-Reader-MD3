@@ -524,4 +524,6 @@
     <string name="translation_preset_save">保存预设</string>
     <string name="translation_preset_name_hint">预设名称</string>
     <string name="translation_fetch_models">拉取模型</string>
+    <string name="me_disclaimer">免责声明与使用须知</string>
+    <string name="me_disclaimer_desc">查看第三方客户端风险与隐私说明</string>
 </resources>
