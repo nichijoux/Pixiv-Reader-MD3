@@ -16,17 +16,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -58,25 +52,17 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
-import com.pixiv.reader.core.ui.component.card.NovelCard
-import com.pixiv.reader.core.ui.component.card.toCardData
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
-import com.pixiv.reader.core.ui.component.feedback.EmptyBox
-import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
-import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
-import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
 import com.pixiv.reader.core.ui.component.input.pressScale
-import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
@@ -86,6 +72,7 @@ import com.pixiv.reader.core.ui.theme.resolveAccent
 import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.DiscoverViewModel
 import com.pixiv.reader.feature.discover.state.SearchType
+import com.pixiv.reader.feature.discover.state.TabLoadPhase
 import kotlinx.coroutines.launch
 
 @Composable
@@ -96,31 +83,42 @@ internal fun SearchResultPager(
     onOpenUser: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
 ) {
-    // 初始页跟随 VM 当前类型，否则深链 setType(NOVEL) 后首组合 page=0 会同步回插画并重复搜索
+    // 初始页跟随 VM 当前类型，否则深链指定小说后首组合 page=0 会反向同步回插画
     val searchType by viewModel.type.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(
         initialPage = searchType.ordinal,
         pageCount = { SearchType.entries.size },
     )
     val scope = rememberCoroutineScope()
-    val isPopularPreview by viewModel.isPopularPreview.collectAsStateWithLifecycle()
     val isPremium by viewModel.isPremium.collectAsStateWithLifecycle()
     val submittedSearch by viewModel.submittedSearch.collectAsStateWithLifecycle()
     val savedSearches by viewModel.savedSearches.collectAsStateWithLifecycle()
     val isSavedSearch = submittedSearch != null && submittedSearch in savedSearches
+    val illustStatus by viewModel.illustStatus.collectAsStateWithLifecycle()
+    val novelStatus by viewModel.novelStatus.collectAsStateWithLifecycle()
     val searchIllustItems by viewModel.illustPaged.items.collectAsStateWithLifecycle()
-    val popularIllustItems by viewModel.popularIllusts.collectAsStateWithLifecycle()
     val searchNovelItems by viewModel.novelPaged.items.collectAsStateWithLifecycle()
-    val popularNovelItems by viewModel.popularNovels.collectAsStateWithLifecycle()
     val contentFilter = LocalContentFilter.current
     val currentTab = SearchType.entries.getOrNull(pagerState.currentPage)
-    val visibleIllustIds = remember(isPopularPreview, searchIllustItems, popularIllustItems, contentFilter) {
-        val raw = if (isPopularPreview) popularIllustItems else searchIllustItems
-        raw.asSequence().filter { contentFilter.accepts(it) }.map { it.id }.toSet()
+    val currentTabStatus = when (currentTab) {
+        SearchType.ILLUST -> illustStatus
+        SearchType.NOVEL -> novelStatus
+        else -> null
     }
-    val visibleNovelIds = remember(isPopularPreview, searchNovelItems, popularNovelItems, contentFilter) {
-        val raw = if (isPopularPreview) popularNovelItems else searchNovelItems
-        raw.asSequence().filter { contentFilter.accepts(it) }.map { it.id }.toSet()
+    val isCurrentPopularPreview = currentTabStatus?.isPopularPreview == true
+    val visibleIllustIds = remember(illustStatus.phase, searchIllustItems, contentFilter) {
+        if (illustStatus.phase != TabLoadPhase.READY) {
+            emptySet()
+        } else {
+            searchIllustItems.asSequence().filter { contentFilter.accepts(it) }.map { it.id }.toSet()
+        }
+    }
+    val visibleNovelIds = remember(novelStatus.phase, searchNovelItems, contentFilter) {
+        if (novelStatus.phase != TabLoadPhase.READY) {
+            emptySet()
+        } else {
+            searchNovelItems.asSequence().filter { contentFilter.accepts(it) }.map { it.id }.toSet()
+        }
     }
     val visibleIds = when (currentTab) {
         SearchType.ILLUST -> visibleIllustIds
@@ -136,11 +134,27 @@ internal fun SearchResultPager(
     val supportsSelection = currentTab == SearchType.ILLUST || currentTab == SearchType.NOVEL
     val isSelecting = selectionMode && supportsSelection
 
-    LaunchedEffect(pagerState.currentPage, submittedSearch, isPopularPreview) {
+    LaunchedEffect(pagerState.currentPage, submittedSearch, isCurrentPopularPreview) {
         if (selectionMode) exitSelection()
     }
     BackHandler(enabled = selectionMode, onBack = ::exitSelection)
 
+    // 仅在外部（如深链、常用搜索）切换 VM 类型时同步 Pager，避免与手动滑动抢占
+    LaunchedEffect(searchType) {
+        if (pagerState.currentPage != searchType.ordinal) {
+            pagerState.scrollToPage(searchType.ordinal)
+        }
+    }
+
+    // 滑动跨过中点时预载目标页（不改正式选中态，松手取消不影响原页面业务状态）
+    LaunchedEffect(pagerState.targetPage) {
+        val page = pagerState.targetPage
+        if (page in SearchType.entries.indices) {
+            viewModel.prefetchTab(SearchType.entries[page])
+        }
+    }
+
+    // 页面稳定落位后正式提交选中类型与头部收藏快照
     LaunchedEffect(pagerState.settledPage) {
         val page = pagerState.settledPage
         if (page in SearchType.entries.indices) {
@@ -195,6 +209,7 @@ internal fun SearchResultPager(
                             options = SEARCH_TYPE_OPTIONS,
                             selected = currentTab ?: SearchType.ILLUST,
                             onSelect = { target ->
+                                viewModel.prefetchTab(target)
                                 scope.launch { pagerState.animateScrollToPage(target.ordinal) }
                             },
                             modifier = Modifier.weight(1f),
@@ -237,7 +252,7 @@ internal fun SearchResultPager(
                 ActiveFilterChipsRow(viewModel = viewModel)
             }
             AnimatedVisibility(
-                visible = !isSelecting && isPopularPreview && !isPremium && currentTab != SearchType.USER,
+                visible = !isSelecting && isCurrentPopularPreview && !isPremium && currentTab != SearchType.USER,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
@@ -255,165 +270,28 @@ internal fun SearchResultPager(
             val pageType = SearchType.entries.getOrNull(page)
             val pageSelecting = isSelecting && pageType == currentTab
             when (pageType) {
-                SearchType.ILLUST -> if (isPopularPreview) {
-                    HotIllustGrid(
-                        viewModel = viewModel,
-                        onOpenIllust = onOpenIllust,
-                        onOpenUser = onOpenUser,
-                        selectionMode = pageSelecting,
-                        selectedIds = selectedIds,
-                        onToggleSelect = toggleSelect,
-                    )
-                } else {
-                    IllustSearchResults(
-                        viewModel = viewModel,
-                        onOpenIllust = onOpenIllust,
-                        onOpenUser = onOpenUser,
-                        selectionMode = pageSelecting,
-                        selectedIds = selectedIds,
-                        onToggleSelect = toggleSelect,
-                    )
-                }
+                SearchType.ILLUST -> IllustSearchResults(
+                    viewModel = viewModel,
+                    onOpenIllust = onOpenIllust,
+                    onOpenUser = onOpenUser,
+                    selectionMode = pageSelecting,
+                    selectedIds = selectedIds,
+                    onToggleSelect = toggleSelect,
+                )
 
-                SearchType.NOVEL -> if (isPopularPreview) {
-                    HotNovelList(
-                        viewModel = viewModel,
-                        onOpenNovel = onOpenNovel,
-                        onOpenUser = onOpenUser,
-                        onOpenSeries = onOpenSeries,
-                        selectionMode = pageSelecting,
-                        selectedIds = selectedIds,
-                        onToggleSelect = toggleSelect,
-                    )
-                } else {
-                    NovelSearchResults(
-                        viewModel = viewModel,
-                        onOpenNovel = onOpenNovel,
-                        onOpenUser = onOpenUser,
-                        onOpenSeries = onOpenSeries,
-                        selectionMode = pageSelecting,
-                        selectedIds = selectedIds,
-                        onToggleSelect = toggleSelect,
-                    )
-                }
+                SearchType.NOVEL -> NovelSearchResults(
+                    viewModel = viewModel,
+                    onOpenNovel = onOpenNovel,
+                    onOpenUser = onOpenUser,
+                    onOpenSeries = onOpenSeries,
+                    selectionMode = pageSelecting,
+                    selectedIds = selectedIds,
+                    onToggleSelect = toggleSelect,
+                )
 
                 SearchType.USER -> UserSearchResults(viewModel, onOpenUser)
                 null -> {}
             }
-        }
-    }
-}
-
-@Composable
-private fun HotIllustGrid(
-    viewModel: DiscoverViewModel,
-    onOpenIllust: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    selectionMode: Boolean = false,
-    selectedIds: Set<Long> = emptySet(),
-    onToggleSelect: ((Long) -> Unit)? = null,
-) {
-    val popular by viewModel.popularIllusts.collectAsStateWithLifecycle()
-    val loading by viewModel.popularIllustsLoading.collectAsStateWithLifecycle()
-    val error by viewModel.popularIllustsError.collectAsStateWithLifecycle()
-    if (loading && popular.isEmpty()) {
-        IllustWaterfallSkeleton()
-        return
-    }
-    if (error != null && popular.isEmpty()) {
-        ErrorBox(message = error, onRetry = viewModel::retry)
-        return
-    }
-    if (popular.isEmpty()) {
-        EmptyBox(stringResource(R.string.search_no_hot))
-        return
-    }
-    IllustWaterfallGrid(
-        illusts = popular,
-        onItemClick = onOpenIllust,
-        onLoadMore = {},
-        hasMore = false,
-        isLoadingMore = false,
-        onToggleFavorite = { id, fav -> viewModel.toggleIllustFavorite(id, fav) },
-        onTagClick = { tag ->
-            viewModel.onQueryChange(tag)
-            viewModel.search()
-        },
-        onOpenUser = onOpenUser,
-        selectionMode = selectionMode,
-        selectedIds = selectedIds,
-        onToggleSelect = onToggleSelect,
-    )
-}
-
-@Composable
-private fun HotNovelList(
-    viewModel: DiscoverViewModel,
-    onOpenNovel: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenSeries: (Long) -> Unit,
-    selectionMode: Boolean = false,
-    selectedIds: Set<Long> = emptySet(),
-    onToggleSelect: ((Long) -> Unit)? = null,
-) {
-    val popular by viewModel.popularNovels.collectAsStateWithLifecycle()
-    val loading by viewModel.popularNovelsLoading.collectAsStateWithLifecycle()
-    val error by viewModel.popularNovelsError.collectAsStateWithLifecycle()
-    val contentFilter = LocalContentFilter.current
-    val visible = remember(popular, contentFilter) {
-        if (contentFilter.isActive) popular.filter { contentFilter.accepts(it) } else popular
-    }
-    if (loading && popular.isEmpty()) {
-        NovelSearchSkeleton()
-        return
-    }
-    if (error != null && popular.isEmpty()) {
-        ErrorBox(message = error, onRetry = viewModel::retry)
-        return
-    }
-    if (popular.isEmpty()) {
-        EmptyBox(stringResource(R.string.search_no_hot))
-        return
-    }
-    if (visible.isEmpty() && contentFilter.isActive) {
-        EmptyBox(
-            text = stringResource(com.pixiv.reader.core.ui.R.string.content_filtered_empty),
-            hint = stringResource(com.pixiv.reader.core.ui.R.string.content_filtered_count_hint, popular.size),
-        )
-        return
-    }
-    // item lambda 非组合上下文，需在外部提前读取 motionScheme
-    val motionScheme = MaterialTheme.motionScheme
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = Spacing.lg,
-            end = Spacing.lg,
-            top = Spacing.xs,
-            bottom = Spacing.xl + LocalNavBarBottomPadding.current +
-                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-        ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-    ) {
-        items(visible, key = { it.id }) { novel ->
-            NovelCard(
-                novel = novel.toCardData(),
-                onClick = { onOpenNovel(novel.id) },
-                onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
-                onToggleFavorite = { fav -> viewModel.toggleNovelFavorite(novel.id, fav) },
-                onTagClick = { tag ->
-                    viewModel.onQueryChange(tag)
-                    viewModel.search()
-                },
-                onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
-                modifier = Modifier.animateItem(
-                    fadeInSpec = motionScheme.fastEffectsSpec<Float>(),
-                    placementSpec = motionScheme.fastSpatialSpec<IntOffset>(),
-                ),
-                selectionMode = selectionMode,
-                selected = novel.id in selectedIds,
-                onToggleSelect = onToggleSelect?.let { toggle -> { toggle(novel.id) } },
-            )
         }
     }
 }

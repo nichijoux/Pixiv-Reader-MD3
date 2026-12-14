@@ -3,6 +3,7 @@ package com.pixiv.reader.feature.discover.state
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.pixiv.api.Pageable
 import com.pixiv.api.model.AutocompleteTag
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.IllustResponse
@@ -21,12 +22,14 @@ import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.download.IllustDownloadEnqueuer
 import com.pixiv.reader.core.network.favorite.FavoriteActions
+import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.ui.state.PagedState
-import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.feature.discover.R
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -40,7 +43,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 @HiltViewModel
 class DiscoverViewModel @Inject constructor(
@@ -53,23 +55,30 @@ class DiscoverViewModel @Inject constructor(
 
     companion object {
         private const val HOT_TAGS_TTL_MS = 24L * 60 * 60 * 1000
+    }
 
-        // 插画接口不接受 text/keyword，小说接口不接受 title_and_caption，跨类型传参会 400
-        private val ILLUST_TARGETS = setOf(
-            "partial_match_for_tags", "exact_match_for_tags", "title_and_caption",
-        )
+    private class TabSlot<T>(val paged: PagedState<T>) {
+        val status = MutableStateFlow(TabSearchStatus())
+        var initialJob: Job? = null
+        var moreJob: Job? = null
 
-        private val NOVEL_TARGETS = setOf(
-            "partial_match_for_tags", "exact_match_for_tags", "text", "keyword",
-        )
+        fun reset() {
+            initialJob?.cancel()
+            initialJob = null
+            moreJob?.cancel()
+            moreJob = null
+            paged.reset()
+            status.value = TabSearchStatus()
+        }
     }
 
     val query = MutableStateFlow("")
     val type = MutableStateFlow(SearchType.ILLUST)
     val filters = MutableStateFlow(SearchFilters())
 
-    // search() 在此置 true 前挂起，防止异步恢复值覆盖非会员降级写回的 filters.sort，导致深链首屏空白
+    // submitSearch 在此置 true 前挂起，防止异步恢复值覆盖显式设置的筛选或引发首屏错乱
     private val filtersRestored = MutableStateFlow(false)
+    private var filtersManuallySet = false
 
     private val _hotTags = MutableStateFlow<List<TrendingTag>>(emptyList())
     val hotTags: StateFlow<List<TrendingTag>> = _hotTags.asStateFlow()
@@ -79,10 +88,12 @@ class DiscoverViewModel @Inject constructor(
 
     private val _hasSearched = MutableStateFlow(false)
     val hasSearched: StateFlow<Boolean> = _hasSearched.asStateFlow()
+
+    // 与输入框草稿 query 隔离：切 Tab、重试、常用搜索快照均基于已提交关键词
+    private val _submittedQuery = MutableStateFlow<String?>(null)
     private val _submittedSearch = MutableStateFlow<SavedSearch?>(null)
     internal val submittedSearch = _submittedSearch.asStateFlow()
-    private val _isPopularPreview = MutableStateFlow(false)
-    val isPopularPreview = _isPopularPreview.asStateFlow()
+
     private val gson = Gson()
     private val savedSearchType = object : TypeToken<List<SavedSearch>>() {}.type
     internal val savedSearches = userPreferences.savedSearches
@@ -104,30 +115,18 @@ class DiscoverViewModel @Inject constructor(
 
     val isPremium: StateFlow<Boolean> = MutableStateFlow(pixivRepository.pixivApi.session.isPremium)
 
-    private val _popularIllusts = MutableStateFlow<List<Illust>>(emptyList())
-    val popularIllusts: StateFlow<List<Illust>> = _popularIllusts.asStateFlow()
-
-    private val _popularNovels = MutableStateFlow<List<Novel>>(emptyList())
-    val popularNovels: StateFlow<List<Novel>> = _popularNovels.asStateFlow()
-
-    private val _popularIllustsLoading = MutableStateFlow(false)
-    val popularIllustsLoading: StateFlow<Boolean> = _popularIllustsLoading.asStateFlow()
-
-    private val _popularNovelsLoading = MutableStateFlow(false)
-    val popularNovelsLoading: StateFlow<Boolean> = _popularNovelsLoading.asStateFlow()
-
-    private val _popularIllustsError = MutableStateFlow<String?>(null)
-    val popularIllustsError: StateFlow<String?> = _popularIllustsError.asStateFlow()
-
-    private val _popularNovelsError = MutableStateFlow<String?>(null)
-    val popularNovelsError: StateFlow<String?> = _popularNovelsError.asStateFlow()
-
     // 跨页重复 ID 会导致列表 key 冲突；用户预览缺失 user 时返回 null 避免误去重
     val illustPaged = PagedState<Illust>(keySelector = { it.id })
     val novelPaged = PagedState<Novel>(keySelector = { it.id })
     val userPaged = PagedState<UserPreview>(keySelector = { it.user?.id })
-    private var searchJob: Job? = null
-    private var moreJob: Job? = null
+
+    private val illustSlot = TabSlot(illustPaged)
+    private val novelSlot = TabSlot(novelPaged)
+    private val userSlot = TabSlot(userPaged)
+
+    internal val illustStatus: StateFlow<TabSearchStatus> = illustSlot.status.asStateFlow()
+    internal val novelStatus: StateFlow<TabSearchStatus> = novelSlot.status.asStateFlow()
+    internal val userStatus: StateFlow<TabSearchStatus> = userSlot.status.asStateFlow()
 
     init {
         loadHotTags()
@@ -149,50 +148,99 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 
+    private fun slotFor(searchType: SearchType): TabSlot<*> = when (searchType) {
+        SearchType.ILLUST -> illustSlot
+        SearchType.NOVEL -> novelSlot
+        SearchType.USER -> userSlot
+    }
+
+    private fun allSlots(): List<Pair<SearchType, TabSlot<*>>> = listOf(
+        SearchType.ILLUST to illustSlot,
+        SearchType.NOVEL to novelSlot,
+        SearchType.USER to userSlot,
+    )
+
+    private fun planFor(
+        rawWord: String,
+        searchType: SearchType,
+        currentFilters: SearchFilters = filters.value,
+        today: LocalDate = LocalDate.now(),
+    ): SearchPlan = resolveSearchPlan(
+        rawWord = rawWord,
+        type = searchType,
+        filters = currentFilters,
+        isPremium = isPremium.value,
+        today = today,
+    )
+
+    private fun syncSubmittedSearch() {
+        val word = _submittedQuery.value
+        _submittedSearch.value = if (word.isNullOrBlank()) {
+            null
+        } else {
+            planFor(word, type.value).savedSnapshot
+        }
+    }
+
     fun onQueryChange(value: String) {
         query.value = value
+        if (value.isBlank() && _hasSearched.value) {
+            _hasSearched.value = false
+            _submittedQuery.value = null
+            _submittedSearch.value = null
+            resetAllTabs()
+        }
     }
 
     fun clearSearch() {
         query.value = ""
         _hasSearched.value = false
-        _suggestions.value = emptyList()
-        resetSearchResults()
-    }
-
-    private fun resetSearchResults() {
-        searchJob?.cancel()
-        searchJob = null
-        moreJob?.cancel()
-        moreJob = null
+        _submittedQuery.value = null
         _submittedSearch.value = null
-        _isPopularPreview.value = false
-        illustPaged.reset()
-        novelPaged.reset()
-        userPaged.reset()
-        _popularIllusts.value = emptyList()
-        _popularNovels.value = emptyList()
-        _popularIllustsLoading.value = false
-        _popularNovelsLoading.value = false
-        _popularIllustsError.value = null
-        _popularNovelsError.value = null
+        _suggestions.value = emptyList()
+        resetAllTabs()
     }
 
+    private fun resetAllTabs() {
+        allSlots().forEach { (_, slot) -> slot.reset() }
+    }
+
+    /** 仅作废有效搜索计划已变化的 Tab，未受影响的 Tab 保留缓存与滚动位置。 */
+    private fun invalidateStaleTabs(rawWord: String, today: LocalDate = LocalDate.now()) {
+        for ((tabType, slot) in allSlots()) {
+            val expected = planFor(rawWord, tabType, today = today)
+            val current = slot.status.value
+            if (current.plan != null && current.plan != expected) {
+                slot.reset()
+            }
+        }
+    }
+
+    /**
+     * 正式切换选中 Tab：不修改原始 filters，不清空其他 Tab 缓存，不重复写入搜索历史；
+     * 若目标 Tab 已以相同有效查询键加载（或在途），直接复用。
+     */
     fun setType(value: SearchType) {
-        if (type.value == value) return
-        type.value = value
-        // 跨类型残留的 searchTarget 会触发 400，切类型时回退默认档
-        val allowed = if (value == SearchType.NOVEL) NOVEL_TARGETS else ILLUST_TARGETS
-        if (filters.value.searchTarget !in allowed) {
-            filters.value = filters.value.copy(searchTarget = "partial_match_for_tags")
+        if (type.value != value) {
+            type.value = value
+            syncSubmittedSearch()
         }
         if (_hasSearched.value) {
-            search()
+            ensureTabLoaded(value)
+        }
+    }
+
+    /** Pager 点按或滑动预载：仅启动目标 Tab 加载，不改正式选中类型与头部收藏快照。 */
+    fun prefetchTab(value: SearchType) {
+        if (_hasSearched.value) {
+            ensureTabLoaded(value)
         }
     }
 
     fun applyFilters(value: SearchFilters) {
+        filtersManuallySet = true
         filters.value = value
+        syncSubmittedSearch()
         viewModelScope.launch {
             runCatching {
                 userPreferences.setSearchFilterSort(value.sort)
@@ -204,10 +252,34 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 
+    /** 筛选面板确认：仅作废受影响的 Tab；若输入框改了新词或尚未搜过则正式提交。 */
+    fun applyFiltersAndSearch(value: SearchFilters) {
+        applyFilters(value)
+        val draft = query.value.trim()
+        val activeWord = _submittedQuery.value
+        when {
+            draft.isNotBlank() && (activeWord == null || draft != activeWord) -> submitSearch(draft)
+            activeWord != null -> {
+                invalidateStaleTabs(activeWord)
+                ensureTabLoaded(type.value)
+            }
+        }
+    }
+
+    /** 筛选芯片删除：基于原始 filters 做增量修改，避免裁剪快照误清其他 Tab 专属字段。 */
+    internal fun updateFiltersAndRefresh(transform: (SearchFilters) -> SearchFilters) {
+        applyFilters(transform(filters.value))
+        val activeWord = _submittedQuery.value ?: return
+        invalidateStaleTabs(activeWord)
+        ensureTabLoaded(type.value)
+    }
+
     internal fun openSavedSearch(saved: SavedSearch) {
-        query.value = saved.keyword
-        type.value = saved.type
-        search(saved.filters)
+        submitSearch(
+            keyword = saved.keyword,
+            targetType = saved.type,
+            explicitFilters = saved.filters,
+        )
     }
 
     internal fun setSearchSaved(search: SavedSearch, saved: Boolean) {
@@ -220,7 +292,7 @@ class DiscoverViewModel @Inject constructor(
                 if (!saved) {
                     sendMessage(
                         UiMessage(
-                            res = com.pixiv.reader.feature.discover.R.string.search_saved_removed_msg,
+                            res = R.string.search_saved_removed_msg,
                             args = listOf(search.keyword),
                             type = MessageType.INFO,
                             actionRes = CoreR.string.core_action_undo,
@@ -235,13 +307,18 @@ class DiscoverViewModel @Inject constructor(
     }
 
     fun switchToLatestSort() {
-        applyFilters(filters.value.copy(sort = "date_desc"))
-        if (_hasSearched.value) search()
+        // 使用 withSort 确保 title_and_caption 同步回退，避免又被降级回热门预览
+        applyFilters(filters.value.withSort("date_desc"))
+        val activeWord = _submittedQuery.value ?: return
+        invalidateStaleTabs(activeWord)
+        ensureTabLoaded(type.value)
     }
 
     fun clearFiltersAndRetry() {
         applyFilters(SearchFilters())
-        if (_hasSearched.value) search()
+        val activeWord = _submittedQuery.value ?: return
+        invalidateStaleTabs(activeWord)
+        ensureTabLoaded(type.value, force = true)
     }
 
     private fun decodeSavedSearches(raw: String?): List<SavedSearch> =
@@ -255,14 +332,16 @@ class DiscoverViewModel @Inject constructor(
             val bookmarkMin = runCatching { userPreferences.searchFilterBookmarkMin.first() }.getOrDefault(0)
             val keywordUsers = runCatching { userPreferences.searchFilterKeywordUsers.first() }.getOrDefault(0)
             val aiType = AiFilter.fromWire(runCatching { userPreferences.searchFilterAiType.first() }.getOrDefault(0))
-            val allowed = if (type.value == SearchType.NOVEL) NOVEL_TARGETS else ILLUST_TARGETS
-            filters.value = SearchFilters(
-                sort = sort,
-                searchTarget = target.takeIf { it in allowed } ?: "partial_match_for_tags",
-                bookmarkNumMin = bookmarkMin.takeIf { it > 0 },
-                keywordUsersBucket = keywordUsers.takeIf { it > 0 },
-                aiType = aiType,
-            )
+            if (!filtersManuallySet) {
+                filters.value = SearchFilters(
+                    sort = sort,
+                    searchTarget = target.takeIf { it in ALL_SEARCH_TARGETS } ?: "partial_match_for_tags",
+                    bookmarkNumMin = bookmarkMin.takeIf { it > 0 },
+                    keywordUsersBucket = keywordUsers.takeIf { it > 0 },
+                    aiType = aiType,
+                )
+                syncSubmittedSearch()
+            }
             filtersRestored.value = true
         }
     }
@@ -278,283 +357,236 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 
-    fun search() = search(null)
+    fun search() = submitSearch(query.value)
 
-    private fun search(savedFilters: SearchFilters?) {
-        val rawWord = query.value.trim()
+    /** 原子提交一次搜索会话（深链/历史/联想/常用搜索共用），避免先切类型再换词引发双请求。 */
+    internal fun submitSearch(
+        keyword: String,
+        targetType: SearchType? = null,
+        explicitFilters: SearchFilters? = null,
+    ) {
+        val rawWord = keyword.trim()
         if (rawWord.isBlank()) return
-        val searchType = type.value
-        resetSearchResults()
-        _hasSearched.value = true
-        searchJob = viewModelScope.launch {
-            filtersRestored.first { it }
-            ensureActive()
-            if (savedFilters != null) filters.value = savedFilters
-            executeSearch(rawWord, searchType)
+        if (query.value != rawWord) query.value = rawWord
+        if (targetType != null) type.value = targetType
+        if (explicitFilters != null) {
+            filtersManuallySet = true
+            filters.value = explicitFilters
         }
+        val activeType = type.value
+        val previousWord = _submittedQuery.value
+        _submittedQuery.value = rawWord
+        _hasSearched.value = true
+        syncSubmittedSearch()
+        recordHistory(rawWord)
+
+        if (previousWord != rawWord) {
+            resetAllTabs()
+        } else {
+            invalidateStaleTabs(rawWord)
+        }
+        ensureTabLoaded(activeType, force = previousWord == rawWord && explicitFilters == null)
     }
 
-    private suspend fun executeSearch(rawWord: String, searchType: SearchType) {
-        recordHistory(rawWord)
-        val f = filters.value
-        _submittedSearch.value = SavedSearch(
-            rawWord,
-            searchType,
-            when (searchType) {
-                SearchType.USER -> SearchFilters()
-                SearchType.ILLUST -> f.copy(
-                    genre = null, bodyLengthUnit = null, bodyLengthMin = null, bodyLengthMax = null,
-                    isOriginalOnly = null, isReplaceableOnly = null,
-                )
-                SearchType.NOVEL -> f.copy(tool = null, ratioPattern = null, resolutionBucket = null, contentType = null)
-            },
-        )
-        if (searchType == SearchType.USER) {
-            userPaged.loadInitial(
-                fetch = { pixivRepository.api.searchUsers(rawWord) },
-                fetchNext = { pixivRepository.api.getNextUsers(it) },
-            )
-            userPaged.loadMoreWhenSearchIsEmpty()
+    private fun ensureTabLoaded(targetType: SearchType, force: Boolean = false) {
+        val rawWord = _submittedQuery.value ?: return
+        val slot = slotFor(targetType)
+        if (!filtersRestored.value && !filtersManuallySet) {
+            // 首次冷启动等待 DataStore 恢复筛选：先切 LOADING 占位骨架，恢复后再解析计划并发起请求
+            if (slot.initialJob?.isActive == true) return
+            slot.status.value = TabSearchStatus(plan = null, phase = TabLoadPhase.LOADING)
+            slot.initialJob = viewModelScope.launch {
+                filtersRestored.first { it }
+                ensureActive()
+                val currentWord = _submittedQuery.value ?: return@launch
+                syncSubmittedSearch()
+                val plan = planFor(currentWord, targetType)
+                launchTabRequest(targetType, plan)
+            }
             return
         }
 
-        // 「Xusers入り」拼入请求以支持非会员收藏量过滤，历史仍只记原始词
-        val keywordSuffix = f.keywordUsersBucket?.let { " ${it}users入り" } ?: ""
-        val word = rawWord + keywordSuffix
-        // pixiv API：title_and_caption 与 date_* 组合会返回 400，统一降级为 popular_desc
-        val sort = if (f.searchTarget == "title_and_caption" &&
-            (f.sort == "date_desc" || f.sort == "date_asc")
-        ) {
-            "popular_desc"
-        } else {
-            f.sort
+        val plan = planFor(rawWord, targetType)
+        val current = slot.status.value
+        if (!force && current.plan == plan) {
+            when (current.phase) {
+                TabLoadPhase.READY,
+                TabLoadPhase.LOADING,
+                TabLoadPhase.ERROR,
+                -> return
+                TabLoadPhase.IDLE -> Unit
+            }
         }
-        // 非会员用 popular_* 调普通搜索会 400；热门预览缺少的筛选改用可分页搜索。
-        val premiumSorts = setOf("popular_desc", "popular_male_desc", "popular_female_desc")
-        val usePopularPreview = sort == "popular_preview" ||
-            (sort in premiumSorts && !pixivRepository.pixivApi.session.isPremium)
-        val requiresPagedSearch = f.aiType == AiFilter.AI_ONLY || f.r18Mode != R18Filter.ALL ||
-            if (searchType == SearchType.NOVEL) {
-                f.bookmarkNumMin != null || f.genre != null || f.lang != null || f.aiType == AiFilter.HUMAN_ONLY ||
-                    f.isOriginalOnly == true || f.isReplaceableOnly == true ||
-                    (f.bodyLengthUnit != null && (f.bodyLengthMin != null || f.bodyLengthMax != null))
-            } else {
-                f.resolutionBucket != null || contentTypeQuery(f.contentType) != null
-            }
-        val effectiveSort = when {
-            usePopularPreview && requiresPagedSearch ->
-                if (f.searchTarget == "title_and_caption") null else "date_desc"
-            usePopularPreview -> "popular_preview"
-            else -> sort
-        }
-        _isPopularPreview.value = effectiveSort == "popular_preview"
-        // 默认档 partial_match_for_tags 不传 search_target，让服务端合并 tag 与标题命中
-        val searchTarget = f.searchTarget
-            .takeIf { it in if (searchType == SearchType.NOVEL) NOVEL_TARGETS else ILLUST_TARGETS }
-            ?.takeUnless { it == "partial_match_for_tags" }
-        // 服务端 search_ai_type 仅支持 0/1，「仅看 AI」需发 0 后在客户端按 ai_type==2 过滤
-        val searchAiType = if (f.aiType == AiFilter.HUMAN_ONLY) 1 else 0
-        val computed = durationRange(f.durationBucket)
-        val startDate = computed?.first ?: f.startDate
-        val endDate = computed?.second ?: f.endDate
-        when (searchType) {
-            SearchType.ILLUST -> if (effectiveSort == "popular_preview") {
-                loadPopular(searchType, word, f, searchTarget, searchAiType, startDate, endDate)
-            } else {
-                val res = resolutionRange(f.resolutionBucket)
-                illustPaged.loadInitial(
-                    fetch = {
-                        val resp = pixivRepository.api.searchIllusts(
-                            word = word,
-                            sort = effectiveSort,
-                            searchTarget = searchTarget,
-                            startDate = startDate,
-                            endDate = endDate,
-                            bookmarkNumMin = f.bookmarkNumMin,
-                            tool = f.tool,
-                            lang = f.lang,
-                            searchAiType = searchAiType,
-                            ratioPattern = f.ratioPattern,
-                            contentType = contentTypeQuery(f.contentType),
-                            widthMin = res?.widthMin,
-                            widthMax = res?.widthMax,
-                            heightMin = res?.heightMin,
-                            heightMax = res?.heightMax,
-                        )
-                        resp.filteredBy(f)
-                    },
-                    fetchNext = { url ->
-                        val resp = pixivRepository.api.getNextIllusts(url)
-                        resp.filteredBy(f)
-                    },
-                )
-                illustPaged.loadMoreWhenSearchIsEmpty()
-            }
-            SearchType.NOVEL -> if (effectiveSort == "popular_preview") {
-                loadPopular(searchType, word, f, searchTarget, searchAiType, startDate, endDate)
-            } else {
-                val body = bodyRange(f)
-                novelPaged.loadInitial(
-                    fetch = {
-                        val resp = pixivRepository.api.searchNovels(
-                            word = word,
-                            sort = effectiveSort,
-                            searchTarget = searchTarget,
-                            startDate = startDate,
-                            endDate = endDate,
-                            bookmarkNumMin = f.bookmarkNumMin,
-                            genre = f.genre,
-                            lang = f.lang,
-                            searchAiType = searchAiType,
-                            isOriginalOnly = f.isOriginalOnly,
-                            isReplaceableOnly = f.isReplaceableOnly,
-                            textLengthMin = body.textMin,
-                            textLengthMax = body.textMax,
-                            wordCountMin = body.wordMin,
-                            wordCountMax = body.wordMax,
-                            readingTimeMin = body.readMin,
-                            readingTimeMax = body.readMax,
-                        )
-                        resp.filteredBy(f)
-                    },
-                    fetchNext = { url ->
-                        val resp = pixivRepository.api.getNextNovels(url)
-                        resp.filteredBy(f)
-                    },
-                )
-                novelPaged.loadMoreWhenSearchIsEmpty()
-            }
-            SearchType.USER -> Unit
+        launchTabRequest(targetType, plan)
+    }
+
+    private fun launchTabRequest(targetType: SearchType, plan: SearchPlan) {
+        when (targetType) {
+            SearchType.ILLUST -> launchSlot(
+                slot = illustSlot,
+                plan = plan,
+                fetch = { fetchIllustPage(plan) },
+                fetchNext = { url -> pixivRepository.api.getNextIllusts(url).filteredBy(plan.effectiveFilters) },
+            )
+            SearchType.NOVEL -> launchSlot(
+                slot = novelSlot,
+                plan = plan,
+                fetch = { fetchNovelPage(plan) },
+                fetchNext = { url -> pixivRepository.api.getNextNovels(url).filteredBy(plan.effectiveFilters) },
+            )
+            SearchType.USER -> launchSlot(
+                slot = userSlot,
+                plan = plan,
+                fetch = { pixivRepository.api.searchUsers(plan.rawWord) },
+                fetchNext = { url -> pixivRepository.api.getNextUsers(url) },
+            )
         }
     }
 
-    private suspend fun loadPopular(
-        searchType: SearchType,
-        word: String,
-        f: SearchFilters,
-        searchTarget: String?,
-        searchAiType: Int,
-        startDate: String?,
-        endDate: String?,
+    private fun <T> launchSlot(
+        slot: TabSlot<T>,
+        plan: SearchPlan,
+        fetch: suspend () -> Pageable<T>,
+        fetchNext: suspend (String) -> Pageable<T>,
     ) {
-        when (searchType) {
-            SearchType.ILLUST -> {
-                _popularIllustsLoading.value = true
-                _popularIllustsError.value = null
-                val result = runCatching {
-                    pixivRepository.api.popularPreview(
-                        word = word,
-                        searchTarget = searchTarget,
-                        startDate = startDate,
-                        endDate = endDate,
-                        bookmarkNumMin = f.bookmarkNumMin,
-                        tool = f.tool,
-                        lang = f.lang,
-                        searchAiType = searchAiType,
-                        ratioPattern = f.ratioPattern,
-                    )
-                }
-                // runCatching 会吞掉 CancellationException，需防止已取消请求回写结果或误清加载态
+        slot.initialJob?.cancel()
+        slot.moreJob?.cancel()
+        slot.moreJob = null
+        slot.paged.reset()
+        slot.status.value = TabSearchStatus(plan = plan, phase = TabLoadPhase.LOADING)
+        slot.initialJob = viewModelScope.launch {
+            slot.paged.loadInitial(
+                fetch = { runWithNonEmptyError(fetch) },
+                fetchNext = fetchNext,
+            )
+            currentCoroutineContext().ensureActive()
+            if (plan.mode == SearchMode.PAGED) {
+                slot.paged.loadMoreWhenSearchIsEmpty()
                 currentCoroutineContext().ensureActive()
-                result.onSuccess { resp ->
-                    _popularIllusts.value = resp.illusts.take(10)
-                        .filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) }
-                        .distinctBy { it.id }
-                }.onFailure {
-                    _popularIllusts.value = emptyList()
-                    _popularIllustsError.value = it.message.orEmpty().ifBlank { "load_failed" }
-                }
-                _popularIllustsLoading.value = false
             }
-            SearchType.NOVEL -> {
-                _popularNovelsLoading.value = true
-                _popularNovelsError.value = null
-                val result = runCatching {
-                    pixivRepository.api.popularNovelPreview(
-                        word = word,
-                        searchTarget = searchTarget,
-                        startDate = startDate,
-                        endDate = endDate,
-                    )
-                }
-                currentCoroutineContext().ensureActive()
-                result.onSuccess { resp ->
-                    _popularNovels.value = resp.novels.take(10)
-                        .filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) }
-                        .distinctBy { it.id }
-                }.onFailure {
-                    _popularNovels.value = emptyList()
-                    _popularNovelsError.value = it.message.orEmpty().ifBlank { "load_failed" }
-                }
-                _popularNovelsLoading.value = false
-            }
-            SearchType.USER -> Unit
+            val failed = slot.paged.error.value != null && slot.paged.items.value.isEmpty()
+            slot.status.value = TabSearchStatus(
+                plan = plan,
+                phase = if (failed) TabLoadPhase.ERROR else TabLoadPhase.READY,
+            )
         }
     }
 
-    private val SearchFilters.needsClientFilter: Boolean
-        get() = aiType == AiFilter.AI_ONLY || r18Mode != R18Filter.ALL
+    private suspend fun <T> runWithNonEmptyError(block: suspend () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (e.message.isNullOrBlank()) {
+            throw IllegalStateException("load_failed", e)
+        }
+        throw e
+    }
+
+    private suspend fun fetchIllustPage(plan: SearchPlan): IllustResponse {
+        val f = plan.effectiveFilters
+        if (plan.mode == SearchMode.POPULAR_PREVIEW) {
+            val resp = pixivRepository.api.popularPreview(
+                word = plan.requestWord,
+                searchTarget = plan.searchTarget,
+                startDate = plan.startDate,
+                endDate = plan.endDate,
+                bookmarkNumMin = f.bookmarkNumMin,
+                tool = f.tool,
+                lang = f.lang,
+                searchAiType = plan.searchAiType,
+                ratioPattern = f.ratioPattern,
+            )
+            return resp.copy(
+                illusts = resp.illusts.take(10)
+                    .filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) }
+                    .distinctBy { it.id },
+                next_url = null,
+            )
+        }
+        val res = resolutionRange(f.resolutionBucket)
+        val resp = pixivRepository.api.searchIllusts(
+            word = plan.requestWord,
+            sort = plan.effectiveSort,
+            searchTarget = plan.searchTarget,
+            startDate = plan.startDate,
+            endDate = plan.endDate,
+            bookmarkNumMin = f.bookmarkNumMin,
+            tool = f.tool,
+            lang = f.lang,
+            searchAiType = plan.searchAiType,
+            ratioPattern = f.ratioPattern,
+            contentType = f.contentType,
+            widthMin = res?.widthMin,
+            widthMax = res?.widthMax,
+            heightMin = res?.heightMin,
+            heightMax = res?.heightMax,
+        )
+        return resp.filteredBy(f)
+    }
+
+    private suspend fun fetchNovelPage(plan: SearchPlan): NovelResponse {
+        val f = plan.effectiveFilters
+        if (plan.mode == SearchMode.POPULAR_PREVIEW) {
+            val resp = pixivRepository.api.popularNovelPreview(
+                word = plan.requestWord,
+                searchTarget = plan.searchTarget,
+                startDate = plan.startDate,
+                endDate = plan.endDate,
+            )
+            return resp.copy(
+                novels = resp.novels.take(10)
+                    .filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) }
+                    .distinctBy { it.id },
+                next_url = null,
+            )
+        }
+        val body = bodyRange(f)
+        val resp = pixivRepository.api.searchNovels(
+            word = plan.requestWord,
+            sort = plan.effectiveSort,
+            searchTarget = plan.searchTarget,
+            startDate = plan.startDate,
+            endDate = plan.endDate,
+            bookmarkNumMin = f.bookmarkNumMin,
+            genre = f.genre,
+            lang = f.lang,
+            searchAiType = plan.searchAiType,
+            isOriginalOnly = f.isOriginalOnly,
+            isReplaceableOnly = f.isReplaceableOnly,
+            textLengthMin = body.textMin,
+            textLengthMax = body.textMax,
+            wordCountMin = body.wordMin,
+            wordCountMax = body.wordMax,
+            readingTimeMin = body.readMin,
+            readingTimeMax = body.readMax,
+        )
+        return resp.filteredBy(f)
+    }
 
     private fun IllustResponse.filteredBy(f: SearchFilters): IllustResponse =
-        if (!f.needsClientFilter) this
+        if (!f.needsClientFilter()) this
         else copy(illusts = illusts.filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) })
 
     private fun NovelResponse.filteredBy(f: SearchFilters): NovelResponse =
-        if (!f.needsClientFilter) this
+        if (!f.needsClientFilter()) this
         else copy(novels = novels.filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) })
 
-    private fun matchesClientFilter(aiType: Int, xRestrict: Int?, f: SearchFilters): Boolean =
-        (f.aiType != AiFilter.AI_ONLY || aiType == 2) && r18Accept(xRestrict, f.r18Mode)
-
-    private fun durationRange(bucket: String?, today: LocalDate = LocalDate.now()): Pair<String?, String?>? =
-        when (bucket) {
-            "Last24Hours" -> today.minusDays(1).toString() to today.toString()
-            "LastWeek" -> today.minusWeeks(1).toString() to today.toString()
-            "LastMonth" -> today.minusMonths(1).toString() to today.toString()
-            "LastHalfYear" -> today.minusMonths(6).toString() to today.toString()
-            "LastYear" -> today.minusYears(1).toString() to today.toString()
-            else -> null
-        }
-
-    private fun bodyRange(f: SearchFilters): BodyRange = when (f.bodyLengthUnit) {
-        0 -> BodyRange(f.bodyLengthMin, f.bodyLengthMax, null, null, null, null)
-        1 -> BodyRange(null, null, f.bodyLengthMin, f.bodyLengthMax, null, null)
-        2 -> BodyRange(null, null, null, null, f.bodyLengthMin, f.bodyLengthMax)
-        else -> BodyRange(null, null, null, null, null, null)
-    }
-
-    private fun resolutionRange(bucket: String?): ResRange? = when (bucket) {
-        "Above3000" -> ResRange(3000, null, 3000, null)
-        "Between1000And2999" -> ResRange(1000, 2999, 1000, 2999)
-        "Below1000" -> ResRange(null, 999, null, 999)
-        else -> null
-    }
-
-    private fun contentTypeQuery(value: String?): String? = when (value) {
-        null, "illust_and_manga_and_ugoira" -> null
-        else -> value
-    }
-
-    private fun r18Accept(xRestrict: Int?, mode: R18Filter): Boolean = when (mode) {
-        R18Filter.SAFE_ONLY -> (xRestrict ?: 0) <= 0
-        R18Filter.R18_ONLY -> (xRestrict ?: 0) > 0
-        else -> true
-    }
-
     fun loadMore(resultType: SearchType) {
-        if (searchJob?.isActive == true || moreJob?.isActive == true) return
-        moreJob = viewModelScope.launch {
-            // Pager 会预组合相邻页，仅当前类型允许触发翻页
-            if (!_hasSearched.value || type.value != resultType) return@launch
-            when (resultType) {
-                SearchType.ILLUST -> illustPaged.loadMore()
-                SearchType.NOVEL -> novelPaged.loadMore()
-                SearchType.USER -> userPaged.loadMore()
-            }
+        val slot = slotFor(resultType)
+        val status = slot.status.value
+        if (!_hasSearched.value || type.value != resultType) return
+        if (status.phase != TabLoadPhase.READY || status.isPopularPreview) return
+        if (slot.initialJob?.isActive == true || slot.moreJob?.isActive == true) return
+        slot.moreJob = viewModelScope.launch {
+            slot.paged.loadMore()
         }
     }
 
-    fun retry() = search()
+    fun retry(targetType: SearchType = type.value) {
+        if (!_hasSearched.value) return
+        ensureTabLoaded(targetType, force = true)
+    }
 
     private fun recordHistory(keyword: String) {
         viewModelScope.launch {
@@ -569,7 +601,7 @@ class DiscoverViewModel @Inject constructor(
             runCatching { searchHistoryDao.delete(entity) }.onSuccess {
                 sendMessage(
                     UiMessage(
-                        res = com.pixiv.reader.feature.discover.R.string.search_history_deleted_msg,
+                        res = R.string.search_history_deleted_msg,
                         args = listOf(entity.keyword),
                         type = MessageType.INFO,
                         actionRes = CoreR.string.core_action_undo,
@@ -598,7 +630,7 @@ class DiscoverViewModel @Inject constructor(
             runCatching { searchHistoryDao.clearAll() }.onSuccess {
                 sendMessage(
                     UiMessage(
-                        res = com.pixiv.reader.feature.discover.R.string.search_history_cleared_msg,
+                        res = R.string.search_history_cleared_msg,
                         args = listOf(snapshot.size),
                         type = MessageType.INFO,
                         actionRes = CoreR.string.core_action_undo,
@@ -613,8 +645,7 @@ class DiscoverViewModel @Inject constructor(
 
     fun downloadSelectedIllusts(selectedIds: Set<Long>) {
         if (selectedIds.isEmpty()) return
-        val source = if (isPopularPreview.value) popularIllusts.value else illustPaged.items.value
-        val targets = source.filter { it.id in selectedIds }
+        val targets = illustPaged.items.value.filter { it.id in selectedIds }
         if (targets.isEmpty()) return
         viewModelScope.launch {
             val result = illustDownloadEnqueuer.enqueue(targets)
@@ -684,14 +715,3 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 }
-
-private data class BodyRange(
-    val textMin: Int?, val textMax: Int?,
-    val wordMin: Int?, val wordMax: Int?,
-    val readMin: Int?, val readMax: Int?,
-)
-
-private data class ResRange(
-    val widthMin: Int?, val widthMax: Int?,
-    val heightMin: Int?, val heightMax: Int?,
-)

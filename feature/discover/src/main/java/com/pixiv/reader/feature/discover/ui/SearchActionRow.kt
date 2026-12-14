@@ -26,6 +26,8 @@ import com.pixiv.reader.feature.discover.state.DiscoverViewModel
 import com.pixiv.reader.feature.discover.state.R18Filter
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.SearchType
+import com.pixiv.reader.feature.discover.state.projectedSearchSort
+import com.pixiv.reader.feature.discover.state.projectedSearchTarget
 
 @Composable
 internal fun ActiveFilterChipsRow(viewModel: DiscoverViewModel) {
@@ -36,10 +38,6 @@ internal fun ActiveFilterChipsRow(viewModel: DiscoverViewModel) {
     val languages by viewModel.langOptions.collectAsStateWithLifecycle()
     val filters = activeSearchFilters(current.type, current.filters, genres, languages)
     if (filters.isEmpty()) return
-    val update: (SearchFilters) -> Unit = { updated ->
-        viewModel.applyFilters(updated)
-        viewModel.search()
-    }
     LazyRow(
         modifier = Modifier
             .fillMaxWidth()
@@ -52,7 +50,7 @@ internal fun ActiveFilterChipsRow(viewModel: DiscoverViewModel) {
             val (label, remove) = filters[index]
             InputChip(
                 selected = true,
-                onClick = { update(remove(current.filters)) },
+                onClick = { viewModel.updateFiltersAndRefresh(remove) },
                 label = { Text(label) },
                 trailingIcon = {
                     Icon(Icons.Filled.Close, stringResource(R.string.search_remove_filter, label))
@@ -60,7 +58,7 @@ internal fun ActiveFilterChipsRow(viewModel: DiscoverViewModel) {
             )
         }
         item(key = "clear_filters") {
-            TextButton(onClick = { update(SearchFilters()) }) {
+            TextButton(onClick = viewModel::clearFiltersAndRetry) {
                 Text(stringResource(R.string.search_clear_filters))
             }
         }
@@ -76,10 +74,12 @@ internal fun activeSearchFilters(
 ): List<Pair<String, (SearchFilters) -> SearchFilters>> {
     if (type == SearchType.USER) return emptyList()
     val defaults = SearchFilters()
+    val effectiveSort = projectedSearchSort(type, f.sort)
+    val effectiveTarget = projectedSearchTarget(type, f.searchTarget)
     return buildList {
-        if (f.sort != defaults.sort) add(sortSummary(f.sort) to { it.copy(sort = defaults.sort) })
-        if (f.searchTarget != defaults.searchTarget) {
-            add(targetSummary(f.searchTarget) to { it.copy(searchTarget = defaults.searchTarget) })
+        if (effectiveSort != defaults.sort) add(sortSummary(effectiveSort) to { it.copy(sort = defaults.sort) })
+        if (effectiveTarget != defaults.searchTarget) {
+            add(targetSummary(effectiveTarget) to { it.copy(searchTarget = defaults.searchTarget) })
         }
         if (f.bookmarkNumMin != null) add(bookmarkSummary(f.bookmarkNumMin) to { it.copy(bookmarkNumMin = null) })
         if (f.keywordUsersBucket != null) {

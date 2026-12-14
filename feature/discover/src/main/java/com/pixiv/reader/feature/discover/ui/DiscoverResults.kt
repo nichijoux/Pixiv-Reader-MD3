@@ -38,11 +38,15 @@ import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.DiscoverViewModel
+import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.SearchType
+import com.pixiv.reader.feature.discover.state.TabLoadPhase
+import com.pixiv.reader.feature.discover.state.TabSearchStatus
 
 @Composable
 private fun <T> SearchPagedSection(
     paged: PagedState<T>,
+    status: TabSearchStatus,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     skeleton: @Composable () -> Unit,
@@ -56,13 +60,19 @@ private fun <T> SearchPagedSection(
     val hasMore by paged.hasMore.collectAsStateWithLifecycle()
     val error by paged.error.collectAsStateWithLifecycle()
 
+    // 未初始化或首载中一律展示骨架，彻底隔离空态误闪
+    val waitingInitial = status.phase == TabLoadPhase.IDLE || status.phase == TabLoadPhase.LOADING
     when {
-        (isLoading || isLoadingMore) && items.isEmpty() -> skeleton()
-        error != null && items.isEmpty() -> ErrorBox(
+        (waitingInitial || isLoading || isLoadingMore) && items.isEmpty() -> skeleton()
+        (status.phase == TabLoadPhase.ERROR || error != null) && items.isEmpty() -> ErrorBox(
             message = error.orEmpty(),
-            onRetry = { if (hasMore) onLoadMore() else onRetry() },
+            onRetry = { if (hasMore && status.phase == TabLoadPhase.READY) onLoadMore() else onRetry() },
         )
-        items.isEmpty() -> EmptySearchResults(hasMore, hasActiveFilters, onLoadMore, onClearFilters)
+        items.isEmpty() -> if (status.isPopularPreview) {
+            EmptyBox(stringResource(R.string.search_no_hot))
+        } else {
+            EmptySearchResults(hasMore, hasActiveFilters, onLoadMore, onClearFilters)
+        }
         else -> content(items, hasMore, isLoadingMore, error)
     }
 }
@@ -70,6 +80,7 @@ private fun <T> SearchPagedSection(
 @Composable
 private fun <T> SearchPagedColumn(
     paged: PagedState<T>,
+    status: TabSearchStatus,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     skeleton: @Composable () -> Unit,
@@ -81,7 +92,7 @@ private fun <T> SearchPagedColumn(
     itemFilter: ((T) -> Boolean)? = null,
     itemContent: @Composable (T) -> Unit,
 ) {
-    SearchPagedSection(paged, onRetry, onLoadMore, skeleton, hasActiveFilters, onClearFilters) { items, hasMore, isLoadingMore, error ->
+    SearchPagedSection(paged, status, onRetry, onLoadMore, skeleton, hasActiveFilters, onClearFilters) { items, hasMore, isLoadingMore, error ->
         val visible = remember(items, itemFilter) {
             if (itemFilter == null) items else items.filter(itemFilter)
         }
@@ -122,11 +133,12 @@ internal fun IllustSearchResults(
     selectedIds: Set<Long> = emptySet(),
     onToggleSelect: ((Long) -> Unit)? = null,
 ) {
-    val filters by viewModel.filters.collectAsStateWithLifecycle()
-    val hasActiveFilters = filters != com.pixiv.reader.feature.discover.state.SearchFilters()
+    val status by viewModel.illustStatus.collectAsStateWithLifecycle()
+    val hasActiveFilters = (status.plan?.savedSnapshot?.filters ?: SearchFilters()) != SearchFilters()
     SearchPagedSection(
         paged = viewModel.illustPaged,
-        onRetry = viewModel::retry,
+        status = status,
+        onRetry = { viewModel.retry(SearchType.ILLUST) },
         onLoadMore = { viewModel.loadMore(SearchType.ILLUST) },
         skeleton = { IllustWaterfallSkeleton() },
         hasActiveFilters = hasActiveFilters,
@@ -141,6 +153,7 @@ internal fun IllustSearchResults(
             isLoadingMore = isLoadingMore,
             error = error,
             onToggleFavorite = { id, fav -> viewModel.toggleIllustFavorite(id, fav) },
+            onTagClick = { tag -> viewModel.submitSearch(tag) },
             onOpenUser = onOpenUser,
             selectionMode = selectionMode,
             selectedIds = selectedIds,
@@ -159,12 +172,13 @@ internal fun NovelSearchResults(
     selectedIds: Set<Long> = emptySet(),
     onToggleSelect: ((Long) -> Unit)? = null,
 ) {
-    val filters by viewModel.filters.collectAsStateWithLifecycle()
+    val status by viewModel.novelStatus.collectAsStateWithLifecycle()
     val contentFilter = LocalContentFilter.current
-    val hasActiveFilters = filters != com.pixiv.reader.feature.discover.state.SearchFilters()
+    val hasActiveFilters = (status.plan?.savedSnapshot?.filters ?: SearchFilters()) != SearchFilters()
     SearchPagedColumn(
         paged = viewModel.novelPaged,
-        onRetry = viewModel::retry,
+        status = status,
+        onRetry = { viewModel.retry(SearchType.NOVEL) },
         onLoadMore = { viewModel.loadMore(SearchType.NOVEL) },
         skeleton = { NovelSearchSkeleton() },
         topPadding = Spacing.xs,
@@ -180,10 +194,7 @@ internal fun NovelSearchResults(
             onClick = { onOpenNovel(novel.id) },
             onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
             onToggleFavorite = { viewModel.toggleNovelFavorite(novel.id, it) },
-            onTagClick = { tag ->
-                viewModel.onQueryChange(tag)
-                viewModel.search()
-            },
+            onTagClick = { tag -> viewModel.submitSearch(tag) },
             onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
             selectionMode = selectionMode,
             selected = novel.id in selectedIds,
@@ -197,9 +208,11 @@ internal fun UserSearchResults(
     viewModel: DiscoverViewModel,
     onOpenUser: (Long) -> Unit,
 ) {
+    val status by viewModel.userStatus.collectAsStateWithLifecycle()
     SearchPagedColumn(
         paged = viewModel.userPaged,
-        onRetry = viewModel::retry,
+        status = status,
+        onRetry = { viewModel.retry(SearchType.USER) },
         onLoadMore = { viewModel.loadMore(SearchType.USER) },
         skeleton = { UserSearchSkeleton() },
         topPadding = Spacing.lg,

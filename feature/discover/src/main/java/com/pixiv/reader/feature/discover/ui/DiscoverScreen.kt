@@ -59,7 +59,7 @@ fun DiscoverRoute(
 
     var showFilter by remember { mutableStateOf(false) }
 
-    fun openLinkOrSearch(input: String) {
+    fun openLinkOrSearch(input: String, targetType: SearchType? = null) {
         val link = PixivUrlParser.parse(input)
         when (link?.type) {
             PixivLinkType.NOVEL -> onOpenNovel(link.id)
@@ -70,11 +70,10 @@ fun DiscoverRoute(
             PixivLinkType.TAG -> {
                 val tag = link.tag.orEmpty()
                 if (tag.isNotBlank()) {
-                    viewModel.onQueryChange(tag)
-                    viewModel.search()
+                    viewModel.submitSearch(tag, targetType = targetType)
                 }
             }
-            null -> viewModel.search()
+            null -> viewModel.submitSearch(input, targetType = targetType)
         }
     }
 
@@ -82,13 +81,12 @@ fun DiscoverRoute(
 
     LaunchedEffect(initialQuery, initialTagType) {
         if (!initialQuery.isNullOrBlank()) {
-            when (initialTagType) {
-                TagType.NOVEL -> viewModel.setType(SearchType.NOVEL)
-                TagType.ILLUST -> viewModel.setType(SearchType.ILLUST)
-                null -> {}
+            val targetType = when (initialTagType) {
+                TagType.NOVEL -> SearchType.NOVEL
+                TagType.ILLUST -> SearchType.ILLUST
+                null -> null
             }
-            viewModel.onQueryChange(initialQuery)
-            openLinkOrSearch(initialQuery)
+            openLinkOrSearch(initialQuery, targetType = targetType)
         }
     }
 
@@ -130,7 +128,7 @@ fun DiscoverRoute(
                     onOpenIllust = onOpenIllust,
                     onOpenUser = onOpenUser,
                     onOpenSeries = onOpenSeries,
-                    onPick = { viewModel.onQueryChange(it); viewModel.search() },
+                    onPick = { viewModel.submitSearch(it) },
                 )
                 else -> IdlePanel(
                     hotTags = hotTags,
@@ -158,10 +156,7 @@ fun DiscoverRoute(
             isPremium = isPremium,
             onDismiss = { showFilter = false },
             onApply = {
-                viewModel.applyFilters(it)
-                if (query.isNotBlank() || hasSearched) {
-                    viewModel.search()
-                }
+                viewModel.applyFiltersAndSearch(it)
                 showFilter = false
             },
         )

@@ -52,6 +52,8 @@ import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.AiFilter
 import com.pixiv.reader.feature.discover.state.R18Filter
 import com.pixiv.reader.feature.discover.state.SearchFilters
+import com.pixiv.reader.feature.discover.state.projectedSearchSort
+import com.pixiv.reader.feature.discover.state.projectedSearchTarget
 import com.pixiv.reader.feature.discover.state.withSort
 import com.pixiv.reader.feature.discover.state.SearchType
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -196,18 +198,20 @@ private fun MainFilterContent(
 ) {
     // onClick 非组合上下文，所有 picker 文案需在组合期提前构造
     val isNovel = type == SearchType.NOVEL
+    val effectiveTarget = projectedSearchTarget(type, draft.searchTarget)
+    val effectiveSort = projectedSearchSort(type, draft.sort)
     val targetOptions = targetSpecs(type)
     val targetPicker = simpleOptionPicker(
         titleRes = R.string.filter_row_target,
         options = targetOptions,
-        current = draft.searchTarget,
+        current = effectiveTarget,
         onSelect = { onDraftChange(draft.copy(searchTarget = it)) },
     )
     val sortOptions = sortSpecs(isPremium)
     val sortPicker = simpleOptionPicker(
         titleRes = R.string.filter_row_sort,
         options = sortOptions,
-        current = draft.sort,
+        current = effectiveSort,
         onSelect = { onDraftChange(draft.withSort(it)) },
     )
     val contentTypePicker = simpleOptionPicker(
@@ -277,13 +281,13 @@ private fun MainFilterContent(
             ) {
                 FilterRow(
                     stringResource(R.string.filter_row_target),
-                    targetSummary(draft.searchTarget)
+                    targetSummary(effectiveTarget)
                 ) {
                     onOpenPicker(targetPicker)
                 }
                 FilterRow(
                     stringResource(R.string.filter_row_sort),
-                    sortSummary(draft.sort)
+                    sortSummary(effectiveSort)
                 ) {
                     onOpenPicker(sortPicker)
                 }
