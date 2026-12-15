@@ -137,6 +137,67 @@ class FavoriteActionsTest {
     }
 
     @Test
+    fun `快速收藏再取消双失败恢复原值且同号小说不受阻`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        val actions = FavoriteActions(object : AppApi by unsupportedApi() {
+            override suspend fun bookmarkIllust(illustId: Long, restrict: String, tags: List<String>): NullResponse {
+                calls += "illust:add"
+                gate.await()
+                error("add failed")
+            }
+
+            override suspend fun unbookmarkIllust(illustId: Long): NullResponse {
+                calls += "illust:remove"
+                error("remove failed")
+            }
+
+            override suspend fun bookmarkNovel(novelId: Long, restrict: String, tags: List<String>): NullResponse {
+                calls += "novel:add"
+                return NullResponse()
+            }
+        })
+        val add = async { actions.toggleIllustFavorite(1L, true) }
+        runCurrent()
+        val remove = async { actions.toggleIllustFavorite(1L, false) }
+        val novel = async { actions.toggleNovelFavorite(1L, true) }
+        runCurrent()
+        assertEquals(listOf("illust:add", "novel:add"), calls)
+        assertEquals(true, actions.illustBookmarks.value[1L])
+        assertTrue(novel.await().isSuccess)
+
+        gate.complete(Unit)
+        assertTrue(add.await().isFailure)
+        assertTrue(remove.await().isFailure)
+        assertEquals(listOf("illust:add", "novel:add", "illust:remove"), calls)
+        assertEquals(false, actions.illustBookmarks.value[1L])
+        assertEquals(true, actions.novelBookmarks.value[1L])
+    }
+
+    @Test
+    fun `切换账号后旧小说收藏不得回滚新值或续发排队请求`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val actions = FavoriteActions(object : AppApi by unsupportedApi() {
+            override suspend fun bookmarkNovel(novelId: Long, restrict: String, tags: List<String>): NullResponse {
+                gate.await()
+                error("old session")
+            }
+        })
+        val old = async { actions.toggleNovelFavorite(1L, true) }
+        runCurrent()
+        val queued = async { actions.toggleNovelFavorite(1L, false) }
+        runCurrent()
+        actions.clearSessionOverrides()
+        actions.setNovelBookmarkState(1L, true)
+        gate.complete(Unit)
+
+        assertTrue(old.await().isFailure)
+        queued.join()
+        assertTrue(queued.isCancelled)
+        assertEquals(true, actions.novelBookmarks.value[1L])
+    }
+
+    @Test
     fun `公开和私密收藏的取消均只调用删除接口`() = runTest {
         val deleted = mutableListOf<Long>()
         val api = object : AppApi by unsupportedApi() {

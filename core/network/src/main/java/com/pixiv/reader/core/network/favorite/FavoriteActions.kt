@@ -2,12 +2,12 @@ package com.pixiv.reader.core.network.favorite
 
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.network.AppApi
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -29,7 +29,12 @@ class FavoriteActions private constructor(
     @Volatile
     var defaultBookmarkRestrict: String = PixivConstants.RESTRICT_PUBLIC
 
-    private val followLocks = ConcurrentHashMap<Long, Mutex>()
+    private class ToggleLock {
+        val mutex = Mutex()
+        var users = 0
+    }
+
+    private val toggleLocks = mutableMapOf<Pair<StateFlow<Map<Long, Boolean>>, Long>, ToggleLock>()
 
     private val _illustBookmarks = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
     val illustBookmarks: StateFlow<Map<Long, Boolean>> = _illustBookmarks.asStateFlow()
@@ -52,7 +57,9 @@ class FavoriteActions private constructor(
         _followedUsers.update { it + (userId to isFollowed) }
     }
 
-    fun clearSessionOverrides() {
+    fun clearSessionOverrides() = synchronized(toggleLocks) {
+        // 旧会话排队中的操作不得在新账号下发出，迟到的失败也不能覆盖新账号状态。
+        toggleLocks.clear()
         _illustBookmarks.value = emptyMap()
         _novelBookmarks.value = emptyMap()
         _followedUsers.value = emptyMap()
@@ -82,40 +89,47 @@ class FavoriteActions private constructor(
         userId: Long,
         nowFollowed: Boolean,
         restrict: String = PixivConstants.RESTRICT_PUBLIC,
-    ): Result<Unit> = followLocks.computeIfAbsent(userId) { Mutex() }.withLock {
-        // 读旧值也必须在锁内，失败才能回滚到上一笔已完成操作的状态。
-        runOptimisticToggle(_followedUsers, userId, nowFollowed) {
-            if (nowFollowed) api.followUser(userId, restrict)
-            else api.unfollowUser(userId)
-        }
+    ): Result<Unit> = runOptimisticToggle(_followedUsers, userId, nowFollowed) {
+        if (nowFollowed) api.followUser(userId, restrict)
+        else api.unfollowUser(userId)
     }
 
-    private inline fun runOptimisticToggle(
+    private suspend fun runOptimisticToggle(
         state: MutableStateFlow<Map<Long, Boolean>>,
         id: Long,
         targetValue: Boolean,
-        action: () -> Unit,
+        action: suspend () -> Unit,
     ): Result<Unit> {
-        var previous: Boolean? = null
-        state.update { current ->
-            previous = current[id]
-            current + (id to targetValue)
+        val key = state to id
+        val lock = synchronized(toggleLocks) {
+            toggleLocks.getOrPut(key) { ToggleLock() }.also { it.users++ }
         }
-        val rollbackValue = previous ?: !targetValue
-        val result = try {
-            runDirect(action)
-        } catch (e: CancellationException) {
-            state.update { current ->
-                if (current[id] == targetValue) current + (id to rollbackValue) else current
+        try {
+            return lock.mutex.withLock {
+                // 只在上一笔操作完成后取回滚基线，插画和小说的同号 ID 互不阻塞。
+                val previous = synchronized(toggleLocks) {
+                    if (toggleLocks[key] !== lock) throw CancellationException("Session changed")
+                    state.getAndUpdate { it + (id to targetValue) }[id] ?: !targetValue
+                }
+                var succeeded = false
+                try {
+                    runDirect { action() }.also { succeeded = it.isSuccess }
+                } finally {
+                    if (!succeeded) synchronized(toggleLocks) {
+                        if (toggleLocks[key] === lock) {
+                            state.update { current ->
+                                if (current[id] == targetValue) current + (id to previous) else current
+                            }
+                        }
+                    }
+                }
             }
-            throw e
-        }
-        if (result.isFailure) {
-            state.update { current ->
-                if (current[id] == targetValue) current + (id to rollbackValue) else current
+        } finally {
+            synchronized(toggleLocks) {
+                lock.users--
+                if (lock.users == 0 && toggleLocks[key] === lock) toggleLocks.remove(key)
             }
         }
-        return result
     }
 
     suspend fun toggleMangaWatchlist(
