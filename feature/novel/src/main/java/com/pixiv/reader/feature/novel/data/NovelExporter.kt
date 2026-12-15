@@ -44,6 +44,16 @@ internal fun novelScopeKey(seriesId: Long?, chapterIds: List<Long>?): String = w
     else -> "partial_${selectionDigest(seriesId, chapterIds.distinct().sorted())}"
 }
 
+// 批量导出由外层 Worker 处理重试、暂停和终态，不能提前清空 activeBatchId。
+internal fun independentFailureStatus(
+    cause: Throwable,
+    activeBatchId: Long?,
+    failure: DownloadFailure,
+): String? {
+    if (cause is CancellationException) throw cause
+    return if (activeBatchId == null) failure.status else null
+}
+
 // 排队期间可能有分册下架，不能用残缺的交集替换旧导出。
 internal fun selectExportChapters(novels: List<Novel>, chapterIds: List<Long>?): List<Novel>? {
     if (chapterIds.isNullOrEmpty()) return novels
@@ -166,15 +176,13 @@ class NovelExporter @Inject constructor(
                 "导出成功 novelId=$novelId format=$format localPath=${result.localPath} 章节数=${result.chapterCount}"
             )
         }.onFailure {
-            // 协程取消（用户删除任务 / Worker 停止）不落 failed：保留已缓存章节供下次续传，
-            // 也避免已删除的下载条目被「复活」成失败卡并触发重试
-            if (it is CancellationException) throw it
+            val status = independentFailureStatus(it, activeBatchId, failure)
             Log.e(
                 TAG,
                 "导出失败 novelId=$novelId format=$format seriesId=$seriesId chapterIds=$chapterIds",
                 it
             )
-            markAttemptFailure(novelId, format, seriesId, scopeKey, failure)
+            if (status != null) upsertIndex(novelId, format, seriesId, status, scopeKey = scopeKey)
         }
             .map { it.localPath }
     }
@@ -298,20 +306,6 @@ class NovelExporter @Inject constructor(
         progress = progress,
         scopeKey = scopeKey,
         activeBatchId = activeBatchId,
-    )
-
-    private suspend fun markAttemptFailure(
-        novelId: Long,
-        format: NovelExportFormat,
-        seriesId: Long?,
-        scopeKey: String,
-        failure: DownloadFailure,
-    ) = upsertIndex(
-        novelId = novelId,
-        format = format,
-        seriesId = seriesId,
-        status = failure.status,
-        scopeKey = scopeKey,
     )
 
     private suspend fun upsertIndex(

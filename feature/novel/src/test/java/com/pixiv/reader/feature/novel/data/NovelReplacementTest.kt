@@ -2,6 +2,8 @@ package com.pixiv.reader.feature.novel.data
 
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.download.DownloadFailure
+import kotlinx.coroutines.CancellationException
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -32,6 +34,20 @@ class NovelReplacementTest {
         assertEquals(listOf(7L, 9L), selected?.map { it.id })
         assertEquals(catalog, selectExportChapters(catalog, null))
         assertEquals(catalog, selectExportChapters(catalog, emptyList()))
+    }
+
+    @Test fun batchAttemptCannotDetachOrFailTheEntryBeforeItsOwnerDecides() {
+        val error = IllegalStateException("temporary")
+        for (failure in DownloadFailure.entries) {
+            assertNull(independentFailureStatus(error, 42L, failure))
+        }
+        assertEquals(DownloadEntryEntity.STATUS_PENDING, independentFailureStatus(error, null, DownloadFailure.RETRY))
+        assertEquals(DownloadEntryEntity.STATUS_FAILED, independentFailureStatus(error, null, DownloadFailure.FINAL))
+    }
+
+    @Test(expected = CancellationException::class)
+    fun cancellationEscapesWithoutWritingFailure() {
+        independentFailureStatus(CancellationException("cancelled"), 42L, DownloadFailure.FINAL)
     }
 
     @Test fun failedReplacementCanStillOpenPublishedNovel() {
