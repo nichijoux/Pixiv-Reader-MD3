@@ -642,9 +642,9 @@ fun ReaderRoute(
                                     }
                                     // 跨页列表提升到底栏进度条（仅排版变化时身份更新，不逐帧回写）
                                     SideEffect { chapterSpreads = spreads }
-                                    val onSpreadPageChange: (Int) -> Unit = { index ->
+                                    val onSpreadPageChange: (Int, Boolean) -> Unit = { index, userInitiated ->
                                         spreads.getOrNull(index)?.let {
-                                            viewModel.reportPage(it.startChar, atEnd = index == spreads.lastIndex)
+                                            viewModel.reportPage(it.startChar, index == spreads.lastIndex, userInitiated)
                                         }
                                     }
                                     if (prefs.pageMode == ReaderPageMode.SIMULATION) {
@@ -682,7 +682,7 @@ fun ReaderRoute(
                                             contentTopInset = statusBarTop,
                                             restoreCharOffset = restoreOffset,
                                             jumpToChar = jumpToChar,
-                                            onPageChange = onSpreadPageChange,
+                                            onPageChange = { onSpreadPageChange(it, true) },
                                             onPageInfo = { c, t -> pageInfo = c to t },
                                             onOpenImage = onOpenImage,
                                             onJumpHandled = { jumpToChar = null },

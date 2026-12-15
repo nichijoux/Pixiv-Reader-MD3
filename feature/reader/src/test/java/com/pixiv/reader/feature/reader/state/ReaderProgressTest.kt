@@ -97,6 +97,70 @@ class ReaderProgressTest {
         assertEquals(listOf(2, null), calls)
     }
 
+    @Test fun firstRealMoveSyncsButRestorationDoesNot() = runTest {
+        val calls = mutableListOf<Int?>()
+        val sync = ReaderMarkerSync(this) { calls.add(it) }
+        sync.restore(1)
+        sync.schedule(2, userInitiated = false)
+        advanceUntilIdle()
+        assertTrue(calls.isEmpty())
+
+        sync.schedule(3, userInitiated = true)
+        advanceUntilIdle()
+        assertEquals(listOf(3), calls)
+    }
+
+    @Test fun moveDuringLookupIsUsedOnlyWhenExistingMarkerIsConfirmed() = runTest {
+        val calls = mutableListOf<Int?>()
+        val sync = ReaderMarkerSync(this) { calls.add(it) }
+        sync.schedule(2)
+        advanceUntilIdle()
+        assertTrue(calls.isEmpty())
+        sync.restore(null)
+        advanceUntilIdle()
+        assertTrue(calls.isEmpty())
+
+        sync.restore(1)
+        advanceUntilIdle()
+        assertEquals(listOf(2), calls)
+    }
+
+    @Test fun exitFlushesLatestPageWithoutWaitingForDebounce() = runTest {
+        val calls = mutableListOf<Int?>()
+        val sync = ReaderMarkerSync(this) { calls.add(it) }
+        sync.restore(1)
+        sync.schedule(2)
+        advanceTimeBy(100)
+        sync.schedule(3)
+
+        sync.flush()
+        runCurrent()
+        assertEquals(listOf(3), calls)
+        advanceUntilIdle()
+        assertEquals(listOf(3), calls)
+    }
+
+    @Test fun exitWaitsForStartedUpdateAndFlushesOnlyOnce() = runTest {
+        val calls = mutableListOf<Int?>()
+        val allowFirst = CompletableDeferred<Unit>()
+        val sync = ReaderMarkerSync(this) { page ->
+            if (page == 2) allowFirst.await()
+            calls.add(page)
+        }
+        sync.restore(1)
+        sync.schedule(2)
+        advanceTimeBy(3_001)
+        sync.schedule(3)
+        sync.flush()
+        sync.flush()
+        runCurrent()
+        assertTrue(calls.isEmpty())
+
+        allowFirst.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(2, 3), calls)
+    }
+
     @Test fun onlyEnabledMarkersSyncAndOnlyLatestChangedPageIsSent() = runTest {
         val calls = mutableListOf<Int?>()
         val sync = ReaderMarkerSync(this) { calls.add(it) }

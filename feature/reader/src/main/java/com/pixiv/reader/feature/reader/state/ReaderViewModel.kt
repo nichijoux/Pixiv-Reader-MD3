@@ -204,9 +204,12 @@ class ReaderViewModel @Inject constructor(
     val percentage: StateFlow<Int> = progress.percentage.asStateFlow()
     private var positioned = false
 
-    private val markerSync = ReaderMarkerSync(viewModelScope) { page ->
-        if (page == null) pixivRepository.api.removeNovelMarker(novelId)
-        else pixivRepository.api.addNovelMarker(novelId, page)
+    private val markerSync = ReaderMarkerSync(markerWriteScope, markerWriteMutex) { page ->
+        val client = pixivRepository.pixivApi
+        val owner = client.session.snapshot()
+        check(owner.generation == readerChapterCache.generation)
+        if (page == null) client.api.removeNovelMarker(novelId, owner)
+        else client.api.addNovelMarker(novelId, page, owner)
     }
     val markState: StateFlow<ToggleUiState> = markerSync.state.asStateFlow()
     private val _markerLookup = MutableStateFlow(ReaderMarkerLookupState.CHECKING)
@@ -388,8 +391,10 @@ class ReaderViewModel @Inject constructor(
         val lookup = withTimeoutOrNull(10_000L) {
             readerResult {
                 findNovelMarkerPage(novelId) { cursor ->
-                    check(sessionCaches.current() === readerChapterCache)
-                    pixivRepository.api.getNovelMarkers(cursor)
+                    val client = pixivRepository.pixivApi
+                    val owner = client.session.snapshot()
+                    check(owner.generation == readerChapterCache.generation)
+                    client.api.getNovelMarkers(cursor, owner)
                 }
             }
         }
@@ -424,19 +429,20 @@ class ReaderViewModel @Inject constructor(
 
     // ── 进度上报（由 UI 在翻页/滚动时调用） ──
 
-    fun reportPage(startChar: Int, atEnd: Boolean) = reportPosition(startChar, atEnd, scrolling = false)
+    fun reportPage(startChar: Int, atEnd: Boolean, userInitiated: Boolean) =
+        reportPosition(startChar, atEnd, scrolling = false, userInitiated = userInitiated)
 
-    fun reportScrollOffset(offset: Int, atEnd: Boolean) = reportPosition(offset, atEnd, scrolling = true)
+    fun reportScrollOffset(offset: Int, atEnd: Boolean) =
+        reportPosition(offset, atEnd, scrolling = true, userInitiated = positioned)
 
-    private fun reportPosition(offset: Int, atEnd: Boolean, scrolling: Boolean) {
+    private fun reportPosition(offset: Int, atEnd: Boolean, scrolling: Boolean, userInitiated: Boolean) {
         val ready = _loadState.value as? ReaderLoadState.Ready ?: return
         val initial = !positioned
         positioned = true
         if (!progress.update(ready.document, offset, atEnd, scrolling && !initial)) return
         scheduleProgressSave()
-        // 首次排版可能把书签所在字符对齐至前一页的页首，不回写这一定位。
-        if (!initial && ready.source == ReaderSource.ONLINE) {
-            markerSync.schedule(officialPage(ready))
+        if (ready.source == ReaderSource.ONLINE) {
+            markerSync.schedule(officialPage(ready), userInitiated)
         }
     }
 
@@ -480,8 +486,9 @@ class ReaderViewModel @Inject constructor(
         }.onFailure { Log.w(TAG, "saveProgress failed", it) }
     }
 
-    /** 交给进程级协程写入 Room，不随 ViewModel 销毁而取消。 */
+    /** 离场时提交本地进度和已启用的远端书签，不随 ViewModel 销毁而取消。 */
     fun flushProgress() {
+        markerSync.flush()
         saveJob?.cancel()
         // 主线程截取快照并立即登记到锁，保证顺序
         val snapshot = progressSnapshot() ?: return
@@ -711,6 +718,8 @@ class ReaderViewModel @Inject constructor(
         const val TAG = "ReaderViewModel"
         val progressWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val progressWriteMutex = Mutex()
+        val markerWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val markerWriteMutex = Mutex()
     }
 }
 

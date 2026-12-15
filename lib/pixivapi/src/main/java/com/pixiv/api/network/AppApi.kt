@@ -1,8 +1,10 @@
 package com.pixiv.api.network
 
+import com.pixiv.api.auth.SessionSnapshot
 import com.pixiv.api.model.*
 import okhttp3.ResponseBody
 import retrofit2.http.*
+import retrofit2.http.Tag as RetrofitTag
 
 /**
  * Pixiv App API（app-api.pixiv.net）。所有接口需带 `Authorization: Bearer <access_token>`；
@@ -238,14 +240,21 @@ interface AppApi {
     suspend fun addNovelMarker(
         @Field("novel_id") novelId: Long,
         @Field("page") page: Int,
+        @RetrofitTag owner: SessionSnapshot? = null,
     ): NullResponse
 
     @FormUrlEncoded
     @POST("v1/novel/marker/delete")
-    suspend fun removeNovelMarker(@Field("novel_id") novelId: Long): NullResponse
+    suspend fun removeNovelMarker(
+        @Field("novel_id") novelId: Long,
+        @RetrofitTag owner: SessionSnapshot? = null,
+    ): NullResponse
 
     @GET("v2/novel/markers")
-    suspend fun getNovelMarkers(@QueryMap cursor: Map<String, String> = emptyMap()): NovelMarkerResponse
+    suspend fun getNovelMarkers(
+        @QueryMap cursor: Map<String, String> = emptyMap(),
+        @RetrofitTag owner: SessionSnapshot? = null,
+    ): NovelMarkerResponse
 
     // ── 关注动态流 ──────────────────────────────────────────────────────────
 

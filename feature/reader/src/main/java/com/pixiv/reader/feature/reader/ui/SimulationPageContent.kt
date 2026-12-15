@@ -90,7 +90,7 @@ fun SimulationPageContent(
     backgroundColor: Color,
     restoreCharOffset: Int,
     jumpToChar: Int?,
-    onPageChange: (Int) -> Unit,
+    onPageChange: (Int, Boolean) -> Unit,
     onPageInfo: (Int, Int) -> Unit,
     onOpenImage: (String) -> Unit = {},
     barsVisible: Boolean = false,
@@ -140,7 +140,7 @@ fun SimulationPageContent(
         anchorChar = anchor
         restored = true
         currentOnPageInfo(index, spreads.size)
-        currentOnPageChange(index)
+        currentOnPageChange(index, jumpToChar != null)
         if (jumpToChar != null) currentOnJumpHandled()
     }
 
@@ -203,7 +203,7 @@ fun SimulationPageContent(
             currentIndex.intValue = index
             anchorChar = currentSpreads[index].startChar
             currentOnPageInfo(index, currentSpreads.size)
-            currentOnPageChange(index)
+            currentOnPageChange(index, true)
         }
         turn = null
         phase = Phase.IDLE

@@ -26,7 +26,7 @@ class TokenInterceptorSessionTest {
         session.saveSession(AccountResponse(access_token = "b", user = User(id = 2)))
         OkHttpClient.Builder().addInterceptor(HeaderInterceptor(session))
             .addInterceptor { error("must not send queued request") }
-            .build().newCall(request).execute().close()
+            .build().newCall(request.withEnqueueSession(session)).execute().close()
     }
 
     @Test

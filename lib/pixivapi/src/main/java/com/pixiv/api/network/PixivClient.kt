@@ -14,6 +14,7 @@ import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -72,7 +73,7 @@ object PixivClient {
         return PixivClientBundle(
             appApi = retrofit(PixivConstants.APP_API_HOST, Call.Factory { request ->
                 // 请求可能在 Dispatcher 队列里跨过一次账号切换，入队时就固定会话。
-                appOkHttp.newCall(request.newBuilder().tag(SessionSnapshot::class.java, session.snapshot()).build())
+                appOkHttp.newCall(request.withEnqueueSession(session))
             }).create(AppApi::class.java),
             webApi = retrofit(PixivConstants.WEB_API_HOST, webOkHttp).create(PixivWebApi::class.java),
             oauthClient = oauthClient,
@@ -101,6 +102,10 @@ object PixivClient {
         })
     }
 }
+
+internal fun Request.withEnqueueSession(session: SessionManager): Request =
+    if (tag(SessionSnapshot::class.java) != null) this
+    else newBuilder().tag(SessionSnapshot::class.java, session.snapshot()).build()
 
 data class PixivClientBundle(
     val appApi: AppApi,
