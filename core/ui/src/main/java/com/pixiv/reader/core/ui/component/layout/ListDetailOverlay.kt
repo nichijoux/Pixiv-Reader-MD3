@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -32,8 +31,7 @@ private const val PANE_MAX_DP = 460
 private const val LIST_MIN_DP = 400
 private const val PANE_WIDTH_FRACTION = 0.34f
 
-/** 按内容区宽（dp）算详情 pane 宽度，剩余不足 [minListWidth] 返回 null；与 [ListDetailOverlay]/[isDetailPaneEnabled] 共用。 */
-fun detailPaneWidth(contentWidth: Float, minListWidth: Float = LIST_MIN_DP.toFloat()): Float? {
+internal fun detailPaneWidth(contentWidth: Float, minListWidth: Float = LIST_MIN_DP.toFloat()): Float? {
     val pane = (contentWidth * PANE_WIDTH_FRACTION).coerceIn(PANE_MIN_DP.toFloat(), PANE_MAX_DP.toFloat())
     val list = contentWidth - pane - PANE_GAP_DP
     return if (list >= minListWidth) pane else null
@@ -51,14 +49,14 @@ fun ListDetailOverlay(
     modifier: Modifier = Modifier,
     minListWidth: Dp = LIST_MIN_DP.dp,
     onBack: (() -> Unit)? = null,
-    listContent: @Composable (listMaxWidth: Dp) -> Unit,
+    listContent: @Composable (listMaxWidth: Dp, paneEnabled: Boolean) -> Unit,
     detailPane: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val contentWidth = maxWidth
         val paneWidth = detailPaneWidth(contentWidth.value, minListWidth.value)
         val enabled = paneWidth != null
-        val listWidth = if (enabled) contentWidth - paneWidth!!.dp - PANE_GAP_DP.dp
+        val listWidth = if (enabled) contentWidth - paneWidth.dp - PANE_GAP_DP.dp
         else minOf(LIST_MAX_WIDTH_DP.dp, contentWidth)
         val progress by animateFloatAsState(
             targetValue = if (enabled && selected != null) 1f else 0f,
@@ -84,9 +82,8 @@ fun ListDetailOverlay(
                         .fillMaxSize()
                         .graphicsLayer { translationX = -listShiftBasePx * progress },
                 ) {
-                    listContent(listWidth)
+                    listContent(listWidth, enabled)
                 }
-                // 窄屏 enabled=false 时整棵子树直接卸载，同时避免 paneWidth!! 空指针
                 if (enabled) {
                     AnimatedVisibility(
                         visible = selected != null,
@@ -95,7 +92,7 @@ fun ListDetailOverlay(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .fillMaxHeight()
-                            .width(paneWidth!!.dp),
+                            .width(paneWidth.dp),
                     ) {
                         CompositionLocalProvider(
                             LocalNavAnimatedVisibilityScope provides null,
@@ -107,16 +104,4 @@ fun ListDetailOverlay(
             }
         }
     }
-}
-
-/**
- * 按窗口宽估算是否启用 Master-Detail pane（供列表点击分流）。
- * 主壳内 Tab 传 `subtractRail = true`（扣除 84dp 侧栏）；无侧栏的全屏路由页须传 false，否则阈值偏严。
- */
-@Composable
-fun isDetailPaneEnabled(subtractRail: Boolean = true): Boolean {
-    val configuration = LocalConfiguration.current
-    val screenWidth = configuration.screenWidthDp
-    val contentWidth = if (subtractRail && screenWidth >= 600) screenWidth - 84 else screenWidth
-    return detailPaneWidth(contentWidth.toFloat()) != null
 }

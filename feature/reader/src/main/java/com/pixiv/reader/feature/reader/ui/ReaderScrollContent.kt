@@ -53,7 +53,7 @@ internal fun ScrollReaderContent(
     elements: List<PageElement>,
     restoreCharOffset: Int,
     jumpToChar: Int?,
-    onScrollOffset: (Int) -> Unit,
+    onScrollOffset: (offset: Int, atEnd: Boolean) -> Unit,
     onPageInfo: (Int, Int) -> Unit,
     onOpenImage: (String) -> Unit = {},
     onJumpHandled: () -> Unit = {},
@@ -93,21 +93,22 @@ internal fun ScrollReaderContent(
         currentOnJumpHandled()
     }
 
-    // 经 rememberUpdatedState 读取最新列表与回调，避免 LaunchedEffect(listState) 捕获陈旧闭包
     LaunchedEffect(listState) {
         snapshotFlow {
+            if (!restored) return@snapshotFlow null
+            val layout = listState.layoutInfo
             val index = listState.firstVisibleItemIndex
-            val offsetPx = listState.firstVisibleItemScrollOffset
-            val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-            Triple(index, offsetPx, item?.size ?: 0)
-        }.collect { (index, offsetPx, itemSize) ->
-            val item = currentItems.getOrNull(index) ?: return@collect
+            val visible = layout.visibleItemsInfo.firstOrNull { it.index == index } ?: return@snapshotFlow null
+            val item = currentItems.getOrNull(index) ?: return@snapshotFlow null
             val span = (item.anchorEnd - item.anchorStart).coerceAtLeast(0)
-            val fraction =
-                if (itemSize > 0) (offsetPx.toFloat() / itemSize).coerceIn(0f, 1f) else 0f
-            val charPos = item.anchorStart + (span * fraction).toInt()
-            anchorChar = charPos
-            currentOnScrollOffset(charPos)
+            val fraction = listState.firstVisibleItemScrollOffset.toFloat() / visible.size.coerceAtLeast(1)
+            val offset = item.anchorStart + (span * fraction.coerceIn(0f, 1f)).toInt()
+            val atEnd = !listState.canScrollForward && layout.visibleItemsInfo.lastOrNull()?.index == currentItems.lastIndex
+            offset to atEnd
+        }.collect { position ->
+            val (offset, atEnd) = position ?: return@collect
+            anchorChar = if (atEnd) currentItems.last().anchorEnd else offset
+            currentOnScrollOffset(offset, atEnd)
         }
     }
 

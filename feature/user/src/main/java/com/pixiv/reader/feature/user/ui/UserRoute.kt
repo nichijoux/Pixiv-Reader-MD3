@@ -52,7 +52,6 @@ import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
-import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
@@ -150,8 +149,6 @@ fun UserRoute(
             }
         }
     }
-    // 用户页为全屏路由（无 NavigationRail），故不减 rail 宽（排行页同款）
-    val detailPaneEnabled = isDetailPaneEnabled(subtractRail = false)
 
     val sections = UserSection.entries
     // Pager 状态外提：统计格点击直接滚分区，SegmentedPager 复用同一状态
@@ -253,7 +250,7 @@ fun UserRoute(
             onBack = popPaneOrClose,
             // 消费已应用的 padding，pane 内 navigationBarsPadding 按剩余可见 inset 自适应
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            listContent = { listMax ->
+            listContent = { listMax, detailPaneEnabled ->
                 AdaptiveContentBox(maxWidth = listMax) {
                     when {
                         isLoading && user == null -> UserProfileSkeleton()
@@ -398,25 +395,17 @@ fun UserRoute(
                         novelDetailVm,
                         commentVm,
                         { id ->
-                            if (detailPaneEnabled) {
-                                pushPaneHistory()
-                                selectedNovelId = null
-                                selectedSeriesId = id
-                            } else {
-                                onOpenSeries(id)
-                            }
+                            pushPaneHistory()
+                            selectedNovelId = null
+                            selectedSeriesId = id
                         },
                     )
                     lastSeriesId != null -> seriesDetailPane(
                         lastSeriesId,
                         { id ->
-                            if (detailPaneEnabled) {
-                                pushPaneHistory()
-                                selectedSeriesId = null
-                                selectedNovelId = id
-                            } else {
-                                onOpenNovel(id)
-                            }
+                            pushPaneHistory()
+                            selectedSeriesId = null
+                            selectedNovelId = id
                         },
                         { id ->
                             pushPaneHistory()

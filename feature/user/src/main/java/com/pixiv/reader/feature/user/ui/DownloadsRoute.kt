@@ -336,8 +336,8 @@ fun DownloadsRoute(
             message = stringResource(R.string.downloads_delete_message, entry.title.orEmpty()),
             confirmText = stringResource(com.pixiv.reader.core.ui.R.string.common_delete),
             onConfirm = {
-                viewModel.delete(entry) {
-                    scope.launch { notificationHostState.show(deleteBlockedMessage, NotificationType.Info) }
+                viewModel.delete(entry) { messageRes ->
+                    scope.launch { notificationHostState.show(resources.getString(messageRes), NotificationType.Error) }
                 }
                 pendingDelete = null
             },

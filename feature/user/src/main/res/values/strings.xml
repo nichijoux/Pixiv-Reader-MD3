@@ -302,6 +302,8 @@
     <string name="batch_download_not_logged_in">请先登录</string>
     <string name="batch_download_empty_selection">请至少选择一项内容</string>
     <string name="batch_download_start_failed">启动失败：%1$s</string>
+    <string name="downloads_delete_busy">下载任务正在处理或已更新，请稍后重试</string>
+    <string name="downloads_delete_failed">删除失败，已保留下载记录</string>
     <string name="downloads_delete_blocked_by_batch">进行中，请先取消上方任务</string>
     <string name="batch_card_title">批量 · %1$s</string>
     <string name="batch_card_scanning_count">已发现 %1$d 项…</string>

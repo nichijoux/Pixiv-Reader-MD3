@@ -83,6 +83,25 @@ sealed interface ReaderLoadState {
     data class Error(val message: UiMessage) : ReaderLoadState
 }
 
+internal class ReaderProgress {
+    var offset = 0
+        private set
+    var restoreOffset = 0
+        private set
+    val percentage = MutableStateFlow(0)
+
+    fun update(document: NovelDocument, anchor: Int, atEnd: Boolean, scrolling: Boolean = false): Boolean {
+        val next = anchor.coerceIn(0, document.textLength)
+        // 首行或页首是恢复锚点，读完只改变百分比。抵达或离开末尾不能被滚动阈值吞掉。
+        if (scrolling && atEnd == (percentage.value == 100) && kotlin.math.abs(next - offset) < 50) return false
+        offset = next
+        // 滚动到底时首行可能只露出一部分，重开若对齐首行顶部会误判为未读完。
+        restoreOffset = if (atEnd) document.textLength else next
+        percentage.value = if (atEnd) 100 else document.percentageAt(next).coerceAtMost(99)
+        return true
+    }
+}
+
 @HiltViewModel
 class ReaderViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -160,16 +179,16 @@ class ReaderViewModel @Inject constructor(
     val searchIndex: StateFlow<Int> = _searchIndex.asStateFlow()
 
     // ── 阅读进度 ──
-    private val _charOffset = MutableStateFlow(0)
-    // 重排时读取锚点，持续订阅会让滚动写回的进度再次触发定位。
-    val restoreOffset: Int get() = _charOffset.value
+    private val progress = ReaderProgress()
+    val restoreOffset: Int get() = progress.restoreOffset
+    val percentage: StateFlow<Int> = progress.percentage.asStateFlow()
+    private var positioned = false
 
-    private val _percentage = MutableStateFlow(0)
-    val percentage: StateFlow<Int> = _percentage.asStateFlow()
-
-    // ── 服务端状态（ToggleUiState 状态机：阅读书签 / 收藏 / 追更） ──
-    private val _markState = MutableStateFlow(ToggleUiState.OFF)
-    val markState: StateFlow<ToggleUiState> = _markState.asStateFlow()
+    private val markerSync = ReaderMarkerSync(viewModelScope) { page ->
+        if (page == null) pixivRepository.api.removeNovelMarker(novelId)
+        else pixivRepository.api.addNovelMarker(novelId, page)
+    }
+    val markState: StateFlow<ToggleUiState> = markerSync.state.asStateFlow()
 
     private val _bookmarkState = MutableStateFlow(ToggleUiState.OFF)
     val bookmarkState: StateFlow<ToggleUiState> = _bookmarkState.asStateFlow()
@@ -179,7 +198,6 @@ class ReaderViewModel @Inject constructor(
 
     private var loadJob: Job? = null
     private var saveJob: Job? = null
-    private var markerJob: Job? = null
 
     init {
         collectPreferences()
@@ -314,16 +332,23 @@ class ReaderViewModel @Inject constructor(
     private suspend fun restoreProgress(content: LoadedContent) {
         // 快速离开再进入时，等待上一阅读器正在提交的进度。
         val local = progressWriteMutex.withLock { readingProgressDao.getByNovel(novelId, progressSourceKey) }
+        val online = content.source == ReaderSource.ONLINE
+        if (online && (seekToEndRequested || local != null)) {
+            // 本地已有定位，不等待网络；晚到的查询不能覆盖用户刚刚修改的书签。
+            viewModelScope.launch { restoreMarker() }
+        }
         val offset = when {
             seekToEndRequested -> content.document.textLength
-            local != null -> local.charOffset.coerceIn(0, content.document.textLength)
-            content.source == ReaderSource.LOCAL -> 0
-            else -> estimateOffsetFromServerMarker(content.novel, content.document)
+            local != null -> local.charOffset
+            online -> estimateCharFromOfficialPage(
+                page = restoreMarker() ?: 1,
+                textLength = content.document.textLength,
+                officialPageCount = content.novel.page_count ?: 1,
+            )
+            else -> 0
         }
         currentCoroutineContext().ensureActive()
-        // 先发布偏移和百分比，随后迁移至 Ready 放行首次定位。
-        _charOffset.value = offset
-        _percentage.value = content.document.percentageAt(offset)
+        progress.update(content.document, offset, atEnd = seekToEndRequested || local?.percentage == 100)
         _loadState.value = ReaderLoadState.Ready(content.novel, content.document, content.source)
     }
 
@@ -334,19 +359,13 @@ class ReaderViewModel @Inject constructor(
         if (_loadState.value !is ReaderLoadState.Ready) seekToEndRequested = true
     }
 
-    /** 书签缺失或读取失败时返回 0。 */
-    private suspend fun estimateOffsetFromServerMarker(novel: Novel, document: NovelDocument): Int =
-        readerResult {
-            // 官方页码只用于在线章节没有本地记录时的兜底定位。
-            val marker = pixivRepository.api.getNovelMarkers().marked_novels
-                .firstOrNull { it.novel?.id == novelId }?.novel_marker ?: return 0
-            _markState.value = ToggleUiState.ON
-            estimateCharFromOfficialPage(
-                page = marker.page,
-                textLength = document.textLength,
-                officialPageCount = (novel.page_count ?: 1).coerceAtLeast(1),
-            )
-        }.getOrDefault(0)
+    private suspend fun restoreMarker(): Int? = readerResult {
+        val marker = pixivRepository.api.getNovelMarkers().marked_novels
+            .firstOrNull { it.novel?.id == novelId }?.novel_marker
+        val page = marker?.takeUnless { it.is_cancelled }?.page
+        markerSync.restore(page)
+        page
+    }.getOrNull()
 
     private fun loadServerState(detail: Novel) {
         viewModelScope.launch {
@@ -369,23 +388,27 @@ class ReaderViewModel @Inject constructor(
 
     // ── 进度上报（由 UI 在翻页/滚动时调用） ──
 
-    fun reportPage(startChar: Int) {
+    fun reportPage(startChar: Int, atEnd: Boolean) = reportPosition(startChar, atEnd, scrolling = false)
+
+    fun reportScrollOffset(offset: Int, atEnd: Boolean) = reportPosition(offset, atEnd, scrolling = true)
+
+    private fun reportPosition(offset: Int, atEnd: Boolean, scrolling: Boolean) {
         val ready = _loadState.value as? ReaderLoadState.Ready ?: return
-        val offset = startChar.coerceIn(0, ready.document.textLength)
-        _charOffset.value = offset
-        _percentage.value = ready.document.percentageAt(offset)
+        val initial = !positioned
+        positioned = true
+        if (!progress.update(ready.document, offset, atEnd, scrolling && !initial)) return
         scheduleProgressSave()
-        scheduleMarkerSync(ready, offset)
+        // 首次排版可能把书签所在字符对齐至前一页的页首，不回写这一定位。
+        if (!initial && ready.source == ReaderSource.ONLINE) {
+            markerSync.schedule(officialPage(ready))
+        }
     }
 
-    fun reportScrollOffset(offset: Int) {
-        val ready = _loadState.value as? ReaderLoadState.Ready ?: return
-        val clamped = offset.coerceIn(0, ready.document.textLength)
-        if (kotlin.math.abs(clamped - _charOffset.value) < 50) return // 防抖：避免高频写
-        _charOffset.value = clamped
-        _percentage.value = ready.document.percentageAt(clamped)
-        scheduleProgressSave()
-    }
+    private fun officialPage(ready: ReaderLoadState.Ready): Int = estimateOfficialPage(
+        charOffset = progress.offset,
+        textLength = ready.document.textLength,
+        officialPageCount = ready.novel.page_count ?: 1,
+    )
 
     private fun scheduleProgressSave() {
         saveJob?.cancel()
@@ -405,8 +428,8 @@ class ReaderViewModel @Inject constructor(
             title = detail.title,
             coverUrl = detail.image_urls?.medium ?: detail.image_urls?.square_medium,
             chapterOrder = if (detail.series != null) _toc.value.indexOfFirst { it.novelId == novelId } + 1 else 0,
-            charOffset = _charOffset.value,
-            percentage = _percentage.value,
+            charOffset = progress.offset,
+            percentage = percentage.value,
             updatedAt = System.currentTimeMillis(),
             sourceKey = progressSourceKey,
         )
@@ -430,24 +453,6 @@ class ReaderViewModel @Inject constructor(
             saveProgress(snapshot)
         }
         saveJob = null
-    }
-
-    /** 按字符比例低频同步在线章节的官方书签。 */
-    private fun scheduleMarkerSync(ready: ReaderLoadState.Ready, offset: Int) {
-        if (ready.source == ReaderSource.LOCAL) return
-        val pageCount = ready.novel.page_count ?: 0
-        if (pageCount <= 0) return
-        markerJob?.cancel()
-        markerJob = viewModelScope.launch {
-            delay(3000.milliseconds)
-            // 按字符比例换算官方页码（与书签换算共用同一纯函数；pageCount 已保证 >= 1）
-            val page = estimateOfficialPage(
-                charOffset = offset,
-                textLength = ready.document.textLength,
-                officialPageCount = pageCount,
-            )
-            readerResult { pixivRepository.api.addNovelMarker(novelId, page) }
-        }
     }
 
     // ── 阅读偏好写入 ──
@@ -617,29 +622,15 @@ class ReaderViewModel @Inject constructor(
 
     // ── 阅读书签 / 收藏 / 追更（ToggleUiState 状态机驱动） ──
 
-    /** 添加时需按当前阅读位置换算官方页码。 */
     fun toggleMark() {
         val ready = _loadState.value as? ReaderLoadState.Ready ?: return
         if (ready.source == ReaderSource.LOCAL) return
         runToggle(
-            _markState,
+            markerSync.state,
             R.string.reader_msg_mark_added,
             R.string.reader_msg_mark_removed,
         ) { target ->
-            readerResult {
-                if (target) {
-                    val offset = _charOffset.value
-                    val pageCount = (ready.novel.page_count ?: 1).coerceAtLeast(1)
-                    val page = estimateOfficialPage(
-                        charOffset = offset,
-                        textLength = ready.document.textLength.coerceAtLeast(1),
-                        officialPageCount = pageCount,
-                    )
-                    pixivRepository.api.addNovelMarker(novelId, page)
-                } else {
-                    pixivRepository.api.removeNovelMarker(novelId)
-                }
-            }
+            readerResult { markerSync.set(if (target) officialPage(ready) else null) }
         }
     }
 

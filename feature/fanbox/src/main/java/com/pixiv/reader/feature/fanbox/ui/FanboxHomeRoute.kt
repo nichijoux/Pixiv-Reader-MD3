@@ -66,7 +66,6 @@ import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.PanePlaceholder
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
-import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
 import com.pixiv.reader.core.ui.component.list.PagedUiState
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
@@ -114,8 +113,6 @@ fun FanboxHomeRoute(
 
     // Master-Detail：选中的帖子 id（平板详情 pane；手机端不启用恒为 null 不生效）
     var selectedPostId by rememberSaveable { mutableStateOf<String?>(null) }
-    // pane 启用判定（点击分流用；回调 lambda 非 composable 上下文，需在此捕获）
-    val detailPaneEnabled = isDetailPaneEnabled()
 
     val notificationHost = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHost)
@@ -149,7 +146,7 @@ fun FanboxHomeRoute(
             onClose = { selectedPostId = null },
             // 消费已应用的 padding，pane 内系统栏 inset 自适应
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            listContent = { listMax ->
+            listContent = { listMax, detailPaneEnabled ->
                 AdaptiveContentBox(maxWidth = listMax) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         SegmentedPager(

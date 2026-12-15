@@ -302,6 +302,8 @@
     <string name="batch_download_not_logged_in">Sign in required</string>
     <string name="batch_download_empty_selection">Select at least one category</string>
     <string name="batch_download_start_failed">Failed to start: %1$s</string>
+    <string name="downloads_delete_busy">Download busy or changed. Try again shortly.</string>
+    <string name="downloads_delete_failed">Could not delete the download. The record was kept.</string>
     <string name="downloads_delete_blocked_by_batch">In progress; cancel the batch above first</string>
     <string name="batch_card_title">Batch · %1$s</string>
     <string name="batch_card_scanning_count">%1$d found…</string>

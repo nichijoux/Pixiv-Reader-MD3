@@ -72,8 +72,23 @@ class ReaderPageMappingTest {
     fun `官方页码按比例换算且夹取范围`() {
         assertEquals(1, estimateOfficialPage(0, 400, 10))
         assertEquals(10, estimateOfficialPage(400, 400, 10))
-        assertEquals(4, estimateOfficialPage(160, 400, 10))
+        assertEquals(4, estimateOfficialPage(159, 400, 10))
+        assertEquals(5, estimateOfficialPage(160, 400, 10))
+        assertEquals(10, estimateOfficialPage(399, 400, 10))
         assertEquals(1, estimateOfficialPage(0, 0, 0))
+    }
+
+    @Test
+    fun `官方页首往返换算不回退`() {
+        for (length in listOf(1000, 1001, Int.MAX_VALUE)) {
+            for (count in listOf(1, 5, 31, 999)) {
+                for (page in 1..count) {
+                    val offset = estimateCharFromOfficialPage(page, length, count)
+                    assertEquals(page, estimateOfficialPage(offset, length, count))
+                    if (page > 1) assertEquals(page - 1, estimateOfficialPage(offset - 1, length, count))
+                }
+            }
+        }
     }
 
     @Test

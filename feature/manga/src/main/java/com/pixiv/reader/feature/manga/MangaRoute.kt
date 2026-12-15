@@ -59,7 +59,6 @@ import com.pixiv.reader.core.ui.component.input.PillSelectButton
 import com.pixiv.reader.core.ui.component.input.PillSelectMenuItem
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
-import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
 import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.theme.SettingAccentViolet
@@ -85,8 +84,6 @@ fun MangaRoute(
     RefreshHapticEffect(isRefreshing)
     // 平板详情 pane 的选中 id；手机端不启用恒为 null
     var selectedIllustId by rememberSaveable { mutableStateOf<Long?>(null) }
-    // pane 启用判定（点击分流用；回调 lambda 非 composable 上下文，需在此捕获）
-    val detailPaneEnabled = isDetailPaneEnabled()
 
     Scaffold(
         topBar = {
@@ -182,8 +179,7 @@ fun MangaRoute(
             onClose = { selectedIllustId = null },
             // 消费已应用的 padding，pane 内 navigationBarsPadding/imePadding 按剩余可见 inset 自适应
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            listContent = { listMax ->
-                // 限宽跟随 pane 状态（未选中 760 / 选中让位）
+            listContent = { listMax, detailPaneEnabled ->
                 AdaptiveContentBox(maxWidth = listMax) {
                     PullToRefreshBox(
                         isRefreshing = isRefreshing,

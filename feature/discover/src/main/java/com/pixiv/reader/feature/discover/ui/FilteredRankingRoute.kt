@@ -43,7 +43,6 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentTitle
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
-import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
 import com.pixiv.reader.core.ranking.ui.RANKING_GRID_MIN_COLUMN_WIDTH
 import com.pixiv.reader.core.ranking.ui.RankingDateChipRow
 import com.pixiv.reader.core.ranking.ui.RankingDatePickerButton
@@ -73,13 +72,12 @@ private fun FilteredRankingScreen(
     onSearchTag: (String) -> Unit,
 ) {
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
-    val paneEnabled = isDetailPaneEnabled(subtractRail = false)
     var selected by remember { mutableStateOf<Illust?>(null) }
 
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
-    val rankingListContent: @Composable (Modifier, (Illust) -> Unit) -> Unit = { listModifier, onClickItem ->
+    val rankingListContent: @Composable ((Illust) -> Unit) -> Unit = { onClickItem ->
         RankingList(
             modes = viewModel.modes,
             onModeSelect = viewModel::onPageSelected,
@@ -88,7 +86,6 @@ private fun FilteredRankingScreen(
             stateKey = selectedDate.orEmpty(),
             onRetry = viewModel::retry,
             onLoadMore = viewModel::loadMore,
-            modifier = listModifier,
             emptyText = filteredEmptyText,
             filter = filter,
             filterKey = filterKey,
@@ -145,32 +142,28 @@ private fun FilteredRankingScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
-        if (paneEnabled) {
-            ListDetailOverlay(
-                selected = selected,
-                onClose = { selected = null },
-                modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-                listContent = { listMax ->
-                    AdaptiveContentBox(maxWidth = listMax) {
-                        rankingListContent(Modifier) { selected = it }
-                    }
-                },
-                detailPane = {
-                    IllustDetailWithCommentsPane(
-                        selectedId = selected?.id,
-                        placeholder = stringResource(R.string.ranking_preview_placeholder),
-                        onOpenUser = onOpenUser,
-                        onOpenViewer = onOpenViewer,
-                        onSearchTag = onSearchTag,
-                        strings = defaultIllustDetailStrings().copy(
-                            expand = stringResource(R.string.ranking_detail_expand),
-                        ),
-                    )
-                },
-            )
-        } else {
-            rankingListContent(Modifier.padding(padding)) { onOpenIllust(it.id) }
-        }
+        ListDetailOverlay(
+            selected = selected,
+            onClose = { selected = null },
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            listContent = { listMax, paneEnabled ->
+                AdaptiveContentBox(maxWidth = listMax) {
+                    rankingListContent { if (paneEnabled) selected = it else onOpenIllust(it.id) }
+                }
+            },
+            detailPane = {
+                IllustDetailWithCommentsPane(
+                    selectedId = selected?.id,
+                    placeholder = stringResource(R.string.ranking_preview_placeholder),
+                    onOpenUser = onOpenUser,
+                    onOpenViewer = onOpenViewer,
+                    onSearchTag = onSearchTag,
+                    strings = defaultIllustDetailStrings().copy(
+                        expand = stringResource(R.string.ranking_detail_expand),
+                    ),
+                )
+            },
+        )
     }
 }
 

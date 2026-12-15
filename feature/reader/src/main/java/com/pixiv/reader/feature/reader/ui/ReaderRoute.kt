@@ -631,7 +631,9 @@ fun ReaderRoute(
                                     // 跨页列表提升到底栏进度条（仅排版变化时身份更新，不逐帧回写）
                                     SideEffect { chapterSpreads = spreads }
                                     val onSpreadPageChange: (Int) -> Unit = { index ->
-                                        spreads.getOrNull(index)?.let { viewModel.reportPage(it.startChar) }
+                                        spreads.getOrNull(index)?.let {
+                                            viewModel.reportPage(it.startChar, atEnd = index == spreads.lastIndex)
+                                        }
                                     }
                                     if (prefs.pageMode == ReaderPageMode.SIMULATION) {
                                         SimulationPageContent(

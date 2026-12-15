@@ -7,6 +7,7 @@ import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.download.BatchDownloadLauncher
 import com.pixiv.reader.core.download.DownloadCoordinator
+import com.pixiv.reader.core.download.DownloadDeleteResult
 import com.pixiv.reader.core.data.DownloadRepository
 import com.pixiv.reader.feature.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -66,18 +67,15 @@ class DownloadsViewModel @Inject constructor(
         viewModelScope.launch { batchDownloadLauncher.dismiss(batchId) }
     }
 
-    fun delete(
-        entry: DownloadEntryEntity,
-        onBlocked: () -> Unit = {},
-    ): Boolean {
-        if (entry.activeBatchId != null) {
-            onBlocked()
-            return false
-        }
+    fun delete(entry: DownloadEntryEntity, onFailure: (Int) -> Unit) {
         viewModelScope.launch {
-            if (!downloads.delete(entry)) onBlocked()
+            when (downloads.delete(entry)) {
+                DownloadDeleteResult.DELETED -> Unit
+                DownloadDeleteResult.BUSY -> onFailure(R.string.downloads_delete_busy)
+                DownloadDeleteResult.PERMISSION_DENIED -> onFailure(R.string.batch_error_saf_revoked)
+                DownloadDeleteResult.FAILED -> onFailure(R.string.downloads_delete_failed)
+            }
         }
-        return true
     }
 
     suspend fun collectOriginalUrls(targets: List<DownloadEntryEntity>) = records.collectOriginalUrls(targets)

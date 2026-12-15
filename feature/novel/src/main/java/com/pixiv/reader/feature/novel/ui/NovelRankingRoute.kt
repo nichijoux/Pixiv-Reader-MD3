@@ -48,7 +48,6 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentTitle
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
-import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
 import com.pixiv.reader.core.ranking.ui.RankingDateChipRow
 import com.pixiv.reader.core.ranking.ui.RankingDatePickerButton
 import com.pixiv.reader.core.ranking.ui.RankingList
@@ -83,22 +82,18 @@ fun NovelRankingRoute(
     // 日期筛选状态：null = 最新榜
     val currentDate by viewModel.selectedDate.collectAsStateWithLifecycle()
     var menuExpanded by remember { mutableStateOf(false) }
-    // 全屏页无 NavigationRail 故不减 rail 宽；顶层捕获一次，与 ListDetailOverlay 内部判定一致
-    val paneEnabled = isDetailPaneEnabled(subtractRail = false)
     var selected by remember { mutableStateOf<Novel?>(null) }
     // 同一 backstack entry 作用域：pane 内部按选中项 switchTo，详情/评论/下载弹窗均由 pane 自管
     val detailVm: NovelViewModel = hiltViewModel()
     val commentVm: CommentListViewModel = hiltViewModel()
 
-    // 单栏/双栏共用：仅 modifier 与点击分流不同
-    val rankingList: @Composable (Modifier, (Novel) -> Unit) -> Unit = { listModifier, onItemClick ->
+    val rankingList: @Composable ((Novel) -> Unit) -> Unit = { onItemClick ->
         RankingList(
             modes = viewModel.modes,
             onModeSelect = viewModel::onPageSelected,
             stateFor = viewModel::stateFor,
             onRetry = viewModel::retry,
             onLoadMore = viewModel::loadMore,
-            modifier = listModifier,
             emptyText = stringResource(R.string.novel_ranking_empty),
             filter = { novel -> novel.matchesLanguageFilter(languageFilter) },
             // 过滤谓词闭包随筛选值变化：以枚举本身作为过滤结果缓存键
@@ -207,34 +202,27 @@ fun NovelRankingRoute(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
-        if (paneEnabled) {
-            // pane 模式：列表全宽浏览，点击后左移让位 + 右侧 pane 滑入
-            ListDetailOverlay(
-                selected = selected,
-                onClose = { selected = null },
-                modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-                listContent = { listMax ->
-                    // 外层限宽跟随让位值（RankingList 内部还有一层 760 限宽，取较小者生效）
-                    AdaptiveContentBox(maxWidth = listMax) {
-                        rankingList(Modifier) { item -> selected = item }
-                    }
-                },
-                detailPane = {
-                    NovelDetailPane(
-                        selectedId = selected?.id,
-                        placeholder = stringResource(R.string.novel_ranking_preview_placeholder),
-                        onOpenReader = onOpenReader,
-                        onOpenUser = onOpenUser,
-                        onOpenSeries = onOpenSeries,
-                        onSearchTag = onSearchTag,
-                        commentVm = commentVm,
-                        viewModel = detailVm,
-                    )
-                },
-            )
-        } else {
-            // 小屏单栏：点击直接跳全屏详情
-            rankingList(Modifier.padding(padding)) { onOpenNovel(it.id) }
-        }
+        ListDetailOverlay(
+            selected = selected,
+            onClose = { selected = null },
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            listContent = { listMax, paneEnabled ->
+                AdaptiveContentBox(maxWidth = listMax) {
+                    rankingList { if (paneEnabled) selected = it else onOpenNovel(it.id) }
+                }
+            },
+            detailPane = {
+                NovelDetailPane(
+                    selectedId = selected?.id,
+                    placeholder = stringResource(R.string.novel_ranking_preview_placeholder),
+                    onOpenReader = onOpenReader,
+                    onOpenUser = onOpenUser,
+                    onOpenSeries = onOpenSeries,
+                    onSearchTag = onSearchTag,
+                    commentVm = commentVm,
+                    viewModel = detailVm,
+                )
+            },
+        )
     }
 }

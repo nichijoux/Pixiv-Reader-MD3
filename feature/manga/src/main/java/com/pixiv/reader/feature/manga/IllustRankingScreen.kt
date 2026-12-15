@@ -39,7 +39,6 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentTitle
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
-import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
 
 /**
  * 插画/漫画排行榜共享页（两榜 UI 一致，仅资源与 VM 不同）：分段 Tab + 滑动切换 + 按日期回看历史榜。
@@ -62,18 +61,15 @@ internal fun IllustRankingScreen(
     UiMessageEffect(viewModel.message, notificationHostState)
     // null = 最新榜（驱动日历入口着色与日期 chip 行）
     val currentDate by viewModel.selectedDate.collectAsStateWithLifecycle()
-    // 全屏页无 NavigationRail，不减 rail 宽；必须与 ListDetailOverlay 内部判定一致
-    val paneEnabled = isDetailPaneEnabled(subtractRail = false)
     var selected by remember { mutableStateOf<Illust?>(null) }
 
-    val rankingContent: @Composable (Modifier) -> Unit = { listModifier ->
+    val rankingContent: @Composable (Boolean) -> Unit = { paneEnabled ->
         RankingList(
             modes = viewModel.modes,
             onModeSelect = viewModel::onPageSelected,
             stateFor = viewModel::stateFor,
             onRetry = viewModel::retry,
             onLoadMore = viewModel::loadMore,
-            modifier = listModifier,
             emptyText = emptyText,
             skeleton = { RankingIllustSkeleton(gridMinColumnWidth = RANKING_GRID_MIN_COLUMN_WIDTH) },
             gridMinColumnWidth = RANKING_GRID_MIN_COLUMN_WIDTH,
@@ -137,27 +133,22 @@ internal fun IllustRankingScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
-        if (paneEnabled) {
-            ListDetailOverlay(
-                selected = selected,
-                onClose = { selected = null },
-                modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-                listContent = { listMax ->
-                    // RankingList 内部还有一层 760 限宽，取较小者生效
-                    AdaptiveContentBox(maxWidth = listMax) { rankingContent(Modifier) }
-                },
-                detailPane = {
-                    IllustDetailWithCommentsPane(
-                        selectedId = selected?.id,
-                        placeholder = placeholderText,
-                        onOpenUser = onOpenUser,
-                        onOpenViewer = onOpenViewer,
-                        onSearchTag = onSearchTag,
-                    )
-                },
-            )
-        } else {
-            rankingContent(Modifier.padding(padding))
-        }
+        ListDetailOverlay(
+            selected = selected,
+            onClose = { selected = null },
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            listContent = { listMax, paneEnabled ->
+                AdaptiveContentBox(maxWidth = listMax) { rankingContent(paneEnabled) }
+            },
+            detailPane = {
+                IllustDetailWithCommentsPane(
+                    selectedId = selected?.id,
+                    placeholder = placeholderText,
+                    onOpenUser = onOpenUser,
+                    onOpenViewer = onOpenViewer,
+                    onSearchTag = onSearchTag,
+                )
+            },
+        )
     }
 }

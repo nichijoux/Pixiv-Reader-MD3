@@ -17,14 +17,14 @@ fun List<ReaderPage>.pageIndexForChar(charOffset: Int): Int = indexForChar(charO
 fun List<ReaderSpread>.spreadIndexForChar(charOffset: Int): Int = indexForChar(charOffset)
 
 fun estimateOfficialPage(charOffset: Int, textLength: Int, officialPageCount: Int): Int {
-    if (officialPageCount <= 0) return 1
-    val ratio = charOffset.coerceIn(0, textLength).toFloat() / textLength.coerceAtLeast(1)
-    return (ratio * officialPageCount).toInt().coerceIn(1, officialPageCount)
+    if (textLength <= 0 || officialPageCount <= 1) return 1
+    val index = charOffset.coerceIn(0, textLength).toLong() * officialPageCount / textLength
+    return index.coerceAtMost(officialPageCount - 1L).toInt() + 1
 }
 
 fun estimateCharFromOfficialPage(page: Int, textLength: Int, officialPageCount: Int): Int {
-    if (textLength <= 0) return 0
-    val count = officialPageCount.coerceAtLeast(1)
-    val ratio = (page - 1).coerceAtLeast(0).toFloat() / count
-    return (textLength * ratio).toInt().coerceIn(0, textLength)
+    if (textLength <= 0 || officialPageCount <= 1) return 0
+    val index = page.coerceIn(1, officialPageCount) - 1L
+    // 页首向上取整，避免非整除的页首落入前一页。
+    return ((index * textLength + officialPageCount - 1) / officialPageCount).toInt()
 }

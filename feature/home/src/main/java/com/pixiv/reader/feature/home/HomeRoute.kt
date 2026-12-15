@@ -79,7 +79,6 @@ import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
-import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
 import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -233,8 +232,7 @@ fun HomeRoute(
             onClose = { selectedIllustId = null },
             // 消费已应用的 padding，pane 内 navigationBarsPadding/imePadding 按剩余可见 inset 自适应
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            listContent = { listMax ->
-                // 限宽跟随 pane 状态（未选中 760 / 选中让位）
+            listContent = { listMax, detailPaneEnabled ->
                 AdaptiveContentBox(maxWidth = listMax) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
@@ -300,9 +298,10 @@ fun HomeRoute(
                                     activeTab = tab,
                                     paged = paged,
                                     viewModel = viewModel,
-                                    onOpenIllust = onOpenIllust,
+                                    onOpenIllust = { id ->
+                                        if (detailPaneEnabled) selectedIllustId = id else onOpenIllust(id)
+                                    },
                                     onOpenUser = onOpenUser,
-                                    onSelectIllust = { selectedIllustId = it },
                                     scrollToTopKey = if (pageTab == HomeTab.RECOMMEND) {
                                         recommendReselectKey
                                     } else {
@@ -339,12 +338,9 @@ private fun HomeFeedContent(
     viewModel: HomeViewModel,
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
-    onSelectIllust: (Long) -> Unit,
     scrollToTopKey: Int = 0,
     onSearchTag: (String) -> Unit = {},
 ) {
-    // pane 启用判定（点击分流用；回调 lambda 非 composable 上下文，需在此捕获）
-    val detailPaneEnabled = isDetailPaneEnabled()
     val state = paged.collectAsPagedUiState()
     val globalRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isRefreshing = globalRefreshing && activeTab == pageTab
@@ -382,8 +378,7 @@ private fun HomeFeedContent(
 
                 FeedPhase.CONTENT -> IllustWaterfallGrid(
                     illusts = state.items,
-                    // 平板（pane 启用）→ 选中进右栏详情；手机 → 全屏路由跳转
-                    onItemClick = { id -> if (detailPaneEnabled) onSelectIllust(id) else onOpenIllust(id) },
+                    onItemClick = onOpenIllust,
                     onLoadMore = { viewModel.loadMore(pageTab) },
                     hasMore = state.hasMore,
                     isLoadingMore = state.isLoadingMore,

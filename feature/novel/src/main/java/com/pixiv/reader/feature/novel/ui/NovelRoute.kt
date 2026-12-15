@@ -68,7 +68,6 @@ import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
-import com.pixiv.reader.core.ui.component.layout.isDetailPaneEnabled
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.feature.novel.R
@@ -128,8 +127,6 @@ fun NovelRoute(
             }
         }
     }
-    // 回调 lambda 非 composable 上下文，pane 判定需在此捕获
-    val detailPaneEnabled = isDetailPaneEnabled()
 
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
@@ -199,8 +196,7 @@ fun NovelRoute(
             onBack = popPaneOrClose,
             // 已应用 padding 需 consume，内部 navigationBarsPadding/imePadding 才能按剩余可见 inset 自适应
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            listContent = { listMax ->
-                // 限宽跟随 pane 状态动态变化（未选中 760 / 选中让位）
+            listContent = { listMax, detailPaneEnabled ->
                 AdaptiveContentBox(maxWidth = listMax) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         val tabLabels = listOf(
@@ -290,13 +286,9 @@ fun NovelRoute(
                         onSearchTag = onSearchTag,
                         // 「查看完整系列」：pane 启用则压栈当前选中并切到系列 pane
                         onOpenSeries = { id ->
-                            if (detailPaneEnabled) {
-                                pushPaneHistory()
-                                selectedNovelId = null
-                                selectedSeriesId = id
-                            } else {
-                                onOpenSeries(id)
-                            }
+                            pushPaneHistory()
+                            selectedNovelId = null
+                            selectedSeriesId = id
                         },
                         commentVm = commentVm,
                         viewModel = detailVm,
@@ -308,13 +300,9 @@ fun NovelRoute(
                             selectedId = lastSeriesId,
                             placeholder = stringResource(R.string.novel_series_pane_placeholder),
                             onOpenNovel = { id ->
-                                if (detailPaneEnabled) {
-                                    pushPaneHistory()
-                                    selectedSeriesId = null
-                                    selectedNovelId = id
-                                } else {
-                                    onOpenNovel(id)
-                                }
+                                pushPaneHistory()
+                                selectedSeriesId = null
+                                selectedNovelId = id
                             },
                             // 分册卡系列标题：压栈后原地切换系列（返回键可回退）
                             onOpenSeries = { id ->
