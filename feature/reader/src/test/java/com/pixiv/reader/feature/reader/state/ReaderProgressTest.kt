@@ -16,6 +16,18 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReaderProgressTest {
+    @Test fun partialProgressFollowsOpenedTextAcrossReexports() {
+        val prefix = "文".repeat(4095) + "📚"
+        fun key(end: String) = localProgressKey("TXT", "partial", NovelDocument(emptyList(), prefix + end))
+        val first = key("甲")
+        assertEquals(first, key("甲"))
+        assertFalse(first == key("乙"))
+        assertFalse(first == "TXT:partial")
+        assertFalse(localProgressKey("TXT", "partial", document) == localProgressKey("EPUB", "partial", document))
+        assertEquals("TXT:", localProgressKey("TXT", "", document))
+        assertEquals("TXT:series", localProgressKey("TXT", "series", document))
+    }
+
     private val document = NovelDocument(emptyList(), "文".repeat(1_000))
 
     @Test fun finalSpreadKeepsAnchorAndMarksComplete() {

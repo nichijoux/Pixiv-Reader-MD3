@@ -32,6 +32,7 @@ import com.pixiv.reader.feature.reader.data.loadLocalDocument
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.security.MessageDigest
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -83,6 +84,24 @@ sealed interface ReaderLoadState {
     data class Error(val message: UiMessage) : ReaderLoadState
 }
 
+// 部分分册共用下载主键，重导期间入队清单可能与仍可读的旧文件不同，以实际正文区分进度。
+internal fun localProgressKey(format: String, scope: String, document: NovelDocument): String {
+    val key = "$format:$scope"
+    if (scope != "partial") return key
+    val digest = MessageDigest.getInstance("SHA-256")
+    // 分块按 UTF-16 码元计算，避免为长篇正文再分配一份完整字节数组。
+    val buffer = java.nio.ByteBuffer.allocate(8192)
+    for (char in document.fullText) {
+        buffer.putChar(char)
+        if (!buffer.hasRemaining()) {
+            digest.update(buffer.array())
+            buffer.clear()
+        }
+    }
+    digest.update(buffer.array(), 0, buffer.position())
+    return "$key:${digest.digest().toHexString()}"
+}
+
 internal class ReaderProgress {
     var offset = 0
         private set
@@ -119,6 +138,7 @@ class ReaderViewModel @Inject constructor(
         val novel: Novel,
         val document: NovelDocument,
         val source: ReaderSource,
+        val progressKey: String = "",
     )
 
     private val documentConverter = ReaderDocumentConverter(context)
@@ -126,7 +146,6 @@ class ReaderViewModel @Inject constructor(
     private val novelId: Long = savedStateHandle.get<Long>("novelId") ?: 0L
     private val localFormat = savedStateHandle.get<String>("format")
     private val localScope = savedStateHandle.get<String>("scope").orEmpty()
-    private val progressSourceKey = localFormat?.let { "$it:$localScope" }.orEmpty()
 
     private val _loadState = MutableStateFlow<ReaderLoadState>(ReaderLoadState.Loading)
     val loadState: StateFlow<ReaderLoadState> = _loadState.asStateFlow()
@@ -278,6 +297,9 @@ class ReaderViewModel @Inject constructor(
                         Novel(id = novelId, title = entry.title ?: context.getString(R.string.reader_local_title)),
                         document,
                         ReaderSource.LOCAL,
+                        progressKey = withContext(Dispatchers.Default) {
+                            localProgressKey(localFormat, localScope, document)
+                        },
                     )
                     loadedContent = content
                     restoreProgress(content)
@@ -331,7 +353,7 @@ class ReaderViewModel @Inject constructor(
     /** 在线章节缺本地记录时可回退官方书签。 */
     private suspend fun restoreProgress(content: LoadedContent) {
         // 快速离开再进入时，等待上一阅读器正在提交的进度。
-        val local = progressWriteMutex.withLock { readingProgressDao.getByNovel(novelId, progressSourceKey) }
+        val local = progressWriteMutex.withLock { readingProgressDao.getByNovel(novelId, content.progressKey) }
         val online = content.source == ReaderSource.ONLINE
         if (online && (seekToEndRequested || local != null)) {
             // 本地已有定位，不等待网络；晚到的查询不能覆盖用户刚刚修改的书签。
@@ -431,7 +453,7 @@ class ReaderViewModel @Inject constructor(
             charOffset = progress.offset,
             percentage = percentage.value,
             updatedAt = System.currentTimeMillis(),
-            sourceKey = progressSourceKey,
+            sourceKey = loadedContent?.progressKey ?: return null,
         )
     }
 
