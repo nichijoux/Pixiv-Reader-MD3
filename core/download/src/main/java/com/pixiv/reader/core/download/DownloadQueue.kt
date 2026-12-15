@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.download
 
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.network.download.UgoiraExportWorker
 
@@ -12,6 +14,24 @@ import com.pixiv.reader.core.network.illust.IllustDownloadWorker
 
 /** 唯一任务名和账号标签必须兼容升级前已排队的 Worker。 */
 object DownloadQueue {
+    // 页码只描述本次下载范围，不能从作品总页数或已下载的文件推断。
+    private const val DOWNLOAD_PAGE = "downloadPageIndex"
+
+    internal fun withPageIndex(payload: String?, index: Int?): String? {
+        if (index == null || index < 0) return payload
+        val snapshot = payload?.let { JsonParser.parseString(it).asJsonObject } ?: JsonObject()
+        snapshot.addProperty(DOWNLOAD_PAGE, index)
+        return snapshot.toString()
+    }
+
+    internal fun retryPageIndex(payload: String?): Int? {
+        if (payload == null) return null
+        val value = JsonParser.parseString(payload).asJsonObject.get(DOWNLOAD_PAGE) ?: return null
+        // 已标记为单页的记录若损坏，拒绝重试，避免扩大到整部作品。
+        require(value.isJsonPrimitive && value.asJsonPrimitive.isNumber)
+        return value.asString.toInt().also { require(it >= 0) }
+    }
+
 
     private const val TAG_PREFIX = "pixiv_download"
     private const val OWNER_PREFIX = "pixiv_owner:"

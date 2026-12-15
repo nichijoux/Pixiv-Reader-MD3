@@ -44,7 +44,8 @@ class IllustDownloadEnqueuer @Inject constructor(
             ownerUid = ownerUid,
             pageIndex = pageIndex,
         )
-        return downloads.enqueue(entry, request)
+        val pending = entry.copy(payloadJson = DownloadQueue.withPageIndex(entry.payloadJson, pageIndex))
+        return downloads.enqueue(pending, request)
     }
 
     suspend fun enqueue(illusts: List<Illust>): IllustBatchEnqueueResult = withContext(NonCancellable + Dispatchers.IO) {

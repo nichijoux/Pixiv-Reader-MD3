@@ -10,6 +10,7 @@ import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.download.ArtifactKey
 import com.pixiv.reader.core.download.ClaimOutcome
 import com.pixiv.reader.core.download.DownloadWorkerEntryPoint
+import com.pixiv.reader.core.download.DownloadQueue
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CancellationException
 
@@ -64,7 +65,7 @@ class IllustDownloadWorker(
                                     pageCount = existing?.pageCount ?: 0,
                                     width = existing?.width ?: 0,
                                     height = existing?.height ?: 0,
-                                    payloadJson = existing?.payloadJson,
+                                    payloadJson = DownloadQueue.withPageIndex(existing?.payloadJson, pageIndex),
                                     activeBatchId = null,
                                     authorId = existing?.authorId,
                                     authorName = existing?.authorName,

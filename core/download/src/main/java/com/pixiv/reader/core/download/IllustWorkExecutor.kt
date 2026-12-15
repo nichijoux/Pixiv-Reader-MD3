@@ -144,7 +144,7 @@ class IllustWorkExecutor @Inject constructor(
             pageCount = total,
             width = illust.width,
             height = illust.height,
-            payloadJson = illust.snapshotPayload(),
+            payloadJson = DownloadQueue.withPageIndex(illust.snapshotPayload(), index.takeIf { single }),
             activeBatchId = activeBatchId,
             authorId = illust.user?.id?.takeIf { it > 0L },
             authorName = illust.user?.name,

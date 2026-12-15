@@ -6,6 +6,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DownloadCoordinatorTest {
+    @Test fun singlePageRetryKeepsFirstAndMiddlePagesAcrossSnapshotUpdates() {
+        for (index in listOf(0, 49)) {
+            val pending = DownloadQueue.withPageIndex(null, index)
+            assertEquals(index, DownloadQueue.retryPageIndex(pending))
+            val downloading = DownloadQueue.withPageIndex("""{"id":12,"pageCount":100}""", index)
+            val failed = DownloadQueue.withPageIndex(downloading, index)
+            assertEquals(index, DownloadQueue.retryPageIndex(failed))
+            assertEquals(100, com.google.gson.JsonParser.parseString(failed).asJsonObject["pageCount"].asInt)
+        }
+    }
+
+    @Test fun wholeWorkAndLegacyRetriesHaveNoPageIndex() {
+        val snapshot = """{"pageCount":100}"""
+        assertNull(DownloadQueue.retryPageIndex(null))
+        assertNull(DownloadQueue.retryPageIndex(DownloadQueue.withPageIndex(snapshot, null)))
+        assertNull(DownloadQueue.retryPageIndex(DownloadQueue.withPageIndex(snapshot, -1)))
+        assertTrue(runCatching { DownloadQueue.retryPageIndex("""{"downloadPageIndex":-1}""") }.isFailure)
+    }
+
     private val claims = DownloadClaimRegistry()
     private val entry = DownloadEntryEntity(12, "novel", format = "TXT", scopeKey = "series")
     private var row: DownloadEntryEntity? = null

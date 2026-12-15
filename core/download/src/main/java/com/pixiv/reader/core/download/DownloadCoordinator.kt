@@ -79,6 +79,7 @@ class DownloadCoordinator @Inject constructor(
                 ugoiraFormat = UgoiraExportFormat.from(entry.format),
                 workTag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey),
                 ownerUid = uid,
+                pageIndex = if (entry.targetType == "illust") DownloadQueue.retryPageIndex(entry.payloadJson) else null,
             )
             "novel" -> novelRetries.build(entry, uid) ?: return false
             else -> return false
