@@ -40,7 +40,7 @@ fun IllustDetailPane(
     onOpenUser: (Long) -> Unit,
     onOpenViewer: (Long, Int) -> Unit,
     comments: @Composable (onBackToDetail: () -> Unit) -> Unit,
-    onOpenComments: () -> Unit,
+    onOpenComments: (Long) -> Unit,
     viewModel: IllustViewModel,
     onSearchTag: (String) -> Unit = {},
     onOpenBookmarkUsers: ((Long) -> Unit)? = null,
@@ -148,7 +148,7 @@ fun IllustDetailPane(
                     onDownload = viewModel::download,
                     onOpenComments = {
                         showComments = true
-                        onOpenComments()
+                        onOpenComments(targetId)
                     },
                     seed = effectiveSeed,
                     heroIllustId = targetId,

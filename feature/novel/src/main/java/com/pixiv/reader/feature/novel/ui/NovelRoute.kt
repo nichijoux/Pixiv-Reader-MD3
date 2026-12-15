@@ -205,10 +205,16 @@ fun NovelRoute(
                             R.string.novel_tab_watchlist,
                         )
                         val openNovelInPaneOrRoute: (Long) -> Unit = { id ->
-                            if (detailPaneEnabled) selectedNovelId = id else onOpenNovel(id)
+                            if (detailPaneEnabled) {
+                                closePane()
+                                selectedNovelId = id
+                            } else onOpenNovel(id)
                         }
                         val openSeriesInPaneOrRoute: (Long) -> Unit = { id ->
-                            if (detailPaneEnabled) selectedSeriesId = id else onOpenSeries(id)
+                            if (detailPaneEnabled) {
+                                closePane()
+                                selectedSeriesId = id
+                            } else onOpenSeries(id)
                         }
                         // 等宽铺满；选中态跟 Pager 落页，点击反向滚页
                         PrimaryTabRow(

@@ -116,6 +116,17 @@ class NotificationHostState internal constructor() {
         }
     }
 
+    internal fun performAction(id: Long) {
+        while (true) {
+            val current = _items.value
+            val item = current.find { it.id == id } ?: return
+            if (_items.compareAndSet(current, current - item)) {
+                item.onAction?.invoke()
+                return
+            }
+        }
+    }
+
     fun dismiss(id: Long) {
         _items.update { current -> current.filterNot { it.id == id } }
     }
@@ -228,6 +239,7 @@ fun NotificationHost(
                             NotificationCard(
                                 notification = item,
                                 onDismiss = { state.dismiss(item.id) },
+                                onAction = { state.performAction(item.id) },
                                 transitionAlpha = { transitionAlpha.value },
                                 modifier = Modifier.widthIn(max = cardMaxWidth),
                             )
@@ -243,6 +255,7 @@ fun NotificationHost(
 private fun NotificationCard(
     notification: NotificationData,
     onDismiss: () -> Unit,
+    onAction: () -> Unit,
     transitionAlpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
@@ -342,16 +355,13 @@ private fun NotificationCard(
             if (hasAction) {
                 Spacer(Modifier.width(Spacing.xsPlus))
                 Text(
-                    text = notification.actionText!!,
+                    text = notification.actionText,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = scheme.primary,
                     modifier = Modifier
                         .clip(AppShapes.tiny)
-                        .clickable {
-                            notification.onAction?.invoke()
-                            onDismiss()
-                        }
+                        .clickable(onClick = onAction)
                         .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
                 )
             }

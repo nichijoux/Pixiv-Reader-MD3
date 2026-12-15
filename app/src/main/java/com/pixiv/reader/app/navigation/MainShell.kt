@@ -204,7 +204,7 @@ internal fun MainShell(
 ) {
     val tabs = rememberTabs()
     val useRail = currentWindowSizeClass().useRail()
-    val hasInitialSearch = initialSearch?.isNotBlank() == true
+    val hasInitialSearch = initialSearch != null
     var activeTab by rememberSaveable { mutableStateOf("home_tab") }
     var discoverOpen by rememberSaveable { mutableStateOf(hasInitialSearch) }
     // 仅从首页搜索栏进入搜索时激活 hero 共享边界，退场空闲后自动复位为零开销
@@ -281,7 +281,7 @@ internal fun MainShell(
 
     // 搜索层打开时优先收起搜索（深链会话直接离开本 main 实例）；非首页主 Tab 返回先回首页
     BackHandler(enabled = discoverOpen) {
-        if (hasInitialSearch) {
+        if (hasInitialSearch && navigator.nav.previousBackStackEntry != null) {
             navigator.back()
         } else {
             discoverOpen = false
@@ -457,6 +457,7 @@ internal fun MainShell(
                             onOpenNovel = navigator::openNovel,
                             onOpenUser = navigator::openUser,
                             onOpenSeries = navigator::openSeries,
+                            onOpenMangaSeries = navigator::openMangaSeries,
                             onOpenPixivision = { navigator.open(ROUTE_PIXIVISION) },
                             onOpenUserRanking = { navigator.open(ROUTE_USER_RANKING) },
                             onOpenAiRanking = { navigator.open(ROUTE_AI_RANKING) },

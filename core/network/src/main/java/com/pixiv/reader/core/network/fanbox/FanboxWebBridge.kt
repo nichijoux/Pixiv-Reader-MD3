@@ -52,6 +52,7 @@ class FanboxWebBridge @Inject constructor(
     // 仅主线程访问
     private var webView: WebView? = null
     private var pageLoaded = false
+    private var mainFrameError = false
     private var pageWaiter: CancellableContinuation<Unit>? = null
 
     init {
@@ -77,7 +78,7 @@ class FanboxWebBridge @Inject constructor(
                 try {
                     val view = ensureWebView() ?: return@withContext null
                     if (!ensurePageLoaded(view)) return@withContext null
-                    fetchInPage(view, apiUrl)
+                    fetchInPage(view, apiUrl).also { if (it == null) pageLoaded = false }
                 } finally {
                     mainHandler.postDelayed(idleRelease, IDLE_RELEASE_MS)
                 }
@@ -136,7 +137,7 @@ class FanboxWebBridge @Inject constructor(
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 // 断网错误页同样触发 onPageFinished，须双向校验来源才算壳页就绪
-                pageLoaded = secureFanboxUri(url, SHELL_HOST) != null &&
+                pageLoaded = !mainFrameError && secureFanboxUri(url, SHELL_HOST) != null &&
                     secureFanboxUri(view?.url, SHELL_HOST) != null
                 pageWaiter?.let { waiter ->
                     pageWaiter = null
@@ -152,6 +153,8 @@ class FanboxWebBridge @Inject constructor(
                 super.onReceivedError(view, request, error)
                 // 主文档失败立即唤醒等待方走兜底，不等超时
                 if (request?.isForMainFrame == true) {
+                    mainFrameError = true
+                    pageLoaded = false
                     pageWaiter?.let { waiter ->
                         pageWaiter = null
                         if (waiter.isActive) waiter.resume(Unit)
@@ -183,6 +186,7 @@ class FanboxWebBridge @Inject constructor(
             cont.invokeOnCancellation {
                 if (pageWaiter === cont) pageWaiter = null
             }
+            mainFrameError = false
             view.loadUrl(ORIGIN)
         }
         return pageLoaded
@@ -204,7 +208,10 @@ class FanboxWebBridge @Inject constructor(
         // 执行时复核壳页来源，并阻止带凭证 fetch 跟随重定向
         return """
             (function(){
-                if (location.origin !== $quotedOrigin) return;
+                if (location.origin !== $quotedOrigin) {
+                    $BRIDGE_NAME.onResult($quotedToken, -2, "origin_mismatch");
+                    return;
+                }
                 var t = $quotedToken;
                 fetch($quotedUrl, { credentials: 'include', redirect: 'error', headers: { 'Accept': 'application/json' } })
                     .then(function(r){

@@ -109,6 +109,7 @@ fun MangaSeriesRoute(
                         firstIllust = items.firstOrNull(),
                         title = detail?.title.orEmpty(),
                         caption = detail?.caption,
+                        authorId = detail?.user?.id,
                         authorName = detail?.user?.name.orEmpty(),
                         authorAvatarUrl = detail?.user?.profile_image_urls?.best(),
                         chapters = detail?.series_work_count ?: 0,
@@ -132,6 +133,7 @@ private fun SeriesHeader(
     firstIllust: Illust?,
     title: String,
     caption: String?,
+    authorId: Long?,
     authorName: String,
     authorAvatarUrl: String?,
     chapters: Int,
@@ -181,7 +183,7 @@ private fun SeriesHeader(
                     modifier = Modifier
                         .padding(top = Spacing.sm)
                         .clip(AppShapes.small)
-                        .clickable { firstIllust?.user?.id?.let(onOpenUser) }
+                        .clickable { (authorId ?: firstIllust?.user?.id)?.let(onOpenUser) }
                         .padding(end = Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),

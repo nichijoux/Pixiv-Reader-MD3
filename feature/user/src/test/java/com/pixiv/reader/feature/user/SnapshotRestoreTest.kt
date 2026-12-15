@@ -8,6 +8,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SnapshotRestoreTest {
+    @Test
+    fun zeroDimensionsUseDownloadSnapshot() {
+        val item = com.pixiv.reader.feature.user.data.restoreIllust(
+            """{"id":7,"width":0,"height":0}""", 7L, null, null, 640, 960,
+        )
+        assertEquals(640, item.width)
+        assertEquals(960, item.height)
+    }
 
     private val gson = Gson()
 

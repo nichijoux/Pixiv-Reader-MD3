@@ -55,6 +55,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -130,7 +131,8 @@ import kotlinx.coroutines.launch
  * 不消费 down/move 且 requireUnconsumed=false：下层 Pager/LazyColumn/卷页消费的移动仍可见，
  * 翻页/滚动手势的松手 up 才不会被误判为轻点（「滑动误触工具栏」的根因）。
  */
-private fun Modifier.quickTap(onTap: (Offset, Size) -> Unit): Modifier =
+private fun Modifier.quickTap(onTap: (Offset, Size) -> Unit): Modifier = composed {
+    val currentTap by rememberUpdatedState(onTap)
     pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -161,10 +163,11 @@ private fun Modifier.quickTap(onTap: (Offset, Size) -> Unit): Modifier =
                 }
             }
             if (tapped) {
-                onTap(tapPosition, Size(size.width.toFloat(), size.height.toFloat()))
+                currentTap(tapPosition, Size(size.width.toFloat(), size.height.toFloat()))
             }
         }
     }
+}
 
 /**
  * 触控井字九宫格（quickTap 之上，分区判定与仿真模式共用 [readerTapZone]）：中间格切换工具栏；
@@ -185,6 +188,13 @@ private fun Modifier.tapZones(
         ReaderTapZone.RIGHT -> if (isBarsVisible()) onCloseBars() else onNextPage()
     }
 }
+
+private class ReaderBrightness(val original: Float) {
+    val levels = linkedMapOf<Any, Float>()
+}
+
+// 切章过渡期间两个阅读器共享窗口，最后退出时才恢复原始亮度。
+private val readerBrightness = java.util.WeakHashMap<android.view.Window, ReaderBrightness>()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -295,27 +305,27 @@ fun ReaderRoute(
     // screenBrightness 为窗口属性——滑块值直接应用（0.05~1.0），拖到最右 1.0 = 跟随系统（不覆盖）；
     // reader 页在 MainActivity 内，离开页面需恢复进入前的窗口亮度
     val window = LocalActivity.current?.window
-    val originalScreenBrightness = remember {
-        window?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-    }
-    LaunchedEffect(prefs.brightness) {
-        val w = window ?: return@LaunchedEffect
-        val lp = w.attributes
-        lp.screenBrightness = if (prefs.brightness >= 1f) {
-            WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        } else {
-            prefs.brightness.coerceIn(0.05f, 1f)
-        }
-        w.attributes = lp
-    }
-    DisposableEffect(Unit) {
-        onDispose {
-            val w = window ?: return@onDispose
-            val lp = w.attributes
-            if (lp.screenBrightness != originalScreenBrightness) {
-                lp.screenBrightness = originalScreenBrightness
-                w.attributes = lp
+    val owner = remember { Any() }
+    if (window != null) {
+        fun applyBrightness(value: Float) {
+            if (window.attributes.screenBrightness != value) {
+                window.attributes = window.attributes.apply { screenBrightness = value }
             }
+        }
+        DisposableEffect(window) {
+            val state = readerBrightness.getOrPut(window) { ReaderBrightness(window.attributes.screenBrightness) }
+            state.levels[owner] = state.original
+            onDispose {
+                state.levels.remove(owner)
+                applyBrightness(state.levels.values.lastOrNull() ?: state.original)
+                if (state.levels.isEmpty()) readerBrightness.remove(window)
+            }
+        }
+        SideEffect {
+            val state = readerBrightness.getValue(window)
+            state.levels[owner] = if (prefs.brightness >= 1f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                else prefs.brightness.coerceIn(0.05f, 1f)
+            applyBrightness(state.levels.values.last())
         }
     }
 

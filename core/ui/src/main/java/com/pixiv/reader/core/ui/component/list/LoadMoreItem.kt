@@ -90,7 +90,7 @@ fun LoadMoreItem(
                     Text(stringResource(R.string.load_more_failed_retry))
                 }
             }
-            hasMore && autoContinueWhenEmpty && autoPages >= MAX_AUTO_CONTINUE_PAGES -> {
+            hasMore && (requested || autoContinueWhenEmpty) -> {
                 TextButton(
                     onClick = {
                         autoPages = 0

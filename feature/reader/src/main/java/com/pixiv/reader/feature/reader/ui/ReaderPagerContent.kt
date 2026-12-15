@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -37,47 +36,34 @@ internal fun PagerReaderContent(
     modifier: Modifier = Modifier,
 
 ) {
-    var restored by remember { mutableStateOf(false) }
     var anchorChar by remember { mutableIntStateOf(restoreCharOffset) }
     val currentOnPageChange by rememberUpdatedState(onPageChange)
     val currentOnPageInfo by rememberUpdatedState(onPageInfo)
     val currentOnJumpHandled by rememberUpdatedState(onJumpHandled)
 
-    LaunchedEffect(spreads, restoreCharOffset) {
-        if (restored || spreads.isEmpty()) return@LaunchedEffect
-        val index = spreads.spreadIndexForChar(restoreCharOffset).coerceIn(0, spreads.lastIndex)
-        pagerState.scrollToPage(index)
-        anchorChar = restoreCharOffset
-        restored = true
-    }
-
-    // 排版重排后按字符锚点重新对齐页码，防止页数变化错位或越界
-    LaunchedEffect(spreads) {
-        if (!restored || spreads.isEmpty()) return@LaunchedEffect
-        val target = spreads.spreadIndexForChar(anchorChar).coerceIn(0, spreads.lastIndex)
-        if (pagerState.currentPage != target) {
-            pagerState.scrollToPage(target)
-        }
-    }
-
-    // 跳转后清空外部锚点，保证连续跳转同一位置仍触发
-    LaunchedEffect(jumpToChar, spreads.isNotEmpty()) {
-        val j = jumpToChar ?: return@LaunchedEffect
-        if (spreads.isEmpty()) return@LaunchedEffect
-        pagerState.scrollToPage(spreads.spreadIndexForChar(j).coerceIn(0, spreads.lastIndex))
-        anchorChar = j
-        currentOnJumpHandled()
-    }
-
-    LaunchedEffect(pagerState.settledPage, spreads) {
+    LaunchedEffect(spreads, jumpToChar) {
         if (spreads.isEmpty()) {
             currentOnPageInfo(0, 0)
             return@LaunchedEffect
         }
-        val index = pagerState.settledPage.coerceIn(0, spreads.lastIndex)
-        anchorChar = spreads[index].startChar
-        currentOnPageInfo(index, spreads.size)
-        currentOnPageChange(index)
+        val offset = jumpToChar ?: anchorChar
+        val target = spreads.spreadIndexForChar(offset).coerceIn(0, spreads.lastIndex)
+        pagerState.scrollToPage(target)
+        anchorChar = offset
+        if (jumpToChar != null) currentOnJumpHandled()
+        currentOnPageInfo(target, spreads.size)
+        if (jumpToChar != null) currentOnPageChange(target)
+
+        // 先定位再订阅，重排本身不把字符锚点回退到新页页首。
+        var previous = target
+        androidx.compose.runtime.snapshotFlow { pagerState.settledPage }.collect { index ->
+            if (index != previous && index in spreads.indices) {
+                previous = index
+                anchorChar = spreads[index].startChar
+                currentOnPageInfo(index, spreads.size)
+                currentOnPageChange(index)
+            }
+        }
     }
 
     if (spreads.isEmpty()) {

@@ -202,7 +202,8 @@ fun PixivNavGraph(
             arguments = listOf(nullableStringArg("search"), nullableStringArg("sn")),
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://tag/{search}" }),
         ) { backStackEntry ->
-            val initialSearch = backStackEntry.arguments?.getString("search")
+            val initialSearch = if (backStackEntry.arguments?.getString("sn") == "discover") ""
+                else backStackEntry.arguments?.getString("search")
             val initialTagType = if (backStackEntry.arguments?.getString("sn") == "1") TagType.NOVEL else TagType.ILLUST
             MainShell(
                 navigator = navigator,
@@ -575,7 +576,7 @@ fun PixivNavGraph(
         if (rootRoute == ROUTE_MAIN && pendingDeepLink != null) {
             val host = pendingDeepLink.data?.host
             when (host) {
-                "discover" -> navController.navigate("main?search=") { launchSingleTop = true }
+                "discover" -> navController.navigate("main?sn=discover")
                 "illust_ranking" -> navController.navigate(ROUTE_ILLUST_RANKING) { launchSingleTop = true }
                 "bookmarks" -> navController.navigate(ROUTE_BOOKMARKS) { launchSingleTop = true }
                 "read_later" -> navController.navigate(ROUTE_READ_LATER) { launchSingleTop = true }

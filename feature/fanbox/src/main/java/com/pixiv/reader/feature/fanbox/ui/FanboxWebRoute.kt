@@ -117,7 +117,10 @@ fun FanboxWebRoute(
     } == true
     val allowed = initialUrl?.let { isAllowedWebUrl(it, authFlow) } == true
     LaunchedEffect(url) {
-        if (initialUrl != null && !allowed) openExternalWebUrl(context, url)
+        if (!allowed) {
+            if (initialUrl != null) openExternalWebUrl(context, url)
+            onBack()
+        }
     }
 
     // 由 WebView 的历史回调更新状态，BackHandler 随导航重新判断是否可回退。
@@ -155,7 +158,15 @@ fun FanboxWebRoute(
             AndroidView(
                 modifier = Modifier.fillMaxSize().padding(padding),
                 factory = { ctx ->
-                    WebView(ctx).apply {
+                    val browser = runCatching { WebView(ctx) }.getOrNull()
+                    if (browser == null) {
+                        android.widget.FrameLayout(ctx).apply {
+                            post {
+                                openExternalWebUrl(ctx, url)
+                                onBack()
+                            }
+                        }
+                    } else browser.apply {
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
@@ -169,7 +180,8 @@ fun FanboxWebRoute(
                             mediaPlaybackRequiresUserGesture = false
                         }
                         // this = WebView；CookieManager 是 setAcceptThirdPartyCookies 的调用方
-                        CookieManager.getInstance().let { cm ->
+                        runCatching {
+                            val cm = CookieManager.getInstance()
                             cm.setAcceptCookie(true)
                             cm.setAcceptThirdPartyCookies(this, true)
                         }
@@ -185,6 +197,7 @@ fun FanboxWebRoute(
                             ): Boolean {
                                 val url = request.url.toString()
                                 val target = parseWebUrl(url) ?: return true
+                                if (request.isForMainFrame && target.host.equals(PIXIV_ACCOUNTS_HOST, true)) sawAccountsLogin = true
                                 if (isAllowedWebUrl(target, authFlow)) return false
                                 // 子框架的站外跳转不应主动启动外部浏览器。
                                 if (request.isForMainFrame) {
@@ -196,6 +209,7 @@ fun FanboxWebRoute(
                             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                                 super.onPageStarted(view, url, favicon)
                                 val target = parseWebUrl(url)
+                                if (target?.host.equals(PIXIV_ACCOUNTS_HOST, true)) sawAccountsLogin = true
                                 if (target != null && isAllowedWebUrl(target, authFlow)) return
                                 // 表单提交等导航可能绕过 shouldOverrideUrlLoading。
                                 view.stopLoading()
@@ -224,9 +238,8 @@ fun FanboxWebRoute(
                                     "if (location.origin === $origin) $FANBOX_SIDEBAR_FIX_JS",
                                     null,
                                 )
-                                // 三条件缺一不可：游客 cookie 在 fanbox 首页与选号页上都存在，只看 cookie
-                                // 会在选号页提前误关
-                                if (!sawAccountsLogin || loginDone) return
+                                val silentReturn = authFlow && finishedHost == "www.fanbox.cc" && finished.path == "/"
+                                if ((!sawAccountsLogin && !silentReturn) || loginDone) return
                                 val has = runCatching {
                                     CookieManager.getInstance()
                                         .getCookie(FanboxHeaderInterceptor.FANBOX_URL)
@@ -235,7 +248,7 @@ fun FanboxWebRoute(
                                 if (has) {
                                     loginDone = true
                                     // 立即刷盘，确保后续原生请求能读到新 cookie
-                                    android.webkit.CookieManager.getInstance().flush()
+                                    runCatching { CookieManager.getInstance().flush() }
                                     // 清掉 SSO 链历史并自动关闭本页，由首页 ON_RESUME 重试刷出原生内容
                                     page.clearHistory()
                                     canGoBack = false
@@ -248,6 +261,7 @@ fun FanboxWebRoute(
                     }
                 },
                 onRelease = {
+                    if (it !is WebView) return@AndroidView
                     webView = null
                     canGoBack = false
                     // 离页必停加载 + 移出父容器，否则后台继续跑脚本并泄漏视图

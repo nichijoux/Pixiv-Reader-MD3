@@ -12,6 +12,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppUpdateCheckerTest {
+    @Test
+    fun abiTokensDoNotMatchLongerVariants() {
+        val assets = listOf("app-x86_64.apk", "app-armeabi-v7a.apk").map {
+            AppReleaseAsset(it, "https://example.com/$it", 1L)
+        }
+        assertNull(selectApkAsset(assets, listOf("x86", "armeabi")))
+    }
 
     // ── AppUpdateVersion.isNewer：语义化比较 ──
 
@@ -158,6 +165,7 @@ class AppUpdateCheckerTest {
     fun `parseLatestFromList picks highest version and respects channel and draft`() {
         val json = """
             [
+              {"tag_name":"nightly","html_url":"https://example.com/nightly"},
               {"tag_name":"v0.8.0-alpha.1","name":"draft","body":"","html_url":"","draft":true,"prerelease":true},
               {"tag_name":"v0.7.1-beta.1","name":"beta1","body":"beta","html_url":"https://example.com/b1","draft":false,"prerelease":true},
               {"tag_name":"v0.7.0","name":"stable","body":"stable","html_url":"https://example.com/s","draft":false,"prerelease":false},

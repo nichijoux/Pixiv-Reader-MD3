@@ -384,9 +384,11 @@ class TextTranslator private constructor(
         return parseMicrosoftTranslateJson(body) ?: error("Empty translation result")
     }
 
+    private val tokenLock = Any()
+
     private fun getMicrosoftToken(client: OkHttpClient, force: Boolean): String {
         if (!force) msToken?.takeIf { nowMs() < msTokenExpireAtMs }?.let { return it }
-        synchronized(this) {
+        synchronized(tokenLock) {
             if (!force) msToken?.takeIf { nowMs() < msTokenExpireAtMs }?.let { return it }
             val req = Request.Builder().url("https://edge.microsoft.com/translate/auth").header("User-Agent", BROWSER_UA).build()
             val token = client.newCall(req).execute().use {

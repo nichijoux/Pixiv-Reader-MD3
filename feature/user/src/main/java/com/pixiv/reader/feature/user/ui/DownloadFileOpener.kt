@@ -21,7 +21,8 @@ internal fun openWithSystemApp(context: Context, entry: DownloadEntryEntity): Bo
     } else {
         val file = File(path)
         if (!file.exists()) return false
-        intent.setDataAndType(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file), mime)
+        val uri = runCatching { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file) }.getOrNull() ?: return false
+        intent.setDataAndType(uri, mime)
     }
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     return runCatching { context.startActivity(intent) }.isSuccess

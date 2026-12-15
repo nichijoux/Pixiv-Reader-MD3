@@ -8,6 +8,13 @@ import org.junit.Test
 
 /** MarkdownNovelParser：标题/引用/分隔线/段落解析与字符区间。 */
 class MarkdownNovelParserTest {
+    @Test
+    fun inlineDataNeverReachesParagraphLayout() {
+        val data = "data:image/jpeg;base64," + "A".repeat(100000)
+        val doc = MarkdownNovelParser.parse("one\n![alt]($data)\ntwo")
+        assertEquals(data, (doc.blocks[1] as NovelBlock.Image).url)
+        assertTrue(doc.textLength < 100)
+    }
 
     @Test
     fun `解析标题引用分隔线和段落`() {

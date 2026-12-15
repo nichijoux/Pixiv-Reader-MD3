@@ -209,7 +209,8 @@ object NovelParser {
         imageUrls: Map<String, String>
     ): List<NovelBlock> {
         val scriptTexts = doc.select("script").map { it.html() }.filter { it.isNotBlank() }
-        val candidates = mutableListOf<String>()
+        var primary = ""
+        var fallback = ""
         val fields = listOf("content", "text", "description", "body")
         for (raw in scriptTexts) {
             for (field in fields) {
@@ -219,15 +220,16 @@ object NovelParser {
                     if (key < 0) break
                     searchFrom = key + 1
                     val value = readJsonStringValue(raw, key + field.length + 2) ?: continue
-                    // 正文含大量插图标记时 CJK 占比会下降，故放宽为「至少 10 个 CJK 或占比 1/3」
-                    val cjkCount = value.count { isCjk(it) }
-                    if (value.length >= 20 && (cjkCount >= 10 || cjkCount >= value.length / 3)) {
-                        candidates.add(value)
+                    if (value.isBlank()) continue
+                    if (field == "content" || field == "text") {
+                        if (value.length > primary.length) primary = value
+                    } else if (value.length >= 20 && value.length > fallback.length) {
+                        fallback = value
                     }
                 }
             }
         }
-        val best = candidates.maxByOrNull { it.length } ?: return emptyList()
+        val best = primary.ifEmpty { fallback }.ifEmpty { return emptyList() }
         val paragraphs = best
             .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
             .replace(Regex("</?[a-zA-Z][^>]*>"), "")
@@ -239,7 +241,7 @@ object NovelParser {
         return blocks
     }
 
-    private val EMBEDDED_IMAGE_RE = Regex("\\[pixivimage:\\d+]|\\[uploadedimage:[^]]+]")
+    private val EMBEDDED_IMAGE_RE = Regex("\\[pixivimage:\\d+(?:-\\d+)?]|\\[uploadedimage:[^]]+]")
 
     /**
      * [imageUrls] 的键为标记内容（`uploadedimage:file`）；映射缺失时图片 URL 保留标记协议串，由上层异步解析真实 URL。
@@ -319,12 +321,6 @@ object NovelParser {
             }
         }
         return null
-    }
-
-    private fun isCjk(c: Char): Boolean {
-        val code = c.code
-        return code in 0x4E00..0x9FFF || code in 0x3040..0x30FF ||
-                code in 0xAC00..0xD7AF || code in 0x3400..0x4DBF
     }
 
     // ── 工具 ──────────────────────────────────────────────────────────────────

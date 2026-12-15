@@ -84,6 +84,8 @@ fun EmoteCommentField(
     onFieldActivated: () -> Unit = {},
     onSend: (() -> Unit)? = null,
 ) {
+    val latestDraft = androidx.compose.runtime.rememberUpdatedState(onDraftChange)
+    val latestActivation = androidx.compose.runtime.rememberUpdatedState(onFieldActivated)
     val latestOnSend = androidx.compose.runtime.rememberUpdatedState(onSend)
     val textColor = MaterialTheme.colorScheme.onSurface
     val hintColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -125,14 +127,14 @@ fun EmoteCommentField(
                     val newDraft = text.toDraftText()
                     if (newDraft != handle.latestDraft) {
                         handle.latestDraft = newDraft
-                        onDraftChange(newDraft)
+                        latestDraft.value(newDraft)
                     }
                 }
                 onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus ->
-                    if (hasFocus) onFieldActivated()
+                    if (hasFocus) latestActivation.value()
                 }
                 // 已持有焦点时再次点按同样回调（无 focus 事件，覆盖“收面板/唤起键盘”路径）
-                setOnClickListener { onFieldActivated() }
+                setOnClickListener { latestActivation.value() }
             }
         },
         update = { et ->

@@ -456,8 +456,8 @@ fun IllustCard(
         if (block.state.isMasked) {
             BlockedOverlay(
                 modifier = Modifier.matchParentSize(),
-                onClick = block.onClick,
-                onLongClick = block.onLongClick,
+                onClick = if (selectionMode) ({ onToggleSelect?.invoke(); Unit }) else block.onClick,
+                onLongClick = if (selectionMode) null else block.onLongClick,
             )
         }
     }

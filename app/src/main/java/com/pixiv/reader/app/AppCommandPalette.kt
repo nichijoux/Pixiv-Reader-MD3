@@ -31,7 +31,7 @@ internal fun AppCommandPalette(
             title = stringResource(R.string.cmd_nav_search),
             icon = Icons.Filled.Search,
             keywords = "search discover find 发现 搜索",
-            onRun = { navController.navigate("main?search=") { launchSingleTop = true } },
+            onRun = { navController.navigate("main?sn=discover") },
         ),
         CommandAction(
             id = "cmd_bookmarks",

@@ -78,6 +78,7 @@ class NovelSeriesViewModel @Inject constructor(
     val allChapters: StateFlow<List<Novel>> = _allChapters.asStateFlow()
 
     private var exportObserverJob: Job? = null
+    private var chaptersComplete = false
     private var chapterLoadJob: Job? = null
     private var detailLoadJob: Job? = null
     private var authorFollowJob: Job? = null
@@ -105,6 +106,7 @@ class NovelSeriesViewModel @Inject constructor(
         detailLoadJob?.cancel()
         authorFollowJob?.cancel()
         chapterLoadJob?.cancel()
+        chaptersComplete = false
         exportObserverJob?.cancel()
 
         // 分页游标也要重置，否则旧系列数据串页
@@ -130,7 +132,7 @@ class NovelSeriesViewModel @Inject constructor(
                         _watchlistState.value = ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
                         val info = series.rememberNovel(request.seriesId, resp)
                         if (requestGate.isCurrent(request)) {
-                            _firstNovelCover.value = info?.coverUrl
+                            _firstNovelCover.value = info.coverUrl
                             val seriesDetail = resp.novel_series_detail
                             seriesDetail?.user?.id?.let { userId ->
                                 _authorFollowState.value = ToggleUiState.from(seriesDetail.user?.is_followed == true)
@@ -192,7 +194,7 @@ class NovelSeriesViewModel @Inject constructor(
     /** 复用已加载分页数据，避免重复请求。 */
     fun ensureAllChaptersLoaded() {
         val request = requestGate.currentToken()
-        if (_allChapters.value.isNotEmpty() || chapterLoadJob?.isActive == true) return
+        if (chaptersComplete || chapterLoadJob?.isActive == true) return
 
         // 先用已加载分册作快照，弹窗立即有内容
         val initial = paged.items.value
@@ -206,7 +208,10 @@ class NovelSeriesViewModel @Inject constructor(
                 series.allChapters(request.seriesId)
                     .forEach { result[it.id] = it }
             }.onSuccess {
-                if (requestGate.isCurrent(request)) _allChapters.value = result.values.toList()
+                if (requestGate.isCurrent(request)) {
+                    chaptersComplete = true
+                    _allChapters.value = result.values.toList()
+                }
             }
         }
     }

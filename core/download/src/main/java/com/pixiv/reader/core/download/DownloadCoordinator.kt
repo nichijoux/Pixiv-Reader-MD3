@@ -104,7 +104,7 @@ class DownloadCoordinator @Inject constructor(
                 if (latest()?.canCancelFromNotification() != true) return@serialized DownloadDeleteResult.BUSY
                 cancel()
             }
-            val outcome = claims.withClaim(key, retryCount = if (deleteFiles) 0 else 20, retryDelayMs = 50) {
+            val outcome = claims.withClaim(key, waitForRelease = !deleteFiles) {
                 val current = latest() ?: return@withClaim DownloadDeleteResult.DELETED
                 if (current.activeBatchId != null) return@withClaim DownloadDeleteResult.BUSY
                 if (deleteFiles) {
@@ -129,6 +129,8 @@ class DownloadCoordinator @Inject constructor(
                 )
             }
             (outcome as? ClaimOutcome.Acquired)?.value ?: DownloadDeleteResult.BUSY
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: SecurityException) {
             DownloadDeleteResult.PERMISSION_DENIED
         } catch (e: Exception) {

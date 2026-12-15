@@ -3,7 +3,12 @@ package com.pixiv.reader.core.database
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.room.Room
 import com.pixiv.reader.core.database.di.DatabaseModule
+import com.pixiv.reader.core.database.entity.BatchDownloadEntity
+import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
+import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,6 +17,45 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DatabaseMigrationTest {
+    @Test
+    fun cancelledGenerationCannotReclaimLockOrLeaveStaleEntries() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()
+        try {
+            val batches = db.batchDownloadDao()
+            val entries = db.downloadEntryDao()
+            val batch = BatchDownloadEntity(
+                ownerAccountId = 1, targetUserId = 2, targetUserName = "author",
+                activeLockKey = "1:2", configJson = "{}",
+            )
+            val old = batches.insertBatchIgnore(batch)
+            val item = BatchDownloadItemEntity(
+                batchId = old, orderIndex = 0, artifactKey = "illust:3", targetType = "illust", targetId = 3,
+            )
+            batches.insertItemsIgnore(listOf(item))
+            val saved = batches.getItems(old).single()
+            assertTrue(batches.startPhaseIfGeneration(old, 1, BatchDownloadEntity.STATUS_RUNNING))
+            assertTrue(batches.markBatchCancelledIfActive(old))
+            val next = batches.insertBatchIgnore(batch)
+            assertTrue(next > old)
+            assertFalse(batches.startPhaseIfGeneration(old, 1, BatchDownloadEntity.STATUS_SCANNING))
+            assertFalse(batches.startItemIfGeneration(old, 1, saved))
+            assertEquals(next, batches.getActiveByLockKey("1:2")?.id)
+
+            val stale = DownloadEntryEntity(3, "illust", status = "downloading", activeBatchId = old)
+            entries.upsert(stale)
+            entries.upsert(stale.copy(targetId = 4, activeBatchId = next))
+            entries.upsert(stale.copy(targetType = "novel", localPath = "book.epub"))
+            entries.discardOrphanWork()
+            assertEquals(null, entries.get("illust", 3))
+            assertEquals(next, entries.get("illust", 4)?.activeBatchId)
+            assertEquals("done", entries.get("novel", 3)?.status)
+            assertTrue(entries.orphanBatchIds().isEmpty())
+        } finally {
+            db.close()
+        }
+    }
+
     @Test
     fun migrateFromVersionOneThroughProductionBuilder() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

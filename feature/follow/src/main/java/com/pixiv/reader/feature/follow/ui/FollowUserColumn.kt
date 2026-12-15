@@ -97,7 +97,7 @@ internal fun FollowUserColumn(
                     onClick = onToggleFollowRestrict,
                 )
             }
-            items(users, key = { it.user?.id ?: it.hashCode() }) { preview ->
+            items(users.filter { it.user != null }.distinctBy { it.user?.id }, key = { checkNotNull(it.user).id }) { preview ->
                 val user = preview.user ?: return@items
                 UserColumnItem(
                     name = user.name.orEmpty(),

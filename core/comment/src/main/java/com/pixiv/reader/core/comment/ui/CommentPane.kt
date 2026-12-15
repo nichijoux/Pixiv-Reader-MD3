@@ -111,7 +111,7 @@ fun IllustDetailWithCommentsPane(
         comments = { onBackToDetail ->
             CommentPane(commentVm = commentVm, onOpenUser = onOpenUser, onBackToDetail = onBackToDetail)
         },
-        onOpenComments = { selectedId?.let { commentVm.switchTo(CommentTarget.ILLUST, it) } },
+        onOpenComments = { commentVm.switchTo(CommentTarget.ILLUST, it) },
         viewModel = detailVm,
         onSearchTag = onSearchTag,
         onOpenBookmarkUsers = onOpenBookmarkUsers,

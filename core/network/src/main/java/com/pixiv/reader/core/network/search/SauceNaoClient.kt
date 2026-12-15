@@ -49,7 +49,7 @@ object SauceNaoParser {
 
     fun parse(json: String): SauceNaoSearchResult {
         val root = JsonParser.parseString(json).asJsonObject
-        val header = root.getAsJsonObject("header")
+        val header = root.get("header")?.takeIf { it.isJsonObject }?.asJsonObject
         val status = header?.get("status")?.asIntOrNull() ?: 0
         if (status < 0) {
             val msg = header?.get("message")?.asStringOrNull().orEmpty()
@@ -58,7 +58,7 @@ object SauceNaoParser {
         val shortRemaining = header?.get("short_remaining")?.asIntOrNull()
         val longRemaining = header?.get("long_remaining")?.asIntOrNull()
 
-        val rawResults = root.getAsJsonArray("results")
+        val rawResults = root.get("results")?.takeIf { it.isJsonArray }?.asJsonArray
         val matches = buildList {
             if (rawResults != null) {
                 for (elem in rawResults) {
@@ -76,8 +76,8 @@ object SauceNaoParser {
     }
 
     private fun parseResultItem(obj: JsonObject): SauceNaoMatch? {
-        val itemHeader = obj.getAsJsonObject("header") ?: return null
-        val data = obj.getAsJsonObject("data") ?: JsonObject()
+        val itemHeader = obj.get("header")?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
+        val data = obj.get("data")?.takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject()
         val similarity = itemHeader.get("similarity")?.asDoubleOrNull() ?: return null
         val thumbnail = itemHeader.get("thumbnail")?.asStringOrNull()?.takeIf { it.isNotBlank() }
         val indexName = cleanIndexName(itemHeader.get("index_name")?.asStringOrNull().orEmpty())
@@ -224,7 +224,8 @@ class SauceNaoClient @Inject constructor(
     private fun compressImageForUpload(uri: Uri): ByteArray? {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        val input = resolver.openInputStream(uri) ?: return null
+        input.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
         var sample = 1

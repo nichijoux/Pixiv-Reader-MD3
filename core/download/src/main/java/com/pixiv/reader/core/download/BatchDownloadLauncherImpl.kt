@@ -243,6 +243,7 @@ class BatchDownloadLauncherImpl @Inject constructor(
      */
     override suspend fun reconcileOnStartup() = withContext(Dispatchers.IO) {
         mutex.withLock {
+            downloadEntryDao.discardOrphanWork()
             val activeBatches = batchDownloadDao.getActiveBatches()
             if (activeBatches.isEmpty()) return@withLock
             val currentUid = sessionRepository.session.loggedInUid

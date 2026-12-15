@@ -44,7 +44,7 @@ object ComicGridUnscrambler {
         if (cols < 2 || rows < 1) return src
 
         // 先复制原图以保留网格外未打乱的边缘条带
-        val out = src.copy(Bitmap.Config.ARGB_8888, true) ?: return src
+        val out = src.copy(Bitmap.Config.ARGB_8888, true) ?: error("Bitmap copy failed")
         val canvas = Canvas(out)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
         val perms = permutationsFor(pageKey, cols, rows)

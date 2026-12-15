@@ -101,6 +101,16 @@ class Mp4FrameEncoder {
             }
             muxerSession = MuxerSession(MediaMuxer(out.path, OutputFormat.MUXER_OUTPUT_MPEG_4))
 
+            suspend fun awaitInput(): Int {
+                repeat(200) {
+                    coroutineContext.ensureActive()
+                    val index = codec.dequeueInputBuffer(INPUT_TIMEOUT_US)
+                    if (index >= 0) return index
+                    drainOutputs(codec, muxerSession, bufferInfo, endOfStream = false)
+                }
+                error("encoder input timeout")
+            }
+
             val total = delaysMs.size
             // 跨帧复用缓冲，避免编码热路径逐帧分配
             val yuv = IntArray(3)
@@ -109,8 +119,7 @@ class Mp4FrameEncoder {
                 coroutineContext.ensureActive()
                 val bitmap = frameAt(i) ?: error("frame $i unavailable")
                 try {
-                    val inputIndex = codec.dequeueInputBuffer(INPUT_TIMEOUT_US)
-                    check(inputIndex >= 0) { "no input buffer for frame $i" }
+                    val inputIndex = awaitInput()
                     val image = codec.getInputImage(inputIndex)
                         ?: error("encoder input image unavailable (frame $i)")
                     fillYuvImage(image, bitmap, yuv, fillBuf)
@@ -123,8 +132,7 @@ class Mp4FrameEncoder {
                 drainOutputs(codec, muxerSession, bufferInfo, endOfStream = false)
                 onProgress(i + 1, total)
             }
-            val eosIndex = codec.dequeueInputBuffer(INPUT_TIMEOUT_US)
-            check(eosIndex >= 0) { "no input buffer for EOS" }
+            val eosIndex = awaitInput()
             codec.queueInputBuffer(eosIndex, 0, 0, pts.last() + EOS_TAIL_US, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
             drainOutputs(codec, muxerSession, bufferInfo, endOfStream = true)
             check(muxerSession.started) { "muxer never started (no encoder output)" }

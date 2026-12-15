@@ -6,6 +6,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotificationHostStateTest {
+    @Test
+    fun exitingNotificationCannotRepeatUndo() {
+        val state = NotificationHostState()
+        var count = 0
+        state.show("deleted", actionText = "undo") { count++ }
+        val id = state.items.value.single().id
+        repeat(2) { state.performAction(id) }
+        assertEquals(1, count)
+        assertTrue(state.items.value.isEmpty())
+    }
 
     @Test
     fun `新通知插入栈顶且最多保留 MAX_VISIBLE 条`() {

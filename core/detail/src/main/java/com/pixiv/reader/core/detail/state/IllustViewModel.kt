@@ -68,7 +68,9 @@ class IllustViewModel @Inject constructor(
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
 
-    private val illustId: Long = savedStateHandle.get<Long>("illustId") ?: 0L
+    val illustId: Long = savedStateHandle.get<Long>("illustId") ?: 0L
+
+    val browseSession by lazy { com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore.consumeFor(illustId) }
 
     private val selection = DetailSelection(illustId)
     private val illustIdFlow = selection.id

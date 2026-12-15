@@ -375,7 +375,7 @@ class ReaderViewModel @Inject constructor(
                     ?: (detail.is_bookmarked == true)
                 _bookmarkState.value = ToggleUiState.from(initialBookmarked)
                 favoriteActions.setNovelBookmarkState(novelId, initialBookmarked)
-                val seriesId = detail.series?.id ?: return@launch
+                val seriesId = detail.series?.id?.takeIf { it > 0 } ?: return@launch
                 val resp = pixivRepository.api.getNovelSeries(seriesId)
                 _watchlistState.value = ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
             } catch (e: CancellationException) {
@@ -491,7 +491,7 @@ class ReaderViewModel @Inject constructor(
      */
     private suspend fun buildToc(detail: Novel) {
         val series = detail.series
-        if (series == null) {
+        if (series == null || series.id <= 0L) {
             _toc.value = listOf(
                 ReaderTocItem(
                     detail.title ?: context.getString(R.string.reader_toc_current_novel),
@@ -576,25 +576,22 @@ class ReaderViewModel @Inject constructor(
 
     // ── 自定义字体 / 跟随系统 ──
 
-    /** 先写临时文件再原子替换，避免复制中断留下损坏的字体文件。 */
+    // 字体路径也是排版缓存键，每次成功导入都发布新路径。
     fun importCustomFont(uri: Uri) {
         viewModelScope.launch {
+            val old = File(_prefs.value.customFontPath)
             val path = withContext(Dispatchers.IO) {
                 readerResult {
                     val dir = File(context.filesDir, "fonts").apply { mkdirs() }
-                    val temp = File(dir, "custom_font.tmp")
-                    val dest = File(dir, "custom_font.ttf")
+                    val temp = File.createTempFile("custom_font", ".ttf", dir)
                     try {
                         context.contentResolver.openInputStream(uri)?.use { input ->
                             temp.outputStream().use { input.copyTo(it) }
                         } ?: throw IllegalStateException(
                             context.getString(R.string.reader_error_font_read_failed),
                         )
-                        if (!temp.renameTo(dest)) {
-                            temp.copyTo(dest, overwrite = true)
-                            temp.delete()
-                        }
-                        dest.absolutePath
+                        userPreferences.setReaderCustomFontPath(temp.absolutePath)
+                        temp.absolutePath
                     } catch (t: Throwable) {
                         temp.delete()
                         throw t
@@ -603,7 +600,9 @@ class ReaderViewModel @Inject constructor(
             }
             path.onSuccess { p ->
                 _prefs.update { it.copy(customFontPath = p) }
-                readerResult { userPreferences.setReaderCustomFontPath(p) }
+                if (old.parentFile == File(context.filesDir, "fonts") && old.name.startsWith("custom_font")) {
+                    withContext(Dispatchers.IO) { old.delete() }
+                }
                 sendMessage(UiMessage(R.string.reader_msg_font_set))
             }.onFailure {
                 Log.w(TAG, "importCustomFont failed", it)
@@ -648,7 +647,7 @@ class ReaderViewModel @Inject constructor(
     fun toggleWatchlist() {
         val ready = _loadState.value as? ReaderLoadState.Ready ?: return
         if (ready.source == ReaderSource.LOCAL) return
-        val seriesId = ready.novel.series?.id ?: run {
+        val seriesId = ready.novel.series?.id?.takeIf { it > 0 } ?: run {
             trySendMessage(UiMessage(R.string.reader_msg_not_in_series))
             return
         }

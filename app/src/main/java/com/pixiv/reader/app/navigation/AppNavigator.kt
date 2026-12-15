@@ -49,7 +49,7 @@ private fun NavHostController.safeBack() {
         navigateUp()
     } else if (
         currentDestination?.run {
-            route == ROUTE_DOWNLOADS || hasRoute<IllustDestination>() || hasRoute<NovelDestination>() ||
+            route == ROUTE_REVERSE_SEARCH || route == ROUTE_DOWNLOADS || hasRoute<IllustDestination>() || hasRoute<NovelDestination>() ||
                 hasRoute<ReaderDestination>() || hasRoute<UserDestination>() ||
                 hasRoute<NovelSeriesDestination>() || hasRoute<MangaSeriesDestination>()
         } == true

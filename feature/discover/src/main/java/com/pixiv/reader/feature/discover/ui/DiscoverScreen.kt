@@ -30,6 +30,7 @@ fun DiscoverRoute(
     onOpenNovel: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
+    onOpenMangaSeries: (Long) -> Unit,
     onOpenPixivision: () -> Unit = {},
     onOpenUserRanking: () -> Unit = {},
     onOpenAiRanking: () -> Unit = {},
@@ -64,7 +65,7 @@ fun DiscoverRoute(
         when (link?.type) {
             PixivLinkType.NOVEL -> onOpenNovel(link.id)
             PixivLinkType.SERIES -> onOpenSeries(link.id)
-            PixivLinkType.MANGA_SERIES -> onOpenSeries(link.id)
+            PixivLinkType.MANGA_SERIES -> onOpenMangaSeries(link.id)
             PixivLinkType.ILLUST -> onOpenIllust(link.id)
             PixivLinkType.USER -> onOpenUser(link.id)
             PixivLinkType.TAG -> {

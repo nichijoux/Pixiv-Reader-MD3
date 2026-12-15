@@ -15,6 +15,20 @@ import org.junit.Test
 /** 并发去重与缓存命中回归：旧实现（eager async + 无条件 remove）会重复发请求并误删胜者表项。 */
 class SeriesDetailCacheTest {
     @Test
+    fun explicitDetailWinsOverPendingPrefetch() = runBlocking {
+        val cache = SeriesDetailCache()
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val result = kotlinx.coroutines.CompletableDeferred<SeriesDetailInfo>()
+        val pending = async { cache.getOrFetch(1L) { started.complete(Unit); result.await() } }
+        started.await()
+        val fresh = SeriesDetailInfo("fresh", null, false)
+        cache.put(1L, fresh)
+        result.complete(SeriesDetailInfo("old", null, false))
+        assertEquals(fresh, pending.await())
+        assertEquals(fresh, cache.get(1L))
+    }
+
+    @Test
     fun sameIdKeepsMangaAndNovelIndependent() = runBlocking {
         val caches = SeriesCaches()
         val novel = SeriesDetailInfo("novel", null, false)
@@ -27,7 +41,6 @@ class SeriesDetailCacheTest {
         assertEquals(novel, novelInfos.value[1L])
         assertEquals(manga, mangaInfos.value[1L])
     }
-
 
     @Test
     fun `并发调用同一 seriesId 只发一次请求且结果一致`() = runBlocking {

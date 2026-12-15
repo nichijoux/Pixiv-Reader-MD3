@@ -77,29 +77,19 @@ class UserBatchDownloadWorker(
         }
 
         suspend fun resetItemAndClean(item: BatchDownloadItemEntity, attemptCount: Int = item.attemptCount) {
-            batchDao.updateItem(
-                item.copy(
-                    status = BatchDownloadItemEntity.STATUS_PENDING,
-                    attemptCount = attemptCount,
-                    updatedAt = System.currentTimeMillis(),
-                ),
+            batchDao.recordItemOutcomeIfGeneration(
+                batchId, expectedGen, item, BatchDownloadItemEntity.STATUS_PENDING, attemptCount, null,
             )
             entryDao.discardBatchWork(batchId, item)
         }
 
         if (!ensureOwnerOrPause()) return Result.success()
 
-        batchDao.resetRunningItemsToPending(batchId)
-
         // ── 阶段一：分页扫描作品并持久化游标与条目 ────────────────────────────────
         if (batch.scanPhase != BatchDownloadEntity.PHASE_DONE) {
-            batch = batch.copy(
-                status = BatchDownloadEntity.STATUS_SCANNING,
-                lastErrorCode = null,
-                nextRetryAt = null,
-                updatedAt = System.currentTimeMillis(),
-            )
-            batchDao.updateBatch(batch)
+            if (!batchDao.startPhaseIfGeneration(batchId, expectedGen, BatchDownloadEntity.STATUS_SCANNING)) {
+                return Result.success()
+            }
 
             val existingItems = batchDao.getItems(batchId)
             val seenKeys = existingItems.mapTo(mutableSetOf()) { it.artifactKey }
@@ -234,14 +224,9 @@ class UserBatchDownloadWorker(
             return Result.success()
         }
 
-        batchDao.updateBatch(
-            batch.copy(
-                status = BatchDownloadEntity.STATUS_RUNNING,
-                lastErrorCode = null,
-                nextRetryAt = null,
-                updatedAt = System.currentTimeMillis(),
-            ),
-        )
+        if (!batchDao.startPhaseIfGeneration(batchId, expectedGen, BatchDownloadEntity.STATUS_RUNNING)) {
+            return Result.success()
+        }
 
         while (true) {
             currentCoroutineContext().ensureActive()
@@ -301,128 +286,122 @@ class UserBatchDownloadWorker(
                     }
                 }
 
-                batch = batchDao.getBatch(batchId) ?: return@withClaim ItemFlow.StopWorker
-                if (batch.isTerminal || batch.runGeneration != expectedGen) return@withClaim ItemFlow.StopWorker
-                batchDao.updateBatch(
-                    batch.copy(
-                        currentItemTitle = item.title,
-                        updatedAt = System.currentTimeMillis(),
-                    ),
-                )
-                batchDao.updateItem(
-                    item.copy(
-                        status = BatchDownloadItemEntity.STATUS_RUNNING,
-                        updatedAt = System.currentTimeMillis(),
-                    ),
-                )
+                if (!batchDao.startItemIfGeneration(batchId, expectedGen, item)) return@withClaim ItemFlow.StopWorker
 
-                var attempt = item.attemptCount
-                var succeeded = false
-                var lastErr: String? = null
-                var deferMs: Long? = null
-                var authPaused = false
-                var safRevoked = false
-                val refreshedPages = mutableSetOf<Int>()
+                try {
+                    var attempt = item.attemptCount
+                    var succeeded = false
+                    var lastErr: String? = null
+                    var deferMs: Long? = null
+                    var authPaused = false
+                    var safRevoked = false
+                    val refreshedPages = mutableSetOf<Int>()
 
-                while (attempt < MAX_ITEM_ATTEMPTS && !succeeded) {
-                    currentCoroutineContext().ensureActive()
-                    if (!isOwnerAccountActive(sessionRepo.session.loggedInUid, batch.ownerAccountId)) {
-                        authPaused = true
-                        break
-                    }
-                    attempt++
-                    try {
-                        executeSingleItem(
-                            item = item,
-                            batchId = batchId,
-                            forceOverwrite = !spec.skipExisting,
-                            refreshedPages = refreshedPages,
-                            illustExecutor = illustExecutor,
-                            novelExporter = novelExporter,
-                        )
-                        succeeded = true
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: SafExportPermissionException) {
-                        safRevoked = true
-                        lastErr = e.message
-                        break
-                    } catch (e: Exception) {
-                        lastErr = e.message ?: e::class.java.simpleName
-                        val code = DownloadRateLimiter.extractHttpCode(e)
-                        val errSource = DownloadRateLimiter.extractSource(e, defaultSource)
-                        if (DownloadRateLimiter.isAppAuthFailure(code, errSource)) {
+                    while (attempt < MAX_ITEM_ATTEMPTS && !succeeded) {
+                        currentCoroutineContext().ensureActive()
+                        if (!isOwnerAccountActive(sessionRepo.session.loggedInUid, batch.ownerAccountId)) {
                             authPaused = true
                             break
                         }
-                        if (DownloadRateLimiter.isRateLimitCode(code)) {
-                            val waitMs = rateLimiter.recordRateLimit(
-                                errSource,
-                                DownloadRateLimiter.extractRetryAfterMs(e),
-                                attempt,
+                        attempt++
+                        try {
+                            executeSingleItem(
+                                item = item,
+                                batchId = batchId,
+                                forceOverwrite = !spec.skipExisting,
+                                refreshedPages = refreshedPages,
+                                illustExecutor = illustExecutor,
+                                novelExporter = novelExporter,
                             )
-                            if (waitMs > DownloadRateLimiter.DEFAULT_MAX_INLINE_WAIT_MS) {
-                                deferMs = waitMs
+                            succeeded = true
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: SafExportPermissionException) {
+                            safRevoked = true
+                            lastErr = e.message
+                            break
+                        } catch (e: Exception) {
+                            lastErr = e.message ?: e::class.java.simpleName
+                            val code = DownloadRateLimiter.extractHttpCode(e)
+                            val errSource = DownloadRateLimiter.extractSource(e, defaultSource)
+                            if (DownloadRateLimiter.isAppAuthFailure(code, errSource)) {
+                                authPaused = true
                                 break
                             }
-                            delay(waitMs)
-                            continue
-                        }
-                        if (DownloadRateLimiter.isPermanentClientError(code, errSource)) {
-                            break
-                        }
-                        Log.w(TAG, "批量子项下载失败 batchId=$batchId key=${item.artifactKey} attempt=$attempt", e)
-                        if (attempt < MAX_ITEM_ATTEMPTS) {
-                            delay(2_000L * attempt)
+                            if (DownloadRateLimiter.isRateLimitCode(code)) {
+                                val waitMs = rateLimiter.recordRateLimit(
+                                    errSource,
+                                    DownloadRateLimiter.extractRetryAfterMs(e),
+                                    attempt,
+                                )
+                                if (waitMs > DownloadRateLimiter.DEFAULT_MAX_INLINE_WAIT_MS) {
+                                    deferMs = waitMs
+                                    break
+                                }
+                                delay(waitMs)
+                                continue
+                            }
+                            if (DownloadRateLimiter.isPermanentClientError(code, errSource)) {
+                                break
+                            }
+                            Log.w(TAG, "批量子项下载失败 batchId=$batchId key=${item.artifactKey} attempt=$attempt", e)
+                            if (attempt < MAX_ITEM_ATTEMPTS) {
+                                delay(2_000L * attempt)
+                            }
                         }
                     }
-                }
 
-                when {
-                    safRevoked -> {
-                        resetItemAndClean(item)
-                        batchDao.markBatchTerminalIfGeneration(
-                            batchId, expectedGen, BatchDownloadEntity.STATUS_FAILED, BatchDownloadEntity.ERROR_SAF_REVOKED,
-                        )
-                        ItemFlow.StopWorker
+                    when {
+                        safRevoked -> {
+                            resetItemAndClean(item)
+                            batchDao.markBatchTerminalIfGeneration(
+                                batchId, expectedGen, BatchDownloadEntity.STATUS_FAILED, BatchDownloadEntity.ERROR_SAF_REVOKED,
+                            )
+                            ItemFlow.StopWorker
+                        }
+                        authPaused -> {
+                            resetItemAndClean(item)
+                            pauseForAuth(batchDao, entryDao, batchId, expectedGen)
+                            ItemFlow.StopWorker
+                        }
+                        deferMs != null -> {
+                            resetItemAndClean(item, attempt.coerceAtMost(MAX_ITEM_ATTEMPTS - 1))
+                            deferContinuation(deferMs, BatchDownloadEntity.ERROR_RATE_LIMITED)
+                            ItemFlow.StopWorker
+                        }
+                        succeeded -> {
+                            batchDao.recordItemOutcomeIfGeneration(
+                                batchId = batchId,
+                                expectedGeneration = expectedGen,
+                                item = item,
+                                newStatus = BatchDownloadItemEntity.STATUS_DONE,
+                                attemptCount = attempt,
+                                lastError = null,
+                            )
+                            delay(if (item.targetType == "novel") NOVEL_ITEM_DELAY_MS else ILLUST_ITEM_DELAY_MS)
+                            ItemFlow.NextItem
+                        }
+                        else -> {
+                            // 显式将本批在途下载行标为 failed 并清 activeBatchId，避免残留 downloading 僵尸行
+                            entryDao.markFailedForBatchItem(
+                                item.targetType, item.targetId, item.format, item.scopeKey, batchId,
+                            )
+                            batchDao.recordItemOutcomeIfGeneration(
+                                batchId = batchId,
+                                expectedGeneration = expectedGen,
+                                item = item,
+                                newStatus = BatchDownloadItemEntity.STATUS_FAILED,
+                                attemptCount = attempt,
+                                lastError = lastErr,
+                            )
+                            ItemFlow.NextItem
+                        }
                     }
-                    authPaused -> {
-                        resetItemAndClean(item)
-                        pauseForAuth(batchDao, entryDao, batchId, expectedGen)
-                        ItemFlow.StopWorker
+                } catch (e: CancellationException) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        entryDao.discardBatchWork(batchId, item)
                     }
-                    deferMs != null -> {
-                        resetItemAndClean(item, attempt.coerceAtMost(MAX_ITEM_ATTEMPTS - 1))
-                        deferContinuation(deferMs, BatchDownloadEntity.ERROR_RATE_LIMITED)
-                        ItemFlow.StopWorker
-                    }
-                    succeeded -> {
-                        batchDao.recordItemOutcomeIfGeneration(
-                            batchId = batchId,
-                            expectedGeneration = expectedGen,
-                            item = item,
-                            newStatus = BatchDownloadItemEntity.STATUS_DONE,
-                            attemptCount = attempt,
-                            lastError = null,
-                        )
-                        delay(if (item.targetType == "novel") NOVEL_ITEM_DELAY_MS else ILLUST_ITEM_DELAY_MS)
-                        ItemFlow.NextItem
-                    }
-                    else -> {
-                        // 显式将本批在途下载行标为 failed 并清 activeBatchId，避免残留 downloading 僵尸行
-                        entryDao.markFailedForBatchItem(
-                            item.targetType, item.targetId, item.format, item.scopeKey, batchId,
-                        )
-                        batchDao.recordItemOutcomeIfGeneration(
-                            batchId = batchId,
-                            expectedGeneration = expectedGen,
-                            item = item,
-                            newStatus = BatchDownloadItemEntity.STATUS_FAILED,
-                            attemptCount = attempt,
-                            lastError = lastErr,
-                        )
-                        ItemFlow.NextItem
-                    }
+                    throw e
                 }
             }
 

@@ -86,6 +86,23 @@ interface DownloadEntryDao {
         scopeKey: String = "",
     ): Int
 
+    @Query(
+        "SELECT DISTINCT activeBatchId FROM download_entry WHERE activeBatchId IS NOT NULL " +
+            "AND activeBatchId NOT IN (SELECT id FROM batch_download WHERE activeLockKey IS NOT NULL)",
+    )
+    suspend fun orphanBatchIds(): List<Long>
+
+    @Query("UPDATE download_entry SET activeBatchId = NULL WHERE activeBatchId = :batchId AND status = 'done'")
+    suspend fun detachCompleted(batchId: Long)
+
+    @Transaction
+    suspend fun discardOrphanWork() {
+        for (id in orphanBatchIds()) {
+            discardBatchWork(id)
+            detachCompleted(id)
+        }
+    }
+
     // 重新导出中断时先释放已有文件的索引，后续删除只清理本次未发布的下载。
     @Transaction
     suspend fun discardBatchWork(batchId: Long, item: BatchDownloadItemEntity? = null) {

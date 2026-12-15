@@ -89,6 +89,7 @@ class ComicHomeViewModel @Inject constructor(
                 _ranking.value = _ranking.value.copy(
                     labels = labels,
                     selectedLabel = labels.firstOrNull(),
+                    loadState = if (labels.isEmpty()) LoadState.Error(null) else LoadState.Loading,
                 )
             } catch (e: CancellationException) {
                 throw e

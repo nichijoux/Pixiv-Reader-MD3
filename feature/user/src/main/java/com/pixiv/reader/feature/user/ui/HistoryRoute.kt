@@ -148,7 +148,7 @@ private fun IllustHistoryList(
 ) {
     // payloadJson 解析一次并随 entries 记忆：无 remember 时父级任何重组都会触发全量解析
     val illusts = remember(entries) {
-        entries.map { restoreIllust(it.payloadJson, it.targetId, it.title, it.coverUrl) }
+        entries.map { restoreIllust(it.payloadJson, it.targetId, it.title, it.coverUrl) }.distinctBy { it.id }
     }
     if (illusts.isEmpty()) {
         EmptyBox(stringResource(R.string.history_empty_illust))

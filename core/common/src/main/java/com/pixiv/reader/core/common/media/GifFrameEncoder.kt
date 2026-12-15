@@ -64,7 +64,7 @@ class GifFrameEncoder {
         } finally {
             if (!ok) runCatching { tmp.delete() }
         }
-    }
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
 
     internal suspend fun encodePixels(
         width: Int,

@@ -6,7 +6,7 @@ import com.pixiv.reader.core.novel.model.assignCharRanges
 import com.pixiv.reader.core.novel.model.buildFullText
 import java.io.File
 import java.net.URLDecoder
-import java.util.zip.ZipInputStream
+import java.util.zip.ZipFile
 import org.jsoup.Jsoup
 
 /**
@@ -17,20 +17,17 @@ object EpubNovelParser {
 
     /** 文件损坏、缺少 OPF 或无有效正文块时返回 null。 */
     fun parse(file: File): NovelDocument? = runCatching {
-        val entries = mutableMapOf<String, ByteArray>()
-        ZipInputStream(file.inputStream().buffered()).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                if (!entry.isDirectory) {
-                    entries[entry.name] = zip.readBytes()
-                }
-                zip.closeEntry()
-            }
-        }
-        val containerXml = entries["META-INF/container.xml"]?.toString(Charsets.UTF_8)
-            ?: return@runCatching null
+        ZipFile(file).use { entries -> parseEntries(entries) }
+    }.getOrNull()
+
+    private fun ZipFile.readEntry(path: String): ByteArray? =
+        getEntry(path)?.let { entry -> getInputStream(entry).use { it.readBytes() } }
+
+    private fun parseEntries(entries: ZipFile): NovelDocument? {
+        val containerXml = entries.readEntry("META-INF/container.xml")?.toString(Charsets.UTF_8)
+            ?: return null
         val opfPath = Jsoup.parse(containerXml).select("rootfile").attr("full-path").trimStart('/')
-        val opfBytes = findZipEntry(entries, opfPath) ?: return@runCatching null
+        val opfBytes = findZipEntry(entries, opfPath) ?: return null
         val opfDoc = Jsoup.parse(opfBytes.toString(Charsets.UTF_8))
         val baseDir = opfPath.substringBeforeLast('/', "")
         val manifest = opfDoc.select("manifest item").associate { item ->
@@ -44,7 +41,7 @@ object EpubNovelParser {
         spine.forEach { href ->
             val chapterBytes = findChapterEntry(entries, baseDir, href) ?: return@forEach
             val doc = Jsoup.parse(chapterBytes.toString(Charsets.UTF_8))
-            val body = doc.body() ?: return@forEach
+            val body = doc.body()
             body.select("p, h1, h2, h3, h4, h5, h6, blockquote, hr").forEach { el ->
                 // blockquote 内部嵌套的 p 已包含在 blockquote 文本中，跳过避免重复成段。
                 if (el.tagName() == "p" && el.parents().any { it.tagName() == "blockquote" }) {
@@ -61,35 +58,35 @@ object EpubNovelParser {
                 }
             }
         }
-        if (blocks.isEmpty()) return@runCatching null
+        if (blocks.isEmpty()) return null
         val assigned = assignCharRanges(blocks)
         val fullText = buildFullText(assigned)
-        NovelDocument(blocks = assigned, fullText = fullText, textLength = fullText.length)
-    }.getOrNull()
+        return NovelDocument(blocks = assigned, fullText = fullText, textLength = fullText.length)
+    }
 
     /** 根据 OPF 基准目录规范化 `../`、`.` 后查找章节字节（href 可能是 URL 编码）。 */
     private fun findChapterEntry(
-        entries: Map<String, ByteArray>,
+        entries: ZipFile,
         baseDir: String,
         rawHref: String,
     ): ByteArray? {
         val clean = rawHref.substringBefore('#').substringBefore('?').trim()
         if (clean.isEmpty()) return null
         val normalized = normalizeRelativePath(baseDir, clean)
-        entries[normalized]?.let { return it }
+        entries.readEntry(normalized)?.let { return it }
         val decoded = runCatching { URLDecoder.decode(clean, Charsets.UTF_8.name()) }.getOrNull()
         if (decoded != null && decoded != clean) {
             val decodedNormalized = normalizeRelativePath(baseDir, decoded)
-            entries[decodedNormalized]?.let { return it }
+            entries.readEntry(decodedNormalized)?.let { return it }
         }
         return null
     }
 
     /** 兼容前导斜杠或 URL 编码后查 zip 条目。 */
-    private fun findZipEntry(entries: Map<String, ByteArray>, path: String): ByteArray? {
+    private fun findZipEntry(entries: ZipFile, path: String): ByteArray? {
         val clean = path.trimStart('/')
-        return entries[clean] ?: runCatching {
-            entries[URLDecoder.decode(clean, Charsets.UTF_8.name())]
+        return entries.readEntry(clean) ?: runCatching {
+            entries.readEntry(URLDecoder.decode(clean, Charsets.UTF_8.name()))
         }.getOrNull()
     }
 

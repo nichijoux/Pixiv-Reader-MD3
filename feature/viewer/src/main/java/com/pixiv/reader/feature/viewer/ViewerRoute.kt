@@ -169,7 +169,7 @@ fun ViewerRoute(
     var initializedPosition by remember { mutableStateOf(false) }
     // 按页索引集合追踪放大态，避免相邻预组合页覆写全局布尔值导致翻页与缩放手势打架
     var zoomedPages by remember(illust?.id, orientation) { mutableStateOf<Set<Int>>(emptySet()) }
-    val anyZoomed = zoomedPages.isNotEmpty()
+    val anyZoomed = (if (orientation == ViewerOrientation.SEAMLESS) 0 else pagerState.currentPage) in zoomedPages
     var activeOverlay by remember { mutableStateOf<ViewerOverlay?>(null) }
     // 仅单击图片区切换显隐，滑动翻页不影响
     var barsVisible by remember { mutableStateOf(true) }
@@ -527,6 +527,12 @@ fun ViewerRoute(
                             state = listState,
                             onPageSizeResolved = viewModel::onPageSizeResolved,
                             onToggleBars = { barsVisible = !barsVisible },
+                            onZoomChanged = { zoomedPages = if (it) setOf(0) else emptySet() },
+                            onLongClick = {
+                                haptic(PixivHaptics.HapticCue.GESTURE_START)
+                                barsVisible = true
+                                activeOverlay = ViewerOverlay.MENU
+                            },
                             modifier = Modifier.fillMaxSize(),
                         )
                         ViewerOrientation.VERTICAL -> VerticalPager(

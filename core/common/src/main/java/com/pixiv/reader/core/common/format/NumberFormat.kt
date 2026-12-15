@@ -12,7 +12,8 @@ fun formatCount(count: Long, locale: Locale = Locale.getDefault()): String {
         if (count >= u.threshold) {
             val value = count.toDouble() / u.threshold
             val text = String.format(locale, "%.1f", value)
-            val trimmed = text.removeSuffix(".0")
+            val symbols = java.text.DecimalFormatSymbols.getInstance(locale)
+            val trimmed = text.removeSuffix("${symbols.decimalSeparator}${symbols.zeroDigit}")
             return "$trimmed${u.suffix}"
         }
     }

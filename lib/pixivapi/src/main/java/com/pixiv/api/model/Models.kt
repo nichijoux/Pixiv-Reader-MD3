@@ -401,7 +401,7 @@ data class WatchlistSeries(
     val user: User? = null,
 ) : Serializable {
     val isMasked: Boolean
-        get() = title.isEmpty() && url == null && mask_text != null && (user?.id ?: 0L) == 0L
+        get() = title.isNullOrEmpty() && url == null && mask_text != null && (user?.id ?: 0L) == 0L
 }
 
 data class WatchlistResponse(

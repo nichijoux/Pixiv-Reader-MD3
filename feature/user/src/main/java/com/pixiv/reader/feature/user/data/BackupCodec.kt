@@ -67,7 +67,12 @@ object BackupCodec {
         require(parsed.schemaVersion in 1..LocalBackupDocument.CURRENT_SCHEMA_VERSION) {
             "unsupported_schema_${parsed.schemaVersion}"
         }
-        return parsed
+        return parsed.copy(
+            browseHistory = parsed.browseHistory?.filterNotNull(),
+            readLater = parsed.readLater?.filterNotNull(),
+            searchHistory = parsed.searchHistory?.filterNotNull(),
+            readingProgress = parsed.readingProgress?.filterNotNull(),
+        )
     }
 
     fun BrowseHistoryEntity.toBackupItem() = BackupHistoryItem(

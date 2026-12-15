@@ -41,7 +41,7 @@ class HistoryViewModel @Inject constructor(
                     res = R.string.history_item_removed,
                     type = MessageType.INFO,
                     actionRes = CoreR.string.core_action_undo,
-                    onAction = { viewModelScope.launch { runCatching { browseHistoryDao.upsert(entity) } } },
+                    onAction = { viewModelScope.launch { runCatching { browseHistoryDao.replaceTop(entity) } } },
                 ),
             )
         }
@@ -58,7 +58,7 @@ class HistoryViewModel @Inject constructor(
                     args = listOf(snapshot.size),
                     type = MessageType.INFO,
                     actionRes = CoreR.string.core_action_undo,
-                    onAction = { viewModelScope.launch { runCatching { browseHistoryDao.upsertAll(snapshot) } } },
+                    onAction = { viewModelScope.launch { runCatching { snapshot.asReversed().forEach { browseHistoryDao.replaceTop(it) } } } },
                 ),
             )
         }

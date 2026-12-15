@@ -2,6 +2,7 @@ package com.pixiv.reader.core.network.update
 
 import android.content.Context
 import android.os.Build
+import com.pixiv.reader.core.network.download.executeCancellable
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -65,10 +66,11 @@ class AppUpdateDownloader @Inject constructor(
     private val _state = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
     val state: StateFlow<UpdateDownloadState> = _state.asStateFlow()
 
-    @Volatile
+    private var generation = 0L
     private var downloadJob: Job? = null
 
     /** 若无匹配当前 ABI 的 APK 返回 false，调用方可退回浏览器打开 Release 页。 */
+    @Synchronized
     fun startDownload(
         release: AppRelease,
         supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList(),
@@ -77,6 +79,10 @@ class AppUpdateDownloader @Inject constructor(
         val current = _state.value
         if (current is UpdateDownloadState.Downloading && current.tagName == release.tagName) {
             return true
+        }
+        val token = ++generation
+        fun publish(state: UpdateDownloadState) = synchronized(this) {
+            if (token == generation) _state.value = state
         }
         downloadJob?.cancel()
         val updatesDir = File(context.cacheDir, UPDATES_DIR_NAME).apply { mkdirs() }
@@ -95,22 +101,21 @@ class AppUpdateDownloader @Inject constructor(
             totalBytes = asset.sizeBytes,
         )
         downloadJob = scope.launch {
-            val partFile = File(updatesDir, "${targetFile.name}.part")
+            val partFile = File(updatesDir, "${targetFile.name}.$token.part")
             try {
                 // 清理旧版残留 APK 与未完成分片，避免缓存目录堆积
-                updatesDir.listFiles()?.forEach { file ->
-                    if (file.name != targetFile.name && file.name != partFile.name) {
-                        file.delete()
-                    }
+                synchronized(this@AppUpdateDownloader) {
+                    if (token != generation) return@launch
+                    updatesDir.listFiles()?.filter { it != targetFile && it != partFile }?.forEach { it.delete() }
                 }
                 val request = Request.Builder()
                     .url(asset.downloadUrl)
                     .header("Accept", "application/octet-stream")
                     .header("User-Agent", "PixivReader-Android")
                     .build()
-                client.newCall(request).execute().use { response ->
+                client.newCall(request).executeCancellable { response ->
                     check(response.isSuccessful) { "HTTP ${response.code}" }
-                    val body = response.body ?: error("Empty response body")
+                    val body = response.body
                     val contentLength = body.contentLength().takeIf { it > 0L } ?: asset.sizeBytes
                     var downloaded = 0L
                     var lastEmitTimeMs = 0L
@@ -128,11 +133,11 @@ class AppUpdateDownloader @Inject constructor(
                                     (contentLength > 0L && downloaded >= contentLength)
                                 ) {
                                     lastEmitTimeMs = now
-                                    _state.value = UpdateDownloadState.Downloading(
+                                    publish(UpdateDownloadState.Downloading(
                                         tagName = release.tagName,
                                         downloadedBytes = downloaded,
                                         totalBytes = contentLength,
-                                    )
+                                    ))
                                 }
                             }
                             output.flush()
@@ -145,27 +150,27 @@ class AppUpdateDownloader @Inject constructor(
                         }
                     }
                 }
-                if (targetFile.exists()) targetFile.delete()
-                check(partFile.renameTo(targetFile)) { "Failed to finalize APK file" }
-                _state.value = UpdateDownloadState.ReadyToInstall(release.tagName, targetFile)
-            } catch (e: CancellationException) {
-                partFile.delete()
-                if (_state.value is UpdateDownloadState.Downloading) {
-                    _state.value = UpdateDownloadState.Idle
+                synchronized(this@AppUpdateDownloader) {
+                    if (token == generation) {
+                        check(partFile.renameTo(targetFile)) { "Failed to finalize APK file" }
+                        _state.value = UpdateDownloadState.ReadyToInstall(release.tagName, targetFile)
+                    }
                 }
+            } catch (e: CancellationException) {
+                publish(UpdateDownloadState.Idle)
                 throw e
             } catch (e: Exception) {
+                publish(UpdateDownloadState.Failed(release.tagName, e.message.orEmpty()))
+            } finally {
                 partFile.delete()
-                _state.value = UpdateDownloadState.Failed(
-                    tagName = release.tagName,
-                    message = e.message.orEmpty(),
-                )
             }
         }
         return true
     }
 
+    @Synchronized
     fun cancel() {
+        generation++
         downloadJob?.cancel()
         downloadJob = null
         _state.value = UpdateDownloadState.Idle

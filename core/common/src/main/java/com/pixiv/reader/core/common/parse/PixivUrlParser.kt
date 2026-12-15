@@ -58,7 +58,7 @@ object PixivUrlParser {
         }
         TAG_PATH_REGEX.matchEntire(path)?.let { match ->
             val decoded = runCatching {
-                URLDecoder.decode(match.groupValues[1], Charsets.UTF_8.name())
+                URLDecoder.decode(match.groupValues[1].replace("+", "%2B"), Charsets.UTF_8.name())
             }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             return PixivLink(PixivLinkType.TAG, 0L, tag = decoded)
         }

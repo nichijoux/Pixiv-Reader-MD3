@@ -145,12 +145,15 @@ class UserViewModel @Inject constructor(
         }
     }
 
+    private var blockRevision = 0
+
     private fun loadBlockState() {
+        val revision = blockRevision
         viewModelScope.launch {
             runCatching {
                 authors.blocked(userId)
             }.onSuccess { blocked ->
-                if (blocked != null) {
+                if (blocked != null && revision == blockRevision) {
                     _blockState.value = if (blocked) ToggleUiState.ON else ToggleUiState.OFF
                 }
             }
@@ -263,6 +266,7 @@ class UserViewModel @Inject constructor(
      * [ToggleUiState] 进行中保留旧文案、禁用防连点，失败回滚；私密关注成功时单独提示，让用户确认生效路径。
      */
     fun toggleFollow(restrict: String = PixivConstants.RESTRICT_PUBLIC) {
+        if (restrict == PixivConstants.RESTRICT_PRIVATE && _followState.value.isOn) return
         runToggle(
             _followState,
             if (restrict == PixivConstants.RESTRICT_PRIVATE) {
@@ -293,6 +297,7 @@ class UserViewModel @Inject constructor(
      * 网页接口 saveBlock 需 CSRF token：不可用时直接发专用提示、不发网络请求。
      */
     fun toggleBlock() {
+        blockRevision++
         runToggle(
             _blockState,
             R.string.user_blocked,

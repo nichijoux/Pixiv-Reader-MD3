@@ -70,7 +70,7 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             if (gen == generation && !hadItems) {
-                _error.value = e.message
+                _error.value = e.message.orEmpty()
                 _hasMore.value = false
             }
             Result.failure(e)
@@ -129,7 +129,7 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             if (gen != generation) return
-            _error.value = e.message
+            _error.value = e.message.orEmpty()
             _hasMore.value = false
         } finally {
             // 过期代次不复位 isLoading（新代次的加载由新调用自己管理）
@@ -156,7 +156,7 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             if (gen != generation) return
-            _error.value = e.message
+            _error.value = e.message.orEmpty()
         } finally {
             // 过期代次不复位 isLoadingMore（新代次的标志由 reset 清空/自身管理）
             if (gen == generation) _isLoadingMore.value = false

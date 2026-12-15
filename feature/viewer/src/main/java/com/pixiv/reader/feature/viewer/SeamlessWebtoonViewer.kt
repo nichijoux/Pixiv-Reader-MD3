@@ -62,6 +62,8 @@ internal fun SeamlessWebtoonViewer(
     state: LazyListState,
     onPageSizeResolved: (index: Int, width: Int, height: Int) -> Unit,
     onToggleBars: () -> Unit,
+    onZoomChanged: (Boolean) -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (pages.size == 1) {
@@ -72,6 +74,8 @@ internal fun SeamlessWebtoonViewer(
             contentDescription = null,
             modifier = modifier.fillMaxSize(),
             onClick = onToggleBars,
+            onZoomChanged = onZoomChanged,
+            onLongClick = onLongClick,
         )
         return
     }

@@ -127,6 +127,25 @@ interface BatchDownloadDao {
     ): Int
 
     @Transaction
+    suspend fun startPhaseIfGeneration(batchId: Long, generation: Int, status: String): Boolean {
+        val batch = getBatch(batchId) ?: return false
+        if (batch.runGeneration != generation || batch.isTerminal) return false
+        resetRunningItemsToPending(batchId)
+        updateBatch(batch.copy(status = status, lastErrorCode = null, nextRetryAt = null, updatedAt = System.currentTimeMillis()))
+        return true
+    }
+
+    @Transaction
+    suspend fun startItemIfGeneration(batchId: Long, generation: Int, item: BatchDownloadItemEntity): Boolean {
+        val batch = getBatch(batchId) ?: return false
+        if (batch.runGeneration != generation || batch.isTerminal) return false
+        val now = System.currentTimeMillis()
+        updateBatch(batch.copy(currentItemTitle = item.title, updatedAt = now))
+        updateItem(item.copy(status = BatchDownloadItemEntity.STATUS_RUNNING, updatedAt = now))
+        return true
+    }
+
+    @Transaction
     suspend fun appendScannedPageIfGeneration(
         batchId: Long,
         expectedGeneration: Int,

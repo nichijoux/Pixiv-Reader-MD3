@@ -106,7 +106,7 @@ fun CommentInput(
 
     // 面板高度对齐键盘：记住上次键盘可视高度（扣除导航栏），使 键盘↔面板 切换时输入行不跳动；
     // 本次会话尚未弹过键盘时用默认值兜底
-    var lastKeyboardHeightDp by rememberSaveable { mutableIntStateOf(0) }
+    var lastKeyboardHeightPx by rememberSaveable { mutableIntStateOf(0) }
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val navBarBottomPx = WindowInsets.navigationBars.getBottom(density)
     val imeVisible = imeBottomPx > navBarBottomPx
@@ -114,11 +114,11 @@ fun CommentInput(
         // 面板展开期间冻结记录：打开面板触发的收起动画若持续刷新，
         // 记忆值会被压到接近 0，面板随之塌缩（表现为“唤不出”）
         if (!panelExpanded && imeVisible) {
-            lastKeyboardHeightDp = imeBottomPx - navBarBottomPx
+            lastKeyboardHeightPx = maxOf(lastKeyboardHeightPx, imeBottomPx - navBarBottomPx)
         }
     }
-    val panelHeight = if (lastKeyboardHeightDp > 0) {
-        with(density) { lastKeyboardHeightDp.toDp() }
+    val panelHeight = if (lastKeyboardHeightPx > 0) {
+        with(density) { lastKeyboardHeightPx.toDp().coerceAtLeast(MinFloatingPanelHeight) }
     } else {
         DefaultPanelHeight
     }

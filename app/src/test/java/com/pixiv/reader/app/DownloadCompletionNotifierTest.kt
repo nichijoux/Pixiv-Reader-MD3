@@ -60,6 +60,8 @@ class DownloadCompletionNotifierTest {
             format: String,
             scopeKey: String,
         ): Flow<String?> = throw UnsupportedOperationException()
+        override suspend fun orphanBatchIds(): List<Long> = emptyList()
+        override suspend fun detachCompleted(batchId: Long) = Unit
         override suspend fun getDone(): List<DownloadEntryEntity> = throw UnsupportedOperationException()
         override suspend fun get(type: String, targetId: Long, format: String, scopeKey: String): DownloadEntryEntity? =
             throw UnsupportedOperationException()

@@ -20,6 +20,17 @@ private data class FakePage<T>(
 @OptIn(ExperimentalCoroutinesApi::class)
 class PagedStateTest {
     @Test
+    fun nullMessageFailureStillExposesRetryState() = runTest {
+        val state = PagedState<Int> { it }
+        state.loadInitial({ throw java.io.EOFException() }, { FakePage(emptyList()) })
+        assertEquals("", state.error.value)
+        state.loadInitial({ FakePage(listOf(1), "next") }, { throw java.net.SocketTimeoutException() })
+        state.loadMore()
+        assertEquals("", state.error.value)
+        assertTrue(state.hasMore.value)
+    }
+
+    @Test
     fun `撤销保留后续分页和其他删除且不能跨查询恢复`() = runTest {
         val state = PagedState<Int> { it }
         state.loadInitial({ FakePage(listOf(1, 2, 3), "next") }, { FakePage(listOf(4)) })

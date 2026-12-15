@@ -284,7 +284,7 @@ internal object PdfRenderer {
                         }
                         // 图片 y 为 PDF 底部坐标：顶边对齐当前文本游标
                         content.drawImage(img, margin, y - drawH, drawW, drawH)
-                        y -= drawH
+                        y -= drawH + leading
                         content.beginText()
                         inTextBlock = true
                         content.setFont(primary, fontSize)

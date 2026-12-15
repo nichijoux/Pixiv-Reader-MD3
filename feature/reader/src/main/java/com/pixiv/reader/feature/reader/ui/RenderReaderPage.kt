@@ -123,7 +123,9 @@ internal fun RenderReaderPage(
         baseTotalPx += when (el) {
             is PageElement.TextLine -> el.heightPx.toFloat()
             is PageElement.Gap -> el.heightPx.toFloat()
-            is PageElement.Image -> el.heightPx.toFloat()
+            is PageElement.Image -> el.heightPx + with(density) {
+                (if (el.caption.isNullOrBlank()) 8.dp else 36.dp).toPx()
+            }
         }
     }
     val lastLineHeightPx = textLines.lastOrNull()?.heightPx?.toFloat() ?: 0f
@@ -285,6 +287,7 @@ internal fun ReaderImageBlock(
         if (!caption.isNullOrBlank()) {
             Text(
                 text = caption,
+                maxLines = 1,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = Spacing.xs),

@@ -31,6 +31,8 @@ import com.pixiv.reader.core.ranking.ui.RankingDatePickerButton
 import com.pixiv.reader.core.ranking.ui.RankingIllustSkeleton
 import com.pixiv.reader.core.ranking.ui.RankingList
 import com.pixiv.reader.core.ui.component.card.IllustCard
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
@@ -84,6 +86,7 @@ internal fun IllustRankingScreen(
                 }
             },
         ) { item, rank ->
+            val contentFilter = LocalContentFilter.current
             IllustCard(
                 rank = rank,
                 coverHeight = 220.dp,
@@ -92,7 +95,8 @@ internal fun IllustRankingScreen(
                     if (paneEnabled) {
                         selected = item
                     } else {
-                        IllustBrowseSessionStore.publish(viewModel.stateFor(viewModel.currentMode).items.value, item.id)
+                        val visible = viewModel.stateFor(viewModel.currentMode).items.value.filter { contentFilter.accepts(it) }
+                        IllustBrowseSessionStore.publish(visible, item.id)
                         onOpenIllust(item.id)
                     }
                 },

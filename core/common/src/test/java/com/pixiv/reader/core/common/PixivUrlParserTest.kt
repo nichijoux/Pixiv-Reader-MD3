@@ -5,6 +5,10 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PixivUrlParserTest {
+    @Test
+    fun tagPathKeepsPlusSigns() {
+        assertEquals("C++", PixivUrlParser.parse("https://www.pixiv.net/tags/C+%2B/artworks")?.tag)
+    }
 
     @Test
     fun `小说详情链接带页码`() {

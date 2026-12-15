@@ -189,7 +189,7 @@ private fun ComicWorkDetailContent(
                     EmptyBox(text = stringResource(R.string.comic_empty_episodes))
                 }
             } else {
-                items(epState.data, key = { entry -> entry.episode?.id ?: entry.hashCode() }) { entry ->
+                items(epState.data) { entry ->
                     ComicEpisodeRow(
                         entry = entry,
                         onOpenReader = onOpenReader,

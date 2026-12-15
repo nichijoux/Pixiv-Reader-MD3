@@ -80,6 +80,7 @@ import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.feature.fanbox.state.FanboxCreatorsState
 import com.pixiv.reader.feature.fanbox.state.FanboxHomeViewModel
+import com.pixiv.reader.feature.fanbox.state.FanboxPostState
 import com.pixiv.reader.feature.fanbox.state.FanboxPostViewModel
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.compose.runtime.DisposableEffect
@@ -112,6 +113,7 @@ fun FanboxHomeRoute(
     val sessionExpired by viewModel.sessionExpired.collectAsStateWithLifecycle()
 
     // Master-Detail：选中的帖子 id（平板详情 pane；手机端不启用恒为 null 不生效）
+    val postVm: FanboxPostViewModel = hiltViewModel()
     var selectedPostId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val notificationHost = rememberNotificationHostState()
@@ -162,7 +164,12 @@ fun FanboxHomeRoute(
                                     onLoadMore = viewModel::loadMorePosts,
                                     // 平板（pane 启用）→ 选中进右栏详情；手机 → 全屏路由跳转
                                     onOpenPost = { id ->
-                                        if (detailPaneEnabled) selectedPostId = id else onOpenPost(id)
+                                        if (detailPaneEnabled) {
+                                            if (id == selectedPostId && postVm.post.value is FanboxPostState.Error) {
+                                                postVm.loadPost(id)
+                                            }
+                                            selectedPostId = id
+                                        } else onOpenPost(id)
                                     },
                                     onLoginAgain = { onOpenWeb(FanboxHeaderInterceptor.FANBOX_LOGIN_URL, "") },
                                 )
@@ -180,7 +187,6 @@ fun FanboxHomeRoute(
             },
             detailPane = {
                 // 右侧详情 pane：内嵌 FanboxPostViewModel（同一 backstack entry 作用域）
-                val postVm: FanboxPostViewModel = hiltViewModel()
                 FanboxPostPane(
                     selectedPostId = selectedPostId,
                     onOpenWeb = onOpenWeb,
@@ -202,7 +208,7 @@ private fun FanboxPostPane(
     // 选中变化 → 驱动 VM 加载对应帖子（全屏路由经 SavedStateHandle 取参，pane 手动驱动）
     LaunchedEffect(selectedPostId) {
         val id = selectedPostId
-        if (id != null && id != viewModel.postId) viewModel.loadPost(id)
+        if (id != null) viewModel.loadPost(id)
     }
     if (selectedPostId == null) {
         PanePlaceholder(text = stringResource(R.string.fanbox_pane_placeholder))

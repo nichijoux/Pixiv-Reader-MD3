@@ -52,8 +52,8 @@ class BackupCodecTest {
         val minimalJson = """
             {
               "schemaVersion": 1,
-              "browseHistory": [{"targetType": "", "targetId": 10}, {"targetType": "illust", "targetId": 0}],
-              "searchHistory": [{"keyword": "   "}],
+              "browseHistory": [null, {"targetType": "", "targetId": 10}, {"targetType": "illust", "targetId": 0}],
+              "searchHistory": [null, {"keyword": "   "}],
               "readingProgress": [{"novelId": 0, "percentage": 500}]
             }
         """.trimIndent()

@@ -4,9 +4,10 @@ private val invalidFileNameChars = Regex("""[\\/:*?"<>|\r\n]""")
 
 fun sanitizeFileName(name: String): String =
     name.replace(invalidFileNameChars, "_")
-        .trim()
-        .ifBlank { "novel" }
+        .trim { it.isWhitespace() || it == '.' }
         .take(80)
+        .trimEnd { it.isWhitespace() || it == '.' }
+        .ifBlank { "novel" }
 
 /**
  * 按模板渲染小说导出文件名（不含扩展名），缺失字段替换为空串（`{series}` 不回退其它字段），

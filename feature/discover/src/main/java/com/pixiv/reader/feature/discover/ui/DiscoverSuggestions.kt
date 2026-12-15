@@ -161,7 +161,7 @@ internal fun SuggestionList(
                 )
             }
         }
-        items(suggestions, key = { it.name ?: it.hashCode() }) { tag ->
+        items(suggestions.distinctBy { it.name }, key = { it.name.orEmpty() }) { tag ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

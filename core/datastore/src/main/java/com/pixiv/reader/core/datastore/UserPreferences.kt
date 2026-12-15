@@ -483,18 +483,18 @@ class UserPreferences @Inject constructor(
             snapshot.novelFileNameTemplate?.takeIf { it.isNotBlank() }?.let { prefs[KEY_NOVEL_FILE_NAME_TEMPLATE] = it }
             snapshot.novelFileNameTemplateSeries?.takeIf { it.isNotBlank() }?.let { prefs[KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES] = it }
             snapshot.filterSpamComments?.let { prefs[KEY_FILTER_SPAM_COMMENTS] = it }
-            snapshot.commentFilterRules?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
+            snapshot.commentFilterRules?.filterNotNull()?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
                 val existing = prefs[KEY_COMMENT_FILTER_RULES]?.split("\n")?.map(String::trim)?.filter(String::isNotBlank).orEmpty()
                 prefs[KEY_COMMENT_FILTER_RULES] = (existing + incoming.map(String::trim)).distinct().joinToString("\n")
             }
-            snapshot.mutedTags?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
+            snapshot.mutedTags?.filterNotNull()?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
                 val existing = prefs[KEY_MUTED_TAGS]?.split("\n")?.map(String::trim)?.filter(String::isNotBlank).orEmpty()
                 prefs[KEY_MUTED_TAGS] = (existing + incoming.map(String::trim)).distinct().joinToString("\n")
             }
-            snapshot.blockedTargets?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
+            snapshot.blockedTargets?.filterNotNull()?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
                 prefs[KEY_BLOCKED_TARGETS] = prefs[KEY_BLOCKED_TARGETS].orEmpty() + incoming
             }
-            snapshot.blockedUsers?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
+            snapshot.blockedUsers?.filterNotNull()?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
                 val merged = LinkedHashMap<Long, String>()
                 for (raw in prefs[KEY_BLOCKED_USERS].orEmpty() + incoming) {
                     val sep = raw.indexOf('|')

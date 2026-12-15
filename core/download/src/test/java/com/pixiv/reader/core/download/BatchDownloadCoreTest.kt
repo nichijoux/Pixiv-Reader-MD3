@@ -9,6 +9,7 @@ import com.pixiv.api.model.User
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,6 +19,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BatchDownloadCoreTest {
+    @Test
+    fun cancelWaitsForSlowWriterToReleaseClaim() = runTest {
+        val registry = DownloadClaimRegistry()
+        val token = registry.newToken()
+        assertTrue(registry.tryClaimAll(listOf("video", "frames"), token))
+        val pending = async { registry.withClaim("video", waitForRelease = true) { true } }
+        kotlinx.coroutines.delay(2500)
+        assertFalse(pending.isCompleted)
+        registry.releaseAll(listOf("video", "frames"), token)
+        assertEquals(ClaimOutcome.Acquired(true), pending.await())
+        assertFalse(registry.isClaimed("video"))
+    }
+
 
     @Test
     fun `BatchDownloadSpec JSON 往返一致`() {
@@ -168,6 +182,7 @@ class BatchDownloadCoreTest {
         val multi = Illust(
             id = 88L,
             title = "Multi",
+            create_date = "2026-04-03T18:00:00+09:00",
             type = "manga",
             image_urls = ImageUrls(medium = "https://img/m.jpg"),
             meta_pages = listOf(
@@ -182,6 +197,7 @@ class BatchDownloadCoreTest {
         val decoded = UserWorksPaginator.decodeIllustMeta(UserWorksPaginator.encodeIllustMeta(multi))
         assertNotNull(decoded)
         assertEquals(88L, decoded!!.id)
+        assertEquals(multi.create_date, decoded.create_date)
         assertEquals(2, decoded.page_count)
         assertEquals(2, decoded.meta_pages?.size)
         assertEquals("https://img/2_o.jpg", decoded.meta_pages!![1].image_urls?.original)

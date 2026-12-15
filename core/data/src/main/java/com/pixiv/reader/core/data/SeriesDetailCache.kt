@@ -32,6 +32,11 @@ internal class SeriesDetailCache {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    fun put(seriesId: Long, info: SeriesDetailInfo): SeriesDetailInfo {
+        infos[seriesId] = info
+        return info
+    }
+
     fun get(seriesId: Long): SeriesDetailInfo? = infos[seriesId]
 
     /**
@@ -48,7 +53,7 @@ internal class SeriesDetailCache {
             inFlight.getOrPut(seriesId) {
                 scope.async(start = CoroutineStart.LAZY) {
                     try {
-                        fetcher()?.also { infos[seriesId] = it }
+                        fetcher()?.let { infos.putIfAbsent(seriesId, it) ?: it }
                     } finally {
                         synchronized(inFlight) { inFlight.remove(seriesId) }
                     }

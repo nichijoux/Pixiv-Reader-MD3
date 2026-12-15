@@ -484,6 +484,22 @@ private fun BookmarkNovelList(
         val visible = remember(state.items, contentFilter) {
             if (contentFilter.isActive) state.items.filter { contentFilter.accepts(it) } else state.items
         }
+        if (visible.isEmpty()) {
+            if (state.hasMore && isCurrentPage) {
+                com.pixiv.reader.core.ui.component.list.LoadMoreItem(
+                    isLoadingMore = state.isLoadingMore,
+                    onLoadMore = onLoadMore,
+                    error = state.error,
+                    itemCount = state.items.size,
+                    autoContinueWhenEmpty = true,
+                )
+            } else {
+                com.pixiv.reader.core.ui.component.feedback.EmptyBox(
+                    stringResource(com.pixiv.reader.core.ui.R.string.content_filtered_empty),
+                )
+            }
+            return@PagedFeed
+        }
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
         com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect(
             state = listState,

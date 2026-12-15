@@ -242,6 +242,7 @@ fun MangaRoute(
                     placeholder = stringResource(R.string.manga_ranking_preview_placeholder),
                     onOpenUser = onOpenUser,
                     onOpenViewer = onOpenViewer,
+                    onSearchTag = onSearchTag,
                 )
             },
         )
@@ -317,6 +318,7 @@ private fun MangaContentList(
             onLoadMore = onLoadMore,
             hasMore = state.hasMore,
             isLoadingMore = state.isLoadingMore,
+            error = state.error,
             onToggleFavorite = onToggleFavorite,
             onOpenUser = onOpenUser,
             ugoiraLoader = ugoiraLoader,

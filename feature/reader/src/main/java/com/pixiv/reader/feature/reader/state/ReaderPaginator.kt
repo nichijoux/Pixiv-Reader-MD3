@@ -32,6 +32,7 @@ internal class ReaderLineEngine(
     private val paragraphSpacingPx: Int,
 ) {
     /** 与 ReaderImageBlock 说明文字区（内边距 + labelMedium）对齐的预留高度，漏算会把后续文字挤出页底。 */
+    internal val imagePaddingPx = with(density) { 8.dp.roundToPx() }
     internal val imageCaptionHeightPx =
         with(density) { 28.dp.toPx() }.roundToInt().coerceAtLeast(1)
     private val paragraphStyle = baseStyle.copy(textAlign = TextAlign.Justify)
@@ -219,7 +220,7 @@ class ReaderPaginator internal constructor(
 
                 is PageElement.Image -> {
                     val totalHeightPx =
-                        el.heightPx + if (el.caption.isNullOrBlank()) 0 else engine.imageCaptionHeightPx
+                        el.heightPx + engine.imagePaddingPx + if (el.caption.isNullOrBlank()) 0 else engine.imageCaptionHeightPx
                     if (usedHeight + totalHeightPx > pageHeightPx && page.isNotEmpty()) closePage()
                     page.add(el)
                     usedHeight += totalHeightPx

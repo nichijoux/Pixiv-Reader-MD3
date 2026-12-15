@@ -14,6 +14,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NovelParserTest {
+    @Test
+    fun shortLatinScriptNovelAndPagedImage() {
+        val html = """<script>window.pixiv={"novel":{"text":"Hello [pixivimage:123-2]"}}</script>"""
+        val doc = NovelParser.parse(html, mapOf("123-2" to "cover"))
+        assertTrue(doc.fullText.contains("Hello"))
+        assertEquals("cover", doc.blocks.filterIsInstance<NovelBlock.Image>().single().url)
+        assertEquals("Hi", NovelParser.parse("""<script>{"novel":{"text":"Hi","description":"This is longer than the story."}}</script>""").fullText.trim())
+    }
 
     @Test
     fun `超长文档进度计算不溢出`() {

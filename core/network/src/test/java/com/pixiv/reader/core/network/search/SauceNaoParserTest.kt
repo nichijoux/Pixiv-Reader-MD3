@@ -6,6 +6,11 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class SauceNaoParserTest {
+    @Test
+    fun explicitNullFieldsAreTreatedAsMissing() {
+        assertEquals(0, SauceNaoParser.parse("""{"header":null,"results":null}""").matches.size)
+        assertEquals(0, SauceNaoParser.parse("""{"results":[null,{"header":null,"data":null}]}""").matches.size)
+    }
 
     @Test
     fun `parses pixiv and non-pixiv matches sorted by similarity`() {

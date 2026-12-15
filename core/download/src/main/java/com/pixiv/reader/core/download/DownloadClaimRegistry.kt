@@ -3,6 +3,7 @@ package com.pixiv.reader.core.download
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +31,7 @@ class DownloadClaimRegistry @Inject constructor() {
     private val mutex = Mutex()
     private val seq = AtomicLong(0L)
     private val activeClaims = mutableMapOf<String, ClaimToken>()
+    private val releases = mutableMapOf<String, CompletableDeferred<Unit>>()
 
     fun newToken(batchId: Long? = null): ClaimToken = ClaimToken(
         id = seq.incrementAndGet(),
@@ -52,6 +54,7 @@ class DownloadClaimRegistry @Inject constructor() {
     suspend fun release(artifactKey: String, token: ClaimToken) = mutex.withLock {
         if (activeClaims[artifactKey]?.id == token.id) {
             activeClaims.remove(artifactKey)
+            releases.remove(artifactKey)?.complete(Unit)
         }
     }
 
@@ -59,6 +62,7 @@ class DownloadClaimRegistry @Inject constructor() {
         artifactKeys.forEach { key ->
             if (activeClaims[key]?.id == token.id) {
                 activeClaims.remove(key)
+                releases.remove(key)?.complete(Unit)
             }
         }
     }
@@ -76,11 +80,19 @@ class DownloadClaimRegistry @Inject constructor() {
         batchId: Long? = null,
         retryCount: Int = 0,
         retryDelayMs: Long = 0L,
+        waitForRelease: Boolean = false,
         block: suspend () -> T,
     ): ClaimOutcome<T> {
         val token = newToken(batchId)
         var acquired = tryClaim(artifactKey, token)
         var remaining = retryCount
+        while (!acquired && waitForRelease) {
+            val release = mutex.withLock {
+                if (artifactKey in activeClaims) releases.getOrPut(artifactKey) { CompletableDeferred() } else null
+            }
+            release?.await()
+            acquired = tryClaim(artifactKey, token)
+        }
         while (!acquired && remaining > 0) {
             delay(retryDelayMs)
             remaining--

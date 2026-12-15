@@ -213,7 +213,7 @@ class MainActivity : ComponentActivity() {
         val initialStartupPrefs = readStartupPrefsSync(this)
         applyPrivacyScreenFlag(initialStartupPrefs.privacyScreenEnabled)
         appLockEnabledState = initialStartupPrefs.appLockEnabled
-        if (savedInstanceState == null && initialStartupPrefs.appLockEnabled && DeviceAuthSupport.isAvailable(this)) {
+        if (initialStartupPrefs.appLockEnabled && DeviceAuthSupport.isAvailable(this)) {
             isAppLocked = true
         }
         // 清空 launchIntent.data 防止 NavHost 装载图时提前消费，统一等引导与会话就绪后再导航
@@ -724,6 +724,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (isAppLocked) {
+                    androidx.activity.compose.BackHandler { moveTaskToBack(true) }
                     AppLockOverlay(
                         onUnlocked = {
                             isAppLocked = false
@@ -740,6 +741,7 @@ class MainActivity : ComponentActivity() {
     // 在窗口分发前配对拦截音量键，AndroidX 的父类实现标记为库内 API。
     @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (isAppLocked && event.keyCode != KeyEvent.KEYCODE_BACK) return true
         val code = event.keyCode
         if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
             when (event.action) {

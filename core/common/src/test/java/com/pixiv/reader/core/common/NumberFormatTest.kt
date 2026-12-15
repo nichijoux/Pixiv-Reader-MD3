@@ -5,6 +5,11 @@ import org.junit.Test
 import java.util.Locale
 
 class NumberFormatTest {
+    @Test
+    fun commaDecimalDoesNotLeaveZero() {
+        assertEquals("2K", formatCount(2000, Locale.GERMANY))
+        assertEquals("2,5K", formatCount(2500, Locale.GERMANY))
+    }
 
     @Test
     fun `below threshold keeps raw digits`() {

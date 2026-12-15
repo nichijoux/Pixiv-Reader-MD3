@@ -10,6 +10,7 @@ import com.tencent.mmkv.MMKV
 import javax.inject.Inject
 import javax.inject.Singleton
 import okhttp3.Call
+import com.pixiv.reader.core.network.fanbox.FanboxHeaderInterceptor
 import okhttp3.OkHttpClient
 
 /**
@@ -45,6 +46,7 @@ class PixivRepository @Inject constructor(
         val next = createClient(value)
         check(mmkv.encode(settingsKey, Gson().toJson(value)))
         settings = value
+        imageClient = authenticatedImages(next.imageClient)
         pixivApi = next
     }
 
@@ -52,7 +54,23 @@ class PixivRepository @Inject constructor(
 
     val api: AppApi get() = pixivApi.api
     val webApi: PixivWebApi get() = pixivApi.webApi
-    val imageClient: OkHttpClient get() = pixivApi.imageClient
+    @Volatile
+    var imageClient = authenticatedImages(pixivApi.imageClient)
+        private set
+
+    private fun authenticatedImages(client: OkHttpClient) = client.newBuilder()
+        .addNetworkInterceptor { chain ->
+            val request = chain.request()
+            val url = request.url
+            if (!url.isHttps || url.host != "downloads.fanbox.cc" || url.port != 443) {
+                return@addNetworkInterceptor chain.proceed(request)
+            }
+            val builder = request.newBuilder().header("Referer", FanboxHeaderInterceptor.FANBOX_URL)
+            FanboxHeaderInterceptor.currentCookie()?.split(';')?.map { it.trim() }
+                ?.firstOrNull { it.startsWith("${FanboxHeaderInterceptor.SESSION_COOKIE}=") }
+                ?.let { builder.header("Cookie", it) }
+            chain.proceed(builder.build())
+        }.build()
 
     /** pixiv 网页写操作要求 x-csrf-token 头；无会话或 Cookie 中无该键返回 null。 */
     fun csrfToken(): String? =

@@ -15,10 +15,14 @@ object MarkdownNovelParser {
     private val HR_RE = Regex("^(?:-{3,}|\\*{3,}|_{3,})\\s*$")
 
     fun parse(text: String): NovelDocument {
-        val raw = text.split('\n')
+        val raw = text.lineSequence()
             .map { it.trimEnd() }
             .filter { it.isNotBlank() }
             .map { line ->
+                val imageStart = line.indexOf("](data:image/")
+                if (line.startsWith("![") && imageStart >= 2 && line.endsWith(')')) {
+                    return@map NovelBlock.Image(line.substring(imageStart + 2, line.lastIndex), line.substring(2, imageStart))
+                }
                 HEADING_RE.matchEntire(line)?.let { m ->
                     val level = m.groupValues[1].length.coerceIn(1, 6)
                     val title = m.groupValues[2].trim()
@@ -32,6 +36,7 @@ object MarkdownNovelParser {
                     NovelBlock.Paragraph(line.trim())
                 }
             }
+            .toList()
         val blocks = assignCharRanges(raw)
         val fullText = buildFullText(blocks)
         return NovelDocument(blocks = blocks, fullText = fullText, textLength = fullText.length)

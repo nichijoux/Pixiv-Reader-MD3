@@ -2,6 +2,8 @@ package com.pixiv.reader.feature.user.data
 
 import android.content.Context
 import android.net.Uri
+import androidx.room.withTransaction
+import com.pixiv.reader.core.database.PixivDatabase
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.dao.ReadLaterDao
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
@@ -30,6 +32,7 @@ data class BackupSummary(
 class LocalDataBackupManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val userPreferences: UserPreferences,
+    private val database: PixivDatabase,
     private val browseHistoryDao: BrowseHistoryDao,
     private val readLaterDao: ReadLaterDao,
     private val searchHistoryDao: SearchHistoryDao,
@@ -66,7 +69,7 @@ class LocalDataBackupManager @Inject constructor(
                 searchHistoryCount = searches.size,
                 readingProgressCount = progress.size,
             )
-        }
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
     }
 
     suspend fun importFromUri(uri: Uri): Result<BackupSummary> = withContext(Dispatchers.IO) {
@@ -76,25 +79,18 @@ class LocalDataBackupManager @Inject constructor(
             } ?: error("open_input_failed")
             val doc = BackupCodec.decode(raw)
 
-            doc.preferences?.let { userPreferences.importBackupSnapshot(it) }
-
             val historyEntities = doc.browseHistory.orEmpty().mapNotNull { it.toEntityOrNull() }
-            for (entity in historyEntities) {
-                browseHistoryDao.replaceTop(entity)
-            }
-
             val readLaterEntities = doc.readLater.orEmpty().mapNotNull { it.toEntityOrNull() }
-            for (entity in readLaterEntities) {
-                readLaterDao.replaceTop(entity)
-            }
-
             val searchEntities = doc.searchHistory.orEmpty().mapNotNull { it.toEntityOrNull() }
-            for (entity in searchEntities) {
-                searchHistoryDao.replaceTop(entity)
-            }
-
             val progressEntities = doc.readingProgress.orEmpty().mapNotNull { it.toEntityOrNull() }
-            if (progressEntities.isNotEmpty()) readingProgressDao.mergeOnlineProgress(progressEntities)
+
+            database.withTransaction {
+                historyEntities.forEach { browseHistoryDao.replaceTop(it) }
+                readLaterEntities.forEach { readLaterDao.replaceTop(it) }
+                searchEntities.forEach { searchHistoryDao.replaceTop(it) }
+                if (progressEntities.isNotEmpty()) readingProgressDao.mergeOnlineProgress(progressEntities)
+                doc.preferences?.let { userPreferences.importBackupSnapshot(it) }
+            }
 
             BackupSummary(
                 historyCount = historyEntities.size,
@@ -102,6 +98,6 @@ class LocalDataBackupManager @Inject constructor(
                 searchHistoryCount = searchEntities.size,
                 readingProgressCount = progressEntities.size,
             )
-        }
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
     }
 }

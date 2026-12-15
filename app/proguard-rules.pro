@@ -14,6 +14,10 @@
 # core:common 卡片快照数据：历史/稍后再看/下载 payloadJson 的小说卡（NovelCardData）
 -keep class com.pixiv.reader.core.common.model.** { *; }
 
+-keep class com.pixiv.reader.core.datastore.PreferencesBackupSnapshot { *; }
+-keep class com.pixiv.reader.feature.user.data.LocalBackupDocument { *; }
+-keep class com.pixiv.reader.feature.user.data.Backup*Item { *; }
+
 # ── 第三方可选路径（编译期可见、运行时不会触达，仅消除 R8 missing-class 报错）──
 # pdfbox 的 JPEG2000 滤镜（JPXFilter）引用的可选解码库，项目未打包：
 # 导出 PDF 的插图只有 jpg/webp→jpg，不会触达 JPX 解码路径

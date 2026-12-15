@@ -6,6 +6,7 @@ import java.util.zip.ZipOutputStream
 
 internal fun escapeXml(s: String): String = buildString {
     for (c in s) {
+        if (c < ' ' && c != '\t' && c != '\n' && c != '\r' || c >= '\uFFFE') continue
         when (c) {
             '&' -> append("&amp;")
             '<' -> append("&lt;")

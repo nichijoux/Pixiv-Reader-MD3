@@ -188,12 +188,19 @@ class BlockedViewModel @Inject constructor(
         val uid = muted.user?.id ?: return
         val previous = _mutedUsers.value
         if (previous.none { it.user?.id == uid }) return
-        // 乐观移除，网络失败自动回滚
+        fun rollback() {
+            val current = _mutedUsers.value
+            if (current.none { it.user?.id == uid }) {
+                _mutedUsers.value = current.toMutableList().apply {
+                    add(previous.indexOfFirst { it.user?.id == uid }.coerceAtMost(size), muted)
+                }
+            }
+        }
         _mutedUsers.value = previous.filterNot { it.user?.id == uid }
         viewModelScope.launch {
             val token = pixivRepository.csrfToken()
             if (token.isNullOrBlank()) {
-                _mutedUsers.value = previous
+                rollback()
                 sendMessage(UiMessage(R.string.blocked_csrf_unavailable, type = MessageType.ERROR))
                 return@launch
             }
@@ -205,7 +212,7 @@ class BlockedViewModel @Inject constructor(
             }.onSuccess {
                 sendMessage(UiMessage(R.string.blocked_unblocked, type = MessageType.SUCCESS))
             }.onFailure {
-                _mutedUsers.value = previous
+                rollback()
                 sendMessage(
                     UiMessage(
                         CoreR.string.core_msg_action_failed,

@@ -195,6 +195,7 @@ object UserWorksPaginator {
         return JsonObject().apply {
             addProperty("id", illust.id)
             addProperty("title", illust.title.orEmpty())
+            addProperty("create_date", illust.create_date)
             addProperty("type", illust.type.orEmpty())
             if (illust.bestCoverUrl != null) addProperty("coverUrl", illust.bestCoverUrl)
             addProperty("width", illust.width)
@@ -239,6 +240,7 @@ object UserWorksPaginator {
         Illust(
             id = id,
             title = obj.optString("title", ""),
+            create_date = obj.optString("create_date", "").ifBlank { null },
             type = obj.optString("type", "").takeIf { it.isNotEmpty() },
             image_urls = ImageUrls(
                 medium = coverUrl ?: singleDisplay,

@@ -327,7 +327,10 @@ fun UserRoute(
                                             paged = if (tab == UserSection.ILLUST) viewModel.illustPaged else viewModel.mangaPaged,
                                             // 平板（pane 启用）→ 右栏详情；手机 → 全屏路由
                                             onOpenIllust = { id ->
-                                                if (detailPaneEnabled) selectedIllustId = id else onOpenIllust(id)
+                                                if (detailPaneEnabled) {
+                                                    closePane()
+                                                    selectedIllustId = id
+                                                } else onOpenIllust(id)
                                             },
                                             onOpenUser = onOpenUser,
                                             onToggleFavorite = viewModel::toggleIllustFavorite,
@@ -337,11 +340,17 @@ fun UserRoute(
                                         UserSection.NOVEL -> SectionNovel(
                                             paged = viewModel.novelPaged,
                                             onOpenNovel = { id ->
-                                                if (detailPaneEnabled) selectedNovelId = id else onOpenNovel(id)
+                                                if (detailPaneEnabled) {
+                                                    closePane()
+                                                    selectedNovelId = id
+                                                } else onOpenNovel(id)
                                             },
                                             onOpenUser = onOpenUser,
                                             onOpenSeries = { id ->
-                                                if (detailPaneEnabled) selectedSeriesId = id else onOpenSeries(id)
+                                                if (detailPaneEnabled) {
+                                                    closePane()
+                                                    selectedSeriesId = id
+                                                } else onOpenSeries(id)
                                             },
                                             onToggleFavorite = { id, fav -> viewModel.toggleNovelFavorite(id, fav) },
                                             onTagClick = onNovelSearchTag ?: onSearchTag,
@@ -353,7 +362,10 @@ fun UserRoute(
                                             infos = seriesInfos,
                                             mangaPaged = viewModel.mangaSeriesPaged,
                                             onOpenSeries = { id ->
-                                                if (detailPaneEnabled) selectedSeriesId = id else onOpenSeries(id)
+                                                if (detailPaneEnabled) {
+                                                    closePane()
+                                                    selectedSeriesId = id
+                                                } else onOpenSeries(id)
                                             },
                                             onOpenMangaSeries = onOpenMangaSeries,
                                             onRetry = viewModel::load,

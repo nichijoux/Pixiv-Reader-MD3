@@ -85,8 +85,10 @@ class NovelContentLoader @Inject constructor(
         Log.i(TAG, "resolvePixivImages: 待解析 pixivimage 引用 ${pending.size} 张")
         val resolved = mutableMapOf<String, String>()
         for (img in pending) {
-            val id = img.url.removePrefix("pixivimage:").toLongOrNull() ?: continue
-            val url = resolveIllustImageUrl(id)
+            val ref = img.url.removePrefix("pixivimage:")
+            val id = ref.substringBefore('-').toLongOrNull() ?: continue
+            val page = ref.substringAfter('-', "1").toIntOrNull()?.coerceAtLeast(1) ?: continue
+            val url = resolveIllustImageUrl(id, page - 1)
             if (url != null) {
                 resolved[img.url] = url
             } else {
@@ -105,7 +107,14 @@ class NovelContentLoader @Inject constructor(
         return NovelDocument(blocks = newBlocks, fullText = document.fullText, textLength = document.textLength)
     }
 
-    private suspend fun resolveIllustImageUrl(illustId: Long): String? {
+    private suspend fun resolveIllustImageUrl(illustId: Long, pageIndex: Int): String? {
+        if (pageIndex > 0) {
+            val pages = runCatching { pixivRepository.api.getIllust(illustId).illust?.meta_pages }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull()
+            val urls = pages?.getOrNull(pageIndex)?.image_urls ?: return null
+            return urls.large ?: urls.original ?: urls.medium
+        }
         // 1) 匿名网页接口（公开作品）
         runCatching { pixivRepository.webApi.getWebIllust(illustId).body }.getOrNull()?.let { body ->
             body.urls?.get("regular")?.takeIf { it.isNotBlank() }?.let {

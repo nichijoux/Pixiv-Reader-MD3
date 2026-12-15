@@ -45,16 +45,16 @@ fun selectApkAsset(
                 it.downloadUrl.startsWith("http://", ignoreCase = true))
     }
     if (apks.isEmpty()) return null
+    val abiPattern = Regex("(?<![a-z0-9])(arm64-v8a|armeabi-v7a|x86_64|x86|armeabi)(?![a-z0-9])")
     for (abi in supportedAbis) {
         val needle = abi.trim().lowercase()
         if (needle.isEmpty()) continue
-        apks.firstOrNull { it.name.lowercase().contains(needle) }?.let { return it }
+        apks.firstOrNull { asset -> abiPattern.findAll(asset.name.lowercase()).any { it.value == needle } }?.let { return it }
     }
-    val knownAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "armeabi")
     return apks.firstOrNull { it.name.contains("universal", ignoreCase = true) }
         ?: apks.firstOrNull { asset ->
             val lower = asset.name.lowercase()
-            knownAbis.none { lower.contains(it) }
+            !abiPattern.containsMatchIn(lower)
         }
 }
 
@@ -86,6 +86,8 @@ object AppUpdateVersion {
         val cmp = compare(remoteTag, local) ?: return false
         return cmp > 0
     }
+
+    internal fun isValidTag(tag: String) = parse(tag) != null
 
     internal fun compare(a: String, b: String): Int? {
         val va = parse(a) ?: return null
@@ -356,6 +358,7 @@ class AppUpdateChecker internal constructor(
             if (obj.optBoolean("draft")) continue
             val release = parseReleaseObject(obj) ?: continue
             if (!includePrerelease && release.isPrerelease) continue
+            if (!AppUpdateVersion.isValidTag(release.tagName)) continue
             val currentBest = best
             if (currentBest == null) {
                 best = release
@@ -468,6 +471,7 @@ class AppUpdateChecker internal constructor(
     private fun pickHighestAtomEntry(entries: List<AtomReleaseEntry>): AtomReleaseEntry? {
         var best: AtomReleaseEntry? = null
         for (entry in entries) {
+            if (!AppUpdateVersion.isValidTag(entry.tagName)) continue
             val currentBest = best
             if (currentBest == null) {
                 best = entry

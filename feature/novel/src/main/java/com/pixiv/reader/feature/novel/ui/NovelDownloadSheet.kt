@@ -145,8 +145,9 @@ internal fun DownloadSheet(
     // 默认值由页面类型决定，与分册数据加载状态无关
     val defaultScope = if (isSeriesPage) NovelDownloadScope.SERIES else NovelDownloadScope.SINGLE
     var scope by rememberSaveable { mutableStateOf(defaultScope) }
-    var selectedIds by rememberSaveable(partialChapters) {
-        mutableStateOf(partialChapters.map { it.id }.toSet())
+    var excludedIds by rememberSaveable { mutableStateOf(emptySet<Long>()) }
+    val selectedIds = remember(partialChapters, excludedIds) {
+        partialChapters.map { it.id }.toSet() - excludedIds
     }
     val partialListMaxHeight = partialChapterListMaxHeight(LocalConfiguration.current.screenHeightDp)
     val partialListScrollConnection = remember { createPartialListScrollConnection() }
@@ -207,8 +208,7 @@ internal fun DownloadSheet(
                             novel = novel,
                             checked = novel.id in selectedIds,
                             onCheckedChange = { checked ->
-                                selectedIds =
-                                    if (checked) selectedIds + novel.id else selectedIds - novel.id
+                                excludedIds = if (checked) excludedIds - novel.id else excludedIds + novel.id
                             },
                         )
                     }

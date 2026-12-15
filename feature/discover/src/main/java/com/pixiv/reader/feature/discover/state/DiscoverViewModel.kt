@@ -322,7 +322,7 @@ class DiscoverViewModel @Inject constructor(
     }
 
     private fun decodeSavedSearches(raw: String?): List<SavedSearch> =
-        runCatching { gson.fromJson<List<SavedSearch>>(raw, savedSearchType).orEmpty() }.getOrDefault(emptyList())
+        decodeSearchHistory(raw, gson)
 
     private fun loadSavedFilters() {
         viewModelScope.launch {

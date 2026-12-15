@@ -154,5 +154,9 @@ fun ZoomableImage(
     )
 
     val zoomed = (zoomState.zoomFraction ?: 0f) > 0.01f
+    val latestZoom = androidx.compose.runtime.rememberUpdatedState(onZoomChanged)
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { latestZoom.value?.invoke(false) }
+    }
     SideEffect { onZoomChanged?.invoke(zoomed) }
 }

@@ -26,8 +26,8 @@ class SeriesRepository @Inject constructor(private val client: PixivRepository) 
 
     suspend fun allChapters(id: Long) = fetchAllSeriesChapters(client, id, maxPages = 200)
 
-    suspend fun rememberNovel(id: Long, response: NovelSeriesResp) =
-        caches.novelCache.getOrFetch(id) { response.toDetailInfo() }
+    fun rememberNovel(id: Long, response: NovelSeriesResp) =
+        caches.novelCache.put(id, response.toDetailInfo())
 
     suspend fun loadNovelInfos(
         ids: List<Long>,

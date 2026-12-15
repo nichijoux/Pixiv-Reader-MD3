@@ -77,7 +77,6 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
-import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
 import com.pixiv.reader.core.ui.component.detail.IllustDetailContent
 import com.pixiv.reader.core.ui.component.detail.IllustDetailSkeleton
 import com.pixiv.reader.core.ui.component.detail.IllustInfoSkeleton
@@ -122,10 +121,8 @@ fun IllustDetailRoute(
     // 取路由参数而非 illust.id：数据未到时也要能定位 hero key
     val routeIllustId = detailState.illustId
     // 路由首次组合锁定初始作品 ID 与横滑会话，后续横滑切图复用本路由实例且不影响返回栈上层会话
-    val initialRouteId = remember { routeIllustId }
-    val browseSession = remember(initialRouteId) {
-        IllustBrowseSessionStore.consumeFor(initialRouteId)
-    }
+    val initialRouteId = viewModel.illustId
+    val browseSession = viewModel.browseSession
     val sessionIds = remember(browseSession) { browseSession?.illustIds ?: listOf(initialRouteId) }
     val hasSwipeSession = sessionIds.size > 1
     val illustPagerState = rememberPagerState(
