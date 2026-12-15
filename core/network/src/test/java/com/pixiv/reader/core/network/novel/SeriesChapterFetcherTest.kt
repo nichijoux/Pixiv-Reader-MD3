@@ -8,6 +8,15 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SeriesChapterFetcherTest {
+    @Test
+    fun `目录和导出共用的默认上限允许读完两百页`() = runTest {
+        val chapters = fetchAllSeriesPages { cursor ->
+            val page = (cursor ?: 0) + 1
+            SeriesChapterPage(listOf(page), if (page < 200) "?last_order=$page" else null)
+        }
+        assertEquals((1..200).toList(), chapters)
+    }
+
 
     @Test
     fun `在页数上限恰好结束时返回全部分册`() = runTest {

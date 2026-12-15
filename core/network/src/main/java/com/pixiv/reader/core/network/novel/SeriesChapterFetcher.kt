@@ -5,13 +5,12 @@ import com.pixiv.reader.core.network.session.PixivRepository
 
 /**
  * 系列分册全量拉取（last_order 游标循环分页），阅读器目录 / 部分下载 / 导出整系列共用。
- * maxPages 仅防御无底系列；上限耗尽或游标无效时抛错，不把部分结果当作完整全集。
+ * 目录与导出共用分页上限，耗尽或游标无效时抛错，不把部分结果当作完整全集。
  */
 suspend fun fetchAllSeriesChapters(
     pixivRepository: PixivRepository,
     seriesId: Long,
-    maxPages: Int = 20,
-): List<Novel> = fetchAllSeriesPages(maxPages) { lastOrder ->
+): List<Novel> = fetchAllSeriesPages { lastOrder ->
     val response = pixivRepository.api.getNovelSeries(seriesId, lastOrder)
     SeriesChapterPage(response.novels.orEmpty(), response.next_url)
 }
@@ -21,7 +20,7 @@ internal data class SeriesChapterPage<T>(val items: List<T>, val nextUrl: String
 internal class SeriesChapterPaginationException(message: String) : IllegalStateException(message)
 
 internal suspend fun <T> fetchAllSeriesPages(
-    maxPages: Int,
+    maxPages: Int = 200,
     fetchPage: suspend (Int?) -> SeriesChapterPage<T>,
 ): List<T> {
     require(maxPages > 0) { "maxPages must be positive" }
