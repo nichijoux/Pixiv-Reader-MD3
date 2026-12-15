@@ -75,6 +75,7 @@ fun IllustWaterfallGrid(
     selectedIds: Set<Long> = emptySet(),
     onToggleSelect: ((Long) -> Unit)? = null,
     pinchToToggleCompactCard: Boolean = false,
+    onBookmarkUnknown: ((Long) -> Unit)? = null,
 ) {
     val contentFilter = LocalContentFilter.current
     val visibleIllusts = remember(illusts, contentFilter) {
@@ -144,6 +145,7 @@ fun IllustWaterfallGrid(
                 },
                 coverHeight = coverHeight,
                 onToggleFavorite = onToggleFavorite?.let { cb -> { fav -> cb(illust.id, fav) } },
+                onBookmarkUnknown = onBookmarkUnknown?.let { cb -> { cb(illust.id) } },
                 onOpenAuthor = onOpenUser?.let { cb ->
                     { illust.user?.id?.let(cb); }
                 } ?: {},

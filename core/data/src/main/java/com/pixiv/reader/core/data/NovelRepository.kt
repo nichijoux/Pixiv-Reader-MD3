@@ -23,7 +23,7 @@ class NovelRepository @Inject constructor(
             targetId = novel.id,
             title = novel.title,
             coverUrl = novel.image_urls?.medium ?: novel.image_urls?.square_medium,
-            payloadJson = Gson().toJson(novel.toCardData()),
+            payloadJson = Gson().toJson(novel.toCardData().copy(isFavorite = false)),
         ),
     )
 

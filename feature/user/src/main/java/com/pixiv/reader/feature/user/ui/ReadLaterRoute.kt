@@ -87,6 +87,7 @@ fun ReadLaterRoute(
                                 onOpenIllust = onOpenIllust,
                                 onOpenUser = onOpenUser,
                                 onToggleFavorite = viewModel::toggleIllustFavorite,
+                                onBookmarkUnknown = { id -> viewModel.bookmarkFromUnknown("illust", id) },
                             )
                             else -> ReadLaterNovelList(
                                 entries = pageItems,
@@ -94,6 +95,7 @@ fun ReadLaterRoute(
                                 onOpenNovel = onOpenNovel,
                                 onOpenUser = onOpenUser,
                                 onToggleFavorite = viewModel::toggleNovelFavorite,
+                                onBookmarkUnknown = { id -> viewModel.bookmarkFromUnknown("novel", id) },
                             )
                         }
                     },
@@ -109,6 +111,7 @@ private fun ReadLaterIllustList(
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
     onToggleFavorite: (Long, Boolean) -> Unit,
+    onBookmarkUnknown: (Long) -> Unit,
 ) {
     val illusts = remember(entries) {
         entries.map { restoreIllust(it.payloadJson, USER_PAYLOAD_GSON, it.targetId, it.title, it.coverUrl) }
@@ -129,6 +132,7 @@ private fun ReadLaterIllustList(
         hasMore = false,
         isLoadingMore = false,
         onToggleFavorite = onToggleFavorite,
+        onBookmarkUnknown = onBookmarkUnknown,
         onOpenUser = onOpenUser,
     )
 }
@@ -140,6 +144,7 @@ private fun ReadLaterNovelList(
     onOpenNovel: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
     onToggleFavorite: (Long, Boolean) -> Unit,
+    onBookmarkUnknown: (Long) -> Unit,
 ) {
     val cards = remember(entries, context) {
         entries.map { entry ->
@@ -149,6 +154,7 @@ private fun ReadLaterNovelList(
                 fallbackTitle = entry.title ?: context.getString(R.string.untitled),
                 fallbackCoverUrl = entry.coverUrl,
                 requireValidId = true,
+                includeAccountState = false,
             )
         }
     }
@@ -167,6 +173,7 @@ private fun ReadLaterNovelList(
             onClick = { onOpenNovel(entry.targetId) },
             onOpenAuthor = { card.authorId.takeIf { it != 0L }?.let(onOpenUser) },
             onToggleFavorite = { fav -> onToggleFavorite(entry.targetId, fav) },
+            onBookmarkUnknown = { onBookmarkUnknown(entry.targetId) },
             onTagClick = {},
             modifier = itemModifier,
         )

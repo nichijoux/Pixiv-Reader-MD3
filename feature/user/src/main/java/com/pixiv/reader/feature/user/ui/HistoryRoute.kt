@@ -148,7 +148,9 @@ private fun IllustHistoryList(
 ) {
     // payloadJson 解析一次并随 entries 记忆：无 remember 时父级任何重组都会触发全量解析
     val illusts = remember(entries) {
-        entries.map { restoreIllust(it.payloadJson, it.targetId, it.title, it.coverUrl) }.distinctBy { it.id }
+        entries.map {
+            restoreIllust(it.payloadJson, it.targetId, it.title, it.coverUrl, includeAccountState = false)
+        }.distinctBy { it.id }
     }
     if (illusts.isEmpty()) {
         EmptyBox(stringResource(R.string.history_empty_illust))
@@ -161,6 +163,7 @@ private fun IllustHistoryList(
         hasMore = false,
         isLoadingMore = false,
         onToggleFavorite = { id, fav -> viewModel.toggleIllustFavorite(id, fav) },
+        onBookmarkUnknown = { id -> viewModel.bookmarkFromUnknown("illust", id) },
         onOpenUser = onOpenUser,
     )
 }
@@ -186,12 +189,14 @@ private fun NovelHistoryList(
             fallbackId = entry.targetId,
             fallbackTitle = entry.title ?: context.getString(R.string.untitled),
             fallbackCoverUrl = entry.coverUrl,
+            includeAccountState = false,
         )
         NovelCard(
             novel = card,
             onClick = { onOpenNovel(entry.targetId) },
             onOpenAuthor = { card.authorId.takeIf { it != 0L }?.let(onOpenUser) },
             onToggleFavorite = { fav -> viewModel.toggleNovelFavorite(entry.targetId, fav) },
+            onBookmarkUnknown = { viewModel.bookmarkFromUnknown("novel", entry.targetId) },
             onTagClick = {},
             onSeriesClick = { card.seriesId?.let(onOpenSeries) },
             modifier = itemModifier,

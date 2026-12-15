@@ -128,7 +128,7 @@ data class CardActionTarget(
     val authorName: String? = null,
     val tags: List<String> = emptyList(),
     val illust: Illust? = null,
-    val isBookmarked: Boolean = false,
+    val isBookmarked: Boolean? = false,
 ) {
     fun resolvePayloadJson(): String? = payloadJson ?: payloadProvider?.invoke()
 }
@@ -363,7 +363,7 @@ private fun CardActionSheetOverlay(
         isBlocked = isBlocked,
         isAuthorBlocked = isAuthorBlocked,
         mutedTags = mutedTags,
-        canEditBookmark = target.targetType == "illust" || target.targetType == "novel",
+        canEditBookmark = target.isBookmarked != null && (target.targetType == "illust" || target.targetType == "novel"),
         onDownloadIllust = target.illust?.let { illust ->
             {
                 scope.launch {
@@ -381,7 +381,7 @@ private fun CardActionSheetOverlay(
             }
         },
         onEditBookmark = {
-            actions.openQuickBookmark(target.targetType, target.targetId, target.isBookmarked)
+            target.isBookmarked?.let { actions.openQuickBookmark(target.targetType, target.targetId, it) }
         },
         onCopyId = {
             copyTextToClipboard(context, "pixiv_id", target.targetId.toString())

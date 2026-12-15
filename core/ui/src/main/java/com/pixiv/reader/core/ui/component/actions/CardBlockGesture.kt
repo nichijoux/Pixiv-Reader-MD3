@@ -67,7 +67,7 @@ internal fun rememberCardBlockGesture(
     tags: List<String> = emptyList(),
     serverMuted: Boolean = false,
     illust: Illust? = null,
-    isBookmarked: Boolean = false,
+    isBookmarked: Boolean? = false,
 ): CardBlockGesture {
     val controller = LocalCardActionsHost.current
     val resources = LocalResources.current

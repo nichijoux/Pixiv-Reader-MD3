@@ -100,6 +100,7 @@ fun NovelCard(
     selectionMode: Boolean = false,
     selected: Boolean = false,
     onToggleSelect: (() -> Unit)? = null,
+    onBookmarkUnknown: (() -> Unit)? = null,
 ) {
     // 基于根宿主单次采集快照按 ID 精准派生，零协程订阅且仅命中卡片重组
     val favoriteState = LocalFavoriteState.current
@@ -108,7 +109,8 @@ fun NovelCard(
         derivedStateOf { favoriteState?.novelBookmarks?.value?.get(novel.id) }
     }
     var localFavorite by remember(novel.id, novel.isFavorite) { mutableStateOf(novel.isFavorite) }
-    val favorite = favoriteOverride ?: localFavorite
+    val bookmarkKnown = favoriteOverride != null || onBookmarkUnknown == null
+    val favorite = favoriteOverride ?: (bookmarkKnown && localFavorite)
 
     val badgeStyle = MaterialTheme.typography.labelMedium.copy(
         fontWeight = FontWeight.SemiBold,
@@ -121,7 +123,7 @@ fun NovelCard(
         targetType = "novel",
         targetId = novel.id,
         title = { novel.title },
-        payload = { gson.toJson(novel) },
+        payload = { gson.toJson(novel.copy(isFavorite = false)) },
         coverUrl = { novel.coverUrl },
         authorId = novel.authorId,
         authorName = { novel.authorName },
@@ -136,7 +138,7 @@ fun NovelCard(
         },
         tags = novel.tags,
         serverMuted = novel.serverMuted,
-        isBookmarked = favorite,
+        isBookmarked = favorite.takeIf { bookmarkKnown },
     )
 
     // 共享 interactionSource：pressScale 须与 combinedClickable 共用 source 才能收到 pressed 态
@@ -301,7 +303,7 @@ fun NovelCard(
                             }
                         } else {
                             val favoriteInteraction = remember { MutableInteractionSource() }
-                            val cardActions = LocalCardActionsHost.current
+                            val cardActions = LocalCardActionsHost.current.takeIf { bookmarkKnown }
                             val haptic = rememberHapticCue()
                             Box(
                                 modifier = Modifier
@@ -312,11 +314,15 @@ fun NovelCard(
                                         indication = ripple(bounded = true),
                                         role = Role.Button,
                                         onClick = {
-                                            val next = !favorite
-                                            if (favoriteState == null && favoriteActions == null) {
-                                                localFavorite = next
+                                            if (!bookmarkKnown) {
+                                                onBookmarkUnknown?.invoke()
+                                            } else {
+                                                val next = !favorite
+                                                if (favoriteState == null && favoriteActions == null) {
+                                                    localFavorite = next
+                                                }
+                                                onToggleFavorite(next)
                                             }
-                                            onToggleFavorite(next)
                                         },
                                         onLongClick = cardActions?.let { actions ->
                                             {

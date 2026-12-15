@@ -1,9 +1,11 @@
 package com.pixiv.reader.feature.user
 
 import com.google.gson.Gson
+import com.pixiv.reader.feature.user.data.restoreIllust
 import com.pixiv.reader.feature.user.data.restoreNovelCardData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,6 +20,32 @@ class SnapshotRestoreTest {
     }
 
     private val gson = Gson()
+
+    @Test
+    fun sharedSnapshotsDoNotRestorePreviousAccountState() {
+        val historyIllust = restoreIllust(
+            """{"id":7,"title":"History","isBookmarked":true}""",
+            7L, null, null, includeAccountState = false,
+        )
+        val savedForLater = restoreIllust(
+            """{"id":8,"title":"Later","is_bookmarked":true}""",
+            gson, 8L, null, null,
+        )
+        val novel = restoreNovelCardData(
+            payloadJson = """{"id":9,"title":"Novel","isFavorite":true}""",
+            fallbackId = 9L,
+            fallbackTitle = null,
+            fallbackCoverUrl = null,
+            includeAccountState = false,
+        )
+
+        assertEquals("History", historyIllust.title)
+        assertNull(historyIllust.is_bookmarked)
+        assertEquals("Later", savedForLater.title)
+        assertNull(savedForLater.is_bookmarked)
+        assertEquals("Novel", novel.title)
+        assertFalse(novel.isFavorite)
+    }
 
     @Test
     fun `restoreNovelCardData 缺失计数回退兜底值并恢复 serverMuted`() {

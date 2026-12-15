@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 class ReadLaterViewModel @Inject constructor(
     private val readLaterDao: ReadLaterDao,
     private val favoriteActions: FavoriteActions,
+    private val storedBookmarks: StoredCardBookmarks,
 ) : MessageViewModel() {
 
     private val items = TypedItems(viewModelScope, readLaterDao::observeByType)
@@ -39,6 +40,14 @@ class ReadLaterViewModel @Inject constructor(
                     onAction = { viewModelScope.launch { runCatching { readLaterDao.upsertAll(snapshot) } } },
                 ),
             )
+        }
+    }
+
+    fun bookmarkFromUnknown(type: String, id: Long) {
+        viewModelScope.launch {
+            storedBookmarks.bookmarkIfAbsent(type, id).onFailure {
+                sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(it.message.orEmpty()), MessageType.ERROR))
+            }
         }
     }
 

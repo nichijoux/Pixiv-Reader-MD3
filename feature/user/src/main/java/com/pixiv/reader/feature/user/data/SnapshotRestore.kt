@@ -19,6 +19,7 @@ internal fun restoreIllust(
     fallbackCoverUrl: String?,
     fallbackWidth: Int = 0,
     fallbackHeight: Int = 0,
+    includeAccountState: Boolean = true,
 ): Illust {
     val parsed = payloadJson?.let {
         runCatching { org.json.JSONObject(it) }.getOrNull()
@@ -32,7 +33,7 @@ internal fun restoreIllust(
             height = parsed.optInt("height").takeIf { it > 0 } ?: fallbackHeight,
             total_bookmarks = parsed.optInt("bookmarks").takeIf { it != 0 },
             page_count = parsed.optInt("pageCount"),
-            is_bookmarked = if (parsed.has("isBookmarked")) parsed.optBoolean("isBookmarked") else null,
+            is_bookmarked = if (includeAccountState && parsed.has("isBookmarked")) parsed.optBoolean("isBookmarked") else null,
         )
     }
     return Illust(
@@ -55,7 +56,7 @@ internal fun restoreIllust(
     val parsed = payloadJson?.let {
         runCatching { gson.fromJson(it, Illust::class.java) }.getOrNull()
     }
-    if (parsed != null && parsed.id != 0L) return parsed
+    if (parsed != null && parsed.id != 0L) return parsed.copy(is_bookmarked = null)
     return Illust(id = fallbackId, title = fallbackTitle, image_urls = ImageUrls(medium = fallbackCoverUrl))
 }
 
@@ -77,6 +78,7 @@ internal fun restoreNovelCardData(
     fallbackFavoriteCount: Int = 0,
     fallbackWordCount: Int = 0,
     requireValidId: Boolean = false,
+    includeAccountState: Boolean = true,
 ): NovelCardData {
     val parsed = payloadJson?.let {
         runCatching { gson.fromJson(it, NovelCardData::class.java) }.getOrNull()
@@ -96,7 +98,7 @@ internal fun restoreNovelCardData(
             favoriteCount = parsed.favoriteCount.takeIf { it > 0 } ?: fallbackFavoriteCount,
             wordCount = parsed.wordCount.takeIf { it > 0 } ?: fallbackWordCount,
             tags = parsed.tags.orEmpty(),
-            isFavorite = parsed.isFavorite,
+            isFavorite = includeAccountState && parsed.isFavorite,
             serverMuted = parsed.serverMuted,
         )
     }

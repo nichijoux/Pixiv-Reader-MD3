@@ -26,6 +26,7 @@ enum class HistoryFilter(val targetType: String, @param:StringRes val labelRes: 
 class HistoryViewModel @Inject constructor(
     private val browseHistoryDao: BrowseHistoryDao,
     private val favoriteActions: FavoriteActions,
+    private val storedBookmarks: StoredCardBookmarks,
 ) : MessageViewModel() {
 
     private val history = TypedItems(viewModelScope) { type -> browseHistoryDao.observeByType(type, 200) }
@@ -61,6 +62,14 @@ class HistoryViewModel @Inject constructor(
                     onAction = { viewModelScope.launch { runCatching { snapshot.asReversed().forEach { browseHistoryDao.replaceTop(it) } } } },
                 ),
             )
+        }
+    }
+
+    fun bookmarkFromUnknown(type: String, id: Long) {
+        viewModelScope.launch {
+            storedBookmarks.bookmarkIfAbsent(type, id).onFailure {
+                sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(it.message.orEmpty()), MessageType.ERROR))
+            }
         }
     }
 

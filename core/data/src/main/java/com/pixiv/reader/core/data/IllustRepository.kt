@@ -30,7 +30,7 @@ class IllustRepository @Inject constructor(
             targetId = illust.id,
             title = illust.title,
             coverUrl = illust.bestCoverUrl,
-            payloadJson = illust.snapshotPayload(),
+            payloadJson = illust.snapshotPayload(includeBookmarkState = false),
         ),
     )
 
