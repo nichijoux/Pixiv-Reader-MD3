@@ -44,6 +44,14 @@ internal fun novelScopeKey(seriesId: Long?, chapterIds: List<Long>?): String = w
     else -> "partial_${selectionDigest(seriesId, chapterIds.distinct().sorted())}"
 }
 
+// 排队期间可能有分册下架，不能用残缺的交集替换旧导出。
+internal fun selectExportChapters(novels: List<Novel>, chapterIds: List<Long>?): List<Novel>? {
+    if (chapterIds.isNullOrEmpty()) return novels
+    val missing = chapterIds.toMutableSet()
+    val selected = novels.filter { missing.remove(it.id) }
+    return selected.takeIf { missing.isEmpty() }
+}
+
 // 系列目录、选章或顺序变化后不能复用旧成品。单本仍兼容升级前的标记。
 internal fun committedMarkerName(seriesId: Long?, orderedIds: List<Long>): String {
     if (seriesId == null || seriesId <= 0L) return ".committed_path"
@@ -184,13 +192,8 @@ class NovelExporter @Inject constructor(
             val novels = fetchAllSeriesChapters(pixivRepository, seriesId)
             Log.d(TAG, "系列分册获取完成 seriesId=$seriesId 总数=${novels.size}")
             if (novels.isEmpty()) error(context.getString(R.string.novel_export_series_empty))
-            val selected = if (chapterIds.isNullOrEmpty()) {
-                novels
-            } else {
-                novels.filter { it.id in chapterIds }.ifEmpty {
-                    error(context.getString(R.string.novel_export_no_chapters))
-                }
-            }
+            val selected = selectExportChapters(novels, chapterIds)
+                ?: error(context.getString(R.string.novel_export_no_chapters))
             selected.mapIndexed { index, chapter ->
                 val pair = loadChapterCached(cache, chapter.id, index)
                 updateProgress(novelId, format, seriesId, ((index + 1) * 100) / selected.size, scopeKey, activeBatchId)

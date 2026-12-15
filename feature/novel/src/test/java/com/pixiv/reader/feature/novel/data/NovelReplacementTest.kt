@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import org.junit.Assert.*
 import org.junit.Rule
@@ -16,6 +17,21 @@ class NovelReplacementTest {
         assertArrayEquals(byteArrayOf(1), first.readBytes())
         assertArrayEquals(byteArrayOf(2), other.readBytes())
         assertArrayEquals(byteArrayOf(3), next.readBytes())
+    }
+
+    @Test fun partialReplacementRequiresEverySelectedChapter() {
+        val catalog = listOf(Novel(id = 7L), Novel(id = 8L))
+        assertNull(selectExportChapters(catalog, listOf(7L, 9L)))
+        assertNull(selectExportChapters(catalog, listOf(9L)))
+        assertNull(selectExportChapters(catalog + catalog.first(), listOf(7L, 9L)))
+    }
+
+    @Test fun selectedChaptersFollowCatalogOrderAndSkipDuplicates() {
+        val catalog = listOf(Novel(id = 7L), Novel(id = 8L), Novel(id = 9L))
+        val selected = selectExportChapters(catalog + catalog.last(), listOf(9L, 7L, 9L))
+        assertEquals(listOf(7L, 9L), selected?.map { it.id })
+        assertEquals(catalog, selectExportChapters(catalog, null))
+        assertEquals(catalog, selectExportChapters(catalog, emptyList()))
     }
 
     @Test fun failedReplacementCanStillOpenPublishedNovel() {
