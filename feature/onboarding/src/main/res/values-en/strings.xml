@@ -106,9 +106,7 @@
     <string name="disclaimer_decline">Decline and exit</string>
     <string name="disclaimer_save_failed">Failed to save confirmation. Please try again.</string>
 
-    <string name="appearance_setup_title">Personalize your experience</string>
     <string name="appearance_setup_settings_title">Appearance setup</string>
-    <string name="appearance_setup_subtitle">Compare styles side by side and pick your look. You can change these anytime in Me → Appearance.</string>
     <string name="appearance_setup_theme_title">Theme mode</string>
     <string name="appearance_setup_theme_light">Light</string>
     <string name="appearance_setup_theme_light_desc">Clean and bright for daytime</string>
@@ -132,12 +130,56 @@
     <string name="appearance_setup_nav_floating">Floating</string>
     <string name="appearance_setup_nav_floating_desc">Pill capsule with airy margin</string>
     <string name="appearance_setup_card_title">Artwork card style</string>
-    <string name="appearance_setup_card_pinch_hint">You can also pinch in or spread out on Home &amp; Works grids anytime</string>
     <string name="appearance_setup_card_full">Full info</string>
     <string name="appearance_setup_card_full_desc">Show cover, title, and creator</string>
     <string name="appearance_setup_card_compact">Image-only</string>
     <string name="appearance_setup_card_compact_desc">Covers &amp; badges only, denser view</string>
     <string name="appearance_setup_apply_continue">Apply and continue</string>
     <string name="appearance_setup_save_changes">Save changes</string>
+    <string name="appearance_setup_save_short">Save</string>
     <string name="appearance_setup_save_failed">Failed to save appearance settings. Please try again.</string>
+
+    <string name="appearance_setup_language_title">Choose app language</string>
+    <string name="appearance_setup_language_subtitle">Preview interface text right away. You can change this anytime in Me → Appearance.</string>
+    <string name="appearance_setup_language_system">Follow system</string>
+    <string name="appearance_setup_language_system_desc">Match your device language automatically</string>
+    <string name="appearance_setup_language_zh">简体中文</string>
+    <string name="appearance_setup_language_zh_desc">Simplified Chinese</string>
+    <string name="appearance_setup_language_zh_tw">繁體中文</string>
+    <string name="appearance_setup_language_zh_tw_desc">Traditional Chinese</string>
+    <string name="appearance_setup_language_en">English</string>
+    <string name="appearance_setup_language_en_desc">English interface</string>
+
+    <string name="appearance_setup_theme_subtitle">Compare light and dark card surfaces, or follow your system theme.</string>
+    <string name="appearance_setup_dynamic_subtitle">Compare classic Pixiv blue with Material You wallpaper colors.</string>
+    <string name="appearance_setup_color_style_subtitle">Keep accents monochrome and minimal, or color-code sections.</string>
+    <string name="appearance_setup_nav_bar_subtitle">Compare the full-width docked bar with a floating pill capsule.</string>
+    <string name="appearance_setup_card_subtitle">Compare full info cards with image-only cards. Pinch grids anytime to switch.</string>
+
+    <string name="appearance_setup_columns_title">Waterfall grid columns</string>
+    <string name="appearance_setup_columns_subtitle_portrait">Switch portrait columns to preview real card density. Landscape columns can be tuned separately in Settings.</string>
+    <string name="appearance_setup_columns_subtitle_landscape">Switch landscape columns to preview real card density. Portrait columns can be tuned separately in Settings.</string>
+    <string name="appearance_setup_columns_auto">Auto</string>
+    <string name="appearance_setup_columns_2">2 cols</string>
+    <string name="appearance_setup_columns_3">3 cols</string>
+    <string name="appearance_setup_columns_4">4 cols</string>
+    <string name="appearance_setup_columns_5">5 cols</string>
+    <string name="appearance_setup_columns_auto_hint">Auto uses %1$d columns on this screen width</string>
+
+    <string name="appearance_setup_sample_theme_title">Twilight Coast</string>
+    <string name="appearance_setup_sample_theme_author">Sora</string>
+    <string name="appearance_setup_sample_card_title">Starlit Canvas</string>
+    <string name="appearance_setup_sample_card_author">Tsukimi</string>
+    <string name="appearance_setup_sample_tag_scenery">Scenery</string>
+    <string name="appearance_setup_sample_tag_illust">Illust</string>
+    <string name="appearance_setup_sample_seg_recommend">For You</string>
+    <string name="appearance_setup_sample_seg_follow">Follow</string>
+    <string name="appearance_setup_sample_stats_header">Artwork stats</string>
+    <string name="appearance_setup_sample_stat_likes">Likes</string>
+    <string name="appearance_setup_sample_stat_views">Views</string>
+    <string name="appearance_setup_tab_home">Home</string>
+    <string name="appearance_setup_tab_works">Artworks</string>
+    <string name="appearance_setup_tab_novel">Novels</string>
+    <string name="appearance_setup_tab_follow">Following</string>
+    <string name="appearance_setup_tab_me">Me</string>
 </resources>

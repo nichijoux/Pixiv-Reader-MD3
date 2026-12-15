@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="400dp"
+    android:height="340dp"
+    android:viewportWidth="400"
+    android:viewportHeight="340">
+
+    <!-- Starlit azure-to-mint sky -->
+    <path android:pathData="M0,0 L400,0 L400,340 L0,340 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="180"
+                android:startY="0"
+                android:endX="220"
+                android:endY="300"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF192B5C" />
+                <item android:offset="0.48" android:color="#FF2F6DB5" />
+                <item android:offset="0.82" android:color="#FF65C2D4" />
+                <item android:offset="1.0" android:color="#FFB8F1E2" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Aurora / milky way ribbon -->
+    <path android:pathData="M0,136 C92,84 192,162 290,94 C338,60 374,56 400,66 L400,132 C356,120 318,140 270,168 C178,220 88,166 0,204 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="0"
+                android:startY="120"
+                android:endX="400"
+                android:endY="120"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#2E8CE6FF" />
+                <item android:offset="0.5" android:color="#5CA8FFE9" />
+                <item android:offset="1.0" android:color="#24C8B6FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Moon glow -->
+    <path android:pathData="M112,92 m-56,0 a56,56 0 1,0 112,0 a56,56 0 1,0 -112,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="112"
+                android:centerY="92"
+                android:gradientRadius="56"
+                android:type="radial">
+                <item android:offset="0.0" android:color="#99E8FAFF" />
+                <item android:offset="0.6" android:color="#33AEEBFF" />
+                <item android:offset="1.0" android:color="#00AEEBFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crescent moon -->
+    <path
+        android:fillColor="#FFF8FDFF"
+        android:pathData="M122,66 A28,28 0 1,0 122,118 A22,22 0 1,1 122,66 Z" />
+
+    <!-- Twinkling stars -->
+    <path
+        android:fillColor="#E6FFFFFF"
+        android:pathData="M236,48 m-2.5,0 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0 M312,38 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M284,82 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0 M52,44 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M186,74 m-1.6,0 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0 M354,96 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+
+    <!-- Far mountain range -->
+    <path
+        android:fillColor="#FF275387"
+        android:pathData="M0,224 L74,178 L156,210 L248,162 L330,198 L400,170 L400,340 L0,340 Z" />
+
+    <!-- Mid layered hills -->
+    <path android:pathData="M0,254 Q112,204 224,244 Q316,276 400,224 L400,340 L0,340 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="200"
+                android:startY="216"
+                android:endX="200"
+                android:endY="340"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF1E3C6E" />
+                <item android:offset="1.0" android:color="#FF101D3D" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Lake reflection & glowing ripples -->
+    <path
+        android:fillColor="#FF13264D"
+        android:pathData="M0,278 L400,278 L400,340 L0,340 Z" />
+    <path
+        android:fillColor="#59B4F2FF"
+        android:pathData="M78,290 L152,290 L146,295 L84,295 Z" />
+    <path
+        android:fillColor="#40B4F2FF"
+        android:pathData="M90,304 L140,304 L136,308 L94,308 Z" />
+    <path
+        android:fillColor="#2EB4F2FF"
+        android:pathData="M100,317 L130,317 L127,320 L103,320 Z" />
+</vector>

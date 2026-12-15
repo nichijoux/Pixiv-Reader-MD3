@@ -106,9 +106,7 @@
     <string name="disclaimer_decline">不同意并退出</string>
     <string name="disclaimer_save_failed">保存确认状态失败，请重试</string>
 
-    <string name="appearance_setup_title">打造你的阅读体验</string>
     <string name="appearance_setup_settings_title">外观风格向导</string>
-    <string name="appearance_setup_subtitle">对比并挑选你喜欢的界面风格，稍后随时可在「我的 → 外观与显示」中调整。</string>
     <string name="appearance_setup_theme_title">主题模式</string>
     <string name="appearance_setup_theme_light">浅色界面</string>
     <string name="appearance_setup_theme_light_desc">明亮通透，适合日间浏览</string>
@@ -132,12 +130,56 @@
     <string name="appearance_setup_nav_floating">悬浮胶囊</string>
     <string name="appearance_setup_nav_floating_desc">轻盈悬浮，更大视觉留白</string>
     <string name="appearance_setup_card_title">作品卡片样式</string>
-    <string name="appearance_setup_card_pinch_hint">浏览首页与作品页时，也可随时双指捏合或展开切换</string>
     <string name="appearance_setup_card_full">完整信息</string>
     <string name="appearance_setup_card_full_desc">显示封面、标题与画师信息</string>
     <string name="appearance_setup_card_compact">纯图紧凑</string>
     <string name="appearance_setup_card_compact_desc">仅保留封面与角标，同屏看更多</string>
     <string name="appearance_setup_apply_continue">应用并继续</string>
     <string name="appearance_setup_save_changes">保存更改</string>
+    <string name="appearance_setup_save_short">保存</string>
     <string name="appearance_setup_save_failed">保存外观设置失败，请重试</string>
+
+    <string name="appearance_setup_language_title">选择界面语言</string>
+    <string name="appearance_setup_language_subtitle">切换选项即可实时预览界面文字，稍后可在「我的 → 外观与显示」修改。</string>
+    <string name="appearance_setup_language_system">跟随系统</string>
+    <string name="appearance_setup_language_system_desc">自动匹配设备系统语言</string>
+    <string name="appearance_setup_language_zh">简体中文</string>
+    <string name="appearance_setup_language_zh_desc">简体中文界面</string>
+    <string name="appearance_setup_language_zh_tw">繁體中文</string>
+    <string name="appearance_setup_language_zh_tw_desc">繁体中文界面</string>
+    <string name="appearance_setup_language_en">English</string>
+    <string name="appearance_setup_language_en_desc">英文界面</string>
+
+    <string name="appearance_setup_theme_subtitle">对比浅色与深色模式下的作品卡片与表面层次，也可选择跟随系统。</string>
+    <string name="appearance_setup_dynamic_subtitle">对比 Pixiv 经典蓝与系统壁纸提取的 Material You 主题色板。</string>
+    <string name="appearance_setup_color_style_subtitle">选择克制统一的单色主题，或按功能分区呈现多彩点缀。</string>
+    <string name="appearance_setup_nav_bar_subtitle">对比底部贴边导航栏与轻盈悬浮胶囊样式，均支持按住横滑切换页签。</string>
+    <string name="appearance_setup_card_subtitle">对比完整信息卡片与纯图紧凑卡片，浏览列表时也可双指捏合随时切换。</string>
+
+    <string name="appearance_setup_columns_title">瀑布流列数</string>
+    <string name="appearance_setup_columns_subtitle_portrait">切换竖屏列数实时对比真实作品密度，横屏列数可在设置中独立调整。</string>
+    <string name="appearance_setup_columns_subtitle_landscape">切换横屏列数实时对比真实作品密度，竖屏列数可在设置中独立调整。</string>
+    <string name="appearance_setup_columns_auto">自动</string>
+    <string name="appearance_setup_columns_2">2 列</string>
+    <string name="appearance_setup_columns_3">3 列</string>
+    <string name="appearance_setup_columns_4">4 列</string>
+    <string name="appearance_setup_columns_5">5 列</string>
+    <string name="appearance_setup_columns_auto_hint">当前屏幕宽度自动显示 %1$d 列</string>
+
+    <string name="appearance_setup_sample_theme_title">暮色海岸</string>
+    <string name="appearance_setup_sample_theme_author">苍空</string>
+    <string name="appearance_setup_sample_card_title">星夜绘卷</string>
+    <string name="appearance_setup_sample_card_author">月见</string>
+    <string name="appearance_setup_sample_tag_scenery">风景</string>
+    <string name="appearance_setup_sample_tag_illust">插画</string>
+    <string name="appearance_setup_sample_seg_recommend">推荐</string>
+    <string name="appearance_setup_sample_seg_follow">关注</string>
+    <string name="appearance_setup_sample_stats_header">作品数据</string>
+    <string name="appearance_setup_sample_stat_likes">收藏</string>
+    <string name="appearance_setup_sample_stat_views">浏览</string>
+    <string name="appearance_setup_tab_home">首页</string>
+    <string name="appearance_setup_tab_works">作品</string>
+    <string name="appearance_setup_tab_novel">小说</string>
+    <string name="appearance_setup_tab_follow">关注</string>
+    <string name="appearance_setup_tab_me">我的</string>
 </resources>

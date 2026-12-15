@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
@@ -34,7 +33,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
@@ -58,7 +56,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -361,36 +358,18 @@ fun AdaptiveNavScaffold(
                         }
                         alpha = (1f - hiddenFraction).coerceIn(0f, 1f)
                     }
-                    when (style) {
-                        BottomNavBarStyle.DOCKED -> SlidingIndicatorNavigationBar(
-                            items = items,
-                            selectedRoute = selectedRoute,
-                            onSelect = onSelect,
-                            haptic = haptic,
-                            modifier = barModifier.onSizeChanged { barHeightPx = it.height },
-                        )
-                        BottomNavBarStyle.FLOATING_CAPSULE -> if (items.isNotEmpty()) {
-                            FloatingBottomBar(
-                                action = panelAction,
-                                panelState = panelState,
-                                enabled = panelAvailable,
-                                modifier = barModifier,
-                                navInsetModifier = Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets),
-                            ) {
-                                NavBarSliderTrack(
-                                    items = items,
-                                    selectedRoute = selectedRoute,
-                                    onSelect = { route ->
-                                        panelState.dismiss()
-                                        onSelect(route)
-                                    },
-                                    haptic = haptic,
-                                    floating = true,
-                                    modifier = Modifier.fillMaxSize().padding(FloatingNavInnerPadding),
-                                )
-                            }
-                        }
-                    }
+                    AdaptiveBottomBar(
+                        items = items,
+                        selectedRoute = selectedRoute,
+                        onSelect = onSelect,
+                        style = style,
+                        modifier = barModifier,
+                        applyWindowInsets = true,
+                        panelAction = panelAction,
+                        panelState = panelState,
+                        panelEnabled = panelAvailable,
+                        onDockedHeightChanged = { barHeightPx = it },
+                    )
                 }
             }
         }

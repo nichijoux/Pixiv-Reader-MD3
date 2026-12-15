@@ -131,6 +131,7 @@ import com.pixiv.reader.core.ui.theme.Spacing
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
@@ -251,11 +252,18 @@ class MainActivity : ComponentActivity() {
             var savingDisclaimer by remember { mutableStateOf(false) }
             var disclaimerSaveError by remember { mutableStateOf<String?>(null) }
             var savingAppearanceSetup by remember { mutableStateOf(false) }
-            var appearanceSetupError by remember { mutableStateOf<String?>(null) }
-            val startupStage = resolveStartupStage(
+            var appearanceSetupErrorRes by remember { mutableStateOf<Int?>(null) }
+            var pendingLanguageRecreate by remember { mutableStateOf(false) }
+            val resolvedStartupStage = resolveStartupStage(
                 disclaimerAcceptedVersion = disclaimerAcceptedVersion,
                 appearanceSetupComplete = appearanceSetupComplete,
             )
+            // 语言变更落盘后到 recreate() 生效前保持停留在向导页，避免主壳以旧语言闪现一帧
+            val startupStage = if (pendingLanguageRecreate) {
+                StartupStage.APPEARANCE_SETUP
+            } else {
+                resolvedStartupStage
+            }
             val startupReady = startupStage == StartupStage.READY && !isAppLocked
             var autoUpdateChecked by rememberSaveable { mutableStateOf(false) }
             var onboardingComplete by rememberSaveable {
@@ -395,6 +403,9 @@ class MainActivity : ComponentActivity() {
             )
             val hideR18 by userPreferences.hideR18.collectAsStateWithLifecycle(initialValue = false)
             val hideAi by userPreferences.hideAi.collectAsStateWithLifecycle(initialValue = false)
+            val appLanguage by userPreferences.appLanguage.collectAsStateWithLifecycle(
+                initialValue = startupPrefs.appLanguage,
+            )
             val waterfallColumnsPortrait by userPreferences.waterfallColumnsPortrait.collectAsStateWithLifecycle(initialValue = 0)
             val waterfallColumnsLandscape by userPreferences.waterfallColumnsLandscape.collectAsStateWithLifecycle(initialValue = 0)
             val illustCompactCard by userPreferences.illustCompactCard.collectAsStateWithLifecycle(
@@ -406,11 +417,14 @@ class MainActivity : ComponentActivity() {
             }
             val effectiveCompactCard = pendingCompactCard ?: illustCompactCard
             val currentAppearanceDraft = AppearanceSetupDraft(
+                appLanguage = appLanguage,
                 themeMode = themeMode,
                 dynamicColor = dynamicColor,
                 colorStyleEnabled = colorStyleEnabled,
                 bottomNavBarStyle = bottomNavBarStyle,
                 illustCompactCard = effectiveCompactCard,
+                waterfallColumnsPortrait = waterfallColumnsPortrait,
+                waterfallColumnsLandscape = waterfallColumnsLandscape,
             )
             val onCompactCardChange = remember {
                 { compact: Boolean ->
@@ -526,42 +540,51 @@ class MainActivity : ComponentActivity() {
                                 mode = AppearanceSetupMode.STARTUP,
                                 initialDraft = currentAppearanceDraft,
                                 saving = savingAppearanceSetup,
-                                errorMessage = appearanceSetupError,
+                                errorMessageRes = appearanceSetupErrorRes,
                                 onApply = { draft ->
                                     if (savingAppearanceSetup) return@AppearanceSetupScreen
+                                    val languageChanged = draft.appLanguage != currentAppearanceDraft.appLanguage
                                     savingAppearanceSetup = true
-                                    appearanceSetupError = null
+                                    appearanceSetupErrorRes = null
+                                    if (languageChanged) pendingLanguageRecreate = true
                                     lifecycleScope.launch {
-                                        runCatching {
+                                        try {
                                             userPreferences.applyAppearanceSetup(
+                                                appLanguage = draft.appLanguage,
                                                 themeMode = draft.themeMode,
                                                 dynamicColor = draft.dynamicColor,
                                                 colorStyleEnabled = draft.colorStyleEnabled,
                                                 bottomNavBarStyle = draft.bottomNavBarStyle,
                                                 illustCompactCard = draft.illustCompactCard,
+                                                waterfallColumnsPortrait = draft.waterfallColumnsPortrait,
+                                                waterfallColumnsLandscape = draft.waterfallColumnsLandscape,
                                                 markComplete = true,
                                             )
-                                        }.onFailure {
-                                            appearanceSetupError = resources.getString(
-                                                OnboardingR.string.appearance_setup_save_failed,
-                                            )
+                                            if (languageChanged) recreate()
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (_: Throwable) {
+                                            pendingLanguageRecreate = false
+                                            appearanceSetupErrorRes = OnboardingR.string.appearance_setup_save_failed
+                                        } finally {
+                                            savingAppearanceSetup = false
                                         }
-                                        savingAppearanceSetup = false
                                     }
                                 },
                                 onSkip = {
                                     if (savingAppearanceSetup) return@AppearanceSetupScreen
                                     savingAppearanceSetup = true
-                                    appearanceSetupError = null
+                                    appearanceSetupErrorRes = null
                                     lifecycleScope.launch {
-                                        runCatching {
+                                        try {
                                             userPreferences.setAppearanceSetupComplete(true)
-                                        }.onFailure {
-                                            appearanceSetupError = resources.getString(
-                                                OnboardingR.string.appearance_setup_save_failed,
-                                            )
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (_: Throwable) {
+                                            appearanceSetupErrorRes = OnboardingR.string.appearance_setup_save_failed
+                                        } finally {
+                                            savingAppearanceSetup = false
                                         }
-                                        savingAppearanceSetup = false
                                     }
                                 },
                             )
@@ -643,11 +666,14 @@ class MainActivity : ComponentActivity() {
                                                         appearanceDraft = currentAppearanceDraft,
                                                         onApplyAppearanceSetup = { draft ->
                                                             userPreferences.applyAppearanceSetup(
+                                                                appLanguage = draft.appLanguage,
                                                                 themeMode = draft.themeMode,
                                                                 dynamicColor = draft.dynamicColor,
                                                                 colorStyleEnabled = draft.colorStyleEnabled,
                                                                 bottomNavBarStyle = draft.bottomNavBarStyle,
                                                                 illustCompactCard = draft.illustCompactCard,
+                                                                waterfallColumnsPortrait = draft.waterfallColumnsPortrait,
+                                                                waterfallColumnsLandscape = draft.waterfallColumnsLandscape,
                                                                 markComplete = false,
                                                             )
                                                         },

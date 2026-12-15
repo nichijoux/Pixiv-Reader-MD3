@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
@@ -82,6 +83,7 @@ import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.extendedColors
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -358,8 +360,11 @@ fun IllustCard(
                         tint = Color.White,
                         modifier = Modifier.size(14.dp),
                     )
+                    val locale = LocalConfiguration.current.locales.let {
+                        if (!it.isEmpty) it[0] else Locale.getDefault()
+                    }
                     Text(
-                        text = formatCount(bookmarkCount),
+                        text = formatCount(bookmarkCount, locale),
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
                     )

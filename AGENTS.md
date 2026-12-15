@@ -99,4 +99,6 @@ app → feature/* → core/detail → core/data → core/network → core/databa
 - 提交前自查：`:app:compileDebugKotlin` + 相关单测。
 - **`git add` 与 `git commit` 必须分开执行**（同一命令链会争 `index.lock`）。
 - **提交信息须分成多行**（避免单行过长导致 GitHub 显示异常）：首行 `feat:`/`fix:`/`docs:` 等简短中文标题（≤50 字），空一行后分点列出本轮改动摘要与验证结果（可用多段 `-m` 传入）。
-- **`CHANGELOG.md` 更新口径**：预发布版按**上一个 tag 到当前 `HEAD`**的差异汇总；正式版按**上一个正式版 tag 到当前 `HEAD`**的差异汇总（同步作为 Release 发布说明与包内离线更新日志来源）。
+- **`CHANGELOG.md` 更新口径**（同步作为 GitHub Release 发布说明与包内离线更新日志来源）：
+  - **正式版（`vX.Y.Z`）**：必须总结**上一个正式版 tag（跳过 `-alpha`/`-beta`/`-rc`）到当前 `HEAD`**的完整差异，合并该周期所有预览版的最终改动，**严禁只写与上一个预览版之间的差量**；撰写前以 `git log <上一正式版tag>..HEAD` 核对全量变更。
+  - **预发布版（`-alpha.N`/`-beta.N`/`-rc.N`）**：按**上一个 tag 到当前 `HEAD`**的差异汇总，说明本轮预览新增与改动。

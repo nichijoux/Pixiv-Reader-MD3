@@ -22,7 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
@@ -524,29 +524,32 @@ fun PixivNavGraph(
         }
         composable(ROUTE_APPEARANCE_SETUP) {
             val scope = rememberCoroutineScope()
-            val resources = LocalResources.current
+            val activity = LocalActivity.current
             var saving by remember { mutableStateOf(false) }
-            var errorMessage by remember { mutableStateOf<String?>(null) }
+            var errorMessageRes by remember { mutableStateOf<Int?>(null) }
             AppearanceSetupScreen(
                 mode = AppearanceSetupMode.SETTINGS,
                 initialDraft = appearanceDraft,
                 saving = saving,
-                errorMessage = errorMessage,
+                errorMessageRes = errorMessageRes,
                 onBack = navigator::back,
                 onApply = { draft ->
                     if (saving) return@AppearanceSetupScreen
+                    val languageChanged = draft.appLanguage != appearanceDraft.appLanguage
                     saving = true
-                    errorMessage = null
+                    errorMessageRes = null
                     scope.launch {
-                        runCatching { onApplyAppearanceSetup(draft) }
-                            .onSuccess {
-                                saving = false
-                                navigator.back()
-                            }
-                            .onFailure {
-                                saving = false
-                                errorMessage = resources.getString(OnboardingR.string.appearance_setup_save_failed)
-                            }
+                        try {
+                            onApplyAppearanceSetup(draft)
+                            saving = false
+                            navigator.back()
+                            if (languageChanged) activity?.recreate()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            saving = false
+                            errorMessageRes = OnboardingR.string.appearance_setup_save_failed
+                        }
                     }
                 },
             )

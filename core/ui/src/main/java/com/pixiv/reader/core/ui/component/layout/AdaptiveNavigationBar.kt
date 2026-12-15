@@ -57,11 +57,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ui.theme.LocalColorStyleEnabled
 import com.pixiv.reader.core.ui.theme.resolveAccent
@@ -406,6 +409,70 @@ private fun rememberNavIndicatorColors(
     }
 }
 
+/**
+ * 手机端底部导航栏本体（贴边栏 / 悬浮胶囊统一入口），供 [AdaptiveNavScaffold] 与外观风格向导共用。
+ * [applyWindowInsets] 为 false 时不附加系统导航栏安全区内边距（用于预览容器）。
+ */
+@Composable
+fun AdaptiveBottomBar(
+    items: List<AdaptiveNavItem>,
+    selectedRoute: String?,
+    onSelect: (String) -> Unit,
+    style: BottomNavBarStyle,
+    modifier: Modifier = Modifier,
+    applyWindowInsets: Boolean = true,
+    panelAction: BottomBarPanelAction? = null,
+    panelState: BottomBarPanelState? = null,
+    panelEnabled: Boolean = false,
+    onDockedHeightChanged: ((Int) -> Unit)? = null,
+) {
+    if (items.isEmpty()) return
+    val haptic = rememberHapticCue()
+    val effectivePanelState = panelState ?: rememberBottomBarPanelState(selectedRoute, panelEnabled)
+    val navInsetModifier = if (applyWindowInsets) {
+        Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
+    } else {
+        Modifier
+    }
+    when (style) {
+        BottomNavBarStyle.DOCKED -> SlidingIndicatorNavigationBar(
+            items = items,
+            selectedRoute = selectedRoute,
+            onSelect = onSelect,
+            haptic = haptic,
+            applyWindowInsets = applyWindowInsets,
+            modifier = modifier.then(
+                if (onDockedHeightChanged != null) {
+                    Modifier.onSizeChanged { onDockedHeightChanged(it.height) }
+                } else {
+                    Modifier
+                },
+            ),
+        )
+        BottomNavBarStyle.FLOATING_CAPSULE -> FloatingBottomBar(
+            action = panelAction,
+            panelState = effectivePanelState,
+            enabled = panelEnabled,
+            modifier = modifier,
+            navInsetModifier = navInsetModifier,
+        ) {
+            NavBarSliderTrack(
+                items = items,
+                selectedRoute = selectedRoute,
+                onSelect = { route ->
+                    effectivePanelState.dismiss()
+                    onSelect(route)
+                },
+                haptic = haptic,
+                floating = true,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(FloatingNavInnerPadding),
+            )
+        }
+    }
+}
+
 /** 自绘贴边底栏：整栏唯一滑块支持点按跨项弹性位移与按住跟手横滑预览。 */
 @Composable
 internal fun SlidingIndicatorNavigationBar(
@@ -414,6 +481,7 @@ internal fun SlidingIndicatorNavigationBar(
     onSelect: (String) -> Unit,
     haptic: (PixivHaptics.HapticCue) -> Unit,
     modifier: Modifier = Modifier,
+    applyWindowInsets: Boolean = true,
 ) {
     if (items.isEmpty()) return
     val colorScheme = MaterialTheme.colorScheme
@@ -438,7 +506,13 @@ internal fun SlidingIndicatorNavigationBar(
                 floating = false,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .windowInsetsPadding(NavigationBarDefaults.windowInsets),
+                    .then(
+                        if (applyWindowInsets) {
+                            Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
         }
     }

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="400dp"
+    android:height="280dp"
+    android:viewportWidth="400"
+    android:viewportHeight="280">
+
+    <!-- Warm sunset sky gradient -->
+    <path android:pathData="M0,0 L400,0 L400,280 L0,280 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="200"
+                android:startY="0"
+                android:endX="200"
+                android:endY="210"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF3B4C8B" />
+                <item android:offset="0.45" android:color="#FFB86B92" />
+                <item android:offset="0.82" android:color="#FFF6A67E" />
+                <item android:offset="1.0" android:color="#FFFFD7A8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Sun glow halo -->
+    <path android:pathData="M292,98 m-54,0 a54,54 0 1,0 108,0 a54,54 0 1,0 -108,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="292"
+                android:centerY="98"
+                android:gradientRadius="54"
+                android:type="radial">
+                <item android:offset="0.0" android:color="#CCFFF4D2" />
+                <item android:offset="0.55" android:color="#4DFFD599" />
+                <item android:offset="1.0" android:color="#00FFD599" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Sun disc -->
+    <path
+        android:fillColor="#FFFFF6DC"
+        android:pathData="M292,98 m-22,0 a22,22 0 1,0 44,0 a22,22 0 1,0 -44,0" />
+
+    <!-- Soft clouds -->
+    <path
+        android:fillColor="#4DFFE8D6"
+        android:pathData="M56,74 C70,62 96,62 112,72 C126,64 148,68 158,80 L48,80 Z" />
+    <path
+        android:fillColor="#38FFFFFF"
+        android:pathData="M188,52 C202,42 224,44 236,52 C246,48 262,50 268,58 L180,58 Z" />
+
+    <!-- Distant mountain silhouette -->
+    <path
+        android:fillColor="#FF6B5B8E"
+        android:pathData="M0,186 L68,142 L134,168 L216,126 L296,164 L356,144 L400,162 L400,280 L0,280 Z" />
+
+    <!-- Foreground coastal hills -->
+    <path android:pathData="M0,210 Q95,162 194,196 Q292,228 400,178 L400,280 L0,280 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="200"
+                android:startY="172"
+                android:endX="200"
+                android:endY="280"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF3D396B" />
+                <item android:offset="1.0" android:color="#FF1E1E3F" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Sea water horizon band & shimmer -->
+    <path
+        android:fillColor="#FF252952"
+        android:pathData="M0,224 L400,224 L400,280 L0,280 Z" />
+    <path
+        android:fillColor="#66FFD29D"
+        android:pathData="M242,232 L342,232 L334,237 L250,237 Z" />
+    <path
+        android:fillColor="#4DFFD29D"
+        android:pathData="M258,244 L326,244 L320,248 L264,248 Z" />
+    <path
+        android:fillColor="#33FFD29D"
+        android:pathData="M272,256 L312,256 L308,259 L276,259 Z" />
+
+    <!-- Subtle stars -->
+    <path
+        android:fillColor="#CCFFFFFF"
+        android:pathData="M78,34 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M142,24 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0 M344,40 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+</vector>

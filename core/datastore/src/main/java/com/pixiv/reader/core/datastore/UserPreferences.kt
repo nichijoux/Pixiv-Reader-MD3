@@ -250,22 +250,31 @@ class UserPreferences @Inject constructor(
 
     /** 一次性批量提交外观向导所选风格并同步 MMKV 启动镜像，避免逐项写入引起多次重组。 */
     suspend fun applyAppearanceSetup(
+        appLanguage: String,
         themeMode: ThemeMode,
         dynamicColor: Boolean,
         colorStyleEnabled: Boolean,
         bottomNavBarStyle: BottomNavBarStyle,
         illustCompactCard: Boolean,
+        waterfallColumnsPortrait: Int,
+        waterfallColumnsLandscape: Int,
         markComplete: Boolean,
     ) {
+        val safePortrait = waterfallColumnsPortrait.takeIf { it == 0 || it in 2..6 } ?: 0
+        val safeLandscape = waterfallColumnsLandscape.takeIf { it == 0 || it in 2..6 } ?: 0
         context.dataStore.edit { prefs ->
+            prefs[KEY_APP_LANGUAGE] = appLanguage
             prefs[KEY_THEME_MODE] = themeMode.value
             prefs[KEY_DYNAMIC_COLOR] = dynamicColor
             prefs[KEY_COLOR_STYLE] = colorStyleEnabled
             prefs[KEY_BOTTOM_NAV_BAR_STYLE] = bottomNavBarStyle.value
             prefs[KEY_ILLUST_COMPACT_CARD] = illustCompactCard
+            prefs[KEY_WATERFALL_COLUMNS_PORTRAIT] = safePortrait
+            prefs[KEY_WATERFALL_COLUMNS_LANDSCAPE] = safeLandscape
             if (markComplete) prefs[KEY_APPEARANCE_SETUP_COMPLETE] = true
         }
         openStartupMmkv(context)?.let { kv ->
+            kv.encode(KEY_APP_LANGUAGE.name, appLanguage)
             kv.encode(KEY_THEME_MODE.name, themeMode.value)
             kv.encode(KEY_DYNAMIC_COLOR.name, dynamicColor)
             kv.encode(KEY_COLOR_STYLE.name, colorStyleEnabled)
