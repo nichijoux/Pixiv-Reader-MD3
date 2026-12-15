@@ -1,6 +1,8 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 /** 下载范围键派生：区分同一小说的单本/整系列/部分分册下载索引条目。 */
@@ -20,12 +22,14 @@ class NovelScopeKeyTest {
     @Test
     fun largeSelectionKeepsWorkerInputConstant() {
         val ids = (1L..5000L).toList()
-        val large = NovelExportQueue.exportInput(1L, 42L, ids, NovelExportFormat.TXT)
-        assertEquals(NovelExportQueue.exportInput(1L, 42L, listOf(1L), NovelExportFormat.TXT), large)
+        val scope = novelScopeKey(42L, ids)
+        val large = NovelExportQueue.exportInput(1L, 42L, scope, NovelExportFormat.TXT)
+        assertEquals(scope, large.getString(NovelExportWorker.KEY_SCOPE))
+        assertEquals(novelScopeKey(42L, listOf(1L)).length, scope.length)
         assertEquals(true, large.getBoolean(NovelExportWorker.KEY_PARTIAL, false))
         assertEquals(null, large.getLongArray(NovelExportWorker.KEY_CHAPTER_IDS))
         assertEquals(ids, NovelExportQueue.retryChapterIds("""{"chapterIds":$ids}"""))
-        val full = NovelExportQueue.exportInput(1L, 42L, emptyList(), NovelExportFormat.TXT)
+        val full = NovelExportQueue.exportInput(1L, 42L, "series", NovelExportFormat.TXT)
         assertEquals(false, full.getBoolean(NovelExportWorker.KEY_PARTIAL, true))
     }
 
@@ -54,7 +58,27 @@ class NovelScopeKeyTest {
     }
 
     @Test
-    fun `partial download uses partial key`() {
-        assertEquals("partial", novelScopeKey(seriesId = 42L, chapterIds = listOf(7L, 8L)))
+    fun partialExportsAreKeyedBySeriesAndSelectedSet() {
+        val scope = novelScopeKey(42L, listOf(7L, 8L))
+        assertEquals(scope, novelScopeKey(42L, listOf(8L, 7L, 8L)))
+        assertNotEquals(scope, novelScopeKey(42L, listOf(9L, 10L)))
+        assertNotEquals(scope, novelScopeKey(43L, listOf(7L, 8L)))
+        assertNotEquals(scope, LEGACY_PARTIAL_SCOPE)
+    }
+
+    @Test
+    fun partialRetryRejectsMismatchedPayloadAndPreservesLegacySelection() {
+        val entry = DownloadEntryEntity(
+            targetId = 1L, targetType = "novel", seriesId = 42L,
+            scopeKey = novelScopeKey(42L, listOf(7L, 8L)),
+            payloadJson = """{"chapterIds":[7,8]}""",
+        )
+        assertEquals(listOf(7L, 8L), NovelExportQueue.partialChapterIds(entry))
+        assertEquals(null, NovelExportQueue.partialChapterIds(entry.copy(payloadJson = """{"chapterIds":[7]}""")))
+        val legacy = entry.copy(scopeKey = "partial")
+        assertEquals(listOf(7L, 8L), NovelExportQueue.partialChapterIds(legacy))
+        val input = NovelExportQueue.exportInput(1L, 42L, legacy.scopeKey, NovelExportFormat.TXT)
+        assertEquals("partial", input.getString(NovelExportWorker.KEY_SCOPE))
+        assertEquals(true, input.getBoolean(NovelExportWorker.KEY_PARTIAL, false))
     }
 }

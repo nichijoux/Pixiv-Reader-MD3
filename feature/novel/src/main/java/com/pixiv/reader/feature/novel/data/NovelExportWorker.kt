@@ -48,7 +48,12 @@ class NovelExportWorker(
         val entryPoint = EntryPointAccessors.fromApplication(applicationContext, NovelExportWorkerEntryPoint::class.java)
         val novelExporter = entryPoint.novelExporter()
         val claimRegistry = entryPoint.downloadClaimRegistry()
-        val scopeKey = if (partial) "partial" else novelScopeKey(seriesId, legacyIds)
+        // 兼容两代已入队的分册任务：仅保存 partial 标记，或直接携带章节列表。
+        val scopeKey = when {
+            partial -> inputData.getString(KEY_SCOPE) ?: LEGACY_PARTIAL_SCOPE
+            seriesId != null && legacyIds != null -> LEGACY_PARTIAL_SCOPE
+            else -> novelScopeKey(seriesId, null)
+        }
         val artifactKey = ArtifactKey.novel(novelId, format.name, scopeKey)
         val outcome = claimRegistry.withClaim(artifactKey) {
             entryPoint.downloadAccountGuard().run(tags, "novel", novelId, format.name, scopeKey) {
@@ -61,14 +66,18 @@ class NovelExportWorker(
                         if (seriesId == null || entry.seriesId != seriesId || entry.activeBatchId != null) {
                             return@run Result.failure()
                         }
-                        val ids = NovelExportQueue.retryChapterIds(entry.payloadJson)
+                        val ids = NovelExportQueue.partialChapterIds(entry)
                         if (ids == null) {
                             dao.upsert(entry.copy(status = DownloadEntryEntity.STATUS_FAILED, updatedAt = System.currentTimeMillis()))
                             return@run Result.failure()
                         }
                         ids
                     } else legacyIds
-                    novelExporter.exportResumable(novelId, format, seriesId, chapterIds, failure = failure).getOrThrow()
+                    novelExporter.exportResumable(
+                        novelId, format, seriesId, chapterIds,
+                        failure = failure,
+                        legacyPartial = scopeKey == LEGACY_PARTIAL_SCOPE,
+                    ).getOrThrow()
                     Result.success()
                 } catch (e: CancellationException) {
                     // 协程取消（用户删除任务 / Worker 被系统停止）：不能当失败重试，否则会「复活」已删除的导出条目
@@ -93,5 +102,6 @@ class NovelExportWorker(
         const val KEY_FORMAT = "format"
         const val KEY_CHAPTER_IDS = "chapterIds"
         const val KEY_PARTIAL = "partial"
+        const val KEY_SCOPE = "scopeKey"
     }
 }

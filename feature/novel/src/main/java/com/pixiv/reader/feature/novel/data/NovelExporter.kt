@@ -35,22 +35,24 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
-/**
- * 下载范围键：区分同一小说（同 targetId+format）的不同下载范围，避免互相顶替索引条目。
- * 单本=""；整系列="series"；部分分册="partial"。
- */
+internal const val LEGACY_PARTIAL_SCOPE = "partial"
+
+// 导出以系列目录排序；同一组选章不因点选顺序或重复 ID 生成多份记录。
 internal fun novelScopeKey(seriesId: Long?, chapterIds: List<Long>?): String = when {
     seriesId == null || seriesId <= 0L -> ""
     chapterIds.isNullOrEmpty() -> "series"
-    else -> "partial"
+    else -> "partial_${selectionDigest(seriesId, chapterIds.distinct().sorted())}"
 }
 
 // 系列目录、选章或顺序变化后不能复用旧成品。单本仍兼容升级前的标记。
 internal fun committedMarkerName(seriesId: Long?, orderedIds: List<Long>): String {
     if (seriesId == null || seriesId <= 0L) return ".committed_path"
+    return ".committed_path_${selectionDigest(seriesId, orderedIds)}"
+}
+
+private fun selectionDigest(seriesId: Long, orderedIds: List<Long>): String {
     val selection = orderedIds.joinToString(",", prefix = "$seriesId:")
-    val digest = MessageDigest.getInstance("SHA-256").digest(selection.toByteArray()).toHexString()
-    return ".committed_path_$digest"
+    return MessageDigest.getInstance("SHA-256").digest(selection.toByteArray()).toHexString()
 }
 
 /**
@@ -87,12 +89,13 @@ class NovelExporter @Inject constructor(
         chapterIds: List<Long>? = null,
         activeBatchId: Long? = null,
         failure: DownloadFailure = DownloadFailure.FINAL,
+        legacyPartial: Boolean = false,
     ): Result<String> = withContext(Dispatchers.IO) {
         Log.d(
             TAG,
             "exportResumable 开始 novelId=$novelId format=$format seriesId=$seriesId chapterIds=$chapterIds"
         )
-        val scopeKey = novelScopeKey(seriesId, chapterIds)
+        val scopeKey = if (legacyPartial) LEGACY_PARTIAL_SCOPE else novelScopeKey(seriesId, chapterIds)
         markDownloading(novelId, format, seriesId, scopeKey, activeBatchId)
         runCatching {
             val (chapters, coverNovel) = loadChaptersWithCache(
@@ -145,7 +148,8 @@ class NovelExporter @Inject constructor(
                 chapters.size,
                 scopeKey,
             )
-            storage.cleanupReplaced(existingOwnPath, localPath)
+            // 老版记录没有选章标识，旧路径可能属于另一组分册。
+            if (scopeKey != LEGACY_PARTIAL_SCOPE) storage.cleanupReplaced(existingOwnPath, localPath)
             cache.deleteRecursively()
             ExportResult(localPath, coverNovel, chapters.size)
         }.onSuccess { result ->
