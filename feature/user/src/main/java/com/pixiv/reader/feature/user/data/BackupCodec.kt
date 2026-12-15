@@ -94,7 +94,7 @@ object BackupCodec {
             title = title,
             coverUrl = coverUrl,
             payloadJson = payloadJson,
-            viewedAt = viewedAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
+            viewedAt = viewedAt.coerceAtLeast(0L),
         )
     }
 
@@ -117,7 +117,7 @@ object BackupCodec {
             title = title,
             coverUrl = coverUrl,
             payloadJson = payloadJson,
-            addedAt = addedAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
+            addedAt = addedAt.coerceAtLeast(0L),
         )
     }
 
@@ -132,7 +132,7 @@ object BackupCodec {
         return SearchHistoryEntity(
             id = 0L,
             keyword = kw,
-            searchedAt = searchedAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
+            searchedAt = searchedAt.coerceAtLeast(0L),
         )
     }
 
@@ -157,7 +157,7 @@ object BackupCodec {
             chapterOrder = chapterOrder.coerceAtLeast(0),
             charOffset = charOffset.coerceAtLeast(0),
             percentage = percentage.coerceIn(0, 100),
-            updatedAt = updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
+            updatedAt = updatedAt.coerceAtLeast(0L),
             sourceKey = "",
         )
     }

@@ -8,6 +8,29 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class BackupCodecTest {
+    @Test
+    fun historyMergeKeepsNewestPerTypeAndIdRegardlessOfOrder() {
+        val local = mapOf(("novel" to 1L) to 10L, ("novel" to 2L) to 20L)
+        val rows = listOf(
+            BackupHistoryItem("novel", 1L, viewedAt = 9),
+            BackupHistoryItem("novel", 2L, viewedAt = 20),
+            BackupHistoryItem("illust", 1L, viewedAt = 8),
+            BackupHistoryItem("illust", 1L, viewedAt = 7),
+        ).mapNotNull { it.toEntityOrNull() }
+        for (input in listOf(rows, rows.reversed())) {
+            assertEquals(listOf(rows[2]), input.newerRecords(local, { it.targetType to it.targetId }, { it.viewedAt }))
+        }
+    }
+
+    @Test
+    fun missingTimestampCannotOverrideLocalRecord() {
+        val search = BackupSearchHistoryItem("cat").toEntityOrNull()!!
+        val rows = listOf(search, search.copy(searchedAt = 12))
+        assertEquals(0L, search.searchedAt)
+        assertEquals(0L, BackupReadLaterItem("novel", 1L).toEntityOrNull()!!.addedAt)
+        assertEquals(listOf(rows.last()), rows.newerRecords(mapOf("cat" to 10L), { it.keyword }, { it.searchedAt }))
+    }
+
 
     @Test
     fun `round-trip preserves preferences and records`() {

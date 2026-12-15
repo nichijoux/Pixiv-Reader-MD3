@@ -9,8 +9,13 @@ import androidx.room.Transaction
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import kotlinx.coroutines.flow.Flow
 
+data class TargetTimestamp(val targetType: String, val targetId: Long, val timestamp: Long)
+
 @Dao
 interface BrowseHistoryDao {
+    @Query("SELECT targetType, targetId, MAX(viewedAt) AS timestamp FROM browse_history GROUP BY targetType, targetId")
+    suspend fun latestTimestamps(): List<TargetTimestamp>
+
 
     @Query("SELECT * FROM browse_history ORDER BY viewedAt DESC LIMIT :limit")
     fun observeRecent(limit: Int = 100): Flow<List<BrowseHistoryEntity>>

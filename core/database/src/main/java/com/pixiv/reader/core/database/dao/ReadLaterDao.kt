@@ -17,6 +17,9 @@ data class ReadLaterTargetRow(
 
 @Dao
 interface ReadLaterDao {
+    @Query("SELECT targetType, targetId, addedAt AS timestamp FROM read_later")
+    suspend fun latestTimestamps(): List<TargetTimestamp>
+
 
     @Query("SELECT * FROM read_later ORDER BY addedAt DESC")
     fun observeAll(): Flow<List<ReadLaterEntity>>

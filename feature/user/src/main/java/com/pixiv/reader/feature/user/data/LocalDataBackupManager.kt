@@ -28,6 +28,15 @@ data class BackupSummary(
     val totalRecords: Int get() = historyCount + readLaterCount + searchHistoryCount + readingProgressCount
 }
 
+// 同键备份只比较最新一条，时间相同保留本地快照，避免导入顺序影响结果。
+internal fun <T, K> List<T>.newerRecords(
+    local: Map<K, Long>,
+    key: (T) -> K,
+    timestamp: (T) -> Long,
+): List<T> = groupingBy(key).reduce { _, previous, next ->
+    if (timestamp(next) > timestamp(previous)) next else previous
+}.filter { (id, item) -> timestamp(item) > (local[id] ?: Long.MIN_VALUE) }.values.toList()
+
 @Singleton
 class LocalDataBackupManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -85,9 +94,22 @@ class LocalDataBackupManager @Inject constructor(
             val progressEntities = doc.readingProgress.orEmpty().mapNotNull { it.toEntityOrNull() }
 
             database.withTransaction {
-                historyEntities.forEach { browseHistoryDao.replaceTop(it) }
-                readLaterEntities.forEach { readLaterDao.replaceTop(it) }
-                searchEntities.forEach { searchHistoryDao.replaceTop(it) }
+                if (historyEntities.isNotEmpty()) {
+                    val local = browseHistoryDao.latestTimestamps().associate { (it.targetType to it.targetId) to it.timestamp }
+                    historyEntities.newerRecords(local, { it.targetType to it.targetId }, { it.viewedAt })
+                        .forEach { browseHistoryDao.replaceTop(it) }
+                }
+                if (readLaterEntities.isNotEmpty()) {
+                    val local = readLaterDao.latestTimestamps().associate { (it.targetType to it.targetId) to it.timestamp }
+                    readLaterEntities.newerRecords(local, { it.targetType to it.targetId }, { it.addedAt })
+                        .forEach { readLaterDao.replaceTop(it) }
+                }
+                if (searchEntities.isNotEmpty()) {
+                    val local = searchHistoryDao.getAll().groupBy { it.keyword }
+                        .mapValues { (_, rows) -> rows.maxOf { it.searchedAt } }
+                    searchEntities.newerRecords(local, { it.keyword }, { it.searchedAt })
+                        .forEach { searchHistoryDao.replaceTop(it) }
+                }
                 if (progressEntities.isNotEmpty()) readingProgressDao.mergeOnlineProgress(progressEntities)
                 doc.preferences?.let { userPreferences.importBackupSnapshot(it) }
             }
