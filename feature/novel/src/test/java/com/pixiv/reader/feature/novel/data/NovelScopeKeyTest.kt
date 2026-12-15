@@ -6,6 +6,18 @@ import org.junit.Test
 /** 下载范围键派生：区分同一小说的单本/整系列/部分分册下载索引条目。 */
 class NovelScopeKeyTest {
     @Test
+    fun committedFileRequiresSameSeriesAndOrderedChapters() {
+        val original = committedMarkerName(42L, listOf(1L, 23L))
+        assertEquals(original, committedMarkerName(42L, listOf(1L, 23L)))
+        for (other in listOf(listOf(12L, 3L), listOf(23L, 1L), listOf(1L, 23L, 24L))) {
+            org.junit.Assert.assertNotEquals(original, committedMarkerName(42L, other))
+        }
+        org.junit.Assert.assertNotEquals(original, committedMarkerName(43L, listOf(1L, 23L)))
+        org.junit.Assert.assertNotEquals(".committed_path", original)
+        assertEquals(".committed_path", committedMarkerName(null, listOf(1L)))
+    }
+
+    @Test
     fun largeSelectionKeepsWorkerInputConstant() {
         val ids = (1L..5000L).toList()
         val large = NovelExportQueue.exportInput(1L, 42L, ids, NovelExportFormat.TXT)

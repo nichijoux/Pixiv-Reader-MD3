@@ -21,6 +21,7 @@ import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.ui.component.card.toCardData
 import com.pixiv.reader.feature.novel.R
 import com.google.gson.Gson
+import java.security.MessageDigest
 import com.zqc.opencc.android.lib.ChineseConverter
 import com.zqc.opencc.android.lib.ConversionType
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -42,6 +43,14 @@ internal fun novelScopeKey(seriesId: Long?, chapterIds: List<Long>?): String = w
     seriesId == null || seriesId <= 0L -> ""
     chapterIds.isNullOrEmpty() -> "series"
     else -> "partial"
+}
+
+// 系列目录、选章或顺序变化后不能复用旧成品。单本仍兼容升级前的标记。
+internal fun committedMarkerName(seriesId: Long?, orderedIds: List<Long>): String {
+    if (seriesId == null || seriesId <= 0L) return ".committed_path"
+    val selection = orderedIds.joinToString(",", prefix = "$seriesId:")
+    val digest = MessageDigest.getInstance("SHA-256").digest(selection.toByteArray()).toHexString()
+    return ".committed_path_$digest"
 }
 
 /**
@@ -101,7 +110,7 @@ class NovelExporter @Inject constructor(
             if (chapters.isEmpty()) error(context.getString(R.string.novel_export_no_chapters))
             val formatted = formatChapters(chapters, simplifyConverter())
             val cache = cacheDir(novelId, format, scopeKey)
-            val committedMarker = File(cache, COMMITTED_PATH_MARKER)
+            val committedMarker = File(cache, committedMarkerName(seriesId, chapters.map { it.first.id }))
             // 写盘后、落库前中断的重跑恢复：若上次已发布文件仍可读，直接复用其路径补写索引，避免 MediaStore 产生重复副本
             val reusedPath = storage.readReusableCommittedPath(committedMarker)
             val existingOwnPath = downloadEntryDao.get("novel", novelId, format.name, scopeKey)?.localPath
@@ -599,6 +608,5 @@ class NovelExporter @Inject constructor(
 
     companion object {
         private const val TAG = "NovelExporter"
-        private const val COMMITTED_PATH_MARKER = ".committed_path"
     }
 }
