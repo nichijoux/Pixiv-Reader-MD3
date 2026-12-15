@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.ThemeMode
@@ -242,6 +243,7 @@ private val LANG_OPTIONS = listOf(
     AppLanguage.ZH to R.string.me_language_chinese,
     AppLanguage.ZH_TW to R.string.me_language_chinese_traditional,
     AppLanguage.EN to R.string.me_language_english,
+    AppLanguage.JA to CoreR.string.core_language_japanese,
 )
 
 @Composable

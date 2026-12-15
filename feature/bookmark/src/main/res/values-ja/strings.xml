@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cd_back">戻る</string>
+    <string name="bookmark_title">マイブックマーク</string>
+    <string name="bookmark_type_illust">イラスト</string>
+    <string name="bookmark_type_novel">小説</string>
+    <string name="bookmark_tag_all">すべて</string>
+    <string name="bookmark_empty">ブックマークはありません</string>
+    <string name="bookmark_restrict_public">公開</string>
+    <string name="bookmark_restrict_private">非公開</string>
+    <string name="bookmark_batch_removed">%1$d 件のブックマークを解除しました</string>
+    <string name="bookmark_batch_updated">%1$d 件のブックマーク設定を更新しました</string>
+    <string name="bookmark_batch_failed">一括操作に失敗しました。しばらくしてから再試行してください</string>
+    <string name="bookmark_batch_remove_title">ブックマークを一括解除</string>
+    <string name="bookmark_batch_remove_message">選択した %1$d 件の作品のブックマークを解除しますか？</string>
+    <string name="bookmark_batch_remove_confirm">ブックマークを解除</string>
+    <string name="bookmark_batch_overwrite_hint">ヒント：保存すると、選択した作品の既存のブックマークタグが選択したタグに上書きされます。</string>
+    <string name="bookmark_tag_empty">このタグにはブックマークがありません</string>
+    <string name="bookmark_clear_tag">すべてのブックマークを表示</string>
+    <string name="bookmark_select_mode_cd">ブックマークを一括管理</string>
+</resources>

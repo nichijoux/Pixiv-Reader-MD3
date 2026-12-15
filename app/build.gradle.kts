@@ -95,7 +95,16 @@ android {
     }
     buildFeatures { compose = true }
 
+    androidResources {
+        localeFilters += listOf(
+            "en", "en-rAU", "en-rCA", "en-rGB", "en-rIN",
+            "ja",
+            "zh", "zh-rCN", "zh-rHK", "zh-rTW",
+        )
+    }
+
     packaging {
+        jniLibs.useLegacyPackaging = true
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "META-INF/gradle/incremental.annotation.processors"

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="viewer_cd_back">戻る</string>
+    <string name="viewer_cd_more">その他</string>
+    <string name="viewer_menu_unbookmark">ブックマークを解除</string>
+    <string name="viewer_menu_bookmark">ブックマーク</string>
+    <string name="viewer_menu_download_original">原画をダウンロード</string>
+    <string name="viewer_cd_unbookmark">ブックマークを解除</string>
+    <string name="viewer_cd_bookmark">ブックマーク</string>
+    <string name="viewer_cd_download_original">原画をダウンロード</string>
+    <string name="viewer_cd_set_wallpaper">壁紙に設定</string>
+    <string name="viewer_wallpaper_confirm_title">壁紙に設定しますか？</string>
+    <string name="viewer_wallpaper_confirm_message">元画像をダウンロードし、現在の壁紙を上書きします。</string>
+    <string name="viewer_cd_view_original">元画像を表示</string>
+    <string name="viewer_ugoira_loading">うごイラ読み込み中…</string>
+    <string name="viewer_msg_load_failed_reason">読み込みに失敗しました：%1$s</string>
+    <string name="viewer_msg_ugoira_load_failed">うごイラの読み込みに失敗しました</string>
+    <string name="viewer_msg_wallpaper_setting">壁紙を設定中…</string>
+    <string name="viewer_msg_wallpaper_set">壁紙に設定しました</string>
+    <string name="viewer_msg_wallpaper_failed_generic">壁紙の設定に失敗しました</string>
+    <string name="viewer_msg_download_started">ダウンロードを開始しています…</string>
+    <string name="viewer_msg_switched_preview">プレビューに切り替えました</string>
+    <string name="viewer_msg_loaded_original">元画像を読み込みました</string>
+    <string name="viewer_msg_ugoira_export_started">エクスポートキューに追加しました</string>
+    <string name="viewer_gif_export_mp4">MP4 動画</string>
+    <string name="viewer_gif_export_mp4_desc">汎用動画。そのまま再生できます</string>
+    <string name="viewer_gif_export_zip">ZIP フレームパック</string>
+    <string name="viewer_gif_export_zip_desc">元フレームと遅延データ</string>
+    <string name="viewer_gif_export_gif">GIF アニメ</string>
+    <string name="viewer_gif_export_gif_desc">アニメ形式。同時にアルバムへ保存します</string>
+    <string name="viewer_menu_orientation_section">閲覧方向</string>
+    <string name="viewer_orientation_horizontal">横方向にページめくり</string>
+    <string name="viewer_orientation_vertical">縦ページ送り</string>
+    <string name="viewer_orientation_seamless">シームレス縦スクロール</string>
+    <string name="viewer_menu_volume_key_paging">音量キーでページ送り</string>
+    <string name="viewer_menu_tap_paging">両端をタップしてページ切替</string>
+    <string name="viewer_cd_scrubber_expand">ページ進捗を展開</string>
+    <string name="viewer_cd_scrubber_collapse">ページ進捗を折りたたむ</string>
+    <string name="viewer_hint_title">画像表示のジェスチャーヒント</string>
+    <string name="viewer_hint_zoom_menu">ピンチまたはダブルタップで拡大、タップでツールバーの表示切替、長押しでショートカットメニューを開きます</string>
+    <string name="viewer_hint_seamless">上下にシームレスに連続閲覧。ピンチでキャンバス全体を拡大し自由にドラッグできます</string>
+    <string name="viewer_hint_ugoira">うごイラを自動再生。ダウンロードをタップすると GIF、MP4、ZIP で書き出せます</string>
+    <string name="viewer_hint_multipage">スワイプでページめくり。下部のページ番号ボタンをタップするとサムネイルを展開してすばやく移動できます</string>
+    <string name="viewer_hint_paging_options">右上メニューで両端タップによるページめくりと音量キーでのページめくりを有効にできます</string>
+    <string name="viewer_hint_pull_dismiss">拡大していないとき、画像を下にスワイプするとビューアーをすばやく閉じられます</string>
+</resources>

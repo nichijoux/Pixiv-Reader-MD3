@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="core_ranking_pick_date">日付を選択</string>
+    <string name="core_ranking_back_to_latest">最新ランキング</string>
+    <string name="core_ranking_history_hint">過去のランキング · タップして変更</string>
+</resources>

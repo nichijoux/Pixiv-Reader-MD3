@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_recommend">おすすめ</string>
+    <string name="home_follow">フォロー</string>
+    <string name="home_for_you">あなたへのおすすめ</string>
+    <string name="home_search_placeholder">イラスト、マンガ、小説を検索</string>
+    <string name="home_cd_notifications">通知</string>
+    <string name="home_empty">おすすめ作品はありません</string>
+    <string name="home_pane_placeholder">作品を選択して詳細を表示</string>
+</resources>

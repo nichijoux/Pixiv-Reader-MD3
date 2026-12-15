@@ -7,6 +7,7 @@ object AppLanguage {
     const val ZH = "zh"
     const val ZH_TW = "zh-TW"
     const val EN = "en"
+    const val JA = "ja"
 }
 
 /** [AppLanguage.SYSTEM] 返回 null，表示沿用系统 Locale 不强制覆盖。 */
@@ -14,6 +15,7 @@ fun localeFor(appLanguage: String): Locale? = when (appLanguage) {
     AppLanguage.ZH -> Locale.forLanguageTag("zh")
     AppLanguage.ZH_TW -> Locale.forLanguageTag("zh-TW")
     AppLanguage.EN -> Locale.forLanguageTag("en")
+    AppLanguage.JA -> Locale.JAPANESE
     else -> null
 }
 

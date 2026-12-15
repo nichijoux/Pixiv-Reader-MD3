@@ -84,6 +84,7 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
@@ -219,8 +220,8 @@ fun ReaderRoute(
     // 简繁转换区仅应用语言为中文（简体/繁体）时显示
     val systemLanguage = LocalConfiguration.current.locales[0].language
     val showChineseConvert = when (prefs.appLanguage) {
-        "zh", "zh-TW" -> true
-        "en" -> false
+        AppLanguage.ZH, AppLanguage.ZH_TW -> true
+        AppLanguage.EN, AppLanguage.JA -> false
         else -> systemLanguage.startsWith("zh")
     }
 

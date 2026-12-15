@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="comic_title">pixiv マンガ</string>
+    <string name="comic_cd_back">戻る</string>
+    <string name="comic_load_failed_reason">読み込みに失敗しました：%1$s</string>
+    <string name="comic_load_failed">読み込みに失敗しました。再試行</string>
+    <string name="comic_locked_toast">有料チャプターのため、現在閲覧できません</string>
+    <string name="comic_tab_top">更新</string>
+    <string name="comic_tab_ranking">ランキング</string>
+    <string name="comic_cd_search">検索</string>
+    <string name="comic_cd_banner">イベントバナー</string>
+    <string name="comic_ranking_mode_weekly">週間ランキング</string>
+    <string name="comic_ranking_mode_popularity">人気</string>
+    <string name="comic_section_recent">最近の更新</string>
+    <string name="comic_stories_count">%1$d話</string>
+    <string name="comic_empty_recent">更新はありません</string>
+    <string name="comic_empty_ranking">作品はありません</string>
+    <string name="comic_work_episodes">チャプター</string>
+    <string name="comic_work_order_cd">並び替えを切替</string>
+    <string name="comic_likes_count">%1$s いいね</string>
+    <string name="comic_locked_badge">有料</string>
+    <string name="comic_not_publishing">非公開</string>
+    <string name="comic_work_read_first">第1話から読む</string>
+    <string name="comic_empty_episodes">チャプターはありません</string>
+    <string name="comic_reader_page_error">読み込みに失敗しました</string>
+    <string name="comic_reader_page_retry">再試行</string>
+    <string name="comic_reader_page_indicator">%1$d / %2$d</string>
+    <string name="comic_reader_progress">ページ進捗</string>
+    <string name="comic_reader_progress_expand">ページ進捗を展開、%1$s</string>
+    <string name="comic_reader_progress_collapse">ページ進捗を折りたたむ、%1$s</string>
+    <string name="comic_reader_next">次の話</string>
+    <string name="comic_reader_next_episode">次の話：%1$s</string>
+    <string name="comic_reader_ended">最新話です</string>
+    <string name="comic_search_hint">マンガを検索</string>
+    <string name="comic_search_action">検索</string>
+    <string name="comic_search_empty">作品が見つかりません</string>
+    <string name="comic_search_cd_clear">クリア</string>
+</resources>

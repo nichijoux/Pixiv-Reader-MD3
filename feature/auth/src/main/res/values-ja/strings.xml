@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_tagline">イラストと小説を快適に閲覧</string>
+    <string name="auth_got_it">了解</string>
+    <string name="auth_login_button">Pixiv にログイン</string>
+    <string name="auth_register_button">仮アカウントを登録</string>
+    <string name="auth_terms_hint">ログインすると Pixiv 利用規約に同意したものとみなされます。\nログインページが開けない場合はネットワークをご確認ください。</string>
+    <string name="auth_error_missing_code">認証コードがありません。再試行してください</string>
+    <string name="auth_error_missing_verifier">ログイン状態の有効期限が切れました。再ログインしてください</string>
+    <string name="auth_error_server_rejected">ログインがサーバーに拒否されました（%1$d）：%2$s</string>
+    <string name="auth_error_network">ネットワークエラーです。ネットワークをご確認ください</string>
+    <string name="auth_token_title">Refresh Token でログイン</string>
+    <string name="auth_token_label">Refresh Token</string>
+    <string name="auth_token_hint">ご自身のトークンのみ入力してください。他人と共有しないでください。</string>
+    <string name="auth_token_rejected">このトークンではログインできません。トークンを確認するか、Web ログインに切り替えてください。</string>
+    <string name="auth_cancel">キャンセル</string>
+    <string name="auth_network">ネットワーク設定</string>
+    <string name="auth_resume">%1$s（%2$s）でログイン</string>
+</resources>

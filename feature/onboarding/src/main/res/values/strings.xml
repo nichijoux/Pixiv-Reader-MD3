@@ -149,6 +149,7 @@
     <string name="appearance_setup_language_zh_tw_desc">繁体中文界面</string>
     <string name="appearance_setup_language_en">English</string>
     <string name="appearance_setup_language_en_desc">英文界面</string>
+    <string name="appearance_setup_language_ja_desc">日语界面</string>
 
     <string name="appearance_setup_theme_subtitle">对比浅色与深色模式下的作品卡片与表面层次，也可选择跟随系统。</string>
     <string name="appearance_setup_dynamic_subtitle">对比 Pixiv 经典蓝与系统壁纸提取的 Material You 主题色板。</string>

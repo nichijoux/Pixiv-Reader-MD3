@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="core_comment_title">コメント（%1$d）</string>
+    <string name="core_comment_back_to_detail">詳細に戻る</string>
+    <string name="core_comment_empty">コメントはまだありません</string>
+    <string name="comment_placeholder">何か書いてみる…</string>
+    <string name="comment_send">投稿</string>
+    <string name="comment_emoji_panel">絵文字</string>
+    <string name="comment_keyboard">キーボード</string>
+    <string name="comment_emoji_title">テキスト絵文字</string>
+    <string name="comment_stamp_title">スタンプ</string>
+    <string name="comment_stamp_cd">スタンプ</string>
+    <string name="comment_stamp_empty">スタンプはまだありません</string>
+    <string name="comment_anonymous_user">匿名ユーザー</string>
+    <string name="comment_reply">返信</string>
+    <string name="comment_reply_expand">%1$d件の返信を展開</string>
+    <string name="comment_reply_prefix">\@%1$s への返信：</string>
+    <string name="comment_sort_newest_first">新着順</string>
+    <string name="comment_sort_oldest_first">古い順</string>
+    <string name="comment_delete_title">コメントを削除しますか？</string>
+    <string name="comment_delete_message">削除すると元に戻せません。</string>
+    <string name="comment_emoji_cd">コメント絵文字</string>
+    <string name="comment_translate_failed">翻訳に失敗しました。ネットワーク接続を確認してください</string>
+    <string name="comment_filtered_hidden">フィルタリング済みのコメント %1$d 件を非表示にしました</string>
+    <string name="comment_filtered_showing">フィルタリング済みコメント %1$d 件を表示中</string>
+    <string name="comment_filtered_action_show">一時的に表示</string>
+    <string name="comment_filtered_action_hide">再び非表示にする</string>
+</resources>

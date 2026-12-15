@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="illust_title">作品詳細</string>
+    <string name="illust_cd_back">戻る</string>
+    <string name="illust_cd_more">その他</string>
+    <string name="illust_quick_actions">クイック操作</string>
+    <string name="illust_page_selector">画像ページを選択</string>
+    <string name="illust_page_selector_progress">%1$d / %2$d ページ</string>
+    <string name="illust_menu_export_mp4">MP4を書き出す</string>
+    <string name="illust_cd_download">ダウンロード</string>
+    <string name="illust_cd_comments">コメント</string>
+    <string name="illust_menu_download_original">原画をダウンロード</string>
+    <string name="illust_menu_unbookmark">ブックマークを解除</string>
+    <string name="illust_menu_bookmark">ブックマーク</string>
+    <string name="illust_bookmarked">ブックマーク済み</string>
+    <string name="illust_action_fullscreen">全画面</string>
+    <string name="illust_watchlist">ウォッチリスト</string>
+    <string name="illust_watchlisted">追加済み</string>
+    <string name="illust_bookmark_users_title">この作品をブックマークしたユーザー</string>
+    <string name="illust_bookmark_users_empty">公開ブックマークユーザーはありません</string>
+    <string name="illust_menu_export_gif">GIFうごイラを書き出す</string>
+</resources>

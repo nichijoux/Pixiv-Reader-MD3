@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cd_back">戻る</string>
+    <string name="notification_title">通知</string>
+    <string name="notification_empty">通知はありません</string>
+    <string name="notification_group_title">通知グループ</string>
+    <string name="notification_time_just_now">たった今</string>
+    <string name="notification_time_minutes_ago">%1$d分前</string>
+    <string name="notification_time_hours_ago">%1$d時間前</string>
+    <string name="notification_time_days_ago">%1$d日前</string>
+    <string name="notification_talk_entry">ダイレクトメッセージ</string>
+    <string name="notification_talk_desc">フォロー中のクリエイターや親しいユーザーとやり取り</string>
+    <string name="notification_unsupported_target">この通知タイプはアプリ内で開けません</string>
+    <string name="notification_open_browser_failed">外部ブラウザを開けません</string>
+</resources>

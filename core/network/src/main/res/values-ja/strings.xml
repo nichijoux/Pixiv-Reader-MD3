@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ugoira_error_no_metadata">うごイラのメタデータがありません</string>
+    <string name="ugoira_error_no_zip">うごイラのフレームパッケージURLがありません</string>
+    <string name="ugoira_error_no_frames">うごイラのフレームデータが空です</string>
+</resources>

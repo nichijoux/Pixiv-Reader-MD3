@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cd_back">戻る</string>
+    <string name="watchlist_title">ウォッチリスト</string>
+    <string name="watchlist_empty">ウォッチリストは空です</string>
+    <string name="watchlist_masked_series">非表示のシリーズ</string>
+    <string name="watchlist_manga_chapters">%1$d話</string>
+    <string name="watchlist_type_novel">小説</string>
+    <string name="watchlist_type_manga">マンガ</string>
+    <string name="watchlist_unwatch">ウォッチリストから削除</string>
+</resources>

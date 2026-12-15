@@ -149,6 +149,7 @@
     <string name="appearance_setup_language_zh_tw_desc">Traditional Chinese</string>
     <string name="appearance_setup_language_en">English</string>
     <string name="appearance_setup_language_en_desc">English interface</string>
+    <string name="appearance_setup_language_ja_desc">Japanese interface</string>
 
     <string name="appearance_setup_theme_subtitle">Compare light and dark card surfaces, or follow your system theme.</string>
     <string name="appearance_setup_dynamic_subtitle">Compare classic Pixiv blue with Material You wallpaper colors.</string>

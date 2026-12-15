@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="core_msg_action_failed">操作に失敗しました：%1$s</string>
+    <string name="core_msg_bookmarked">ブックマークしました</string>
+    <string name="core_msg_unbookmarked">ブックマークを解除しました</string>
+    <string name="core_msg_bookmark_updated">ブックマークを更新しました</string>
+    <string name="core_msg_followed">フォローしました</string>
+    <string name="core_msg_followed_private">非公開でフォローしました</string>
+    <string name="core_msg_unfollowed">フォローを解除しました</string>
+    <string name="core_msg_followed_author">作者をフォローしました</string>
+    <string name="core_illust_load_failed">読み込みに失敗しました</string>
+    <string name="core_illust_load_failed_reason">読み込みに失敗しました：%1$s</string>
+    <string name="core_illust_download_started">ダウンロードを開始しています…</string>
+    <string name="core_illust_work_not_found">作品が見つかりません</string>
+    <string name="core_illust_page_no_image">このページには画像URLがありません</string>
+    <string name="core_comment_published">投稿しました</string>
+    <string name="core_comment_failed">コメントに失敗しました：%1$s</string>
+    <string name="core_comment_deleted">削除しました</string>
+    <string name="core_comment_delete_failed">コメントの削除に失敗しました：%1$s</string>
+    <string name="core_novel_load_failed">読み込みに失敗しました</string>
+    <string name="core_novel_load_failed_reason">読み込みに失敗しました：%1$s</string>
+    <string name="core_msg_watching_added">ウォッチリストに追加しました</string>
+    <string name="core_msg_watching_removed">ウォッチリストから削除しました</string>
+    <string name="core_msg_export_queued">エクスポートキューに追加しました</string>
+    <string name="core_msg_batch_selected_enqueued">%1$d 件をダウンロードキューに追加しました</string>
+    <string name="core_msg_batch_selected_all_done">選択した作品はすべてダウンロード済みかダウンロード中です</string>
+    <string name="core_action_undo">元に戻す</string>
+    <string name="core_msg_refresh_failed">更新に失敗しました。現在の内容を保持しています</string>
+</resources>

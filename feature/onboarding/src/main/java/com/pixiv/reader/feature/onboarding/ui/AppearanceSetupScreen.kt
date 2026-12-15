@@ -104,6 +104,7 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.ImageUrls
 import com.pixiv.api.model.Tag
 import com.pixiv.api.model.User
+import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
@@ -860,6 +861,11 @@ private fun LanguageStepPage(
             AppLanguage.EN,
             stringResource(R.string.appearance_setup_language_en),
             stringResource(R.string.appearance_setup_language_en_desc),
+        ),
+        Triple(
+            AppLanguage.JA,
+            stringResource(CoreR.string.core_language_japanese),
+            stringResource(R.string.appearance_setup_language_ja_desc),
         ),
     )
     Column(

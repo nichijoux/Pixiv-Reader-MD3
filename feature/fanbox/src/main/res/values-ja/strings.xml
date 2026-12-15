@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fanbox_title">FANBOX</string>
+    <string name="fanbox_cd_back">戻る</string>
+    <string name="fanbox_tab_posts">投稿</string>
+    <string name="fanbox_tab_creators">おすすめ作者</string>
+    <string name="fanbox_retry">再試行</string>
+    <string name="fanbox_empty_posts">投稿はありません</string>
+    <string name="fanbox_empty_creators">おすすめの作者はありません</string>
+    <string name="fanbox_session_expired">FANBOX のログインが期限切れです</string>
+    <string name="fanbox_session_expired_hint">ウェブで再ログインしてから戻ってください</string>
+    <string name="fanbox_login_again">再ログイン</string>
+    <string name="fanbox_fee_required">%1$d 円の支援が必要</string>
+    <string name="fanbox_fee_free">無料</string>
+    <string name="fanbox_r18">R-18</string>
+    <string name="fanbox_supported">支援済み</string>
+    <string name="fanbox_followed">フォロー中</string>
+    <string name="fanbox_restricted_badge">有料コンテンツ</string>
+    <string name="fanbox_post_title">投稿詳細</string>
+    <string name="fanbox_open_in_web">ウェブで開く</string>
+    <string name="fanbox_body_fallback">本文は現在利用できません。ウェブで確認してください</string>
+    <string name="fanbox_restricted_title">支援が必要です</string>
+    <string name="fanbox_plans_title">支援プラン</string>
+    <string name="fanbox_plan_fee">%1$d円/月</string>
+    <string name="fanbox_plan_join">プランに参加</string>
+    <string name="fanbox_comments_title">コメント（%1$d）</string>
+    <string name="fanbox_comments_locked">支援するとコメントを閲覧できます</string>
+    <string name="fanbox_comments_empty">コメントはまだありません</string>
+    <string name="fanbox_file_badge">添付ファイル</string>
+    <string name="fanbox_embed_open">埋め込みコンテンツを開く</string>
+    <string name="fanbox_pane_placeholder">投稿を選択して詳細を表示</string>
+    <string name="fanbox_web_title">FANBOX</string>
+    <string name="fanbox_web_open_external">ブラウザで開く</string>
+</resources>

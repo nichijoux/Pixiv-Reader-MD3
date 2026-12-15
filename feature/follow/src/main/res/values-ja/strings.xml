@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="follow_tab_all">すべて</string>
+    <string name="follow_tab_novel">小説</string>
+    <string name="follow_tab_illust">イラスト</string>
+    <string name="follow_all_users">すべて</string>
+    <string name="follow_empty">更新はありません</string>
+    <string name="follow_detail_placeholder">更新を選択して詳細を表示</string>
+    <string name="follow_restrict_public">公開</string>
+    <string name="follow_restrict_private">静かに</string>
+</resources>
