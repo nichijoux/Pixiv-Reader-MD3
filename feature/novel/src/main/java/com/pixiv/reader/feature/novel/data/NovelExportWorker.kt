@@ -9,6 +9,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
+import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.download.ArtifactKey
 import com.pixiv.reader.core.download.ClaimOutcome
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface NovelExportWorkerEntryPoint {
+    fun downloadEntryDao(): DownloadEntryDao
     fun downloadAccountGuard(): DownloadAccountGuard
     fun novelExporter(): NovelExporter
     fun downloadClaimRegistry(): DownloadClaimRegistry
@@ -35,7 +37,9 @@ class NovelExportWorker(
     override suspend fun doWork(): Result {
         val novelId = inputData.getLong(KEY_NOVEL_ID, 0L)
         val seriesId = inputData.getLong(KEY_SERIES_ID, 0L).takeIf { it > 0L }
-        val chapterIds = inputData.getLongArray(KEY_CHAPTER_IDS)?.toList()?.takeIf { it.isNotEmpty() }
+        // 升级前已排队的任务仍从原输入读取清单。
+        val legacyIds = inputData.getLongArray(KEY_CHAPTER_IDS)?.toList()?.takeIf { it.isNotEmpty() }
+        val partial = inputData.getBoolean(KEY_PARTIAL, false)
         val format = runCatching {
             NovelExportFormat.valueOf(inputData.getString(KEY_FORMAT) ?: DownloadEntryEntity.FORMAT_TXT)
         }.getOrDefault(NovelExportFormat.TXT)
@@ -43,19 +47,32 @@ class NovelExportWorker(
         val entryPoint = EntryPointAccessors.fromApplication(applicationContext, NovelExportWorkerEntryPoint::class.java)
         val novelExporter = entryPoint.novelExporter()
         val claimRegistry = entryPoint.downloadClaimRegistry()
-        val scopeKey = novelScopeKey(seriesId, chapterIds)
+        val scopeKey = if (partial) "partial" else novelScopeKey(seriesId, legacyIds)
         val artifactKey = ArtifactKey.novel(novelId, format.name, scopeKey)
         val outcome = claimRegistry.withClaim(artifactKey) {
             entryPoint.downloadAccountGuard().run(tags, "novel", novelId, format.name, scopeKey) {
                 try {
-                    // 失败状态由 exportResumable 内部写入（markFailed），这里只决定是否重试
+                    val chapterIds = if (partial) {
+                        val dao = entryPoint.downloadEntryDao()
+                        val entry = dao.get("novel", novelId, format.name, scopeKey)
+                            ?: return@run Result.failure()
+                        if (seriesId == null || entry.seriesId != seriesId || entry.activeBatchId != null) {
+                            return@run Result.failure()
+                        }
+                        val ids = NovelExportQueue.retryChapterIds(entry.payloadJson)
+                        if (ids == null) {
+                            dao.upsert(entry.copy(status = DownloadEntryEntity.STATUS_FAILED, updatedAt = System.currentTimeMillis()))
+                            return@run Result.failure()
+                        }
+                        ids
+                    } else legacyIds
                     novelExporter.exportResumable(novelId, format, seriesId, chapterIds, activeBatchId = null).getOrThrow()
                     Result.success()
                 } catch (e: CancellationException) {
                     // 协程取消（用户删除任务 / Worker 被系统停止）：不能当失败重试，否则会「复活」已删除的导出条目
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "小说导出失败 novelId=$novelId seriesId=$seriesId chapterIds=$chapterIds format=$format", e)
+                    Log.w(TAG, "小说导出失败 novelId=$novelId seriesId=$seriesId format=$format", e)
                     // 有限重试（断点续传只补缺失章），超限转 failure 防后台无限重试
                     if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
                 }
@@ -73,6 +90,7 @@ class NovelExportWorker(
         const val KEY_SERIES_ID = "seriesId"
         const val KEY_FORMAT = "format"
         const val KEY_CHAPTER_IDS = "chapterIds"
+        const val KEY_PARTIAL = "partial"
 
         const val MAX_ATTEMPTS = 3
     }

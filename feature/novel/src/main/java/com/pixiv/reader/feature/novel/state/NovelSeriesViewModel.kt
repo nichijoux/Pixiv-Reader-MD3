@@ -239,17 +239,12 @@ class NovelSeriesViewModel @Inject constructor(
             favoriteCount = firstNovel.total_bookmarks ?: 0,
             publishDate = firstNovel.create_date,
         )
-        val request = NovelExportQueue.buildRequest(
-            ownerUid = authors.accountId,
-            novelId = novelId,
-            seriesId = targetSeriesId,
-            chapterIds = chapterIds,
-            format = format,
-        )
+        val ownerUid = authors.accountId
         _exportState.value = ExportState.Running(context.getString(R.string.novel_msg_export_queued))
         exportObserverJob?.cancel()
         exportObserverJob = viewModelScope.launch {
             try {
+                val request = NovelExportQueue.buildRequest(ownerUid, novelId, targetSeriesId, chapterIds, format)
                 if (!downloads.enqueue(entry, request)) {
                     if (requestGate.isCurrent(requestToken)) trySendMessage(UiMessage(CoreR.string.core_msg_batch_selected_all_done))
                     return@launch

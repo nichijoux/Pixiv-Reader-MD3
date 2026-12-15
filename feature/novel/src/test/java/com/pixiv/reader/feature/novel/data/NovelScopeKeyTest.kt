@@ -6,6 +6,18 @@ import org.junit.Test
 /** 下载范围键派生：区分同一小说的单本/整系列/部分分册下载索引条目。 */
 class NovelScopeKeyTest {
     @Test
+    fun largeSelectionKeepsWorkerInputConstant() {
+        val ids = (1L..5000L).toList()
+        val large = NovelExportQueue.exportInput(1L, 42L, ids, NovelExportFormat.TXT)
+        assertEquals(NovelExportQueue.exportInput(1L, 42L, listOf(1L), NovelExportFormat.TXT), large)
+        assertEquals(true, large.getBoolean(NovelExportWorker.KEY_PARTIAL, false))
+        assertEquals(null, large.getLongArray(NovelExportWorker.KEY_CHAPTER_IDS))
+        assertEquals(ids, NovelExportQueue.retryChapterIds("""{"chapterIds":$ids}"""))
+        val full = NovelExportQueue.exportInput(1L, 42L, emptyList(), NovelExportFormat.TXT)
+        assertEquals(false, full.getBoolean(NovelExportWorker.KEY_PARTIAL, true))
+    }
+
+    @Test
     fun partialRetryRequiresAllOriginalChapterIds() {
         assertEquals(listOf(7L, 8000000000L), NovelExportQueue.retryChapterIds("""{"chapterIds":[7,8000000000]}"""))
         for (bad in listOf(null, "{", "{}", "[]", "[0]", "[1,-2]", "[1,null]", "[2.5]", "[1,\"2\"]")) {

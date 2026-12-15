@@ -74,20 +74,26 @@ internal object NovelExportQueue : NovelRetryRequestFactory {
         format: NovelExportFormat,
     ): OneTimeWorkRequest {
         val scopeKey = novelScopeKey(seriesId, chapterIds.takeIf { it.isNotEmpty() })
-        val data = mutableListOf<Pair<String, Any?>>()
-        data += NovelExportWorker.KEY_NOVEL_ID to novelId
-        data += NovelExportWorker.KEY_FORMAT to format.name
-        seriesId?.let { data += NovelExportWorker.KEY_SERIES_ID to it }
-        if (chapterIds.isNotEmpty()) {
-            data += NovelExportWorker.KEY_CHAPTER_IDS to chapterIds.toLongArray()
-        }
         return OneTimeWorkRequestBuilder<NovelExportWorker>()
-            .setInputData(workDataOf(*data.toTypedArray()))
+            .setInputData(exportInput(novelId, seriesId, chapterIds, format))
             .setConstraints(DownloadQueue.networkConstraints())
             .addTag(DownloadQueue.workTag("novel", novelId, format.name, scopeKey))
             .addTag(DownloadQueue.ownerTag(ownerUid))
             .build()
     }
+
+    // WorkManager 输入上限为 10 KiB，分册清单只存入队时写入的 Room 快照。
+    internal fun exportInput(
+        novelId: Long,
+        seriesId: Long?,
+        chapterIds: List<Long>,
+        format: NovelExportFormat,
+    ) = workDataOf(
+        NovelExportWorker.KEY_NOVEL_ID to novelId,
+        NovelExportWorker.KEY_FORMAT to format.name,
+        NovelExportWorker.KEY_SERIES_ID to (seriesId ?: 0L),
+        NovelExportWorker.KEY_PARTIAL to (novelScopeKey(seriesId, chapterIds) == "partial"),
+    )
 
     private fun partialChaptersPayload(chapterIds: List<Long>): String = JSONObject()
         .put(NovelExportWorker.KEY_CHAPTER_IDS, JSONArray(chapterIds))
