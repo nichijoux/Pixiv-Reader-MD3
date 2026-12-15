@@ -428,7 +428,6 @@ fun BlockedRoute(
                                                         .padding(start = Spacing.md)
                                                         .weight(1f),
                                                 )
-                                                UnblockTextButton(onClick = { viewModel.unblockUser(muted) })
                                             }
                                             if (index != mutedUsers.lastIndex) BlockedDivider()
                                         }

@@ -107,7 +107,8 @@ fun UserRoute(
     val isFollowing = followState.inFlight
     val blockState by viewModel.blockState.collectAsStateWithLifecycle()
     val isBlocked = blockState.isOn
-    val isBlocking = blockState.inFlight
+    val canToggleBlock by viewModel.canToggleBlock.collectAsStateWithLifecycle()
+    val isBlocking = blockState.inFlight || !canToggleBlock
     val isLocalBlocked by viewModel.isLocalBlocked.collectAsStateWithLifecycle()
     val section by viewModel.section.collectAsStateWithLifecycle()
     val seriesInfos by viewModel.seriesInfos.collectAsStateWithLifecycle()

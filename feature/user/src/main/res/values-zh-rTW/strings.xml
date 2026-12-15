@@ -224,7 +224,7 @@
     <string name="blocked_local_works_desc">長按卡片屏蔽的作品在此解除</string>
     <string name="blocked_local_works_empty">暫無本地屏蔽的作品</string>
     <string name="blocked_server_title">服務端遮蔽</string>
-    <string name="blocked_server_desc">pixiv 賬號級遮蔽</string>
+    <string name="blocked_server_desc">此處僅顯示帳號的靜音清單。請在 pixiv 官網管理靜音和封鎖設定。</string>
     <string name="blocked_server_empty">暫無服務端遮蔽</string>
     <string name="blocked_unblock">取消遮蔽</string>
 
@@ -263,9 +263,8 @@
     <string name="user_load_failed">載入失敗：%1$s</string>
     <string name="user_blocked">已拉黑</string>
     <string name="user_unblocked_user">已取消拉黑</string>
-    <string name="user_csrf_unavailable">無法獲取 CSRF Token，拉黑暫不可用</string>
-    <string name="blocked_csrf_unavailable">無法獲取 CSRF Token，操作不可用</string>
-    <string name="blocked_unblocked">已取消遮蔽</string>
+    <string name="user_csrf_unavailable">目前無法變更封鎖設定，請在 pixiv 官網管理。</string>
+    <string name="user_block_failed">pixiv 未確認變更，已還原封鎖狀態。</string>
     <string name="me_font_scale">字號縮放</string>
     <string name="me_font_scale_desc">調整文字大小</string>
 

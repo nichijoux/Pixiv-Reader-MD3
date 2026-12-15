@@ -1,7 +1,6 @@
 package com.pixiv.reader.feature.user.state
 
 import androidx.lifecycle.viewModelScope
-import com.pixiv.api.model.BlockSaveRequest
 import com.pixiv.api.model.MuteTag
 import com.pixiv.api.model.MuteUser
 import com.pixiv.reader.core.common.MessageType
@@ -23,7 +22,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 屏蔽分两套体系：服务端（getMutedHistory / saveBlock）与本地过滤（UserPreferences）。
+ * 服务端静音列表（getMutedHistory）与网页拉黑不是同一操作，仅展示；本地过滤由 UserPreferences 管理。
  * 服务端异步加载不阻塞本地规则展示；本地移除与清空支持短时撤销恢复。
  */
 @HiltViewModel
@@ -178,46 +177,6 @@ class BlockedViewModel @Inject constructor(
                         type = MessageType.INFO,
                         actionRes = CoreR.string.core_action_undo,
                         onAction = { launchPrefSafe { addCommentFilterRule(rule) } },
-                    ),
-                )
-            }
-        }
-    }
-
-    fun unblockUser(muted: MuteUser) {
-        val uid = muted.user?.id ?: return
-        val previous = _mutedUsers.value
-        if (previous.none { it.user?.id == uid }) return
-        fun rollback() {
-            val current = _mutedUsers.value
-            if (current.none { it.user?.id == uid }) {
-                _mutedUsers.value = current.toMutableList().apply {
-                    add(previous.indexOfFirst { it.user?.id == uid }.coerceAtMost(size), muted)
-                }
-            }
-        }
-        _mutedUsers.value = previous.filterNot { it.user?.id == uid }
-        viewModelScope.launch {
-            val token = pixivRepository.csrfToken()
-            if (token.isNullOrBlank()) {
-                rollback()
-                sendMessage(UiMessage(R.string.blocked_csrf_unavailable, type = MessageType.ERROR))
-                return@launch
-            }
-            runCatching {
-                pixivRepository.webApi.saveBlock(
-                    token,
-                    BlockSaveRequest(user_id = uid.toString(), action = "unblock"),
-                )
-            }.onSuccess {
-                sendMessage(UiMessage(R.string.blocked_unblocked, type = MessageType.SUCCESS))
-            }.onFailure {
-                rollback()
-                sendMessage(
-                    UiMessage(
-                        CoreR.string.core_msg_action_failed,
-                        listOf(it.message ?: ""),
-                        type = MessageType.ERROR,
                     ),
                 )
             }

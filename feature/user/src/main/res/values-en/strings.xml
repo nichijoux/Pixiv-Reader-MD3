@@ -226,7 +226,7 @@
     <string name="blocked_local_works_desc">Works blocked via card long-press can be unblocked here</string>
     <string name="blocked_local_works_empty">No locally blocked works</string>
     <string name="blocked_server_title">Server-side mutes</string>
-    <string name="blocked_server_desc">pixiv account-level mutes</string>
+    <string name="blocked_server_desc">This list is read-only. Manage mutes and blocks on the pixiv website.</string>
     <string name="blocked_server_empty">No server-side mutes</string>
     <string name="blocked_unblock">Unmute</string>
 
@@ -265,9 +265,8 @@
     <string name="user_load_failed">Failed to load: %1$s</string>
     <string name="user_blocked">Blocked</string>
     <string name="user_unblocked_user">Unblocked</string>
-    <string name="user_csrf_unavailable">Couldn\'t obtain CSRF token, blocking is unavailable</string>
-    <string name="blocked_csrf_unavailable">Couldn\'t obtain CSRF token, action unavailable</string>
-    <string name="blocked_unblocked">Unmuted</string>
+    <string name="user_csrf_unavailable">Blocking is unavailable here. Manage blocks on the pixiv website.</string>
+    <string name="user_block_failed">pixiv did not confirm this change. The previous block status has been restored.</string>
 
     <!-- Batch download -->
     <string name="cd_batch_download">Batch download</string>

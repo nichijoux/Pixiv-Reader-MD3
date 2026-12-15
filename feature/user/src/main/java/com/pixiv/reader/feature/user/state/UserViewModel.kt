@@ -94,6 +94,8 @@ class UserViewModel @Inject constructor(
 
     private val _blockState = MutableStateFlow(ToggleUiState.OFF)
     val blockState: StateFlow<ToggleUiState> = _blockState.asStateFlow()
+    private val _canToggleBlock = MutableStateFlow(false)
+    val canToggleBlock: StateFlow<Boolean> = _canToggleBlock.asStateFlow()
 
     val illustPaged = PagedState<Illust>(keySelector = { it.id })
     val mangaPaged = PagedState<Illust>(keySelector = { it.id })
@@ -148,14 +150,20 @@ class UserViewModel @Inject constructor(
     private var blockRevision = 0
 
     private fun loadBlockState() {
-        val revision = blockRevision
+        if (isSelf || _blockState.value.inFlight) return
+        _canToggleBlock.value = false
+        val revision = ++blockRevision
         viewModelScope.launch {
-            runCatching {
+            val blocked = try {
                 authors.blocked(userId)
-            }.onSuccess { blocked ->
-                if (blocked != null && revision == blockRevision) {
-                    _blockState.value = if (blocked) ToggleUiState.ON else ToggleUiState.OFF
-                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (blocked != null && revision == blockRevision) {
+                _blockState.value = ToggleUiState.from(blocked)
+                _canToggleBlock.value = true
             }
         }
     }
@@ -293,10 +301,8 @@ class UserViewModel @Inject constructor(
         }
     }
 
-    /**
-     * 网页接口 saveBlock 需 CSRF token：不可用时直接发专用提示、不发网络请求。
-     */
     fun toggleBlock() {
+        if (!_canToggleBlock.value) return
         blockRevision++
         runToggle(
             _blockState,
@@ -304,9 +310,10 @@ class UserViewModel @Inject constructor(
             R.string.user_unblocked_user,
             failedMessage = { e ->
                 if (e is CsrfUnavailableException) {
-                    UiMessage(R.string.user_csrf_unavailable)
+                    _canToggleBlock.value = false
+                    UiMessage(R.string.user_csrf_unavailable, type = MessageType.ERROR)
                 } else {
-                    UiMessage(CoreR.string.core_msg_action_failed, listOf(e.message ?: ""))
+                    UiMessage(R.string.user_block_failed, type = MessageType.ERROR)
                 }
             },
         ) { target -> authors.setBlocked(userId, target) }

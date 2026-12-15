@@ -208,7 +208,7 @@
     <string name="blocked_local_works_desc">長押しでミュートした作品はここから解除できます</string>
     <string name="blocked_local_works_empty">ローカルでミュートした作品はありません</string>
     <string name="blocked_server_title">サーバーミュート</string>
-    <string name="blocked_server_desc">pixiv アカウントレベルのミュート</string>
+    <string name="blocked_server_desc">このミュート一覧は閲覧専用です。ミュートとブロックは pixiv 公式サイトで管理してください。</string>
     <string name="blocked_server_empty">サーバーミュートはありません</string>
     <string name="blocked_unblock">ミュートを解除</string>
     <string name="user_title_default">ユーザーページ</string>
@@ -243,9 +243,8 @@
     <string name="user_load_failed">読み込みに失敗しました：%1$s</string>
     <string name="user_blocked">ブロックしました</string>
     <string name="user_unblocked_user">ブロックを解除しました</string>
-    <string name="user_csrf_unavailable">CSRF Token を取得できないため、ブロックは利用できません</string>
-    <string name="blocked_csrf_unavailable">CSRF Token を取得できないため、操作は利用できません</string>
-    <string name="blocked_unblocked">ミュートを解除しました</string>
+    <string name="user_csrf_unavailable">ブロックの設定は pixiv 公式サイトで変更してください。</string>
+    <string name="user_block_failed">pixiv で変更を確認できなかったため、元のブロック状態に戻しました。</string>
     <string name="cd_batch_download">一括ダウンロード</string>
     <string name="batch_sheet_title">一括ダウンロード</string>
     <string name="batch_stat_illust">イラスト %1$d</string>

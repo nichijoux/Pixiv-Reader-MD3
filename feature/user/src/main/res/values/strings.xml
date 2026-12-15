@@ -226,7 +226,7 @@
     <string name="blocked_local_works_desc">长按卡片屏蔽的作品在此解除</string>
     <string name="blocked_local_works_empty">暂无本地屏蔽的作品</string>
     <string name="blocked_server_title">服务端屏蔽</string>
-    <string name="blocked_server_desc">pixiv 账号级屏蔽</string>
+    <string name="blocked_server_desc">此处仅显示账号的静音列表。请在 pixiv 官网管理静音和拉黑设置。</string>
     <string name="blocked_server_empty">暂无服务端屏蔽</string>
     <string name="blocked_unblock">取消屏蔽</string>
 
@@ -265,9 +265,8 @@
     <string name="user_load_failed">加载失败：%1$s</string>
     <string name="user_blocked">已拉黑</string>
     <string name="user_unblocked_user">已取消拉黑</string>
-    <string name="user_csrf_unavailable">无法获取 CSRF Token，拉黑暂不可用</string>
-    <string name="blocked_csrf_unavailable">无法获取 CSRF Token，操作不可用</string>
-    <string name="blocked_unblocked">已取消屏蔽</string>
+    <string name="user_csrf_unavailable">当前无法更改拉黑设置，请在 pixiv 官网管理。</string>
+    <string name="user_block_failed">pixiv 未确认更改，拉黑状态已恢复。</string>
 
     <!-- 批量下载 -->
     <string name="cd_batch_download">批量下载</string>
