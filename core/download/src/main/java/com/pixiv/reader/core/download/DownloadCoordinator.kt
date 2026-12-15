@@ -17,6 +17,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
@@ -43,9 +44,9 @@ class DownloadCoordinator @Inject constructor(
     // 先串行化同一作品的调度操作，再认领产物。取消执行中的 Worker 要先停任务，才能拿到它持有的产物锁。
     private val operations = Array(32) { Mutex() }
 
-    private suspend fun <T> serialized(entry: DownloadEntryEntity, block: suspend () -> T): T =
+    private suspend fun <T> serialized(targetId: Long, block: suspend () -> T): T =
         withContext(Dispatchers.IO + NonCancellable) {
-            operations[(entry.targetId % operations.size).toInt().coerceAtLeast(0)].withLock { block() }
+            operations[(targetId % operations.size).toInt().coerceAtLeast(0)].withLock { block() }
         }
 
     suspend fun enqueue(entry: DownloadEntryEntity, request: OneTimeWorkRequest): Boolean =
@@ -56,7 +57,7 @@ class DownloadCoordinator @Inject constructor(
         request: OneTimeWorkRequest,
         complete: (DownloadEntryEntity?) -> Boolean,
     ): Submission =
-        serialized(entry) {
+        serialized(entry.targetId) {
             val manager = WorkManager.getInstance(context)
             val tag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
             require(tag in request.tags)
@@ -64,10 +65,37 @@ class DownloadCoordinator @Inject constructor(
                 entry, claims, complete,
                 read = { dao.get(entry.targetType, entry.targetId, entry.format, entry.scopeKey) },
                 write = { if (it == null) dao.delete(entry) else dao.upsert(it) },
-                scheduled = { manager.getWorkInfosForUniqueWork(tag).get().any { !it.state.isFinished } },
+                scheduled = { manager.hasUnfinishedDownload(tag) },
                 schedule = { manager.enqueueUniqueWork(tag, ExistingWorkPolicy.KEEP, request).await() },
             )
         }
+
+    suspend fun reconcileOnStartup() = withContext(Dispatchers.IO) {
+        val active = dao.observeAllStatuses().first().filter { it.activeBatchId == null && it.status.isInFlightDownload() }
+        if (active.isEmpty()) return@withContext
+        val manager = WorkManager.getInstance(context)
+        for (row in active) {
+            val tag = DownloadQueue.workTag(row.targetType, row.targetId, row.format, row.scopeKey)
+            val key = ArtifactKey.fromEntry(row.targetType, row.targetId, row.format, row.scopeKey)
+            try {
+                serialized(row.targetId) {
+                    markOrphanedStandaloneDownload(
+                        key, claims,
+                        hasUnfinishedWork = { manager.hasUnfinishedDownload(tag) },
+                        read = { dao.get(row.targetType, row.targetId, row.format, row.scopeKey) },
+                        write = dao::upsert,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("DownloadCoordinator", "启动对账失败 key=$key", e)
+            }
+        }
+    }
+
+    private fun WorkManager.hasUnfinishedDownload(tag: String): Boolean =
+        getWorkInfosForUniqueWork(tag).get().any { !it.state.isFinished }
 
     suspend fun retry(entry: DownloadEntryEntity): Boolean {
         val uid = session.loggedInUid
@@ -95,7 +123,7 @@ class DownloadCoordinator @Inject constructor(
         }
     }
 
-    private suspend fun remove(entry: DownloadEntryEntity, deleteFiles: Boolean): DownloadDeleteResult = serialized(entry) {
+    private suspend fun remove(entry: DownloadEntryEntity, deleteFiles: Boolean): DownloadDeleteResult = serialized(entry.targetId) {
         val key = ArtifactKey.fromEntry(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
         val tag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
         suspend fun latest() = dao.get(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
@@ -130,7 +158,7 @@ class DownloadCoordinator @Inject constructor(
                 )
             }
             (outcome as? ClaimOutcome.Acquired)?.value ?: DownloadDeleteResult.BUSY
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: SecurityException) {
             DownloadDeleteResult.PERMISSION_DENIED
@@ -161,9 +189,29 @@ class DownloadCoordinator @Inject constructor(
     }
 }
 
+private fun String.isInFlightDownload(): Boolean =
+    this == DownloadEntryEntity.STATUS_DOWNLOADING || this == DownloadEntryEntity.STATUS_PENDING
+
 internal fun DownloadEntryEntity.canCancelFromNotification(): Boolean =
-    activeBatchId == null &&
-        (status == DownloadEntryEntity.STATUS_DOWNLOADING || status == DownloadEntryEntity.STATUS_PENDING)
+    activeBatchId == null && status.isInFlightDownload()
+
+internal suspend fun markOrphanedStandaloneDownload(
+    key: String,
+    claims: DownloadClaimRegistry,
+    hasUnfinishedWork: suspend () -> Boolean,
+    read: suspend () -> DownloadEntryEntity?,
+    write: suspend (DownloadEntryEntity) -> Unit,
+) {
+    // 调用方持有调度锁；先查 WorkManager，避免正常运行的 Worker 与对账争抢产物。
+    if (hasUnfinishedWork()) return
+    claims.withClaim(key) {
+        val current = read() ?: return@withClaim
+        if (current.canCancelFromNotification()) {
+            // 索引不含账号归属，不按当前账号自动重排；保留产物和原任务范围供手动重试。
+            write(current.copy(status = DownloadEntryEntity.STATUS_FAILED, updatedAt = System.currentTimeMillis()))
+        }
+    }
+}
 
 internal suspend fun removeDownloadRecord(
     path: String?,

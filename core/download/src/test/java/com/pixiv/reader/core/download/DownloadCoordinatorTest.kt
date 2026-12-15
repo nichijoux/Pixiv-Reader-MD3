@@ -89,6 +89,54 @@ class DownloadCoordinatorTest {
         assertEquals(Submission.BUSY, result)
     }
 
+    private suspend fun reconcile(hasWork: suspend () -> Boolean = { scheduled }) =
+        markOrphanedStandaloneDownload(
+            ArtifactKey.novel(12, "TXT", "series"), claims, hasWork, { row }, { row = it },
+        )
+
+    @Test fun orphanedStandaloneRowsBecomeRetryableWithoutLosingMetadata() = runTest {
+        for (status in listOf(DownloadEntryEntity.STATUS_PENDING, DownloadEntryEntity.STATUS_DOWNLOADING)) {
+            val orphan = entry.copy(
+                status = status,
+                localPath = "content://old-published-export",
+                seriesId = 9L,
+                payloadJson = "{}",
+                progress = 42,
+            )
+            row = orphan
+            reconcile()
+            assertEquals(orphan.copy(status = DownloadEntryEntity.STATUS_FAILED, updatedAt = row!!.updatedAt), row)
+        }
+    }
+
+    @Test fun reconciliationDoesNotTouchScheduledOrClaimedWork() = runTest {
+        val active = entry.copy(status = DownloadEntryEntity.STATUS_DOWNLOADING)
+        row = active
+        scheduled = true
+        reconcile()
+        assertSame(active, row)
+        scheduled = false
+        claims.withClaim(ArtifactKey.novel(12, "TXT", "series")) {
+            reconcile()
+        }
+        assertSame(active, row)
+    }
+
+    @Test fun reconciliationRechecksLatestBatchAndTerminalState() = runTest {
+        for (current in listOf(entry.copy(activeBatchId = 5L), entry.copy(status = DownloadEntryEntity.STATUS_DONE), null)) {
+            row = current
+            reconcile()
+            assertSame(current, row)
+        }
+    }
+
+    @Test fun failedWorkManagerLookupIsNotTreatedAsMissingWork() = runTest {
+        row = entry
+        val failure = runCatching { reconcile { error("work state unavailable") } }
+        assertEquals("work state unavailable", failure.exceptionOrNull()?.message)
+        assertSame(entry, row)
+    }
+
     @Test fun failureCannotOverwriteNewerState() = runTest {
         val newer = entry.copy(status = "done")
         runCatching { submit { row = newer; error("late") } }

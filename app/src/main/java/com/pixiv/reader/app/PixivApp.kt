@@ -13,6 +13,7 @@ import com.pixiv.reader.app.widget.DailyRankingWidgetProvider
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.datastore.readStartupPrefsSync
 import com.pixiv.reader.core.download.BatchDownloadLauncher
+import com.pixiv.reader.core.download.DownloadCoordinator
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SessionRepository
 import dagger.Lazy
@@ -47,6 +48,9 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
     lateinit var batchDownloadLauncher: Lazy<BatchDownloadLauncher>
 
     @Inject
+    lateinit var downloadCoordinator: Lazy<DownloadCoordinator>
+
+    @Inject
     lateinit var sessionRepository: Lazy<SessionRepository>
 
     @Inject
@@ -61,9 +65,10 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
         }
         appCardActions.start(appScope)
         downloadCompletionNotifier.start(appScope)
-        // 冷启动对账 Room 与 WorkManager 活跃批次，并监听登出/令牌失效及时中止旧账号下载
+        // 冷启动对账 Room 与 WorkManager，批次和独立下载分别处理。
         appScope.launch(Dispatchers.IO) {
             runCatching { batchDownloadLauncher.get().reconcileOnStartup() }
+            runCatching { downloadCoordinator.get().reconcileOnStartup() }
         }
         appScope.launch {
             sessionRepository.get().logoutEvents.collect { event ->
