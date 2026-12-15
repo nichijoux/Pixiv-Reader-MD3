@@ -233,6 +233,7 @@ fun ReaderRoute(
     val percentage by viewModel.percentage.collectAsStateWithLifecycle()
     // 开关状态机：单流收集
     val markState by viewModel.markState.collectAsStateWithLifecycle()
+    val markerLookup by viewModel.markerLookup.collectAsStateWithLifecycle()
     val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
     val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
 
@@ -717,6 +718,7 @@ fun ReaderRoute(
                 isOffline = isOffline,
                 isBookmarked = bookmarkState.isOn,
                 isMarked = markState.isOn,
+                markerLookup = markerLookup,
                 isWatchlisted = watchlistState.isOn,
                 canWatch = novel?.series?.id?.let { it > 0L } == true,
                 onBack = onBack,

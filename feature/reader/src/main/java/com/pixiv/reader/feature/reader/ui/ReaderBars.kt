@@ -90,7 +90,9 @@ import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.layout.ExpandableBottomPanel
 import com.pixiv.reader.core.ui.component.layout.ExpandablePanelTriggerButton
 import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
+import com.pixiv.reader.core.ui.R as UiR
 import com.pixiv.reader.feature.reader.R
+import com.pixiv.reader.feature.reader.state.ReaderMarkerLookupState
 import com.pixiv.reader.feature.reader.state.ReaderPanel
 import com.pixiv.reader.feature.reader.state.readerPanelAnchorPivotX
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -104,6 +106,7 @@ internal fun ReaderTopBar(
     isOffline: Boolean,
     isBookmarked: Boolean,
     isMarked: Boolean,
+    markerLookup: ReaderMarkerLookupState,
     isWatchlisted: Boolean,
     canWatch: Boolean,
     onBack: () -> Unit,
@@ -175,12 +178,17 @@ internal fun ReaderTopBar(
                                 onClick = { menuOpen = false; onToggleBookmark() },
                             )
                             ToggleMenuItem(
-                                active = isMarked,
+                                active = markerLookup == ReaderMarkerLookupState.READY && isMarked,
                                 activeLabelRes = R.string.reader_menu_remove_mark,
-                                inactiveLabelRes = R.string.reader_menu_add_mark,
+                                inactiveLabelRes = if (markerLookup == ReaderMarkerLookupState.FAILED) {
+                                    UiR.string.retry
+                                } else {
+                                    R.string.reader_menu_add_mark
+                                },
                                 activeIcon = Icons.Filled.Bookmark,
                                 inactiveIcon = Icons.Filled.BookmarkBorder,
                                 themeColors = themeColors,
+                                enabled = markerLookup != ReaderMarkerLookupState.CHECKING,
                                 onClick = { menuOpen = false; onToggleMark() },
                             )
                             ToggleMenuItem(

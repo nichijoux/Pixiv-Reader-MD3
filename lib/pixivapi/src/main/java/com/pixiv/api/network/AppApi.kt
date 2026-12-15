@@ -245,7 +245,7 @@ interface AppApi {
     suspend fun removeNovelMarker(@Field("novel_id") novelId: Long): NullResponse
 
     @GET("v2/novel/markers")
-    suspend fun getNovelMarkers(): NovelMarkerResponse
+    suspend fun getNovelMarkers(@QueryMap cursor: Map<String, String> = emptyMap()): NovelMarkerResponse
 
     // ── 关注动态流 ──────────────────────────────────────────────────────────
 

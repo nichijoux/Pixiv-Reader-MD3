@@ -63,6 +63,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 
 enum class ReaderSource {
@@ -208,6 +209,8 @@ class ReaderViewModel @Inject constructor(
         else pixivRepository.api.addNovelMarker(novelId, page)
     }
     val markState: StateFlow<ToggleUiState> = markerSync.state.asStateFlow()
+    private val _markerLookup = MutableStateFlow(ReaderMarkerLookupState.CHECKING)
+    internal val markerLookup = _markerLookup.asStateFlow()
 
     private val _bookmarkState = MutableStateFlow(ToggleUiState.OFF)
     val bookmarkState: StateFlow<ToggleUiState> = _bookmarkState.asStateFlow()
@@ -381,13 +384,24 @@ class ReaderViewModel @Inject constructor(
         if (_loadState.value !is ReaderLoadState.Ready) seekToEndRequested = true
     }
 
-    private suspend fun restoreMarker(): Int? = readerResult {
-        val marker = pixivRepository.api.getNovelMarkers().marked_novels
-            .firstOrNull { it.novel?.id == novelId }?.novel_marker
-        val page = marker?.takeUnless { it.is_cancelled }?.page
+    private suspend fun restoreMarker(): Int? {
+        val lookup = withTimeoutOrNull(10_000L) {
+            readerResult {
+                findNovelMarkerPage(novelId) { cursor ->
+                    check(sessionCaches.current() === readerChapterCache)
+                    pixivRepository.api.getNovelMarkers(cursor)
+                }
+            }
+        }
+        if (lookup?.isSuccess != true || sessionCaches.current() !== readerChapterCache) {
+            _markerLookup.value = ReaderMarkerLookupState.FAILED
+            return null
+        }
+        val page = lookup.getOrThrow()
         markerSync.restore(page)
-        page
-    }.getOrNull()
+        _markerLookup.value = ReaderMarkerLookupState.READY
+        return page
+    }
 
     private fun loadServerState(detail: Novel) {
         viewModelScope.launch {
@@ -645,7 +659,16 @@ class ReaderViewModel @Inject constructor(
 
     fun toggleMark() {
         val ready = _loadState.value as? ReaderLoadState.Ready ?: return
-        if (ready.source == ReaderSource.LOCAL) return
+        if (ready.source == ReaderSource.LOCAL || sessionCaches.current() !== readerChapterCache) return
+        when (_markerLookup.value) {
+            ReaderMarkerLookupState.CHECKING -> return
+            ReaderMarkerLookupState.FAILED -> {
+                _markerLookup.value = ReaderMarkerLookupState.CHECKING
+                viewModelScope.launch { restoreMarker() }
+                return
+            }
+            ReaderMarkerLookupState.READY -> Unit
+        }
         runToggle(
             markerSync.state,
             R.string.reader_msg_mark_added,
