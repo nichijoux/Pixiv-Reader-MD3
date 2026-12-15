@@ -19,6 +19,7 @@ import androidx.work.workDataOf
 import com.pixiv.reader.app.MainActivity
 import com.pixiv.reader.app.R
 import com.pixiv.reader.core.common.config.WidgetSource
+import dagger.hilt.android.EntryPointAccessors
 import java.io.File
 
 /**
@@ -52,8 +53,48 @@ class DailyRankingWidgetProvider : AppWidgetProvider() {
         internal const val KEY_CURSOR = "cursor"
         internal const val KEY_SOURCE = "source"
         internal const val KEY_SHOW_INFO = "show_info"
-        internal const val COVER_FILE_NAME = "widget_daily_ranking_cover.jpg"
+        internal const val KEY_OWNER_UID = "owner_uid"
+        private const val LEGACY_COVER_NAME = "widget_daily_ranking_cover.jpg"
         private const val UNIQUE_WORK_NAME = "widget_daily_ranking_refresh"
+        private val contentLock = Any()
+
+        internal fun <T> withContentLock(action: () -> T): T = synchronized(contentLock, action)
+
+        internal fun coverFile(context: Context, uid: Long): File =
+            File(context.cacheDir, "widget_daily_ranking_cover_$uid.jpg")
+
+        private fun currentAccount(context: Context): WidgetAccount {
+            val entryPoint = EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                DailyRankingWidgetEntryPoint::class.java,
+            )
+            return WidgetAccount.from(entryPoint.sessionManager())
+        }
+
+        internal fun syncAccount(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val widgetIds = manager.getAppWidgetIds(ComponentName(context, DailyRankingWidgetProvider::class.java))
+            if (widgetIds.isEmpty()) return
+            val changed = withContentLock {
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val previousOwner = prefs.getLong(KEY_OWNER_UID, WidgetAccount.UNKNOWN_OWNER)
+                if (currentAccount(context).ownsCache(previousOwner)) return@withContentLock false
+                prefs.edit()
+                    .remove(KEY_OWNER_UID)
+                    .remove(KEY_ILLUST_ID)
+                    .remove(KEY_TITLE)
+                    .remove(KEY_AUTHOR)
+                    .remove(KEY_RANK)
+                    .remove(KEY_CURSOR)
+                    .remove(KEY_SOURCE)
+                    .apply()
+                if (previousOwner >= 0L) coverFile(context, previousOwner).delete()
+                File(context.cacheDir, LEGACY_COVER_NAME).delete()
+                renderAll(context, manager, widgetIds)
+                true
+            }
+            if (changed) enqueueRefresh(context, advance = false)
+        }
 
         fun updateShowInfo(context: Context, showInfo: Boolean) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -82,17 +123,23 @@ class DailyRankingWidgetProvider : AppWidgetProvider() {
             widgetIds: IntArray = manager.getAppWidgetIds(
                 ComponentName(context, DailyRankingWidgetProvider::class.java),
             ),
-        ) {
-            if (widgetIds.isEmpty()) return
+        ): Unit = withContentLock {
+            if (widgetIds.isEmpty()) return@withContentLock
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val illustId = prefs.getLong(KEY_ILLUST_ID, 0L)
-            val title = prefs.getString(KEY_TITLE, null).orEmpty()
-            val author = prefs.getString(KEY_AUTHOR, null).orEmpty()
-            val rank = prefs.getInt(KEY_RANK, 0)
-            val source = WidgetSource.from(prefs.getInt(KEY_SOURCE, WidgetSource.DAILY_RANKING.value))
+            val current = currentAccount(context)
+            val ownsCache = current.ownsCache(prefs.getLong(KEY_OWNER_UID, WidgetAccount.UNKNOWN_OWNER))
+            val illustId = if (ownsCache) prefs.getLong(KEY_ILLUST_ID, 0L) else 0L
+            val title = if (ownsCache) prefs.getString(KEY_TITLE, null).orEmpty() else ""
+            val author = if (ownsCache) prefs.getString(KEY_AUTHOR, null).orEmpty() else ""
+            val rank = if (ownsCache) prefs.getInt(KEY_RANK, 0) else 0
+            val source = if (ownsCache) {
+                WidgetSource.from(prefs.getInt(KEY_SOURCE, WidgetSource.DAILY_RANKING.value))
+            } else {
+                WidgetSource.DAILY_RANKING
+            }
             val showInfo = prefs.getBoolean(KEY_SHOW_INFO, true)
-            val coverFile = File(context.cacheDir, COVER_FILE_NAME)
-            val bitmap = if (coverFile.isFile && coverFile.length() > 0L) {
+            val coverFile = coverFile(context, current.uid)
+            val bitmap = if (ownsCache && coverFile.isFile && coverFile.length() > 0L) {
                 runCatching { BitmapFactory.decodeFile(coverFile.path) }.getOrNull()
             } else {
                 null
@@ -143,6 +190,8 @@ class DailyRankingWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_info_container, if (showInfo) View.VISIBLE else View.GONE)
                 if (bitmap != null) {
                     views.setImageViewBitmap(R.id.widget_cover, bitmap)
+                } else {
+                    views.setImageViewResource(R.id.widget_cover, 0)
                 }
                 views.setOnClickPendingIntent(R.id.widget_root, openPending)
                 views.setOnClickPendingIntent(R.id.widget_refresh, refreshPending)

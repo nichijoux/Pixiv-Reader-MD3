@@ -77,6 +77,11 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
                 }
             }
         }
+        appScope.launch(Dispatchers.IO) {
+            sessionRepository.get().activeUid.collect {
+                runCatching { DailyRankingWidgetProvider.syncAccount(this@PixivApp) }
+            }
+        }
         // 监听小组件与自动壁纸偏好变动，自动刷新桌面小组件并同步周期性壁纸任务
         appScope.launch(Dispatchers.IO) {
             val prefs = userPreferences.get()
