@@ -12,6 +12,7 @@ import dagger.hilt.components.SingletonComponent
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.download.ArtifactKey
+import com.pixiv.reader.core.download.DownloadFailure
 import com.pixiv.reader.core.download.ClaimOutcome
 import com.pixiv.reader.core.download.DownloadClaimRegistry
 import com.pixiv.reader.core.download.DownloadAccountGuard
@@ -51,6 +52,7 @@ class NovelExportWorker(
         val artifactKey = ArtifactKey.novel(novelId, format.name, scopeKey)
         val outcome = claimRegistry.withClaim(artifactKey) {
             entryPoint.downloadAccountGuard().run(tags, "novel", novelId, format.name, scopeKey) {
+                val failure = DownloadFailure.forAttempt(runAttemptCount)
                 try {
                     val chapterIds = if (partial) {
                         val dao = entryPoint.downloadEntryDao()
@@ -66,7 +68,7 @@ class NovelExportWorker(
                         }
                         ids
                     } else legacyIds
-                    novelExporter.exportResumable(novelId, format, seriesId, chapterIds, activeBatchId = null).getOrThrow()
+                    novelExporter.exportResumable(novelId, format, seriesId, chapterIds, failure = failure).getOrThrow()
                     Result.success()
                 } catch (e: CancellationException) {
                     // 协程取消（用户删除任务 / Worker 被系统停止）：不能当失败重试，否则会「复活」已删除的导出条目
@@ -74,7 +76,7 @@ class NovelExportWorker(
                 } catch (e: Exception) {
                     Log.w(TAG, "小说导出失败 novelId=$novelId seriesId=$seriesId format=$format", e)
                     // 有限重试（断点续传只补缺失章），超限转 failure 防后台无限重试
-                    if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+                    failure.result()
                 }
             }
         }
@@ -91,7 +93,5 @@ class NovelExportWorker(
         const val KEY_FORMAT = "format"
         const val KEY_CHAPTER_IDS = "chapterIds"
         const val KEY_PARTIAL = "partial"
-
-        const val MAX_ATTEMPTS = 3
     }
 }

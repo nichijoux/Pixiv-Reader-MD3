@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.network.download
 
 import com.pixiv.reader.core.download.ArtifactKey
+import com.pixiv.reader.core.download.DownloadFailure
 import com.pixiv.reader.core.download.ClaimOutcome
 import com.pixiv.reader.core.download.DownloadWorkerEntryPoint
 
@@ -33,17 +34,18 @@ class UgoiraExportWorker(
         )
         val outcome = claimRegistry.withClaims(keys) {
             entryPoint.downloadAccountGuard().run(tags, "ugoira", illustId, format.format) {
+                val failure = DownloadFailure.forAttempt(runAttemptCount)
                 try {
                     // 详情仅作卡片快照，拉取失败不阻断导出
                     val illust = runCatching { pixivRepository.api.getIllust(illustId).illust }.getOrNull()
-                    exporter.export(illustId, format, illust).getOrThrow()
+                    exporter.export(illustId, format, illust, failure).getOrThrow()
                     Result.success()
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     // 取消时透传，保留状态与断点现场
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "ugoira 导出失败 illustId=$illustId format=$format", e)
-                    if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+                    failure.result()
                 }
             }
         }
@@ -57,7 +59,5 @@ class UgoiraExportWorker(
         private const val TAG = "UgoiraExportWorker"
         const val KEY_ILLUST_ID = "illustId"
         const val KEY_FORMAT = "format"
-
-        const val MAX_ATTEMPTS = 3
     }
 }

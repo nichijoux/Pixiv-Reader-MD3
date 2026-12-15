@@ -11,6 +11,7 @@ import com.pixiv.reader.core.common.format.renderNovelFileName
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
+import com.pixiv.reader.core.download.DownloadFailure
 import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.novel.NovelContentLoader
 import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
@@ -76,6 +77,7 @@ class NovelExporter @Inject constructor(
         seriesId: Long? = null,
         chapterIds: List<Long>? = null,
         activeBatchId: Long? = null,
+        failure: DownloadFailure = DownloadFailure.FINAL,
     ): Result<String> = withContext(Dispatchers.IO) {
         Log.d(
             TAG,
@@ -151,7 +153,7 @@ class NovelExporter @Inject constructor(
                 "导出失败 novelId=$novelId format=$format seriesId=$seriesId chapterIds=$chapterIds",
                 it
             )
-            markFailed(novelId, format, seriesId, scopeKey)
+            markAttemptFailure(novelId, format, seriesId, scopeKey, failure)
         }
             .map { it.localPath }
     }
@@ -282,16 +284,17 @@ class NovelExporter @Inject constructor(
         activeBatchId = activeBatchId,
     )
 
-    private suspend fun markFailed(
+    private suspend fun markAttemptFailure(
         novelId: Long,
         format: NovelExportFormat,
         seriesId: Long?,
         scopeKey: String,
+        failure: DownloadFailure,
     ) = upsertIndex(
         novelId = novelId,
         format = format,
         seriesId = seriesId,
-        status = DownloadEntryEntity.STATUS_FAILED,
+        status = failure.status,
         scopeKey = scopeKey,
     )
 
@@ -318,7 +321,7 @@ class NovelExporter @Inject constructor(
         strict: Boolean = false,
     ) {
         val action: suspend () -> Unit = {
-            // 中间态（markDownloading/updateProgress/markFailed）传入的展示字段为 null：
+            // 进度和失败状态传入的展示字段为 null：
             // 与现有行合并防 REPLACE 抹掉卡片快照（待同步→下载中卡片不闪空）；终态字段齐全，合并不生效
             val existing = downloadEntryDao.get("novel", novelId, format.name, scopeKey)
             downloadEntryDao.upsert(

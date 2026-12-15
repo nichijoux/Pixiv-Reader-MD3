@@ -6,6 +6,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DownloadCoordinatorTest {
+    @Test fun automaticRetriesStayPendingUntilExhausted() {
+        for (attempt in 0..3) {
+            val failure = DownloadFailure.forAttempt(attempt)
+            val retry = attempt < 3
+            assertEquals(if (retry) "pending" else "failed", failure.status)
+            assertEquals(retry, failure.result() is androidx.work.ListenableWorker.Result.Retry)
+        }
+    }
+
     @Test fun singlePageRetryKeepsFirstAndMiddlePagesAcrossSnapshotUpdates() {
         for (index in listOf(0, 49)) {
             val pending = DownloadQueue.withPageIndex(null, index)

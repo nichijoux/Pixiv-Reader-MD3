@@ -6,11 +6,28 @@ import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.network.download.UgoiraExportWorker
 
 import androidx.work.Constraints
+import androidx.work.ListenableWorker
+import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.workDataOf
 import com.pixiv.reader.core.network.illust.IllustDownloadWorker
+
+// Room 与 WorkManager 共用同一次决策，退避期间不能触发终态通知。
+enum class DownloadFailure(val status: String) {
+    RETRY(DownloadEntryEntity.STATUS_PENDING),
+    FINAL(DownloadEntryEntity.STATUS_FAILED);
+
+    fun result(): ListenableWorker.Result = when (this) {
+        RETRY -> ListenableWorker.Result.retry()
+        FINAL -> ListenableWorker.Result.failure()
+    }
+
+    companion object {
+        fun forAttempt(runAttemptCount: Int) = if (runAttemptCount < 3) RETRY else FINAL
+    }
+}
 
 /** 唯一任务名和账号标签必须兼容升级前已排队的 Worker。 */
 object DownloadQueue {

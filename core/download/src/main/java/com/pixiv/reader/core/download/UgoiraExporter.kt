@@ -38,6 +38,7 @@ class UgoiraExporter @Inject constructor(
         illustId: Long,
         format: UgoiraExportFormat,
         illust: Illust?,
+        failure: DownloadFailure,
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val dir = File(context.filesDir, "Downloads/ugoira_$illustId").apply { mkdirs() }
@@ -134,7 +135,7 @@ class UgoiraExporter @Inject constructor(
                 upsert(
                     illustId = illustId,
                     format = format,
-                    status = DownloadEntryEntity.STATUS_FAILED,
+                    status = failure.status,
                     illust = illust,
                 )
             }

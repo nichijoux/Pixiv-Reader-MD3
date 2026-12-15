@@ -8,6 +8,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.download.ArtifactKey
+import com.pixiv.reader.core.download.DownloadFailure
 import com.pixiv.reader.core.download.ClaimOutcome
 import com.pixiv.reader.core.download.DownloadWorkerEntryPoint
 import com.pixiv.reader.core.download.DownloadQueue
@@ -39,6 +40,7 @@ class IllustDownloadWorker(
 
         val outcome = claimRegistry.withClaim(artifactKey) {
             entryPoint.downloadAccountGuard().run(tags, TARGET_TYPE, illustId) {
+                val failure = DownloadFailure.forAttempt(runAttemptCount)
                 try {
                     executor.downloadById(
                         illustId = illustId,
@@ -60,7 +62,7 @@ class IllustDownloadWorker(
                                     title = existing?.title.orEmpty(),
                                     coverUrl = existing?.coverUrl,
                                     localPath = existing?.localPath,
-                                    status = DownloadEntryEntity.STATUS_FAILED,
+                                    status = failure.status,
                                     progress = existing?.progress ?: 0,
                                     pageCount = existing?.pageCount ?: 0,
                                     width = existing?.width ?: 0,
@@ -73,7 +75,7 @@ class IllustDownloadWorker(
                             )
                         }
                     }
-                    if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+                    failure.result()
                 }
             }
         }
@@ -90,7 +92,5 @@ class IllustDownloadWorker(
         const val TARGET_TYPE = "illust"
         const val KEY_ILLUST_ID = "illustId"
         const val KEY_PAGE_INDEX = "pageIndex"
-
-        const val MAX_ATTEMPTS = 3
     }
 }
