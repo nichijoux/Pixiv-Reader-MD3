@@ -27,10 +27,13 @@ import com.zqc.opencc.android.lib.ConversionType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -139,20 +142,27 @@ class NovelExporter @Inject constructor(
             val localPath = reusedPath ?: run {
                 val (ext, mime) = formatMeta(format)
                 val fileName = "${fileNameBase(formatted.first().first, seriesTitle, scopeKey)}.$ext"
-                val bytes = when (format) {
-                    NovelExportFormat.TXT -> buildTxt(formatted, seriesTitle).toByteArray(Charsets.UTF_8)
-                    NovelExportFormat.EPUB -> buildEpubBytes(formatted, seriesTitle, coverNovel)
-                    NovelExportFormat.MARKDOWN -> buildMarkdownBytes(formatted, seriesTitle, fileName)
-                    NovelExportFormat.DOCX -> buildDocxBytes(formatted, seriesTitle, fileName)
-                    NovelExportFormat.PDF -> buildPdfBytes(formatted, seriesTitle, fileName)
+                suspend fun publishBytes(bytes: ByteArray): String =
+                    storage.writeExportFile(fileName, mime, bytes, novelId, existingOwnPath)
+
+                when (format) {
+                    NovelExportFormat.TXT -> publishBytes(buildTxt(formatted, seriesTitle).toByteArray(Charsets.UTF_8))
+                    NovelExportFormat.EPUB -> withStagedEpub(
+                        directory = cache,
+                        chapters = formatted,
+                        seriesTitle = seriesTitle,
+                        images = epubImageSources(formatted, coverNovel),
+                        css = runCatching {
+                            context.assets.open("epub/Main.css").bufferedReader().use { it.readText() }
+                        }.getOrDefault(""),
+                        downloadImage = ::downloadEpubImage,
+                    ) { staged ->
+                        storage.writeExportFile(fileName, mime, staged, novelId, existingOwnPath)
+                    }
+                    NovelExportFormat.MARKDOWN -> publishBytes(buildMarkdownBytes(formatted, seriesTitle, fileName))
+                    NovelExportFormat.DOCX -> publishBytes(buildDocxBytes(formatted, seriesTitle, fileName))
+                    NovelExportFormat.PDF -> publishBytes(buildPdfBytes(formatted, seriesTitle, fileName))
                 }
-                storage.writeExportFile(
-                    fileName = fileName,
-                    mime = mime,
-                    bytes = bytes,
-                    novelId = novelId,
-                    existingOwnPath = existingOwnPath,
-                )
             }.also { written ->
                 runCatching { committedMarker.writeText(written, Charsets.UTF_8) }
             }
@@ -374,29 +384,23 @@ class NovelExporter @Inject constructor(
         val chapterCount: Int
     )
 
-    private suspend fun buildEpubBytes(
+    private fun epubImageSources(
         chapters: List<Pair<Novel, NovelDocument>>,
-        seriesTitle: String?,
         coverNovel: Novel,
-    ): ByteArray {
-        val images = mutableListOf<ExportImage>()
-        // 封面：保留真实格式扩展名与 MIME，避免非 JPG 资源与容器元数据不一致。
-        val coverUrl = coverNovel.image_urls?.medium ?: coverNovel.image_urls?.square_medium
-        if (!coverUrl.isNullOrBlank()) {
-            val coverMime = mimeFromUrl(coverUrl)
-            downloadImage(coverUrl)?.let { images += ExportImage("cover.${extForMime(coverMime)}", it, mime = coverMime) }
+    ): List<EpubImageSource> = buildList {
+        fun addImage(name: String, url: String) {
+            val mime = mimeFromUrl(url)
+            add(EpubImageSource(url, EpubImageRef("$name.${extForMime(mime)}", mime)))
         }
+        val coverUrl = coverNovel.image_urls?.medium ?: coverNovel.image_urls?.square_medium
+        if (!coverUrl.isNullOrBlank()) addImage("cover", coverUrl)
         chapters.forEachIndexed { ci, (_, document) ->
             document.blocks.filterIsInstance<NovelBlock.Image>().forEachIndexed { ii, img ->
-                if (img.url.startsWith("pixivimage:") || img.url.startsWith("uploadedimage:")) return@forEachIndexed
-                val imgMime = mimeFromUrl(img.url)
-                downloadImage(img.url)?.let { images += ExportImage("img_${ci}_${ii}.${extForMime(imgMime)}", it, mime = imgMime) }
+                if (!img.url.startsWith("pixivimage:") && !img.url.startsWith("uploadedimage:")) {
+                    addImage("img_${ci}_${ii}", img.url)
+                }
             }
         }
-        val css = runCatching {
-            context.assets.open("epub/Main.css").bufferedReader().use { it.readText() }
-        }.getOrDefault("")
-        return buildEpub(chapters, seriesTitle, images, css)
     }
 
     private suspend fun buildMarkdownBytes(
@@ -588,6 +592,32 @@ class NovelExporter @Inject constructor(
         }
         return contents
     }
+
+    private suspend fun downloadEpubImage(url: String, output: OutputStream): Boolean = try {
+        val request = Request.Builder().url(url).build()
+        pixivRepository.imageClient.newCall(request).executeCancellable { response ->
+            if (!response.isSuccessful) return@executeCancellable false
+            val jobContext = currentCoroutineContext()
+            val body = response.body
+            val copied = body.byteStream().copyForExport(jobContext) { buffer, count ->
+                try {
+                    output.write(buffer, 0, count)
+                } catch (e: IOException) {
+                    throw EpubImageWriteException(e)
+                }
+            }
+            val expected = body.contentLength()
+            copied > 0L && (expected == -1L || copied == expected)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: EpubImageWriteException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
+    private class EpubImageWriteException(cause: IOException) : IOException(cause)
 
     private suspend fun downloadImage(url: String): ByteArray? = try {
         val request = Request.Builder().url(url).build()

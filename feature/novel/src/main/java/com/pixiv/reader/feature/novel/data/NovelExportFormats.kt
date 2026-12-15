@@ -5,6 +5,12 @@ import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.util.htmlToPlainText
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -392,7 +398,83 @@ internal fun buildEpub(
     css: String,
 ): ByteArray {
     val bytes = ByteArrayOutputStream()
-    ZipOutputStream(bytes).use { zip ->
+    writeEpub(bytes, chapters, seriesTitle, css) { zip ->
+        images.map { image ->
+            zip.writeEntry("OEBPS/Images/${image.ref}", image.bytes)
+            EpubImageRef(image.ref, image.mime)
+        }
+    }
+    return bytes.toByteArray()
+}
+
+internal data class EpubImageRef(val name: String, val mime: String)
+
+internal data class EpubImageSource(val url: String, val image: EpubImageRef)
+
+internal suspend fun <T> withStagedEpub(
+    directory: File,
+    chapters: List<Pair<Novel, NovelDocument>>,
+    seriesTitle: String?,
+    images: List<EpubImageSource>,
+    css: String,
+    downloadImage: suspend (String, OutputStream) -> Boolean,
+    publish: suspend (File) -> T,
+): T {
+    val jobContext = currentCoroutineContext()
+    jobContext.ensureActive()
+    // 目录已经按导出任务隔离。固定临时路径可复用进程异常退出留下的文件。
+    val staged = File(directory, ".epub.part")
+    val scratch = File(directory, ".epub-image.part")
+    try {
+        writeEpub(staged.outputStream().buffered(), chapters, seriesTitle, css) { zip ->
+            val included = ArrayList<EpubImageRef>(images.size)
+            for ((url, image) in images) {
+                jobContext.ensureActive()
+                // 未下载完成的图不能先进入 ZIP，否则失败后无法撤销该条目。
+                val available = scratch.outputStream().buffered().use { downloadImage(url, it) }
+                if (!available || scratch.length() <= 0L) continue
+                zip.putNextEntry(ZipEntry("OEBPS/Images/${image.name}"))
+                scratch.inputStream().use { input ->
+                    input.copyForExport(jobContext) { buffer, count -> zip.write(buffer, 0, count) }
+                }
+                zip.closeEntry()
+                included += image
+            }
+            jobContext.ensureActive()
+            included
+        }
+        scratch.delete()
+        jobContext.ensureActive()
+        return publish(staged)
+    } finally {
+        scratch.delete()
+        staged.delete()
+    }
+}
+
+internal inline fun InputStream.copyForExport(
+    jobContext: CoroutineContext,
+    write: (ByteArray, Int) -> Unit,
+): Long {
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    var total = 0L
+    while (true) {
+        jobContext.ensureActive()
+        val count = read(buffer)
+        if (count < 0) return total
+        write(buffer, count)
+        total += count
+    }
+}
+
+private inline fun writeEpub(
+    out: OutputStream,
+    chapters: List<Pair<Novel, NovelDocument>>,
+    seriesTitle: String?,
+    css: String,
+    writeImages: (ZipOutputStream) -> List<EpubImageRef>,
+) {
+    ZipOutputStream(out).use { zip ->
         // EPUB 规范：mimetype 必须是第一个条目且不压缩（STORED）
         val mimetypeBytes = "application/epub+zip".toByteArray(Charsets.US_ASCII)
         zip.putNextEntry(
@@ -406,6 +488,7 @@ internal fun buildEpub(
         zip.closeEntry()
 
         zip.writeEntry("META-INF/container.xml", CONTAINER_XML)
+        val images = writeImages(zip)
         zip.writeEntry("OEBPS/content.opf", buildOpf(chapters, seriesTitle, images))
         zip.writeEntry("OEBPS/nav.xhtml", buildNav(chapters))
         zip.writeEntry("OEBPS/toc.ncx", buildNcx(chapters, seriesTitle))
@@ -413,8 +496,8 @@ internal fun buildEpub(
         zip.writeEntry("OEBPS/Text/Section0.xhtml", buildTitlePage(chapters, seriesTitle))
         val imageRefs = HashMap<String, String>(images.size)
         for (image in images) {
-            val key = image.ref.substringBefore('.', missingDelimiterValue = "")
-            if (key.isNotEmpty()) imageRefs.putIfAbsent(key, image.ref)
+            val key = image.name.substringBefore('.', missingDelimiterValue = "")
+            if (key.isNotEmpty()) imageRefs.putIfAbsent(key, image.name)
         }
         chapters.forEachIndexed { index, (novel, document) ->
             zip.writeEntry(
@@ -422,17 +505,13 @@ internal fun buildEpub(
                 buildChapterXhtml(novel, document, chapterIndex = index, imageRefs = imageRefs),
             )
         }
-        images.forEach { img ->
-            zip.writeEntry("OEBPS/Images/${img.ref}", img.bytes)
-        }
     }
-    return bytes.toByteArray()
 }
 
-internal fun buildOpf(
+private fun buildOpf(
     chapters: List<Pair<Novel, NovelDocument>>,
     seriesTitle: String?,
-    images: List<ExportImage>,
+    images: List<EpubImageRef>,
 ): String {
     val first = chapters.first().first
     val manifest = buildString {
@@ -444,8 +523,8 @@ internal fun buildOpf(
             append("""<item id="Section${index + 1}.xhtml" href="Text/Section${index + 1}.xhtml" media-type="application/xhtml+xml"/>""")
         }
         images.forEach { img ->
-            val props = if (img.ref.startsWith("cover.")) " properties=\"cover-image\"" else ""
-            append("""<item id="${img.ref}" href="Images/${img.ref}" media-type="${img.mime}"$props/>""")
+            val props = if (img.name.startsWith("cover.")) " properties=\"cover-image\"" else ""
+            append("""<item id="${img.name}" href="Images/${img.name}" media-type="${img.mime}"$props/>""")
         }
     }
     val spine = buildString {

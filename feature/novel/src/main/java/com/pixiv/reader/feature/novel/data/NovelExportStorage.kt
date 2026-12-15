@@ -13,6 +13,8 @@ import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.download.SafExportPermissionException
 import com.pixiv.reader.feature.novel.R
 import java.io.File
+import java.io.OutputStream
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 
 internal inline fun <T> publishMediaStoreEntry(
@@ -25,7 +27,10 @@ internal inline fun <T> publishMediaStoreEntry(
     throw e
 }
 
-internal fun writePrivateExport(dir: File, name: String, id: Long, bytes: ByteArray): File {
+internal fun writePrivateExport(dir: File, name: String, id: Long, bytes: ByteArray): File =
+    writePrivateExport(dir, name, id) { it.write(bytes) }
+
+private inline fun writePrivateExport(dir: File, name: String, id: Long, write: (OutputStream) -> Unit): File {
     var file = File(dir, name)
     var suffix = 0
     while (!file.createNewFile()) {
@@ -34,7 +39,7 @@ internal fun writePrivateExport(dir: File, name: String, id: Long, bytes: ByteAr
         suffix++
     }
     try {
-        file.writeBytes(bytes)
+        file.outputStream().use(write)
         return file
     } catch (e: Exception) {
         file.delete()
@@ -88,7 +93,36 @@ internal class NovelExportStorage(
         novelId: Long,
         existingOwnPath: String?,
     ): String {
-        Log.d(TAG, "writeExportFile 开始 fileName=$fileName mime=$mime size=${bytes.size} bytes")
+        return writeExportFile(fileName, mime, novelId, existingOwnPath, bytes.size.toLong()) { it.write(bytes) }
+    }
+
+    suspend fun writeExportFile(
+        fileName: String,
+        mime: String,
+        staged: File,
+        novelId: Long,
+        existingOwnPath: String?,
+    ): String {
+        val jobContext = currentCoroutineContext()
+        val expected = staged.length()
+        check(expected > 0L) { context.getString(R.string.novel_export_write_failed) }
+        return writeExportFile(fileName, mime, novelId, existingOwnPath, expected) { output ->
+            val copied = staged.inputStream().use { input ->
+                input.copyForExport(jobContext) { buffer, count -> output.write(buffer, 0, count) }
+            }
+            check(copied == expected) { context.getString(R.string.novel_export_write_failed) }
+        }
+    }
+
+    private suspend fun writeExportFile(
+        fileName: String,
+        mime: String,
+        novelId: Long,
+        existingOwnPath: String?,
+        size: Long,
+        write: (OutputStream) -> Unit,
+    ): String {
+        Log.d(TAG, "writeExportFile 开始 fileName=$fileName mime=$mime size=$size bytes")
         val dirUri = userPreferences.novelExportDir.first()
         if (dirUri.isBlank()) {
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -96,9 +130,9 @@ internal class NovelExportStorage(
                     TAG,
                     "writeExportFile 目标=MediaStore(Download/PixivReader) sdk=${Build.VERSION.SDK_INT}"
                 )
-                writeToMediaStore(fileName, mime, bytes)
+                writeToMediaStore(fileName, mime, size, write)
             } else {
-                writePrivateExport(exportDir, fileName, novelId, bytes).path
+                writePrivateExport(exportDir, fileName, novelId, write).path
             }
         }
         Log.d(TAG, "writeExportFile 目标=SAF树 dirUri=$dirUri")
@@ -120,7 +154,7 @@ internal class NovelExportStorage(
         } ?: error(context.getString(R.string.novel_export_create_failed))
         check(doc.uri.toString() != existingOwnPath) { context.getString(R.string.novel_export_create_failed) }
         try {
-            context.contentResolver.openOutputStream(doc.uri)?.use { it.write(bytes) }
+            context.contentResolver.openOutputStream(doc.uri)?.use(write)
                 ?: error(context.getString(R.string.novel_export_write_failed))
         } catch (e: SecurityException) {
             runCatching { doc.delete() }
@@ -158,7 +192,12 @@ internal class NovelExportStorage(
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun writeToMediaStore(fileName: String, mime: String, bytes: ByteArray): String {
+    private fun writeToMediaStore(
+        fileName: String,
+        mime: String,
+        size: Long,
+        write: (OutputStream) -> Unit,
+    ): String {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, fileName)
@@ -174,9 +213,9 @@ internal class NovelExportStorage(
         Log.d(TAG, "writeToMediaStore 占位条目插入成功 uri=$uri")
         return publishMediaStoreEntry(
             publish = {
-                resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                resolver.openOutputStream(uri)?.use(write)
                     ?: error(context.getString(R.string.novel_export_write_failed))
-                Log.d(TAG, "writeToMediaStore 写入完成 size=${bytes.size} bytes")
+                Log.d(TAG, "writeToMediaStore 写入完成 size=$size bytes")
                 val published = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
                 val updated = resolver.update(uri, published, null, null)
                 check(updated > 0) { context.getString(R.string.novel_export_write_failed) }
