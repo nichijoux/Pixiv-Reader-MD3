@@ -1,31 +1,18 @@
 package com.pixiv.reader.feature.user.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +40,6 @@ import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.resolveAccent
@@ -97,8 +83,6 @@ fun DownloadsRoute(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchDialogOpen by rememberSaveable { mutableStateOf(false) }
     var selectedFormat by rememberSaveable { mutableStateOf<String?>(null) }
-    var exportLinksMenuOpen by remember { mutableStateOf(false) }
-    var exportingLinks by remember { mutableStateOf(false) }
     val pagerState = rememberPagerState(pageCount = { DownloadFilter.entries.size })
     val downloadsByType = remember(entries) {
         entries.asSequence().filter { it.targetType in DOWNLOAD_TARGET_TYPES }
@@ -111,47 +95,7 @@ fun DownloadsRoute(
     val effectiveSelectedFormat = selectedFormat?.takeIf { it in activeFormats }
     val searchAccent = resolveAccent(SettingAccentBlue)
 
-    fun exportUrls(share: Boolean) {
-        if (exportingLinks) return
-        val targets = if (currentTab == DownloadFilter.ILLUST) activeTabEntries else emptyList()
-        if (targets.isEmpty()) {
-            scope.launch {
-                notificationHostState.show(resources.getString(R.string.downloads_export_links_empty), NotificationType.Info)
-            }
-            return
-        }
-        exportingLinks = true
-        scope.launch {
-            try {
-                val urls = viewModel.collectOriginalUrls(targets)
-                if (urls.isEmpty()) {
-                    notificationHostState.show(resources.getString(R.string.downloads_export_links_empty), NotificationType.Info)
-                    return@launch
-                }
-                val text = urls.joinToString("\n")
-                if (share) {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, text)
-                    }
-                    runCatching {
-                        context.startActivity(
-                            Intent.createChooser(shareIntent, resources.getString(R.string.downloads_export_links_title)),
-                        )
-                    }
-                } else {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    clipboard?.setPrimaryClip(ClipData.newPlainText("pixiv_urls", text))
-                    notificationHostState.show(
-                        resources.getString(R.string.downloads_export_links_copied, urls.size),
-                        NotificationType.Success,
-                    )
-                }
-            } finally {
-                exportingLinks = false
-            }
-        }
-    }
+    val activeFilter = DownloadListFilter(queueFilter, searchQuery.trim(), effectiveSelectedFormat)
 
     Scaffold(
         snackbarHost = {
@@ -163,40 +107,12 @@ fun DownloadsRoute(
                 onBack = onBack,
                 actions = {
                     if (currentTab == DownloadFilter.ILLUST && activeTabEntries.isNotEmpty()) {
-                        Box {
-                            IconButton(
-                                onClick = { exportLinksMenuOpen = true },
-                                enabled = !exportingLinks,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Link,
-                                    contentDescription = stringResource(R.string.downloads_export_links_title),
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = exportLinksMenuOpen,
-                                onDismissRequest = { exportLinksMenuOpen = false },
-                                shape = AppShapes.large,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.downloads_export_links_copy)) },
-                                    leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
-                                    onClick = {
-                                        exportLinksMenuOpen = false
-                                        exportUrls(share = false)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.downloads_export_links_share)) },
-                                    leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
-                                    onClick = {
-                                        exportLinksMenuOpen = false
-                                        exportUrls(share = true)
-                                    },
-                                )
-                            }
-                        }
+                        DownloadLinkMenu(
+                            entries = activeTabEntries,
+                            filter = activeFilter,
+                            collect = viewModel::collectOriginalUrls,
+                            notify = { message, type -> scope.launch { notificationHostState.show(message, type) } },
+                        )
                     }
                     IconButton(onClick = { searchDialogOpen = true }) {
                         Icon(
@@ -250,25 +166,9 @@ fun DownloadsRoute(
                     pageContent = { _, tab ->
                         val entriesForTab = downloadsByType[tab].orEmpty()
                         val tabFormats = remember(entriesForTab) { availableDownloadFormats(entriesForTab) }
-                        val tabFormat = selectedFormat?.takeIf { it in tabFormats }
-                        val trimmedQuery = searchQuery.trim()
-                        val visibleEntries = remember(entriesForTab, queueFilter, trimmedQuery, tabFormat) {
-                            entriesForTab.filter { entry ->
-                                val matchesStatus = when (queueFilter) {
-                                    DownloadQueueFilter.ALL -> true
-                                    DownloadQueueFilter.ACTIVE -> downloadQueuePriority(entry.status) == 0
-                                    DownloadQueueFilter.FAILED -> entry.status == DownloadEntryEntity.STATUS_FAILED
-                                    DownloadQueueFilter.DONE -> entry.status == DownloadEntryEntity.STATUS_DONE
-                                }
-                                matchesStatus &&
-                                    (tabFormat == null || entry.format == tabFormat) &&
-                                    entry.matchesDownloadQuery(trimmedQuery)
-                            }
-                        }
-                        val hasActiveFilters = queueFilter != DownloadQueueFilter.ALL ||
-                            tabFormat != null ||
-                            trimmedQuery.isNotEmpty()
-                        if (visibleEntries.isEmpty() && hasActiveFilters) {
+                        val filter = activeFilter.copy(format = selectedFormat?.takeIf { it in tabFormats })
+                        val visibleEntries = remember(entriesForTab, filter) { filter.select(entriesForTab) }
+                        if (visibleEntries.isEmpty() && filter.active) {
                             EmptyBox(
                                 text = stringResource(R.string.downloads_filter_empty),
                                 actionLabel = stringResource(R.string.downloads_reset_filter),

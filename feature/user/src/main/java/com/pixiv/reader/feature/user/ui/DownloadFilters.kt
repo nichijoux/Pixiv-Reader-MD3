@@ -62,6 +62,27 @@ internal enum class DownloadQueueFilter(val labelRes: Int) {
 
 internal val DOWNLOAD_TARGET_TYPES = setOf("illust", "ugoira", "novel")
 
+internal data class DownloadListFilter(
+    val queue: DownloadQueueFilter,
+    val query: String,
+    val format: String?,
+) {
+    val active: Boolean get() = queue != DownloadQueueFilter.ALL || format != null || query.isNotEmpty()
+
+    fun select(entries: List<DownloadEntryEntity>): List<DownloadEntryEntity> {
+        if (!active) return entries
+        return entries.filter { entry ->
+            val matchesStatus = when (queue) {
+                DownloadQueueFilter.ALL -> true
+                DownloadQueueFilter.ACTIVE -> downloadQueuePriority(entry.status) == 0
+                DownloadQueueFilter.FAILED -> entry.status == DownloadEntryEntity.STATUS_FAILED
+                DownloadQueueFilter.DONE -> entry.status == DownloadEntryEntity.STATUS_DONE
+            }
+            matchesStatus && (format == null || entry.format == format) && entry.matchesDownloadQuery(query)
+        }
+    }
+}
+
 internal fun downloadQueuePriority(status: String): Int = when (DownloadStatus.from(status)) {
     DownloadStatus.PENDING, DownloadStatus.DOWNLOADING -> 0
     DownloadStatus.FAILED -> 1

@@ -1,0 +1,5 @@
+<resources>
+    <string name="downloads_export_links_summary">本次匯出：%1$d 個作品，%2$d 條連結</string>
+    <string name="downloads_export_links_all">匯出全部作品（忽略篩選）</string>
+    <string name="downloads_export_links_failed">無法匯出連結，請縮小範圍後重試</string>
+</resources>

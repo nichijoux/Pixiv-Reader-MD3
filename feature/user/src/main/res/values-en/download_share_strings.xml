@@ -1,0 +1,5 @@
+<resources>
+    <string name="downloads_export_links_summary">Works: %1$d · Links: %2$d</string>
+    <string name="downloads_export_links_all">Export all works (ignore filters)</string>
+    <string name="downloads_export_links_failed">Could not export links. Try a smaller selection.</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="downloads_export_links_summary">本次导出：%1$d 个作品，%2$d 条链接</string>
+    <string name="downloads_export_links_all">导出全部作品（忽略筛选）</string>
+    <string name="downloads_export_links_failed">无法导出链接，请缩小范围后重试</string>
+</resources>

@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.data
 
+import com.google.gson.JsonParser
+import com.pixiv.reader.core.common.download.DownloadPageScope
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
@@ -9,6 +11,8 @@ import com.pixiv.reader.core.network.session.PixivRepository
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -37,54 +41,77 @@ class DownloadRepository @Inject constructor(
         }
     }
 
-    /**
-     * 收集指定下载条目的原图 URL 列表：优先读快照内嵌的 originalUrls（零网络），
-     * 旧条目缺失时向服务端拉取作品详情补齐，单条失败自动降级封面/作品链接。
-     */
-    suspend fun collectOriginalUrls(targets: List<DownloadEntryEntity>): List<String> = withContext(Dispatchers.IO) {
-        val urls = LinkedHashSet<String>()
-        val seenTargets = HashSet<Pair<String, Long>>()
-        for (entry in targets) {
-            if (entry.targetType == "novel") continue
-            if (!seenTargets.add(entry.targetType to entry.targetId)) continue
-            val cached = extractOriginalUrlsFromPayload(entry.payloadJson)
-            if (cached.isNotEmpty()) {
-                urls.addAll(cached)
-                continue
-            }
-            val fetched = try {
-                if (entry.targetType == "ugoira") {
-                    val meta = pixivRepository.api.getUgoiraMetadata(entry.targetId).ugoira_metadata
-                    listOfNotNull(meta?.zip_urls?.large ?: meta?.zip_urls?.medium)
-                } else {
-                    val illust = pixivRepository.api.getIllust(entry.targetId).illust
-                    illust?.toPages().orEmpty().mapNotNull { it.originalUrl?.takeIf(String::isNotBlank) }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                emptyList()
-            }
-            if (fetched.isNotEmpty()) {
-                urls.addAll(fetched)
+    suspend fun collectOriginalUrls(targets: List<DownloadEntryEntity>): DownloadLinks = withContext(Dispatchers.IO) {
+        resolveDownloadLinks(targets) { entry ->
+            if (entry.targetType == "ugoira") {
+                val meta = pixivRepository.api.getUgoiraMetadata(entry.targetId).ugoira_metadata
+                listOf(meta?.zip_urls?.large ?: meta?.zip_urls?.medium)
             } else {
-                val fallback = entry.coverUrl?.takeIf { it.isNotBlank() }
-                    ?: "https://www.pixiv.net/artworks/${entry.targetId}"
-                urls.add(fallback)
-            }
-        }
-        urls.toList()
-    }
-
-    private fun extractOriginalUrlsFromPayload(payloadJson: String?): List<String> {
-        if (payloadJson.isNullOrBlank()) return emptyList()
-        val array = runCatching { org.json.JSONObject(payloadJson).optJSONArray("originalUrls") }.getOrNull()
-            ?: return emptyList()
-        return buildList(array.length()) {
-            for (i in 0 until array.length()) {
-                val url = array.optString(i)
-                if (url.isNotBlank()) add(url)
+                val illust = pixivRepository.api.getIllust(entry.targetId).illust
+                illust?.takeIf { it.id == entry.targetId }?.toPages().orEmpty().map { it.originalUrl }
             }
         }
     }
 }
+
+data class DownloadLinks(val workCount: Int, val urls: List<String>)
+
+internal suspend fun resolveDownloadLinks(
+    targets: List<DownloadEntryEntity>,
+    fetch: suspend (DownloadEntryEntity) -> List<String?>,
+): DownloadLinks {
+    val urls = LinkedHashSet<String>()
+    val works = HashSet<Long>()
+    val fetched = mutableMapOf<Pair<String, Long>, List<String?>>()
+    for (entry in targets) {
+        currentCoroutineContext().ensureActive()
+        if (entry.targetId <= 0L || (entry.targetType != "illust" && entry.targetType != "ugoira")) continue
+        val snapshot = try {
+            entry.exportSnapshot()
+        } catch (_: RuntimeException) {
+            // 解析失败时无法确定是整作还是单页，不能补成整作。
+            continue
+        }
+        val resolved = snapshot.urls.ifEmpty {
+            val pages = fetched.getOrPut(entry.targetType to entry.targetId) {
+                try {
+                    fetch(entry)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+            pages.selectLinks(snapshot.pageIndex)
+        }
+        if (resolved.isEmpty()) {
+            if (snapshot.pageIndex != null) continue
+            urls.add(entry.coverUrl?.takeIf(String::isNotBlank) ?: "https://www.pixiv.net/artworks/${entry.targetId}")
+        } else {
+            urls.addAll(resolved)
+        }
+        works.add(entry.targetId)
+    }
+    return DownloadLinks(works.size, urls.toList())
+}
+
+private data class ExportSnapshot(val pageIndex: Int?, val urls: List<String>)
+
+private fun DownloadEntryEntity.exportSnapshot(): ExportSnapshot {
+    val json = payloadJson ?: return ExportSnapshot(null, emptyList())
+    val snapshot = JsonParser.parseString(json).asJsonObject
+    snapshot.get("id")?.let { require(it.asString.toLong() == targetId) }
+    val page = DownloadPageScope.pageIndexFrom(snapshot)
+    val expected = maxOf(pageCount, snapshot.get("pageCount")?.asInt ?: 0)
+    require(page == null || (targetType == "illust" && (expected <= 0 || page < expected)))
+    val originals = snapshot.get("originalUrls")?.takeIf { it.isJsonArray }?.asJsonArray
+    // 旧快照用 mapNotNull 压缩过缺图的数组，无法确认下标时必须按页向详情回查。
+    if (originals == null || (page != null && originals.size() != expected)) return ExportSnapshot(page, emptyList())
+    val pages = originals.map { it.takeIf { url -> url.isJsonPrimitive && url.asJsonPrimitive.isString }?.asString }
+    return ExportSnapshot(page, pages.selectLinks(page))
+}
+
+private fun List<String?>.selectLinks(pageIndex: Int?): List<String> =
+    (if (pageIndex == null) this else listOf(getOrNull(pageIndex)))
+        .filterNotNull()
+        .filter { it.isNotBlank() && '\n' !in it && '\r' !in it }
