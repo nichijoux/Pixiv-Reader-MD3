@@ -62,6 +62,9 @@
     <string name="update_package_info">安装包：%1$s · %2$s</string>
     <string name="update_bg_ready_toast">新版本 %1$s 已下载完成</string>
     <string name="update_prerelease_badge">预发布版本</string>
+    <string name="update_history_range">%1$s → %2$s · 共 %3$d 个版本</string>
+    <string name="update_history_rollup">正式版汇总可能包含你在预发布版中体验过的内容。</string>
+    <string name="update_history_missing">此版本没有留存更新日志。</string>
     <string name="card_action_menu_cd">打开稍后再看和屏蔽选项</string>
     <!-- 详情页相关作品二段上滑门槛 -->
     <string name="detail_related_pull_hint">继续上滑查看相关作品</string>

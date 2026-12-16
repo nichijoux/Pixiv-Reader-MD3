@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -28,14 +26,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Translate
@@ -44,7 +39,6 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,7 +68,6 @@ import com.pixiv.reader.core.common.security.DeviceAuthSupport
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.common.ui.classifyWindowWidth
-import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
@@ -84,7 +77,6 @@ import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.UpdateReleaseDialog
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
-import com.pixiv.reader.core.ui.component.text.ChangelogMarkdownText
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -148,7 +140,6 @@ fun MeSettingsRoute(
     val viewerTapPaging by viewModel.viewerTapPaging.collectAsStateWithLifecycle()
     val updateRelease by viewModel.updateDialog.collectAsStateWithLifecycle()
     val updateDownloadState by viewModel.updateDownloadState.collectAsStateWithLifecycle()
-    val currentChangelog by viewModel.currentChangelog.collectAsStateWithLifecycle()
     val followSortMode by viewModel.followSortMode.collectAsStateWithLifecycle()
     val cacheSize by viewModel.cacheSize.collectAsStateWithLifecycle()
     val novelFileNameTemplate by viewModel.novelFileNameTemplate.collectAsStateWithLifecycle()
@@ -188,6 +179,7 @@ fun MeSettingsRoute(
     // 落盘期间忽略重复点击，否则连点会让 DataStore 并发写竞态
     var switchingLanguage by remember { mutableStateOf(false) }
     var activeDialog by remember { mutableStateOf<SettingsDialog?>(null) }
+    var showChangelog by rememberSaveable { mutableStateOf(false) }
     var pendingImportBackupUri by remember { mutableStateOf<Uri?>(null) }
     var selectedCategory by rememberSaveable(category) { mutableStateOf(category) }
     val activeCategory = if (allowCategorySwitch) selectedCategory else category
@@ -389,10 +381,7 @@ fun MeSettingsRoute(
                             onSetAutoUpdate = viewModel::setAutoUpdate,
                             onSetUpdateChannel = viewModel::setUpdateChannel,
                             onReplayTour = onReplayTour,
-                            onOpenChangelog = {
-                                viewModel.ensureChangelogLoaded()
-                                activeDialog = SettingsDialog.CHANGELOG
-                            },
+                            onOpenChangelog = { showChangelog = true },
                             onCheckUpdate = { viewModel.checkUpdate() },
                             onOpenDisclaimer = onOpenDisclaimer,
                         )
@@ -442,36 +431,6 @@ fun MeSettingsRoute(
             onDismiss = { activeDialog = null },
         )
 
-        SettingsDialog.CHANGELOG -> ConfirmDialog(
-            title = stringResource(R.string.me_changelog_title, viewModel.versionName),
-            confirmText = stringResource(CoreUiR.string.common_ok),
-            icon = Icons.Filled.NewReleases,
-            accent = SettingAccentGreen,
-            variant = ConfirmDialogVariant.WARNING,
-            showDismissButton = false,
-            maxWidth = 400.dp,
-            onConfirm = { activeDialog = null },
-            onDismiss = { activeDialog = null },
-            bodyContent = {
-                val content = currentChangelog.orEmpty()
-                if (content.isNotBlank()) {
-                    Column(
-                        modifier = Modifier
-                            .heightIn(max = 360.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        ChangelogMarkdownText(content)
-                    }
-                } else if (currentChangelog != null) {
-                    Text(
-                        text = stringResource(R.string.me_changelog_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-        )
-
         SettingsDialog.IMPORT_BACKUP -> ConfirmDialog(
             title = stringResource(R.string.me_backup_import_confirm_title),
             message = stringResource(R.string.me_backup_import_confirm_message),
@@ -491,9 +450,16 @@ fun MeSettingsRoute(
         null -> Unit
     }
 
+    if (showChangelog) {
+        val changelog by viewModel.changelog.collectAsStateWithLifecycle()
+        MeChangelogDialog(changelog, onDismiss = { showChangelog = false })
+    }
+
     updateRelease?.let { release ->
         UpdateReleaseDialog(
             release = release,
+            currentVersion = viewModel.versionName,
+            fetchHistory = viewModel::fetchHistory,
             title = stringResource(R.string.me_update_available_title, release.tagName),
             dismissText = stringResource(R.string.me_update_later),
             downloadState = updateDownloadState,
@@ -583,6 +549,5 @@ private enum class SettingsDialog {
     CLEAR_CACHE,
     ILLUST_FILE_NAME_TEMPLATE,
     FILE_NAME_TEMPLATE,
-    CHANGELOG,
     IMPORT_BACKUP,
 }

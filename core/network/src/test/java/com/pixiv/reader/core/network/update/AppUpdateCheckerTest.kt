@@ -420,6 +420,113 @@ class AppUpdateCheckerTest {
         assertEquals(1893456000L, (ex as UpdateRateLimitedException).resetEpochSeconds)
     }
 
+    @Test
+    fun `history loads separately from release check and reuses one verified asset across ranges`() = withMockServer { baseUrl, server ->
+        val path = "/nichijoux/Pixiv-Reader-MD3/releases/download/v0.8.3/history.json"
+        val notes = """
+            {"schemaVersion":1,"entries":[
+              {"tag":"v0.8.3","notes":"修复"},
+              {"tag":"v0.8.2","notes":"手势"},
+              {"tag":"v0.8.2-beta.1","notes":"预览"}
+            ]}
+        """.trimIndent().toByteArray()
+        var historyRequests = 0
+        server.createContext("/repos/nichijoux/Pixiv-Reader-MD3/releases/latest") { exchange ->
+            val payload = """
+                {"tag_name":"v0.8.3","body":"本版","assets":[
+                    {"name":"history.json","browser_download_url":"$baseUrl$path","size":${notes.size}},
+                    {"name":"arm64-v8a.apk","browser_download_url":"$baseUrl/arm64-v8a.apk","size":1}
+                ]}
+            """.trimIndent().toByteArray()
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { it.write(payload) }
+        }
+        server.createContext(path) { exchange ->
+            historyRequests++
+            exchange.sendResponseHeaders(200, notes.size.toLong())
+            exchange.responseBody.use { it.write(notes) }
+        }
+        val local = AppUpdateChecker(OkHttpClient(), baseUrl, baseUrl)
+        runBlocking {
+            val release = local.latestRelease().getOrThrow()!!
+            assertEquals(0, historyRequests)
+            assertEquals(listOf("修复", "手势"), local.fetchHistory(release, "0.8.1")?.map { it.notes })
+            assertEquals(listOf("修复"), local.fetchHistory(release, "0.8.2")?.map { it.notes })
+            assertEquals(1, historyRequests)
+            assertEquals("arm64-v8a.apk", selectApkAsset(release.assets, listOf("arm64-v8a"))?.name)
+        }
+    }
+
+    @Test
+    fun `only an exact history asset for an upgrade may be requested`() = withMockServer { baseUrl, server ->
+        var requests = 0
+        server.createContext("/") { exchange ->
+            requests++
+            exchange.sendResponseHeaders(404, -1)
+            exchange.close()
+        }
+        val local = AppUpdateChecker(OkHttpClient(), baseUrl, baseUrl)
+        val url = "$baseUrl/nichijoux/Pixiv-Reader-MD3/releases/download/v0.8.3/history.json"
+        val asset = AppReleaseAsset("history.json", url, 0L)
+        val release = AppRelease("v0.8.3", "", "本版", "", listOf(asset))
+        runBlocking {
+            assertNull(local.fetchHistory(release, "0.8.3"))
+            assertNull(local.fetchHistory(release, "0.8.1-dev"))
+            assertNull(local.fetchHistory(release.copy(assets = emptyList()), "0.8.1"))
+            for (bad in listOf(
+                asset.copy(downloadUrl = url.replace("v0.8.3", "v0.8.2")),
+                asset.copy(downloadUrl = "$baseUrl/other/history.json"),
+                asset.copy(name = "history-v1.json"),
+                asset.copy(sizeBytes = ReleaseHistory.MAX_BYTES + 1L),
+            )) {
+                assertNull(local.fetchHistory(release.copy(assets = listOf(bad)), "0.8.1"))
+            }
+        }
+        assertEquals(0, requests)
+    }
+
+    @Test
+    fun `web fallback asset is bounded ignores unrelated redirects and retries after failure`() = withMockServer { baseUrl, server ->
+        val path = "/nichijoux/Pixiv-Reader-MD3/releases/download/v0.8.3/history.json"
+        val local = AppUpdateChecker(OkHttpClient(), baseUrl, baseUrl)
+        val assets = local.parseExpandedAssetsHtml("""<a href="$path">history.json</a>""", baseUrl)
+        val release = AppRelease("v0.8.3", "", "本版", "", assets)
+        val json = """{"schemaVersion":1,"entries":[{"tag":"v0.8.3","notes":"修复"}]}"""
+        var attempts = 0
+        var redirects = 0
+        server.createContext("/unrelated") { exchange ->
+            redirects++
+            exchange.sendResponseHeaders(404, -1)
+            exchange.close()
+        }
+        server.createContext(path) { exchange ->
+            when (++attempts) {
+                1 -> exchange.sendResponseHeaders(404, -1)
+                2 -> {
+                    exchange.responseHeaders.add("Location", "$baseUrl/unrelated")
+                    exchange.sendResponseHeaders(302, -1)
+                }
+                else -> {
+                    val body = when (attempts) {
+                        3 -> json.replace("v0.8.3", "v0.8.2").toByteArray()
+                        4 -> ByteArray(ReleaseHistory.MAX_BYTES + 1)
+                        5 -> json.replace("\"修复\"", "null").toByteArray()
+                        else -> json.toByteArray()
+                    }
+                    exchange.sendResponseHeaders(200, 0)
+                    exchange.responseBody.use { it.write(body) }
+                }
+            }
+            exchange.close()
+        }
+        runBlocking {
+            repeat(5) { assertNull(local.fetchHistory(release, "0.8.2")) }
+            assertEquals("本版", release.body)
+            assertEquals("修复", local.fetchHistory(release, "0.8.2")?.single()?.notes)
+            assertEquals(0, redirects)
+        }
+    }
+
     private fun withMockServer(block: (baseUrl: String, server: HttpServer) -> Unit) {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.start()

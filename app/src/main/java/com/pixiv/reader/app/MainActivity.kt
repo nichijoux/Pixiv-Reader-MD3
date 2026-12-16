@@ -178,6 +178,9 @@ class MainActivity : ComponentActivity() {
     private var backgroundedAtElapsedMs = 0L
     private val volumeKeyDispatcher = VolumeKeyDispatcher()
     private val consumedVolumeKeys = mutableSetOf<Int>()
+    private val installedVersion by lazy {
+        packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+    }
 
     /** 在 Hilt 装配前同步覆盖应用语言，并同步 Locale.getDefault 与网络层 PixivLang.code。 */
     override fun attachBaseContext(newBase: Context) {
@@ -389,10 +392,8 @@ class MainActivity : ComponentActivity() {
                 if (!userPreferences.autoUpdate.first()) return@LaunchedEffect
                 val channel = userPreferences.updateChannel.first()
                 updateChecker.latestRelease(channel).onSuccess { release ->
-                    val localVersion = packageManager.getPackageInfo(packageName, 0)
-                        .versionName.orEmpty()
                     // release == null 表示仓库尚无 Release（404）
-                    if (release != null && AppUpdateVersion.isNewer(localVersion, release.tagName)) {
+                    if (release != null && AppUpdateVersion.isNewer(installedVersion, release.tagName)) {
                         updateRelease.value = release
                     }
                 }
@@ -706,6 +707,8 @@ class MainActivity : ComponentActivity() {
                             updateRelease.value?.let { release ->
                                 UpdateReleaseDialog(
                                     release = release,
+                                    currentVersion = installedVersion,
+                                    fetchHistory = updateChecker::fetchHistory,
                                     title = stringResource(UserR.string.me_update_available_title, release.tagName),
                                     dismissText = stringResource(UserR.string.me_update_later),
                                     downloadState = updateDownloadState,

@@ -35,6 +35,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pixiv.reader.core.network.update.AppRelease
+import com.pixiv.reader.core.network.update.AppUpdateVersion
+import com.pixiv.reader.core.network.update.ReleaseNote
 import com.pixiv.reader.core.network.update.UpdateDownloadState
 import com.pixiv.reader.core.network.update.selectApkAsset
 import com.pixiv.reader.core.ui.R
@@ -57,6 +59,8 @@ import kotlin.math.roundToInt
 @Composable
 fun UpdateReleaseDialog(
     release: AppRelease,
+    currentVersion: String,
+    fetchHistory: suspend (AppRelease, String) -> List<ReleaseNote>?,
     title: String,
     dismissText: String,
     downloadState: UpdateDownloadState,
@@ -69,6 +73,10 @@ fun UpdateReleaseDialog(
     val lifecycleOwner = LocalLifecycleOwner.current
     val matchedAsset = remember(release) {
         selectApkAsset(release.assets, Build.SUPPORTED_ABIS.toList())
+    }
+    var history by remember(release, currentVersion) { mutableStateOf<List<ReleaseNote>?>(null) }
+    LaunchedEffect(release, currentVersion) {
+        history = fetchHistory(release, currentVersion)
     }
     // 仅响应当前弹窗对应版本的下载状态，避免历史版本状态串台
     val effectiveState = when (downloadState) {
@@ -188,6 +196,7 @@ fun UpdateReleaseDialog(
         accent = SettingAccentBlue,
         dismissText = secondaryText,
         maxWidth = 400.dp,
+        reserveActionSpace = true,
         bodyContent = {
             if (release.isPrerelease) {
                 val preAccent = resolveAccent(SettingAccentAmber)
@@ -204,13 +213,19 @@ fun UpdateReleaseDialog(
                 )
                 Spacer(Modifier.height(Spacing.sm))
             }
-            if (release.body.isNotBlank()) {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 260.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    ChangelogMarkdownText(release.body)
+            val entries = history.orEmpty()
+            val notesModifier = Modifier.weight(1f, fill = false).heightIn(max = 300.dp)
+            if (entries.size > 1) {
+                ReleaseHistoryList(entries, modifier = notesModifier, fromVersion = currentVersion)
+            } else {
+                val body = release.body.ifBlank { entries.firstOrNull()?.notes.orEmpty() }
+                if (body.isNotBlank()) {
+                    Column(modifier = notesModifier.verticalScroll(rememberScrollState())) {
+                        if (!release.isPrerelease && AppUpdateVersion.isPrereleaseTag(currentVersion)) {
+                            StableReleaseNotice()
+                        }
+                        ChangelogMarkdownText(body)
+                    }
                 }
             }
             when (effectiveState) {

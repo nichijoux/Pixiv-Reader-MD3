@@ -38,12 +38,15 @@ import com.pixiv.reader.core.network.update.AppRelease
 import com.pixiv.reader.core.network.update.AppUpdateChecker
 import com.pixiv.reader.core.network.update.AppUpdateDownloader
 import com.pixiv.reader.core.network.update.AppUpdateVersion
+import com.pixiv.reader.core.network.update.ReleaseHistory
+import com.pixiv.reader.core.network.update.ReleaseNote
 import com.pixiv.reader.core.network.update.UpdateDownloadState
 import com.pixiv.reader.core.network.update.UpdateRateLimitedException
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.data.LocalDataBackupManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +56,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -129,19 +134,14 @@ class MeViewModel @Inject constructor(
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
     }.getOrDefault("")
 
-    private val _currentChangelog = MutableStateFlow<String?>(null)
-    val currentChangelog: StateFlow<String?> = _currentChangelog.asStateFlow()
+    internal val changelog: StateFlow<OfflineChangelog?> = flow {
+        emit(OfflineChangelog { name ->
+            appContext.assets.open(name).bufferedReader().use { it.readText() }
+        })
+    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Lazily, null)
 
-    fun ensureChangelogLoaded() {
-        if (_currentChangelog.value != null) return
-        viewModelScope.launch {
-            _currentChangelog.value = withContext(Dispatchers.IO) {
-                runCatching {
-                    appContext.assets.open("CHANGELOG.md").bufferedReader().use { it.readText().trim() }
-                }.getOrDefault("")
-            }
-        }
-    }
+    suspend fun fetchHistory(release: AppRelease, currentVersion: String) =
+        updateChecker.fetchHistory(release, currentVersion)
 
     private val _updateDialog = MutableStateFlow<AppRelease?>(null)
     val updateDialog: StateFlow<AppRelease?> = _updateDialog.asStateFlow()
@@ -443,4 +443,19 @@ class MeViewModel @Inject constructor(
     }
 
     private fun formatSize(bytes: Long): String = formatFileSize(bytes).ifEmpty { "0 B" }
+}
+
+internal class OfflineChangelog(readAsset: (String) -> String) {
+    val entries: List<ReleaseNote>
+    val fallback: String
+
+    init {
+        fun read(name: String) = try {
+            readAsset(name)
+        } catch (_: IOException) {
+            ""
+        }
+        entries = ReleaseHistory.parse(read("history.json"))
+        fallback = if (entries.isEmpty()) read("CHANGELOG.md").trim() else ""
+    }
 }

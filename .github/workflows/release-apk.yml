@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # 项目按 AGENTS.md 约定使用 JDK 21
       - name: Set up JDK 21
@@ -60,6 +62,17 @@ jobs:
           echo "versionCode=$CODE" >> "$GITHUB_OUTPUT"
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
 
+      - name: Validate release history and prepare notes
+        shell: bash
+        run: |
+          python3 -B scripts/archive_changelog.py "$GITHUB_REF_NAME" --check
+          python3 -B -m unittest discover -s scripts -p test_archive_changelog.py
+          {
+            cat CHANGELOG.md
+            printf '\n\n[跨版本升级？选择起始版本查看更新历史](%s/%s/blob/%s/changelogs/README.md)\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
+          } > "$RUNNER_TEMP/release-notes.md"
+
       # 配置 Release 签名（需在仓库 Secrets 提供 KEYSTORE_BASE64 等；未配置则产出未签名 APK）
       # secrets 不可用于 if 条件（Unrecognized named-value），故在 run 脚本内判空
       - name: Configure release signing
@@ -101,6 +114,7 @@ jobs:
               *x86_64*)      ABI="x86_64" ;;
               *) echo "跳过非目标 ABI APK：$BASENAME" >&2; continue ;;
             esac
+            unzip -p "$APK" assets/history.json | cmp - changelogs/history.json
             cp "$APK" "PixivReader-${{ steps.version.outputs.versionName }}-$ABI.apk"
             COUNT=$((COUNT+1))
           done
@@ -109,14 +123,16 @@ jobs:
             exit 1
           fi
 
-      # 发布到 GitHub Release：正文 = 仓库 CHANGELOG.md（每版发布前更新其顶部小节）
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: PixivReader-${{ steps.version.outputs.versionName }}-*.apk
+          files: |
+            PixivReader-${{ steps.version.outputs.versionName }}-*.apk
+            changelogs/history.json
+          fail_on_unmatched_files: true
           name: v${{ steps.version.outputs.versionName }}
           tag_name: ${{ github.ref_name }}
           prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
           make_latest: ${{ steps.version.outputs.prerelease == 'true' && 'false' || 'true' }}
           generate_release_notes: false
-          body_path: CHANGELOG.md
+          body_path: ${{ runner.temp }}/release-notes.md

@@ -154,7 +154,7 @@ internal fun MeAboutSection(
             MeRow(
                 icon = Icons.Filled.NewReleases,
                 title = stringResource(R.string.me_changelog),
-                subtitle = stringResource(R.string.me_changelog_desc, versionName),
+                subtitle = stringResource(R.string.me_changelog_desc),
                 accent = SettingAccentGreen,
                 trailing = { MeArrowTrailing() },
                 onClick = onOpenChangelog,

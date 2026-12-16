@@ -3,12 +3,16 @@ package com.pixiv.reader.core.network.update
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.pixiv.reader.core.common.config.UpdateChannel
+import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.util.optLong
 import com.pixiv.reader.core.network.util.optString
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URLDecoder
@@ -64,11 +68,18 @@ fun selectApkAsset(
  */
 object AppUpdateVersion {
 
-    private data class ParsedVersion(
+    private val suffixNumber = Regex("""\d+""")
+    private val releasePattern = Regex(
+        """v?(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)(?:-(?:alpha|beta|rc)\.[1-9][0-9]?)?""",
+    )
+
+    internal data class ParsedVersion(
         val segments: List<Int>,
         val channelRank: Int,
         val preNumber: Int,
     ) : Comparable<ParsedVersion> {
+        val isPrerelease: Boolean get() = channelRank < 3
+
         override fun compareTo(other: ParsedVersion): Int {
             val n = maxOf(segments.size, other.segments.size)
             for (i in 0 until n) {
@@ -95,10 +106,12 @@ object AppUpdateVersion {
         return va.compareTo(vb)
     }
 
-    /** 判断 tag 是否带有预发布后缀（如 `-alpha.1` / `-beta.1` / `-rc.1`）。 */
-    fun isPrereleaseTag(tag: String): Boolean {
-        val parsed = parse(tag) ?: return false
-        return parsed.channelRank < 3
+    fun isPrereleaseTag(tag: String): Boolean = parse(tag)?.isPrerelease == true
+
+    // 归档只接受 CI 能发布的版本；主版本从 210 开始即使 alpha.1 也超过 Android 的 versionCode 上限。
+    internal fun releaseVersion(name: String): ParsedVersion? {
+        if (!releasePattern.matches(name)) return null
+        return parse(name)?.takeIf { it.segments.first() < 210 }
     }
 
     private fun parse(version: String): ParsedVersion? {
@@ -119,7 +132,7 @@ object AppUpdateVersion {
             suffix.startsWith("rc") -> 2
             else -> -1
         }
-        val preNumber = Regex("""\d+""").find(suffix)?.value?.toIntOrNull() ?: 0
+        val preNumber = suffixNumber.find(suffix)?.value?.toIntOrNull() ?: 0
         return ParsedVersion(parsedSegments, channelRank = channelRank, preNumber = preNumber)
     }
 }
@@ -174,6 +187,9 @@ class AppUpdateChecker internal constructor(
 
     private val apiCache = ConcurrentHashMap<UpdateChannel, CachedApiResponse>()
 
+    @Volatile
+    private var lastHistory: Pair<AppReleaseAsset, List<ReleaseNote>>? = null
+
     private val releasesLatestApiUrl: String
         get() = "${apiBaseUrl.trimEnd('/')}/repos/$REPO_PATH/releases/latest"
 
@@ -191,6 +207,57 @@ class AppUpdateChecker internal constructor(
 
     private fun releaseTagWebUrl(tagName: String): String =
         "${webBaseUrl.trimEnd('/')}/$REPO_PATH/releases/tag/${encodePathSegment(tagName)}"
+
+    /** 仅弹窗展示时调用；附件异常或缺少目标版时返回 null，不阻塞检查更新与 APK 下载。 */
+    suspend fun fetchHistory(release: AppRelease, currentVersion: String): List<ReleaseNote>? =
+        withContext(Dispatchers.IO) {
+            val from = AppUpdateVersion.releaseVersion(currentVersion) ?: return@withContext null
+            val tag = release.tagName
+            val target = AppUpdateVersion.releaseVersion(tag) ?: return@withContext null
+            if (!tag.startsWith('v') || from >= target) return@withContext null
+            val url = "${webBaseUrl.trimEnd('/')}/$REPO_PATH/releases/download/$tag/history.json"
+            val asset = release.assets.singleOrNull {
+                it.name == "history.json" && it.downloadUrl == url && it.sizeBytes in 0L..ReleaseHistory.MAX_BYTES.toLong()
+            } ?: return@withContext null
+            val cached = lastHistory?.takeIf { it.first == asset }?.second
+            val entries = cached ?: try {
+                withTimeoutOrNull(6_000L) { downloadHistory(asset) } ?: return@withContext null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@withContext null
+            }
+            val range = ReleaseHistory.between(entries, currentVersion, tag)
+            if (range.firstOrNull()?.notes == null) return@withContext null
+            lastHistory = asset to entries
+            range
+        }
+
+    private suspend fun downloadHistory(asset: AppReleaseAsset): List<ReleaseNote>? {
+        var request = Request.Builder()
+            .url(asset.downloadUrl)
+            .header("User-Agent", USER_AGENT)
+            .build()
+        // GitHub 将 Release 附件重定向到带临时签名的 CDN，只跟随一次且不接受任意外部地址。
+        repeat(2) {
+            val result = noRedirectClient.newCall(request).executeCancellable { response ->
+                if (response.isRedirect) {
+                    val cdn = response.header("Location")?.toHttpUrlOrNull()
+                    check(cdn != null && cdn.isHttps && cdn.port == 443 &&
+                        (cdn.host == "release-assets.githubusercontent.com" || cdn.host == "objects.githubusercontent.com"))
+                    request = request.newBuilder().url(cdn).build()
+                    return@executeCancellable null
+                }
+                check(response.code == 200 && response.body.contentLength() <= ReleaseHistory.MAX_BYTES)
+                val source = response.body.source()
+                check(!source.request(ReleaseHistory.MAX_BYTES + 1L))
+                check(asset.sizeBytes == 0L || source.buffer.size == asset.sizeBytes)
+                ReleaseHistory.parse(source.readByteArray().decodeToString(throwOnInvalidSequence = true))
+            }
+            if (result != null) return result
+        }
+        return null
+    }
 
     /**
      * 按 [channel] 查询最新可用版本：

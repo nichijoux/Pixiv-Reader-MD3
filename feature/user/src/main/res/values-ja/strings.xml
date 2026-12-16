@@ -151,9 +151,12 @@
     <string name="me_replay_tour">使い方ガイド</string>
     <string name="me_replay_tour_desc">機能ツアーをもう一度見る</string>
     <string name="me_changelog">更新履歴</string>
-    <string name="me_changelog_desc">v%1$s の更新内容を表示</string>
-    <string name="me_changelog_title">v%1$s 更新履歴</string>
-    <string name="me_changelog_empty">現在のバージョンの更新履歴はありません</string>
+    <string name="me_changelog_desc">オフラインで更新履歴を確認し、バージョンを指定して絞り込めます</string>
+    <string name="me_changelog_choose">更新前のバージョンを選択</string>
+    <string name="me_changelog_from">%1$s から</string>
+    <string name="me_changelog_to">%1$s まで</string>
+    <string name="me_changelog_all">すべてのバージョン</string>
+    <string name="me_changelog_empty">更新履歴はありません</string>
     <string name="me_check_update">更新を確認</string>
     <string name="me_already_latest">現在は最新バージョンです</string>
     <string name="me_update_available_title">新しいバージョン %1$s が見つかりました</string>

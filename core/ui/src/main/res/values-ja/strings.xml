@@ -56,6 +56,9 @@
     <string name="update_package_info">パッケージ：%1$s · %2$s</string>
     <string name="update_bg_ready_toast">新バージョン %1$s のダウンロードが完了しました</string>
     <string name="update_prerelease_badge">プレリリース版</string>
+    <string name="update_history_range">%1$s → %2$s · 全 %3$d バージョン</string>
+    <string name="update_history_rollup">正式版の更新履歴には、プレリリース版ですでに体験した変更が含まれる場合があります。</string>
+    <string name="update_history_missing">このバージョンの更新履歴は保存されていません。</string>
     <string name="card_action_menu_cd">あとで見るとミュートのオプションを開く</string>
     <string name="detail_related_pull_hint">上にスワイプして関連作品を表示</string>
     <string name="detail_related_release_hint">指を離して関連作品を展開</string>

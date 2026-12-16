@@ -34,7 +34,7 @@
 - **Bookmarks / Favorites / Follows**: private-bookmark-by-default toggle, long-press heart bookmark editor (public / private & tag editing); long-press on creator profiles for private follow.
 - **Personalization & Home Screen**: Material 3 Expressive motion, dark mode + dynamic color + color-accent style toggle, dual-style auto-hiding bottom bar (docked / floating capsule with finger-tracking sliding indicator & midway preview), in-app **简体中文 / 繁體中文 / English / 日本語** language switch, system-following or custom font scale; configurable home-screen widgets, **scheduled auto-wallpaper**, and app launcher shortcuts.
 - **Tablets and split screen**: Search, Bookmarks, History and Read Later keep the list alongside the selected work in wide windows. Narrowing the window keeps the detail open, and Back restores the list. Settings shows categories alongside content; the novel reader can dock the chapter list and falls back to one page when the available column width or font size requires it.
-- **Misc**: per-account home feed snapshot (instant cold start, offline browsing), in-app update check (**Stable / Pre-release** channels) with streaming APK download & installer launch, offline current-version changelog viewer, spotlight onboarding tour, `pixiv://` deep links & Android Share sheet support.
+- **Misc**: per-account home feed snapshot (instant cold start, offline browsing), in-app update check (**Stable / Pre-release** channels) with streaming APK download & installer launch, cross-version summaries and [offline release history](./changelogs/README.md), spotlight onboarding tour, `pixiv://` deep links & Android Share sheet support.
 
 ## Tech Stack
 
@@ -94,12 +94,18 @@ Pushing one of these version tags triggers GitHub Actions to build and publish A
 
 Prereleases are marked **Pre-release** and can be downloaded from GitHub Releases for testing. In-app update checks default to stable releases and can be switched to the pre-release channel in **About & Updates**. Tags must use `vX.Y.Z` or `vX.Y.Z-alpha.N` / `-beta.N` / `-rc.N`, with a major version of 0–209, minor and patch versions of 0–99, and a prerelease number `N` of 1–99, without extra leading zeros. The calculated `versionCode` must also stay within Android's limit of 2,100,000,000.
 
-Commit and push the code to test (including the workflow changes), then create and push a prerelease tag:
+Write only the current release notes in `CHANGELOG.md`. Stable releases cover all changes since the last stable tag; previews cover the delta since the last tag. The archiver (Python 3, standard library) produces `changelogs/<tag>.md`, a [history index](./changelogs/README.md) with starting-version links, and `history.json`. Commit them with the release notes before tagging:
 
 ```bash
-git tag v0.6.5-beta.1
-git push origin v0.6.5-beta.1
+TAG=vX.Y.Z-beta.N  # Replace with the actual new tag
+python scripts/archive_changelog.py "$TAG"
+python scripts/archive_changelog.py "$TAG" --check
+# Commit the code, CHANGELOG.md and changelogs/ before continuing:
+git tag "$TAG"
+git push origin "refs/tags/$TAG"
 ```
+
+Ordinary Android builds need neither Python nor network access to collect release notes. CI checks the archive before building and compares `assets/history.json` in each APK with the Release attachment. If the history request fails, the current release notes remain available; older clients can open the history index directly at the release tag without waiting for a website deployment.
 
 Use `v0.6.5-beta.2` for the next test build and push `v0.6.5` when ready for a stable release. APK `versionName` retains the prerelease suffix. `versionCode` uses `(X × 10000 + Y × 100 + Z) × 1000 + S`, where `S` is `N` / `100 + N` / `200 + N` for Alpha/Beta/RC and `999` for stable releases, allowing upgrades from an older stable release through subsequent prereleases to the matching stable release.
 

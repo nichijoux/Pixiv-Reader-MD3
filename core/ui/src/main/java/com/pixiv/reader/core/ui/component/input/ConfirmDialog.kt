@@ -75,6 +75,7 @@ fun ConfirmDialog(
     confirmEnabled: Boolean = true,
     maxWidth: Dp = 380.dp,
     leadingAction: (@Composable () -> Unit)? = null,
+    reserveActionSpace: Boolean = false,
     bodyContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -154,6 +155,7 @@ fun ConfirmDialog(
                 if (bodyContent != null) {
                     Column(
                         modifier = Modifier
+                            .then(if (reserveActionSpace) Modifier.weight(1f, fill = false) else Modifier)
                             .fillMaxWidth()
                             .padding(top = Spacing.md),
                         content = bodyContent,
