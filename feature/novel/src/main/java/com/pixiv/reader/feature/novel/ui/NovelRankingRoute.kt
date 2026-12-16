@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -48,6 +49,7 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentTitle
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ranking.ui.RankingDateChipRow
 import com.pixiv.reader.core.ranking.ui.RankingDatePickerButton
 import com.pixiv.reader.core.ranking.ui.RankingList
@@ -82,7 +84,7 @@ fun NovelRankingRoute(
     // 日期筛选状态：null = 最新榜
     val currentDate by viewModel.selectedDate.collectAsStateWithLifecycle()
     var menuExpanded by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf<Novel?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
     // 同一 backstack entry 作用域：pane 内部按选中项 switchTo，详情/评论/下载弹窗均由 pane 自管
     val detailVm: NovelViewModel = hiltViewModel()
     val commentVm: CommentListViewModel = hiltViewModel()
@@ -136,7 +138,7 @@ fun NovelRankingRoute(
                     AdaptiveContentTitle(stringResource(R.string.novel_ranking_title))
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = detailPaneBackAction(selectedId, onBack)) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.novel_cd_back),
@@ -203,17 +205,17 @@ fun NovelRankingRoute(
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         ListDetailOverlay(
-            selected = selected,
-            onClose = { selected = null },
+            selected = selectedId,
+            onClose = { selectedId = null },
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
             listContent = { listMax, paneEnabled ->
                 AdaptiveContentBox(maxWidth = listMax) {
-                    rankingList { if (paneEnabled) selected = it else onOpenNovel(it.id) }
+                    rankingList { if (paneEnabled) selectedId = it.id else onOpenNovel(it.id) }
                 }
             },
             detailPane = {
                 NovelDetailPane(
-                    selectedId = selected?.id,
+                    selectedId = selectedId,
                     placeholder = stringResource(R.string.novel_ranking_preview_placeholder),
                     onOpenReader = onOpenReader,
                     onOpenUser = onOpenUser,

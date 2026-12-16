@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -51,7 +50,6 @@ import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
-import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.LazyStaggeredGridPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.ScrollToTopEffect
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
@@ -60,7 +58,6 @@ import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.feature.follow.R
 import com.pixiv.reader.feature.follow.data.FollowFeedItem
-import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.lazy.staggeredgrid.items as gridItems
 
 /**
@@ -156,78 +153,25 @@ internal fun FollowFeed(
                 )
             }
             val loadMoreError = if (hasError) "" else null
-            if (isCompact) {
-                FollowFeedList(
-                    items = visibleItems,
-                    isLoadingMore = isLoadingMore,
-                    hasMore = hasMore,
-                    loadMoreError = loadMoreError,
-                    scrollToTopKey = scrollToTopKey,
-                    onLoadMore = onLoadMore,
-                    itemContent = renderItem,
-                )
-            } else {
-                FollowFeedGrid(
-                    items = visibleItems,
-                    isLoadingMore = isLoadingMore,
-                    hasMore = hasMore,
-                    loadMoreError = loadMoreError,
-                    scrollToTopKey = scrollToTopKey,
-                    onLoadMore = onLoadMore,
-                    itemContent = renderItem,
-                )
-            }
+            FollowFeedGrid(
+                items = visibleItems,
+                isCompact = isCompact,
+                isLoadingMore = isLoadingMore,
+                hasMore = hasMore,
+                loadMoreError = loadMoreError,
+                scrollToTopKey = scrollToTopKey,
+                onLoadMore = onLoadMore,
+                itemContent = renderItem,
+            )
         }
     }
 }
 
-@Composable
-private fun FollowFeedList(
-    items: List<FollowFeedItem>,
-    isLoadingMore: Boolean,
-    hasMore: Boolean,
-    loadMoreError: String?,
-    scrollToTopKey: Int = 0,
-    onLoadMore: () -> Unit,
-    itemContent: @Composable (FollowFeedItem) -> Unit,
-) {
-    val listState = rememberLazyListState()
-    ScrollToTopEffect(scrollToTopKey) { listState.animateScrollToItem(0) }
-    LazyListPrefetchEffect(
-        state = listState,
-        itemCount = items.size,
-        hasMore = hasMore,
-        isLoadingMore = isLoadingMore,
-        error = loadMoreError,
-        onLoadMore = onLoadMore,
-    )
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        // 沉浸式底部：尾部额外避开系统导航栏（手机端 inset 已被壳层消费，补 0）
-        contentPadding = PaddingValues(
-            start = Spacing.smPlus,
-            end = Spacing.smPlus,
-            top = Spacing.smPlus,
-            bottom = Spacing.lg + LocalNavBarBottomPadding.current + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-        ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-    ) {
-        lazyItems(items, key = { it.key }) { itemContent(it) }
-        // 只有当前类型段仍可续页时才挂载触底项，出错时停用自动续载交由用户手动重试。
-        loadMoreFooter(
-            hasMore = hasMore,
-            isLoadingMore = isLoadingMore,
-            onLoadMore = onLoadMore,
-            error = loadMoreError,
-        )
-    }
-}
-
-/** 平板端瀑布流动态列表。 */
+/** 手机固定单列、平板自适应瀑布流；跨断点共用同一滚动状态，避免从详情返回时跳回顶部。 */
 @Composable
 private fun FollowFeedGrid(
     items: List<FollowFeedItem>,
+    isCompact: Boolean,
     isLoadingMore: Boolean,
     hasMore: Boolean,
     loadMoreError: String?,
@@ -244,19 +188,21 @@ private fun FollowFeedGrid(
         isLoadingMore = isLoadingMore,
         error = loadMoreError,
         onLoadMore = onLoadMore,
+        prefetchDistance = if (isCompact) 5 else 8,
     )
+    val padding = if (isCompact) Spacing.smPlus else Spacing.md
     LazyVerticalStaggeredGrid(
         state = gridState,
-        columns = StaggeredGridCells.Adaptive(240.dp),
+        columns = if (isCompact) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(240.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = Spacing.md,
-            end = Spacing.md,
-            top = Spacing.md,
+            start = padding,
+            end = padding,
+            top = padding,
             bottom = Spacing.lg + LocalNavBarBottomPadding.current + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
         ),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        verticalItemSpacing = Spacing.sm,
+        verticalItemSpacing = if (isCompact) Spacing.smPlus else Spacing.sm,
     ) {
         gridItems(items, key = { it.key }) { itemContent(it) }
         // 只有当前类型段仍可续页时才挂载通栏触底项，出错时停用自动续载交由用户手动重试。
@@ -386,4 +332,3 @@ private val FollowFeedItem.key: String
         is FollowFeedItem.IllustItem -> "i_${illust.id}"
         is FollowFeedItem.NovelItem -> "n_${novel.id}"
     }
-

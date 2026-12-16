@@ -51,6 +51,7 @@ import com.pixiv.reader.core.detail.state.NovelViewModel
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
@@ -151,6 +152,7 @@ fun UserRoute(
         }
     }
 
+    val selectedPaneId = selectedIllustId ?: selectedNovelId ?: selectedSeriesId
     val sections = UserSection.entries
     // Pager 状态外提：统计格点击直接滚分区，SegmentedPager 复用同一状态
     val pagerState = rememberPagerState(
@@ -196,7 +198,7 @@ fun UserRoute(
                 modifier = Modifier.heroReturnChrome(),
                 title = { Text(user?.name ?: stringResource(R.string.user_title_default), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = detailPaneBackAction(selectedPaneId, onBack)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
@@ -246,7 +248,7 @@ fun UserRoute(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
         ListDetailOverlay(
-            selected = selectedIllustId ?: selectedNovelId ?: selectedSeriesId,
+            selected = selectedPaneId,
             onClose = closePane,
             onBack = popPaneOrClose,
             // 消费已应用的 padding，pane 内 navigationBarsPadding 按剩余可见 inset 自适应

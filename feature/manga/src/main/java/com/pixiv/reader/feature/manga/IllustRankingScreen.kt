@@ -17,13 +17,12 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
 import com.pixiv.reader.core.ranking.ui.RANKING_GRID_MIN_COLUMN_WIDTH
 import com.pixiv.reader.core.ranking.ui.RankingDateChipRow
@@ -41,6 +40,7 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentTitle
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 
 /**
  * 插画/漫画排行榜共享页（两榜 UI 一致，仅资源与 VM 不同）：分段 Tab + 滑动切换 + 按日期回看历史榜。
@@ -63,7 +63,7 @@ internal fun IllustRankingScreen(
     UiMessageEffect(viewModel.message, notificationHostState)
     // null = 最新榜（驱动日历入口着色与日期 chip 行）
     val currentDate by viewModel.selectedDate.collectAsStateWithLifecycle()
-    var selected by remember { mutableStateOf<Illust?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     val rankingContent: @Composable (Boolean) -> Unit = { paneEnabled ->
         RankingList(
@@ -93,7 +93,7 @@ internal fun IllustRankingScreen(
                 illust = item,
                 onClick = {
                     if (paneEnabled) {
-                        selected = item
+                        selectedId = item.id
                     } else {
                         val visible = viewModel.stateFor(viewModel.currentMode).items.value.filter { contentFilter.accepts(it) }
                         IllustBrowseSessionStore.publish(visible, item.id)
@@ -116,7 +116,7 @@ internal fun IllustRankingScreen(
                 modifier = Modifier.heroReturnChrome(),
                 title = { AdaptiveContentTitle(title) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = detailPaneBackAction(selectedId, onBack)) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.manga_cd_back),
@@ -138,15 +138,15 @@ internal fun IllustRankingScreen(
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         ListDetailOverlay(
-            selected = selected,
-            onClose = { selected = null },
+            selected = selectedId,
+            onClose = { selectedId = null },
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
             listContent = { listMax, paneEnabled ->
                 AdaptiveContentBox(maxWidth = listMax) { rankingContent(paneEnabled) }
             },
             detailPane = {
                 IllustDetailWithCommentsPane(
-                    selectedId = selected?.id,
+                    selectedId = selectedId,
                     placeholder = placeholderText,
                     onOpenUser = onOpenUser,
                     onOpenViewer = onOpenViewer,

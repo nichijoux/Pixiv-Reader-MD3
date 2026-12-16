@@ -64,6 +64,7 @@ import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.component.layout.PanePlaceholder
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.list.PagedUiState
@@ -134,7 +135,10 @@ fun FanboxHomeRoute(
 
     Scaffold(
         topBar = {
-            BackTopAppBar(title = stringResource(R.string.fanbox_title), onBack = onBack)
+            BackTopAppBar(
+                title = stringResource(R.string.fanbox_title),
+                onBack = detailPaneBackAction(selectedPostId, onBack),
+            )
         },
         snackbarHost = {
             NotificationHost(notificationHost, modifier = Modifier.navigationBarsPadding())
