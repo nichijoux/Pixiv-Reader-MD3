@@ -215,6 +215,9 @@ fun ReaderRoute(
     val novel = readyState?.novel
     val document = readyState?.document
     val isOffline = viewModel.isOffline
+    val translation by viewModel.translation.collectAsStateWithLifecycle()
+    var translationConsent by remember(viewModel) { mutableStateOf<Long?>(null) }
+    val confirmingTranslation = translationConsent == translation.revision && readyState != null
     val displayDocument by viewModel.displayDocument.collectAsStateWithLifecycle()
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val gestureHintComplete by viewModel.gestureHintComplete.collectAsStateWithLifecycle()
@@ -282,12 +285,14 @@ fun ReaderRoute(
         barsVisible = visible
     }
     val togglePanel: (ReaderPanel) -> Unit = { requested ->
+        if (translation.enabled) viewModel.stopTranslation()
         val next = activePanel.toggle(requested)
         if (activePanel == ReaderPanel.SEARCH) closePanel()
         activePanel = next
     }
     LaunchedEffect(readerFocus) { readerFocus.requestFocus() }
     BackHandler(enabled = activePanel != null) { closePanel() }
+    BackHandler(enabled = translation.enabled && activePanel == null) { viewModel.stopTranslation() }
 
     // 底栏进度条跳转所需的跨页列表（readerSurface 内经 SideEffect 回写，仅排版变化时更新）
     var chapterSpreads by remember { mutableStateOf<List<ReaderSpread>>(emptyList()) }
@@ -305,11 +310,16 @@ fun ReaderRoute(
     DisposableEffect(viewModel, lifecycle) {
         // 后台被回收不一定执行 onDispose；先提交仍在防抖窗口内的本地阅读位置。
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && isOffline) viewModel.flushProgress()
+            if (event == Lifecycle.Event.ON_STOP) {
+                translationConsent = null
+                viewModel.stopTranslation()
+                if (isOffline) viewModel.flushProgress()
+            }
         }
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
+            viewModel.stopTranslation()
             viewModel.flushProgress()
         }
     }
@@ -376,12 +386,12 @@ fun ReaderRoute(
 
     val currentTurnPrev by rememberUpdatedState(turnPrevPage)
     val currentTurnNext by rememberUpdatedState(turnNextPage)
-    DisposableEffect(volumeKeyDispatcher, prefs.volumeKeyPaging, prefs.pageMode, activePanel, confirmClearFont) {
+    DisposableEffect(volumeKeyDispatcher, prefs.volumeKeyPaging, prefs.pageMode, activePanel, confirmClearFont, confirmingTranslation) {
         val enabled = volumeKeyDispatcher != null &&
             prefs.volumeKeyPaging &&
             prefs.pageMode != ReaderPageMode.SCROLL &&
             activePanel == null &&
-            !confirmClearFont
+            !confirmClearFont && !confirmingTranslation
         if (!enabled) {
             onDispose {}
         } else {
@@ -414,9 +424,10 @@ fun ReaderRoute(
             .fillMaxSize()
             .background(themeColors.background)
             .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (event.type != KeyEventType.KeyDown || confirmingTranslation) return@onPreviewKeyEvent false
                 when {
                     !confirmClearFont && (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.F -> {
+                        if (translation.enabled) viewModel.stopTranslation()
                         barsVisible = true
                         activePanel = ReaderPanel.SEARCH
                         true
@@ -425,6 +436,7 @@ fun ReaderRoute(
                         when {
                             confirmClearFont -> confirmClearFont = false
                             activePanel != null -> closePanel()
+                            translation.enabled -> viewModel.stopTranslation()
                             barsVisible -> setBarsVisible(false)
                             else -> onBack()
                         }
@@ -736,6 +748,14 @@ fun ReaderRoute(
                 onToggleBookmark = viewModel::toggleBookmark,
                 onToggleMark = viewModel::toggleMark,
                 onToggleWatchlist = viewModel::toggleWatchlist,
+                translating = translation.enabled,
+                onTranslation = if (readyState == null) null else {
+                    {
+                        closePanel()
+                        if (translation.enabled) viewModel.stopTranslation()
+                        else translationConsent = translation.revision
+                    }
+                },
             )
         }
 
@@ -767,6 +787,20 @@ fun ReaderRoute(
                     )
                 }
             }
+        }
+
+        if (translation.enabled && readyState != null && activePanel == null) {
+            ReaderTranslationPanel(
+                state = translation,
+                colors = themeColors,
+                fontSize = prefs.fontSize,
+                onPrevious = viewModel::previousTranslation,
+                onNext = viewModel::nextTranslation,
+                onRetry = viewModel::retryTranslation,
+                onClose = viewModel::stopTranslation,
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = if (barsVisible) READER_BAR_HEIGHT + Spacing.lg else 0.dp),
+            )
         }
 
         // 底栏进度胶囊：翻页/仿真按跨页页码显示与跳转，滚动模式按全章百分比跳字符
@@ -891,7 +925,7 @@ fun ReaderRoute(
             }
         }
 
-        val showGestureHint = !gestureHintComplete &&
+        val showGestureHint = !gestureHintComplete && !translation.enabled &&
             readyState != null &&
             displayDocument != null &&
             activePanel == null &&
@@ -931,6 +965,21 @@ fun ReaderRoute(
     val isSearchOpen = activePanel == ReaderPanel.SEARCH
     LaunchedEffect(isSearchOpen, searchQuery, matchOffset) {
         if (isSearchOpen && matchOffset != null) jumpToChar = matchOffset
+    }
+
+    if (confirmingTranslation) {
+        // 只接受弹窗展示过的配置。切换服务、语言或账号后，旧确认自动失效。
+        val revision = translation.revision
+        ReaderTranslationConsent(
+            state = translation,
+            local = isOffline,
+            onConfirm = {
+                translationConsent = null
+                setBarsVisible(false)
+                viewModel.startTranslation(revision)
+            },
+            onDismiss = { translationConsent = null },
+        )
     }
 
     if (confirmClearFont) {

@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -113,6 +114,8 @@ internal fun ReaderTopBar(
     onToggleBookmark: () -> Unit,
     onToggleMark: () -> Unit,
     onToggleWatchlist: () -> Unit,
+    translating: Boolean,
+    onTranslation: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -152,6 +155,17 @@ internal fun ReaderTopBar(
                 }
             },
             actions = {
+                if (onTranslation != null) {
+                    IconButton(onClick = onTranslation) {
+                        Icon(
+                            imageVector = Icons.Filled.Translate,
+                            contentDescription = stringResource(
+                                if (translating) R.string.reader_translate_close else R.string.reader_translate_title,
+                            ),
+                            tint = themeColors.text,
+                        )
+                    }
+                }
                 if (!isOffline) {
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
@@ -753,7 +767,7 @@ private fun ReaderToolBarAction(
     }
 }
 
-private val READER_BAR_HEIGHT = 60.dp
+internal val READER_BAR_HEIGHT = 60.dp
 
 @Composable
 private fun ToggleMenuItem(

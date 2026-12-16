@@ -1,0 +1,16 @@
+<resources>
+    <string name="reader_translate_title">正文翻译</string>
+    <string name="reader_translate_local">翻译本地正文？</string>
+    <string name="reader_translate_custom">自定义模型</string>
+    <string name="reader_translate_consent">按当前翻译设置，当前段落以及翻页、滚动或切换段落时读到的文字会发送给 %1$s，译为%2$s。此服务可能计费。关闭翻译或离开本章后停止发送。</string>
+    <string name="reader_translate_start">开启翻译</string>
+    <string name="reader_translate_previous">翻译上一段</string>
+    <string name="reader_translate_next">翻译下一段</string>
+    <string name="reader_translate_position">第 %1$d / %2$d 段</string>
+    <string name="reader_translate_only">仅看译文</string>
+    <string name="reader_translate_bilingual">双语对照</string>
+    <string name="reader_translate_close">关闭翻译并返回原文</string>
+    <string name="reader_translate_loading">正在翻译…</string>
+    <string name="reader_translate_failed">翻译失败，请检查网络或翻译设置后重试。</string>
+    <string name="reader_translate_empty">没有可翻译的正文。</string>
+</resources>

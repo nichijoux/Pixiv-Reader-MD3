@@ -5,6 +5,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.tencent.mmkv.MMKV
 import java.net.Proxy
@@ -18,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -227,8 +230,8 @@ class TextTranslator private constructor(
     // 复用按 (proxy, isLlm) 缓存的客户端派生实例，避免每次翻译重复 build OkHttpClient
     private val clientCache = HashMap<Pair<Proxy?, Boolean>, OkHttpClient>(4)
 
-    @Volatile private var msToken: String? = null
-    @Volatile private var msTokenExpireAtMs: Long = 0L
+    private var msToken: String? = null
+    private var msTokenExpireAtMs: Long = 0L
 
     @Synchronized
     fun applySettings(value: TranslationSettings) {
@@ -335,8 +338,8 @@ class TextTranslator private constructor(
         }
     }
 
-    private fun executeChecked(request: Request, isLlm: Boolean = false): String =
-        clientFor(request.url.toString(), isLlm).newCall(request).execute().use { resp ->
+    private suspend fun executeChecked(request: Request, isLlm: Boolean = false): String =
+        clientFor(request.url.toString(), isLlm).newCall(request).executeCancellable { resp ->
             val body = resp.body.string()
             if (!resp.isSuccessful) {
                 val detail = extractErrorMessage(body)
@@ -345,7 +348,7 @@ class TextTranslator private constructor(
             body
         }
 
-    private fun translateGoogle(text: String, targetLang: String): String {
+    private suspend fun translateGoogle(text: String, targetLang: String): String {
         val req = Request.Builder()
             .url("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$targetLang&dt=t")
             .header("User-Agent", BROWSER_UA)
@@ -354,7 +357,7 @@ class TextTranslator private constructor(
         return parseGoogleTranslateJson(executeChecked(req)) ?: error("Empty translation result")
     }
 
-    private fun translateMicrosoft(text: String, targetLang: String): String {
+    private suspend fun translateMicrosoft(text: String, targetLang: String): String {
         val msTarget = when (targetLang.lowercase(Locale.ROOT)) {
             "zh", "zh-cn", "zh-hans" -> "zh-Hans"
             "zh-tw", "zh-hk", "zh-mo", "zh-hant" -> "zh-Hant"
@@ -363,17 +366,18 @@ class TextTranslator private constructor(
         val url = "https://api-edge.cognitive.microsofttranslator.com/translate?from=&to=$msTarget&api-version=3.0"
         val bodyJson = JsonArray().apply { add(JsonObject().apply { addProperty("Text", text) }) }.toString()
         val client = clientFor(url)
-        fun call(token: String) = client.newCall(
+        suspend fun call(token: String) = client.newCall(
             Request.Builder().url(url)
                 .header("Authorization", "Bearer $token")
                 .header("User-Agent", BROWSER_UA)
                 .post(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
                 .build(),
-        ).execute().use { it.code to it.body.string() }
+        ).executeCancellable { it.code to it.body.string() }
 
-        var (code, body) = call(getMicrosoftToken(client, force = false))
+        val token = getMicrosoftToken(client)
+        var (code, body) = call(token)
         if (code == 401) {
-            val retry = call(getMicrosoftToken(client, force = true))
+            val retry = call(getMicrosoftToken(client, rejected = token))
             code = retry.first
             body = retry.second
         }
@@ -384,14 +388,15 @@ class TextTranslator private constructor(
         return parseMicrosoftTranslateJson(body) ?: error("Empty translation result")
     }
 
-    private val tokenLock = Any()
+    private val tokenLock = Mutex()
 
-    private fun getMicrosoftToken(client: OkHttpClient, force: Boolean): String {
-        if (!force) msToken?.takeIf { nowMs() < msTokenExpireAtMs }?.let { return it }
-        synchronized(tokenLock) {
-            if (!force) msToken?.takeIf { nowMs() < msTokenExpireAtMs }?.let { return it }
+    private suspend fun getMicrosoftToken(client: OkHttpClient, rejected: String? = null): String {
+        tokenLock.withLock {
+            // 只淘汰本次被拒绝的令牌，不覆盖其它并发翻译刚换好的令牌。
+            if (rejected != null && msToken == rejected) msToken = null
+            msToken?.takeIf { nowMs() < msTokenExpireAtMs }?.let { return it }
             val req = Request.Builder().url("https://edge.microsoft.com/translate/auth").header("User-Agent", BROWSER_UA).build()
-            val token = client.newCall(req).execute().use {
+            val token = client.newCall(req).executeCancellable {
                 if (!it.isSuccessful) error("Microsoft auth HTTP ${it.code}")
                 it.body.string().trim()
             }
@@ -402,20 +407,20 @@ class TextTranslator private constructor(
         }
     }
 
-    private fun translateMyMemory(text: String, targetLang: String): String {
+    private suspend fun translateMyMemory(text: String, targetLang: String): String {
         val src = detectSourceLangForMyMemory(text, targetLang)
         val langPair = URLEncoder.encode("$src|$targetLang", Charsets.UTF_8.name())
-        return splitTextIntoChunks(text, 420).joinToString("\n") { chunk ->
+        return splitTextIntoChunks(text, 420).map { chunk ->
             val q = URLEncoder.encode(chunk, Charsets.UTF_8.name())
             val req = Request.Builder()
                 .url("https://api.mymemory.translated.net/get?q=$q&langpair=$langPair")
                 .header("User-Agent", BROWSER_UA)
                 .build()
             parseMyMemoryJson(executeChecked(req)) ?: error("Empty translation result")
-        }.trim()
+        }.joinToString("\n").trim()
     }
 
-    private fun translateLibre(text: String, targetLang: String, cfg: TranslationSettings): String {
+    private suspend fun translateLibre(text: String, targetLang: String, cfg: TranslationSettings): String {
         val url = TranslationSettings.resolveLibreUrl(cfg.libreEndpoint) ?: error("Invalid LibreTranslate URL")
         val target = when (targetLang.lowercase(Locale.ROOT)) {
             "zh", "zh-cn", "zh-hans" -> "zh"
@@ -433,7 +438,7 @@ class TextTranslator private constructor(
         return parseLibreTranslateJson(executeChecked(req)) ?: error("Empty translation result")
     }
 
-    private fun translateLlm(text: String, targetLang: String, cfg: TranslationSettings): String {
+    private suspend fun translateLlm(text: String, targetLang: String, cfg: TranslationSettings): String {
         val url = TranslationSettings.resolveLlmUrl(cfg.llmBaseUrl) ?: error("Invalid LLM API URL")
         val payload = JsonObject().apply {
             addProperty("model", cfg.llmModel)

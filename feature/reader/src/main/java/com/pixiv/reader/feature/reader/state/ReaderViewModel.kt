@@ -22,6 +22,8 @@ import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.network.novel.NovelContentLoader
 import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
 import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.reader.core.network.session.SessionRepository
+import com.pixiv.reader.core.network.translate.TextTranslator
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.model.percentageAt
 import com.pixiv.reader.feature.reader.R
@@ -30,6 +32,7 @@ import com.pixiv.reader.feature.reader.data.ReaderChapterCache
 import com.pixiv.reader.feature.reader.data.ReaderSessionCaches
 import com.pixiv.reader.feature.reader.data.loadLocalDocument
 import com.pixiv.reader.feature.reader.data.openDocument
+import com.pixiv.reader.feature.reader.data.translateReaderText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -137,6 +140,8 @@ class ReaderViewModel @Inject constructor(
     private val userPreferences: UserPreferences,
     private val sessionCaches: ReaderSessionCaches,
     private val favoriteActions: FavoriteActions,
+    translator: TextTranslator,
+    sessionRepository: SessionRepository,
     @ApplicationContext private val context: Context,
 ) : MessageViewModel() {
 
@@ -212,6 +217,28 @@ class ReaderViewModel @Inject constructor(
     val percentage: StateFlow<Int> = progress.percentage.asStateFlow()
     private var positioned = false
 
+    private var translationAnchor: Int? = null
+    private val translationSession = ReaderTranslationSession(
+        scope = viewModelScope,
+        settings = translator.settings,
+        currentDocument = {
+            if (sessionCaches.current() === readerChapterCache) {
+                (_loadState.value as? ReaderLoadState.Ready)?.document
+            } else null
+        },
+        translate = { text, settings, lang -> translateReaderText(text, translator, settings, lang) },
+    )
+    internal val translation = translationSession.state
+
+    internal fun startTranslation(revision: Long) {
+        translationSession.start(revision, translationAnchor ?: progress.offset)
+    }
+
+    internal fun stopTranslation() = translationSession.stop()
+    internal fun previousTranslation() = translationSession.move(-1)
+    internal fun nextTranslation() = translationSession.move(1)
+    internal fun retryTranslation() = translationSession.retry()
+
     private val markerSync = ReaderMarkerSync(markerWriteScope, markerWriteMutex) { page ->
         val client = pixivRepository.pixivApi
         val owner = client.session.snapshot()
@@ -234,6 +261,8 @@ class ReaderViewModel @Inject constructor(
 
     init {
         collectPreferences()
+        viewModelScope.launch { translator.settings.collect { translationSession.refreshConsent() } }
+        viewModelScope.launch { sessionRepository.activeUid.collect { translationSession.refreshConsent() } }
         // 同步会话级小说收藏覆盖态：详情页或列表卡改收藏后，阅读器顶部菜单要实时跟随。
         viewModelScope.launch {
             favoriteActions.novelBookmarks
@@ -478,6 +507,9 @@ class ReaderViewModel @Inject constructor(
     private fun reportPosition(offset: Int, atEnd: Boolean, scrolling: Boolean, userInitiated: Boolean) {
         val ready = _loadState.value as? ReaderLoadState.Ready ?: return
         val initial = !positioned
+        // 翻译按实际可见段落跟随，不受原文持久化的 50 字防抖阈值影响。
+        translationAnchor = offset
+        translationSession.follow(offset)
         positioned = true
         if (!progress.update(ready.document, offset, atEnd, scrolling && !initial)) return
         scheduleProgressSave()

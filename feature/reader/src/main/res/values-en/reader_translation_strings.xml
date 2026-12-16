@@ -1,0 +1,16 @@
+<resources>
+    <string name="reader_translate_title">Translate text</string>
+    <string name="reader_translate_local">Translate this local document?</string>
+    <string name="reader_translate_custom">Custom model</string>
+    <string name="reader_translate_consent">Your translation settings will send the current passage and those you reach by turning pages, scrolling or changing passages to %1$s for translation into %2$s. Charges may apply. Close translation or leave this chapter to stop.</string>
+    <string name="reader_translate_start">Translate</string>
+    <string name="reader_translate_previous">Translate previous passage</string>
+    <string name="reader_translate_next">Translate next passage</string>
+    <string name="reader_translate_position">%1$d of %2$d</string>
+    <string name="reader_translate_only">Hide source</string>
+    <string name="reader_translate_bilingual">Show source</string>
+    <string name="reader_translate_close">Close translation and return to original</string>
+    <string name="reader_translate_loading">Translating…</string>
+    <string name="reader_translate_failed">Translation failed. Check your connection or translation settings and try again.</string>
+    <string name="reader_translate_empty">No text to translate.</string>
+</resources>
