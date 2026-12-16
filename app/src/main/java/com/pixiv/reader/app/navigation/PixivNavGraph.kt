@@ -2,6 +2,7 @@ package com.pixiv.reader.app.navigation
 
 import androidx.activity.compose.LocalActivity
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
@@ -20,7 +21,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -169,6 +172,8 @@ fun PixivNavGraph(
     // transition lambda 非组合上下文，须在组合期提前捕获 motionScheme
     val motionScheme = MaterialTheme.motionScheme
     val navigator = androidx.compose.runtime.remember(navController) { AppNavigator(navController) }
+    val loggedIn by rememberUpdatedState(activeUid > 0L)
+    val homeContentWidth = remember { mutableStateOf<Pair<Configuration, Int>?>(null) }
     // 插画/小说详情自带封面 sharedBounds hero，走无位移容器淡入微缩，避免与全局侧滑打架
     fun isHeroDetailRoute(destination: NavDestination) =
         destination.hasRoute<IllustDestination>() || destination.hasRoute<NovelDestination>()
@@ -206,6 +211,7 @@ fun PixivNavGraph(
             val initialSearch = if (backStackEntry.arguments?.getString("sn") == "discover") ""
                 else backStackEntry.arguments?.getString("search")
             val initialTagType = if (backStackEntry.arguments?.getString("sn") == "1") TagType.NOVEL else TagType.ILLUST
+            val config = LocalConfiguration.current
             MainShell(
                 navigator = navigator,
                 onLogout = onLogout,
@@ -214,6 +220,7 @@ fun PixivNavGraph(
                 onCompleteOnboarding = onCompleteOnboarding,
                 initialSearch = initialSearch,
                 initialSearchTagType = initialTagType,
+                onContentWidthChanged = { homeContentWidth.value = Configuration(config) to it },
             )
         }
         heroComposable<IllustDestination>(
@@ -375,6 +382,7 @@ fun PixivNavGraph(
         heroComposable(ROUTE_HISTORY) {
             HistoryRoute(
                 onBack = navigator::back,
+                detailPane = { WorkDetailPaneSlot(it, navigator) },
                 onOpenIllust = navigator::openIllust,
                 onOpenNovel = navigator::openNovel,
                 onOpenUser = navigator::openUser,
@@ -387,6 +395,7 @@ fun PixivNavGraph(
         ) {
             BookmarkRoute(
                 onBack = navigator::back,
+                detailPane = { WorkDetailPaneSlot(it, navigator) },
                 onOpenIllust = navigator::openIllust,
                 onOpenNovel = navigator::openNovel,
                 onOpenUser = navigator::openUser,
@@ -409,6 +418,7 @@ fun PixivNavGraph(
         heroComposable(ROUTE_READ_LATER) {
             ReadLaterRoute(
                 onBack = navigator::back,
+                detailPane = { WorkDetailPaneSlot(it, navigator) },
                 onOpenIllust = navigator::openIllust,
                 onOpenNovel = navigator::openNovel,
                 onOpenUser = navigator::openUser,
@@ -515,8 +525,13 @@ fun PixivNavGraph(
             arguments = listOf(navArgument("category") { type = NavType.StringType }),
         ) { backStackEntry ->
             val settingsContext = LocalContext.current
+            // 登录/添加账号页只允许调网络，不显示通往其他设置的侧栏。
+            val fromMain = rememberSaveable {
+                navController.previousBackStackEntry?.destination?.route == MAIN_ROUTE_PATTERN
+            }
             MeSettingsRoute(
                 category = MeSettingsCategory.parse(backStackEntry.arguments?.getString("category")),
+                allowCategorySwitch = loggedIn && fromMain,
                 onBack = navigator::back,
                 onReplayTour = {
                     onResetDetailTours()
@@ -540,8 +555,10 @@ fun PixivNavGraph(
             val activity = LocalActivity.current
             var saving by remember { mutableStateOf(false) }
             var errorMessageRes by remember { mutableStateOf<Int?>(null) }
+            val config = LocalConfiguration.current
             AppearanceSetupScreen(
                 mode = AppearanceSetupMode.SETTINGS,
+                homeContentWidthPx = homeContentWidth.value?.takeIf { it.first == config }?.second ?: 0,
                 initialDraft = appearanceDraft,
                 saving = saving,
                 errorMessageRes = errorMessageRes,

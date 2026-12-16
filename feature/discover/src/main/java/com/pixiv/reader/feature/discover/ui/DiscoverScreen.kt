@@ -7,8 +7,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -19,7 +21,9 @@ import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.common.parse.parseNumericId
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
+import com.pixiv.reader.core.ui.component.layout.WorkDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
+import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.feature.discover.state.DiscoverViewModel
 import com.pixiv.reader.feature.discover.state.SearchType
 
@@ -31,6 +35,7 @@ fun DiscoverRoute(
     onOpenUser: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
     onOpenMangaSeries: (Long) -> Unit,
+    detailPane: @Composable (WorkDetailTarget, (String) -> Unit) -> Unit,
     onOpenPixivision: () -> Unit = {},
     onOpenUserRanking: () -> Unit = {},
     onOpenAiRanking: () -> Unit = {},
@@ -46,6 +51,8 @@ fun DiscoverRoute(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val type by viewModel.type.collectAsStateWithLifecycle()
     val hasSearched by viewModel.hasSearched.collectAsStateWithLifecycle()
+    val submittedSearch by viewModel.submittedSearch.collectAsStateWithLifecycle()
+    val detail = rememberWorkDetailState(type, submittedSearch)
     val filters by viewModel.filters.collectAsStateWithLifecycle()
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val hotTags by viewModel.hotTags.collectAsStateWithLifecycle()
@@ -80,8 +87,13 @@ fun DiscoverRoute(
 
     val submitSearch: () -> Unit = { openLinkOrSearch(query) }
 
+    // 阅读器返回或旋转时不能重放最初的标签，覆盖当前会话并重置已加载的分页。
+    var launchConsumed by key(viewModel, initialQuery, initialTagType) {
+        rememberSaveable { mutableStateOf(false) }
+    }
     LaunchedEffect(initialQuery, initialTagType) {
-        if (!initialQuery.isNullOrBlank()) {
+        if (!launchConsumed && !initialQuery.isNullOrBlank()) {
+            launchConsumed = true
             val targetType = when (initialTagType) {
                 TagType.NOVEL -> SearchType.NOVEL
                 TagType.ILLUST -> SearchType.ILLUST
@@ -95,10 +107,19 @@ fun DiscoverRoute(
     val parsedLink = remember(query) { if (query.isBlank()) null else PixivUrlParser.parse(query) }
 
     // 发现页在 MainShell 中隐藏底栏，顶部避开状态栏，底部由各子列表 contentPadding 沉浸直通导航栏
-    AdaptiveContentBox {
-        Column(
-            modifier = Modifier.fillMaxSize().statusBarsPadding(),
-        ) {
+    WorkDetailOverlay(
+        state = detail,
+        onOpenIllust = onOpenIllust,
+        onOpenNovel = onOpenNovel,
+        detailPane = { target ->
+            detailPane(target) { tag ->
+                detail.close()
+                viewModel.submitSearch(tag, targetType = if (target.isNovel) SearchType.NOVEL else SearchType.ILLUST)
+            }
+        },
+        modifier = Modifier.statusBarsPadding(),
+    ) { openIllust, openNovel ->
+        Column(modifier = Modifier.fillMaxSize()) {
             // 外部 modifier 直接挂到药丸输入框本体（而非含筛选按钮的整行），避免 hero 变形末帧按钮跳变
             SearchField(
                 query = query,
@@ -115,8 +136,10 @@ fun DiscoverRoute(
             when {
                 hasSearched && query.isNotBlank() -> SearchResultPager(
                     viewModel = viewModel,
-                    onOpenIllust = onOpenIllust,
-                    onOpenNovel = onOpenNovel,
+                    submittedSearch = submittedSearch,
+                    detail = detail,
+                    onOpenIllust = openIllust,
+                    onOpenNovel = openNovel,
                     onOpenUser = onOpenUser,
                     onOpenSeries = onOpenSeries,
                 )

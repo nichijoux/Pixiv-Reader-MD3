@@ -74,6 +74,7 @@ import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.heroBoundsModifier
 import com.pixiv.reader.core.ui.component.detail.novelCoverKey
 import com.pixiv.reader.core.ui.component.input.pressScale
+import com.pixiv.reader.core.ui.component.layout.workDetailSelection
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -147,6 +148,7 @@ fun NovelCard(
         modifier = modifier
             .fillMaxWidth()
             .pressScale(cardInteraction)
+            .workDetailSelection(novel.id, isNovel = true, selectionMode, AppShapes.large)
             .combinedClickable(
                 interactionSource = cardInteraction,
                 indication = LocalIndication.current,

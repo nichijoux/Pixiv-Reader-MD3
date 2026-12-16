@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.onboarding.ui
 
+import androidx.compose.ui.unit.Density
 import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.ThemeMode
@@ -105,12 +106,35 @@ class AppearanceSetupDraftTest {
     }
 
     @Test
-    fun `自动瀑布流列数与真实 Adaptive 网格及宽屏侧栏计算一致`() {
+    fun `首次向导按网格间距和收起侧栏计算列数`() {
+        assertEquals(1, resolveAutoWaterfallColumns(351))
+        assertEquals(2, resolveAutoWaterfallColumns(352))
         assertEquals(2, resolveAutoWaterfallColumns(360))
         assertEquals(2, resolveAutoWaterfallColumns(412))
-        assertEquals(3, resolveAutoWaterfallColumns(600))
-        assertEquals(4, resolveAutoWaterfallColumns(840))
-        assertEquals(5, resolveAutoWaterfallColumns(1024))
+        assertEquals(3, resolveAutoWaterfallColumns(599))
+        assertEquals(2, resolveAutoWaterfallColumns(600))
+        assertEquals(3, resolveAutoWaterfallColumns(616))
+        assertEquals(4, resolveAutoWaterfallColumns(799))
+        assertEquals(2, resolveAutoWaterfallColumns(800))
+        assertEquals(2, resolveAutoWaterfallColumns(840))
+        assertEquals(3, resolveAutoWaterfallColumns(1024))
+    }
+
+    @Test
+    fun `设置向导使用实测主壳宽度且不重复扣除侧栏`() {
+        assertEquals(4, resolveAutoWaterfallColumns(840, homeContentWidthPx = 703))
+        assertEquals(2, resolveAutoWaterfallColumns(840, homeContentWidthPx = 704))
+        val density = Density(2f)
+        assertEquals(2, resolveAutoWaterfallColumns(840, homeContentWidthPx = 744 * 2, density = density))
+        assertEquals(3, resolveAutoWaterfallColumns(840, homeContentWidthPx = 620 * 2, density = density))
+        assertEquals(1, resolveAutoWaterfallColumns(600, homeContentWidthPx = 320))
+    }
+
+    @Test
+    fun `分数密度下与网格一致先合并水平留白再取整`() {
+        val density = Density(2.625f)
+        assertEquals(1, resolveAutoWaterfallColumns(352, homeContentWidthPx = 923, density = density))
+        assertEquals(2, resolveAutoWaterfallColumns(352, homeContentWidthPx = 924, density = density))
     }
 
     @Test

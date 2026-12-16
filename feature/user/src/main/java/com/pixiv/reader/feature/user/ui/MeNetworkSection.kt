@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -80,10 +81,14 @@ private data class NetworkFeedback(
 )
 
 @Composable
-internal fun MeNetworkSection(initial: NetworkSettings, save: (NetworkSettings) -> Unit) {
+internal fun MeNetworkSection(
+    initial: NetworkSettings,
+    draftState: MutableState<NetworkSettings>,
+    save: (NetworkSettings) -> Unit,
+) {
     val haptic = rememberHapticCue()
     var saved by remember { mutableStateOf(initial) }
-    var draft by remember { mutableStateOf(initial) }
+    var draft by draftState
     var feedback by remember { mutableStateOf<NetworkFeedback?>(null) }
     var testing by remember { mutableStateOf(false) }
     var testRunId by remember { mutableIntStateOf(0) }

@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -91,6 +92,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -99,6 +101,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.ImageUrls
@@ -133,6 +136,7 @@ import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavItem
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
+import com.pixiv.reader.core.ui.component.layout.detailListWidth
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.LocalColorStyleEnabled
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
@@ -175,16 +179,24 @@ internal fun appearanceSetupSteps(
     add(AppearanceSetupStep.WATERFALL_COLUMNS)
 }
 
-private const val WATERFALL_MIN_COLUMN_DP = 160
-private const val WATERFALL_SPACING_DP = 8
-private const val WATERFALL_HORIZONTAL_PADDING_DP = 24
-private const val NAV_RAIL_COLLAPSED_WIDTH_DP = 80
+private val AutoWaterfallCells = StaggeredGridCells.Adaptive(160.dp)
 
-/** 与 IllustWaterfallGrid 的 StaggeredGridCells.Adaptive(160.dp) + 8dp 间距 + 宽屏侧栏公式对齐。 */
-internal fun resolveAutoWaterfallColumns(screenWidthDp: Int): Int {
-    val railWidth = if (classifyWindowWidth(screenWidthDp).useRail()) NAV_RAIL_COLLAPSED_WIDTH_DP else 0
-    val available = (screenWidthDp - railWidth - WATERFALL_HORIZONTAL_PADDING_DP).coerceAtLeast(WATERFALL_MIN_COLUMN_DP)
-    return ((available + WATERFALL_SPACING_DP) / (WATERFALL_MIN_COLUMN_DP + WATERFALL_SPACING_DP)).coerceAtLeast(1)
+// 主壳实测宽度已经扣除了侧栏。首次启动还没有主壳，按 M3 WideNavigationRail 收起时的宽度估算。
+internal fun resolveAutoWaterfallColumns(
+    screenWidthDp: Int,
+    homeContentWidthPx: Int = 0,
+    density: Density = Density(1f),
+): Int = with(density) {
+    val contentWidth = when {
+        homeContentWidthPx > 0 -> homeContentWidthPx.toDp()
+        classifyWindowWidth(screenWidthDp).useRail() -> screenWidthDp.dp - 96.dp
+        else -> screenWidthDp.dp
+    }
+    val available = (detailListWidth(contentWidth).roundToPx() - (Spacing.md * 2).roundToPx()).coerceAtLeast(0)
+    val spacing = Spacing.sm.roundToPx()
+    with(AutoWaterfallCells) {
+        calculateCrossAxisCellSizes(available, spacing).size
+    }
 }
 
 internal fun remapStepIndex(
@@ -269,6 +281,7 @@ fun AppearanceSetupScreen(
     @StringRes errorMessageRes: Int? = null,
     onSkip: () -> Unit = {},
     onBack: () -> Unit = {},
+    homeContentWidthPx: Int = 0,
 ) {
     var baselineDraft by rememberSaveable(stateSaver = AppearanceSetupDraftSaver) {
         mutableStateOf(initialDraft)
@@ -621,6 +634,7 @@ fun AppearanceSetupScreen(
                                     AppearanceSetupStep.WATERFALL_COLUMNS -> WaterfallColumnsStepPage(
                                         draft = draft,
                                         samples = waterfallSamples,
+                                        homeContentWidthPx = homeContentWidthPx,
                                         onSelectPortraitColumns = { cols -> updateDraft { it.copy(waterfallColumnsPortrait = cols) } },
                                         onSelectLandscapeColumns = { cols -> updateDraft { it.copy(waterfallColumnsLandscape = cols) } },
                                     )
@@ -1128,6 +1142,7 @@ private fun CardStyleStepPage(
 private fun WaterfallColumnsStepPage(
     draft: AppearanceSetupDraft,
     samples: List<Illust>,
+    homeContentWidthPx: Int,
     onSelectPortraitColumns: (Int) -> Unit,
     onSelectLandscapeColumns: (Int) -> Unit,
 ) {
@@ -1135,7 +1150,10 @@ private fun WaterfallColumnsStepPage(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
         configuration.screenWidthDp > configuration.screenHeightDp
     val selectedColumns = if (isLandscape) draft.waterfallColumnsLandscape else draft.waterfallColumnsPortrait
-    val autoColumns = resolveAutoWaterfallColumns(configuration.screenWidthDp)
+    val density = LocalDensity.current
+    val autoColumns = remember(configuration.screenWidthDp, homeContentWidthPx, density) {
+        resolveAutoWaterfallColumns(configuration.screenWidthDp, homeContentWidthPx, density)
+    }
     val effectiveColumns = selectedColumns.takeIf { it in 2..6 } ?: autoColumns
     val options = remember(isLandscape) {
         if (isLandscape) {

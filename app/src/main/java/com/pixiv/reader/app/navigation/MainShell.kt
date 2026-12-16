@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
@@ -201,6 +202,7 @@ internal fun MainShell(
     onCompleteOnboarding: () -> Unit = {},
     initialSearch: String? = null,
     initialSearchTagType: TagType? = null,
+    onContentWidthChanged: (Int) -> Unit = {},
 ) {
     val tabs = rememberTabs()
     val useRail = currentWindowSizeClass().useRail()
@@ -325,7 +327,8 @@ internal fun MainShell(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .onSizeChanged { onContentWidthChanged(it.width) },
         ) {
             KeepAliveTabContainer(
                 visitedTabs = visitedTabs,
@@ -455,6 +458,7 @@ internal fun MainShell(
                             .pointerInput(Unit) {},
                     ) {
                         DiscoverRoute(
+                            detailPane = { target, searchTag -> WorkDetailPaneSlot(target, navigator, searchTag) },
                             onOpenIllust = navigator::openIllust,
                             onOpenNovel = navigator::openNovel,
                             onOpenUser = navigator::openUser,

@@ -1,9 +1,19 @@
 package com.pixiv.reader.feature.user.ui
 
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MeSettingsCategoryTest {
+
+    @Test
+    fun onlyExpandedSettingsFromMainShowTheCategoryPane() {
+        assertEquals(0.dp, settingsCategoryPaneWidth(412.dp, allowCategorySwitch = true))
+        assertEquals(0.dp, settingsCategoryPaneWidth(839.dp, allowCategorySwitch = true))
+        assertEquals(272.dp, settingsCategoryPaneWidth(840.dp, allowCategorySwitch = true))
+        assertEquals(320.dp, settingsCategoryPaneWidth(1600.dp, allowCategorySwitch = true))
+        assertEquals(0.dp, settingsCategoryPaneWidth(1600.dp, allowCategorySwitch = false))
+    }
 
     @Test
     fun parseMatchesKnownRouteValuesAndFallsBackToAppearance() {

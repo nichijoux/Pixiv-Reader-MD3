@@ -63,6 +63,7 @@ import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
 import com.pixiv.reader.core.ui.component.input.pressScale
+import com.pixiv.reader.core.ui.component.layout.WorkDetailState
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
@@ -71,6 +72,7 @@ import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.resolveAccent
 import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.DiscoverViewModel
+import com.pixiv.reader.feature.discover.state.SavedSearch
 import com.pixiv.reader.feature.discover.state.SearchType
 import com.pixiv.reader.feature.discover.state.TabLoadPhase
 import kotlinx.coroutines.launch
@@ -78,6 +80,8 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun SearchResultPager(
     viewModel: DiscoverViewModel,
+    submittedSearch: SavedSearch?,
+    detail: WorkDetailState,
     onOpenIllust: (Long) -> Unit,
     onOpenNovel: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
@@ -91,7 +95,6 @@ internal fun SearchResultPager(
     )
     val scope = rememberCoroutineScope()
     val isPremium by viewModel.isPremium.collectAsStateWithLifecycle()
-    val submittedSearch by viewModel.submittedSearch.collectAsStateWithLifecycle()
     val savedSearches by viewModel.savedSearches.collectAsStateWithLifecycle()
     val isSavedSearch = submittedSearch != null && submittedSearch in savedSearches
     val illustStatus by viewModel.illustStatus.collectAsStateWithLifecycle()
@@ -134,6 +137,10 @@ internal fun SearchResultPager(
     val supportsSelection = currentTab == SearchType.ILLUST || currentTab == SearchType.NOVEL
     val isSelecting = selectionMode && supportsSelection
 
+    LaunchedEffect(detail.selected, visibleIds, currentTab, searchType) {
+        // 滑动预览相邻页后取消时，原页的选择仍有效。
+        if (currentTab == searchType) detail.closeIfMissing(visibleIds)
+    }
     LaunchedEffect(pagerState.currentPage, submittedSearch, isCurrentPopularPreview) {
         if (selectionMode) exitSelection()
     }
@@ -229,7 +236,8 @@ internal fun SearchResultPager(
                                     active = selectionMode,
                                     enabled = visibleIds.isNotEmpty(),
                                     onClick = {
-                                        if (selectionMode) exitSelection() else selectionMode = true
+                                        detail.close()
+                                        selectionMode = true
                                     },
                                 )
                             }

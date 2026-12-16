@@ -165,7 +165,7 @@
     <string name="appearance_setup_columns_3">3 列</string>
     <string name="appearance_setup_columns_4">4 列</string>
     <string name="appearance_setup_columns_5">5 列</string>
-    <string name="appearance_setup_columns_auto_hint">当前屏幕宽度自动显示 %1$d 列</string>
+    <string name="appearance_setup_columns_auto_hint">按首页可用宽度，预计显示 %1$d 列</string>
 
     <string name="appearance_setup_sample_theme_title">暮色海岸</string>
     <string name="appearance_setup_sample_theme_author">苍空</string>

@@ -4,40 +4,76 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FolderCopy
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
+import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
+import com.pixiv.reader.core.common.ui.WindowSizeClass
+import com.pixiv.reader.core.common.ui.classifyWindowWidth
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
@@ -46,10 +82,17 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.UpdateReleaseDialog
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
+import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.component.text.ChangelogMarkdownText
+import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentAmber
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentGreen
+import com.pixiv.reader.core.ui.theme.SettingAccentOrange
+import com.pixiv.reader.core.ui.theme.SettingAccentPink
+import com.pixiv.reader.core.ui.theme.SettingAccentTeal
+import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.state.MeViewModel
@@ -58,15 +101,17 @@ import kotlinx.coroutines.launch
 enum class MeSettingsCategory(
     val routeValue: String,
     @param:StringRes val titleRes: Int,
+    internal val icon: ImageVector,
+    internal val accent: Color,
 ) {
-    APPEARANCE("appearance", R.string.me_settings_appearance_title),
-    BROWSE("browse", R.string.me_settings_browse_title),
-    TRANSLATION("translation", R.string.me_settings_translation_title),
-    NETWORK("network", R.string.network_title),
-    PRIVACY("privacy", R.string.me_settings_privacy_title),
-    DESKTOP_WALLPAPER("desktop_wallpaper", R.string.me_settings_desktop_wallpaper_title),
-    STORAGE("storage", R.string.me_settings_storage_title),
-    ABOUT("about", R.string.me_settings_about_title);
+    APPEARANCE("appearance", R.string.me_settings_appearance_title, Icons.Filled.Palette, SettingAccentViolet),
+    BROWSE("browse", R.string.me_settings_browse_title, Icons.Filled.Tune, SettingAccentBlue),
+    TRANSLATION("translation", R.string.me_settings_translation_title, Icons.Filled.Translate, SettingAccentAmber),
+    NETWORK("network", R.string.network_title, Icons.Filled.Language, SettingAccentTeal),
+    PRIVACY("privacy", R.string.me_settings_privacy_title, Icons.Filled.Shield, SettingAccentPink),
+    DESKTOP_WALLPAPER("desktop_wallpaper", R.string.me_settings_desktop_wallpaper_title, Icons.Filled.Wallpaper, SettingAccentOrange),
+    STORAGE("storage", R.string.me_settings_storage_title, Icons.Filled.FolderCopy, SettingAccentTeal),
+    ABOUT("about", R.string.me_settings_about_title, Icons.Filled.Info, SettingAccentGreen);
 
     companion object {
         fun parse(raw: String?): MeSettingsCategory =
@@ -84,6 +129,7 @@ fun MeSettingsRoute(
     onOpenBlocked: (() -> Unit)? = null,
     onOpenDisclaimer: () -> Unit = {},
     onOpenAppearanceSetup: () -> Unit = {},
+    allowCategorySwitch: Boolean = false,
     viewModel: MeViewModel = hiltViewModel(),
 ) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -143,9 +189,17 @@ fun MeSettingsRoute(
     var switchingLanguage by remember { mutableStateOf(false) }
     var activeDialog by remember { mutableStateOf<SettingsDialog?>(null) }
     var pendingImportBackupUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedCategory by rememberSaveable(category) { mutableStateOf(category) }
+    val activeCategory = if (allowCategorySwitch) selectedCategory else category
 
-    LaunchedEffect(category) {
-        if (category == MeSettingsCategory.STORAGE) {
+    // 分类切换时保留未保存的编辑内容，不把代理配置和翻译密钥写入 SavedState。
+    val networkSettings = viewModel.networkSettings
+    val networkDraft = remember(networkSettings) { mutableStateOf(networkSettings) }
+    val translationValues = remember(translationSettings) { translationSettings.copy(llmPresets = emptyList()) }
+    val translationDraft = remember(translationValues) { mutableStateOf(translationValues) }
+
+    LaunchedEffect(activeCategory) {
+        if (activeCategory == MeSettingsCategory.STORAGE) {
             viewModel.refreshCacheSize()
         }
     }
@@ -155,7 +209,7 @@ fun MeSettingsRoute(
     Scaffold(
         topBar = {
             BackTopAppBar(
-                title = stringResource(category.titleRes),
+                title = stringResource(activeCategory.titleRes),
                 onBack = onBack,
             )
         },
@@ -169,32 +223,30 @@ fun MeSettingsRoute(
         contentWindowInsets = WindowInsets.statusBars,
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
-        AdaptiveContentBox(
+        SettingsPanes(
+            activeCategory = activeCategory,
+            allowCategorySwitch = allowCategorySwitch,
+            onSelect = { selectedCategory = it },
             modifier = Modifier
                 .padding(padding)
                 .consumeWindowInsets(padding),
-        ) {
-            val systemNavBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        ) { contentPadding ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = Spacing.lg,
-                    top = Spacing.md,
-                    end = Spacing.lg,
-                    bottom = Spacing.xl + systemNavBottomPadding,
-                ),
+                contentPadding = contentPadding,
             ) {
-                item(key = category.routeValue) {
-                    when (category) {
+                item(key = activeCategory.routeValue) {
+                    when (activeCategory) {
                         MeSettingsCategory.TRANSLATION -> MeTranslationSection(
                             settings = translationSettings,
+                            draftState = translationDraft,
                             onSave = viewModel::saveTranslationSettings,
                             onSavePreset = viewModel::saveLlmPreset,
                             onDeletePreset = viewModel::deleteLlmPreset,
                             onFetchModels = viewModel::fetchLlmModels,
                             onTest = viewModel::testTranslation,
                         )
-                        MeSettingsCategory.NETWORK -> MeNetworkSection(viewModel.networkSettings, viewModel::saveNetwork)
+                        MeSettingsCategory.NETWORK -> MeNetworkSection(networkSettings, networkDraft, viewModel::saveNetwork)
                         MeSettingsCategory.APPEARANCE -> MeAppearanceSection(
                             themeMode = themeMode,
                             dynamicColor = dynamicColor,
@@ -461,6 +513,69 @@ fun MeSettingsRoute(
             },
             onDismiss = viewModel::dismissUpdateDialog,
         )
+    }
+}
+
+internal fun settingsCategoryPaneWidth(availableWidth: Dp, allowCategorySwitch: Boolean): Dp {
+    if (!allowCategorySwitch || classifyWindowWidth(availableWidth.value.toInt()) != WindowSizeClass.Expanded) {
+        return 0.dp
+    }
+    return (availableWidth * 0.32f).coerceIn(272.dp, 320.dp)
+}
+
+@Composable
+private fun SettingsPanes(
+    activeCategory: MeSettingsCategory,
+    allowCategorySwitch: Boolean,
+    onSelect: (MeSettingsCategory) -> Unit,
+    modifier: Modifier = Modifier,
+    detail: @Composable (PaddingValues) -> Unit,
+) {
+    val detailStates = rememberSaveableStateHolder()
+    val contentPadding = PaddingValues(
+        start = Spacing.lg,
+        top = Spacing.md,
+        end = Spacing.lg,
+        bottom = Spacing.xl + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+    )
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val categoryWidth = settingsCategoryPaneWidth(maxWidth, allowCategorySwitch)
+        Row(Modifier.widthIn(max = MAX_CONTENT_WIDTH_DP.dp + categoryWidth).fillMaxSize()) {
+            if (categoryWidth > 0.dp) {
+                LazyColumn(
+                    state = rememberLazyListState(initialFirstVisibleItemIndex = activeCategory.ordinal),
+                    modifier = Modifier.width(categoryWidth).fillMaxHeight().selectableGroup(),
+                    contentPadding = contentPadding,
+                ) {
+                    item { SectionTitle(stringResource(R.string.me_section_settings)) }
+                    items(MeSettingsCategory.entries, key = { it.routeValue }) { entry ->
+                        val isActive = entry == activeCategory
+                        MeRow(
+                            icon = entry.icon,
+                            title = stringResource(entry.titleRes),
+                            accent = entry.accent,
+                            modifier = Modifier
+                                .clip(AppShapes.large)
+                                .background(if (isActive) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                                .semantics {
+                                    selected = isActive
+                                    role = Role.Tab
+                                },
+                            onClick = { onSelect(entry) },
+                        )
+                    }
+                }
+                VerticalDivider()
+            }
+            detailStates.SaveableStateProvider(activeCategory.routeValue) {
+                detail(contentPadding)
+            }
+        }
     }
 }
 

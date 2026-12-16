@@ -147,7 +147,7 @@
     <string name="appearance_setup_columns_3">3列</string>
     <string name="appearance_setup_columns_4">4列</string>
     <string name="appearance_setup_columns_5">5列</string>
-    <string name="appearance_setup_columns_auto_hint">現在の画面幅に合わせて自動的に%1$d列を表示</string>
+    <string name="appearance_setup_columns_auto_hint">ホームの表示幅では約%1$d列になります</string>
     <string name="appearance_setup_sample_theme_title">夕暮れの海岸</string>
     <string name="appearance_setup_sample_theme_author">蒼空</string>
     <string name="appearance_setup_sample_card_title">星夜絵巻</string>

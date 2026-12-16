@@ -165,7 +165,7 @@
     <string name="appearance_setup_columns_3">3 欄</string>
     <string name="appearance_setup_columns_4">4 欄</string>
     <string name="appearance_setup_columns_5">5 欄</string>
-    <string name="appearance_setup_columns_auto_hint">目前螢幕寬度自動顯示 %1$d 欄</string>
+    <string name="appearance_setup_columns_auto_hint">依首頁可用寬度，預計顯示 %1$d 欄</string>
 
     <string name="appearance_setup_sample_theme_title">暮色海岸</string>
     <string name="appearance_setup_sample_theme_author">蒼空</string>

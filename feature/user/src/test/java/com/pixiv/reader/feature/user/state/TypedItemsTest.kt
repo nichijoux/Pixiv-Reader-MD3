@@ -99,6 +99,35 @@ class TypedItemsTest {
         assertEquals(listOf("illust", "novel"), observations)
     }
 
+    @Test
+    fun `恢复历史详情时忽略初始空列表和同一作品换行置顶`() = runTest {
+        val page = MutableStateFlow(emptyList<BrowseHistoryEntity>())
+        val removed = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            page.awaitRemovalOf(101L, BrowseHistoryEntity::targetId)
+        }
+        assertTrue(removed.isActive)
+        val work = BrowseHistoryEntity(id = 5L, targetType = "illust", targetId = 101L)
+        val other = work.copy(id = 6L, targetId = 202L)
+        page.value = listOf(other, work)
+        page.value = listOf(work.copy(id = 7L), other)
+        assertTrue(removed.isActive)
+        page.value = listOf(other)
+        assertTrue(removed.isCompleted)
+    }
+
+    @Test
+    fun `稍后再看移除其他项不关闭详情直到最后一条选中作品被移除`() = runTest {
+        val novel = ReadLaterEntity(targetType = "novel", targetId = 101L)
+        val page = MutableStateFlow(listOf(novel, novel.copy(targetId = 202L)))
+        val removed = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            page.awaitRemovalOf(101L, ReadLaterEntity::targetId)
+        }
+        page.value = listOf(novel)
+        assertTrue(removed.isActive)
+        page.value = emptyList()
+        assertTrue(removed.isCompleted)
+    }
+
     private fun <T> TestScope.watch(state: StateFlow<List<T>>) =
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { state.collect {} }
 }

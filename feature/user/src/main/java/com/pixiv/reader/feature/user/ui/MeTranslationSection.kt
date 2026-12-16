@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -106,6 +107,7 @@ private val BUILTIN_LLM_PRESETS = listOf(
 @Composable
 internal fun MeTranslationSection(
     settings: TranslationSettings,
+    draftState: MutableState<TranslationSettings>,
     onSave: (TranslationSettings) -> Unit,
     onSavePreset: (LlmPreset) -> Unit,
     onDeletePreset: (String) -> Unit,
@@ -116,7 +118,7 @@ internal fun MeTranslationSection(
     val scope = rememberCoroutineScope()
     val savedPresets = settings.llmPresets
     var saved by remember { mutableStateOf(settings.copy(llmPresets = emptyList())) }
-    var draft by remember { mutableStateOf(settings.copy(llmPresets = emptyList())) }
+    var draft by draftState
     var feedback by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
     var sampleText by remember { mutableStateOf(DEFAULT_TEST_SAMPLE) }
     var testing by remember { mutableStateOf(false) }

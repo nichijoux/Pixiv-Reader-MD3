@@ -78,6 +78,7 @@ import com.pixiv.reader.core.ui.component.detail.illustCoverKey
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.ui.component.grid.cardCoverUrl
 import com.pixiv.reader.core.ui.component.input.pressScale
+import com.pixiv.reader.core.ui.component.layout.workDetailSelection
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -167,6 +168,7 @@ fun IllustCard(
         modifier = modifier
             .pressScale(cardInteraction)
             .clip(AppShapes.cardLarge)
+            .workDetailSelection(illust.id, isNovel = false, selectionMode, AppShapes.cardLarge)
             .then(
                 if (selectionMode && selected) {
                     Modifier.border(2.dp, MaterialTheme.colorScheme.primary, AppShapes.cardLarge)

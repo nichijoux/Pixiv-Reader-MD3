@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
@@ -62,8 +63,11 @@ import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.PillSelectButton
 import com.pixiv.reader.core.ui.component.input.PillSelectMenuItem
 import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
+import com.pixiv.reader.core.ui.component.layout.WorkDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
+import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
+import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.core.ui.component.list.PagedFeed
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
@@ -82,6 +86,7 @@ fun BookmarkRoute(
     onOpenUser: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
     onSearchTag: (String) -> Unit,
+    detailPane: @Composable (WorkDetailTarget) -> Unit,
     // 小说分区标签搜小说类型；空则复用 [onSearchTag]
     onNovelSearchTag: ((String) -> Unit)? = null,
     viewModel: BookmarkViewModel = hiltViewModel(),
@@ -90,6 +95,7 @@ fun BookmarkRoute(
     val restrict by viewModel.restrict.collectAsStateWithLifecycle()
     val tags by viewModel.tags.collectAsStateWithLifecycle()
     val selectedTag by viewModel.selectedTag.collectAsStateWithLifecycle()
+    val detail = rememberWorkDetailState(type, restrict, selectedTag)
     val isBatchOperating by viewModel.isBatchOperating.collectAsStateWithLifecycle()
     val illustItems by viewModel.illustPaged.items.collectAsStateWithLifecycle()
     val novelItems by viewModel.novelPaged.items.collectAsStateWithLifecycle()
@@ -117,6 +123,9 @@ fun BookmarkRoute(
         selectedIds = emptySet()
     }
 
+    LaunchedEffect(detail.selected, visibleIds) {
+        detail.closeIfMissing(visibleIds)
+    }
     LaunchedEffect(type, restrict, selectedTag) {
         if (selectionMode) exitSelection()
     }
@@ -129,11 +138,18 @@ fun BookmarkRoute(
         topBar = {
             BackTopAppBar(
                 title = stringResource(R.string.bookmark_title),
-                onBack = onBack,
+                onBack = detailPaneBackAction(detail.selected) {
+                    if (selectionMode) exitSelection() else onBack()
+                },
                 actions = {
                     if (visibleIds.isNotEmpty()) {
                         IconButton(
-                            onClick = { if (selectionMode) exitSelection() else selectionMode = true },
+                            onClick = {
+                                if (selectionMode) exitSelection() else {
+                                    detail.close()
+                                    selectionMode = true
+                                }
+                            },
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Checklist,
@@ -155,7 +171,13 @@ fun BookmarkRoute(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
-        AdaptiveContentBox(modifier = Modifier.padding(padding)) {
+        WorkDetailOverlay(
+            state = detail,
+            onOpenIllust = onOpenIllust,
+            onOpenNovel = onOpenNovel,
+            detailPane = detailPane,
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+        ) { openIllust, openNovel ->
             Column(modifier = Modifier.fillMaxSize()) {
                 val scope = rememberCoroutineScope()
                 val pagerState = rememberPagerState(
@@ -227,7 +249,7 @@ fun BookmarkRoute(
                             paged = viewModel.illustPaged,
                             selectedTag = selectedTag,
                             onClearTag = { viewModel.selectTag(null) },
-                            onOpenIllust = onOpenIllust,
+                            onOpenIllust = openIllust,
                             onOpenUser = onOpenUser,
                             onToggleFavorite = viewModel::toggleIllustFavorite,
                             onRetry = { viewModel.retry(tab) },
@@ -243,7 +265,7 @@ fun BookmarkRoute(
                             paged = viewModel.novelPaged,
                             selectedTag = selectedTag,
                             onClearTag = { viewModel.selectTag(null) },
-                            onOpenNovel = onOpenNovel,
+                            onOpenNovel = openNovel,
                             onOpenUser = onOpenUser,
                             onOpenSeries = onOpenSeries,
                             onToggleFavorite = viewModel::toggleNovelFavorite,

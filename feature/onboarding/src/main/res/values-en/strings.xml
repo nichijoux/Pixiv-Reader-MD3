@@ -165,7 +165,7 @@
     <string name="appearance_setup_columns_3">3 cols</string>
     <string name="appearance_setup_columns_4">4 cols</string>
     <string name="appearance_setup_columns_5">5 cols</string>
-    <string name="appearance_setup_columns_auto_hint">Auto uses %1$d columns on this screen width</string>
+    <string name="appearance_setup_columns_auto_hint">Estimated columns on Home: %1$d</string>
 
     <string name="appearance_setup_sample_theme_title">Twilight Coast</string>
     <string name="appearance_setup_sample_theme_author">Sora</string>

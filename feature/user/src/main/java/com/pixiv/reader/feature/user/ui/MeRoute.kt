@@ -18,18 +18,10 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.TravelExplore
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Wallpaper
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -267,64 +259,24 @@ fun MeRoute(
                 item(key = "settings") {
                     SectionSpacer()
                     SectionTitle(stringResource(R.string.me_section_settings))
-                    val settingsEntries = listOf(
+                    val settingsEntries = MeSettingsCategory.entries.map { category ->
                         SettingsCardItem(
-                            icon = Icons.Filled.Palette,
-                            title = stringResource(R.string.me_settings_appearance_title),
-                            description = appearanceSummary,
-                            accent = SettingAccentViolet,
-                            onClick = { onOpenSettings(MeSettingsCategory.APPEARANCE) },
-                        ),
-                        SettingsCardItem(
-                            icon = Icons.Filled.Tune,
-                            title = stringResource(R.string.me_settings_browse_title),
-                            description = browseSummary,
-                            accent = SettingAccentBlue,
-                            onClick = { onOpenSettings(MeSettingsCategory.BROWSE) },
-                        ),
-                        SettingsCardItem(
-                            icon = Icons.Filled.Translate,
-                            title = stringResource(R.string.me_settings_translation_title),
-                            description = translationSummary,
-                            accent = SettingAccentAmber,
-                            onClick = { onOpenSettings(MeSettingsCategory.TRANSLATION) },
-                        ),
-                        SettingsCardItem(
-                            Icons.Filled.Language,
-                            stringResource(R.string.network_title),
-                            stringResource(R.string.network_summary),
-                            accent = SettingAccentTeal,
-                            onClick = { onOpenSettings(MeSettingsCategory.NETWORK) },
-                        ),
-                        SettingsCardItem(
-                            icon = Icons.Filled.Shield,
-                            title = stringResource(R.string.me_settings_privacy_title),
-                            description = privacySummary,
-                            accent = SettingAccentPink,
-                            onClick = { onOpenSettings(MeSettingsCategory.PRIVACY) },
-                        ),
-                        SettingsCardItem(
-                            icon = Icons.Filled.Wallpaper,
-                            title = stringResource(R.string.me_settings_desktop_wallpaper_title),
-                            description = desktopWallpaperSummary,
-                            accent = SettingAccentOrange,
-                            onClick = { onOpenSettings(MeSettingsCategory.DESKTOP_WALLPAPER) },
-                        ),
-                        SettingsCardItem(
-                            icon = Icons.Filled.FolderCopy,
-                            title = stringResource(R.string.me_settings_storage_title),
-                            description = storageSummary,
-                            accent = SettingAccentTeal,
-                            onClick = { onOpenSettings(MeSettingsCategory.STORAGE) },
-                        ),
-                        SettingsCardItem(
-                            icon = Icons.Filled.Info,
-                            title = stringResource(R.string.me_settings_about_title),
-                            description = aboutSummary,
-                            accent = SettingAccentGreen,
-                            onClick = { onOpenSettings(MeSettingsCategory.ABOUT) },
-                        ),
-                    )
+                            icon = category.icon,
+                            title = stringResource(category.titleRes),
+                            description = when (category) {
+                                MeSettingsCategory.APPEARANCE -> appearanceSummary
+                                MeSettingsCategory.BROWSE -> browseSummary
+                                MeSettingsCategory.TRANSLATION -> translationSummary
+                                MeSettingsCategory.NETWORK -> stringResource(R.string.network_summary)
+                                MeSettingsCategory.PRIVACY -> privacySummary
+                                MeSettingsCategory.DESKTOP_WALLPAPER -> desktopWallpaperSummary
+                                MeSettingsCategory.STORAGE -> storageSummary
+                                MeSettingsCategory.ABOUT -> aboutSummary
+                            },
+                            accent = category.accent,
+                            onClick = { onOpenSettings(category) },
+                        )
+                    }
                     MeItemGroup(settingsEntries)
                 }
             }

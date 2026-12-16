@@ -3,6 +3,7 @@ package com.pixiv.reader.feature.user.ui
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
@@ -13,9 +14,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -25,11 +24,12 @@ import com.pixiv.reader.core.database.entity.ReadLaterEntity
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
-import com.pixiv.reader.core.ui.component.input.ConfirmDialog
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.layout.TopBarClearButton
+import com.pixiv.reader.core.ui.component.layout.WorkDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
+import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.data.USER_PAYLOAD_GSON
@@ -44,12 +44,15 @@ fun ReadLaterRoute(
     onOpenIllust: (Long) -> Unit,
     onOpenNovel: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
+    detailPane: @Composable (WorkDetailTarget) -> Unit,
     viewModel: ReadLaterViewModel = hiltViewModel(),
 ) {
     val readLaterTabs = listOf("illust", "novel")
     val pagerState = rememberPagerState(pageCount = { readLaterTabs.size })
     val activeType = readLaterTabs[pagerState.currentPage]
-    val items by viewModel.itemsFor(activeType).collectAsStateWithLifecycle()
+    val activePage = viewModel.itemsFor(activeType)
+    val items by activePage.collectAsStateWithLifecycle()
+    val detail = rememberStoredWorkDetailState(activePage, ReadLaterEntity::targetId)
     val context = LocalContext.current
     val notificationHostState = com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState()
     com.pixiv.reader.core.ui.component.feedback.UiMessageEffect(viewModel.message, notificationHostState)
@@ -58,12 +61,15 @@ fun ReadLaterRoute(
         topBar = {
             BackTopAppBar(
                 title = stringResource(R.string.read_later_title),
-                onBack = onBack,
+                onBack = detailPaneBackAction(detail.selected, onBack),
                 actions = {
                     if (items.isNotEmpty()) {
                         TopBarClearButton(
                             text = stringResource(R.string.history_clear),
-                            onClick = { viewModel.clearByType(activeType) },
+                            onClick = {
+                                detail.close()
+                                viewModel.clearByType(activeType)
+                            },
                         )
                     }
                 },
@@ -72,7 +78,13 @@ fun ReadLaterRoute(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
-        AdaptiveContentBox(modifier = Modifier.padding(padding)) {
+        WorkDetailOverlay(
+            state = detail,
+            onOpenIllust = onOpenIllust,
+            onOpenNovel = onOpenNovel,
+            detailPane = detailPane,
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+        ) { openIllust, openNovel ->
             Column(modifier = Modifier.fillMaxSize()) {
                 SegmentedPager(
                     tabs = readLaterTabs,
@@ -84,7 +96,7 @@ fun ReadLaterRoute(
                         when (page) {
                             0 -> ReadLaterIllustList(
                                 entries = pageItems,
-                                onOpenIllust = onOpenIllust,
+                                onOpenIllust = openIllust,
                                 onOpenUser = onOpenUser,
                                 onToggleFavorite = viewModel::toggleIllustFavorite,
                                 onBookmarkUnknown = { id -> viewModel.bookmarkFromUnknown("illust", id) },
@@ -92,7 +104,7 @@ fun ReadLaterRoute(
                             else -> ReadLaterNovelList(
                                 entries = pageItems,
                                 context = context,
-                                onOpenNovel = onOpenNovel,
+                                onOpenNovel = openNovel,
                                 onOpenUser = onOpenUser,
                                 onToggleFavorite = viewModel::toggleNovelFavorite,
                                 onBookmarkUnknown = { id -> viewModel.bookmarkFromUnknown("novel", id) },
