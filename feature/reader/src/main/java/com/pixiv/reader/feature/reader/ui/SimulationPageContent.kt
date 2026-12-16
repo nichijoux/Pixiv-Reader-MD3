@@ -90,7 +90,7 @@ fun SimulationPageContent(
     backgroundColor: Color,
     restoreCharOffset: Int,
     jumpToChar: Int?,
-    onPageChange: (Int, Boolean) -> Unit,
+    onPageChange: (index: Int, offset: Int) -> Unit,
     onPageInfo: (Int, Int) -> Unit,
     onOpenImage: (String) -> Unit = {},
     barsVisible: Boolean = false,
@@ -103,9 +103,8 @@ fun SimulationPageContent(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    var restored by remember { mutableStateOf(false) }
     val currentIndex = remember { mutableIntStateOf(0) }
-    var anchorChar by remember { mutableIntStateOf(restoreCharOffset) }
+    val anchor = remember { ReaderAnchor(restoreCharOffset) }
     // pointerInput 内部读取最新列表、工具栏可见性与回调，防止目录异步加载或重排后捕获陈旧闭包。
     val currentSpreads by rememberUpdatedState(spreads)
     val currentBarsVisible by rememberUpdatedState(barsVisible)
@@ -134,14 +133,13 @@ fun SimulationPageContent(
         cancelTurn()
         if (spreads.isEmpty()) return@LaunchedEffect
         positioned = true
-        val anchor = jumpToChar ?: if (restored) anchorChar else restoreCharOffset
-        val index = spreads.spreadIndexForChar(anchor)
+        val index = spreads.spreadIndexForChar(jumpToChar ?: anchor.offset)
         currentIndex.intValue = index
-        anchorChar = anchor
-        restored = true
         currentOnPageInfo(index, spreads.size)
-        currentOnPageChange(index, jumpToChar != null)
-        if (jumpToChar != null) currentOnJumpHandled()
+        anchor.placed(jumpToChar) {
+            currentOnPageChange(index, it)
+            currentOnJumpHandled()
+        }
     }
 
     if (spreads.isEmpty()) {
@@ -201,9 +199,9 @@ fun SimulationPageContent(
             val delta = if (t.direction == TurnDirection.FORWARD) 1 else -1
             val index = (currentIndex.intValue + delta).coerceIn(0, currentSpreads.lastIndex)
             currentIndex.intValue = index
-            anchorChar = currentSpreads[index].startChar
+            anchor.offset = currentSpreads[index].startChar
             currentOnPageInfo(index, currentSpreads.size)
-            currentOnPageChange(index, true)
+            currentOnPageChange(index, anchor.offset)
         }
         turn = null
         phase = Phase.IDLE

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -15,8 +16,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,12 +50,13 @@ internal fun ReaderTocPanel(
     currentNovelId: Long?,
     themeColors: ReaderThemeColors,
     enabled: Boolean,
+    docked: Boolean,
     onJumpToChar: (Int) -> Unit,
     onOpenNovel: (Long) -> Unit,
     onClose: () -> Unit,
 ) {
     val currentIndex = toc.indexOfFirst { it.novelId == currentNovelId || it.novelId == -1L }
-    ReaderPanelSurface(themeColors) {
+    ReaderPanelSurface(themeColors, if (docked) Modifier.fillMaxHeight() else Modifier) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -59,8 +65,19 @@ internal fun ReaderTocPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
+                if (docked) {
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.reader_cd_back),
+                        )
+                    }
+                }
                 Text(
                     text = stringResource(R.string.reader_panel_toc),
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = themeColors.text,
@@ -125,9 +142,9 @@ internal fun ReaderTocPanel(
                     }
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 320.dp),
+                        modifier = Modifier.fillMaxWidth().then(
+                            if (docked) Modifier.weight(1f) else Modifier.heightIn(max = 320.dp),
+                        ),
                         contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xsPlus),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {

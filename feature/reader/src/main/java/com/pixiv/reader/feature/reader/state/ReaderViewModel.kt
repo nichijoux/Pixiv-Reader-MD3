@@ -215,7 +215,6 @@ class ReaderViewModel @Inject constructor(
     private val progress = ReaderProgress()
     val restoreOffset: Int get() = progress.restoreOffset
     val percentage: StateFlow<Int> = progress.percentage.asStateFlow()
-    private var positioned = false
 
     private var translationAnchor: Int? = null
     private val translationSession = ReaderTranslationSession(
@@ -498,23 +497,16 @@ class ReaderViewModel @Inject constructor(
 
     // ── 进度上报（由 UI 在翻页/滚动时调用） ──
 
-    fun reportPage(startChar: Int, atEnd: Boolean, userInitiated: Boolean) =
-        reportPosition(startChar, atEnd, scrolling = false, userInitiated = userInitiated)
-
-    fun reportScrollOffset(offset: Int, atEnd: Boolean) =
-        reportPosition(offset, atEnd, scrolling = true, userInitiated = positioned)
-
-    private fun reportPosition(offset: Int, atEnd: Boolean, scrolling: Boolean, userInitiated: Boolean) {
+    /** 仅接收实际翻页、滚动及显式跳转。恢复位置和窗口重排不写本地进度或远端书签。 */
+    internal fun reportPosition(offset: Int, atEnd: Boolean, scrolling: Boolean) {
         val ready = _loadState.value as? ReaderLoadState.Ready ?: return
-        val initial = !positioned
         // 翻译按实际可见段落跟随，不受原文持久化的 50 字防抖阈值影响。
         translationAnchor = offset
         translationSession.follow(offset)
-        positioned = true
-        if (!progress.update(ready.document, offset, atEnd, scrolling && !initial)) return
+        if (!progress.update(ready.document, offset, atEnd, scrolling)) return
         scheduleProgressSave()
         if (ready.source == ReaderSource.ONLINE) {
-            markerSync.schedule(officialPage(ready), userInitiated)
+            markerSync.schedule(officialPage(ready))
         }
     }
 

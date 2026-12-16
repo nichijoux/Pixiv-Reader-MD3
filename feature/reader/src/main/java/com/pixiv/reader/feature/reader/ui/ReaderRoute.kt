@@ -69,6 +69,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
@@ -88,7 +89,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import com.pixiv.reader.core.common.config.AppLanguage
-import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
@@ -274,10 +274,8 @@ fun ReaderRoute(
     val readerFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val closePanel: () -> Unit = {
-        if (activePanel == ReaderPanel.SEARCH) {
-            keyboard?.hide()
-            readerFocus.requestFocus()
-        }
+        if (activePanel == ReaderPanel.SEARCH) keyboard?.hide()
+        if (activePanel == ReaderPanel.SEARCH || activePanel == ReaderPanel.TOC) readerFocus.requestFocus()
         activePanel = null
     }
     val setBarsVisible: (Boolean) -> Unit = { visible ->
@@ -294,7 +292,7 @@ fun ReaderRoute(
     BackHandler(enabled = activePanel != null) { closePanel() }
     BackHandler(enabled = translation.enabled && activePanel == null) { viewModel.stopTranslation() }
 
-    // 底栏进度条跳转所需的跨页列表（readerSurface 内经 SideEffect 回写，仅排版变化时更新）
+    // 底栏进度条跳转所需的跨页列表（正文内经 SideEffect 回写，仅排版变化时更新）
     var chapterSpreads by remember { mutableStateOf<List<ReaderSpread>>(emptyList()) }
     val customFont = remember(prefs.customFontPath) {
         prefs.customFontPath.takeIf { it.isNotBlank() }?.let {
@@ -386,25 +384,6 @@ fun ReaderRoute(
 
     val currentTurnPrev by rememberUpdatedState(turnPrevPage)
     val currentTurnNext by rememberUpdatedState(turnNextPage)
-    DisposableEffect(volumeKeyDispatcher, prefs.volumeKeyPaging, prefs.pageMode, activePanel, confirmClearFont, confirmingTranslation) {
-        val enabled = volumeKeyDispatcher != null &&
-            prefs.volumeKeyPaging &&
-            prefs.pageMode != ReaderPageMode.SCROLL &&
-            activePanel == null &&
-            !confirmClearFont && !confirmingTranslation
-        if (!enabled) {
-            onDispose {}
-        } else {
-            val unregister = volumeKeyDispatcher.register { keyCode ->
-                when (keyCode) {
-                    AndroidKeyEvent.KEYCODE_VOLUME_DOWN -> { currentTurnNext(); true }
-                    AndroidKeyEvent.KEYCODE_VOLUME_UP -> { currentTurnPrev(); true }
-                    else -> false
-                }
-            }
-            onDispose { unregister() }
-        }
-    }
 
     var gestureHud by remember { mutableStateOf<Pair<ImageVector, String>?>(null) }
     var gestureHudActive by remember { mutableStateOf(false) }
@@ -416,10 +395,26 @@ fun ReaderRoute(
     }
     val currentBrightness by rememberUpdatedState(prefs.brightness)
     val currentFontSize by rememberUpdatedState(prefs.fontSize)
-    val currentBarsVisible by rememberUpdatedState(barsVisible)
     val currentPageMode by rememberUpdatedState(prefs.pageMode)
 
-    Box(
+    val tocPanel: @Composable (Boolean, Boolean) -> Unit = { enabled, docked ->
+        ReaderTocPanel(
+            toc = toc,
+            tocLoading = tocLoading,
+            currentNovelId = novelId,
+            themeColors = themeColors,
+            enabled = enabled,
+            docked = docked,
+            onJumpToChar = { jumpToChar = it },
+            onOpenNovel = onOpenNovel,
+            onClose = closePanel,
+        )
+    }
+
+    ReaderWorkspace(
+        prefs = prefs,
+        tocOpen = activePanel == ReaderPanel.TOC && toc.size > 1,
+        toc = { tocPanel(true, true) },
         modifier = Modifier
             .fillMaxSize()
             .background(themeColors.background)
@@ -461,8 +456,37 @@ fun ReaderRoute(
             }
             .focusRequester(readerFocus)
             .focusable(),
-    ) {
-        // 正文容器：始终全屏（工具栏为浮层，不挤压正文）。
+    ) { layout ->
+        // 目录停靠时不让浮层遮住正文，正文保留翻页/缩放，轻点中央或返回可收起目录。
+        val controlsVisible = barsVisible && !layout.tocDocked
+        val currentBarsVisible by rememberUpdatedState(controlsVisible)
+        val toggleBars: () -> Unit = {
+            if (layout.tocDocked) closePanel() else setBarsVisible(!barsVisible)
+        }
+        DisposableEffect(
+            volumeKeyDispatcher, prefs.volumeKeyPaging, prefs.pageMode,
+            activePanel, layout.tocDocked, confirmClearFont, confirmingTranslation,
+        ) {
+            val enabled = volumeKeyDispatcher != null &&
+                prefs.volumeKeyPaging &&
+                prefs.pageMode != ReaderPageMode.SCROLL &&
+                (activePanel == null || layout.tocDocked) &&
+                !confirmClearFont && !confirmingTranslation
+            if (!enabled) {
+                onDispose {}
+            } else {
+                val unregister = volumeKeyDispatcher.register { keyCode ->
+                    when (keyCode) {
+                        AndroidKeyEvent.KEYCODE_VOLUME_DOWN -> { currentTurnNext(); true }
+                        AndroidKeyEvent.KEYCODE_VOLUME_UP -> { currentTurnPrev(); true }
+                        else -> false
+                    }
+                }
+                onDispose { unregister() }
+            }
+        }
+
+        // 正文占满阅读区（工具栏为浮层，不挤压正文）。
         // 沉浸式：顶部不做 statusBarsPadding——纸面（含翻页/仿真几何）从屏幕最顶开始
         // 覆盖状态栏区域，文字避让由 pageHeight 与各内容组件的 contentTopInset 承担；
         // 底部不做 navigationBarsPadding：纸面延伸到系统导航栏，文字避让由 pageHeight 承担。
@@ -551,16 +575,16 @@ fun ReaderRoute(
                 .then(
                     when (prefs.pageMode) {
                         ReaderPageMode.PAGINATE -> Modifier.tapZones(
-                            isBarsVisible = { barsVisible },
-                            onToggleBars = { setBarsVisible(!barsVisible) },
+                            isBarsVisible = { controlsVisible },
+                            onToggleBars = toggleBars,
                             onCloseBars = { setBarsVisible(false) },
                             onPrevPage = turnPrevPage,
                             onNextPage = turnNextPage,
                         )
 
                         ReaderPageMode.SCROLL -> Modifier.tapZones(
-                            isBarsVisible = { barsVisible },
-                            onToggleBars = { setBarsVisible(!barsVisible) },
+                            isBarsVisible = { controlsVisible },
+                            onToggleBars = toggleBars,
                             onCloseBars = { setBarsVisible(false) },
                             // 滑动模式无翻页：左右半区仅工具栏显示时关闭，隐藏时无操作
                             onPrevPage = {},
@@ -585,23 +609,13 @@ fun ReaderRoute(
                     ReaderLoadState.Empty -> EmptyBox(stringResource(R.string.reader_empty_content))
                     is ReaderLoadState.Ready -> {
                         val doc = displayDocument ?: state.document
-                        // 双页判定：按应用配置（横屏 = 宽 > 高；平板 = smallestScreenWidthDp ≥ 600）；
-                        // 滑动模式恒为单列（legado 同语义，翻页/仿真模式才生效）
-                        val configuration = LocalConfiguration.current
-                        val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
-                        val isTablet = configuration.smallestScreenWidthDp >= 600
-                        val dualPageActive = when (prefs.dualPageMode) {
-                            ReaderDualPageMode.OFF -> false
-                            ReaderDualPageMode.ALWAYS -> true
-                            ReaderDualPageMode.LANDSCAPE -> isLandscape
-                            ReaderDualPageMode.LANDSCAPE_OR_TABLET -> isLandscape || isTablet
-                        } && prefs.pageMode != ReaderPageMode.SCROLL
-
-                        val readerSurface: @Composable () -> Unit = {
+                        // 单双页共用一个组合位置。调整窗口或开关目录不会丢失字符锚点。
+                        AdaptiveContentBox(maxWidth = layout.maxPaperWidth) {
                             BoxWithConstraints {
-                                // 双页时每列宽度 = 视口一半（列内容宽再减去页内边距）；单页时整宽
-                                val columnWidth = if (dualPageActive) maxWidth / 2 else maxWidth
-                                val contentWidth = columnWidth - PAGE_H_PADDING * 2
+                                val contentWidth = LocalDensity.current.readerTextWidth(
+                                    constraints.maxWidth,
+                                    layout.columns,
+                                )
                                 // 沉浸式：纸面从屏幕顶（覆盖状态栏）延伸到导航栏上沿，
                                 // 文字排版避开状态栏与导航栏（由 pageHeight 与内容顶部 inset 承担）
                                 val statusBarTop = WindowInsets.statusBars
@@ -637,9 +651,10 @@ fun ReaderRoute(
                                     )
                                     ScrollReaderContent(
                                         elements = elements,
+                                        viewportHeight = constraints.maxHeight,
                                         restoreCharOffset = restoreOffset,
                                         jumpToChar = jumpToChar,
-                                        onScrollOffset = viewModel::reportScrollOffset,
+                                        onPosition = viewModel::reportPosition,
                                         onPageInfo = { c, t -> pageInfo = c to t },
                                         onOpenImage = onOpenImage,
                                         onJumpHandled = { jumpToChar = null },
@@ -660,20 +675,18 @@ fun ReaderRoute(
                                     )
                                     // 两页配对成跨页：单页模式逐页包装（渲染整宽，行为与旧版一致），
                                     // 双页模式两两配对（章节末页落单右半留白）
-                                    val spreads = remember(pages, dualPageActive) {
-                                        buildSpreads(pages, if (dualPageActive) 2 else 1)
+                                    val spreads = remember(pages, layout.columns) {
+                                        buildSpreads(pages, layout.columns)
                                     }
                                     // 跨页列表提升到底栏进度条（仅排版变化时身份更新，不逐帧回写）
                                     SideEffect { chapterSpreads = spreads }
-                                    val onSpreadPageChange: (Int, Boolean) -> Unit = { index, userInitiated ->
-                                        spreads.getOrNull(index)?.let {
-                                            viewModel.reportPage(it.startChar, index == spreads.lastIndex, userInitiated)
-                                        }
+                                    val onSpreadPageChange: (Int, Int) -> Unit = { index, offset ->
+                                        viewModel.reportPosition(offset, index == spreads.lastIndex, scrolling = false)
                                     }
                                     if (prefs.pageMode == ReaderPageMode.SIMULATION) {
                                         SimulationPageContent(
                                             spreads = spreads,
-                                            columns = if (dualPageActive) 2 else 1,
+                                            columns = layout.columns,
                                             pageHeight = pageHeight,
                                             contentTopInset = statusBarTop,
                                             backgroundColor = themeColors.background,
@@ -682,9 +695,9 @@ fun ReaderRoute(
                                             onPageChange = onSpreadPageChange,
                                             onPageInfo = { c, t -> pageInfo = c to t },
                                             onOpenImage = onOpenImage,
-                                            barsVisible = barsVisible,
+                                            barsVisible = controlsVisible,
                                             onCloseBars = { setBarsVisible(false) },
-                                            onToggleBars = { setBarsVisible(!barsVisible) },
+                                            onToggleBars = toggleBars,
                                             onPrevChapterRequest = onPrevChapterRequest,
                                             onNextChapterRequest = onNextChapterRequest,
                                             onJumpHandled = { jumpToChar = null },
@@ -705,7 +718,7 @@ fun ReaderRoute(
                                             contentTopInset = statusBarTop,
                                             restoreCharOffset = restoreOffset,
                                             jumpToChar = jumpToChar,
-                                            onPageChange = { onSpreadPageChange(it, true) },
+                                            onPageChange = onSpreadPageChange,
                                             onPageInfo = { c, t -> pageInfo = c to t },
                                             onOpenImage = onOpenImage,
                                             onJumpHandled = { jumpToChar = null },
@@ -713,12 +726,6 @@ fun ReaderRoute(
                                     }
                                 }
                             }
-                        }
-                        if (dualPageActive) {
-                            // 双页跨页需要全宽：绕过 AdaptiveContentBox 的限宽（否则每列过窄）
-                            readerSurface()
-                        } else {
-                            AdaptiveContentBox { readerSurface() }
                         }
                     }
                 }
@@ -728,7 +735,7 @@ fun ReaderRoute(
         // 顶栏浮层：返回 / 标题 / 更多（浮在正文之上，不挤压正文布局）
         // 沉浸式：Box 实色背景覆盖状态栏（时间栏）区域，内部内容再避让状态栏
         // 进出场动画：从顶部滑入 / 滑出 + 淡入淡出
-        val topBarVisible = barsVisible || loadState is ReaderLoadState.Error || loadState is ReaderLoadState.Empty
+        val topBarVisible = controlsVisible || loadState is ReaderLoadState.Error || loadState is ReaderLoadState.Empty
         AnimatedVisibility(
             visible = topBarVisible,
             enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(tween(200)),
@@ -799,7 +806,7 @@ fun ReaderRoute(
                 onRetry = viewModel::retryTranslation,
                 onClose = viewModel::stopTranslation,
                 modifier = Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = if (barsVisible) READER_BAR_HEIGHT + Spacing.lg else 0.dp),
+                    .padding(bottom = if (controlsVisible) READER_BAR_HEIGHT + Spacing.lg else 0.dp),
             )
         }
 
@@ -832,7 +839,7 @@ fun ReaderRoute(
         }
 
         AnimatedVisibility(
-            visible = barsVisible,
+            visible = controlsVisible,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(tween(200)),
             exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(200)),
             modifier = Modifier.align(Alignment.BottomCenter).imePadding(),
@@ -841,25 +848,14 @@ fun ReaderRoute(
                 themeColors = themeColors,
                 progressFraction = progressFraction,
                 progressLabel = progressLabel,
-                activePanel = activePanel,
+                activePanel = activePanel.takeUnless { layout.tocDocked },
                 onTogglePanel = togglePanel,
                 onSeekFinished = onProgressSeek,
                 canPrevChapter = canPrevChapter,
                 canNextChapter = canNextChapter,
                 onPrevChapter = onPrevChapterRequest,
                 onNextChapter = onNextChapterRequest,
-                tocContent = { enabled ->
-                    ReaderTocPanel(
-                        toc = toc,
-                        tocLoading = tocLoading,
-                        currentNovelId = novelId,
-                        themeColors = themeColors,
-                        enabled = enabled,
-                        onJumpToChar = { jumpToChar = it },
-                        onOpenNovel = onOpenNovel,
-                        onClose = closePanel,
-                    )
-                },
+                tocContent = { enabled -> tocPanel(enabled, false) },
                 searchContent = { enabled ->
                     ReaderSearchPanel(
                         query = searchQuery,
