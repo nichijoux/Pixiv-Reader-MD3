@@ -1,0 +1,9 @@
+<resources>
+    <string name="novel_clear_online_progress">清除線上進度</string>
+    <string name="novel_resume_online">線上</string>
+    <string name="novel_resume_online_chapter">線上 · 第 %1$d 章</string>
+    <string name="novel_resume_local">本機 · %1$s</string>
+    <string name="novel_resume_local_series">本機 · %1$s · 整系列</string>
+    <string name="novel_resume_local_partial">本機 · %1$s · 分冊</string>
+    <string name="novel_open_document">開啟本機 TXT、Markdown 或 EPUB</string>
+</resources>

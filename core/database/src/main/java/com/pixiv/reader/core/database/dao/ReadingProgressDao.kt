@@ -20,7 +20,8 @@ interface ReadingProgressDao {
     @Query("SELECT * FROM reading_progress ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<ReadingProgressEntity>>
 
-    // 先按系列选最新记录，同时间取较大 ID，再判断是否未读完，避免已读系列重新出现。
+    // 在线按系列选最新一章后再判断是否未读完；本地按实际文件独立续读。
+    // 已发布的旧文件在重新导出期间仍可用，故以 localPath 而非任务状态为准。
     @Query(
         """
         WITH latest AS (
@@ -30,14 +31,28 @@ interface ReadingProgressDao {
             GROUP BY seriesId
         )
         SELECT * FROM reading_progress
-        WHERE sourceKey = '' AND percentage < 100 AND charOffset > 0
-          AND (seriesId = 0 OR novelId IN (
-              SELECT MAX(p.novelId) FROM reading_progress AS p
-              JOIN latest ON p.seriesId = latest.seriesId AND p.updatedAt = latest.updatedAt
-              WHERE p.sourceKey = ''
-              GROUP BY p.seriesId
-          ))
-        ORDER BY updatedAt DESC, novelId DESC
+        WHERE percentage < 100 AND charOffset > 0 AND (
+            (sourceKey = '' AND (seriesId = 0 OR novelId IN (
+                SELECT MAX(p.novelId) FROM reading_progress AS p
+                JOIN latest ON p.seriesId = latest.seriesId AND p.updatedAt = latest.updatedAt
+                WHERE p.sourceKey = ''
+                GROUP BY p.seriesId
+            )))
+            OR (sourceKey != '' AND EXISTS (
+                SELECT 1 FROM download_entry d
+                WHERE d.targetType = 'novel' AND d.targetId = reading_progress.novelId
+                  AND d.format IN ('TXT', 'EPUB', 'MARKDOWN') AND TRIM(d.localPath) != ''
+                  AND (
+                      (d.scopeKey != 'partial' AND reading_progress.sourceKey = d.format || ':' || d.scopeKey)
+                      OR (d.scopeKey = 'partial' AND reading_progress.sourceKey = (
+                          SELECT old.sourceKey FROM reading_progress old
+                          WHERE old.novelId = d.targetId AND old.sourceKey LIKE d.format || ':partial:%'
+                          ORDER BY old.updatedAt DESC, old.sourceKey LIMIT 1
+                      ))
+                  )
+            ))
+        )
+        ORDER BY updatedAt DESC, novelId DESC, sourceKey
         LIMIT :limit
         """,
     )
@@ -86,6 +101,25 @@ interface ReadingProgressDao {
         val snapshot = getByNovel(entry.novelId) ?: return emptyList()
         deleteOnlineByNovel(entry.novelId)
         return listOf(snapshot)
+    }
+
+    /** 本地只移除该格式、该分册的进度；不删除文件或其它同 ID 的来源。 */
+    @Transaction
+    suspend fun takeReadingProgress(entry: ReadingProgressEntity): List<ReadingProgressEntity> {
+        if (entry.sourceKey.isEmpty()) return takeOnlineProgress(entry)
+        val current = getByNovel(entry.novelId, entry.sourceKey) ?: return emptyList()
+        delete(current)
+        return listOf(current)
+    }
+
+    @Transaction
+    suspend fun restoreReadingProgress(entries: List<ReadingProgressEntity>) {
+        mergeOnlineProgress(entries)
+        for (entry in entries) {
+            if (entry.sourceKey.isEmpty()) continue
+            val current = getByNovel(entry.novelId, entry.sourceKey)
+            if (current == null || current.updatedAt < entry.updatedAt) upsert(entry)
+        }
     }
 
     @Delete

@@ -44,6 +44,14 @@ class UserPreferences @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val data get() = context.dataStore.data
+    // 系统选择的文档不属于 Pixiv 作品。只记正文摘要和字符锚点，不保存 URI，也不随设置备份。
+    suspend fun documentOffset(fingerprint: String): Int =
+        data.first()[intPreferencesKey("document_offset_$fingerprint")] ?: 0
+
+    suspend fun setDocumentOffset(fingerprint: String, offset: Int) {
+        setPref(intPreferencesKey("document_offset_$fingerprint"), offset)
+    }
+
     private fun <T> pref(key: Preferences.Key<T>, default: T): Flow<T> = data.map { it[key] ?: default }.distinctUntilChanged()
     private fun <E> enumPref(key: Preferences.Key<Int>, default: Int, from: (Int) -> E): Flow<E> =
         pref(key, default).map { from(it) }

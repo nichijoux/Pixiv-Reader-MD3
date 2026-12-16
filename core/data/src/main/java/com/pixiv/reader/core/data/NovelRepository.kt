@@ -31,9 +31,9 @@ class NovelRepository @Inject constructor(
 
     fun recentReading() = progress.observeRecentUnfinished(limit = 20)
 
-    suspend fun removeReading(entry: ReadingProgressEntity) = progress.takeOnlineProgress(entry)
+    suspend fun removeReading(entry: ReadingProgressEntity) = progress.takeReadingProgress(entry)
     suspend fun clearReading() = progress.takeOnlineProgress(null)
 
     // 撤销期间可能出现新的阅读记录，复用备份合并规则以保留较新的进度。
-    suspend fun undoRemoval(snapshot: List<ReadingProgressEntity>) = progress.mergeOnlineProgress(snapshot)
+    suspend fun undoRemoval(snapshot: List<ReadingProgressEntity>) = progress.restoreReadingProgress(snapshot)
 }

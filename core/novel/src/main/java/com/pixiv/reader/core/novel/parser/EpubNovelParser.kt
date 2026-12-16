@@ -4,7 +4,9 @@ import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.model.assignCharRanges
 import com.pixiv.reader.core.novel.model.buildFullText
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CancellationException
 import java.net.URLDecoder
 import java.util.zip.ZipFile
 import org.jsoup.Jsoup
@@ -16,14 +18,45 @@ import org.jsoup.Jsoup
 object EpubNovelParser {
 
     /** 文件损坏、缺少 OPF 或无有效正文块时返回 null。 */
-    fun parse(file: File): NovelDocument? = runCatching {
-        ZipFile(file).use { entries -> parseEntries(entries) }
-    }.getOrNull()
+    fun parse(
+        file: File,
+        maxTextBytes: Long = Long.MAX_VALUE,
+        checkActive: () -> Unit = {},
+    ): NovelDocument? = try {
+        ZipFile(file).use { zip -> parseEntries(Archive(zip, maxTextBytes, checkActive)) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
 
-    private fun ZipFile.readEntry(path: String): ByteArray? =
-        getEntry(path)?.let { entry -> getInputStream(entry).use { it.readBytes() } }
+    // 仅计入真正解压的容器、目录和章节；封面与插图不参与预算，也不信任 ZIP 声明的长度。
+    private class Archive(
+        private val zip: ZipFile,
+        private var remaining: Long,
+        val checkActive: () -> Unit,
+    ) {
+        fun readEntry(path: String): ByteArray? {
+            checkActive()
+            val entry = zip.getEntry(path) ?: return null
+            require(entry.size <= remaining)
+            return zip.getInputStream(entry).use { input ->
+                val result = ByteArrayOutputStream()
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    checkActive()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    remaining -= count
+                    require(remaining >= 0)
+                    result.write(buffer, 0, count)
+                }
+                result.toByteArray()
+            }
+        }
+    }
 
-    private fun parseEntries(entries: ZipFile): NovelDocument? {
+    private fun parseEntries(entries: Archive): NovelDocument? {
         val containerXml = entries.readEntry("META-INF/container.xml")?.toString(Charsets.UTF_8)
             ?: return null
         val opfPath = Jsoup.parse(containerXml).select("rootfile").attr("full-path").trimStart('/')
@@ -39,6 +72,7 @@ object EpubNovelParser {
 
         val blocks = mutableListOf<NovelBlock>()
         spine.forEach { href ->
+            entries.checkActive()
             val chapterBytes = findChapterEntry(entries, baseDir, href) ?: return@forEach
             val doc = Jsoup.parse(chapterBytes.toString(Charsets.UTF_8))
             val body = doc.body()
@@ -66,7 +100,7 @@ object EpubNovelParser {
 
     /** 根据 OPF 基准目录规范化 `../`、`.` 后查找章节字节（href 可能是 URL 编码）。 */
     private fun findChapterEntry(
-        entries: ZipFile,
+        entries: Archive,
         baseDir: String,
         rawHref: String,
     ): ByteArray? {
@@ -83,11 +117,11 @@ object EpubNovelParser {
     }
 
     /** 兼容前导斜杠或 URL 编码后查 zip 条目。 */
-    private fun findZipEntry(entries: ZipFile, path: String): ByteArray? {
+    private fun findZipEntry(entries: Archive, path: String): ByteArray? {
         val clean = path.trimStart('/')
-        return entries.readEntry(clean) ?: runCatching {
-            entries.readEntry(URLDecoder.decode(clean, Charsets.UTF_8.name()))
-        }.getOrNull()
+        entries.readEntry(clean)?.let { return it }
+        val decoded = runCatching { URLDecoder.decode(clean, Charsets.UTF_8.name()) }.getOrNull() ?: return null
+        return entries.readEntry(decoded)
     }
 
     private fun normalizeRelativePath(baseDir: String, href: String): String {

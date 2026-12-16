@@ -30,6 +30,17 @@ class ReaderProgressTest {
 
     private val document = NovelDocument(emptyList(), "文".repeat(1_000))
 
+    @Test fun reopenedDocumentsUseTheirContentAndNotAFileNameOrNovelId() {
+        val first = documentFingerprint(document)
+        assertEquals(first, documentFingerprint(document.copy()))
+        assertFalse(first == documentFingerprint(NovelDocument(emptyList(), "换了一篇正文")))
+        val progress = ReaderProgress()
+        progress.update(document, 430, atEnd = false)
+        val reopened = ReaderProgress()
+        reopened.update(document, progress.restoreOffset, atEnd = false)
+        assertEquals(430, reopened.restoreOffset)
+    }
+
     @Test fun finalSpreadKeepsAnchorAndMarksComplete() {
         val progress = ReaderProgress()
         progress.update(document, 800, atEnd = true)

@@ -1,0 +1,9 @@
+<resources>
+    <string name="novel_clear_online_progress">オンライン進捗を消去</string>
+    <string name="novel_resume_online">オンライン</string>
+    <string name="novel_resume_online_chapter">オンライン · 第%1$d章</string>
+    <string name="novel_resume_local">ローカル · %1$s</string>
+    <string name="novel_resume_local_series">ローカル · %1$s · 全巻</string>
+    <string name="novel_resume_local_partial">ローカル · %1$s · 分冊</string>
+    <string name="novel_open_document">端末の TXT、Markdown、EPUB を開く</string>
+</resources>

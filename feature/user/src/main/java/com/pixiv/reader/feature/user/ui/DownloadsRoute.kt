@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 fun DownloadsRoute(
     onBack: () -> Unit,
     onOpenIllust: (Long) -> Unit,
+    onOpenLocalIllust: (Long) -> Unit,
     onOpenNovel: (Long) -> Unit,
     onOpenLocalReader: (DownloadEntryEntity) -> Unit,
     viewModel: DownloadsViewModel = hiltViewModel(),
@@ -184,6 +185,7 @@ fun DownloadsRoute(
                             DownloadFilter.ILLUST -> IllustDownloadList(
                                 entries = visibleEntries,
                                 onOpenIllust = onOpenIllust,
+                                onOpenLocalIllust = onOpenLocalIllust,
                                 onOpenFile = { entry ->
                                     if (!openWithSystemApp(context, entry)) showOpenFailed()
                                 },

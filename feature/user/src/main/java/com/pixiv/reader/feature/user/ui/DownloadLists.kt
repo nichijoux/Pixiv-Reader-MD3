@@ -1,6 +1,7 @@
 package com.pixiv.reader.feature.user.ui
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
@@ -44,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.animateFloatAsState
@@ -53,13 +55,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.feature.user.R
+import com.pixiv.reader.feature.user.data.localIllustPages
 import com.pixiv.reader.feature.user.data.restoreIllust
 import com.pixiv.reader.feature.user.data.restoreNovelCardData
+import com.pixiv.reader.feature.user.data.useLocalImages
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.database.entity.ExportFormat
@@ -72,17 +77,16 @@ import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // ── 插画：IllustCard 瀑布流 ─────────────────────────────────────────────────
 
-/**
- * 动图（targetType=ugoira）已完成条目点击用系统应用打开产物（MP4 播放 / ZIP 解压分享），
- * 未完成 / 插画条目点击进作品详情。
- */
 @Composable
 internal fun IllustDownloadList(
     entries: List<DownloadEntryEntity>,
     onOpenIllust: (Long) -> Unit,
+    onOpenLocalIllust: (Long) -> Unit,
     onOpenFile: (DownloadEntryEntity) -> Unit,
     onRetry: (DownloadEntryEntity) -> Unit,
     onDelete: (DownloadEntryEntity) -> Unit,
@@ -109,6 +113,7 @@ internal fun IllustDownloadList(
             Column(modifier = animateFeedItem(Modifier, motionScheme)) {
                 Box {
                     IllustCard(
+                        coverPreview = if (entry.useLocalImages()) { { localIllustCover(entry) } } else null,
                         illust = restoreIllust(
                             entry.payloadJson,
                             entry.targetId,
@@ -118,8 +123,11 @@ internal fun IllustDownloadList(
                             entry.height,
                         ),
                         onClick = {
-                            if (entry.targetType == "ugoira" && entry.status == DownloadEntryEntity.STATUS_DONE) onOpenFile(entry)
-                            else onOpenIllust(entry.targetId)
+                            when {
+                                entry.useLocalImages() -> onOpenLocalIllust(entry.targetId)
+                                entry.targetType == "ugoira" && entry.status == DownloadEntryEntity.STATUS_DONE -> onOpenFile(entry)
+                                else -> onOpenIllust(entry.targetId)
+                            }
                         },
                         // failed 停住最后进度并标红；待同步无进度；done 恢复标题
                         download = when (DownloadStatus.from(entry.status)) {
@@ -145,6 +153,18 @@ internal fun IllustDownloadList(
             }
         }
     }
+}
+
+@Composable
+private fun localIllustCover(entry: DownloadEntryEntity): String? {
+    val context = LocalContext.current
+    val cover by produceState<String?>(null, entry.targetId, entry.status, entry.payloadJson) {
+        value = withContext(Dispatchers.IO) {
+            val first = localIllustPages(context.filesDir, entry, coverOnly = true).pages.firstOrNull()
+            first?.let { Uri.fromFile(it.file).toString() }
+        }
+    }
+    return cover
 }
 
 // ── 小说：NovelCard ──────────────────────────────────────────────────────────

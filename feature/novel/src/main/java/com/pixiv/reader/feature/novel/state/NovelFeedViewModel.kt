@@ -46,7 +46,7 @@ class NovelFeedViewModel @Inject constructor(
     val feed = PagedState<Novel>(keySelector = { it.id })
     val recentReading = novels.recentReading()
         .combine(userPreferences.blockedTargets) { entries, blocked ->
-            entries.asSequence().filterNot { "novel:${it.novelId}" in blocked }.take(4).toList()
+            entries.filterNot { "novel:${it.novelId}" in blocked }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -196,7 +196,7 @@ class NovelFeedViewModel @Inject constructor(
     /** 取真实落盘值而非 stateIn 占位（首帧定位用）。 */
     suspend fun loadDefaultTab(): NovelDefaultTab = userPreferences.novelDefaultTab.first()
 
-    /** 移除单条继续阅读记录；系列小说按 seriesId 清理，支持短时撤销写回。 */
+    /** 移除单条继续阅读记录；仅在线系列按 seriesId 清理，本地按格式与分册单独处理。 */
     fun removeContinueReading(entry: ReadingProgressEntity) {
         viewModelScope.launch {
             val snapshot = novels.removeReading(entry)

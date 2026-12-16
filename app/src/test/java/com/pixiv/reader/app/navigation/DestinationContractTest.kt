@@ -8,6 +8,7 @@ class DestinationContractTest {
     @Test
     fun detailAndProfilePathsKeepTheirSavedStateKeys() {
         checkRoute(IllustDestination.serializer(), "illust", "illustId")
+        checkRoute(LocalIllustDestination.serializer(), "local_illust", "illustId")
         checkRoute(NovelDestination.serializer(), "novel", "novelId")
         checkRoute(UserDestination.serializer(), "user", "userId")
         checkRoute(NovelSeriesDestination.serializer(), "novel_series", "seriesId")
@@ -20,11 +21,24 @@ class DestinationContractTest {
     @Test
     fun optionalArgumentsKeepExistingDefaultsAndStayOutOfThePath() {
         checkRoute(ReaderDestination.serializer(), "reader", "novelId", optional = listOf("toEnd"))
-        checkRoute(LocalReaderDestination.serializer(), "local_reader", "novelId", "format", optional = listOf("scope"))
+        checkRoute(LocalDocumentDestination.serializer(), "local_document", "documentUri")
+        checkRoute(LocalReaderDestination.serializer(), "local_reader", "novelId", "format", optional = listOf("scope", "resumeKey"))
         checkRoute(ViewerDestination.serializer(), "viewer", "illustId", optional = listOf("page"))
         assertEquals(ReaderDestination(42, false), ReaderDestination(42))
         assertEquals(LocalReaderDestination(42, "epub", ""), LocalReaderDestination(42, "epub"))
         assertEquals(ViewerDestination(42, 0), ViewerDestination(42))
+    }
+
+    @Test
+    fun resumeUsesOriginalDownloadScopeAndChecksFullReadingKey() {
+        for (scope in listOf("", "series", "partial_0123456789", "partial:oldhash")) {
+            val key = "EPUB:$scope"
+            val target = LocalReaderDestination.resume(123, key)
+            assertEquals(123L, target.novelId)
+            assertEquals("EPUB", target.format)
+            assertEquals(scope.substringBefore(':'), target.scope)
+            assertEquals(key, target.resumeKey)
+        }
     }
 
     private fun checkRoute(

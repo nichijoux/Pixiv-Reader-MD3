@@ -29,6 +29,7 @@ import com.pixiv.reader.feature.reader.data.NovelTextSearch
 import com.pixiv.reader.feature.reader.data.ReaderChapterCache
 import com.pixiv.reader.feature.reader.data.ReaderSessionCaches
 import com.pixiv.reader.feature.reader.data.loadLocalDocument
+import com.pixiv.reader.feature.reader.data.openDocument
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -89,6 +90,10 @@ sealed interface ReaderLoadState {
 internal fun localProgressKey(format: String, scope: String, document: NovelDocument): String {
     val key = "$format:$scope"
     if (scope != "partial") return key
+    return key + ":" + documentFingerprint(document)
+}
+
+internal fun documentFingerprint(document: NovelDocument): String {
     val digest = MessageDigest.getInstance("SHA-256")
     // 分块按 UTF-16 码元计算，避免为长篇正文再分配一份完整字节数组。
     val buffer = java.nio.ByteBuffer.allocate(8192)
@@ -100,7 +105,7 @@ internal fun localProgressKey(format: String, scope: String, document: NovelDocu
         }
     }
     digest.update(buffer.array(), 0, buffer.position())
-    return "$key:${digest.digest().toHexString()}"
+    return digest.digest().toHexString()
 }
 
 internal class ReaderProgress {
@@ -147,6 +152,9 @@ class ReaderViewModel @Inject constructor(
     private val novelId: Long = savedStateHandle.get<Long>("novelId") ?: 0L
     private val localFormat = savedStateHandle.get<String>("format")
     private val localScope = savedStateHandle.get<String>("scope").orEmpty()
+    private val resumeKey = savedStateHandle.get<String>("resumeKey")
+    private val documentUri = savedStateHandle.get<String>("documentUri")
+    internal val isOffline = localFormat != null || resumeKey != null || documentUri != null
 
     private val _loadState = MutableStateFlow<ReaderLoadState>(ReaderLoadState.Loading)
     val loadState: StateFlow<ReaderLoadState> = _loadState.asStateFlow()
@@ -232,7 +240,7 @@ class ReaderViewModel @Inject constructor(
                 .map { it[novelId] }
                 .distinctUntilChanged()
                 .collect { bookmarked ->
-                    if (localFormat == null && bookmarked != null &&
+                    if (!isOffline && bookmarked != null &&
                         !_bookmarkState.value.inFlight && _bookmarkState.value.isOn != bookmarked
                     ) {
                         _bookmarkState.value = ToggleUiState.from(bookmarked)
@@ -291,6 +299,26 @@ class ReaderViewModel @Inject constructor(
                     restoreProgress(existing)
                     return@launch
                 }
+                if (documentUri != null) {
+                    val file = openDocument(context, documentUri)
+                    if (file == null) {
+                        _loadState.value = ReaderLoadState.Error(UiMessage(R.string.reader_error_open_document))
+                        return@launch
+                    }
+                    val content = LoadedContent(
+                        Novel(title = file.title ?: context.getString(R.string.reader_local_title)),
+                        file.document,
+                        ReaderSource.LOCAL,
+                        progressKey = withContext(Dispatchers.Default) { documentFingerprint(file.document) },
+                    )
+                    loadedContent = content
+                    restoreProgress(content)
+                    return@launch
+                }
+                if (novelId <= 0L || (resumeKey != null && localFormat == null)) {
+                    _loadState.value = ReaderLoadState.Error(UiMessage(R.string.reader_error_local_file))
+                    return@launch
+                }
                 if (localFormat != null) {
                     val entry = downloadEntryDao.get("novel", novelId, localFormat, localScope)
                         ?.takeIf { it.hasPublishedNovel }
@@ -307,6 +335,11 @@ class ReaderViewModel @Inject constructor(
                             localProgressKey(localFormat, localScope, document)
                         },
                     )
+                    // 旧版 partial 文件可能已被另一组选章替换，不能借用过期卡片打开新正文。
+                    if (resumeKey != null && content.progressKey != resumeKey) {
+                        _loadState.value = ReaderLoadState.Error(UiMessage(R.string.reader_error_local_file))
+                        return@launch
+                    }
                     loadedContent = content
                     restoreProgress(content)
                     return@launch
@@ -359,6 +392,13 @@ class ReaderViewModel @Inject constructor(
     /** 在线章节缺本地记录时可回退官方书签。 */
     private suspend fun restoreProgress(content: LoadedContent) {
         // 快速离开再进入时，等待上一阅读器正在提交的进度。
+        if (documentUri != null) {
+            val offset = progressWriteMutex.withLock { userPreferences.documentOffset(content.progressKey) }
+            currentCoroutineContext().ensureActive()
+            progress.update(content.document, offset, atEnd = offset > 0 && offset >= content.document.textLength)
+            _loadState.value = ReaderLoadState.Ready(content.novel, content.document, content.source)
+            return
+        }
         val local = progressWriteMutex.withLock { readingProgressDao.getByNovel(novelId, content.progressKey) }
         val online = content.source == ReaderSource.ONLINE
         if (online && (seekToEndRequested || local != null)) {
@@ -461,10 +501,15 @@ class ReaderViewModel @Inject constructor(
     }
 
     /** 尚未就绪时返回 null：此时不得用默认偏移覆盖旧记录。 */
-    private fun progressSnapshot(): ReadingProgressEntity? {
+    private fun progressSnapshot(): (suspend () -> Unit)? {
         val ready = _loadState.value as? ReaderLoadState.Ready ?: return null
+        val key = loadedContent?.progressKey ?: return null
+        if (documentUri != null) {
+            val offset = progress.restoreOffset
+            return { userPreferences.setDocumentOffset(key, offset) }
+        }
         val detail = ready.novel
-        return ReadingProgressEntity(
+        val row = ReadingProgressEntity(
             novelId = novelId,
             seriesId = detail.series?.id ?: 0L,
             title = detail.title,
@@ -473,15 +518,16 @@ class ReaderViewModel @Inject constructor(
             charOffset = progress.offset,
             percentage = percentage.value,
             updatedAt = System.currentTimeMillis(),
-            sourceKey = loadedContent?.progressKey ?: return null,
+            sourceKey = key,
         )
+        return { readingProgressDao.upsert(row) }
     }
 
-    private suspend fun saveProgress(snapshot: ReadingProgressEntity) {
+    private suspend fun saveProgress(snapshot: suspend () -> Unit) {
         readerResult {
             progressWriteMutex.withLock {
                 // 防抖任务和离场任务均从主线程登记，避免旧快照在离场写入之后提交。
-                readingProgressDao.upsert(snapshot)
+                snapshot()
             }
         }.onFailure { Log.w(TAG, "saveProgress failed", it) }
     }
@@ -687,7 +733,7 @@ class ReaderViewModel @Inject constructor(
 
     /** 经 FavoriteActions 统一收口，断网自动入队。 */
     fun toggleBookmark() {
-        if (loadedContent?.source == ReaderSource.LOCAL || novelId <= 0L) return
+        if (isOffline || novelId <= 0L) return
         runToggle(
             _bookmarkState,
             CoreR.string.core_msg_bookmarked,

@@ -14,14 +14,17 @@ object MarkdownNovelParser {
     private val QUOTE_RE = Regex("^>\\s?(.*)$")
     private val HR_RE = Regex("^(?:-{3,}|\\*{3,}|_{3,})\\s*$")
 
-    fun parse(text: String): NovelDocument {
+    fun parse(text: String, imagesAsText: Boolean = false): NovelDocument {
         val raw = text.lineSequence()
             .map { it.trimEnd() }
             .filter { it.isNotBlank() }
-            .map { line ->
-                val imageStart = line.indexOf("](data:image/")
+            .mapNotNull { line ->
+                val imageStart = line.indexOf(if (imagesAsText) "](" else "](data:image/")
                 if (line.startsWith("![") && imageStart >= 2 && line.endsWith(')')) {
-                    return@map NovelBlock.Image(line.substring(imageStart + 2, line.lastIndex), line.substring(2, imageStart))
+                    val caption = line.substring(2, imageStart)
+                    // 系统选择的文档只显示图片说明，绝不向图片加载器转交链接或其他文件 URI。
+                    if (imagesAsText) return@mapNotNull caption.takeIf { it.isNotBlank() }?.let { NovelBlock.Paragraph(it) }
+                    return@mapNotNull NovelBlock.Image(line.substring(imageStart + 2, line.lastIndex), caption)
                 }
                 HEADING_RE.matchEntire(line)?.let { m ->
                     val level = m.groupValues[1].length.coerceIn(1, 6)

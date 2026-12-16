@@ -109,6 +109,7 @@ fun IllustCard(
     selected: Boolean = false,
     onToggleSelect: (() -> Unit)? = null,
     onBookmarkUnknown: (() -> Unit)? = null,
+    coverPreview: (@Composable () -> String?)? = null,
 ) {
     // 基于根宿主单次采集快照按 ID 精准派生，零协程订阅且仅命中卡片重组
     val favoriteState = LocalFavoriteState.current
@@ -138,19 +139,21 @@ fun IllustCard(
         authorId = illust.user?.id,
         authorName = { illust.user?.name },
         onClick = {
-            // 点击瞬间写入封面快照供详情加载期占位衔接 morph，避免数据到达前的飞入空窗
-            HeroSeedStore.seed(
-                key = illustCoverKey(illust.id),
-                value = HeroSeed(
-                    coverUrl = coverUrl.orEmpty(),
-                    aspectRatio = if (illust.width > 0 && illust.height > 0) {
-                        illust.width.toFloat() / illust.height.toFloat()
-                    } else {
-                        null
-                    },
-                ),
-                activateHero = heroMorphEnabled,
-            )
+            // 离线查看器不经过详情页，不会消费或清理在线封面快照。
+            if (coverPreview == null) {
+                HeroSeedStore.seed(
+                    key = illustCoverKey(illust.id),
+                    value = HeroSeed(
+                        coverUrl = coverUrl.orEmpty(),
+                        aspectRatio = if (illust.width > 0 && illust.height > 0) {
+                            illust.width.toFloat() / illust.height.toFloat()
+                        } else {
+                            null
+                        },
+                    ),
+                    activateHero = heroMorphEnabled,
+                )
+            }
             onClick()
         },
         tags = tagNames,
@@ -205,7 +208,7 @@ fun IllustCard(
                 null
             }
             PixivImage(
-                url = coverUrl,
+                url = if (coverPreview == null) coverUrl else coverPreview(),
                 contentDescription = illust.title,
                 modifier = Modifier
                     .fillMaxWidth()

@@ -76,6 +76,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -107,7 +110,6 @@ import com.pixiv.reader.feature.reader.R
 import com.pixiv.reader.feature.reader.state.ReaderFontSizeRange
 import com.pixiv.reader.feature.reader.state.ReaderLoadState
 import com.pixiv.reader.feature.reader.state.ReaderPanel
-import com.pixiv.reader.feature.reader.state.ReaderSource
 import com.pixiv.reader.feature.reader.state.ReaderTapZone
 import com.pixiv.reader.feature.reader.state.ReaderViewModel
 import com.pixiv.reader.feature.reader.state.ReaderPage
@@ -200,7 +202,7 @@ private val readerBrightness = java.util.WeakHashMap<android.view.Window, Reader
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderRoute(
-    novelId: Long,
+    novelId: Long? = null,
     onBack: () -> Unit,
     onOpenNovel: (Long) -> Unit,
     onOpenImage: (String) -> Unit = {},
@@ -212,7 +214,7 @@ fun ReaderRoute(
     val readyState = loadState as? ReaderLoadState.Ready
     val novel = readyState?.novel
     val document = readyState?.document
-    val isOffline = readyState?.source == ReaderSource.LOCAL
+    val isOffline = viewModel.isOffline
     val displayDocument by viewModel.displayDocument.collectAsStateWithLifecycle()
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val gestureHintComplete by viewModel.gestureHintComplete.collectAsStateWithLifecycle()
@@ -299,8 +301,17 @@ fun ReaderRoute(
     ) { uri -> uri?.let(viewModel::importCustomFont) }
 
     UiMessageEffect(viewModel.message, notificationHostState)
-    DisposableEffect(viewModel) {
-        onDispose { viewModel.flushProgress() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(viewModel, lifecycle) {
+        // 后台被回收不一定执行 onDispose；先提交仍在防抖窗口内的本地阅读位置。
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && isOffline) viewModel.flushProgress()
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            viewModel.flushProgress()
+        }
     }
 
     // 亮度联动系统（真实屏幕亮度，非遮罩）：

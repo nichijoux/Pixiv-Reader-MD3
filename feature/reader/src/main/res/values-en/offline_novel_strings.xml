@@ -1,0 +1,3 @@
+<resources>
+    <string name="reader_error_open_document">Could not read this file. Choose it again. Use UTF-8 TXT or Markdown up to 8 MiB, or EPUB up to 64 MiB with at most 16 MiB of decompressed text.</string>
+</resources>

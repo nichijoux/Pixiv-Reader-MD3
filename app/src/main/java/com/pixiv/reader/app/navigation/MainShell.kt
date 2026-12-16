@@ -368,6 +368,8 @@ internal fun MainShell(
                         onOpenSeries = navigator::openSeries,
                         onSearchTag = { launchTagSearch(it, TagType.NOVEL) },
                         onOpenReader = navigator::openReader,
+                        onResumeLocal = { id, key -> navigator.nav.navigate(LocalReaderDestination.resume(id, key)) },
+                        onOpenDocument = { uri -> navigator.nav.navigate(LocalDocumentDestination(uri)) },
                         onOpenCover = navigator::openCover,
                     )
 

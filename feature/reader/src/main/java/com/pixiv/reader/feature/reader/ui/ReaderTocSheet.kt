@@ -42,7 +42,7 @@ import com.pixiv.reader.feature.reader.state.ReaderTocItem
 internal fun ReaderTocPanel(
     toc: List<ReaderTocItem>,
     tocLoading: Boolean,
-    currentNovelId: Long,
+    currentNovelId: Long?,
     themeColors: ReaderThemeColors,
     enabled: Boolean,
     onJumpToChar: (Int) -> Unit,

@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.novel.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +20,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -90,12 +93,17 @@ fun NovelRoute(
     onOpenNovelRanking: () -> Unit,
     onOpenSeries: (Long) -> Unit,
     onOpenReader: (Long) -> Unit,
+    onResumeLocal: (Long, String) -> Unit,
+    onOpenDocument: (String) -> Unit,
     onOpenCover: (String) -> Unit,
     viewModel: NovelFeedViewModel = hiltViewModel(),
 ) {
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
     val recentReading by viewModel.recentReading.collectAsStateWithLifecycle()
+    val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onOpenDocument(uri.toString())
+    }
     // Master-Detail：选中小说 / 系列 id（互斥；手机端不启用 pane，恒为 null）
     var selectedNovelId by rememberSaveable { mutableStateOf<Long?>(null) }
     var selectedSeriesId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -164,6 +172,16 @@ fun NovelRoute(
                     AdaptiveContentTitle(stringResource(R.string.novel_title))
                 },
                 actions = {
+                    IconButton(onClick = {
+                        openDocument.launch(
+                            arrayOf("text/plain", "text/markdown", "text/x-markdown", "application/epub+zip", "application/octet-stream"),
+                        )
+                    }) {
+                        Icon(
+                            Icons.Filled.FolderOpen,
+                            contentDescription = stringResource(R.string.novel_open_document),
+                        )
+                    }
                     IconButton(
                         onClick = onOpenNovelRanking,
                         modifier = Modifier.appTourTarget(
@@ -238,7 +256,10 @@ fun NovelRoute(
                         }
                         ContinueReadingSection(
                             entries = recentReading,
-                            onOpenReader = onOpenReader,
+                            onOpenReader = { entry ->
+                                if (entry.sourceKey.isEmpty()) onOpenReader(entry.novelId)
+                                else onResumeLocal(entry.novelId, entry.sourceKey)
+                            },
                             onRemoveEntry = viewModel::removeContinueReading,
                             onClearAll = viewModel::clearContinueReading,
                         )

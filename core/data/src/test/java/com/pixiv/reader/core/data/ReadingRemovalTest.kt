@@ -31,7 +31,7 @@ class ReadingRemovalTest {
         override suspend fun clearOnlineProgress() { rows.removeAll(getAllOnline()) }
         override suspend fun deleteOnlineByNovel(novelId: Long) { rows.remove(getByNovel(novelId)) }
         override suspend fun deleteOnlineBySeries(seriesId: Long) { rows.removeAll(getOnlineBySeries(seriesId)) }
-        override suspend fun delete(entity: ReadingProgressEntity) = error("unexpected delete")
+        override suspend fun delete(entity: ReadingProgressEntity) { rows.remove(entity) }
         override fun observeAll() = error("unused")
         override fun observeRecentUnfinished(limit: Int) = error("unused")
     }
@@ -44,6 +44,24 @@ class ReadingRemovalTest {
         dao.upsert(latest)
         dao.mergeOnlineProgress(snapshot)
         assertEquals(setOf(first, latest, standalone, local), rows.toSet())
+    }
+
+    @Test
+    fun removeAndUndoLocalOnlyTouchThatSourceAndRespectNewerProgress() = runTest {
+        val another = local.copy(sourceKey = "EPUB:partial_123")
+        dao.upsert(another)
+        val snapshot = dao.takeReadingProgress(local)
+        assertEquals(listOf(local), snapshot)
+        assertEquals(listOf(first, second, standalone, another), rows)
+        dao.restoreReadingProgress(snapshot)
+        assertEquals(local, dao.getByNovel(1, local.sourceKey))
+        dao.takeReadingProgress(local)
+        val newer = local.copy(updatedAt = 30, charOffset = 900)
+        dao.upsert(newer)
+        dao.restoreReadingProgress(snapshot)
+        assertEquals(newer, dao.getByNovel(1, local.sourceKey))
+        assertEquals(first, dao.getByNovel(1))
+        assertEquals(another, dao.getByNovel(1, another.sourceKey))
     }
 
     @Test

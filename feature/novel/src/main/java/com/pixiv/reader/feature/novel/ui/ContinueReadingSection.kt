@@ -74,7 +74,7 @@ private val ProgressBarHeight = 4.dp
 @Composable
 internal fun ContinueReadingSection(
     entries: List<ReadingProgressEntity>,
-    onOpenReader: (Long) -> Unit,
+    onOpenReader: (ReadingProgressEntity) -> Unit,
     onRemoveEntry: (ReadingProgressEntity) -> Unit,
     onClearAll: () -> Unit,
     modifier: Modifier = Modifier,
@@ -106,7 +106,7 @@ internal fun ContinueReadingSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
+                if (displayEntries.any { it.sourceKey.isEmpty() }) TextButton(
                     onClick = onClearAll,
                     shape = AppShapes.pill,
                     contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp),
@@ -119,7 +119,7 @@ internal fun ContinueReadingSection(
                         tint = MaterialTheme.colorScheme.error,
                     )
                     Text(
-                        text = stringResource(R.string.novel_continue_reading_clear),
+                        text = stringResource(R.string.novel_clear_online_progress),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(start = Spacing.xxs),
@@ -130,10 +130,10 @@ internal fun ContinueReadingSection(
                 contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.smPlus),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
             ) {
-                items(displayEntries, key = { it.novelId }) { entry ->
+                items(displayEntries, key = { "${it.novelId}:${it.sourceKey}" }) { entry ->
                     ContinueReadingCard(
                         entry = entry,
-                        onClick = { onOpenReader(entry.novelId) },
+                        onClick = { onOpenReader(entry) },
                         onRemove = { onRemoveEntry(entry) },
                         modifier = animateFeedItem(Modifier, motion),
                     )
@@ -240,10 +240,19 @@ private fun ContinueReadingCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (entry.chapterOrder > 0) {
-                        stringResource(R.string.novel_resume_chapter_label, entry.chapterOrder)
-                    } else {
-                        stringResource(R.string.novel_resume_reading_label)
+                    text = when {
+                        entry.sourceKey.isNotEmpty() -> {
+                            val format = entry.sourceKey.substringBefore(':').let { if (it == "MARKDOWN") "MD" else it }
+                            val scope = entry.sourceKey.substringAfter(':')
+                            val label = when {
+                                scope == "series" -> R.string.novel_resume_local_series
+                                scope.startsWith("partial") -> R.string.novel_resume_local_partial
+                                else -> R.string.novel_resume_local
+                            }
+                            stringResource(label, format)
+                        }
+                        entry.chapterOrder > 0 -> stringResource(R.string.novel_resume_online_chapter, entry.chapterOrder)
+                        else -> stringResource(R.string.novel_resume_online)
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

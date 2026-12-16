@@ -15,6 +15,24 @@ import org.junit.Test
 
 class NovelParserTest {
     @Test
+    fun externalMarkdownKeepsOnlyCaptionsAndRebuildsTextOffsets() {
+        val sample = """
+            前文
+            ![网络图](https://example.invalid/image)
+            ![文件图](file:///image)
+            ![文档图](content://example/image)
+            ![嵌入图](data:image/png;base64,AA==)
+            ![](data:image/svg+xml;base64,AA==)
+            后文
+        """.trimIndent()
+        val external = MarkdownNovelParser.parse(sample, imagesAsText = true)
+        assertTrue(external.blocks.none { it is NovelBlock.Image })
+        assertEquals("前文\n网络图\n文件图\n文档图\n嵌入图\n后文", external.fullText)
+        assertEquals(external.blocks.last(), external.blockContaining(external.fullText.indexOf("后文")))
+        assertEquals(2, MarkdownNovelParser.parse(sample).blocks.filterIsInstance<NovelBlock.Image>().size)
+    }
+
+    @Test
     fun shortLatinScriptNovelAndPagedImage() {
         val html = """<script>window.pixiv={"novel":{"text":"Hello [pixivimage:123-2]"}}</script>"""
         val doc = NovelParser.parse(html, mapOf("123-2" to "cover"))
@@ -313,7 +331,15 @@ class NovelParserTest {
                 zip.closeEntry()
             }
 
-            val doc = EpubNovelParser.parse(tmp)
+            val totalBytes = java.util.zip.ZipFile(tmp).use { file ->
+                file.entries().asSequence().sumOf { it.size }
+            }
+            assertEquals(null, EpubNovelParser.parse(tmp, maxTextBytes = totalBytes - 1))
+            val stopped = runCatching {
+                EpubNovelParser.parse(tmp) { throw java.util.concurrent.CancellationException() }
+            }.exceptionOrNull()
+            assertTrue(stopped is java.util.concurrent.CancellationException)
+            val doc = EpubNovelParser.parse(tmp, maxTextBytes = totalBytes)
             assertNotNull(doc)
             val blocks = doc!!.blocks
             assertEquals(2, blocks.size)

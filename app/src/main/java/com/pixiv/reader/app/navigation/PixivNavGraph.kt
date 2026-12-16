@@ -82,6 +82,7 @@ import com.pixiv.reader.feature.reader.ui.ReaderRoute
 import com.pixiv.reader.feature.user.ui.BlockedRoute
 import com.pixiv.reader.feature.user.ui.DownloadsRoute
 import com.pixiv.reader.feature.user.ui.HistoryRoute
+import com.pixiv.reader.feature.user.ui.LocalIllustRoute
 import com.pixiv.reader.feature.user.ui.MeSettingsCategory
 import com.pixiv.reader.feature.user.ui.MeSettingsRoute
 import com.pixiv.reader.feature.user.ui.ReadLaterRoute
@@ -238,6 +239,9 @@ fun PixivNavGraph(
         }
         composable<ViewerDestination> {
             ViewerRoute(onBack = navigator::back)
+        }
+        composable<LocalIllustDestination> {
+            LocalIllustRoute(onBack = navigator::back, onOpenIllust = navigator::openIllust)
         }
         composable(
             route = ROUTE_IMAGE_PREVIEW,
@@ -442,6 +446,7 @@ fun PixivNavGraph(
             DownloadsRoute(
                 onBack = navigator::back,
                 onOpenIllust = navigator::openIllust,
+                onOpenLocalIllust = { navController.navigate(LocalIllustDestination(it)) },
                 onOpenNovel = navigator::openNovel,
                 onOpenLocalReader = { entry ->
                     navController.navigate(LocalReaderDestination(entry.targetId, entry.format, entry.scopeKey))
@@ -452,7 +457,14 @@ fun PixivNavGraph(
             ReaderRoute(
                 novelId = backStackEntry.toRoute<LocalReaderDestination>().novelId,
                 onBack = navigator::back,
-                onOpenNovel = navigator::openReader,
+                onOpenNovel = {},
+                onOpenImage = navigator::openCover,
+            )
+        }
+        composable<LocalDocumentDestination> {
+            ReaderRoute(
+                onBack = navigator::back,
+                onOpenNovel = {},
                 onOpenImage = navigator::openCover,
             )
         }
