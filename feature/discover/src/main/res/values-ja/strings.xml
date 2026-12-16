@@ -16,6 +16,10 @@
     <string name="search_no_hot">人気の作品はありません</string>
     <string name="search_empty_result">関連する結果が見つかりません</string>
     <string name="filter_title_default">絞り込み</string>
+    <string name="filter_active_summary">%1$s · %2$d項目を選択中</string>
+    <string name="filter_section_search">検索方法</string>
+    <string name="filter_section_posting">投稿期間とブックマーク</string>
+    <string name="filter_section_content">作品の詳細</string>
     <string name="filter_latest">新しい順</string>
     <string name="filter_oldest">古い順</string>
     <string name="filter_popular">ブックマーク多い順</string>

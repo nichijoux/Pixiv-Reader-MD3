@@ -7,32 +7,40 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.FilterAlt
-import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,25 +51,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.SearchGenreOption
 import com.pixiv.api.model.SearchLangOption
-import com.pixiv.reader.core.ui.component.input.AccentIconBadge
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
+import com.pixiv.reader.core.ui.component.input.PixivSheetHeader
+import com.pixiv.reader.core.ui.component.input.pressScale
+import com.pixiv.reader.core.ui.component.layout.SectionTitle
+import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
+import com.pixiv.reader.core.ui.theme.SettingAccentTeal
+import com.pixiv.reader.core.ui.theme.SettingAccentViolet
+import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.discover.R
-import com.pixiv.reader.feature.discover.state.AiFilter
-import com.pixiv.reader.feature.discover.state.R18Filter
 import com.pixiv.reader.feature.discover.state.SearchFilters
+import com.pixiv.reader.feature.discover.state.SearchType
+import com.pixiv.reader.feature.discover.state.contentTypeQuery
 import com.pixiv.reader.feature.discover.state.projectedSearchSort
 import com.pixiv.reader.feature.discover.state.projectedSearchTarget
 import com.pixiv.reader.feature.discover.state.withSort
-import com.pixiv.reader.feature.discover.state.SearchType
-import com.pixiv.reader.core.ui.theme.SettingAccentBlue
-import com.pixiv.reader.core.ui.theme.SettingAccentTeal
-import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.core.ui.theme.Sizes
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FilterBottomSheet(
     filters: SearchFilters,
@@ -77,37 +95,36 @@ internal fun FilterBottomSheet(
     var draft by remember { mutableStateOf(filters) }
     var picker by remember { mutableStateOf<Picker?>(null) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-    BackHandler(enabled = picker != null) { picker = null }
-    // transitionSpec 非组合上下文，动效规格需在组合期提前读取
-    val slideInSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-    val slideOutSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
-    val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    AnimatedContent(
-        targetState = picker,
-        transitionSpec = {
-            val forward = targetState != null && initialState == null
-            if (forward) {
-                (slideInHorizontally(animationSpec = slideInSpec) { it } + fadeIn(animationSpec = fadeSpec))
-                    .togetherWith(
-                        slideOutHorizontally(animationSpec = slideOutSpec) { -it / 3 } +
-                            fadeOut(animationSpec = fadeSpec)
-                    )
-            } else {
-                (slideInHorizontally(animationSpec = slideInSpec) { -it } + fadeIn(animationSpec = fadeSpec))
-                    .togetherWith(
-                        slideOutHorizontally(animationSpec = slideOutSpec) { it / 3 } +
-                            fadeOut(animationSpec = fadeSpec)
-                    )
-            }
-        },
-        label = "filterPicker",
-    ) { p ->
+    val mainScroll = rememberScrollState()
+    val closePicker = { picker = if (picker == Picker.DateRange) Picker.Duration else null }
+
+    PixivBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.widthIn(max = 560.dp),
+    ) {
+        BackHandler(enabled = picker != null, onBack = closePicker)
+        val slideInSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+        val slideOutSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
+        val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+        AnimatedContent(
+            targetState = picker,
+            transitionSpec = {
+                val forward = initialState == null || targetState == Picker.DateRange
+                val direction = if (forward) 1 else -1
+                (slideInHorizontally(animationSpec = slideInSpec) { it * direction } +
+                    fadeIn(animationSpec = fadeSpec)).togetherWith(
+                    slideOutHorizontally(animationSpec = slideOutSpec) { -it * direction / 3 } +
+                        fadeOut(animationSpec = fadeSpec),
+                )
+            },
+            label = "filterPicker",
+        ) { p ->
             when (p) {
                 null -> MainFilterContent(
                     draft = draft,
                     type = type,
                     hasQuery = hasQuery,
+                    scrollState = mainScroll,
                     isPremium = isPremium,
                     genreOptions = genreOptions,
                     langOptions = langOptions,
@@ -124,19 +141,18 @@ internal fun FilterBottomSheet(
                     selected = p.selected,
                     headerIndices = p.headerIndices,
                     onSelect = { idx -> p.onSelect(idx); picker = null },
-                    onClose = { picker = null },
+                    onClose = closePicker,
                 )
 
                 Picker.Duration -> DurationPickerContent(
                     durationBucket = draft.durationBucket,
                     hasCustom = draft.startDate != null || draft.endDate != null,
                     onPick = { bucket ->
-                        draft =
-                            draft.copy(durationBucket = bucket, startDate = null, endDate = null)
+                        draft = draft.copy(durationBucket = bucket, startDate = null, endDate = null)
                         picker = null
                     },
                     onOpenCustom = { picker = Picker.DateRange },
-                    onClose = { picker = null },
+                    onClose = closePicker,
                 )
 
                 Picker.DateRange -> DateRangeContent(
@@ -146,7 +162,7 @@ internal fun FilterBottomSheet(
                         draft = draft.copy(durationBucket = null, startDate = s, endDate = e)
                         picker = null
                     },
-                    onClose = { picker = null },
+                    onClose = closePicker,
                 )
 
                 Picker.BodyLength -> BodyLengthPickerContent(
@@ -160,22 +176,15 @@ internal fun FilterBottomSheet(
                         )
                         picker = null
                     },
-                    onClose = { picker = null },
+                    onClose = closePicker,
                 )
 
                 Picker.Other -> OtherPickerContent(
                     draft = draft,
                     type = type,
                     toolOptions = toolOptions,
-                    onConfirm = { ai: AiFilter, r18: R18Filter, originalOnly: Boolean?, replaceableOnly: Boolean?, tool: String? ->
-                        draft = draft.copy(
-                            aiType = ai, r18Mode = r18,
-                            isOriginalOnly = originalOnly, isReplaceableOnly = replaceableOnly,
-                            tool = tool,
-                        )
-                        picker = null
-                    },
-                    onClose = { picker = null },
+                    onConfirm = { draft = it; picker = null },
+                    onClose = closePicker,
                 )
             }
         }
@@ -187,6 +196,7 @@ private fun MainFilterContent(
     draft: SearchFilters,
     type: SearchType,
     hasQuery: Boolean,
+    scrollState: ScrollState,
     isPremium: Boolean,
     genreOptions: List<SearchGenreOption>,
     langOptions: List<SearchLangOption>,
@@ -207,7 +217,7 @@ private fun MainFilterContent(
         current = effectiveTarget,
         onSelect = { onDraftChange(draft.copy(searchTarget = it)) },
     )
-    val sortOptions = sortSpecs(isPremium)
+    val sortOptions = sortSpecs(type, isPremium)
     val sortPicker = simpleOptionPicker(
         titleRes = R.string.filter_row_sort,
         options = sortOptions,
@@ -261,203 +271,213 @@ private fun MainFilterContent(
         onSelect = { onDraftChange(draft.copy(resolutionBucket = it)) },
     )
 
-    Column(modifier = Modifier.padding(bottom = Spacing.xl)) {
-        PickerSheetHeader(
-            title = stringResource(R.string.filter_title_default),
-            onClose = onDismiss,
-            modifier = Modifier.padding(start = Spacing.lgPlus, end = Spacing.md),
-        )
+    val defaults = SearchFilters()
+    val count = activeSearchFilters(type, draft, genreOptions, langOptions).size
+    val typeName = stringResource(type.labelRes)
+    val other = otherSummary(draft, type)
+    Column(Modifier.fillMaxWidth().padding(bottom = Spacing.lg)) {
+        Row(
+            modifier = Modifier.padding(start = Spacing.lgPlus, end = Spacing.md, bottom = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PixivSheetHeader(
+                title = stringResource(R.string.filter_title_default),
+                icon = Icons.Filled.FilterList,
+                accent = SettingAccentBlue,
+                modifier = Modifier.weight(1f).semantics { heading() },
+                subtitle = if (count == 0) typeName else stringResource(R.string.filter_active_summary, typeName, count),
+            )
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close))
+            }
+        }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Spacing.lgPlus),
+                .verticalScroll(scrollState)
+                .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.lg),
         ) {
-            FilterCard(
+            FilterSection(
+                title = stringResource(R.string.filter_section_search),
                 icon = Icons.Filled.Tune,
                 accent = SettingAccentBlue,
             ) {
-                FilterRow(
-                    stringResource(R.string.filter_row_target),
-                    targetSummary(effectiveTarget)
-                ) {
+                FilterRow(targetPicker.title, targetSummary(effectiveTarget), effectiveTarget != defaults.searchTarget) {
                     onOpenPicker(targetPicker)
                 }
-                FilterRow(
-                    stringResource(R.string.filter_row_sort),
-                    sortSummary(effectiveSort)
-                ) {
+                FilterRow(sortPicker.title, sortSummary(effectiveSort), effectiveSort != defaults.sort) {
                     onOpenPicker(sortPicker)
                 }
             }
-            FilterCard(
-                icon = Icons.Filled.FilterAlt,
+            FilterSection(
+                title = stringResource(R.string.filter_section_posting),
+                icon = Icons.Filled.Bookmark,
                 accent = SettingAccentTeal,
             ) {
-                FilterRow(stringResource(R.string.filter_row_duration), durationSummary(draft)) {
-                    onOpenPicker(Picker.Duration)
-                }
                 FilterRow(
-                    stringResource(
-                        if (isPremium) R.string.filter_row_bookmark else R.string.filter_row_bookmark_premium,
-                    ),
+                    stringResource(R.string.filter_row_duration),
+                    durationSummary(draft),
+                    draft.durationBucket != null || draft.startDate != null || draft.endDate != null,
+                ) { onOpenPicker(Picker.Duration) }
+                FilterRow(
+                    if (isPremium) bookmarkPicker.title else stringResource(R.string.filter_row_bookmark_premium),
                     bookmarkSummary(draft.bookmarkNumMin),
-                ) {
-                    onOpenPicker(bookmarkPicker)
-                }
+                    draft.bookmarkNumMin != null,
+                ) { onOpenPicker(bookmarkPicker) }
                 FilterRow(
-                    stringResource(R.string.filter_row_keyword_bookmark),
-                    keywordBookmarkSummary(draft.keywordUsersBucket)
-                ) {
-                    onOpenPicker(keywordBookmarkPicker)
+                    keywordBookmarkPicker.title,
+                    keywordBookmarkSummary(draft.keywordUsersBucket),
+                    draft.keywordUsersBucket != null,
+                ) { onOpenPicker(keywordBookmarkPicker) }
+            }
+            FilterSection(
+                title = stringResource(R.string.filter_section_content),
+                icon = if (isNovel) Icons.AutoMirrored.Filled.MenuBook else Icons.Filled.Image,
+                accent = SettingAccentViolet,
+            ) {
+                if (isNovel) {
+                    FilterRow(genrePicker.title, genreSummary(draft.genre, genreOptions), draft.genre != null) {
+                        onOpenPicker(genrePicker)
+                    }
                 }
-                if (!isNovel) {
-                    FilterRow(
-                        stringResource(R.string.filter_row_content_type),
-                        contentTypeSummary(draft.contentType)
-                    ) {
-                        onOpenPicker(contentTypePicker)
-                    }
-                    FilterRow(
-                        stringResource(R.string.filter_row_ratio),
-                        ratioSummary(draft.ratioPattern)
-                    ) {
-                        onOpenPicker(ratioPicker)
-                    }
-                    FilterRow(
-                        stringResource(R.string.filter_row_resolution),
-                        resolutionSummary(draft.resolutionBucket)
-                    ) {
-                        onOpenPicker(resolutionPicker)
+                // 插画请求也会沿用小说设置的语种，已带入时保留清除入口。
+                if (isNovel || draft.lang != null) {
+                    FilterRow(langPicker.title, langSummary(draft.lang, langOptions), draft.lang != null) {
+                        onOpenPicker(langPicker)
                     }
                 }
                 if (isNovel) {
                     FilterRow(
-                        stringResource(R.string.filter_row_genre),
-                        genreSummary(draft.genre, genreOptions)
-                    ) {
-                        onOpenPicker(genrePicker)
-                    }
-                    FilterRow(
-                        stringResource(R.string.filter_row_lang),
-                        langSummary(draft.lang, langOptions)
-                    ) {
-                        onOpenPicker(langPicker)
-                    }
-                    FilterRow(
                         stringResource(R.string.filter_row_body_length),
-                        bodyLengthSummary(draft)
-                    ) {
-                        onOpenPicker(Picker.BodyLength)
+                        bodyLengthSummary(draft),
+                        draft.bodyLengthUnit != null && (draft.bodyLengthMin != null || draft.bodyLengthMax != null),
+                    ) { onOpenPicker(Picker.BodyLength) }
+                } else {
+                    FilterRow(
+                        contentTypePicker.title,
+                        contentTypeSummary(draft.contentType),
+                        contentTypeQuery(draft.contentType) != null,
+                    ) { onOpenPicker(contentTypePicker) }
+                    FilterRow(ratioPicker.title, ratioSummary(draft.ratioPattern), draft.ratioPattern != null) {
+                        onOpenPicker(ratioPicker)
                     }
+                    FilterRow(
+                        resolutionPicker.title,
+                        resolutionSummary(draft.resolutionBucket),
+                        draft.resolutionBucket != null,
+                    ) { onOpenPicker(resolutionPicker) }
                 }
-            }
-            FilterCard(
-                icon = Icons.Filled.MoreHoriz,
-                accent = MaterialTheme.colorScheme.onSurfaceVariant,
-            ) {
-                FilterRow(stringResource(R.string.filter_row_other), otherSummary(draft, type)) {
-                    onOpenPicker(Picker.Other)
-                }
+                FilterRow(
+                    stringResource(R.string.filter_row_other),
+                    other ?: stringResource(R.string.filter_other_none),
+                    other != null,
+                ) { onOpenPicker(Picker.Other) }
             }
         }
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = Spacing.lgPlus, end = Spacing.lgPlus),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg).padding(top = Spacing.md),
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            val padding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.sm)
             FilledTonalButton(
                 onClick = onReset,
-                enabled = draft != SearchFilters(),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(50.dp),
+                enabled = draft != defaults,
+                modifier = Modifier.weight(1f).heightIn(min = Sizes.s48),
+                shape = AppShapes.pill,
+                contentPadding = padding,
             ) {
-                Text(stringResource(R.string.filter_reset))
+                Text(stringResource(R.string.filter_reset), textAlign = TextAlign.Center)
             }
             Button(
                 onClick = onApply,
-                modifier = Modifier
-                    .weight(2f)
-                    .height(50.dp),
+                modifier = Modifier.weight(1.5f).heightIn(min = Sizes.s48),
+                shape = AppShapes.pill,
+                contentPadding = padding,
             ) {
-                Text(stringResource(if (hasQuery) R.string.search_action else R.string.filter_apply))
+                Text(
+                    stringResource(if (hasQuery) R.string.search_action else R.string.filter_apply),
+                    textAlign = TextAlign.Center,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }
 }
 
-// 分组图标点缀色由 AccentIconBadge 经 resolveAccent 解析，彩色风格关闭时回退主题主色
 @Composable
-private fun FilterCard(
-    modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
-    accent: Color = Color.Unspecified,
+private fun FilterSection(
+    title: String,
+    icon: ImageVector,
+    accent: Color,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = MaterialTheme.shapes.large,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = Spacing.md),
-    ) {
-        Column {
-            if (icon != null) {
-                Row(
-                    modifier = Modifier.padding(
-                        start = Spacing.lg,
-                        end = Spacing.lg,
-                        top = Spacing.md,
-                        bottom = Spacing.xs,
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AccentIconBadge(
-                        icon = icon,
-                        accent = accent,
-                        size = Sizes.s28,
-                        cornerRadius = 9.dp,
-                        iconSize = Sizes.s16,
-                    )
-                }
-            }
-            Column(content = content)
-        }
+    Column {
+        SectionTitle(
+            text = title,
+            icon = icon,
+            accent = accent,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.semantics { heading() },
+        )
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            shape = AppShapes.large,
+            modifier = Modifier.fillMaxWidth(),
+            content = content,
+        )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FilterRow(title: String, value: String, onClick: () -> Unit) {
-    Column(
+internal fun FilterRow(title: String, value: String, active: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val haptic = rememberHapticCue()
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(start = Spacing.lg, end = Spacing.lg, top = 13.dp, bottom = 13.dp),
+            .heightIn(min = Sizes.s48)
+            .pressScale(interaction)
+            .clickable(
+                role = Role.Button,
+                interactionSource = interaction,
+                indication = ripple(color = MaterialTheme.colorScheme.primary),
+            ) {
+                haptic(PixivHaptics.HapticCue.SELECT)
+                onClick()
+            }
+            .padding(horizontal = Spacing.lg, vertical = Spacing.smPlus),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
+        ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.padding(end = Spacing.sm).align(Alignment.CenterVertically),
             )
             Text(
                 text = value,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(end = Spacing.xs),
-            )
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(Sizes.s20),
+                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                modifier = Modifier.align(Alignment.CenterVertically),
             )
         }
-        HorizontalDivider(modifier = Modifier.padding(top = 13.dp), thickness = 0.5.dp)
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(Sizes.s20),
+        )
     }
 }

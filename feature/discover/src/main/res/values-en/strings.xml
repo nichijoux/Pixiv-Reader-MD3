@@ -20,6 +20,10 @@
 
     <!-- Filter sheet -->
     <string name="filter_title_default">Filters</string>
+    <string name="filter_active_summary">%1$s · %2$d selected</string>
+    <string name="filter_section_search">Search options</string>
+    <string name="filter_section_posting">Posting date and bookmarks</string>
+    <string name="filter_section_content">Work details</string>
     <string name="filter_latest">Latest</string>
     <string name="filter_oldest">Oldest</string>
     <string name="filter_popular">Most bookmarked</string>

@@ -9,6 +9,7 @@ import com.pixiv.reader.feature.discover.state.AiFilter
 import com.pixiv.reader.feature.discover.state.R18Filter
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.SearchType
+import com.pixiv.reader.feature.discover.state.projectedSearchSort
 
 internal sealed interface Picker {
     data class Simple(
@@ -73,8 +74,9 @@ internal fun targetSpecs(type: SearchType): List<OptionSpec<String>> =
 internal fun sortSummary(sort: String): String =
     ALL_SORT_SPECS.labelFor(sort, R.string.filter_popular)
 
-internal fun sortSpecs(isPremium: Boolean): List<OptionSpec<String>> =
-    if (isPremium) ALL_SORT_SPECS else ALL_SORT_SPECS.take(4)
+internal fun sortSpecs(type: SearchType, isPremium: Boolean): List<OptionSpec<String>> =
+    if (isPremium) ALL_SORT_SPECS.filter { projectedSearchSort(type, it.value) == it.value }
+    else ALL_SORT_SPECS.take(4)
 
 @Composable
 internal fun contentTypeSummary(value: String?): String =
@@ -129,7 +131,7 @@ private fun rangeText(min: Int?, max: Int?): String = when {
 }
 
 @Composable
-internal fun otherSummary(f: SearchFilters, type: SearchType): String {
+internal fun otherSummary(f: SearchFilters, type: SearchType): String? {
     val isNovel = type == SearchType.NOVEL
     val flags = buildList {
         when (f.aiType) {
@@ -146,7 +148,7 @@ internal fun otherSummary(f: SearchFilters, type: SearchType): String {
         if (isNovel && f.isOriginalOnly == true) add(stringResource(R.string.filter_original_only))
         if (isNovel && f.isReplaceableOnly == true) add(stringResource(R.string.filter_replaceable_only))
     }
-    return if (flags.isEmpty()) stringResource(R.string.filter_other_none) else flags.joinToString(" · ")
+    return if (flags.isEmpty()) null else flags.joinToString(" · ")
 }
 
 private val ILLUST_TARGET_SPECS = listOf(

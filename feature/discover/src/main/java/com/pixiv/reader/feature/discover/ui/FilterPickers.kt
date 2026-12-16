@@ -1,27 +1,32 @@
 package com.pixiv.reader.feature.discover.ui
 
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,41 +41,46 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.PixivTextField
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
+import com.pixiv.reader.core.ui.component.list.formatDatePickerMillis
+import com.pixiv.reader.core.ui.component.list.parseDatePickerMillis
+import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.AiFilter
 import com.pixiv.reader.feature.discover.state.R18Filter
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.SearchType
-import com.pixiv.reader.core.ui.component.list.formatDatePickerMillis
-import com.pixiv.reader.core.ui.component.list.parseDatePickerMillis
-import com.pixiv.reader.core.ui.theme.Spacing
 
 @Composable
-internal fun PickerSheetHeader(
-    title: String,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier.padding(horizontal = Spacing.lgPlus),
-) {
+private fun PickerSheetHeader(title: String, onClose: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(start = Spacing.sm, end = Spacing.lg, bottom = Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
+        IconButton(onClick = onClose) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+        }
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).semantics { heading() },
         )
-        IconButton(onClick = onClose) {
-            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close))
-        }
     }
 }
 
@@ -83,44 +93,58 @@ internal fun PickerListContent(
     onSelect: (Int) -> Unit,
     onClose: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.xl)) {
+    val haptic = rememberHapticCue()
+    val colors = MaterialTheme.colorScheme
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.lg)) {
         PickerSheetHeader(title = title, onClose = onClose)
-        Column(
+        LazyColumn(
+            state = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 1).coerceAtLeast(0)),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Spacing.lgPlus)
-                .verticalScroll(rememberScrollState()),
+                .weight(1f, fill = false)
+                .padding(horizontal = Spacing.lg)
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
-            labels.forEachIndexed { idx, label ->
+            items(count = labels.size) { idx ->
                 if (idx in headerIndices) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = Spacing.mdPlus, bottom = Spacing.xsPlus),
+                    SectionTitle(
+                        text = labels[idx],
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(top = Spacing.md).semantics { heading() },
                     )
                 } else {
+                    val checked = idx == selected
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSelect(idx) }
-                            .padding(vertical = Spacing.mdPlus),
+                            .heightIn(min = Sizes.s48)
+                            .clip(AppShapes.card)
+                            .background(if (checked) colors.primaryContainer else colors.surfaceContainer)
+                            .selectable(selected = checked, role = Role.RadioButton) {
+                                haptic(PixivHaptics.HapticCue.SELECT)
+                                onSelect(idx)
+                            }
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.smPlus),
                     ) {
                         Text(
-                            text = label,
+                            text = labels[idx],
                             style = MaterialTheme.typography.bodyLarge,
+                            color = if (checked) colors.onPrimaryContainer else colors.onSurface,
+                            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
                             modifier = Modifier.weight(1f),
                         )
-                        if (idx == selected) {
+                        if (checked) {
                             Icon(
                                 Icons.Filled.Check,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = colors.onPrimaryContainer,
+                                modifier = Modifier.size(Sizes.s20),
                             )
                         }
                     }
-                    HorizontalDivider(thickness = 0.5.dp)
                 }
             }
         }
@@ -162,22 +186,19 @@ internal fun DateRangeContent(
     var draftStart by remember { mutableStateOf(startDate) }
     var draftEnd by remember { mutableStateOf(endDate) }
 
-    Column(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.xl)) {
-        PickerSheetHeader(title = stringResource(R.string.filter_date_range), onClose = onClose)
-        Column(modifier = Modifier.padding(horizontal = Spacing.lgPlus)) {
-            DateFieldRow(stringResource(R.string.filter_date_start), draftStart) {
+    PickerEditor(
+        title = stringResource(R.string.filter_date_range),
+        onClose = onClose,
+        onConfirm = { onConfirm(draftStart, draftEnd) },
+    ) {
+        val any = stringResource(R.string.filter_unlimited)
+        Column(Modifier.clip(AppShapes.large).background(MaterialTheme.colorScheme.surfaceContainer)) {
+            FilterRow(stringResource(R.string.filter_date_start), draftStart ?: any, draftStart != null) {
                 pickingSlot = DateSlot.START
             }
-            DateFieldRow(stringResource(R.string.filter_date_end), draftEnd) {
+            FilterRow(stringResource(R.string.filter_date_end), draftEnd ?: any, draftEnd != null) {
                 pickingSlot = DateSlot.END
             }
-            Button(
-                onClick = { onConfirm(draftStart, draftEnd) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Spacing.lgPlus)
-                    .height(48.dp),
-            ) { Text(stringResource(R.string.common_confirm)) }
         }
     }
 
@@ -206,26 +227,30 @@ internal fun DateRangeContent(
 }
 
 @Composable
-private fun DateFieldRow(label: String, value: String?, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = Spacing.mdPlus),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = value ?: stringResource(R.string.filter_unlimited),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
+private fun PickerEditor(
+    title: String,
+    onClose: () -> Unit,
+    onConfirm: () -> Unit,
+    scrollState: ScrollState = rememberScrollState(),
+    content: @Composable () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(bottom = Spacing.lg)) {
+        PickerSheetHeader(title, onClose)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .padding(horizontal = Spacing.lg)
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) { content() }
+        Button(
+            onClick = onConfirm,
+            shape = AppShapes.pill,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg).padding(top = Spacing.md)
+                .heightIn(min = Sizes.s48),
+        ) { Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.SemiBold) }
     }
-    HorizontalDivider(thickness = 0.5.dp)
 }
 
 @Composable
@@ -375,39 +400,25 @@ private fun handleBodyLengthPick(
 }
 
 @Composable
-private fun OtherSectionTitle(textRes: Int) {
-    SectionTitle(
-        text = stringResource(textRes),
-        modifier = Modifier.padding(top = Spacing.lg),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-    )
-}
-
-@Composable
 internal fun OtherPickerContent(
     draft: SearchFilters,
     type: SearchType,
     toolOptions: List<String>,
-    onConfirm: (ai: AiFilter, r18: R18Filter, originalOnly: Boolean?, replaceableOnly: Boolean?, tool: String?) -> Unit,
+    onConfirm: (SearchFilters) -> Unit,
     onClose: () -> Unit,
 ) {
-    var ai by remember { mutableStateOf(draft.aiType) }
-    var r18 by remember { mutableStateOf(draft.r18Mode) }
-    var originalOnly by remember { mutableStateOf(draft.isOriginalOnly == true) }
-    var replaceableOnly by remember { mutableStateOf(draft.isReplaceableOnly == true) }
-    var tool by remember { mutableStateOf(draft.tool) }
+    var pending by remember { mutableStateOf(draft) }
     var showToolPicker by remember { mutableStateOf(false) }
-    val isNovel = type == SearchType.NOVEL
-
+    val scrollState = rememberScrollState()
+    BackHandler(enabled = showToolPicker) { showToolPicker = false }
     if (showToolPicker) {
         val toolPicker = allPlusOptionPicker(
             titleRes = R.string.filter_row_tool,
             options = toolOptions,
             labelOf = { it },
-            currentMatch = { it == tool },
-            hasCurrent = tool != null,
-            onSelect = { tool = it; showToolPicker = false },
+            currentMatch = { it == pending.tool },
+            hasCurrent = pending.tool != null,
+            onSelect = { pending = pending.copy(tool = it); showToolPicker = false },
         )
         PickerListContent(
             title = toolPicker.title,
@@ -420,94 +431,76 @@ internal fun OtherPickerContent(
         return
     }
 
-    Column(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.xl)) {
-        PickerSheetHeader(title = stringResource(R.string.filter_row_other), onClose = onClose)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.lgPlus)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            OtherSectionTitle(R.string.filter_ai)
+    PickerEditor(
+        title = stringResource(R.string.filter_row_other),
+        onClose = onClose,
+        onConfirm = { onConfirm(pending) },
+        scrollState = scrollState,
+    ) {
+        Column {
+            SectionTitle(text = stringResource(R.string.filter_ai))
             PillSegmentedRow(
                 options = listOf(
                     AiFilter.ALL to R.string.filter_all,
                     AiFilter.HUMAN_ONLY to R.string.filter_ai_human,
                     AiFilter.AI_ONLY to R.string.filter_ai_only,
                 ),
-                selected = ai,
-                onSelect = { ai = it },
-                modifier = Modifier.fillMaxWidth(),
+                selected = pending.aiType,
+                onSelect = { pending = pending.copy(aiType = it) },
             )
-
-            if (!isNovel) {
-                OtherSectionTitle(R.string.filter_row_tool)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showToolPicker = true }
-                        .padding(vertical = Spacing.mdPlus),
-                ) {
-                    Text(
-                        text = stringResource(R.string.filter_row_tool),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = tool ?: stringResource(R.string.filter_all_summary),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-
-            if (isNovel) {
-                OtherSectionTitle(R.string.filter_row_novel_switches)
-                SwitchRow(stringResource(R.string.filter_original_only), originalOnly) { originalOnly = it }
-                SwitchRow(stringResource(R.string.filter_replaceable_only), replaceableOnly) { replaceableOnly = it }
-            }
-
-            OtherSectionTitle(R.string.filter_r18)
+        }
+        Column {
+            SectionTitle(text = stringResource(R.string.filter_r18))
             PillSegmentedRow(
                 options = listOf(
                     R18Filter.ALL to R.string.filter_all,
                     R18Filter.SAFE_ONLY to R.string.filter_r18_safe,
                     R18Filter.R18_ONLY to R.string.filter_r18_only,
                 ),
-                selected = r18,
-                onSelect = { r18 = it },
-                modifier = Modifier.fillMaxWidth(),
+                selected = pending.r18Mode,
+                onSelect = { pending = pending.copy(r18Mode = it) },
             )
-
-            Button(
-                onClick = {
-                    onConfirm(
-                        ai, r18,
-                        if (isNovel) originalOnly else null,
-                        if (isNovel) replaceableOnly else null,
-                        if (isNovel) null else tool,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Spacing.lgPlus)
-                    .height(48.dp),
-            ) { Text(stringResource(R.string.common_confirm)) }
+        }
+        if (type == SearchType.NOVEL) {
+            Column {
+                SectionTitle(text = stringResource(R.string.filter_row_novel_switches))
+                Column(Modifier.clip(AppShapes.large).background(MaterialTheme.colorScheme.surfaceContainer)) {
+                    SwitchRow(stringResource(R.string.filter_original_only), pending.isOriginalOnly == true) { checked ->
+                        pending = pending.copy(isOriginalOnly = checked.takeIf { it })
+                    }
+                    SwitchRow(stringResource(R.string.filter_replaceable_only), pending.isReplaceableOnly == true) { checked ->
+                        pending = pending.copy(isReplaceableOnly = checked.takeIf { it })
+                    }
+                }
+            }
+        } else {
+            Column(Modifier.clip(AppShapes.large).background(MaterialTheme.colorScheme.surfaceContainer)) {
+                FilterRow(
+                    title = stringResource(R.string.filter_row_tool),
+                    value = pending.tool ?: stringResource(R.string.filter_all_summary),
+                    active = pending.tool != null,
+                ) { showToolPicker = true }
+            }
         }
     }
 }
 
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val haptic = rememberHapticCue()
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onChange(!checked) }
-            .padding(vertical = Spacing.smPlus),
+            .heightIn(min = Sizes.s48)
+            .toggleable(value = checked, role = Role.Switch) {
+                haptic(PixivHaptics.HapticCue.TOGGLE)
+                onChange(it)
+            }
+            .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
     ) {
         Text(text = label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

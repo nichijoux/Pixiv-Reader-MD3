@@ -20,6 +20,10 @@
 
     <!-- 筛选面板 -->
     <string name="filter_title_default">篩選</string>
+    <string name="filter_active_summary">%1$s · 已選 %2$d 項</string>
+    <string name="filter_section_search">搜尋方式</string>
+    <string name="filter_section_posting">投稿與收藏</string>
+    <string name="filter_section_content">作品屬性</string>
     <string name="filter_latest">最新</string>
     <string name="filter_oldest">最舊</string>
     <string name="filter_popular">收藏多</string>
