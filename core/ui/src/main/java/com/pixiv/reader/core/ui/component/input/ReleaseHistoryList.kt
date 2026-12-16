@@ -1,6 +1,15 @@
 package com.pixiv.reader.core.ui.component.input
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,11 +18,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -24,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +55,8 @@ fun ReleaseHistoryList(
     header: (@Composable () -> Unit)? = null,
 ) {
     val haptic = rememberHapticCue()
+    val motion = MaterialTheme.motionScheme
+    val chevronRipple = ripple(bounded = false, color = MaterialTheme.colorScheme.primary)
     key(fromVersion, entries.firstOrNull()?.tag) {
         LazyColumn(modifier = modifier.fillMaxWidth()) {
             if (header != null) item { header() }
@@ -71,25 +83,28 @@ fun ReleaseHistoryList(
                 var expanded by rememberSaveable {
                     mutableStateOf(index == 0 && (fromVersion == null || entries.size == 1))
                 }
+                val interaction = if (body == null) null else remember { MutableInteractionSource() }
+                // 整行保留触控热区，按压和焦点反馈只绘制在箭头周围。
+                val toggle = if (interaction == null) Modifier else Modifier.clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = stringResource(
+                        if (expanded) R.string.detail_collapse else R.string.detail_expand,
+                    ),
+                ) {
+                    haptic(PixivHaptics.HapticCue.TOGGLE)
+                    expanded = !expanded
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = Sizes.s48)
-                        .clip(AppShapes.small)
-                        .clickable(
-                            enabled = body != null,
-                            role = Role.Button,
-                            onClickLabel = stringResource(
-                                if (expanded) R.string.detail_collapse else R.string.detail_expand,
-                            ),
-                        ) {
-                            haptic(PixivHaptics.HapticCue.TOGGLE)
-                            expanded = !expanded
-                        }
+                        .then(toggle)
                         .padding(vertical = Spacing.xs),
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).animateContentSize(motion.fastEffectsSpec())) {
                         Text(
                             text = if (entry.isPrerelease) {
                                 entry.tag + " · " + stringResource(R.string.update_prerelease_badge)
@@ -112,16 +127,33 @@ fun ReleaseHistoryList(
                             }
                         }
                     }
-                    if (body != null) {
+                    if (interaction != null) {
+                        val rotation by animateFloatAsState(
+                            targetValue = if (expanded) 180f else 0f,
+                            animationSpec = motion.fastEffectsSpec(),
+                            label = "releaseChevronRotation",
+                        )
                         Icon(
-                            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            imageVector = Icons.Filled.ExpandMore,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(AppShapes.circle)
+                                .indication(interaction, chevronRipple)
+                                .graphicsLayer { rotationZ = rotation },
                         )
                     }
                 }
-                if (expanded && body != null) {
-                    ChangelogMarkdownText(body, Modifier.padding(bottom = Spacing.sm))
+                if (body != null) {
+                    AnimatedVisibility(
+                        visible = expanded,
+                        enter = expandVertically(motion.defaultEffectsSpec(), expandFrom = Alignment.Top) +
+                            fadeIn(motion.fastEffectsSpec()),
+                        exit = shrinkVertically(motion.fastEffectsSpec(), shrinkTowards = Alignment.Top) +
+                            fadeOut(motion.fastEffectsSpec()),
+                    ) {
+                        ChangelogMarkdownText(body, Modifier.padding(bottom = Spacing.sm))
+                    }
                 }
             }
         }
