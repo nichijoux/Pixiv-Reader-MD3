@@ -72,6 +72,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -172,12 +173,16 @@ private val EmptyEditorFlow: StateFlow<BookmarkEditor?> = MutableStateFlow(null)
 @Stable
 class CardActionsController internal constructor(
     private val impl: CardActions,
-    internal val blockedIdsState: State<Set<String>>,
-    internal val blockedUserIdsState: State<Set<Long>>,
-    internal val mutedTagsState: State<Set<String>>,
+    blockedIdsState: State<Set<String>>,
+    blockedUserIdsState: State<Set<Long>>,
+    mutedTagsState: State<Set<String>>,
     private val openMenu: (CardActionTarget) -> Unit,
     private val showNotice: (String) -> Unit = {},
 ) {
+    internal val blockRules by derivedStateOf {
+        CardBlockRules(blockedIdsState.value, blockedUserIdsState.value, mutedTagsState.value)
+    }
+
     val readLaterIds: StateFlow<Set<String>> get() = impl.readLaterIds
 
     val blockedIds: StateFlow<Set<String>> get() = impl.blockedIds

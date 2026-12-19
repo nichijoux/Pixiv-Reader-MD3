@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import com.pixiv.reader.core.data.DownloadLinks
@@ -93,6 +94,7 @@ internal fun DownloadLinkMenu(
     }
 
     val request = pending ?: return
+    val resources = LocalResources.current
     var includeAll by remember(request) { mutableStateOf(false) }
     val selectedAll = includeAll
     var result by remember(request, selectedAll) { mutableStateOf<DownloadLinks?>(null) }
@@ -110,9 +112,9 @@ internal fun DownloadLinkMenu(
             if (pending === request && includeAll == selectedAll && links != null && links.urls.isNotEmpty()) {
                 pending = null
                 if (!context.sendDownloadLinks(links.urls, request.share)) {
-                    notify(context.getString(R.string.downloads_export_links_failed), NotificationType.Error)
+                    notify(resources.getString(R.string.downloads_export_links_failed), NotificationType.Error)
                 } else if (!request.share) {
-                    notify(context.getString(R.string.downloads_export_links_copied, links.urls.size), NotificationType.Success)
+                    notify(resources.getString(R.string.downloads_export_links_copied, links.urls.size), NotificationType.Success)
                 }
             }
         },

@@ -48,8 +48,8 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +64,7 @@ import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.actions.BlockedOverlay
 import com.pixiv.reader.core.ui.component.actions.BlockedRevealBadge
+import com.pixiv.reader.core.ui.component.actions.CardBlockRules
 import com.pixiv.reader.core.ui.component.actions.LocalCardActionsHost
 import com.pixiv.reader.core.ui.component.actions.LocalFavoriteActions
 import com.pixiv.reader.core.ui.component.actions.LocalFavoriteState
@@ -72,6 +73,7 @@ import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
+import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.heroBoundsModifier
 import com.pixiv.reader.core.ui.component.detail.illustCoverKey
@@ -84,12 +86,11 @@ import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.extendedColors
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
  * 封面按 `illust.width/height` 计算 `aspectRatio` 完整显示；无宽高时回退 [coverHeight] 固定高度 + Crop
- * 可能裁剪中间，调用方应尽量提供宽高。hero 共享边界仅在宿主提供双 CompositionLocal 时生效，否则退化。
+ * 可能裁剪中间，调用方应尽量提供宽高。[browseItems] 仅在点击进入详情时读取，沿用列表的内容筛选。
  */
 // scope 实际用到了（maxWidth 作为 ugoira 解码上限），IDE 误报"scope 未使用"
 @SuppressLint("UnusedBoxWithConstraintsScope")
@@ -110,6 +111,7 @@ fun IllustCard(
     selected: Boolean = false,
     onToggleSelect: (() -> Unit)? = null,
     onBookmarkUnknown: (() -> Unit)? = null,
+    browseItems: (() -> List<Illust>)? = null,
     coverPreview: (@Composable () -> String?)? = null,
 ) {
     // 基于根宿主单次采集快照按 ID 精准派生，零协程订阅且仅命中卡片重组
@@ -127,6 +129,7 @@ fun IllustCard(
         illust.tags.orEmpty().mapNotNull { it.name?.trim() }.filter { it.isNotEmpty() }
     }
     val gson = PAYLOAD_GSON
+    val actions = LocalCardActionsHost.current
     val heroMorphEnabled = LocalHeroMorphEnabled.current
     val displayConfig = LocalIllustDisplayConfig.current
     val coverUrl = illust.cardCoverUrl(displayConfig.thumbQuality)
@@ -142,6 +145,9 @@ fun IllustCard(
         onClick = {
             // 离线查看器不经过详情页，不会消费或清理在线封面快照。
             if (coverPreview == null) {
+                if (browseItems != null) {
+                    IllustBrowseSessionStore.publish(browseItems(), illust.id, actions?.blockRules ?: CardBlockRules.Empty)
+                }
                 HeroSeedStore.seed(
                     key = illustCoverKey(illust.id),
                     value = HeroSeed(
@@ -305,7 +311,7 @@ fun IllustCard(
                 }
             } else if (onToggleFavorite != null) {
                 val favoriteInteraction = remember { MutableInteractionSource() }
-                val cardActions = LocalCardActionsHost.current.takeIf { bookmarkKnown }
+                val cardActions = actions.takeIf { bookmarkKnown }
                 val haptic = rememberHapticCue()
                 Box(
                     modifier = Modifier
@@ -326,10 +332,10 @@ fun IllustCard(
                                     onToggleFavorite(next)
                                 }
                             },
-                            onLongClick = cardActions?.let { actions ->
+                            onLongClick = cardActions?.let { controller ->
                                 {
                                     haptic(PixivHaptics.HapticCue.SELECT)
-                                    actions.openQuickBookmark("illust", illust.id, favorite)
+                                    controller.openQuickBookmark("illust", illust.id, favorite)
                                 }
                             },
                             onLongClickLabel = cardActions?.let { stringResource(R.string.card_heart_long_press_cd) },
@@ -371,11 +377,8 @@ fun IllustCard(
                         tint = Color.White,
                         modifier = Modifier.size(14.dp),
                     )
-                    val locale = LocalConfiguration.current.locales.let {
-                        if (!it.isEmpty) it[0] else Locale.getDefault()
-                    }
                     Text(
-                        text = formatCount(bookmarkCount, locale),
+                        text = formatCount(bookmarkCount, LocalLocale.current.platformLocale),
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
                     )

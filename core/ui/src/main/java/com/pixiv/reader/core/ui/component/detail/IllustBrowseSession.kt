@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.ui.component.detail
 
 import com.pixiv.api.model.Illust
+import com.pixiv.reader.core.ui.component.actions.CardBlockRules
 
 /** 详情页横滑切图会话快照：携带去重后的作品 ID 列表与各作品封面种子。 */
 data class IllustBrowseSession(
@@ -21,7 +22,11 @@ object IllustBrowseSessionStore {
     private var pendingTargetId: Long? = null
     private var pendingSession: IllustBrowseSession? = null
 
-    fun publish(illusts: List<Illust>, clickedId: Long) {
+    internal fun publish(
+        illusts: List<Illust>,
+        clickedId: Long,
+        rules: CardBlockRules = CardBlockRules.Empty,
+    ) {
         if (illusts.size <= 1) {
             clear()
             return
@@ -30,7 +35,8 @@ object IllustBrowseSessionStore {
         val seen = HashSet<Long>()
         var rawIndex = -1
         for (illust in illusts) {
-            if (illust.id <= 0L || !seen.add(illust.id)) continue
+            // 屏蔽项不参与窗口计数，也不能留下供相邻页预览的封面。
+            if (illust.id <= 0L || rules.blocks(illust) || !seen.add(illust.id)) continue
             if (illust.id == clickedId) rawIndex = seen.size - 1
             if (window.size == MAX_SESSION_ITEMS) window.removeFirst()
             window.addLast(illust)

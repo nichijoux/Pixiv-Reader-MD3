@@ -36,7 +36,6 @@ import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
 import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
-import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
 import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
@@ -80,7 +79,11 @@ private fun FilteredRankingScreen(
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
-    val rankingListContent: @Composable ((Illust) -> Unit) -> Unit = { onClickItem ->
+    val rankingListContent: @Composable (Boolean) -> Unit = { paneEnabled ->
+        val contentFilter = LocalContentFilter.current
+        val browseItems = {
+            viewModel.stateFor(viewModel.currentMode).items.value.filter { filter(it) && contentFilter.accepts(it) }
+        }
         RankingList(
             modes = viewModel.modes,
             onModeSelect = viewModel::onPageSelected,
@@ -97,17 +100,12 @@ private fun FilteredRankingScreen(
             gridMinColumnWidth = RANKING_GRID_MIN_COLUMN_WIDTH,
             listHeader = { EraHeader(selectedDate, eraChips, viewModel) },
         ) { item, rank ->
-            val contentFilter = LocalContentFilter.current
             IllustCard(
                 rank = rank,
                 coverHeight = 220.dp,
                 illust = item,
-                onClick = {
-                    val activeItems = viewModel.stateFor(viewModel.currentMode).items.value
-                        .filter { filter(it) && contentFilter.accepts(it) }
-                    IllustBrowseSessionStore.publish(activeItems, item.id)
-                    onClickItem(item)
-                },
+                onClick = { if (paneEnabled) selectedId = item.id else onOpenIllust(item.id) },
+                browseItems = browseItems.takeUnless { paneEnabled },
                 onToggleFavorite = { fav -> viewModel.toggleIllustFavorite(item.id, fav) },
                 onOpenAuthor = { item.user?.id?.let(onOpenUser) },
                 onTagClick = onSearchTag,
@@ -148,7 +146,7 @@ private fun FilteredRankingScreen(
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
             listContent = { listMax, paneEnabled ->
                 AdaptiveContentBox(maxWidth = listMax) {
-                    rankingListContent { if (paneEnabled) selectedId = it.id else onOpenIllust(it.id) }
+                    rankingListContent(paneEnabled)
                 }
             },
             detailPane = {

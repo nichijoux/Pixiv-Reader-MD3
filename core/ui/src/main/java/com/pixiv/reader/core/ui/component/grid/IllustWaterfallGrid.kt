@@ -4,7 +4,6 @@ import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.card.IllustCard
-import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.list.FilteredAutoLoadMoreEffect
 import com.pixiv.reader.core.ui.component.list.LazyStaggeredGridPrefetchEffect
@@ -139,10 +138,8 @@ fun IllustWaterfallGrid(
             val coverHeight: Dp = CoverHeights[illust.id.mod(CoverHeights.size)]
             IllustCard(
                 illust = illust,
-                onClick = {
-                    IllustBrowseSessionStore.publish(visibleIllusts, illust.id)
-                    onItemClick(illust.id)
-                },
+                onClick = { onItemClick(illust.id) },
+                browseItems = { visibleIllusts },
                 coverHeight = coverHeight,
                 onToggleFavorite = onToggleFavorite?.let { cb -> { fav -> cb(illust.id, fav) } },
                 onBookmarkUnknown = onBookmarkUnknown?.let { cb -> { cb(illust.id) } },

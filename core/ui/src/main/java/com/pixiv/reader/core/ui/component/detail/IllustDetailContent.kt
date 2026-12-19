@@ -525,10 +525,8 @@ fun IllustDetailContent(
                         ) { related ->
                             IllustCard(
                                 illust = related,
-                                onClick = {
-                                    IllustBrowseSessionStore.publish(filteredRelated, related.id)
-                                    onOpenIllust(related.id)
-                                },
+                                onClick = { onOpenIllust(related.id) },
+                                browseItems = { filteredRelated },
                                 onToggleFavorite = onToggleRelatedFavorite?.let { cb ->
                                     { fav -> cb(related.id, fav) }
                                 },

@@ -32,7 +32,6 @@ import com.pixiv.reader.core.ranking.ui.RankingList
 import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
-import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
@@ -66,6 +65,11 @@ internal fun IllustRankingScreen(
     var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     val rankingContent: @Composable (Boolean) -> Unit = { paneEnabled ->
+        val contentFilter = LocalContentFilter.current
+        val browseItems = {
+            val items = viewModel.stateFor(viewModel.currentMode).items.value
+            if (contentFilter.isActive) items.filter { contentFilter.accepts(it) } else items
+        }
         RankingList(
             modes = viewModel.modes,
             onModeSelect = viewModel::onPageSelected,
@@ -86,20 +90,12 @@ internal fun IllustRankingScreen(
                 }
             },
         ) { item, rank ->
-            val contentFilter = LocalContentFilter.current
             IllustCard(
                 rank = rank,
                 coverHeight = 220.dp,
                 illust = item,
-                onClick = {
-                    if (paneEnabled) {
-                        selectedId = item.id
-                    } else {
-                        val visible = viewModel.stateFor(viewModel.currentMode).items.value.filter { contentFilter.accepts(it) }
-                        IllustBrowseSessionStore.publish(visible, item.id)
-                        onOpenIllust(item.id)
-                    }
-                },
+                onClick = { if (paneEnabled) selectedId = item.id else onOpenIllust(item.id) },
+                browseItems = browseItems.takeUnless { paneEnabled },
                 onToggleFavorite = { fav -> viewModel.toggleIllustFavorite(item.id, fav) },
                 onOpenAuthor = { item.user?.id?.let(onOpenUser) },
                 onTagClick = onSearchTag,

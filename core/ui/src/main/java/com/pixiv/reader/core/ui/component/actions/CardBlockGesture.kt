@@ -43,7 +43,31 @@ enum class CardMaskState(val isMasked: Boolean, val isRevealed: Boolean) {
     REVEALED(false, true),
 }
 
-/** [rememberCardBlockGesture] 产物，三卡共用。 */
+internal class CardBlockRules(
+    private val blockedIds: Set<String> = emptySet(),
+    private val blockedUserIds: Set<Long> = emptySet(),
+    private val mutedTags: Set<String> = emptySet(),
+) {
+    fun blocks(illust: Illust): Boolean =
+        blocks("illust", illust.id, illust.user?.id, illust.is_muted == true, illust.tags.orEmpty()) { it.name }
+
+    inline fun <T> blocks(
+        type: String,
+        id: Long,
+        authorId: Long?,
+        serverMuted: Boolean,
+        tags: List<T>,
+        tagName: (T) -> String?,
+    ): Boolean = serverMuted ||
+        (blockedIds.isNotEmpty() && "$type:$id" in blockedIds) ||
+        (authorId != null && authorId > 0L && authorId in blockedUserIds) ||
+        (mutedTags.isNotEmpty() && tags.any { tagName(it)?.trim()?.lowercase() in mutedTags })
+
+    companion object {
+        val Empty = CardBlockRules()
+    }
+}
+
 class CardBlockGesture(
     val state: CardMaskState,
     val onClick: () -> Unit,
@@ -71,31 +95,12 @@ internal fun rememberCardBlockGesture(
 ): CardBlockGesture {
     val controller = LocalCardActionsHost.current
     val resources = LocalResources.current
-    val targetKey = remember(controller, targetType, targetId) {
-        controller?.keyOf(targetType, targetId)
-    }
-    // 基于根宿主单次采集的 Snapshot State 做 O(1) derivedStateOf，零协程且仅命中卡片重组
-    val isBlockedTarget by remember(controller, targetKey) {
+    val rawBlocked by remember(controller, targetType, targetId, authorId, serverMuted, tags) {
         derivedStateOf {
-            controller != null && targetKey != null && targetKey in controller.blockedIdsState.value
+            val rules = controller?.blockRules ?: CardBlockRules.Empty
+            rules.blocks(targetType, targetId, authorId, serverMuted, tags) { it }
         }
     }
-    val isBlockedAuthor by remember(controller, authorId) {
-        derivedStateOf {
-            controller != null && authorId != null && authorId > 0L && authorId in controller.blockedUserIdsState.value
-        }
-    }
-    val hasMutedTag by remember(controller, tags) {
-        derivedStateOf {
-            if (controller == null || tags.isEmpty()) {
-                false
-            } else {
-                val muted = controller.mutedTagsState.value
-                muted.isNotEmpty() && tags.any { it.trim().lowercase() in muted }
-            }
-        }
-    }
-    val rawBlocked = serverMuted || isBlockedTarget || isBlockedAuthor || hasMutedTag
     // 屏蔽态变化时自然重置临时显示标记，避免重新屏蔽后沿用上次 revealed=true（且无需起协程）
     var revealed by remember(targetType, targetId, rawBlocked) { mutableStateOf(false) }
     val state = when {

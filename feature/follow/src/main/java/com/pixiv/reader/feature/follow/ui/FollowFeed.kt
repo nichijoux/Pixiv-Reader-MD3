@@ -35,13 +35,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.toCardData
-import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.FeedPhase
 import com.pixiv.reader.core.ui.component.feedback.feedPhase
@@ -135,16 +135,13 @@ internal fun FollowFeed(
             val visibleIllusts = remember(visibleItems) {
                 visibleItems.mapNotNull { (it as? FollowFeedItem.IllustItem)?.illust }
             }
-            val openIllustWithSession: (Long) -> Unit = { id ->
-                IllustBrowseSessionStore.publish(visibleIllusts, id)
-                onOpenIllust(id)
-            }
             val renderItem: @Composable (FollowFeedItem) -> Unit = { item ->
                 FollowFeedItemCard(
                     item = item,
+                    visibleIllusts = visibleIllusts,
                     modifier = Modifier.fillMaxWidth(),
                     onSearchTag = onSearchTag,
-                    onOpenIllust = openIllustWithSession,
+                    onOpenIllust = onOpenIllust,
                     onOpenNovel = onOpenNovel,
                     onOpenUser = onOpenUser,
                     onOpenSeries = onOpenSeries,
@@ -288,6 +285,7 @@ private fun FollowFeedListSkeleton() {
 @Composable
 private fun FollowFeedItemCard(
     item: FollowFeedItem,
+    visibleIllusts: List<Illust>,
     modifier: Modifier = Modifier,
     onSearchTag: (String) -> Unit,
     onOpenIllust: (Long) -> Unit,
@@ -303,6 +301,7 @@ private fun FollowFeedItemCard(
             IllustCard(
                 illust = illust,
                 onClick = { onOpenIllust(illust.id) },
+                browseItems = { visibleIllusts },
                 modifier = modifier,
                 onTagClick = onSearchTag,
                 onToggleFavorite = { fav -> onToggleIllustFavorite(illust.id, fav) },
