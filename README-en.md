@@ -47,7 +47,7 @@
 | Data | Room (v10), DataStore (startup prefs & JSON backup snapshot), MMKV (multi-account sessions) |
 | Network | Retrofit / OkHttp / Gson (`lib:pixivapi` is a vendored pixiv API wrapper) |
 | Background | WorkManager (downloads, exports, auto-wallpaper, widget refresh) |
-| Parsing | jsoup; PDFBox (PDF export); Android-OpenCC (simplified/traditional Chinese) |
+| Parsing | jsoup, PDFBox (PDF export), Kotlin Chinese script conversion with official BYVoid/OpenCC dictionaries |
 | Images / Interaction | Coil (automatic Referer & mirror rewrite), Telephoto (gallery-grade zoom), Reveal (spotlight tour) |
 
 Features declare their dependencies directly and cannot depend on each other. Repositories in `core/data` coordinate network requests, Room and caches. `core/detail` shares illustration and novel detail state across screens, `core/download` schedules downloads with account-switch guards, `core/novel` handles novel parsing and document models, and `core/datastore` manages preferences and backup snapshots. Shared paging and message state live in `core/ui/state`, with comments and rankings in `core/comment` and `core/ranking`; the `app` module wires type-safe navigation, App Lock, home-screen widgets, and auto-wallpaper.
@@ -78,8 +78,8 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 python scripts/check_android_sources.py
 .\gradlew.bat lintDebug --continue --max-workers=3
 
-# Room migration on a connected device or emulator
-.\gradlew.bat :core:database:connectedDebugAndroidTest
+# Room migration and reader tests on a connected device or emulator
+.\gradlew.bat :core:database:connectedDebugAndroidTest :feature:reader:connectedDebugAndroidTest
 ```
 
 The convention plugins in `build-logic` configure Android libraries, Compose, Hilt and feature modules. Pull requests run these checks and verify the exported Room schemas in `core/database/schemas`.
@@ -119,10 +119,19 @@ The release workflow runs `:app:assembleRelease` twice with the same version and
 | Default | `arm64-v8a`, `x86_64` | 2.x | `app/build/outputs/apk/` |
 | `-Pv7aOnly=true` | `armeabi-v7a` | 1.3.x LTS | `app/build/v7a/outputs/apk/` |
 
-MMKV 2.x only ships 64-bit native libraries. Before publishing, CI checks all three APKs for the expected version, release history, `libmmkv.so`, and native library architecture. Stable releases and prereleases share the repository secrets `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`. Without signing credentials, the APKs are unsigned and cannot be installed directly.
+MMKV 2.x only ships 64-bit native libraries. Before publishing, CI checks each APK for the expected version, release history, Chinese script rules and license, `libmmkv.so`, and native library architecture. It also checks ZIP alignment and verifies 16 KB ELF load segment alignment for all 64-bit libraries.
+
+Stable releases and prereleases share the repository secrets `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`. Without signing credentials, the APKs are unsigned and cannot be installed directly.
+
+## Chinese script dictionaries
+
+The reader and novel export share a Kotlin converter in `core:novel`. It uses the default [BYVoid/OpenCC](https://github.com/BYVoid/OpenCC) CLI settings for `s2t` and `t2s`, normalizing compatibility characters and selecting the longest phrase before falling back to individual characters. It loads the bundled indexes on demand and works offline without JNI or a local list of exceptions.
+
+To update the dictionaries, verify the [official release](https://github.com/BYVoid/OpenCC/releases), update the version and SHA-256 in [sync_opencc.py](scripts/sync_opencc.py), run `python scripts/sync_opencc.py` and commit the generated `.bin` files with the script. Run `python scripts/sync_opencc.py --check` to verify the indexes. Both commands accept `--archive` for a previously downloaded official resource ZIP.
 
 ## Attribution
 
+- Carbo Kuo and the OpenCC contributors maintain the dictionaries under [Apache-2.0](core/novel/src/main/resources/opencc/LICENSE.txt).
 - Inspired by **[Pixiv-Shaft](https://github.com/CeuiLiSA/Pixiv-Shaft) (GPL-2.0)** and the pixiv client ecosystem; parts of the API wrapper / login flow derive from or reference it.
 - Third-party dependencies retain their own licenses: `lib:pixivapi` (vendored pixiv API wrapper, upstream source), `pixiv-login`, Room, MMKV, Coil, PDFBox, etc.
 

@@ -27,7 +27,6 @@ pixivLogin = "1.2.0"
 junit = "4.13.2"
 pdfbox = "2.0.27.0"
 documentfile = "1.1.0"
-androidOpencc = "1.2.0"
 reveal = "5.2.3"
 
 [libraries]
@@ -81,8 +80,6 @@ jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
 pdfbox = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfbox" }
 # SAF 目录访问（DocumentFile）
 androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
-# 简繁转换（Android-OpenCC，JitPack 发布）
-android-opencc = { group = "com.github.qichuan", name = "android-opencc", version.ref = "androidOpencc" }
 # 交互式聚光灯引导（driver.js 风格，Compose Multiplatform / Maven Central，显式 Android 构件兼容国内镜像）
 reveal-common = { group = "com.svenjacobs.reveal", name = "reveal-common-android", version.ref = "reveal" }
 reveal-core = { group = "com.svenjacobs.reveal", name = "reveal-core-android", version.ref = "reveal" }

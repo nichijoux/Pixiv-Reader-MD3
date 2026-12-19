@@ -3,24 +3,19 @@ package com.pixiv.reader.feature.novel.data
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.parser.NovelParser
+import com.pixiv.reader.core.novel.util.ChineseScriptConverter
 
 /** 段末不在本集合内时视为硬换行，与下一行合并。 */
 private val PARAGRAPH_ENDS = """’－。.!!?？"”～~）)…】」—』=-·．※》""".toSet()
 
-/** 按系列连续重排卷/章号（忽略原标题编号）、合并硬换行并做标点与简繁规范化；[toSimplified] 默认透传以便 JVM 单测。 */
+/** 按系列连续重排卷章号、合并硬换行并统一为简体中文标点和正文。 */
 internal fun formatChapters(
     chapters: List<Pair<com.pixiv.api.model.Novel, NovelDocument>>,
-    toSimplified: (String) -> String = { it },
 ): List<Pair<com.pixiv.api.model.Novel, NovelDocument>> {
     var volumeNum = 1
     var chapterNum = 1
     return chapters.map { (novel, document) ->
-        val (formatted, newVol, newCh) = formatNovelDocument(
-            document,
-            volumeNum,
-            chapterNum,
-            toSimplified
-        )
+        val (formatted, newVol, newCh) = formatNovelDocument(document, volumeNum, chapterNum)
         volumeNum = newVol
         chapterNum = newCh
         novel to formatted
@@ -31,7 +26,6 @@ private fun formatNovelDocument(
     document: NovelDocument,
     volumeNum: Int,
     chapterNum: Int,
-    toSimplified: (String) -> String,
 ): Triple<NovelDocument, Int, Int> {
     var vol = volumeNum
     var ch = chapterNum
@@ -41,12 +35,7 @@ private fun formatNovelDocument(
     fun flush() {
         if (line.isNotBlank()) {
             newBlocks.add(
-                NovelBlock.Paragraph(
-                    NovelParser.PARAGRAPH_INDENT + formatText(
-                        line,
-                        toSimplified
-                    )
-                )
+                NovelBlock.Paragraph(NovelParser.PARAGRAPH_INDENT + formatText(line))
             )
             line = ""
         }
@@ -76,7 +65,7 @@ private fun formatNovelDocument(
 
             is NovelBlock.Quote -> {
                 flush()
-                newBlocks.add(NovelBlock.Quote(formatText(block.text, toSimplified)))
+                newBlocks.add(NovelBlock.Quote(formatText(block.text)))
             }
 
             is NovelBlock.Heading -> {
@@ -88,7 +77,7 @@ private fun formatNovelDocument(
                 } else {
                     text
                 }
-                newBlocks.add(NovelBlock.Heading(formatText(formatted, toSimplified), block.level))
+                newBlocks.add(NovelBlock.Heading(formatText(formatted), block.level))
             }
 
             is NovelBlock.Paragraph -> {
@@ -97,7 +86,7 @@ private fun formatNovelDocument(
                 if (m != null) {
                     flush()
                     val renumbered = renumberTitle(m.groupValues[1], m.groupValues[2].trim()) ?: text
-                    newBlocks.add(NovelBlock.Heading(formatText(renumbered, toSimplified), 2))
+                    newBlocks.add(NovelBlock.Heading(formatText(renumbered), 2))
                 } else if (text.isNotBlank()) {
                     line += text
                     if (line.lastOrNull() in PARAGRAPH_ENDS) flush()
@@ -127,8 +116,8 @@ private fun formatNovelDocument(
 
 internal fun stripIndent(text: String): String = text.removePrefix(NovelParser.PARAGRAPH_INDENT)
 
-private fun formatText(s: String, toSimplified: (String) -> String): String {
-    var t = toSimplified(s)
+private fun formatText(s: String): String {
+    var t = ChineseScriptConverter.toSimplified(s)
         .replace(",", "，")
         .replace(":", "：")
         .replace("(", "（")

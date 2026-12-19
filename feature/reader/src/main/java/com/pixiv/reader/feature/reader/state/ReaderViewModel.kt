@@ -151,7 +151,7 @@ class ReaderViewModel @Inject constructor(
         val progressKey: String = "",
     )
 
-    private val documentConverter = ReaderDocumentConverter(context)
+    private val documentConverter = ReaderDocumentConverter()
     private val readerChapterCache = sessionCaches.current()
     private val novelId: Long = savedStateHandle.get<Long>("novelId") ?: 0L
     private val localFormat = savedStateHandle.get<String>("format")

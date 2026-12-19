@@ -28,6 +28,15 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: python3 scripts/check_android_sources.py
+      - name: Test APK verification
+        run: python3 -B -m unittest discover -s scripts -p 'test_collect_release_apks.py'
+      - name: Verify OpenCC data against the official release
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE_SHA" ] || ! git diff --quiet "$BASE_SHA" HEAD -- scripts/sync_opencc.py core/novel/src/main/resources/opencc; then
+            python3 -B scripts/sync_opencc.py --check
+          fi
       - name: Compile and test
         run: bash gradlew checkModuleDependencies :app:compileDebugKotlin testDebugUnitTest --console=plain
       - name: Check Room schemas
@@ -55,13 +64,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Enable emulator acceleration
         run: sudo setfacl -m "u:$USER:rw" /dev/kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - name: Test Room and the reader on a 16 KB emulator
+        uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 36
+          target: google_apis_ps16k
           arch: x86_64
-          script: bash gradlew :core:database:connectedDebugAndroidTest --console=plain
+          script: |
+            test "$(adb shell getconf PAGE_SIZE)" = 16384
+            adb shell setprop bionic.linker.16kb.app_compat.enabled false
+            adb shell setprop pm.16kb.app_compat.disabled true
+            bash gradlew :core:database:connectedDebugAndroidTest :feature:reader:connectedDebugAndroidTest --no-parallel --console=plain
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: migration-reports
-          path: core/database/build/reports/androidTests/
+          path: |
+            core/database/build/reports/androidTests/
+            feature/reader/build/reports/androidTests/

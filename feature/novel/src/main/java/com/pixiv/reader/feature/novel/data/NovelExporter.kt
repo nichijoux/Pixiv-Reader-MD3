@@ -22,8 +22,6 @@ import com.pixiv.reader.core.ui.component.card.toCardData
 import com.pixiv.reader.feature.novel.R
 import com.google.gson.Gson
 import java.security.MessageDigest
-import com.zqc.opencc.android.lib.ChineseConverter
-import com.zqc.opencc.android.lib.ConversionType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -132,7 +130,7 @@ class NovelExporter @Inject constructor(
                 "章节加载完成 count=${chapters.size} 首章id=${chapters.firstOrNull()?.first?.id}"
             )
             if (chapters.isEmpty()) error(context.getString(R.string.novel_export_no_chapters))
-            val formatted = formatChapters(chapters, simplifyConverter())
+            val formatted = formatChapters(chapters)
             val cache = cacheDir(novelId, format, scopeKey)
             val committedMarker = File(cache, committedMarkerName(seriesId, chapters.map { it.first.id }))
             // 写盘后、落库前中断的重跑恢复：若上次已发布文件仍可读，直接复用其路径补写索引，避免 MediaStore 产生重复副本
@@ -631,13 +629,6 @@ class NovelExporter @Inject constructor(
         throw e
     } catch (_: Exception) {
         null
-    }
-
-    /** 首次调用由 OpenCC 自动解压词典到 filesDir；转换失败回退原文避免中断导出。 */
-    private fun simplifyConverter(): (String) -> String = { text ->
-        runCatching { ChineseConverter.convert(text, ConversionType.T2S, context) }.getOrDefault(
-            text
-        )
     }
 
     companion object {

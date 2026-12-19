@@ -61,12 +61,12 @@ class ReaderLayoutDeviceTest {
     }
 
     @Test
-    fun nativeConversionChangesCharactersAndKeepsSourceAnchors() = runBlocking<Unit>(Dispatchers.Default) {
-        val converter = ReaderDocumentConverter(InstrumentationRegistry.getInstrumentation().targetContext)
+    fun conversionChangesCharactersAndKeepsSourceAnchors() = runBlocking<Unit>(Dispatchers.Default) {
+        val converter = ReaderDocumentConverter()
         val blocks = mutableListOf<NovelBlock>()
         val text = buildString {
             repeat(256) { index ->
-                val line = "汉字转换第$index 段。"
+                val line = "汉字转换第$index 段。头发与发展😊𠮷"
                 blocks.add(NovelBlock.Paragraph(line, length, length + line.length))
                 appendLine(line)
             }
@@ -77,7 +77,7 @@ class ReaderLayoutDeviceTest {
         assertEquals(text, converted.fullText)
         assertEquals(256, converted.blocks.size)
         converted.blocks.forEachIndexed { index, block ->
-            assertEquals("漢字轉換第$index 段。", (block as NovelBlock.Paragraph).text)
+            assertEquals("漢字轉換第$index 段。頭髮與發展😊𠮷", (block as NovelBlock.Paragraph).text)
             assertEquals(blocks[index].startChar, block.startChar)
             assertEquals(blocks[index].endChar, block.endChar)
         }

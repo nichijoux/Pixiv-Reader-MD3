@@ -47,7 +47,7 @@
 | 数据 | Room（v10）、DataStore（启动偏好与 JSON 备份快照）、MMKV（多账号会话） |
 | 网络 | Retrofit / OkHttp / Gson（`lib:pixivapi` 为 vendor 的 pixiv API 封装模块） |
 | 后台 | WorkManager（下载、导出、定时换壁纸、小组件刷新） |
-| 解析 | jsoup；PDFBox（PDF 导出）；Android-OpenCC（简繁转换） |
+| 解析 | jsoup、PDFBox（PDF 导出）、Kotlin 简繁转换（BYVoid/OpenCC 官方词典） |
 | 图片 / 交互 | Coil（自动 Referer 与镜像重写）、Telephoto（相册级缩放）、Reveal（实景聚光灯引导） |
 
 各 Feature 独立声明依赖，禁止相互引用。`core/data` 的业务仓库协调网络、Room 和缓存，`core/detail` 复用插画和小说详情状态，`core/download` 负责下载调度与账号归属保护，`core/novel` 承载小说解析与文档模型，`core/datastore` 管理偏好与备份快照。通用分页和消息状态位于 `core/ui/state`，评论和排行组件分别位于 `core/comment` 和 `core/ranking`；`app` 层装配类型安全导航、应用锁、桌面小组件与自动壁纸。
@@ -78,8 +78,8 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 python scripts/check_android_sources.py
 .\gradlew.bat lintDebug --continue --max-workers=3
 
-# Room 迁移测试，需连接设备或启动模拟器
-.\gradlew.bat :core:database:connectedDebugAndroidTest
+# Room 迁移与阅读器测试，需连接设备或启动模拟器
+.\gradlew.bat :core:database:connectedDebugAndroidTest :feature:reader:connectedDebugAndroidTest
 ```
 
 `build-logic` 中的约定插件统一配置 Android 库、Compose、Hilt 和功能模块。拉取请求会运行质量检查，并校验 `core/database/schemas` 中的 Room 结构快照。
@@ -119,10 +119,19 @@ git push origin "refs/tags/$TAG"
 | 默认 | `arm64-v8a`、`x86_64` | 2.x | `app/build/outputs/apk/` |
 | `-Pv7aOnly=true` | `armeabi-v7a` | 1.3.x LTS | `app/build/v7a/outputs/apk/` |
 
-MMKV 2.x 只提供 64 位原生库。工作流在发布前校验三个 APK 的版本、更新历史、`libmmkv.so` 和原生库架构。正式版与预发布版共用仓库 Secrets 中的 `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`。未配置签名时生成的 APK 无法直接安装。
+MMKV 2.x 只提供 64 位原生库。发布前，工作流核对三个 APK 的版本、更新历史、简繁规则与许可、`libmmkv.so` 和原生库架构，并检查 APK 的 ZIP 对齐和所有 64 位原生库的 16 KB ELF 加载段对齐。
+
+正式版与预发布版共用仓库 Secrets 中的 `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`。未配置签名时生成的 APK 无法直接安装。
+
+## 简繁词典
+
+阅读器和小说导出共用 `core:novel` 的 Kotlin 转换器。它按 [BYVoid/OpenCC](https://github.com/BYVoid/OpenCC) 的 `s2t`、`t2s` 默认命令行配置处理兼容字、最长词组和单字。应用按需读取仓库内的词典索引，无需 JNI、运行时联网或手工维护补充词表。
+
+升级词典时，核对[官方发布包](https://github.com/BYVoid/OpenCC/releases)，更新 [sync_opencc.py](scripts/sync_opencc.py) 中的版本和 SHA-256，运行 `python scripts/sync_opencc.py` 并一同提交生成的 `.bin`。运行 `python scripts/sync_opencc.py --check` 可复核索引。两条命令都支持用 `--archive` 指定已下载的官方资源 ZIP。
 
 ## 致谢 / Attribution
 
+- OpenCC 词典由 Carbo Kuo 和项目贡献者维护，遵循 [Apache-2.0](core/novel/src/main/resources/opencc/LICENSE.txt)。
 - 受 **[Pixiv-Shaft](https://github.com/CeuiLiSA/Pixiv-Shaft)（GPL-2.0）** 及 pixiv 客户端生态启发，部分 API 封装/登录思路源自/参考该生态。
 - 第三方依赖各自遵循其许可证：`lib:pixivapi`（vendor 的 pixiv API 封装，上游源码）、`pixiv-login`、Room、MMKV、Coil、PDFBox 等。
 

@@ -10,36 +10,32 @@ import org.junit.Test
 
 class ReaderDocumentConverterTest {
     @Test
-    fun shortBlocksAreBatchedWithoutCrossingEmbeddedNewlinesOrLosingImages() {
-        val calls = mutableListOf<String>()
-        val converter = ReaderDocumentConverter { text, _ ->
-            calls.add(text)
-            text.uppercase()
-        }
+    fun convertsBlocksIndependentlyWithoutCrossingNewlinesOrLosingImages() {
+        val converter = ReaderDocumentConverter()
         val image = NovelBlock.Image("cover")
         val blocks = listOf(
-            NovelBlock.Heading("a", 1, 0, 1), image, NovelBlock.Quote("b", 2, 3),
-            NovelBlock.Paragraph("c\nd", 4, 7), NovelBlock.Paragraph("e", 8, 9),
+            NovelBlock.Heading("头", 1, 0, 1), image, NovelBlock.Quote("发", 2, 3),
+            NovelBlock.Paragraph("头\n发", 4, 7), NovelBlock.Paragraph("头发", 8, 10),
         )
-        val doc = NovelDocument(blocks, "a\nb\nc\nd\ne")
+        val doc = NovelDocument(blocks, "头\n发\n头\n发\n头发")
         val result = converter.convert(doc, 1)
-        assertEquals(listOf("a\nb", "c\nd", "e"), calls)
         assertSame(image, result.blocks[1])
-        assertEquals(NovelBlock.Heading("A", 1, 0, 1), result.blocks[0])
-        assertEquals(NovelBlock.Quote("B", 2, 3), result.blocks[2])
-        assertEquals(NovelBlock.Paragraph("C\nD", 4, 7), result.blocks[3])
+        assertEquals(NovelBlock.Heading("頭", 1, 0, 1), result.blocks[0])
+        assertEquals(NovelBlock.Quote("發", 2, 3), result.blocks[2])
+        assertEquals(NovelBlock.Paragraph("頭\n發", 4, 7), result.blocks[3])
+        assertEquals(NovelBlock.Paragraph("頭髮", 8, 10), result.blocks[4])
         assertSame(result, converter.convert(doc, 1))
     }
 
     @Test
-    fun separatorMismatchFallsBackAndCancelledConversionDoesNotPoisonCache() {
-        val doc = NovelDocument(listOf(NovelBlock.Paragraph("a"), NovelBlock.Quote("b")), "a\nb")
-        val converter = ReaderDocumentConverter { text, _ -> text.replace("\n", "").uppercase() }
+    fun cancelledConversionDoesNotPoisonCache() {
+        val doc = NovelDocument(listOf(NovelBlock.Paragraph("汉"), NovelBlock.Quote("语")), "汉\n语")
+        val converter = ReaderDocumentConverter()
         var checks = 0
         assertThrows(CancellationException::class.java) {
             converter.convert(doc, 1) { if (++checks == 2) throw CancellationException() }
         }
-        assertEquals(listOf("A", "B"), converter.convert(doc, 1).blocks.map { it.displayText() })
+        assertEquals(listOf("漢", "語"), converter.convert(doc, 1).blocks.map { it.displayText() })
     }
 
     @Test
@@ -52,24 +48,25 @@ class ReaderDocumentConverterTest {
     @Test
     fun displayConversionPreservesOriginalOffsetsAndImages() {
         val image = NovelBlock.Image("cover")
-        val source = NovelDocument(listOf(NovelBlock.Paragraph("字", 0, 1), image), "字")
-        val converter = ReaderDocumentConverter { text, _ -> text.repeat(2) }
+        val source = NovelDocument(listOf(NovelBlock.Paragraph("𬘓", 0, 2), image), "𬘓")
+        val converter = ReaderDocumentConverter()
         val result = converter.convert(source, 1)
-        assertEquals("字", result.fullText)
-        assertEquals(1, result.textLength)
-        assertEquals(NovelBlock.Paragraph("字字", 0, 1), result.blocks.first())
+        assertEquals("𬘓", result.fullText)
+        assertEquals(2, result.textLength)
+        assertEquals(NovelBlock.Paragraph("紃", 0, 2), result.blocks.first())
         assertSame(image, result.blocks.last())
         assertSame(source, converter.convert(source, 0))
     }
 
     @Test
     fun cacheIsScopedToTheCurrentDocumentAndMode() {
-        val converter = ReaderDocumentConverter { text, mode -> text + mode }
+        val converter = ReaderDocumentConverter()
         fun document(text: String) = NovelDocument(listOf(NovelBlock.Quote(text)), text)
-        val first = document("甲")
+        val first = document("汉語")
         val simplified = converter.convert(first, 2)
-        assertEquals(NovelBlock.Quote("甲1"), converter.convert(first, 1).blocks.single())
+        assertEquals(NovelBlock.Quote("汉语"), simplified.blocks.single())
+        assertEquals(NovelBlock.Quote("漢語"), converter.convert(first, 1).blocks.single())
         assertSame(simplified, converter.convert(first, 2))
-        assertEquals(NovelBlock.Quote("乙2"), converter.convert(document("乙"), 2).blocks.single())
+        assertEquals(NovelBlock.Quote("头发"), converter.convert(document("頭髮"), 2).blocks.single())
     }
 }

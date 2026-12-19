@@ -16,9 +16,6 @@ dependencies {
     implementation(project(":core:datastore"))
     implementation(project(":core:novel"))
 
-    // 简繁转换（OpenCC JNI，词典内置于 aar assets）
-    implementation(libs.android.opencc)
-
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.test.runner)

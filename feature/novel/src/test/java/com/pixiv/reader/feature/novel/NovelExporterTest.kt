@@ -518,17 +518,17 @@ p { text-indent: 2em; }"""
     }
 
     @Test
-    fun `formatChapters 应用简繁转换器`() {
+    fun `formatChapters 导出时统一转换标题引用和正文并保留原稿`() {
         val chapters = listOf(
             sampleNovel(1L, "第一章") to document(
+                NovelBlock.Heading("關於閱讀"),
+                NovelBlock.Quote("頭髮與發展"),
                 NovelBlock.Paragraph("繁體中文測試。"),
             ),
         )
-        // 默认不转换（单测不依赖 OpenCC 原生库）；传入转换器时生效
-        val untouched = formatChapters(chapters)[0].second.blocks
-        assertTrue((untouched[0] as NovelBlock.Paragraph).text.contains("繁體中文測試。"))
-        val converted = formatChapters(chapters) { it.replace("繁體", "简体").replace("測試", "测试") }[0].second.blocks
-        assertTrue((converted[0] as NovelBlock.Paragraph).text.contains("简体中文测试。"))
+        val converted = formatChapters(chapters).single().second
+        assertEquals("关于阅读\n头发与发展\n　　繁体中文测试。", converted.fullText)
+        assertEquals("繁體中文測試。", (chapters.single().second.blocks.last() as NovelBlock.Paragraph).text)
     }
 
     @Test
