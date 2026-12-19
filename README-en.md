@@ -65,8 +65,11 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 # Quick compile (recommended sanity check)
 .\gradlew.bat checkModuleDependencies :app:compileDebugKotlin --console=plain
 
-# Build Debug APK
+# Build Debug APKs for arm64-v8a and x86_64
 .\gradlew.bat :app:assembleDebug --console=plain
+
+# Build the armeabi-v7a Debug APK separately
+.\gradlew.bat :app:assembleDebug -Pv7aOnly=true --console=plain
 
 # Unit tests (for touched modules)
 .\gradlew.bat testDebugUnitTest --console=plain
@@ -109,7 +112,14 @@ Ordinary Android builds need neither Python nor network access to collect releas
 
 Use `v0.6.5-beta.2` for the next test build and push `v0.6.5` when ready for a stable release. APK `versionName` retains the prerelease suffix. `versionCode` uses `(X × 10000 + Y × 100 + Z) × 1000 + S`, where `S` is `N` / `100 + N` / `200 + N` for Alpha/Beta/RC and `999` for stable releases, allowing upgrades from an older stable release through subsequent prereleases to the matching stable release.
 
-APKs are split **by ABI** into `arm64-v8a` (ARMv8), `armeabi-v7a` (other ARM), and `x86_64` (emulators/ChromeOS). Stable releases and prereleases share the signing configuration. Set repository Secrets `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD` to sign them; without these, APKs are unsigned and cannot be installed directly for testing.
+The release workflow runs `:app:assembleRelease` twice with the same version and signing configuration.
+
+| Build option | Target ABIs | MMKV | APK output directory |
+|---|---|---|---|
+| Default | `arm64-v8a`, `x86_64` | 2.x | `app/build/outputs/apk/` |
+| `-Pv7aOnly=true` | `armeabi-v7a` | 1.3.x LTS | `app/build/v7a/outputs/apk/` |
+
+MMKV 2.x only ships 64-bit native libraries. Before publishing, CI checks all three APKs for the expected version, release history, `libmmkv.so`, and native library architecture. Stable releases and prereleases share the repository secrets `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`. Without signing credentials, the APKs are unsigned and cannot be installed directly.
 
 ## Attribution
 

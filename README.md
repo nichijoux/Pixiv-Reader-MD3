@@ -65,8 +65,11 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 # 快速编译（推荐验证手段）
 .\gradlew.bat checkModuleDependencies :app:compileDebugKotlin --console=plain
 
-# 构建 Debug APK
+# 构建 arm64-v8a 和 x86_64 的 Debug APK
 .\gradlew.bat :app:assembleDebug --console=plain
+
+# 单独构建 armeabi-v7a 的 Debug APK
+.\gradlew.bat :app:assembleDebug -Pv7aOnly=true --console=plain
 
 # 单测（改动涉及模块时）
 .\gradlew.bat testDebugUnitTest --console=plain
@@ -109,7 +112,14 @@ git push origin "refs/tags/$TAG"
 
 后续测试递增为 `v0.6.5-beta.2`，验证完成后推送 `v0.6.5` 发布正式版。APK 的 `versionName` 保留预发布后缀，`versionCode` 使用 `(X × 10000 + Y × 100 + Z) × 1000 + S`，其中 Alpha/Beta/RC 的 `S` 分别为 `N` / `100 + N` / `200 + N`，正式版为 `999`，支持从旧正式版依次覆盖安装到后续预发布版与同版本正式版。
 
-APK 按 **ABI 拆分**为 `arm64-v8a`（ARMv8）、`armeabi-v7a`（其它 ARM）与 `x86_64`（模拟器/ChromeOS）三个包。正式版与预发布版共用签名配置，需在仓库 Secrets 配置 `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`（未配置则产出未签名 APK，无法直接安装测试）。
+发布工作流执行两次 `:app:assembleRelease`，两次使用相同的版本号和签名配置。
+
+| 构建参数 | 目标 ABI | MMKV | APK 输出目录 |
+|---|---|---|---|
+| 默认 | `arm64-v8a`、`x86_64` | 2.x | `app/build/outputs/apk/` |
+| `-Pv7aOnly=true` | `armeabi-v7a` | 1.3.x LTS | `app/build/v7a/outputs/apk/` |
+
+MMKV 2.x 只提供 64 位原生库。工作流在发布前校验三个 APK 的版本、更新历史、`libmmkv.so` 和原生库架构。正式版与预发布版共用仓库 Secrets 中的 `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`。未配置签名时生成的 APK 无法直接安装。
 
 ## 致谢 / Attribution
 

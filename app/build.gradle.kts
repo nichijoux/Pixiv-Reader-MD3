@@ -45,6 +45,12 @@ val keystoreProps = Properties().apply {
 }
 val hasReleaseSigning = keystoreProps.getProperty("storeFile") != null
 
+val v7aOnly = providers.gradleProperty("v7aOnly").getOrElse("false").toBooleanStrict()
+if (v7aOnly) {
+    // 保留第一次构建的 64 位 APK 与 R8 映射文件。
+    layout.buildDirectory.set(layout.projectDirectory.dir("build/v7a"))
+}
+
 android {
     namespace = "com.pixiv.reader.app"
     compileSdk = 37
@@ -86,12 +92,11 @@ android {
             }
         }
     }
-    // 按 ABI 拆分瘦身包：arm64-v8a / armeabi-v7a / x86_64（MMKV 2.x 仅提供 64 位原生库，32 位 x86 不产物）
     splits {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            if (v7aOnly) include("armeabi-v7a") else include("arm64-v8a", "x86_64")
             isUniversalApk = false
         }
     }

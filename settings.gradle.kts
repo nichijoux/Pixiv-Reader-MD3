@@ -16,6 +16,13 @@ pluginManagement {
 }
 
 dependencyResolutionManagement {
+    // 两个使用 MMKV 的模块必须和 APK 使用同一版 Java 接口与原生库。
+    versionCatalogs {
+        create("libs") {
+            val v7aOnly = providers.gradleProperty("v7aOnly").getOrElse("false").toBooleanStrict()
+            library("mmkv", "com.tencent", "mmkv-static").versionRef(if (v7aOnly) "mmkvV7a" else "mmkv")
+        }
+    }
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
