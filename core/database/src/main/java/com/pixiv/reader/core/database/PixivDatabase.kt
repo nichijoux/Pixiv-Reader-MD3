@@ -5,6 +5,7 @@ import androidx.room.RoomDatabase
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
+import com.pixiv.reader.core.database.dao.DownloadListDao
 import com.pixiv.reader.core.database.dao.FeedSnapshotDao
 import com.pixiv.reader.core.database.dao.ReadLaterDao
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
@@ -13,13 +14,14 @@ import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.database.entity.DownloadProgressEntity
 import com.pixiv.reader.core.database.entity.FeedSnapshotEntity
 import com.pixiv.reader.core.database.entity.ReadLaterEntity
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 
 /**
- * 迁移链 [MIGRATION_1_2]～[MIGRATION_8_9] 全部保留并在 DatabaseModule 注册；
+ * 迁移链 [MIGRATION_1_2]～[MIGRATION_9_10] 全部保留并在 DatabaseModule 注册；
  * 后续增改表/列须升 version 并接续写 Migration，列定义须与实体逐列一致供 Room 启动校验。
  */
 @Database(
@@ -27,25 +29,60 @@ import com.pixiv.reader.core.database.entity.SearchHistoryEntity
         ReadingProgressEntity::class,
         BrowseHistoryEntity::class,
         DownloadEntryEntity::class,
+        DownloadProgressEntity::class,
         SearchHistoryEntity::class,
         ReadLaterEntity::class,
         FeedSnapshotEntity::class,
         BatchDownloadEntity::class,
         BatchDownloadItemEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class PixivDatabase : RoomDatabase() {
     abstract fun readingProgressDao(): ReadingProgressDao
     abstract fun browseHistoryDao(): BrowseHistoryDao
     abstract fun downloadEntryDao(): DownloadEntryDao
+    abstract fun downloadListDao(): DownloadListDao
     abstract fun searchHistoryDao(): SearchHistoryDao
     abstract fun readLaterDao(): ReadLaterDao
     abstract fun feedSnapshotDao(): FeedSnapshotDao
     abstract fun batchDownloadDao(): BatchDownloadDao
 
     companion object {
+        val MIGRATION_9_10 = object : androidx.room.migration.Migration(9, 10) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX index_browse_history_targetType_viewedAt ON browse_history(targetType, viewedAt)")
+                db.execSQL("CREATE INDEX index_browse_history_targetType_targetId ON browse_history(targetType, targetId)")
+                db.execSQL("CREATE INDEX index_search_history_searchedAt ON search_history(searchedAt)")
+                db.execSQL("CREATE INDEX index_search_history_keyword ON search_history(keyword)")
+                db.execSQL(
+                    "CREATE INDEX index_download_entry_activeBatchId_status_updatedAt " +
+                        "ON download_entry(activeBatchId, status, updatedAt)",
+                )
+                db.execSQL("CREATE INDEX index_batch_download_updatedAt ON batch_download(updatedAt)")
+                db.execSQL(
+                    "CREATE INDEX index_batch_download_ownerAccountId_dismissed " +
+                        "ON batch_download(ownerAccountId, dismissed)",
+                )
+                db.execSQL(
+                    "CREATE INDEX index_download_entry_targetType_format_status_updatedAt " +
+                        "ON download_entry(targetType, format, status, updatedAt)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE download_progress (
+                        targetType TEXT NOT NULL, targetId INTEGER NOT NULL,
+                        format TEXT NOT NULL, scopeKey TEXT NOT NULL, progress INTEGER NOT NULL,
+                        PRIMARY KEY(targetType, targetId, format, scopeKey),
+                        FOREIGN KEY(targetType, targetId, format, scopeKey)
+                            REFERENCES download_entry(targetType, targetId, format, scopeKey) ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL(

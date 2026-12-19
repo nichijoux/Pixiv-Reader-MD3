@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -80,12 +82,11 @@ internal fun PageElementView(
                     .height(with(density) { element.heightPx.toDp() }),
             ) {
                 Text(
-                    text = if (element.justifyExtraPx > 1f) {
-                        justifyLine(element, density)
-                    } else {
-                        AnnotatedString(element.text)
+                    text = remember(element, density) {
+                        if (element.justifyExtraPx > 1f) justifyLine(element, density) else AnnotatedString(element.text)
                     },
-                    style = element.style.copy(lineHeight = TextUnit.Unspecified),
+                    color = LocalContentColor.current.copy(alpha = if (element.isQuote) 0.72f else 1f),
+                    style = element.style,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -115,22 +116,27 @@ internal fun RenderReaderPage(
 ) {
     val density = LocalDensity.current
     val containerHeightPx = with(density) { containerHeight.toPx() }.coerceAtLeast(1f)
-    val textLines = page.elements
-        .filterIsInstance<PageElement.TextLine>()
-        .filter { it.text.isNotEmpty() }
-    var baseTotalPx = 0f
-    page.elements.forEach { el ->
-        baseTotalPx += when (el) {
-            is PageElement.TextLine -> el.heightPx.toFloat()
-            is PageElement.Gap -> el.heightPx.toFloat()
-            is PageElement.Image -> el.heightPx + with(density) {
-                (if (el.caption.isNullOrBlank()) 8.dp else 36.dp).toPx()
+    val extraPerGapPx = remember(page, density, containerHeightPx) {
+        var used = 0f
+        var lines = 0
+        var lastLineHeight = 0f
+        for (element in page.elements) {
+            used += when (element) {
+                is PageElement.TextLine -> {
+                    if (element.text.isNotEmpty()) {
+                        lines++
+                        lastLineHeight = element.heightPx.toFloat()
+                    }
+                    element.heightPx.toFloat()
+                }
+                is PageElement.Gap -> element.heightPx.toFloat()
+                is PageElement.Image -> element.heightPx + with(density) {
+                    (if (element.caption.isNullOrBlank()) 8.dp else 36.dp).toPx()
+                }
             }
         }
+        bottomJustifyGapPx(containerHeightPx - used, lastLineHeight, lines - 1)
     }
-    val lastLineHeightPx = textLines.lastOrNull()?.heightPx?.toFloat() ?: 0f
-    val surplus = containerHeightPx - baseTotalPx
-    val extraPerGapPx = bottomJustifyGapPx(surplus, lastLineHeightPx, textLines.size - 1)
     Column(modifier = modifier) {
         var textLineIndex = 0
         page.elements.forEach { el ->

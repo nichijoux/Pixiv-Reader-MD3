@@ -44,7 +44,7 @@
 | UI | Jetpack Compose (Material 3 Expressive) |
 | Architecture | Single Activity + Compose Navigation (type-safe routes), MVVM |
 | DI | Hilt |
-| Data | Room (v9), DataStore (startup prefs & JSON backup snapshot), MMKV (multi-account sessions) |
+| Data | Room (v10), DataStore (startup prefs & JSON backup snapshot), MMKV (multi-account sessions) |
 | Network | Retrofit / OkHttp / Gson (`lib:pixivapi` is a vendored pixiv API wrapper) |
 | Background | WorkManager (downloads, exports, auto-wallpaper, widget refresh) |
 | Parsing | jsoup; PDFBox (PDF export); Android-OpenCC (simplified/traditional Chinese) |

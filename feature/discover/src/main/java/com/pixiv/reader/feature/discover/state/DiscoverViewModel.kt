@@ -605,9 +605,7 @@ class DiscoverViewModel @Inject constructor(
                         args = listOf(entity.keyword),
                         type = MessageType.INFO,
                         actionRes = CoreR.string.core_action_undo,
-                        onAction = {
-                            viewModelScope.launch { runCatching { searchHistoryDao.upsert(entity) } }
-                        },
+                        onAction = { restoreHistory(listOf(entity)) },
                     ),
                 )
             }
@@ -625,22 +623,22 @@ class DiscoverViewModel @Inject constructor(
 
     fun clearHistory() {
         viewModelScope.launch {
-            val snapshot = runCatching { searchHistoryDao.getAll() }.getOrDefault(emptyList())
+            val snapshot = runCatching { searchHistoryDao.takeAll() }.getOrDefault(emptyList())
             if (snapshot.isEmpty()) return@launch
-            runCatching { searchHistoryDao.clearAll() }.onSuccess {
-                sendMessage(
-                    UiMessage(
-                        res = R.string.search_history_cleared_msg,
-                        args = listOf(snapshot.size),
-                        type = MessageType.INFO,
-                        actionRes = CoreR.string.core_action_undo,
-                        onAction = {
-                            viewModelScope.launch { runCatching { searchHistoryDao.upsertAll(snapshot) } }
-                        },
-                    ),
-                )
-            }
+            sendMessage(
+                UiMessage(
+                    res = R.string.search_history_cleared_msg,
+                    args = listOf(snapshot.size),
+                    type = MessageType.INFO,
+                    actionRes = CoreR.string.core_action_undo,
+                    onAction = { restoreHistory(snapshot) },
+                ),
+            )
         }
+    }
+
+    private fun restoreHistory(snapshot: List<SearchHistoryEntity>) {
+        viewModelScope.launch { runCatching { searchHistoryDao.restoreRemoved(snapshot) } }
     }
 
     fun downloadSelectedIllusts(selectedIds: Set<Long>) {

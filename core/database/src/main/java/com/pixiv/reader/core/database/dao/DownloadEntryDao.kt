@@ -2,12 +2,14 @@ package com.pixiv.reader.core.database.dao
 
 import androidx.room.Dao
 import androidx.room.Delete
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.database.entity.DownloadProgressEntity
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -26,17 +28,46 @@ data class DownloadStatusRow(
     val publishedNovelPath: String? = null,
 )
 
+data class DownloadWithProgress(@Embedded val entry: DownloadEntryEntity, val liveProgress: Int?)
+
+data class DownloadTaskKey(
+    val targetType: String,
+    val targetId: Long,
+    val format: String,
+    val scopeKey: String,
+) {
+    constructor(row: DownloadStatusRow) : this(row.targetType, row.targetId, row.format, row.scopeKey)
+    constructor(entry: DownloadEntryEntity) : this(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
+    constructor(row: DownloadProgressEntity) : this(row.targetType, row.targetId, row.format, row.scopeKey)
+}
+
+private const val PROGRESS_JOIN =
+    " FROM download_entry e LEFT JOIN download_progress p " +
+        "ON e.targetType = p.targetType AND e.targetId = p.targetId AND e.format = p.format " +
+        "AND e.scopeKey = p.scopeKey AND e.status = 'downloading' "
+
 @Dao
 interface DownloadEntryDao {
 
-    @Query("SELECT * FROM download_entry ORDER BY updatedAt DESC")
-    fun observeAll(): Flow<List<DownloadEntryEntity>>
+    @Query("SELECT * FROM download_entry WHERE status IN ('pending','downloading') AND activeBatchId IS NULL")
+    suspend fun activeStandaloneEntries(): List<DownloadEntryEntity>
+
+    @Query(
+        "SELECT e.targetType, e.targetId, e.format, e.status, e.title, e.scopeKey, " +
+            "COALESCE(p.progress, e.progress) AS progress, e.activeBatchId, " +
+            "CASE WHEN e.targetType = 'novel' THEN e.localPath END AS publishedNovelPath" + PROGRESS_JOIN +
+            "WHERE e.status IN ('pending','downloading') AND e.activeBatchId IS NULL " +
+            "ORDER BY e.updatedAt, e.rowid",
+    )
+    fun observeActiveStatuses(): Flow<List<DownloadStatusRow>>
 
     @Query(
         "SELECT targetType, targetId, format, status, title, scopeKey, progress, activeBatchId, " +
-            "CASE WHEN targetType = 'novel' THEN localPath END AS publishedNovelPath FROM download_entry",
+            "CASE WHEN targetType = 'novel' THEN localPath END AS publishedNovelPath FROM download_entry " +
+            "WHERE targetType = :type AND targetId = :targetId AND format = :format AND scopeKey = :scopeKey " +
+            "AND status IN ('done','failed') AND activeBatchId IS NULL",
     )
-    fun observeAllStatuses(): Flow<List<DownloadStatusRow>>
+    suspend fun terminalStatus(type: String, targetId: Long, format: String, scopeKey: String): DownloadStatusRow?
 
     @Query("SELECT status FROM download_entry WHERE targetType = :targetType AND targetId = :targetId")
     fun observeStatuses(targetType: String, targetId: Long): Flow<List<String>>
@@ -52,24 +83,35 @@ interface DownloadEntryDao {
         scopeKey: String = "",
     ): Flow<String?>
 
-    /** 仅测试 fake 覆写保持接口一致，主代码未使用。 */
-    @Query("SELECT * FROM download_entry WHERE status = 'done'")
-    suspend fun getDone(): List<DownloadEntryEntity>
-
     @Query(
-        "SELECT * FROM download_entry WHERE targetId = :targetId AND targetType = :type " +
-            "AND format = :format AND scopeKey = :scopeKey LIMIT 1",
+        "SELECT e.*, p.progress AS liveProgress" + PROGRESS_JOIN +
+            "WHERE e.targetId = :targetId AND e.targetType = :type AND e.format = :format AND e.scopeKey = :scopeKey",
     )
-    suspend fun get(type: String, targetId: Long, format: String = "", scopeKey: String = ""): DownloadEntryEntity?
+    suspend fun getWithProgress(type: String, targetId: Long, format: String, scopeKey: String): DownloadWithProgress?
+
+    suspend fun get(type: String, targetId: Long, format: String = "", scopeKey: String = ""): DownloadEntryEntity? {
+        val row = getWithProgress(type, targetId, format, scopeKey) ?: return null
+        return row.liveProgress?.let { row.entry.copy(progress = it) } ?: row.entry
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: DownloadEntryEntity)
 
     @Query(
-        "UPDATE download_entry SET progress = :progress, updatedAt = :updatedAt " +
-            "WHERE targetType = :type AND targetId = :targetId AND format = :format AND scopeKey = :scopeKey",
+        "INSERT OR REPLACE INTO download_progress(targetType, targetId, format, scopeKey, progress) " +
+            "SELECT e.targetType, e.targetId, e.format, e.scopeKey, :progress" + PROGRESS_JOIN +
+            "WHERE e.targetType = :type AND e.targetId = :targetId AND e.format = :format AND e.scopeKey = :scopeKey " +
+            "AND e.status = 'downloading' AND e.activeBatchId IS :activeBatchId " +
+            "AND COALESCE(p.progress, e.progress) != :progress",
     )
-    suspend fun updateProgress(type: String, targetId: Long, format: String, progress: Int, updatedAt: Long = System.currentTimeMillis(), scopeKey: String = "")
+    suspend fun updateProgress(
+        type: String,
+        targetId: Long,
+        format: String,
+        progress: Int,
+        scopeKey: String = "",
+        activeBatchId: Long? = null,
+    )
 
     @Delete
     suspend fun delete(entity: DownloadEntryEntity)
@@ -109,6 +151,7 @@ interface DownloadEntryDao {
         require(item == null || item.batchId == batchId)
         if (item == null || item.targetType == "novel") {
             restorePublishedNovels(batchId, item?.targetId, item?.format, item?.scopeKey)
+            clearInactiveProgress()
         }
         if (item == null) {
             deleteUnfinishedByBatch(batchId)
@@ -123,6 +166,14 @@ interface DownloadEntryDao {
             "AND (:novelId IS NULL OR (targetId = :novelId AND format = :format AND scopeKey = :scopeKey))",
     )
     suspend fun restorePublishedNovels(batchId: Long, novelId: Long?, format: String?, scopeKey: String?)
+
+    @Query(
+        "DELETE FROM download_progress WHERE NOT EXISTS (" +
+            "SELECT 1 FROM download_entry e WHERE e.targetType = download_progress.targetType " +
+            "AND e.targetId = download_progress.targetId AND e.format = download_progress.format " +
+            "AND e.scopeKey = download_progress.scopeKey AND e.status = 'downloading')",
+    )
+    suspend fun clearInactiveProgress()
 
     @Query("DELETE FROM download_entry WHERE activeBatchId = :batchId AND status != 'done'")
     suspend fun deleteUnfinishedByBatch(batchId: Long)
@@ -139,11 +190,7 @@ interface DownloadEntryDao {
         batchId: Long,
     ): Int
 
-    @Query(
-        "UPDATE download_entry SET status = 'failed', activeBatchId = NULL, updatedAt = :updatedAt " +
-            "WHERE targetType = :type AND targetId = :targetId AND format = :format AND scopeKey = :scopeKey " +
-            "AND activeBatchId = :batchId AND status != 'done'",
-    )
+    @Transaction
     suspend fun markFailedForBatchItem(
         type: String,
         targetId: Long,
@@ -151,16 +198,10 @@ interface DownloadEntryDao {
         scopeKey: String = "",
         batchId: Long,
         updatedAt: Long = System.currentTimeMillis(),
-    ): Int
-
-    @Query(
-        "UPDATE download_entry SET activeBatchId = NULL " +
-            "WHERE targetType = :type AND targetId = :targetId AND format = :format AND scopeKey = :scopeKey",
-    )
-    suspend fun clearActiveBatchId(
-        type: String,
-        targetId: Long,
-        format: String = "",
-        scopeKey: String = "",
-    )
+    ): Int {
+        val entry = get(type, targetId, format, scopeKey) ?: return 0
+        if (entry.activeBatchId != batchId || entry.status == DownloadEntryEntity.STATUS_DONE) return 0
+        upsert(entry.copy(status = DownloadEntryEntity.STATUS_FAILED, activeBatchId = null, updatedAt = updatedAt))
+        return 1
+    }
 }

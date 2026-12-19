@@ -49,7 +49,8 @@ internal fun List<ScrollItem>.scrollIndexForChar(offset: Int): Int {
 
 @Composable
 internal fun ScrollReaderContent(
-    elements: List<PageElement>,
+    items: List<ScrollItem>,
+    complete: Boolean,
     viewportHeight: Int,
     restoreCharOffset: Int,
     jumpToChar: Int?,
@@ -59,15 +60,14 @@ internal fun ScrollReaderContent(
     onJumpHandled: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val items = remember(elements) { buildScrollItems(elements) }
     val currentOnPosition by rememberUpdatedState(onPosition)
     val currentOnJumpHandled by rememberUpdatedState(onJumpHandled)
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = items.scrollIndexForChar(restoreCharOffset))
     val anchor = remember { ReaderAnchor(restoreCharOffset) }
     val density = LocalDensity.current
 
     // 同一个协程先定位再订阅。换宽时旧列表的索引不能套用到新行表上，首个布局快照也不是滚动。
-    LaunchedEffect(items, viewportHeight, jumpToChar) {
+    LaunchedEffect(items, viewportHeight, jumpToChar, complete) {
         if (items.isEmpty()) return@LaunchedEffect
         listState.scrollToItem(items.scrollIndexForChar(jumpToChar ?: anchor.offset))
         anchor.placed(jumpToChar) {
@@ -82,7 +82,7 @@ internal fun ScrollReaderContent(
             val span = (item.anchorEnd - item.anchorStart).coerceAtLeast(0)
             val fraction = listState.firstVisibleItemScrollOffset.toFloat() / visible.size.coerceAtLeast(1)
             val offset = item.anchorStart + (span * fraction.coerceIn(0f, 1f)).toInt()
-            val atEnd = !listState.canScrollForward && layout.visibleItemsInfo.lastOrNull()?.index == items.lastIndex
+            val atEnd = complete && !listState.canScrollForward && layout.visibleItemsInfo.lastOrNull()?.index == items.lastIndex
             offset to atEnd
         }.filterNotNull().drop(1).collect { (offset, atEnd) ->
             anchor.offset = if (atEnd) items.last().anchorEnd else offset
@@ -90,7 +90,7 @@ internal fun ScrollReaderContent(
         }
     }
 
-    LaunchedEffect(Unit) { onPageInfo(0, 1) }
+    LaunchedEffect(complete) { onPageInfo(0, 1) }
 
     LazyColumn(
         state = listState,

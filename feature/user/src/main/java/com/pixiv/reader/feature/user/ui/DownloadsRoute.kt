@@ -15,6 +15,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,6 +39,7 @@ import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
+import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
@@ -44,6 +47,8 @@ import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.resolveAccent
 import kotlinx.coroutines.launch
+
+private const val DOWNLOAD_PAGE_SIZE = 60
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,7 +60,8 @@ fun DownloadsRoute(
     onOpenLocalReader: (DownloadEntryEntity) -> Unit,
     viewModel: DownloadsViewModel = hiltViewModel(),
 ) {
-    val entries by viewModel.entries.collectAsStateWithLifecycle()
+    val formats by viewModel.formats.collectAsStateWithLifecycle()
+    val progress = viewModel.progress.collectAsStateWithLifecycle()
     val visibleBatches by viewModel.visibleBatches.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -85,14 +91,8 @@ fun DownloadsRoute(
     var searchDialogOpen by rememberSaveable { mutableStateOf(false) }
     var selectedFormat by rememberSaveable { mutableStateOf<String?>(null) }
     val pagerState = rememberPagerState(pageCount = { DownloadFilter.entries.size })
-    val downloadsByType = remember(entries) {
-        entries.asSequence().filter { it.targetType in DOWNLOAD_TARGET_TYPES }
-            .groupBy { if (it.targetType == "novel") DownloadFilter.NOVEL else DownloadFilter.ILLUST }
-            .mapValues { (_, values) -> values.sortedBy { downloadQueuePriority(it.status) } }
-    }
     val currentTab = DownloadFilter.entries[pagerState.currentPage]
-    val activeTabEntries = downloadsByType[currentTab].orEmpty()
-    val activeFormats = remember(activeTabEntries) { availableDownloadFormats(activeTabEntries) }
+    val activeFormats = formats[currentTab].orEmpty()
     val effectiveSelectedFormat = selectedFormat?.takeIf { it in activeFormats }
     val searchAccent = resolveAccent(SettingAccentBlue)
 
@@ -107,9 +107,9 @@ fun DownloadsRoute(
                 title = stringResource(R.string.downloads_title),
                 onBack = onBack,
                 actions = {
-                    if (currentTab == DownloadFilter.ILLUST && activeTabEntries.isNotEmpty()) {
+                    if (currentTab == DownloadFilter.ILLUST && activeFormats.isNotEmpty()) {
                         DownloadLinkMenu(
-                            entries = activeTabEntries,
+                            snapshot = viewModel::linkSnapshot,
                             filter = activeFilter,
                             collect = viewModel::collectOriginalUrls,
                             notify = { message, type -> scope.launch { notificationHostState.show(message, type) } },
@@ -165,11 +165,15 @@ fun DownloadsRoute(
                         }
                     },
                     pageContent = { _, tab ->
-                        val entriesForTab = downloadsByType[tab].orEmpty()
-                        val tabFormats = remember(entriesForTab) { availableDownloadFormats(entriesForTab) }
+                        val tabFormats = formats[tab] ?: return@SegmentedPager LoadingBox()
                         val filter = activeFilter.copy(format = selectedFormat?.takeIf { it in tabFormats })
-                        val visibleEntries = remember(entriesForTab, filter) { filter.select(entriesForTab) }
-                        if (visibleEntries.isEmpty() && filter.active) {
+                        var limit by rememberSaveable(tab, filter) { mutableIntStateOf(DOWNLOAD_PAGE_SIZE) }
+                        val page = key(tab, filter) {
+                            remember(viewModel, limit) {
+                                viewModel.entries(tab, filter.format, filter.queue.priority, filter.query, limit)
+                            }.collectAsStateWithLifecycle(initialValue = null).value
+                        } ?: return@SegmentedPager LoadingBox()
+                        if (page.entries.isEmpty() && filter.active) {
                             EmptyBox(
                                 text = stringResource(R.string.downloads_filter_empty),
                                 actionLabel = stringResource(R.string.downloads_reset_filter),
@@ -181,9 +185,13 @@ fun DownloadsRoute(
                             )
                             return@SegmentedPager
                         }
+                        val loadMore = { limit = page.limit + DOWNLOAD_PAGE_SIZE }
                         when (tab) {
                             DownloadFilter.ILLUST -> IllustDownloadList(
-                                entries = visibleEntries,
+                                page = page,
+                                progress = progress,
+                                loadingMore = limit > page.limit,
+                                onLoadMore = loadMore,
                                 onOpenIllust = onOpenIllust,
                                 onOpenLocalIllust = onOpenLocalIllust,
                                 onOpenFile = { entry ->
@@ -193,8 +201,10 @@ fun DownloadsRoute(
                                 onDelete = requestDelete,
                             )
                             DownloadFilter.NOVEL -> NovelDownloadList(
-                                entries = visibleEntries,
-                                context = context,
+                                page = page,
+                                progress = progress,
+                                loadingMore = limit > page.limit,
+                                onLoadMore = loadMore,
                                 onOpen = { entry ->
                                     if (!entry.hasPublishedNovel) {
                                         onOpenNovel(entry.targetId)

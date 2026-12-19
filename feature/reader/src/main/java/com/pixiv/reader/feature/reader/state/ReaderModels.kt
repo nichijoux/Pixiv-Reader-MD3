@@ -24,6 +24,7 @@ sealed class PageElement {
         val heightPx: Int,
         /** 两端对齐富余宽度（px，0 = 不拉伸）：段落中间行留给渲染期按词距/字距补足，末行与标题恒为 0。 */
         val justifyExtraPx: Float = 0f,
+        val isQuote: Boolean = false,
     ) : PageElement()
 
     data class Gap(
@@ -54,14 +55,6 @@ data class ReaderPage(
     override val endChar: Int,
     val elements: List<PageElement>,
 ) : CharAnchored
-
-internal data class MeasuredLine(
-    val text: String,
-    val startOffset: Int,
-    val endOffset: Int,
-    val heightPx: Int,
-    val justifyExtraPx: Float = 0f,
-)
 
 /**
  * 翻页/仿真模式的翻页单元：[columns] = 1 时 [left] 为整宽页且 [right] 恒为 null；

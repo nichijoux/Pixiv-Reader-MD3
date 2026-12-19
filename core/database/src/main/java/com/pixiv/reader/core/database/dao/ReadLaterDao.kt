@@ -42,6 +42,10 @@ interface ReadLaterDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entities: List<ReadLaterEntity>)
 
+    // 用户在清空后再次加入的作品由目标唯一索引保留。
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun restoreRemoved(entities: List<ReadLaterEntity>)
+
     /** 原子先删旧再插实现去重置顶，防唯一索引冲突与并发空窗。 */
     @Transaction
     suspend fun replaceTop(entity: ReadLaterEntity) {
@@ -54,6 +58,13 @@ interface ReadLaterDao {
 
     @Query("SELECT * FROM read_later WHERE targetType = :type")
     suspend fun getByType(type: String): List<ReadLaterEntity>
+
+    @Transaction
+    suspend fun takeByType(type: String): List<ReadLaterEntity> {
+        val snapshot = getByType(type)
+        if (snapshot.isNotEmpty()) clearByType(type)
+        return snapshot
+    }
 
     @Query("SELECT * FROM read_later")
     suspend fun getAll(): List<ReadLaterEntity>

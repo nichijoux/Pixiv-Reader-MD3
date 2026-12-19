@@ -41,9 +41,11 @@ import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -112,14 +114,9 @@ import com.pixiv.reader.feature.reader.state.ReaderLoadState
 import com.pixiv.reader.feature.reader.state.ReaderPanel
 import com.pixiv.reader.feature.reader.state.ReaderTapZone
 import com.pixiv.reader.feature.reader.state.ReaderViewModel
-import com.pixiv.reader.feature.reader.state.ReaderPage
 import com.pixiv.reader.feature.reader.state.ReaderSpread
-import com.pixiv.reader.feature.reader.state.buildSpreads
-import com.pixiv.reader.feature.reader.state.rememberReaderElements
 import com.pixiv.reader.feature.reader.state.rememberReaderFontFamily
-import com.pixiv.reader.feature.reader.state.rememberReaderPages
 import com.pixiv.reader.feature.reader.state.rememberReaderTextStyle
-import com.pixiv.reader.feature.reader.state.readerImageHeight
 import com.pixiv.reader.feature.reader.state.readerTapZone
 import com.pixiv.reader.feature.reader.state.spreadIndexForChar
 import com.pixiv.reader.feature.reader.state.toggle
@@ -244,8 +241,7 @@ fun ReaderRoute(
 
     val toc by viewModel.toc.collectAsStateWithLifecycle()
     val tocLoading by viewModel.tocLoading.collectAsStateWithLifecycle()
-    val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
-    val searchIndex by viewModel.searchIndex.collectAsStateWithLifecycle()
+    val search by viewModel.searchSession.state.collectAsStateWithLifecycle()
 
     // 目录内当前章节位置：驱动翻页跨章与底栏上/下一章圆钮可用性（非系列只有当前一条 → 双向禁用）
     val tocIndex = toc.indexOfFirst { it.novelId == novelId }
@@ -268,8 +264,15 @@ fun ReaderRoute(
     var pageInfo by remember { mutableStateOf(0 to 0) }
     var barsVisible by remember { mutableStateOf(false) }
     var activePanel by remember(novelId) { mutableStateOf<ReaderPanel?>(null) }
-    var jumpToChar by remember { mutableStateOf<Int?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
+    var jumpToChar by remember(viewModel) { mutableStateOf<Int?>(null) }
+    val matchOffset = search.matches.getOrNull(search.index)
+    var searchJump by remember(viewModel, activePanel, search.query, matchOffset) {
+        mutableStateOf(matchOffset.takeIf { activePanel == ReaderPanel.SEARCH })
+    }
+    val onJumpHandled = {
+        jumpToChar = null
+        searchJump = null
+    }
 
     val readerFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -292,7 +295,7 @@ fun ReaderRoute(
     BackHandler(enabled = activePanel != null) { closePanel() }
     BackHandler(enabled = translation.enabled && activePanel == null) { viewModel.stopTranslation() }
 
-    // 底栏进度条跳转所需的跨页列表（正文内经 SideEffect 回写，仅排版变化时更新）
+    // 底栏只使用完整章节的页码，避免把首屏预览的边缘误当成章节边界。
     var chapterSpreads by remember { mutableStateOf<List<ReaderSpread>>(emptyList()) }
     val customFont = remember(prefs.customFontPath) {
         prefs.customFontPath.takeIf { it.isNotBlank() }?.let {
@@ -364,7 +367,7 @@ fun ReaderRoute(
             val ps = pagerStateRef.value
             if (ps != null && ps.currentPage > 0) {
                 readerScope.launch { ps.animateScrollToPage(ps.currentPage - 1, animationSpec = tween(220)) }
-            } else if (ps != null) {
+            } else if (ps != null && chapterSpreads.isNotEmpty()) {
                 onPrevChapterRequest()
             }
         }
@@ -376,7 +379,7 @@ fun ReaderRoute(
             val ps = pagerStateRef.value
             if (ps != null && ps.currentPage < ps.pageCount - 1) {
                 readerScope.launch { ps.animateScrollToPage(ps.currentPage + 1, animationSpec = tween(220)) }
-            } else if (ps != null) {
+            } else if (ps != null && chapterSpreads.isNotEmpty()) {
                 onNextChapterRequest()
             }
         }
@@ -635,94 +638,94 @@ fun ReaderRoute(
                                     prefs.fontWeight,
                                     prefs.paragraphIndent,
                                     prefs.letterSpacing,
-                                    // 阅读器主题文字色（NIGHT/DEEP_BLACK 下正文可读）
-                                    textColor = themeColors.text,
                                 )
                                 val restoreOffset = viewModel.restoreOffset
-
-                                if (prefs.pageMode == ReaderPageMode.SCROLL) {
-                                    // 行元素流：与分页模式共用同一排版引擎（行是元素，段落只是排版输入）
-                                    val elements = rememberReaderElements(
-                                        document = doc,
-                                        baseStyle = baseStyle,
-                                        paragraphSpacingEm = prefs.paragraphSpacing,
-                                        contentWidthDp = contentWidth,
-                                        imageHeightDp = readerImageHeight(contentWidth),
-                                    )
-                                    ScrollReaderContent(
-                                        elements = elements,
-                                        viewportHeight = constraints.maxHeight,
-                                        restoreCharOffset = restoreOffset,
-                                        jumpToChar = jumpToChar,
-                                        onPosition = viewModel::reportPosition,
-                                        onPageInfo = { c, t -> pageInfo = c to t },
-                                        onOpenImage = onOpenImage,
-                                        onJumpHandled = { jumpToChar = null },
-                                        modifier = Modifier
-                                            // 滚动模式非纸面页：内容整体避让状态栏（翻页/仿真才沉浸覆盖）
-                                            .statusBarsPadding()
-                                            .navigationBarsPadding()
-                                            .padding(bottom = READER_STATUS_BAR_HEIGHT),
-                                    )
-                                } else {
-                                    // 按列内容宽分页（双页时每页为半宽页）
-                                    val pages: List<ReaderPage> = rememberReaderPages(
-                                        document = doc,
-                                        baseStyle = baseStyle,
-                                        paragraphSpacingEm = prefs.paragraphSpacing,
-                                        contentWidthDp = contentWidth,
-                                        pageHeightDp = pageHeight,
-                                    )
-                                    // 两页配对成跨页：单页模式逐页包装（渲染整宽，行为与旧版一致），
-                                    // 双页模式两两配对（章节末页落单右半留白）
-                                    val spreads = remember(pages, layout.columns) {
-                                        buildSpreads(pages, layout.columns)
+                                val scrolling = prefs.pageMode == ReaderPageMode.SCROLL
+                                val chapter = rememberChapterLayout(
+                                    doc, restoreOffset, baseStyle, prefs.paragraphSpacing,
+                                    contentWidth, pageHeight, layout.columns, scrolling,
+                                )
+                                if (chapter == null) {
+                                    LoadingBox()
+                                    return@BoxWithConstraints
+                                }
+                                // 首屏窗口不是完整章节，页数、跨章操作和外部跳转必须等全章就绪。
+                                val spreads = chapter.spreads
+                                val pendingJump = (jumpToChar ?: searchJump).takeIf { chapter.complete }
+                                val reportPage: (Int, Int) -> Unit = { c, t ->
+                                    pageInfo = if (chapter.complete) c to t else 0 to 0
+                                }
+                                DisposableEffect(chapter, prefs.pageMode) {
+                                    chapterSpreads = if (chapter.complete) spreads else emptyList()
+                                    onDispose {
+                                        chapterSpreads = emptyList()
+                                        simTurnRef.value = null
                                     }
-                                    // 跨页列表提升到底栏进度条（仅排版变化时身份更新，不逐帧回写）
-                                    SideEffect { chapterSpreads = spreads }
-                                    val onSpreadPageChange: (Int, Int) -> Unit = { index, offset ->
-                                        viewModel.reportPosition(offset, index == spreads.lastIndex, scrolling = false)
-                                    }
-                                    if (prefs.pageMode == ReaderPageMode.SIMULATION) {
-                                        SimulationPageContent(
-                                            spreads = spreads,
-                                            columns = layout.columns,
-                                            pageHeight = pageHeight,
-                                            contentTopInset = statusBarTop,
-                                            backgroundColor = themeColors.background,
+                                }
+                                CompositionLocalProvider(LocalContentColor provides themeColors.text) {
+                                    if (scrolling) {
+                                        ScrollReaderContent(
+                                            items = chapter.items,
+                                            complete = chapter.complete,
+                                            viewportHeight = constraints.maxHeight,
                                             restoreCharOffset = restoreOffset,
-                                            jumpToChar = jumpToChar,
-                                            onPageChange = onSpreadPageChange,
-                                            onPageInfo = { c, t -> pageInfo = c to t },
+                                            jumpToChar = pendingJump,
+                                            onPosition = viewModel::reportPosition,
+                                            onPageInfo = reportPage,
                                             onOpenImage = onOpenImage,
-                                            barsVisible = controlsVisible,
-                                            onCloseBars = { setBarsVisible(false) },
-                                            onToggleBars = toggleBars,
-                                            onPrevChapterRequest = onPrevChapterRequest,
-                                            onNextChapterRequest = onNextChapterRequest,
-                                            onJumpHandled = { jumpToChar = null },
-                                            onBindTurnActions = { prev, next -> simTurnRef.value = prev to next },
+                                            onJumpHandled = onJumpHandled,
+                                            modifier = Modifier
+                                                // 滚动模式非纸面页：内容整体避让状态栏（翻页/仿真才沉浸覆盖）
+                                                .statusBarsPadding()
+                                                .navigationBarsPadding()
+                                                .padding(bottom = READER_STATUS_BAR_HEIGHT),
                                         )
                                     } else {
-                                        val pagerState = rememberPagerState(
-                                            initialPage = spreads.spreadIndexForChar(restoreOffset),
-                                            pageCount = { spreads.size },
-                                        )
-                                        LaunchedEffect(pagerState) {
-                                            pagerStateRef.value = pagerState
+                                        val onSpreadPageChange: (Int, Int) -> Unit = { index, offset ->
+                                            viewModel.reportPosition(offset, chapter.complete && index == spreads.lastIndex, scrolling = false)
                                         }
-                                        PagerReaderContent(
-                                            pagerState = pagerState,
-                                            spreads = spreads,
-                                            pageHeight = pageHeight,
-                                            contentTopInset = statusBarTop,
-                                            restoreCharOffset = restoreOffset,
-                                            jumpToChar = jumpToChar,
-                                            onPageChange = onSpreadPageChange,
-                                            onPageInfo = { c, t -> pageInfo = c to t },
-                                            onOpenImage = onOpenImage,
-                                            onJumpHandled = { jumpToChar = null },
-                                        )
+                                        if (prefs.pageMode == ReaderPageMode.SIMULATION) {
+                                            SimulationPageContent(
+                                                spreads = spreads,
+                                                columns = layout.columns,
+                                                pageHeight = pageHeight,
+                                                contentTopInset = statusBarTop,
+                                                backgroundColor = themeColors.background,
+                                                restoreCharOffset = restoreOffset,
+                                                jumpToChar = pendingJump,
+                                                onPageChange = onSpreadPageChange,
+                                                onPageInfo = reportPage,
+                                                onOpenImage = onOpenImage,
+                                                barsVisible = controlsVisible,
+                                                onCloseBars = { setBarsVisible(false) },
+                                                onToggleBars = toggleBars,
+                                                onPrevChapterRequest = { if (chapter.complete) onPrevChapterRequest() },
+                                                onNextChapterRequest = { if (chapter.complete) onNextChapterRequest() },
+                                                onJumpHandled = onJumpHandled,
+                                                onBindTurnActions = { prev, next -> simTurnRef.value = prev to next },
+                                            )
+                                        } else {
+                                            val pagerState = rememberPagerState(
+                                                initialPage = spreads.spreadIndexForChar(restoreOffset),
+                                                pageCount = { spreads.size },
+                                            )
+                                            DisposableEffect(pagerState) {
+                                                pagerStateRef.value = pagerState
+                                                onDispose { pagerStateRef.value = null }
+                                            }
+                                            PagerReaderContent(
+                                                pagerState = pagerState,
+                                                spreads = spreads,
+                                                pageHeight = pageHeight,
+                                                contentTopInset = statusBarTop,
+                                                restoreCharOffset = restoreOffset,
+                                                jumpToChar = pendingJump,
+                                                onPageChange = onSpreadPageChange,
+                                                onPageInfo = reportPage,
+                                                onOpenImage = onOpenImage,
+                                                onJumpHandled = onJumpHandled,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -811,12 +814,10 @@ fun ReaderRoute(
         }
 
         // 底栏进度胶囊：翻页/仿真按跨页页码显示与跳转，滚动模式按全章百分比跳字符
-        val progressFraction = if (prefs.pageMode == ReaderPageMode.SCROLL) {
-            percentage / 100f
-        } else if (pageInfo.second > 0) {
+        val progressFraction = if (prefs.pageMode != ReaderPageMode.SCROLL && pageInfo.second > 0) {
             (pageInfo.first + 0.5f) / pageInfo.second
         } else {
-            0f
+            percentage / 100f
         }
         val onProgressSeek: (Float) -> Unit = { f ->
             if (prefs.pageMode != ReaderPageMode.SCROLL && chapterSpreads.isNotEmpty()) {
@@ -858,15 +859,13 @@ fun ReaderRoute(
                 tocContent = { enabled -> tocPanel(enabled, false) },
                 searchContent = { enabled ->
                     ReaderSearchPanel(
-                        query = searchQuery,
-                        onQueryChange = {
-                            searchQuery = it
-                            viewModel.searchText(it)
-                        },
-                        matchCount = searchResults.size,
-                        searchIndex = searchIndex,
-                        onPrev = { viewModel.setSearchIndex(searchIndex - 1) },
-                        onNext = { viewModel.setSearchIndex(searchIndex + 1) },
+                        query = search.query,
+                        onQueryChange = viewModel.searchSession::search,
+                        pending = search.pending,
+                        matchCount = search.matches.size,
+                        searchIndex = search.index,
+                        onPrev = { viewModel.searchSession.move(-1) },
+                        onNext = { viewModel.searchSession.move(1) },
                         themeColors = themeColors,
                         enabled = enabled,
                     )
@@ -955,12 +954,6 @@ fun ReaderRoute(
                 .navigationBarsPadding()
                 .padding(bottom = Spacing.sm),
         )
-    }
-
-    val matchOffset = searchResults.getOrNull(searchIndex)
-    val isSearchOpen = activePanel == ReaderPanel.SEARCH
-    LaunchedEffect(isSearchOpen, searchQuery, matchOffset) {
-        if (isSearchOpen && matchOffset != null) jumpToChar = matchOffset
     }
 
     if (confirmingTranslation) {

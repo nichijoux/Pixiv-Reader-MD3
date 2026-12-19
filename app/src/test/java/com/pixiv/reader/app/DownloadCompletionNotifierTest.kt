@@ -2,12 +2,13 @@ package com.pixiv.reader.app
 
 import com.pixiv.reader.app.download.DownloadNotificationSink
 import com.pixiv.reader.app.download.DownloadProgressState
-import com.pixiv.reader.app.download.DownloadTaskKey
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.dao.DownloadStatusRow
+import com.pixiv.reader.core.database.dao.DownloadTaskKey
+import com.pixiv.reader.core.database.dao.DownloadWithProgress
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
@@ -15,6 +16,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -50,8 +52,17 @@ class DownloadCompletionNotifierTest {
     private class FakeDao(private val snapshotsFlow: Flow<List<DownloadStatusRow>>) : DownloadEntryDao {
         constructor(snapshots: List<List<DownloadStatusRow>>) : this(flowOf(*snapshots.toTypedArray()))
 
-        override fun observeAll(): Flow<List<DownloadEntryEntity>> = throw UnsupportedOperationException()
-        override fun observeAllStatuses(): Flow<List<DownloadStatusRow>> = snapshotsFlow
+        private var latest = emptyList<DownloadStatusRow>()
+        override suspend fun activeStandaloneEntries(): List<DownloadEntryEntity> = error("unused")
+        override fun observeActiveStatuses() = snapshotsFlow.map { rows ->
+            latest = rows
+            rows.filter { it.activeBatchId == null && it.status in listOf("pending", "downloading") }
+        }
+        override suspend fun terminalStatus(type: String, targetId: Long, format: String, scopeKey: String) =
+            latest.singleOrNull {
+                it.targetType == type && it.targetId == targetId && it.format == format && it.scopeKey == scopeKey &&
+                    it.activeBatchId == null && it.status in listOf("done", "failed")
+            }
         override fun observeStatuses(targetType: String, targetId: Long): Flow<List<String>> =
             throw UnsupportedOperationException()
         override fun observeStatus(
@@ -62,8 +73,7 @@ class DownloadCompletionNotifierTest {
         ): Flow<String?> = throw UnsupportedOperationException()
         override suspend fun orphanBatchIds(): List<Long> = emptyList()
         override suspend fun detachCompleted(batchId: Long) = Unit
-        override suspend fun getDone(): List<DownloadEntryEntity> = throw UnsupportedOperationException()
-        override suspend fun get(type: String, targetId: Long, format: String, scopeKey: String): DownloadEntryEntity? =
+        override suspend fun getWithProgress(type: String, targetId: Long, format: String, scopeKey: String): DownloadWithProgress? =
             throw UnsupportedOperationException()
         override suspend fun upsert(entity: DownloadEntryEntity) = throw UnsupportedOperationException()
         override suspend fun updateProgress(
@@ -71,8 +81,8 @@ class DownloadCompletionNotifierTest {
             targetId: Long,
             format: String,
             progress: Int,
-            updatedAt: Long,
             scopeKey: String,
+            activeBatchId: Long?,
         ) = throw UnsupportedOperationException()
         override suspend fun delete(entity: DownloadEntryEntity) = throw UnsupportedOperationException()
         override suspend fun deleteIfUnowned(type: String, targetId: Long, format: String, scopeKey: String): Int =
@@ -87,16 +97,7 @@ class DownloadCompletionNotifierTest {
             scopeKey: String,
             batchId: Long,
         ): Int = throw UnsupportedOperationException()
-        override suspend fun markFailedForBatchItem(
-            type: String,
-            targetId: Long,
-            format: String,
-            scopeKey: String,
-            batchId: Long,
-            updatedAt: Long,
-        ): Int = throw UnsupportedOperationException()
-        override suspend fun clearActiveBatchId(type: String, targetId: Long, format: String, scopeKey: String) =
-            throw UnsupportedOperationException()
+        override suspend fun clearInactiveProgress() = error("unused")
     }
 
     private class FakeBatchDao(
@@ -105,7 +106,7 @@ class DownloadCompletionNotifierTest {
         val notifiedGenerations = mutableMapOf<Long, Int>()
 
         override fun observeVisibleBatchesForAccount(ownerAccountId: Long): Flow<List<BatchDownloadEntity>> = batchesFlow
-        override fun observeAllBatches(): Flow<List<BatchDownloadEntity>> = batchesFlow
+        override fun observeNotificationBatches(): Flow<List<BatchDownloadEntity>> = batchesFlow
         override fun observeActiveByLockKey(lockKey: String): Flow<BatchDownloadEntity?> = throw UnsupportedOperationException()
         override suspend fun getBatch(id: Long): BatchDownloadEntity? = null
         override suspend fun getActiveBatches(): List<BatchDownloadEntity> = emptyList()
@@ -128,12 +129,14 @@ class DownloadCompletionNotifierTest {
         override suspend fun dismissBatchForAccount(batchId: Long, ownerAccountId: Long, updatedAt: Long) = Unit
         override suspend fun deleteBatch(batchId: Long) = Unit
         override suspend fun insertItemsIgnore(items: List<BatchDownloadItemEntity>): List<Long> = emptyList()
-        override suspend fun getItems(batchId: Long): List<BatchDownloadItemEntity> = emptyList()
+        override suspend fun artifactKeys(batchId: Long): List<String> = emptyList()
         override suspend fun getNextPendingItem(batchId: Long): BatchDownloadItemEntity? = null
         override suspend fun countItems(batchId: Long): Int = 0
         override suspend fun countItemsByStatus(batchId: Long, status: String): Int = 0
         override suspend fun maxOrderIndex(batchId: Long): Int? = null
-        override suspend fun updateItem(item: BatchDownloadItemEntity) = Unit
+        override suspend fun updateUnfinishedItem(
+            batchId: Long, itemId: Long, status: String, attemptCount: Int, lastError: String?, now: Long,
+        ): Int = error("unused")
         override suspend fun resetRunningItemsToPending(batchId: Long, updatedAt: Long): Int = 0
         override suspend fun markUnfinishedItemsCancelled(batchId: Long, updatedAt: Long): Int = 0
         override suspend fun resetFailedItemsToPending(batchId: Long, updatedAt: Long): Int = 0
@@ -218,6 +221,22 @@ class DownloadCompletionNotifierTest {
         assertEquals(MessageType.SUCCESS, events[0].type)
         assertTrue(events[0].args.contains("t1"))
         assertTrue(sink.results.isEmpty())
+    }
+
+    @Test
+    fun `三项并发进度只在离开队列时通知一次并忽略取消和转入批次`() {
+        val active = (1L..3L).map { row(it, "downloading") }
+        val events = collectForegroundEvents(
+            buildList {
+                for (step in 1..30) add(active.map { it.copy(progress = step) })
+                add(listOf(row(1, "done"), row(2, "failed"), row(3, "downloading", activeBatchId = 42)))
+                add(listOf(row(1, "done"), row(2, "failed"), row(3, "done")))
+                add(listOf(row(4, "pending")))
+                add(emptyList())
+            },
+        )
+        assertEquals(listOf(MessageType.SUCCESS, MessageType.ERROR), events.map { it.type })
+        assertEquals(listOf("t1", "t2"), events.map { it.args.single() })
     }
 
     @Test

@@ -19,6 +19,9 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+// 为旧版 SQLite 的绑定参数上限留出其他条件的位置。
+private const val IMPORT_KEY_BATCH = 500
+
 data class BackupSummary(
     val historyCount: Int,
     val readLaterCount: Int,
@@ -96,19 +99,25 @@ class LocalDataBackupManager @Inject constructor(
             database.withTransaction {
                 if (historyEntities.isNotEmpty()) {
                     val local = browseHistoryDao.latestTimestamps().associate { (it.targetType to it.targetId) to it.timestamp }
-                    historyEntities.newerRecords(local, { it.targetType to it.targetId }, { it.viewedAt })
-                        .forEach { browseHistoryDao.replaceTop(it) }
+                    val changed = historyEntities.newerRecords(local, { it.targetType to it.targetId }, { it.viewedAt })
+                    val existing = changed.asSequence().filter { (it.targetType to it.targetId) in local }
+                        .groupBy({ it.targetType }, { it.targetId })
+                    for ((type, ids) in existing) {
+                        for (keys in ids.chunked(IMPORT_KEY_BATCH)) browseHistoryDao.deleteByTargets(type, keys)
+                    }
+                    if (changed.isNotEmpty()) browseHistoryDao.upsertAll(changed)
                 }
                 if (readLaterEntities.isNotEmpty()) {
                     val local = readLaterDao.latestTimestamps().associate { (it.targetType to it.targetId) to it.timestamp }
-                    readLaterEntities.newerRecords(local, { it.targetType to it.targetId }, { it.addedAt })
-                        .forEach { readLaterDao.replaceTop(it) }
+                    val changed = readLaterEntities.newerRecords(local, { it.targetType to it.targetId }, { it.addedAt })
+                    if (changed.isNotEmpty()) readLaterDao.upsertAll(changed)
                 }
                 if (searchEntities.isNotEmpty()) {
-                    val local = searchHistoryDao.getAll().groupBy { it.keyword }
-                        .mapValues { (_, rows) -> rows.maxOf { it.searchedAt } }
-                    searchEntities.newerRecords(local, { it.keyword }, { it.searchedAt })
-                        .forEach { searchHistoryDao.replaceTop(it) }
+                    val local = searchHistoryDao.latestTimestamps().associate { it.keyword to it.timestamp }
+                    val changed = searchEntities.newerRecords(local, { it.keyword }, { it.searchedAt })
+                    val existing = changed.asSequence().map { it.keyword }.filter { it in local }
+                    for (keys in existing.chunked(IMPORT_KEY_BATCH)) searchHistoryDao.deleteByKeywords(keys)
+                    if (changed.isNotEmpty()) searchHistoryDao.upsertAll(changed)
                 }
                 if (progressEntities.isNotEmpty()) readingProgressDao.mergeOnlineProgress(progressEntities)
                 doc.preferences?.let { userPreferences.importBackupSnapshot(it) }

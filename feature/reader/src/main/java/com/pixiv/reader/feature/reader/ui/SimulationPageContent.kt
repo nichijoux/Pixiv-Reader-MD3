@@ -103,7 +103,7 @@ fun SimulationPageContent(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val currentIndex = remember { mutableIntStateOf(0) }
+    val currentIndex = remember { mutableIntStateOf(spreads.spreadIndexForChar(restoreCharOffset)) }
     val anchor = remember { ReaderAnchor(restoreCharOffset) }
     // pointerInput 内部读取最新列表、工具栏可见性与回调，防止目录异步加载或重排后捕获陈旧闭包。
     val currentSpreads by rememberUpdatedState(spreads)

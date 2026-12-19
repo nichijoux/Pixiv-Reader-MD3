@@ -167,7 +167,9 @@ class IllustWorkExecutor @Inject constructor(
                 if (overall - lastWritten >= 1 && (now - lastWriteAt >= PROGRESS_THROTTLE_MS || overall == nextBase)) {
                     lastWritten = overall
                     lastWriteAt = now
-                    downloadEntryDao.updateProgress(IllustDownloadWorker.TARGET_TYPE, illust.id, "", overall)
+                    downloadEntryDao.updateProgress(
+                        IllustDownloadWorker.TARGET_TYPE, illust.id, "", overall, activeBatchId = activeBatchId,
+                    )
                 }
             },
         ).getOrThrow()

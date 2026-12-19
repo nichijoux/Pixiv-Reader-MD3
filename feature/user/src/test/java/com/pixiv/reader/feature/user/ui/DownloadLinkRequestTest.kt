@@ -45,6 +45,23 @@ class DownloadLinkRequestTest {
     }
 
     @Test
+    fun `导出不受当前六十条可见窗口限制`() {
+        val all = List(170) { index -> first.copy(targetId = index.toLong(), title = "作品 $index") }
+        val filter = DownloadListFilter(DownloadQueueFilter.DONE, "作品 16", "MP4")
+        val request = DownloadLinkRequest(true, all, filter)
+        assertEquals(listOf(16L) + (160L..169L), request.targets().map { it.targetId })
+        assertEquals(all, request.targets(includeAll = true))
+    }
+
+    @Test
+    fun `旧版作者可以从转义的小说快照中匹配且忽略损坏快照`() {
+        val legacy = DownloadEntryEntity(13L, "novel", format = "TXT", payloadJson = """{"authorName":"\u4f5c\u8005"}""")
+        val damaged = legacy.copy(targetId = 14L, payloadJson = "{作者")
+        val filter = DownloadListFilter(DownloadQueueFilter.ALL, "作者", null)
+        assertEquals(listOf(legacy), filter.select(listOf(legacy, damaged)))
+    }
+
+    @Test
     fun `后台下载更新不改变待确认范围`() {
         val records = entries.toMutableList()
         val filter = DownloadListFilter(DownloadQueueFilter.DONE, "Artist", "MP4")

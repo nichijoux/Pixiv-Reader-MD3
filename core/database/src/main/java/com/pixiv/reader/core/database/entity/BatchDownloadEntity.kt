@@ -17,6 +17,8 @@ import androidx.room.PrimaryKey
             unique = true,
             name = "index_batch_download_activeLockKey",
         ),
+        Index("ownerAccountId", "dismissed"),
+        Index("updatedAt"),
     ],
 )
 data class BatchDownloadEntity(

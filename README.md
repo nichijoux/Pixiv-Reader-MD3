@@ -44,7 +44,7 @@
 | UI | Jetpack Compose（Material 3 Expressive） |
 | 架构 | 单 Activity + Compose Navigation（类型安全路由），MVVM |
 | DI | Hilt |
-| 数据 | Room（v9）、DataStore（启动偏好与 JSON 备份快照）、MMKV（多账号会话） |
+| 数据 | Room（v10）、DataStore（启动偏好与 JSON 备份快照）、MMKV（多账号会话） |
 | 网络 | Retrofit / OkHttp / Gson（`lib:pixivapi` 为 vendor 的 pixiv API 封装模块） |
 | 后台 | WorkManager（下载、导出、定时换壁纸、小组件刷新） |
 | 解析 | jsoup；PDFBox（PDF 导出）；Android-OpenCC（简繁转换） |

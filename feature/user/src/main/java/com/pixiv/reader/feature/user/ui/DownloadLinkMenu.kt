@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,10 @@ import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // 打开确认框时固定原始列表和筛选条件，后台下载状态变化不得改变用户确认的范围。
 internal class DownloadLinkRequest(
@@ -56,16 +61,35 @@ internal class DownloadLinkRequest(
 
 @Composable
 internal fun DownloadLinkMenu(
-    entries: List<DownloadEntryEntity>,
+    snapshot: suspend () -> List<DownloadEntryEntity>,
     filter: DownloadListFilter,
     collect: suspend (List<DownloadEntryEntity>) -> DownloadLinks,
     notify: (String, NotificationType) -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
     var expanded by remember { mutableStateOf(false) }
+    var opening by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<DownloadLinkRequest?>(null) }
+    fun open(share: Boolean) {
+        expanded = false
+        if (opening) return
+        opening = true
+        scope.launch {
+            try {
+                pending = withContext(Dispatchers.Default) { DownloadLinkRequest(share, snapshot(), filter) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                notify(resources.getString(R.string.downloads_export_links_failed), NotificationType.Error)
+            } finally {
+                opening = false
+            }
+        }
+    }
     Box {
-        IconButton(onClick = { expanded = true }) {
+        IconButton(onClick = { expanded = true }, enabled = !opening) {
             Icon(Icons.Filled.Link, contentDescription = stringResource(R.string.downloads_export_links_title))
         }
         DropdownMenu(
@@ -77,29 +101,22 @@ internal fun DownloadLinkMenu(
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.downloads_export_links_copy)) },
                 leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
-                onClick = {
-                    expanded = false
-                    pending = DownloadLinkRequest(false, entries, filter)
-                },
+                onClick = { open(share = false) },
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.downloads_export_links_share)) },
                 leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
-                onClick = {
-                    expanded = false
-                    pending = DownloadLinkRequest(true, entries, filter)
-                },
+                onClick = { open(share = true) },
             )
         }
     }
 
     val request = pending ?: return
-    val resources = LocalResources.current
     var includeAll by remember(request) { mutableStateOf(false) }
     val selectedAll = includeAll
     var result by remember(request, selectedAll) { mutableStateOf<DownloadLinks?>(null) }
     LaunchedEffect(request, selectedAll) {
-        result = collect(request.targets(selectedAll))
+        result = collect(withContext(Dispatchers.Default) { request.targets(selectedAll) })
     }
     val links = result
     ConfirmDialog(

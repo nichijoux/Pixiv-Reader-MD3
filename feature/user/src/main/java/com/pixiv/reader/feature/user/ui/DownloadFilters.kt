@@ -36,7 +36,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.feature.user.R
-import com.pixiv.reader.feature.user.data.restoreNovelCardData
+import com.pixiv.reader.feature.user.data.matchesDownloadQuery
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
@@ -53,14 +53,12 @@ import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.resolveAccent
 
-internal enum class DownloadQueueFilter(val labelRes: Int) {
-    ALL(R.string.downloads_queue_all),
-    ACTIVE(R.string.downloads_queue_active),
-    FAILED(R.string.downloads_queue_failed),
-    DONE(R.string.downloads_queue_done),
+internal enum class DownloadQueueFilter(val labelRes: Int, val priority: Int?) {
+    ALL(R.string.downloads_queue_all, null),
+    ACTIVE(R.string.downloads_queue_active, 0),
+    FAILED(R.string.downloads_queue_failed, 1),
+    DONE(R.string.downloads_queue_done, 2),
 }
-
-internal val DOWNLOAD_TARGET_TYPES = setOf("illust", "ugoira", "novel")
 
 internal data class DownloadListFilter(
     val queue: DownloadQueueFilter,
@@ -72,12 +70,7 @@ internal data class DownloadListFilter(
     fun select(entries: List<DownloadEntryEntity>): List<DownloadEntryEntity> {
         if (!active) return entries
         return entries.filter { entry ->
-            val matchesStatus = when (queue) {
-                DownloadQueueFilter.ALL -> true
-                DownloadQueueFilter.ACTIVE -> downloadQueuePriority(entry.status) == 0
-                DownloadQueueFilter.FAILED -> entry.status == DownloadEntryEntity.STATUS_FAILED
-                DownloadQueueFilter.DONE -> entry.status == DownloadEntryEntity.STATUS_DONE
-            }
+            val matchesStatus = queue.priority == null || downloadQueuePriority(entry.status) == queue.priority
             matchesStatus && (format == null || entry.format == format) && entry.matchesDownloadQuery(query)
         }
     }
@@ -87,22 +80,6 @@ internal fun downloadQueuePriority(status: String): Int = when (DownloadStatus.f
     DownloadStatus.PENDING, DownloadStatus.DOWNLOADING -> 0
     DownloadStatus.FAILED -> 1
     DownloadStatus.DONE -> 2
-}
-
-internal fun availableDownloadFormats(entries: List<DownloadEntryEntity>): List<String> = entries
-    .asSequence()
-    .map { it.format }
-    .distinct()
-    .sorted()
-    .toList()
-
-internal fun DownloadEntryEntity.matchesDownloadQuery(query: String): Boolean {
-    if (query.isEmpty() || title?.contains(query, ignoreCase = true) == true ||
-        authorName?.contains(query, ignoreCase = true) == true || authorId?.toString() == query
-    ) return true
-    if (targetType != "novel" || payloadJson == null) return false
-    val card = restoreNovelCardData(payloadJson, fallbackId = targetId, fallbackTitle = title, fallbackCoverUrl = coverUrl)
-    return card.title.contains(query, ignoreCase = true) || card.authorName.contains(query, ignoreCase = true)
 }
 
 @Composable

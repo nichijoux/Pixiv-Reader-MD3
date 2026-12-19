@@ -18,28 +18,13 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.pixiv.reader.app.MainActivity
 import com.pixiv.reader.app.R
-import com.pixiv.reader.core.database.dao.DownloadStatusRow
+import com.pixiv.reader.core.database.dao.DownloadTaskKey
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.download.BatchDownloadSpec
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/** 下载通知去重键，与数据库复合主键一致。 */
-data class DownloadTaskKey(
-    val targetType: String,
-    val targetId: Long,
-    val format: String,
-    val scopeKey: String,
-) {
-    constructor(row: DownloadStatusRow) : this(
-        targetType = row.targetType,
-        targetId = row.targetId,
-        format = row.format,
-        scopeKey = row.scopeKey,
-    )
-}
 
 data class DownloadProgressState(
     val activeCount: Int,

@@ -91,8 +91,7 @@ class UserBatchDownloadWorker(
                 return Result.success()
             }
 
-            val existingItems = batchDao.getItems(batchId)
-            val seenKeys = existingItems.mapTo(mutableSetOf()) { it.artifactKey }
+            val seenKeys = batchDao.artifactKeys(batchId).toMutableSet()
             val visitedUrls = mutableSetOf<String>()
             var nextOrderIndex = (batchDao.maxOrderIndex(batchId) ?: -1) + 1
             var currentPhase = batch.scanPhase.ifBlank { UserWorksPaginator.initialPhase(spec) }

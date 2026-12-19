@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +33,7 @@ import com.pixiv.reader.feature.reader.R
 internal fun ReaderSearchPanel(
     query: String,
     onQueryChange: (String) -> Unit,
+    pending: Boolean,
     matchCount: Int,
     searchIndex: Int,
     onPrev: () -> Unit,
@@ -69,17 +71,25 @@ internal fun ReaderSearchPanel(
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = when {
-                        query.isBlank() -> stringResource(R.string.reader_search_prompt)
-                        matchCount == 0 -> stringResource(R.string.reader_search_empty)
-                        searchIndex >= 0 -> stringResource(R.string.reader_search_position, searchIndex + 1, matchCount)
-                        else -> stringResource(R.string.reader_search_total, matchCount)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = themeColors.secondary,
-                    modifier = Modifier.weight(1f),
-                )
+                if (pending) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.weight(1f),
+                        color = themeColors.secondary,
+                        trackColor = themeColors.divider,
+                    )
+                } else {
+                    Text(
+                        text = when {
+                            query.isBlank() -> stringResource(R.string.reader_search_prompt)
+                            matchCount == 0 -> stringResource(R.string.reader_search_empty)
+                            searchIndex >= 0 -> stringResource(R.string.reader_search_position, searchIndex + 1, matchCount)
+                            else -> stringResource(R.string.reader_search_total, matchCount)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = themeColors.secondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 IconButton(onClick = onPrev, enabled = enabled && searchIndex > 0, colors = iconColors) {
                     Icon(Icons.Filled.ArrowUpward, stringResource(R.string.reader_search_previous_match))
                 }

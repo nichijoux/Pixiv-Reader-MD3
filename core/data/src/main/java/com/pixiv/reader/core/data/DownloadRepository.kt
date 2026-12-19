@@ -4,6 +4,8 @@ import com.google.gson.JsonParser
 import com.pixiv.reader.core.common.download.DownloadPageScope
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
+import com.pixiv.reader.core.database.dao.DownloadListDao
+import com.pixiv.reader.core.database.dao.DownloadTaskKey
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.model.toPages
@@ -11,22 +13,56 @@ import com.pixiv.reader.core.network.session.PixivRepository
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.withContext
 
 class DownloadRepository @Inject constructor(
     private val entries: DownloadEntryDao,
+    private val lists: DownloadListDao,
     private val batches: BatchDownloadDao,
     private val pixivRepository: PixivRepository,
 ) {
     private val owner = pixivRepository.pixivApi.session.loggedInUid
 
     // 本地文件跨账号共享，批次按创建页面时的账号隔离。
-    fun entries() = entries.observeAll()
+    fun formats() = lists.observeFormats().distinctUntilChanged()
+
+    fun progress() = lists.observeProgress()
+        .map { rows -> rows.associate { DownloadTaskKey(it) to it.progress } }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun entries(
+        types: List<String>,
+        format: String?,
+        priority: Int?,
+        limit: Int,
+        matches: ((DownloadEntryEntity) -> Boolean)? = null,
+    ): Flow<DownloadWindow> {
+        require(limit > 0)
+        val chunkSize = if (matches == null) limit + 1 else 256
+        return lists.observePage(types, format, priority, chunkSize).mapLatest { first ->
+            val rows = if (matches == null) first else {
+                searchDownloadWindow(first, chunkSize, limit, matches) { offset ->
+                    lists.page(types, format, priority, chunkSize, offset)
+                }
+            }
+            DownloadWindow(rows.take(limit), limit, rows.size > limit)
+        }.flowOn(Dispatchers.Default)
+    }
+
+    suspend fun linkSnapshot(): List<DownloadEntryEntity> =
+        lists.page(listOf("illust", "ugoira"), format = null, priority = null, limit = -1)
 
     fun visibleBatches(): Flow<List<BatchDownloadEntity>> =
         if (owner > 0L) batches.observeVisibleBatchesForAccount(owner) else flowOf(emptyList())

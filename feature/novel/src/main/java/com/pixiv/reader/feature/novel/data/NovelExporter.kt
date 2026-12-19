@@ -212,15 +212,20 @@ class NovelExporter @Inject constructor(
             if (novels.isEmpty()) error(context.getString(R.string.novel_export_series_empty))
             val selected = selectExportChapters(novels, chapterIds)
                 ?: error(context.getString(R.string.novel_export_no_chapters))
+            var lastProgress = 0
             selected.mapIndexed { index, chapter ->
                 val pair = loadChapterCached(cache, chapter.id, index)
-                updateProgress(novelId, format, seriesId, ((index + 1) * 100) / selected.size, scopeKey, activeBatchId)
+                val progress = ((index + 1) * 100) / selected.size
+                if (progress != lastProgress) {
+                    updateProgress(novelId, format, progress, scopeKey, activeBatchId)
+                    lastProgress = progress
+                }
                 pair
             }
         } else {
             listOf(
                 loadChapterCached(cache, novelId, 0).also {
-                    updateProgress(novelId, format, seriesId, 100, scopeKey, activeBatchId)
+                    updateProgress(novelId, format, 100, scopeKey, activeBatchId)
                 },
             )
         }
@@ -304,19 +309,18 @@ class NovelExporter @Inject constructor(
     private suspend fun updateProgress(
         novelId: Long,
         format: NovelExportFormat,
-        seriesId: Long?,
         progress: Int,
-        scopeKey: String = "",
-        activeBatchId: Long? = null,
-    ) = upsertIndex(
-        novelId = novelId,
-        format = format,
-        seriesId = seriesId,
-        status = DownloadEntryEntity.STATUS_DOWNLOADING,
-        progress = progress,
-        scopeKey = scopeKey,
-        activeBatchId = activeBatchId,
-    )
+        scopeKey: String,
+        activeBatchId: Long?,
+    ) {
+        try {
+            downloadEntryDao.updateProgress("novel", novelId, format.name, progress, scopeKey, activeBatchId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "更新小说下载进度失败 novelId=$novelId", e)
+        }
+    }
 
     private suspend fun upsertIndex(
         novelId: Long,
@@ -341,8 +345,7 @@ class NovelExporter @Inject constructor(
         strict: Boolean = false,
     ) {
         val action: suspend () -> Unit = {
-            // 进度和失败状态传入的展示字段为 null：
-            // 与现有行合并防 REPLACE 抹掉卡片快照（待同步→下载中卡片不闪空）；终态字段齐全，合并不生效
+            // 开始和失败时没有完整展示字段，保留原卡片快照。
             val existing = downloadEntryDao.get("novel", novelId, format.name, scopeKey)
             downloadEntryDao.upsert(
                 DownloadEntryEntity(

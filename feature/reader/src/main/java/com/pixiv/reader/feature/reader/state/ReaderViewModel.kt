@@ -27,7 +27,6 @@ import com.pixiv.reader.core.network.translate.TextTranslator
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.model.percentageAt
 import com.pixiv.reader.feature.reader.R
-import com.pixiv.reader.feature.reader.data.NovelTextSearch
 import com.pixiv.reader.feature.reader.data.ReaderChapterCache
 import com.pixiv.reader.feature.reader.data.ReaderSessionCaches
 import com.pixiv.reader.feature.reader.data.loadLocalDocument
@@ -177,7 +176,7 @@ class ReaderViewModel @Inject constructor(
     /**
      * 渲染用正文：只换字符，NovelDocument 的 startChar/endChar/textLength 与 fullText 保留原值——
      * 阅读进度与搜索锚点不随转换漂移。document 就绪时先发原文再发转换结果（否则转换期
-     * stateIn 缓存 null 会落入空白态），结果按 (novelId, mode) 缓存。
+     * stateIn 缓存 null 会落入空白态），结果按当前原文和转换模式缓存。
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     val displayDocument: StateFlow<NovelDocument?> =
@@ -191,7 +190,8 @@ class ReaderViewModel @Inject constructor(
                     mode == 0 -> flowOf(doc)
                     else -> flow {
                         emit(doc) // 先显示原文，避免转换空窗
-                        emit(documentConverter.convert(doc, mode))
+                        val conversion = currentCoroutineContext()
+                        emit(documentConverter.convert(doc, mode) { conversion.ensureActive() })
                     }.flowOn(Dispatchers.Default)
                 }
             }
@@ -205,11 +205,9 @@ class ReaderViewModel @Inject constructor(
     private val _tocLoading = MutableStateFlow(false)
     val tocLoading: StateFlow<Boolean> = _tocLoading.asStateFlow()
 
-    private val _searchResults = MutableStateFlow<List<Int>>(emptyList())
-    val searchResults: StateFlow<List<Int>> = _searchResults.asStateFlow()
-
-    private val _searchIndex = MutableStateFlow(-1)
-    val searchIndex: StateFlow<Int> = _searchIndex.asStateFlow()
+    internal val searchSession = ReaderSearchSession(viewModelScope) {
+        (_loadState.value as? ReaderLoadState.Ready)?.document
+    }
 
     // ── 阅读进度 ──
     private val progress = ReaderProgress()
@@ -592,8 +590,6 @@ class ReaderViewModel @Inject constructor(
     }
     fun onFollowSystemChange(value: Boolean) = updatePref(value, { copy(followSystem = it) }) { setReaderFollowSystem(it) }
 
-    // ── 目录 / 搜索 ──
-
     private fun mapSeriesToc(novels: List<Novel>): List<ReaderTocItem> {
         val untitled = context.getString(R.string.reader_untitled)
         return novels.map { ReaderTocItem(it.title ?: untitled, it.id, 0) }
@@ -664,27 +660,6 @@ class ReaderViewModel @Inject constructor(
                         }
                 }
             }
-    }
-
-    fun searchText(query: String) {
-        val text = (_loadState.value as? ReaderLoadState.Ready)?.document?.fullText ?: return
-        if (query.isBlank()) {
-            _searchResults.value = emptyList()
-            _searchIndex.value = -1
-            return
-        }
-        val results = NovelTextSearch.search(text, query)
-        _searchResults.value = results
-        _searchIndex.value = if (results.isNotEmpty()) 0 else -1
-    }
-
-    fun setSearchIndex(index: Int) {
-        if (index in _searchResults.value.indices) _searchIndex.value = index
-    }
-
-    fun clearSearch() {
-        _searchResults.value = emptyList()
-        _searchIndex.value = -1
     }
 
     // ── 自定义字体 / 跟随系统 ──

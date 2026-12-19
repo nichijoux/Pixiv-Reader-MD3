@@ -3,12 +3,12 @@ package com.pixiv.reader.app
 import com.pixiv.reader.app.download.DownloadNotificationManager
 import com.pixiv.reader.app.download.DownloadNotificationSink
 import com.pixiv.reader.app.download.DownloadProgressState
-import com.pixiv.reader.app.download.DownloadTaskKey
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.dao.DownloadStatusRow
+import com.pixiv.reader.core.database.dao.DownloadTaskKey
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import java.util.concurrent.atomic.AtomicBoolean
@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -59,7 +60,6 @@ class DownloadCompletionNotifier internal constructor(
     private var notifierScope: CoroutineScope? = null
     private var trailingFlushJob: Job? = null
 
-    private var initialized = false
     private var previousRows: Map<DownloadTaskKey, DownloadStatusRow> = emptyMap()
     private var lastShownState: DownloadProgressState? = null
     private var lastShownAtMs: Long = 0L
@@ -80,13 +80,13 @@ class DownloadCompletionNotifier internal constructor(
         notifierScope = scope
         notificationSink.ensureChannels()
         scope.launch {
-            downloadEntryDao.observeAllStatuses().collect { rows ->
+            downloadEntryDao.observeActiveStatuses().distinctUntilChanged().collect { rows ->
                 handleSnapshot(rows, scope)
             }
         }
         batchDownloadDao?.let { dao ->
             scope.launch {
-                dao.observeAllBatches().collect { batches ->
+                dao.observeNotificationBatches().collect { batches ->
                     handleBatchSnapshot(batches, dao)
                 }
             }
@@ -109,37 +109,32 @@ class DownloadCompletionNotifier internal constructor(
         scope: CoroutineScope? = null,
     ) {
         mutex.withLock {
-            // 仅处理普通单作品任务；在途批次条目（activeBatchId != null）走独立批次通道防混叠与刷屏
-            val regularRows = rows.filter { it.activeBatchId == null }
-            // 首快照仅建立终态对比基线，避免冷启动对历史已完成/失败条目重复提醒
-            if (initialized) {
-                regularRows.forEach { row ->
-                    val key = DownloadTaskKey(row)
-                    val before = previousRows[key]
-                    if (before != null && !isTerminal(before.status) && isTerminal(row.status)) {
-                        val isSuccess = row.status == DownloadEntryEntity.STATUS_DONE
-                        // 取消重新导出或入队回滚时恢复的是旧文件，不应再次提醒下载成功。
-                        if (isSuccess && row.publishedNovelPath != null &&
-                            row.publishedNovelPath == before.publishedNovelPath
-                        ) return@forEach
-                        if (_events.subscriptionCount.value > 0) {
-                            _events.tryEmit(
-                                UiMessage(
-                                    if (isSuccess) R.string.download_complete else R.string.download_failed,
-                                    listOf(row.title.orEmpty()),
-                                    type = if (isSuccess) MessageType.SUCCESS else MessageType.ERROR,
-                                ),
-                            )
-                        } else {
-                            notificationSink.showResult(key, row.title.orEmpty(), isSuccess)
-                        }
-                    }
+            val current = rows.associateBy { DownloadTaskKey(it) }
+            // 仅为离开在途集合的任务查终态。删除、取消和转入批次都不应推送完成通知。
+            previousRows.forEach { (key, before) ->
+                if (key in current) return@forEach
+                val row = downloadEntryDao.terminalStatus(key.targetType, key.targetId, key.format, key.scopeKey)
+                    ?: return@forEach
+                val isSuccess = row.status == DownloadEntryEntity.STATUS_DONE
+                // 重新导出回滚时，恢复的旧文件已经提醒过。
+                if (isSuccess && row.publishedNovelPath != null && row.publishedNovelPath == before.publishedNovelPath) {
+                    return@forEach
+                }
+                if (_events.subscriptionCount.value > 0) {
+                    _events.tryEmit(
+                        UiMessage(
+                            if (isSuccess) R.string.download_complete else R.string.download_failed,
+                            listOf(row.title.orEmpty()),
+                            type = if (isSuccess) MessageType.SUCCESS else MessageType.ERROR,
+                        ),
+                    )
+                } else {
+                    notificationSink.showResult(key, row.title.orEmpty(), isSuccess)
                 }
             }
-            initialized = true
-            previousRows = regularRows.associateBy { DownloadTaskKey(it) }
+            previousRows = current
 
-            val activeState = buildProgressState(regularRows)
+            val activeState = buildProgressState(rows)
             trailingFlushJob?.cancel()
             trailingFlushJob = null
             regularActive = activeState != null
@@ -217,9 +212,6 @@ class DownloadCompletionNotifier internal constructor(
             indeterminate = downloadingCount == 0,
         )
     }
-
-    private fun isTerminal(status: String): Boolean =
-        status == DownloadEntryEntity.STATUS_DONE || status == DownloadEntryEntity.STATUS_FAILED
 
     internal suspend fun handleBatchSnapshot(
         batches: List<BatchDownloadEntity>,

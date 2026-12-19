@@ -71,7 +71,7 @@ class DownloadCoordinator @Inject constructor(
         }
 
     suspend fun reconcileOnStartup() = withContext(Dispatchers.IO) {
-        val active = dao.observeAllStatuses().first().filter { it.activeBatchId == null && it.status.isInFlightDownload() }
+        val active = dao.observeActiveStatuses().first()
         if (active.isEmpty()) return@withContext
         val manager = WorkManager.getInstance(context)
         for (row in active) {
@@ -118,7 +118,7 @@ class DownloadCoordinator @Inject constructor(
     suspend fun delete(entry: DownloadEntryEntity): DownloadDeleteResult = remove(entry, deleteFiles = true)
 
     suspend fun cancelActive() {
-        dao.observeAll().first().filter { it.canCancelFromNotification() }.forEach {
+        dao.activeStandaloneEntries().forEach {
             remove(it, deleteFiles = false)
         }
     }
@@ -137,7 +137,7 @@ class DownloadCoordinator @Inject constructor(
                 val current = latest() ?: return@withClaim DownloadDeleteResult.DELETED
                 if (current.activeBatchId != null) return@withClaim DownloadDeleteResult.BUSY
                 if (deleteFiles) {
-                    if (current != entry) return@withClaim DownloadDeleteResult.BUSY
+                    if (current.copy(progress = entry.progress) != entry) return@withClaim DownloadDeleteResult.BUSY
                 } else {
                     if (!current.canCancelFromNotification()) return@withClaim DownloadDeleteResult.BUSY
                     if (current.hasPublishedNovel) {

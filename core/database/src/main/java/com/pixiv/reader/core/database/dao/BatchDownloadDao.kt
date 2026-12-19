@@ -19,8 +19,14 @@ interface BatchDownloadDao {
     )
     fun observeVisibleBatchesForAccount(ownerAccountId: Long): Flow<List<BatchDownloadEntity>>
 
-    @Query("SELECT * FROM batch_download ORDER BY updatedAt DESC")
-    fun observeAllBatches(): Flow<List<BatchDownloadEntity>>
+    // 未投递的老批次不能因排序截断而漏报，另取最近十条供冷启动清理遗留通知。
+    @Query(
+        "SELECT * FROM batch_download WHERE activeLockKey IS NOT NULL " +
+            "OR (notifiedGeneration < runGeneration AND status IN ('done', 'partial_failed', 'failed', 'paused_auth')) " +
+            "OR id IN (SELECT id FROM batch_download WHERE activeLockKey IS NULL OR status = 'paused_auth' " +
+            "ORDER BY updatedAt DESC, id DESC LIMIT 10) ORDER BY updatedAt DESC, id DESC",
+    )
+    fun observeNotificationBatches(): Flow<List<BatchDownloadEntity>>
 
     @Query("SELECT * FROM batch_download WHERE activeLockKey = :lockKey LIMIT 1")
     fun observeActiveByLockKey(lockKey: String): Flow<BatchDownloadEntity?>
@@ -79,8 +85,8 @@ interface BatchDownloadDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertItemsIgnore(items: List<BatchDownloadItemEntity>): List<Long>
 
-    @Query("SELECT * FROM batch_download_item WHERE batchId = :batchId ORDER BY orderIndex ASC")
-    suspend fun getItems(batchId: Long): List<BatchDownloadItemEntity>
+    @Query("SELECT artifactKey FROM batch_download_item WHERE batchId = :batchId")
+    suspend fun artifactKeys(batchId: Long): List<String>
 
     @Query(
         "SELECT * FROM batch_download_item WHERE batchId = :batchId AND status = 'pending' ORDER BY orderIndex ASC LIMIT 1",
@@ -96,8 +102,19 @@ interface BatchDownloadDao {
     @Query("SELECT MAX(orderIndex) FROM batch_download_item WHERE batchId = :batchId")
     suspend fun maxOrderIndex(batchId: Long): Int?
 
-    @Update
-    suspend fun updateItem(item: BatchDownloadItemEntity)
+    @Query(
+        "UPDATE batch_download_item SET status = :status, attemptCount = :attemptCount, " +
+            "lastError = :lastError, updatedAt = :now WHERE id = :itemId AND batchId = :batchId " +
+            "AND (status = 'pending' OR (status = 'running' AND :status != 'running'))",
+    )
+    suspend fun updateUnfinishedItem(
+        batchId: Long,
+        itemId: Long,
+        status: String,
+        attemptCount: Int,
+        lastError: String?,
+        now: Long,
+    ): Int
 
     @Query(
         "UPDATE batch_download_item SET status = 'pending', updatedAt = :updatedAt " +
@@ -130,8 +147,10 @@ interface BatchDownloadDao {
     suspend fun startPhaseIfGeneration(batchId: Long, generation: Int, status: String): Boolean {
         val batch = getBatch(batchId) ?: return false
         if (batch.runGeneration != generation || batch.isTerminal) return false
-        resetRunningItemsToPending(batchId)
-        updateBatch(batch.copy(status = status, lastErrorCode = null, nextRetryAt = null, updatedAt = System.currentTimeMillis()))
+        val now = System.currentTimeMillis()
+        resetRunningItemsToPending(batchId, now)
+        val resumed = batch.copy(status = status, lastErrorCode = null, nextRetryAt = null)
+        updateBatch(resumed.withRecountedStats(batchId, now))
         return true
     }
 
@@ -140,8 +159,12 @@ interface BatchDownloadDao {
         val batch = getBatch(batchId) ?: return false
         if (batch.runGeneration != generation || batch.isTerminal) return false
         val now = System.currentTimeMillis()
+        if (item.batchId != batchId) return false
+        val changed = updateUnfinishedItem(
+            batchId, item.id, BatchDownloadItemEntity.STATUS_RUNNING, item.attemptCount, item.lastError, now,
+        )
+        if (changed == 0) return false
         updateBatch(batch.copy(currentItemTitle = item.title, updatedAt = now))
-        updateItem(item.copy(status = BatchDownloadItemEntity.STATUS_RUNNING, updatedAt = now))
         return true
     }
 
@@ -183,7 +206,7 @@ interface BatchDownloadDao {
         updatedAt = now,
     )
 
-    /** 原子落盘单条终态并按实表重算计数；校验代次防止过期 Worker 写脏已取消/已重试批次。 */
+    // 只有未完成条目能转换一次终态。与计数同事务提交，续跑和批次收尾再按实表核对。
     @Transaction
     suspend fun recordItemOutcomeIfGeneration(
         batchId: Long,
@@ -195,9 +218,16 @@ interface BatchDownloadDao {
         now: Long = System.currentTimeMillis(),
     ): Boolean {
         val batch = getBatch(batchId) ?: return false
-        if (batch.runGeneration != expectedGeneration || batch.isTerminal) return false
-        updateItem(item.copy(status = newStatus, attemptCount = attemptCount, lastError = lastError, updatedAt = now))
-        updateBatch(batch.withRecountedStats(batchId, now))
+        if (batch.runGeneration != expectedGeneration || batch.isTerminal || item.batchId != batchId) return false
+        if (updateUnfinishedItem(batchId, item.id, newStatus, attemptCount, lastError, now) == 0) return false
+        updateBatch(
+            batch.copy(
+                completedCount = batch.completedCount + if (newStatus == BatchDownloadItemEntity.STATUS_DONE) 1 else 0,
+                skippedCount = batch.skippedCount + if (newStatus == BatchDownloadItemEntity.STATUS_SKIPPED) 1 else 0,
+                failedCount = batch.failedCount + if (newStatus == BatchDownloadItemEntity.STATUS_FAILED) 1 else 0,
+                updatedAt = now,
+            ),
+        )
         return true
     }
 

@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.user.ui
 
-import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -44,10 +44,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +68,8 @@ import com.pixiv.reader.feature.user.data.localIllustPages
 import com.pixiv.reader.feature.user.data.restoreIllust
 import com.pixiv.reader.feature.user.data.restoreNovelCardData
 import com.pixiv.reader.feature.user.data.useLocalImages
+import com.pixiv.reader.core.data.DownloadWindow
+import com.pixiv.reader.core.database.dao.DownloadTaskKey
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.database.entity.ExportFormat
@@ -73,6 +78,7 @@ import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
+import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -80,18 +86,28 @@ import com.pixiv.reader.core.ui.theme.Sizes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// ── 插画：IllustCard 瀑布流 ─────────────────────────────────────────────────
+@Composable
+private fun DownloadEntryEntity.liveProgress(progressState: State<Map<DownloadTaskKey, Int>>): Int {
+    val value by remember(this, progressState) {
+        val key = DownloadTaskKey(this)
+        derivedStateOf(structuralEqualityPolicy()) { (progressState.value[key] ?: progress).coerceIn(0, 100) }
+    }
+    return value
+}
 
 @Composable
 internal fun IllustDownloadList(
-    entries: List<DownloadEntryEntity>,
+    page: DownloadWindow,
+    progress: State<Map<DownloadTaskKey, Int>>,
+    loadingMore: Boolean,
+    onLoadMore: () -> Unit,
     onOpenIllust: (Long) -> Unit,
     onOpenLocalIllust: (Long) -> Unit,
     onOpenFile: (DownloadEntryEntity) -> Unit,
     onRetry: (DownloadEntryEntity) -> Unit,
     onDelete: (DownloadEntryEntity) -> Unit,
 ) {
-    if (entries.isEmpty()) {
+    if (page.entries.isEmpty()) {
         EmptyBox(stringResource(R.string.downloads_empty_illust))
         return
     }
@@ -109,19 +125,14 @@ internal fun IllustDownloadList(
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalItemSpacing = 8.dp,
     ) {
-        items(entries, key = { "${it.targetType}_${it.targetId}_${it.format}" }) { entry ->
+        items(page.entries, key = { "${it.targetType}_${it.targetId}_${it.format}_${it.scopeKey}" }) { entry ->
             Column(modifier = animateFeedItem(Modifier, motionScheme)) {
                 Box {
                     IllustCard(
                         coverPreview = if (entry.useLocalImages()) { { localIllustCover(entry) } } else null,
-                        illust = restoreIllust(
-                            entry.payloadJson,
-                            entry.targetId,
-                            entry.title,
-                            entry.coverUrl,
-                            entry.width,
-                            entry.height,
-                        ),
+                        illust = remember(entry) {
+                            restoreIllust(entry.payloadJson, entry.targetId, entry.title, entry.coverUrl, entry.width, entry.height)
+                        },
                         onClick = {
                             when {
                                 entry.useLocalImages() -> onOpenLocalIllust(entry.targetId)
@@ -129,16 +140,14 @@ internal fun IllustDownloadList(
                                 else -> onOpenIllust(entry.targetId)
                             }
                         },
-                        // failed 停住最后进度并标红；待同步无进度；done 恢复标题
                         download = when (DownloadStatus.from(entry.status)) {
-                            DownloadStatus.DOWNLOADING -> DownloadBadge.Running(entry.progress.coerceIn(0, 100) / 100f)
+                            DownloadStatus.DOWNLOADING -> DownloadBadge.Running(entry.liveProgress(progress) / 100f)
                             DownloadStatus.FAILED -> DownloadBadge.Failed
                             else -> DownloadBadge.None
                         },
                     )
                     DownloadCardOverlays(entry = entry, onRetry = onRetry, onDelete = onDelete)
                 }
-                // 待同步：断网排队，联网自动开始
                 if (entry.status == DownloadEntryEntity.STATUS_PENDING) {
                     Text(
                         text = stringResource(R.string.downloads_status_pending),
@@ -152,6 +161,7 @@ internal fun IllustDownloadList(
                 }
             }
         }
+        loadMoreFooter(page.hasMore, loadingMore, onLoadMore, StaggeredGridItemSpan.FullLine)
     }
 }
 
@@ -171,13 +181,15 @@ private fun localIllustCover(entry: DownloadEntryEntity): String? {
 
 @Composable
 internal fun NovelDownloadList(
-    entries: List<DownloadEntryEntity>,
-    context: Context,
+    page: DownloadWindow,
+    progress: State<Map<DownloadTaskKey, Int>>,
+    loadingMore: Boolean,
+    onLoadMore: () -> Unit,
     onOpen: (DownloadEntryEntity) -> Unit,
     onRetry: (DownloadEntryEntity) -> Unit,
     onDelete: (DownloadEntryEntity) -> Unit,
 ) {
-    if (entries.isEmpty()) {
+    if (page.entries.isEmpty()) {
         EmptyBox(stringResource(R.string.downloads_empty))
         return
     }
@@ -193,23 +205,26 @@ internal fun NovelDownloadList(
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
     ) {
-        items(entries, key = { "${it.targetType}_${it.targetId}_${it.format}_${it.scopeKey}" }) { entry ->
+        items(page.entries, key = { "${it.targetType}_${it.targetId}_${it.format}_${it.scopeKey}" }) { entry ->
             Column(modifier = animateFeedItem(Modifier, motionScheme)) {
                 Box {
-                    val card = restoreNovelCardData(
-                        entry.payloadJson,
-                        fallbackId = entry.targetId,
-                        fallbackTitle = entry.title ?: context.getString(R.string.untitled),
-                        fallbackCoverUrl = entry.coverUrl,
-                        // 快照缺键回填实体旧字段（旧条目 payloadJson 为 null 时的结构字段快照）
-                        fallbackAuthorName = entry.authorName,
-                        fallbackAuthorAvatarUrl = entry.authorAvatarUrl,
-                        fallbackPublishDate = entry.publishDate,
-                        fallbackSeriesTitle = entry.seriesTitle,
-                        fallbackSeriesId = entry.seriesId,
-                        fallbackFavoriteCount = entry.favoriteCount,
-                        fallbackWordCount = entry.wordCount,
-                    )
+                    val title = entry.title ?: stringResource(R.string.untitled)
+                    val card = remember(entry, title) {
+                        restoreNovelCardData(
+                            entry.payloadJson,
+                            fallbackId = entry.targetId,
+                            fallbackTitle = title,
+                            fallbackCoverUrl = entry.coverUrl,
+                            // 快照缺键回填实体旧字段（旧条目 payloadJson 为 null 时的结构字段快照）
+                            fallbackAuthorName = entry.authorName,
+                            fallbackAuthorAvatarUrl = entry.authorAvatarUrl,
+                            fallbackPublishDate = entry.publishDate,
+                            fallbackSeriesTitle = entry.seriesTitle,
+                            fallbackSeriesId = entry.seriesId,
+                            fallbackFavoriteCount = entry.favoriteCount,
+                            fallbackWordCount = entry.wordCount,
+                        )
+                    }
                     NovelCard(
                         novel = card,
                         onClick = { onOpen(entry) },
@@ -222,15 +237,17 @@ internal fun NovelDownloadList(
                     )
                     DownloadCardOverlays(entry = entry, onRetry = onRetry, onDelete = onDelete)
                 }
-                DownloadStatusRow(entry)
+                DownloadStatusRow(entry, progress)
             }
         }
+        loadMoreFooter(page.hasMore, loadingMore, onLoadMore)
     }
 }
 
 @Composable
 private fun DownloadStatusRow(
     entry: DownloadEntryEntity,
+    progress: State<Map<DownloadTaskKey, Int>>,
     modifier: Modifier = Modifier,
 ) {
     when (DownloadStatus.from(entry.status)) {
@@ -241,13 +258,14 @@ private fun DownloadStatusRow(
             modifier = modifier.padding(top = Spacing.xs),
         )
         DownloadStatus.DOWNLOADING -> Column(modifier = modifier.fillMaxWidth().padding(top = Spacing.xsPlus)) {
+            val percent = entry.liveProgress(progress)
             LinearWavyProgressIndicator(
-                progress = { entry.progress.coerceIn(0, 100) / 100f },
+                progress = { percent / 100f },
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.primary,
             )
             Text(
-                text = stringResource(R.string.downloads_downloading, entry.progress.coerceIn(0, 100)),
+                text = stringResource(R.string.downloads_downloading, percent),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(top = Spacing.xs),

@@ -1,6 +1,8 @@
 package com.pixiv.reader.core.database.entity
 
 import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
 
 /**
  * 主键 `(targetType, targetId, format, scopeKey)`：允许同作品多格式并存，
@@ -9,6 +11,10 @@ import androidx.room.Entity
 @Entity(
     tableName = "download_entry",
     primaryKeys = ["targetType", "targetId", "format", "scopeKey"],
+    indices = [
+        Index("activeBatchId", "status", "updatedAt"),
+        Index("targetType", "format", "status", "updatedAt"),
+    ],
 )
 data class DownloadEntryEntity(
     val targetId: Long,
@@ -62,6 +68,25 @@ data class DownloadEntryEntity(
         const val FORMAT_ZIP = "ZIP"
     }
 }
+
+// 进度单独写表，避免每个百分比变化都使历史列表失效。父行被替换或删除时同时清理旧任务进度。
+@Entity(
+    tableName = "download_progress",
+    primaryKeys = ["targetType", "targetId", "format", "scopeKey"],
+    foreignKeys = [ForeignKey(
+        entity = DownloadEntryEntity::class,
+        parentColumns = ["targetType", "targetId", "format", "scopeKey"],
+        childColumns = ["targetType", "targetId", "format", "scopeKey"],
+        onDelete = ForeignKey.CASCADE,
+    )],
+)
+data class DownloadProgressEntity(
+    val targetType: String,
+    val targetId: Long,
+    val format: String,
+    val scopeKey: String,
+    val progress: Int,
+)
 
 enum class DownloadStatus(val value: String) {
     PENDING("pending"),

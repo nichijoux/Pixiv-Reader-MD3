@@ -6,6 +6,7 @@ import com.pixiv.reader.core.database.PixivDatabase
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
+import com.pixiv.reader.core.database.dao.DownloadListDao
 import com.pixiv.reader.core.database.dao.FeedSnapshotDao
 import com.pixiv.reader.core.database.dao.ReadLaterDao
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
@@ -38,6 +39,7 @@ object DatabaseModule {
                 PixivDatabase.MIGRATION_6_7,
                 PixivDatabase.MIGRATION_7_8,
                 PixivDatabase.MIGRATION_8_9,
+                PixivDatabase.MIGRATION_9_10,
             )
             .build()
 
@@ -49,6 +51,9 @@ object DatabaseModule {
 
     @Provides
     fun provideDownloadEntryDao(db: PixivDatabase): DownloadEntryDao = db.downloadEntryDao()
+
+    @Provides
+    fun provideDownloadListDao(db: PixivDatabase): DownloadListDao = db.downloadListDao()
 
     @Provides
     fun provideSearchHistoryDao(db: PixivDatabase): SearchHistoryDao = db.searchHistoryDao()

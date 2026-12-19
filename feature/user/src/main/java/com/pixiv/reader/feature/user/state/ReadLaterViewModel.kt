@@ -28,16 +28,15 @@ class ReadLaterViewModel @Inject constructor(
 
     fun clearByType(type: String) {
         viewModelScope.launch {
-            val snapshot = runCatching { readLaterDao.getByType(type) }.getOrDefault(emptyList())
+            val snapshot = runCatching { readLaterDao.takeByType(type) }.getOrDefault(emptyList())
             if (snapshot.isEmpty()) return@launch
-            readLaterDao.clearByType(type)
             sendMessage(
                 UiMessage(
                     res = R.string.read_later_cleared_count,
                     args = listOf(snapshot.size),
                     type = MessageType.INFO,
                     actionRes = CoreR.string.core_action_undo,
-                    onAction = { viewModelScope.launch { runCatching { readLaterDao.upsertAll(snapshot) } } },
+                    onAction = { viewModelScope.launch { runCatching { readLaterDao.restoreRemoved(snapshot) } } },
                 ),
             )
         }
