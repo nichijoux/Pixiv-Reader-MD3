@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -55,6 +54,7 @@ import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics.HapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
+import com.pixiv.reader.core.ui.component.input.CompactFilterChip
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
@@ -203,13 +203,11 @@ internal fun UserBatchDownloadSheet(
                             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                         ) {
                             NOVEL_FORMATS.forEach { (fmt, labelRes) ->
-                                FilterChip(
+                                CompactFilterChip(
+                                    label = stringResource(labelRes),
                                     selected = novelFormat == fmt,
-                                    onClick = {
-                                        haptic(HapticCue.SELECT)
-                                        novelFormat = fmt
-                                    },
-                                    label = { Text(stringResource(labelRes)) },
+                                    reselectAllowed = true,
+                                    onClick = { novelFormat = fmt },
                                 )
                             }
                         }

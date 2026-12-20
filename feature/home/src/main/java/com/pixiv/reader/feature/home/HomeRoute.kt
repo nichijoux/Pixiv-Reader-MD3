@@ -31,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +56,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pixiv.reader.core.ui.component.input.CompactFilterChip
 import kotlinx.coroutines.launch
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.TrendingTag
@@ -70,10 +70,8 @@ import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.FeedPhase
-import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.feedback.feedPhase
-import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
@@ -114,7 +112,6 @@ fun HomeRoute(
     }
     val pagerState = rememberPagerState(initialPage = tab.ordinal, pageCount = { HomeTab.entries.size })
     val scope = rememberCoroutineScope()
-    val haptic = rememberHapticCue()
 
     // 左右滑页与 VM 当前页签双向同步，保证关注流按需首载与状态一致
     LaunchedEffect(pagerState.currentPage) {
@@ -251,21 +248,14 @@ fun HomeRoute(
                             contentPadding = PaddingValues(horizontal = Spacing.mdPlus, vertical = Spacing.xs),
                         ) {
                             items(HomeTab.entries, key = { it.name }) { chipTab ->
-                                FilterChip(
+                                CompactFilterChip(
+                                    label = stringResource(
+                                        if (chipTab == HomeTab.RECOMMEND) R.string.home_for_you else R.string.home_follow,
+                                    ),
                                     selected = tab == chipTab,
                                     onClick = {
-                                        if (tab != chipTab) {
-                                            haptic(PixivHaptics.HapticCue.SELECT)
-                                            viewModel.selectTab(chipTab)
-                                            scope.launch { pagerState.animateScrollToPage(chipTab.ordinal) }
-                                        }
-                                    },
-                                    label = {
-                                        Text(
-                                            stringResource(
-                                                if (chipTab == HomeTab.RECOMMEND) R.string.home_for_you else R.string.home_follow,
-                                            ),
-                                        )
+                                        viewModel.selectTab(chipTab)
+                                        scope.launch { pagerState.animateScrollToPage(chipTab.ordinal) }
                                     },
                                 )
                             }

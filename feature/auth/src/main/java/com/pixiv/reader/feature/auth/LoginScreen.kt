@@ -31,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +60,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.PixivTextField
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -104,10 +105,18 @@ fun LoginScreen(
     var showToken by remember { mutableStateOf(false) }
     if (showToken) {
         var token by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showToken = false },
-            title = { Text(stringResource(R.string.auth_token_title)) },
-            text = {
+        ConfirmDialog(
+            title = stringResource(R.string.auth_token_title),
+            variant = ConfirmDialogVariant.WARNING,
+            confirmText = stringResource(R.string.auth_login_button),
+            dismissText = stringResource(R.string.auth_cancel),
+            confirmEnabled = token.isNotBlank() && !isLoading,
+            onConfirm = {
+                onToken(token.trim())
+                showToken = false
+            },
+            onDismiss = { showToken = false },
+            bodyContent = {
                 PixivTextField(
                     value = token,
                     onValueChange = { token = it },
@@ -117,15 +126,6 @@ fun LoginScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
-            },
-            dismissButton = {
-                TextButton(onClick = { showToken = false }) { Text(stringResource(R.string.auth_cancel)) }
-            },
-            confirmButton = {
-                Button(enabled = token.isNotBlank() && !isLoading, onClick = {
-                    onToken(token.trim())
-                    showToken = false
-                }) { Text(stringResource(R.string.auth_login_button)) }
             },
         )
     }

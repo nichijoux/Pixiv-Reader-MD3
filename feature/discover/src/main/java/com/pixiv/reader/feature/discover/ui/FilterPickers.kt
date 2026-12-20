@@ -20,15 +20,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -49,10 +46,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import com.pixiv.reader.core.ui.R as UiR
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.PixivTextField
+import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.component.list.formatDatePickerMillis
 import com.pixiv.reader.core.ui.component.list.parseDatePickerMillis
@@ -72,9 +73,7 @@ private fun PickerSheetHeader(title: String, onClose: () -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(start = Spacing.sm, end = Spacing.lg, bottom = Spacing.sm),
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        IconButton(onClick = onClose) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-        }
+        BackIconButton(onClick = onClose)
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -218,7 +217,7 @@ internal fun DateRangeContent(
             dismissButton = {
                 TextButton(onClick = {
                     pickingSlot = null
-                }) { Text(stringResource(R.string.common_cancel)) }
+                }) { Text(stringResource(UiR.string.common_cancel)) }
             },
         ) {
             DatePicker(state = pickerState)
@@ -314,10 +313,16 @@ private fun BodyLengthRangeDialog(
     val valid = !invalidMin && !invalidMax && !reversed && (min != null || max != null)
     val title = BODY_LENGTH_UNITS.getOrElse(unit) { BODY_LENGTH_UNITS.last() }.customLabelRes
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(title)) },
-        text = {
+    ConfirmDialog(
+        title = stringResource(title),
+        variant = ConfirmDialogVariant.WARNING,
+        confirmText = stringResource(R.string.common_confirm),
+        dismissText = stringResource(UiR.string.common_cancel),
+        confirmEnabled = valid,
+        onConfirm = { onConfirm(min, max) },
+        onDismiss = onDismiss,
+        reserveActionSpace = true,
+        bodyContent = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -359,14 +364,6 @@ private fun BodyLengthRangeDialog(
                     )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = valid, onClick = { onConfirm(min, max) }) {
-                Text(stringResource(R.string.common_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         },
     )
 }

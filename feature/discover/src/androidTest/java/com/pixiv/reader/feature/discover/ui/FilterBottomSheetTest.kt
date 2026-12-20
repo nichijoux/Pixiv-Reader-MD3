@@ -8,6 +8,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -15,7 +16,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import com.pixiv.api.model.SearchLangOption
+import com.pixiv.reader.core.ui.R as UiR
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
 import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.SearchFilters
@@ -74,7 +77,7 @@ class FilterBottomSheetTest {
         option(R.string.filter_match_exact).performClick()
         text(R.string.filter_row_sort).performScrollTo().performClick()
         option(R.string.filter_popular).assertIsSelected()
-        compose.onNodeWithContentDescription(compose.activity.getString(R.string.cd_back)).performClick()
+        compose.onNodeWithContentDescription(compose.activity.getString(UiR.string.core_cd_back)).performClick()
         text(R.string.filter_match_exact).assertExists()
         val type = compose.activity.getString(SearchType.ILLUST.labelRes)
         compose.onNodeWithText(compose.activity.getString(R.string.filter_active_summary, type, 1)).assertExists()
@@ -106,6 +109,22 @@ class FilterBottomSheetTest {
         compose.runOnIdle { assertEquals(0, applied.size) }
         text(R.string.search_action).performClick()
         assertClosedWith(SearchFilters(tool = "SAI", lang = "pt"))
+    }
+
+    @Test fun novelLengthRejectsReversedBoundsAndAppliesOnlyAfterSearch() {
+        show(SearchType.NOVEL)
+        text(R.string.filter_row_body_length).performScrollTo().performClick()
+        option(R.string.filter_body_length_custom_char).performClick()
+        text(R.string.common_confirm).assertIsNotEnabled()
+        val fields = compose.onAllNodes(hasSetTextAction())
+        fields[0].performTextReplacement("200")
+        fields[1].performTextReplacement("100")
+        text(R.string.common_confirm).assertIsNotEnabled()
+        fields[1].performTextReplacement("300")
+        text(R.string.common_confirm).performClick()
+        compose.runOnIdle { assertEquals(0, applied.size) }
+        text(R.string.search_action).performClick()
+        assertClosedWith(SearchFilters(bodyLengthUnit = 0, bodyLengthMin = 200, bodyLengthMax = 300))
     }
 
     @Test fun illustrationToolSelectionPreservesNovelSwitches() {
