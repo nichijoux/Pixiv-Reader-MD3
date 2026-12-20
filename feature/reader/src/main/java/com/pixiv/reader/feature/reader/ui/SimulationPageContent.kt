@@ -45,7 +45,7 @@ import com.pixiv.reader.feature.reader.state.ReaderPage
 import com.pixiv.reader.feature.reader.state.ReaderSpread
 import com.pixiv.reader.feature.reader.state.ReaderTapZone
 import com.pixiv.reader.feature.reader.state.readerTapZone
-import com.pixiv.reader.feature.reader.state.spreadIndexForChar
+import com.pixiv.reader.feature.reader.state.indexForChar
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -103,7 +103,7 @@ fun SimulationPageContent(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val currentIndex = remember { mutableIntStateOf(spreads.spreadIndexForChar(restoreCharOffset)) }
+    val currentIndex = remember { mutableIntStateOf(spreads.indexForChar(restoreCharOffset)) }
     val anchor = remember { ReaderAnchor(restoreCharOffset) }
     // pointerInput 内部读取最新列表、工具栏可见性与回调，防止目录异步加载或重排后捕获陈旧闭包。
     val currentSpreads by rememberUpdatedState(spreads)
@@ -133,7 +133,7 @@ fun SimulationPageContent(
         cancelTurn()
         if (spreads.isEmpty()) return@LaunchedEffect
         positioned = true
-        val index = spreads.spreadIndexForChar(jumpToChar ?: anchor.offset)
+        val index = spreads.indexForChar(jumpToChar ?: anchor.offset)
         currentIndex.intValue = index
         currentOnPageInfo(index, spreads.size)
         anchor.placed(jumpToChar) {

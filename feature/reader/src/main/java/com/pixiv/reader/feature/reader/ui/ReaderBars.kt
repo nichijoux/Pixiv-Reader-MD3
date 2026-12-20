@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
@@ -88,6 +87,7 @@ import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.component.layout.ExpandableBottomPanel
 import com.pixiv.reader.core.ui.component.layout.ExpandablePanelTriggerButton
 import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
@@ -145,15 +145,7 @@ internal fun ReaderTopBar(
                     }
                 }
             },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.reader_cd_back),
-                        tint = themeColors.text
-                    )
-                }
-            },
+            navigationIcon = { BackIconButton(onClick = onBack, tint = themeColors.text) },
             actions = {
                 if (onTranslation != null) {
                     IconButton(onClick = onTranslation) {

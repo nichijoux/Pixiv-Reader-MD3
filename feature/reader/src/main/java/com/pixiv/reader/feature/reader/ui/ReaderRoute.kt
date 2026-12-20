@@ -118,7 +118,7 @@ import com.pixiv.reader.feature.reader.state.ReaderSpread
 import com.pixiv.reader.feature.reader.state.rememberReaderFontFamily
 import com.pixiv.reader.feature.reader.state.rememberReaderTextStyle
 import com.pixiv.reader.feature.reader.state.readerTapZone
-import com.pixiv.reader.feature.reader.state.spreadIndexForChar
+import com.pixiv.reader.feature.reader.state.indexForChar
 import com.pixiv.reader.feature.reader.state.toggle
 import java.io.File
 import kotlin.math.abs
@@ -706,7 +706,7 @@ fun ReaderRoute(
                                             )
                                         } else {
                                             val pagerState = rememberPagerState(
-                                                initialPage = spreads.spreadIndexForChar(restoreOffset),
+                                                initialPage = spreads.indexForChar(restoreOffset),
                                                 pageCount = { spreads.size },
                                             )
                                             DisposableEffect(pagerState) {

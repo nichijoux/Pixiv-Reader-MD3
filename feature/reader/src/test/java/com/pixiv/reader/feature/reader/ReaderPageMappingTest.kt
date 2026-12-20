@@ -4,8 +4,7 @@ import com.pixiv.reader.feature.reader.state.ReaderPage
 import com.pixiv.reader.feature.reader.state.buildSpreads
 import com.pixiv.reader.feature.reader.state.estimateCharFromOfficialPage
 import com.pixiv.reader.feature.reader.state.estimateOfficialPage
-import com.pixiv.reader.feature.reader.state.pageIndexForChar
-import com.pixiv.reader.feature.reader.state.spreadIndexForChar
+import com.pixiv.reader.feature.reader.state.indexForChar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -23,15 +22,15 @@ class ReaderPageMappingTest {
                 return ReaderPage(index * 10, index * 10 + 8, emptyList())
             }
         }
-        assertEquals(88_888, large.pageIndexForChar(888_889))
+        assertEquals(88_888, large.indexForChar(888_889))
         assertTrue(reads <= 19)
     }
 
     @Test
     fun `纯图片章节没有字符位置时从第一屏打开`() {
         val images = List(5) { ReaderPage(0, 0, emptyList()) }
-        assertEquals(0, images.pageIndexForChar(0))
-        assertEquals(0, buildSpreads(images, 2).spreadIndexForChar(0))
+        assertEquals(0, images.indexForChar(0))
+        assertEquals(0, buildSpreads(images, 2).indexForChar(0))
     }
 
     @Test
@@ -42,9 +41,9 @@ class ReaderPageMappingTest {
             ReaderPage(8, 20, emptyList()),
             ReaderPage(22, 30, emptyList()),
         )
-        assertEquals(2, mixed.pageIndexForChar(8))
-        assertEquals(2, mixed.pageIndexForChar(21))
-        assertEquals(1, buildSpreads(mixed, 2).spreadIndexForChar(8))
+        assertEquals(2, mixed.indexForChar(8))
+        assertEquals(2, mixed.indexForChar(21))
+        assertEquals(1, buildSpreads(mixed, 2).indexForChar(8))
     }
 
     private val pages = listOf(
@@ -55,17 +54,17 @@ class ReaderPageMappingTest {
 
     @Test
     fun `字符偏移定位到所在页`() {
-        assertEquals(0, pages.pageIndexForChar(0))
-        assertEquals(0, pages.pageIndexForChar(99))
-        assertEquals(1, pages.pageIndexForChar(100))
-        assertEquals(1, pages.pageIndexForChar(200))
-        assertEquals(2, pages.pageIndexForChar(399))
+        assertEquals(0, pages.indexForChar(0))
+        assertEquals(0, pages.indexForChar(99))
+        assertEquals(1, pages.indexForChar(100))
+        assertEquals(1, pages.indexForChar(200))
+        assertEquals(2, pages.indexForChar(399))
     }
 
     @Test
     fun `越界偏移就近落页`() {
-        assertEquals(0, pages.pageIndexForChar(-10))
-        assertEquals(2, pages.pageIndexForChar(100000))
+        assertEquals(0, pages.indexForChar(-10))
+        assertEquals(2, pages.indexForChar(100000))
     }
 
     @Test
@@ -133,17 +132,17 @@ class ReaderPageMappingTest {
     @Test
     fun `字符偏移定位到所在跨页`() {
         val spreads = buildSpreads(pages, columns = 2)
-        assertEquals(0, spreads.spreadIndexForChar(0))
-        assertEquals(0, spreads.spreadIndexForChar(99))
-        assertEquals(0, spreads.spreadIndexForChar(150))
-        assertEquals(1, spreads.spreadIndexForChar(250))
-        assertEquals(1, spreads.spreadIndexForChar(399))
+        assertEquals(0, spreads.indexForChar(0))
+        assertEquals(0, spreads.indexForChar(99))
+        assertEquals(0, spreads.indexForChar(150))
+        assertEquals(1, spreads.indexForChar(250))
+        assertEquals(1, spreads.indexForChar(399))
     }
 
     @Test
     fun `越界偏移就近落跨页`() {
         val spreads = buildSpreads(pages, columns = 2)
-        assertEquals(0, spreads.spreadIndexForChar(-10))
-        assertEquals(1, spreads.spreadIndexForChar(100000))
+        assertEquals(0, spreads.indexForChar(-10))
+        assertEquals(1, spreads.indexForChar(100000))
     }
 }

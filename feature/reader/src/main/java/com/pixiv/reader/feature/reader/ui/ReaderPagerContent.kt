@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.feature.reader.R
 import com.pixiv.reader.feature.reader.state.ReaderSpread
-import com.pixiv.reader.feature.reader.state.spreadIndexForChar
+import com.pixiv.reader.feature.reader.state.indexForChar
 
 @Composable
 internal fun PagerReaderContent(
@@ -44,7 +44,7 @@ internal fun PagerReaderContent(
             currentOnPageInfo(0, 0)
             return@LaunchedEffect
         }
-        val target = spreads.spreadIndexForChar(jumpToChar ?: anchor.offset)
+        val target = spreads.indexForChar(jumpToChar ?: anchor.offset)
         pagerState.scrollToPage(target)
         currentOnPageInfo(target, spreads.size)
         anchor.placed(jumpToChar) {

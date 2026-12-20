@@ -9,7 +9,7 @@ import com.pixiv.reader.feature.reader.state.ReaderPage
 import com.pixiv.reader.feature.reader.state.ReaderPrefsState
 import com.pixiv.reader.feature.reader.state.ReaderProgress
 import com.pixiv.reader.feature.reader.state.buildSpreads
-import com.pixiv.reader.feature.reader.state.spreadIndexForChar
+import com.pixiv.reader.feature.reader.state.indexForChar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -88,7 +88,7 @@ class ReaderWorkspaceTest {
                     ReaderPage(it, minOf(it + size, 1000), emptyList())
                 }
                 val spreads = buildSpreads(pages, window.columns)
-                val index = spreads.spreadIndexForChar(anchor.offset)
+                val index = spreads.indexForChar(anchor.offset)
                 val visible = spreads[index]
                 assertTrue(783 in visible.startChar until visible.endChar)
                 anchor.placed(null) {

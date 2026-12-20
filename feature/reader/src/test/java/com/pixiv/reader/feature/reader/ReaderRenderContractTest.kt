@@ -65,8 +65,8 @@ class ReaderRenderContractTest {
         val expected = 30f / 17f / 2f
         result.spanStyles.forEach { span ->
             assertEquals(1, span.end - span.start)
-            assertEquals(expected, span.item.letterSpacing!!.value, 1e-4f)
-            assertEquals(TextUnitType.Em, span.item.letterSpacing!!.type)
+            assertEquals(expected, span.item.letterSpacing.value, 1e-4f)
+            assertEquals(TextUnitType.Em, span.item.letterSpacing.type)
         }
         assertEquals(2, result.spanStyles[0].start)
         assertEquals(4, result.spanStyles[1].start)
@@ -79,7 +79,7 @@ class ReaderRenderContractTest {
         val span = result.spanStyles[0]
         assertEquals(0, span.start)
         assertEquals(5, span.end)
-        assertEquals(30f / 17f / 5f, span.item.letterSpacing!!.value, 1e-4f)
+        assertEquals(30f / 17f / 5f, span.item.letterSpacing.value, 1e-4f)
     }
 
     @Test
@@ -91,7 +91,7 @@ class ReaderRenderContractTest {
     fun `基础字距计入跨度避免被覆盖丢失`() {
         val result = justifyLine(line("第一 行 测试", 30f, letterSpacingEm = 0.1f), density)
         val expected = 0.1f + 30f / 17f / 2f
-        assertEquals(expected, result.spanStyles[0].item.letterSpacing!!.value, 1e-4f)
+        assertEquals(expected, result.spanStyles[0].item.letterSpacing.value, 1e-4f)
     }
 
     @Test

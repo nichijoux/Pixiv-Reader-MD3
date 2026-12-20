@@ -31,21 +31,23 @@ class ReaderTranslationTest {
             "篇名\n　　正文😎\n \n引文",
         )
         val parts = readerTranslationSegments(doc)
-        assertEquals(listOf(0, 2, 5), parts.map { it.blockIndex })
-        assertEquals(listOf(0, 3, 12), parts.map { it.startChar })
-        assertEquals(listOf(2, 9, 14), parts.map { it.endChar })
-        parts.forEach { assertEquals(it.text, doc.fullText.substring(it.startChar, it.endChar)) }
+        val expected = listOf(0, 2, 5).map { doc.blocks[it] }
+        assertEquals(expected.map { it.startChar }, parts.map { it.endChar - it.text.length })
+        assertEquals(expected.map { it.endChar }, parts.map { it.endChar })
+        assertEquals(expected.map { doc.fullText.substring(it.startChar, it.endChar) }, parts.map { it.text })
         assertTrue(readerTranslationSegments(NovelDocument.EMPTY).isEmpty())
     }
 
     @Test
     fun longSourceKeepsOneBlockAndUniqueRangesWithoutSplittingSurrogatePairs() {
         val source = "文".repeat(1_999) + "🦊" + "夜".repeat(5_003)
-        val parts = readerTranslationSegments(TxtNovelParser.parse(source))
+        val doc = TxtNovelParser.parse(source)
+        assertEquals(1, doc.blocks.size)
+        val parts = readerTranslationSegments(doc)
         assertEquals(1_999, parts.first().endChar)
         assertTrue(parts.size > 3)
-        assertTrue(parts.all { it.blockIndex == 0 && it.text.length <= 2_000 })
-        assertTrue(parts.zipWithNext().all { (a, b) -> a.endChar == b.startChar })
+        assertTrue(parts.all { it.text.length <= 2_000 })
+        assertTrue(parts.zipWithNext().all { (a, b) -> a.endChar + b.text.length == b.endChar })
         assertEquals(source, parts.joinToString("") { it.text })
         assertEquals(source.length, parts.last().endChar)
     }

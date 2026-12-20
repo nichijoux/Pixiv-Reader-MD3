@@ -20,7 +20,7 @@ import com.pixiv.reader.feature.reader.state.ReaderLineEngine
 import com.pixiv.reader.feature.reader.state.ReaderPage
 import com.pixiv.reader.feature.reader.state.ReaderPaginator
 import com.pixiv.reader.feature.reader.state.buildSpreads
-import com.pixiv.reader.feature.reader.state.spreadIndexForChar
+import com.pixiv.reader.feature.reader.state.indexForChar
 import kotlin.system.measureTimeMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -133,7 +133,7 @@ class ReaderLayoutDeviceTest {
             }
             for (columns in 1..2) {
                 val spreads = buildSpreads(pages, columns)
-                val spread = spreads[spreads.spreadIndexForChar(anchor)]
+                val spread = spreads[spreads.indexForChar(anchor)]
                 assertTrue(anchor in spread.startChar until spread.endChar)
             }
             val items = buildScrollItems(elements)

@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.feature.reader.state.rememberReaderTextStyle
-import com.pixiv.reader.feature.reader.state.spreadIndexForChar
+import com.pixiv.reader.feature.reader.state.indexForChar
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -71,7 +71,7 @@ class ReaderLayoutUiTest {
                 ) {
                     when (mode) {
                         "pager" -> PagerReaderContent(
-                            pagerState = rememberPagerState(spreads.spreadIndexForChar(anchor)) { spreads.size },
+                            pagerState = rememberPagerState(spreads.indexForChar(anchor)) { spreads.size },
                             spreads = spreads, pageHeight = 450.dp, restoreCharOffset = anchor,
                             onPageChange = { _, offset -> positions.add(offset) },
                             onPageInfo = { index, _ -> page = index }, jumpToChar = null,
@@ -97,7 +97,7 @@ class ReaderLayoutUiTest {
             val layout = drawn.get()
             if (mode != "scroll") {
                 assertTrue(layout.spreads.isNotEmpty())
-                assertEquals(layout.spreads.spreadIndexForChar(anchor), page)
+                assertEquals(layout.spreads.indexForChar(anchor), page)
             } else {
                 assertTrue(layout.items.isNotEmpty())
             }
@@ -114,7 +114,7 @@ class ReaderLayoutUiTest {
         compose.runOnIdle { mode = "simulation" }
         compose.waitForIdle()
         assertSame(dual, drawn.get())
-        assertEquals(dual.spreads.spreadIndexForChar(anchor), page)
+        assertEquals(dual.spreads.indexForChar(anchor), page)
         compose.runOnIdle { mode = "scroll" }
         awaitPage(dual)
         assertTrue("Unexpected position writes: $positions", positions.isEmpty())

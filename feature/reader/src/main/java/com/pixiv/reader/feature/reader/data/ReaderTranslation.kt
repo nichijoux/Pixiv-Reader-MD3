@@ -9,10 +9,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-// 范围始终是原文的 UTF-16 偏移 [startChar, endChar)，不能使用译文长度推算书签。
+// 书签定位沿用原文的 UTF-16 结束偏移，不随译文长度变化。
 internal class ReaderTranslationSegment(
-    val blockIndex: Int,
-    val startChar: Int,
     val endChar: Int,
     val text: String,
 )
@@ -23,20 +21,20 @@ private const val MY_MEMORY_BYTES = 500
 private const val MY_MEMORY_CHARS = 420
 
 internal fun readerTranslationSegments(document: NovelDocument): List<ReaderTranslationSegment> = buildList {
-    document.blocks.forEachIndexed { index, block ->
+    for (block in document.blocks) {
         val text = when (block) {
             is NovelBlock.Heading -> block.text
             is NovelBlock.Paragraph -> block.text
             is NovelBlock.Quote -> block.text
-            else -> return@forEachIndexed
+            else -> continue
         }
-        if (text.isBlank()) return@forEachIndexed
+        if (text.isBlank()) continue
         var from = 0
         while (from < text.length) {
             val to = text.sliceEnd(from, myMemory = false)
             val part = text.substring(from, to)
             if (part.isNotBlank()) {
-                add(ReaderTranslationSegment(index, block.startChar + from, block.startChar + to, part))
+                add(ReaderTranslationSegment(block.startChar + to, part))
             }
             from = to
         }
