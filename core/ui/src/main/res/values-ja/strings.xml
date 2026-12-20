@@ -28,7 +28,6 @@
     <string name="following">フォロー中</string>
     <string name="favorite">ブックマーク</string>
     <string name="unfavorite">ブックマークを解除</string>
-    <string name="fullscreen_image_cd_back">戻る</string>
     <string name="core_cd_back">戻る</string>
     <string name="common_cancel">キャンセル</string>
     <string name="common_delete">削除</string>

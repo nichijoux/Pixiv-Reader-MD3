@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="comic_title">pixiv マンガ</string>
-    <string name="comic_cd_back">戻る</string>
     <string name="comic_load_failed_reason">読み込みに失敗しました：%1$s</string>
     <string name="comic_load_failed">読み込みに失敗しました。再試行</string>
     <string name="comic_locked_toast">有料チャプターのため、現在閲覧できません</string>
@@ -34,5 +33,4 @@
     <string name="comic_search_hint">マンガを検索</string>
     <string name="comic_search_action">検索</string>
     <string name="comic_search_empty">作品が見つかりません</string>
-    <string name="comic_search_cd_clear">クリア</string>
 </resources>

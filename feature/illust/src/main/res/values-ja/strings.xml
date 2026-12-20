@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="illust_title">作品詳細</string>
-    <string name="illust_cd_back">戻る</string>
     <string name="illust_cd_more">その他</string>
     <string name="illust_quick_actions">クイック操作</string>
     <string name="illust_page_selector">画像ページを選択</string>

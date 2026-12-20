@@ -51,7 +51,6 @@
     <!-- 通用按钮 -->
     <string name="common_close">关闭</string>
     <string name="common_confirm">确定</string>
-    <string name="common_cancel">取消</string>
 
     <!-- V3 行式筛选 -->
     <string name="filter_row_target">检索范围</string>
@@ -121,7 +120,6 @@
     <string name="filter_other_none">未设置</string>
 
     <!-- 发现入口区 + 新榜单页（pixivision / 画师榜 / AI榜 / 年代榜 / 壁纸榜） -->
-    <string name="cd_back">返回</string>
     <string name="discover_entries_title">发现</string>
     <string name="discover_entry_pixivision">pixivision</string>
     <string name="discover_entry_user_ranking">画师榜</string>

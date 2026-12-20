@@ -1,6 +1,5 @@
 <resources>
     <string name="illust_title">Artwork Details</string>
-    <string name="illust_cd_back">Back</string>
     <string name="illust_cd_more">More</string>
     <string name="illust_quick_actions">quick actions</string>
     <string name="illust_page_selector">Choose image page</string>

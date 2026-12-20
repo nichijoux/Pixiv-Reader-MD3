@@ -1,5 +1,4 @@
 <resources>
-    <string name="cd_back">返回</string>
     <string name="notification_title">通知</string>
     <string name="notification_empty">暫無通知</string>
     <string name="notification_group_title">通知分組</string>

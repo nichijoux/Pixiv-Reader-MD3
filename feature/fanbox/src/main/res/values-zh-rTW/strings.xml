@@ -1,7 +1,6 @@
 <resources>
     <!-- FANBOX 原生瀏覽（首頁 / 貼文詳情 / 內建網頁） -->
     <string name="fanbox_title">FANBOX</string>
-    <string name="fanbox_cd_back">返回</string>
 
     <!-- 首頁 -->
     <string name="fanbox_tab_posts">投稿</string>

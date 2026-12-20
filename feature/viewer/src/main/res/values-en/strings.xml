@@ -1,5 +1,4 @@
 <resources>
-    <string name="viewer_cd_back">Back</string>
     <string name="viewer_cd_more">More</string>
     <string name="viewer_menu_unbookmark">Remove bookmark</string>
     <string name="viewer_menu_bookmark">Bookmark</string>

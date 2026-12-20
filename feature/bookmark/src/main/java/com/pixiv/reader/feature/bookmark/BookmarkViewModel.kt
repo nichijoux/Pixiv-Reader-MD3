@@ -10,6 +10,7 @@ import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.download.IllustDownloadEnqueuer
 import com.pixiv.reader.core.network.favorite.FavoriteActions
+import com.pixiv.reader.core.ui.R as UiR
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.network.session.PixivRepository
@@ -54,8 +55,8 @@ enum class BookmarkType(@param:StringRes val labelRes: Int) {
 }
 
 enum class BookmarkRestrict(val apiValue: String, @param:StringRes val labelRes: Int) {
-    PUBLIC("public", R.string.bookmark_restrict_public),
-    PRIVATE("private", R.string.bookmark_restrict_private),
+    PUBLIC("public", UiR.string.bookmark_restrict_public),
+    PRIVATE("private", UiR.string.bookmark_restrict_private),
 }
 
 /**

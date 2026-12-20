@@ -1,7 +1,6 @@
 <resources>
     <!-- FANBOX 原生浏览（首页 / 帖子详情 / 内置网页） -->
     <string name="fanbox_title">FANBOX</string>
-    <string name="fanbox_cd_back">返回</string>
 
     <!-- 首页 -->
     <string name="fanbox_tab_posts">投稿</string>

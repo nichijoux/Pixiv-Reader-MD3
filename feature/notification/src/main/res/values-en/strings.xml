@@ -1,5 +1,4 @@
 <resources>
-    <string name="cd_back">Back</string>
     <string name="notification_title">Notifications</string>
     <string name="notification_empty">No notifications yet</string>
     <string name="notification_group_title">Notifications</string>

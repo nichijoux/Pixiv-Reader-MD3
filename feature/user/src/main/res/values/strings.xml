@@ -1,6 +1,5 @@
 <resources>
     <!-- 通用 contentDescription -->
-    <string name="cd_back">返回</string>
     <string name="cd_delete">删除</string>
     <string name="cd_delete_tag">删除 %1$s</string>
     <string name="untitled">无标题</string>
@@ -236,7 +235,6 @@
     <!-- UserRoute -->
     <string name="user_title_default">用户主页</string>
     <string name="user_not_found">用户不存在</string>
-    <string name="user_following">已关注</string>
     <string name="user_block">拉黑</string>
     <string name="user_unblock">取消拉黑</string>
     <string name="user_comment_expand">展开</string>
@@ -375,7 +373,6 @@
     <string name="blocked_comment_rules_empty">暂无自定义评论过滤规则</string>
     <string name="blocked_comment_add_rule_title">添加评论过滤规则</string>
     <string name="blocked_comment_rule_hint">关键词或 /正则表达式/</string>
-    <string name="history_item_removed">已移除浏览记录</string>
     <string name="history_cleared_count">已清空 %1$d 条浏览历史</string>
     <string name="read_later_cleared_count">已清空 %1$d 条稍后再看</string>
     <string name="blocked_tag_removed_msg">已移除过滤标签 #%1$s</string>
@@ -467,7 +464,6 @@
     <string name="network_image_section">图片加载加速（可选）</string>
     <string name="network_image_host">图床镜像域名</string>
     <string name="network_image_host_placeholder">留空使用官方 i.pximg.net</string>
-    <string name="network_image_clear">清除镜像域名</string>
     <string name="network_mirror_hint">只填域名，不含 https://；请用可信镜像</string>
     <string name="network_test_section">连接测试</string>
     <string name="network_test_desc">按当前草稿检测，保存前即可测试</string>

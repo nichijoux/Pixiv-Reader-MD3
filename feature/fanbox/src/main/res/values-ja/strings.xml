@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="fanbox_title">FANBOX</string>
-    <string name="fanbox_cd_back">戻る</string>
     <string name="fanbox_tab_posts">投稿</string>
     <string name="fanbox_tab_creators">おすすめ作者</string>
     <string name="fanbox_retry">再試行</string>

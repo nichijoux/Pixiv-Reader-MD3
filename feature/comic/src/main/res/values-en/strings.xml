@@ -2,7 +2,6 @@
 <resources>
     <!-- Common -->
     <string name="comic_title">pixiv Comics</string>
-    <string name="comic_cd_back">Back</string>
     <string name="comic_load_failed_reason">Load failed: %1$s</string>
     <string name="comic_load_failed">Load failed, please retry</string>
     <string name="comic_locked_toast">Paid episode, reading unsupported</string>
@@ -43,5 +42,4 @@
     <string name="comic_search_hint">Search comics</string>
     <string name="comic_search_action">Search</string>
     <string name="comic_search_empty">No works found</string>
-    <string name="comic_search_cd_clear">Clear</string>
 </resources>

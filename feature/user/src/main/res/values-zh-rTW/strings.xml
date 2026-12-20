@@ -1,6 +1,5 @@
 <resources>
     <!-- 通用 contentDescription -->
-    <string name="cd_back">返回</string>
     <string name="cd_delete">刪除</string>
     <string name="cd_delete_tag">刪除 %1$s</string>
     <string name="untitled">無標題</string>
@@ -234,7 +233,6 @@
     <!-- UserRoute -->
     <string name="user_title_default">使用者主頁</string>
     <string name="user_not_found">使用者不存在</string>
-    <string name="user_following">已關注</string>
     <string name="user_block">拉黑</string>
     <string name="user_unblock">取消拉黑</string>
     <string name="user_comment_expand">展開</string>
@@ -375,7 +373,6 @@
     <string name="blocked_comment_rules_empty">暫無自訂評論過濾規則</string>
     <string name="blocked_comment_add_rule_title">新增評論過濾規則</string>
     <string name="blocked_comment_rule_hint">關鍵字或 /正規表示式/</string>
-    <string name="history_item_removed">已移除瀏覽紀錄</string>
     <string name="history_cleared_count">已清空 %1$d 條瀏覽紀錄</string>
     <string name="read_later_cleared_count">已清空 %1$d 條稍後再看</string>
     <string name="blocked_tag_removed_msg">已移除過濾標籤 #%1$s</string>
@@ -467,7 +464,6 @@
     <string name="network_image_section">圖片載入加速（選填）</string>
     <string name="network_image_host">圖床鏡像網域</string>
     <string name="network_image_host_placeholder">留空使用官方 i.pximg.net</string>
-    <string name="network_image_clear">清除鏡像網域</string>
     <string name="network_mirror_hint">只填網域，不含 https://；請用可信鏡像</string>
     <string name="network_test_section">連線測試</string>
     <string name="network_test_desc">依目前草稿檢測，儲存前即可測試</string>

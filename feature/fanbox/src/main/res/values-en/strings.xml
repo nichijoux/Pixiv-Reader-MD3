@@ -1,7 +1,6 @@
 <resources>
     <!-- FANBOX native browsing (home / post detail / embedded web) -->
     <string name="fanbox_title">FANBOX</string>
-    <string name="fanbox_cd_back">Back</string>
 
     <!-- Home -->
     <string name="fanbox_tab_posts">Posts</string>

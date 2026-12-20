@@ -33,7 +33,6 @@
     <string name="manga_illust_empty">No illustration recommendations yet</string>
     <string name="manga_ugoira_empty">No ugoira content yet</string>
     <string name="manga_ranking_empty">No ranking data</string>
-    <string name="manga_cd_back">Back</string>
     <string name="manga_cd_watchlist">Watchlist</string>
     <string name="manga_ranking_preview_placeholder">Select a work to view details</string>
 </resources>

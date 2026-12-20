@@ -33,7 +33,6 @@
     <string name="manga_illust_empty">おすすめイラストはありません</string>
     <string name="manga_ugoira_empty">うごイラはありません</string>
     <string name="manga_ranking_empty">ランキングデータはありません</string>
-    <string name="manga_cd_back">戻る</string>
     <string name="manga_cd_watchlist">ウォッチリスト</string>
     <string name="manga_ranking_preview_placeholder">作品を選択して詳細を表示</string>
 </resources>

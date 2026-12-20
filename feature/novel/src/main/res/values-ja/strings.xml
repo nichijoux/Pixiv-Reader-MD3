@@ -27,7 +27,6 @@
     <string name="novel_ranking_preview_placeholder">作品を選択して詳細を表示</string>
     <string name="novel_series_pane_placeholder">シリーズを選択して詳細を表示</string>
     <string name="novel_not_found">小説が見つかりません</string>
-    <string name="novel_cd_back">戻る</string>
     <string name="novel_publish_date">%1$s に公開</string>
     <string name="novel_toc_title">シリーズ目次</string>
     <string name="novel_series_view_all">シリーズを見る</string>
@@ -75,12 +74,9 @@
     <string name="novel_export_create_failed">書き出しファイルを作成できません</string>
     <string name="novel_export_write_failed">書き出しファイルに書き込めません</string>
     <string name="novel_continue_reading">読書を続ける</string>
-    <string name="novel_continue_reading_clear">クリア</string>
     <string name="novel_continue_reading_cleared">読書履歴を消去しました</string>
     <string name="novel_continue_reading_remove_cd">この続きを読む記録を削除</string>
     <string name="novel_resume_untitled">無題の小説</string>
-    <string name="novel_resume_chapter_label">第 %1$d 章</string>
-    <string name="novel_resume_reading_label">読書中</string>
     <string name="novel_continue_reading_removed">読書履歴から削除しました</string>
     <string name="novel_continue_reading_pct">続きを読む · %1$d%%</string>
 </resources>

@@ -1,6 +1,5 @@
 <resources>
     <!-- common contentDescription -->
-    <string name="cd_back">Back</string>
     <string name="cd_delete">Delete</string>
     <string name="cd_delete_tag">Delete %1$s</string>
     <string name="untitled">Untitled</string>
@@ -236,7 +235,6 @@
     <!-- User -->
     <string name="user_title_default">User profile</string>
     <string name="user_not_found">User not found</string>
-    <string name="user_following">Following</string>
     <string name="user_block">Block</string>
     <string name="user_unblock">Unblock</string>
     <string name="user_comment_expand">Show more</string>
@@ -375,7 +373,6 @@
     <string name="blocked_comment_rules_empty">No custom comment filter rules</string>
     <string name="blocked_comment_add_rule_title">Add comment filter rule</string>
     <string name="blocked_comment_rule_hint">Keyword or /regex/</string>
-    <string name="history_item_removed">Removed history entry</string>
     <string name="history_cleared_count">Cleared %1$d history items</string>
     <string name="read_later_cleared_count">Cleared %1$d Read Later items</string>
     <string name="blocked_tag_removed_msg">Removed filter tag #%1$s</string>
@@ -467,7 +464,6 @@
     <string name="network_image_section">Image acceleration (Optional)</string>
     <string name="network_image_host">Image mirror host</string>
     <string name="network_image_host_placeholder">Leave blank for official i.pximg.net</string>
-    <string name="network_image_clear">Clear mirror host</string>
     <string name="network_mirror_hint">Hostname only (no https://); use a trusted mirror</string>
     <string name="network_test_section">Connection test</string>
     <string name="network_test_desc">Tests current draft before saving</string>

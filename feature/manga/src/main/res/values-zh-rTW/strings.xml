@@ -33,7 +33,6 @@
     <string name="manga_illust_empty">暫無插畫推薦</string>
     <string name="manga_ugoira_empty">暫無動圖內容</string>
     <string name="manga_ranking_empty">暫無榜單資料</string>
-    <string name="manga_cd_back">返回</string>
     <string name="manga_cd_watchlist">追更</string>
     <string name="manga_ranking_preview_placeholder">選擇作品查看詳情</string>
 </resources>

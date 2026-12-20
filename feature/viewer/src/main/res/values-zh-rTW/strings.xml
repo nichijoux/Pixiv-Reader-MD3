@@ -1,5 +1,4 @@
 <resources>
-    <string name="viewer_cd_back">返回</string>
     <string name="viewer_cd_more">更多</string>
     <string name="viewer_menu_unbookmark">取消收藏</string>
     <string name="viewer_menu_bookmark">收藏</string>

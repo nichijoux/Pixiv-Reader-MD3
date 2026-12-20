@@ -1,5 +1,4 @@
 <resources>
-    <string name="cd_back">返回</string>
     <string name="watchlist_title">追更</string>
     <string name="watchlist_empty">暂无追更</string>
     <string name="watchlist_masked_series">已隐藏的系列</string>

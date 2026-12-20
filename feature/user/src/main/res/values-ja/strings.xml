@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="cd_back">戻る</string>
     <string name="cd_delete">削除</string>
     <string name="cd_delete_tag">%1$s を削除</string>
     <string name="untitled">無題</string>
@@ -216,7 +215,6 @@
     <string name="blocked_unblock">ミュートを解除</string>
     <string name="user_title_default">ユーザーページ</string>
     <string name="user_not_found">ユーザーが存在しません</string>
-    <string name="user_following">フォロー中</string>
     <string name="user_block">ブロック</string>
     <string name="user_unblock">ブロック解除</string>
     <string name="user_comment_expand">展開</string>
@@ -351,7 +349,6 @@
     <string name="blocked_comment_rules_empty">カスタムコメントフィルタルールはありません</string>
     <string name="blocked_comment_add_rule_title">コメントフィルタルールを追加</string>
     <string name="blocked_comment_rule_hint">キーワードまたは /正規表現/</string>
-    <string name="history_item_removed">閲覧履歴を削除しました</string>
     <string name="history_cleared_count">閲覧履歴を%1$d件消去しました</string>
     <string name="read_later_cleared_count">あとで見るを%1$d件消去しました</string>
     <string name="blocked_tag_removed_msg">フィルタタグ #%1$s を削除しました</string>
@@ -443,7 +440,6 @@
     <string name="network_image_section">画像読み込みの高速化（任意）</string>
     <string name="network_image_host">画像ミラーのドメイン</string>
     <string name="network_image_host_placeholder">空欄で公式の i.pximg.net を使用</string>
-    <string name="network_image_clear">ミラードメインをクリア</string>
     <string name="network_mirror_hint">ドメインのみ入力し、https:// は不要です。信頼できるミラーを使用してください</string>
     <string name="network_test_section">接続テスト</string>
     <string name="network_test_desc">現在の下書きで検出します。保存前にテストできます</string>

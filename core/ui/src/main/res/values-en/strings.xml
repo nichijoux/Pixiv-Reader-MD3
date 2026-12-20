@@ -2,7 +2,6 @@
     <string name="load_failed">Failed to load</string>
     <string name="retry">Retry</string>
     <string name="load_more">Load more</string>
-    <!-- Delete own comment (long-press confirm dialog) -->
     <!-- Bookmark editor sheet (BookmarkEditSheet: restrict + tags) -->
     <string name="bookmark_edit_title">Bookmark settings</string>
     <string name="bookmark_restrict_public">Public</string>
@@ -32,7 +31,6 @@
     <string name="following">Following</string>
     <string name="favorite">Favorite</string>
     <string name="unfavorite">Unfavorite</string>
-    <string name="fullscreen_image_cd_back">Back</string>
     <string name="core_cd_back">Back</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_delete">Delete</string>

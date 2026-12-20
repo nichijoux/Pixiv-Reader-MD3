@@ -51,7 +51,6 @@
     <!-- Common buttons -->
     <string name="common_close">Close</string>
     <string name="common_confirm">OK</string>
-    <string name="common_cancel">Cancel</string>
 
     <!-- V3 row filter -->
     <string name="filter_row_target">Match</string>
@@ -121,7 +120,6 @@
     <string name="filter_other_none">Not set</string>
 
     <!-- Discover entries + new ranking pages (pixivision / creators / AI / era / wallpapers) -->
-    <string name="cd_back">Back</string>
     <string name="discover_entries_title">Discover</string>
     <string name="discover_entry_pixivision">pixivision</string>
     <string name="discover_entry_user_ranking">Creators</string>

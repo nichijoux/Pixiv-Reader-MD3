@@ -1,6 +1,5 @@
 <resources>
     <string name="illust_title">作品詳情</string>
-    <string name="illust_cd_back">返回</string>
     <string name="illust_cd_more">更多</string>
     <string name="illust_quick_actions">快速操作</string>
     <string name="illust_page_selector">選擇圖片頁碼</string>

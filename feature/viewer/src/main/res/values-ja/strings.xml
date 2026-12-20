@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="viewer_cd_back">戻る</string>
     <string name="viewer_cd_more">その他</string>
     <string name="viewer_menu_unbookmark">ブックマークを解除</string>
     <string name="viewer_menu_bookmark">ブックマーク</string>

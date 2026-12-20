@@ -45,7 +45,6 @@
     <string name="filter_reset">リセット</string>
     <string name="common_close">閉じる</string>
     <string name="common_confirm">確定</string>
-    <string name="common_cancel">キャンセル</string>
     <string name="filter_row_target">検索範囲</string>
     <string name="filter_row_sort">並び順</string>
     <string name="filter_row_content_type">カテゴリ</string>
@@ -111,7 +110,6 @@
     <string name="filter_r18_safe">全年齢のみ</string>
     <string name="filter_r18_only">R-18 のみ</string>
     <string name="filter_other_none">未設定</string>
-    <string name="cd_back">戻る</string>
     <string name="discover_entries_title">見つける</string>
     <string name="discover_entry_pixivision">pixivision</string>
     <string name="discover_entry_user_ranking">作者ランキング</string>

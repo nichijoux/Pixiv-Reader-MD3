@@ -2,7 +2,6 @@
 <resources>
     <!-- 通用 -->
     <string name="comic_title">pixiv 漫畫</string>
-    <string name="comic_cd_back">返回</string>
     <string name="comic_load_failed_reason">載入失敗：%1$s</string>
     <string name="comic_load_failed">載入失敗，請重試</string>
     <string name="comic_locked_toast">付費章節，暫不支援閱讀</string>
@@ -43,5 +42,4 @@
     <string name="comic_search_hint">搜尋漫畫</string>
     <string name="comic_search_action">搜尋</string>
     <string name="comic_search_empty">未找到作品</string>
-    <string name="comic_search_cd_clear">清空</string>
 </resources>

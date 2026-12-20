@@ -51,7 +51,6 @@
     <string name="reader_settings_convert_t2s">繁→簡</string>
     <string name="reader_title_default">読書</string>
     <string name="reader_local_badge">ローカル</string>
-    <string name="reader_cd_back">戻る</string>
     <string name="reader_cd_more">その他</string>
     <string name="reader_menu_unbookmark">ブックマークを解除</string>
     <string name="reader_menu_bookmark">ブックマーク</string>

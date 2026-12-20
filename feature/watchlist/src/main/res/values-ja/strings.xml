@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="cd_back">戻る</string>
     <string name="watchlist_title">ウォッチリスト</string>
     <string name="watchlist_empty">ウォッチリストは空です</string>
     <string name="watchlist_masked_series">非表示のシリーズ</string>
