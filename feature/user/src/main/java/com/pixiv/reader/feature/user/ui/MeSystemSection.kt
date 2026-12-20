@@ -88,6 +88,7 @@ internal fun MeSystemSection(
     onOpenFileNameTemplate: () -> Unit,
     onSetImageCacheLimit: (ImageCacheLimit) -> Unit,
     onClearCache: () -> Unit,
+    storageBusy: Boolean,
     backupBusy: Boolean = false,
     onExportBackup: (Uri) -> Unit = {},
     onRequestImportBackup: (Uri) -> Unit = {},
@@ -235,11 +236,11 @@ internal fun MeSystemSection(
                 subtitleMaxLines = 1,
                 accent = SettingAccentAmber,
                 trailing = {
-                    TextButton(onClick = onClearCache) {
+                    TextButton(onClick = onClearCache, enabled = !storageBusy) {
                         Text(stringResource(R.string.me_clear), color = MaterialTheme.colorScheme.error)
                     }
                 },
-                onClick = onClearCache,
+                onClick = if (storageBusy) null else onClearCache,
             )
         }
 

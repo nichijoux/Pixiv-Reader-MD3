@@ -17,13 +17,14 @@ import com.pixiv.reader.core.common.config.NovelDefaultTab
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.format.IllustFileNameTemplate
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
-import com.pixiv.reader.core.common.format.formatFileSize
 import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.common.config.WidgetSource
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.datastore.UserPreferences
+import com.pixiv.reader.core.download.DownloadStorage
+import com.pixiv.reader.core.download.DownloadUsage
 import com.pixiv.reader.core.network.feed.FeedSnapshotStore
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
 import com.pixiv.reader.core.ui.state.MessageViewModel
@@ -44,6 +45,11 @@ import com.pixiv.reader.core.network.update.UpdateDownloadState
 import com.pixiv.reader.core.network.update.UpdateRateLimitedException
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.data.LocalDataBackupManager
+import com.pixiv.reader.feature.user.data.StorageUsage
+import com.pixiv.reader.feature.user.data.cacheBytes
+import com.pixiv.reader.feature.user.data.clearCacheFiles
+import com.pixiv.reader.feature.user.data.measureStorage
+import com.pixiv.reader.feature.user.data.storageSize
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
@@ -74,6 +80,7 @@ class MeViewModel @Inject constructor(
     private val readingProgressDao: ReadingProgressDao,
     private val fanboxRepository: FanboxRepository,
     private val localDataBackupManager: LocalDataBackupManager,
+    private val downloadStorage: DownloadStorage,
     private val textTranslator: TextTranslator,
 ) : MessageViewModel() {
 
@@ -204,12 +211,14 @@ class MeViewModel @Inject constructor(
     private val _cacheSize = MutableStateFlow(context.getString(R.string.me_cache_calculating))
     val cacheSize: StateFlow<String> = _cacheSize.asStateFlow()
 
+    private val _storage = MutableStateFlow<StorageUsage?>(null)
+    internal val storage = _storage.asStateFlow()
+    private val _storageBusy = MutableStateFlow(false)
+    val storageBusy = _storageBusy.asStateFlow()
+    private var downloadsSnapshot: DownloadUsage? = null
+
     private val _backupBusy = MutableStateFlow(false)
     val backupBusy: StateFlow<Boolean> = _backupBusy.asStateFlow()
-
-    init {
-        refreshCacheSize()
-    }
 
     fun setThemeMode(value: ThemeMode) = launchPref { setThemeMode(value) }
     fun setDynamicColor(value: Boolean) = launchPref { setDynamicColor(value) }
@@ -355,28 +364,62 @@ class MeViewModel @Inject constructor(
     }
 
     fun refreshCacheSize() {
-        viewModelScope.launch {
-            val size = withContext(Dispatchers.IO) {
-                listOf(appContext.cacheDir).sumOf { dir ->
-                    if (!dir.exists()) 0L else dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
-                }
-            }
-            _cacheSize.value = formatSize(size)
+        viewModelScope.launch { readCacheSize() }
+    }
+
+    private suspend fun readCacheSize() {
+        val bytes = withContext(Dispatchers.IO) { cacheBytes(appContext.cacheDir) }
+        _cacheSize.value = storageSize(bytes)
+    }
+
+    fun refreshStorage() = updateStorage()
+
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    fun clearCache() = updateStorage {
+        withContext(Dispatchers.IO) {
+            appContext.imageLoader.diskCache?.clear()
+            appContext.imageLoader.memoryCache?.clear()
+            clearCacheFiles(appContext.cacheDir)
+        }
+        feedSnapshotStore.clearAll()
+        sendMessage(UiMessage(R.string.me_cache_cleared, type = com.pixiv.reader.core.common.MessageType.SUCCESS))
+    }
+
+    internal fun clearUnused(confirmed: StorageUsage) {
+        val snapshot = downloadsSnapshot ?: return
+        if (_storage.value !== confirmed || snapshot.reclaimable == 0L) return
+        updateStorage {
+            val removed = downloadStorage.clean(snapshot)
+            val message = if (removed == snapshot.reclaimable) R.string.storage_cleaned else R.string.storage_skipped
+            sendMessage(UiMessage(message, listOf(storageSize(removed))))
         }
     }
 
-    /** 统计口径是整个 cacheDir（含 Coil 图片、ugoira 帧），清理时同步清除首屏快照，保留用户阅读进度。 */
-    fun clearCache() {
+    private fun updateStorage(action: (suspend () -> Unit)? = null) {
+        if (_storageBusy.value) return
+        _storageBusy.value = true
+        _storage.value = null
+        downloadsSnapshot = null
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                // 先让 Coil 关闭磁盘/内存缓存，再清空整个 cacheDir
-                runCatching { appContext.imageLoader.diskCache?.clear() }
-                runCatching { appContext.imageLoader.memoryCache?.clear() }
-                runCatching { appContext.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
+            try {
+                try {
+                    action?.invoke()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    sendMessage(UiMessage(R.string.storage_clean_failed, type = com.pixiv.reader.core.common.MessageType.ERROR))
+                }
+                readCacheSize()
+                val snapshot = downloadStorage.scan()
+                _storage.value = withContext(Dispatchers.IO) { measureStorage(appContext.dataDir, snapshot) }
+                downloadsSnapshot = snapshot
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                sendMessage(UiMessage(R.string.storage_scan_failed, type = com.pixiv.reader.core.common.MessageType.ERROR))
+            } finally {
+                _storageBusy.value = false
             }
-            feedSnapshotStore.clearAll()
-            refreshCacheSize()
-            sendMessage(UiMessage(R.string.me_cache_cleared, type = com.pixiv.reader.core.common.MessageType.SUCCESS))
         }
     }
 
@@ -441,8 +484,6 @@ class MeViewModel @Inject constructor(
             }
         }
     }
-
-    private fun formatSize(bytes: Long): String = formatFileSize(bytes).ifEmpty { "0 B" }
 }
 
 internal class OfflineChangelog(readAsset: (String) -> String) {

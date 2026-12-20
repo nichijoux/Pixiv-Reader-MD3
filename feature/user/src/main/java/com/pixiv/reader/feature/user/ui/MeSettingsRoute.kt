@@ -41,7 +41,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +62,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
@@ -76,6 +77,7 @@ import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.UpdateReleaseDialog
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
+import com.pixiv.reader.core.ui.component.layout.SectionSpacer
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
@@ -142,6 +144,8 @@ fun MeSettingsRoute(
     val updateDownloadState by viewModel.updateDownloadState.collectAsStateWithLifecycle()
     val followSortMode by viewModel.followSortMode.collectAsStateWithLifecycle()
     val cacheSize by viewModel.cacheSize.collectAsStateWithLifecycle()
+    val storage by viewModel.storage.collectAsStateWithLifecycle()
+    val storageBusy by viewModel.storageBusy.collectAsStateWithLifecycle()
     val novelFileNameTemplate by viewModel.novelFileNameTemplate.collectAsStateWithLifecycle()
     val novelFileNameTemplateSeries by viewModel.novelFileNameTemplateSeries.collectAsStateWithLifecycle()
     val novelExportDir by viewModel.novelExportDir.collectAsStateWithLifecycle()
@@ -190,10 +194,8 @@ fun MeSettingsRoute(
     val translationValues = remember(translationSettings) { translationSettings.copy(llmPresets = emptyList()) }
     val translationDraft = remember(translationValues) { mutableStateOf(translationValues) }
 
-    LaunchedEffect(activeCategory) {
-        if (activeCategory == MeSettingsCategory.STORAGE) {
-            viewModel.refreshCacheSize()
-        }
+    if (activeCategory == MeSettingsCategory.STORAGE) {
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStorage() }
     }
 
     UiMessageEffect(viewModel.message, notificationHostState)
@@ -227,6 +229,18 @@ fun MeSettingsRoute(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = contentPadding,
             ) {
+                if (activeCategory == MeSettingsCategory.STORAGE) {
+                    item(key = "storage_overview") {
+                        StorageOverview(
+                            usage = storage,
+                            cacheSize = cacheSize,
+                            busy = storageBusy,
+                            onRefresh = viewModel::refreshStorage,
+                            onClean = viewModel::clearUnused,
+                        )
+                        SectionSpacer()
+                    }
+                }
                 item(key = activeCategory.routeValue) {
                     when (activeCategory) {
                         MeSettingsCategory.TRANSLATION -> MeTranslationSection(
@@ -366,6 +380,7 @@ fun MeSettingsRoute(
                             onOpenFileNameTemplate = { activeDialog = SettingsDialog.FILE_NAME_TEMPLATE },
                             onSetImageCacheLimit = viewModel::setImageCacheLimit,
                             onClearCache = { activeDialog = SettingsDialog.CLEAR_CACHE },
+                            storageBusy = storageBusy,
                             backupBusy = backupBusy,
                             onExportBackup = viewModel::exportBackup,
                             onRequestImportBackup = { uri ->
