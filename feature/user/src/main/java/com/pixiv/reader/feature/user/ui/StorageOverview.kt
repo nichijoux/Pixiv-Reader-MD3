@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
@@ -49,9 +50,8 @@ import com.pixiv.reader.feature.user.data.storageSize
 
 @Composable
 internal fun StorageOverview(
-    usage: StorageUsage?,
+    state: LoadState<StorageUsage>,
     cacheSize: String,
-    busy: Boolean,
     onRefresh: () -> Unit,
     onClean: (StorageUsage) -> Unit,
 ) {
@@ -62,15 +62,16 @@ internal fun StorageOverview(
             accent = SettingAccentTeal,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onRefresh, enabled = !busy) {
+        IconButton(onClick = onRefresh, enabled = state !is LoadState.Loading) {
             Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.storage_refresh))
         }
     }
     MeGroupCard {
-        when {
-            busy -> LoadingBox(Modifier.height(Spacing.lg * 7))
-            usage == null -> ErrorBox(stringResource(R.string.storage_scan_failed), onRefresh)
-            else -> {
+        when (state) {
+            LoadState.Loading -> LoadingBox(Modifier.height(Spacing.lg * 7))
+            is LoadState.Error -> ErrorBox(stringResource(R.string.storage_scan_failed), onRefresh)
+            is LoadState.Content -> {
+                val usage = state.data
                 StorageBreakdown(usage, cacheSize)
                 val size = storageSize(usage.reclaimable)
                 var confirm by remember(usage) { mutableStateOf(false) }

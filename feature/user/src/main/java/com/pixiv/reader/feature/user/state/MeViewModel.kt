@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import coil.imageLoader
 import com.pixiv.api.model.User
+import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.config.AutoWallpaperInterval
 import com.pixiv.reader.core.common.config.AutoWallpaperSource
@@ -56,6 +57,7 @@ import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -211,10 +213,9 @@ class MeViewModel @Inject constructor(
     private val _cacheSize = MutableStateFlow(context.getString(R.string.me_cache_calculating))
     val cacheSize: StateFlow<String> = _cacheSize.asStateFlow()
 
-    private val _storage = MutableStateFlow<StorageUsage?>(null)
+    private val _storage = MutableStateFlow<LoadState<StorageUsage>>(LoadState.Loading)
     internal val storage = _storage.asStateFlow()
-    private val _storageBusy = MutableStateFlow(false)
-    val storageBusy = _storageBusy.asStateFlow()
+    private var storageJob: Job? = null
     private var downloadsSnapshot: DownloadUsage? = null
 
     private val _backupBusy = MutableStateFlow(false)
@@ -387,7 +388,7 @@ class MeViewModel @Inject constructor(
 
     internal fun clearUnused(confirmed: StorageUsage) {
         val snapshot = downloadsSnapshot ?: return
-        if (_storage.value !== confirmed || snapshot.reclaimable == 0L) return
+        if ((_storage.value as? LoadState.Content)?.data !== confirmed || snapshot.reclaimable == 0L) return
         updateStorage {
             val removed = downloadStorage.clean(snapshot)
             val message = if (removed == snapshot.reclaimable) R.string.storage_cleaned else R.string.storage_skipped
@@ -396,11 +397,10 @@ class MeViewModel @Inject constructor(
     }
 
     private fun updateStorage(action: (suspend () -> Unit)? = null) {
-        if (_storageBusy.value) return
-        _storageBusy.value = true
-        _storage.value = null
+        if (storageJob?.isActive == true) return
+        _storage.value = LoadState.Loading
         downloadsSnapshot = null
-        viewModelScope.launch {
+        storageJob = viewModelScope.launch {
             try {
                 try {
                     action?.invoke()
@@ -411,14 +411,13 @@ class MeViewModel @Inject constructor(
                 }
                 readCacheSize()
                 val snapshot = downloadStorage.scan()
-                _storage.value = withContext(Dispatchers.IO) { measureStorage(appContext.dataDir, snapshot) }
+                val usage = withContext(Dispatchers.IO) { measureStorage(appContext.dataDir, snapshot) }
                 downloadsSnapshot = snapshot
+                _storage.value = LoadState.Content(usage)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                sendMessage(UiMessage(R.string.storage_scan_failed, type = com.pixiv.reader.core.common.MessageType.ERROR))
-            } finally {
-                _storageBusy.value = false
+                _storage.value = LoadState.Error()
             }
         }
     }

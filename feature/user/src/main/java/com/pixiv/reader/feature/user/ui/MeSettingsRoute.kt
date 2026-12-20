@@ -65,6 +65,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.common.ui.WindowSizeClass
@@ -145,7 +146,6 @@ fun MeSettingsRoute(
     val followSortMode by viewModel.followSortMode.collectAsStateWithLifecycle()
     val cacheSize by viewModel.cacheSize.collectAsStateWithLifecycle()
     val storage by viewModel.storage.collectAsStateWithLifecycle()
-    val storageBusy by viewModel.storageBusy.collectAsStateWithLifecycle()
     val novelFileNameTemplate by viewModel.novelFileNameTemplate.collectAsStateWithLifecycle()
     val novelFileNameTemplateSeries by viewModel.novelFileNameTemplateSeries.collectAsStateWithLifecycle()
     val novelExportDir by viewModel.novelExportDir.collectAsStateWithLifecycle()
@@ -232,9 +232,8 @@ fun MeSettingsRoute(
                 if (activeCategory == MeSettingsCategory.STORAGE) {
                     item(key = "storage_overview") {
                         StorageOverview(
-                            usage = storage,
+                            state = storage,
                             cacheSize = cacheSize,
-                            busy = storageBusy,
                             onRefresh = viewModel::refreshStorage,
                             onClean = viewModel::clearUnused,
                         )
@@ -380,7 +379,7 @@ fun MeSettingsRoute(
                             onOpenFileNameTemplate = { activeDialog = SettingsDialog.FILE_NAME_TEMPLATE },
                             onSetImageCacheLimit = viewModel::setImageCacheLimit,
                             onClearCache = { activeDialog = SettingsDialog.CLEAR_CACHE },
-                            storageBusy = storageBusy,
+                            storageBusy = storage is LoadState.Loading,
                             backupBusy = backupBusy,
                             onExportBackup = viewModel::exportBackup,
                             onRequestImportBackup = { uri ->
