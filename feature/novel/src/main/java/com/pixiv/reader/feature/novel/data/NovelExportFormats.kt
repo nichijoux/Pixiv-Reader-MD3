@@ -391,22 +391,6 @@ internal fun docxParagraph(
     return "<w:p>$pPr<w:r>$rPr<w:t xml:space=\"preserve\">${escapeXml(content)}</w:t></w:r></w:p>"
 }
 
-internal fun buildEpub(
-    chapters: List<Pair<Novel, NovelDocument>>,
-    seriesTitle: String?,
-    images: List<ExportImage>,
-    css: String,
-): ByteArray {
-    val bytes = ByteArrayOutputStream()
-    writeEpub(bytes, chapters, seriesTitle, css) { zip ->
-        images.map { image ->
-            zip.writeEntry("OEBPS/Images/${image.ref}", image.bytes)
-            EpubImageRef(image.ref, image.mime)
-        }
-    }
-    return bytes.toByteArray()
-}
-
 internal data class EpubImageRef(val name: String, val mime: String)
 
 internal data class EpubImageSource(val url: String, val image: EpubImageRef)
@@ -467,7 +451,7 @@ internal inline fun InputStream.copyForExport(
     }
 }
 
-private inline fun writeEpub(
+internal inline fun writeEpub(
     out: OutputStream,
     chapters: List<Pair<Novel, NovelDocument>>,
     seriesTitle: String?,

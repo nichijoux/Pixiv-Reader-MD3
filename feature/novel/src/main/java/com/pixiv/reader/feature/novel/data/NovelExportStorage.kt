@@ -27,10 +27,7 @@ internal inline fun <T> publishMediaStoreEntry(
     throw e
 }
 
-internal fun writePrivateExport(dir: File, name: String, id: Long, bytes: ByteArray): File =
-    writePrivateExport(dir, name, id) { it.write(bytes) }
-
-private inline fun writePrivateExport(dir: File, name: String, id: Long, write: (OutputStream) -> Unit): File {
+internal inline fun writePrivateExport(dir: File, name: String, id: Long, write: (OutputStream) -> Unit): File {
     var file = File(dir, name)
     var suffix = 0
     while (!file.createNewFile()) {

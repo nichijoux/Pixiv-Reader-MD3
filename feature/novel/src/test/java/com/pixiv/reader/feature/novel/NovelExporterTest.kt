@@ -6,9 +6,9 @@ import com.pixiv.reader.core.common.format.renderNovelFileName
 import com.pixiv.reader.core.common.format.sanitizeFileName
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
+import com.pixiv.reader.feature.novel.data.EpubImageRef
 import com.pixiv.reader.feature.novel.data.ExportImage
 import com.pixiv.reader.feature.novel.data.buildDocx
-import com.pixiv.reader.feature.novel.data.buildEpub
 import com.pixiv.reader.feature.novel.data.buildMarkdown
 import com.pixiv.reader.feature.novel.data.buildTocHierarchy
 import com.pixiv.reader.feature.novel.data.buildTxt
@@ -18,7 +18,10 @@ import com.pixiv.reader.feature.novel.data.escapeXml
 import com.pixiv.reader.feature.novel.data.formatChapters
 import com.pixiv.reader.feature.novel.data.imageDimensions
 import com.pixiv.reader.feature.novel.data.mimeFromUrl
+import com.pixiv.reader.feature.novel.data.writeEntry
+import com.pixiv.reader.feature.novel.data.writeEpub
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.util.zip.ZipInputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -273,6 +276,22 @@ class NovelExporterTest {
     }
 
     // ── EPUB ─────────────────────────────────────────────────────────────────
+
+    private fun buildEpub(
+        chapters: List<Pair<Novel, NovelDocument>>,
+        seriesTitle: String?,
+        images: List<ExportImage>,
+        css: String,
+    ): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        writeEpub(bytes, chapters, seriesTitle, css) { zip ->
+            images.map { image ->
+                zip.writeEntry("OEBPS/Images/${image.ref}", image.bytes)
+                EpubImageRef(image.ref, image.mime)
+            }
+        }
+        return bytes.toByteArray()
+    }
 
     private val sampleCss = """@font-face { font-family: "宋体"; }
 p { text-indent: 2em; }"""

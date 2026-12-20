@@ -4,10 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
-import android.provider.MediaStore
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.format.renderNovelFileName
+import com.pixiv.reader.core.common.model.toCardData
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
@@ -18,7 +18,6 @@ import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.network.session.PixivRepository
-import com.pixiv.reader.core.ui.component.card.toCardData
 import com.pixiv.reader.feature.novel.R
 import com.google.gson.Gson
 import java.security.MessageDigest

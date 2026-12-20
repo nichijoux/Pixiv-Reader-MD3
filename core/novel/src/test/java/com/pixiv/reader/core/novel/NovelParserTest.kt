@@ -2,7 +2,6 @@ package com.pixiv.reader.core.novel.parser
 
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
-import com.pixiv.reader.core.novel.model.blockContaining
 import com.pixiv.reader.core.novel.model.percentageAt
 import java.io.File
 import java.util.zip.ZipEntry
@@ -28,7 +27,8 @@ class NovelParserTest {
         val external = MarkdownNovelParser.parse(sample, imagesAsText = true)
         assertTrue(external.blocks.none { it is NovelBlock.Image })
         assertEquals("前文\n网络图\n文件图\n文档图\n嵌入图\n后文", external.fullText)
-        assertEquals(external.blocks.last(), external.blockContaining(external.fullText.indexOf("后文")))
+        assertEquals(external.fullText.indexOf("后文"), external.blocks.last().startChar)
+        assertEquals(external.fullText.length, external.blocks.last().endChar)
         assertEquals(2, MarkdownNovelParser.parse(sample).blocks.filterIsInstance<NovelBlock.Image>().size)
     }
 
@@ -206,8 +206,8 @@ class NovelParserTest {
         val doc = NovelParser.parse(structuredHtml)
         val second = doc.blocks[1] as NovelBlock.Paragraph
         val offset = second.startChar + 1
-        val block = doc.blockContaining(offset)
-        assertEquals(second, block)
+        assertEquals(second, doc.blocks.single { offset in it.startChar until it.endChar })
+        assertEquals(second.text[1], doc.fullText[offset])
     }
 
     @Test

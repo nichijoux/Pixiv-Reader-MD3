@@ -47,13 +47,6 @@ internal fun buildFullText(blocks: List<NovelBlock>): String =
         }
     }
 
-fun NovelDocument.blockContaining(charOffset: Int): NovelBlock? {
-    if (charOffset < 0 || textLength == 0) return null
-    return blocks.firstOrNull { block ->
-        block.isTextBlock && charOffset >= block.startChar && charOffset < block.endChar
-    }
-}
-
 fun NovelDocument.percentageAt(charOffset: Int): Int {
     if (textLength <= 0) return 0
     return (charOffset.coerceIn(0, textLength) * 100L / textLength).toInt()

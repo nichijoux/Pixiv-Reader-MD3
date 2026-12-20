@@ -13,13 +13,6 @@ class DebugRealHtmlTest {
         assertTrue(html.length > 100_000)
 
         val doc = NovelParser.parse(html)
-        println("blocks=${doc.blocks.size}, textLength=${doc.textLength}")
-        if (doc.blocks.isEmpty()) {
-            // 打印各阶段诊断
-            println("EMPTY document")
-        } else {
-            println("fullText head: ${doc.fullText.take(200)}")
-        }
         assertTrue(doc.blocks.isNotEmpty())
         assertTrue(doc.textLength > 1000)
     }

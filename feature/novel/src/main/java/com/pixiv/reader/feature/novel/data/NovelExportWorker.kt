@@ -26,10 +26,7 @@ interface NovelExportWorkerEntryPoint {
     fun downloadClaimRegistry(): DownloadClaimRegistry
 }
 
-/**
- * 后台小说导出 Worker：普通 [CoroutineWorker] + [NovelExportWorkerEntryPoint] 手动取依赖，
- * 规避 @HiltWorker 多模块聚合空 Map 问题；`seriesId > 0` 导出系列，`chapterIds` 非空则仅导出选中分册。
- */
+/** `seriesId > 0` 导出系列，`chapterIds` 非空则仅导出选中分册。 */
 class NovelExportWorker(
     appContext: Context,
     params: WorkerParameters,
