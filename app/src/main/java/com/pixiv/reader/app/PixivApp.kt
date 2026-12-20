@@ -1,7 +1,6 @@
 package com.pixiv.reader.app
 
 import android.app.Application
-import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil.ImageLoader
 import coil.ImageLoaderFactory
@@ -34,9 +33,6 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
     // 懒注入网络仓库，避免冷启动 Application.onCreate 阶段立即构造多组 OkHttpClient 与 Retrofit
     @Inject
     lateinit var pixivRepository: Lazy<PixivRepository>
-
-    @Inject
-    lateinit var workerFactory: HiltWorkerFactory
 
     @Inject
     lateinit var appCardActions: AppCardActions
@@ -112,9 +108,7 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
     }
 
     override val workManagerConfiguration: Configuration
-        get() = Configuration.Builder()
-            .setWorkerFactory(workerFactory)
-            .build()
+        get() = Configuration.Builder().build()
 
     override fun newImageLoader(): ImageLoader {
         val diskCacheBytes = runCatching { readStartupPrefsSync(this).imageCacheLimit.bytes }

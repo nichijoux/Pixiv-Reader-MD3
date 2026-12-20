@@ -31,8 +31,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PixivReader">
 
-        <!-- PixivApp 实现 Configuration.Provider（HiltWorkerFactory），
-             移除 work-runtime 默认的 WorkManagerInitializer（on-demand 初始化） -->
+        <!-- 由 PixivApp 按需初始化 WorkManager，避免在应用启动前创建。 -->
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"

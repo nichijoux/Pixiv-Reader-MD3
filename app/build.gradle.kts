@@ -153,13 +153,13 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
     implementation(project(":core:ui"))
+    implementation(project(":core:comment"))
+    implementation(project(":core:detail"))
 
-    // feature 层（P0 先全部编译验证，后续逐步接入导航）
+    // feature 层
     implementation(project(":feature:auth"))
     implementation(project(":feature:home"))
     implementation(project(":feature:discover"))
-    implementation(project(":core:comment"))
-    implementation(project(":core:detail"))
     implementation(project(":feature:illust"))
     implementation(project(":feature:viewer"))
     implementation(project(":feature:novel"))
@@ -186,7 +186,6 @@ dependencies {
     implementation(libs.hilt.lifecycle.viewmodel.compose)
     implementation(libs.coil)
     implementation(libs.androidx.work.runtime.ktx)
-    implementation(libs.androidx.hilt.work)
     ksp(libs.hilt.compiler)
 
     testImplementation(libs.junit)

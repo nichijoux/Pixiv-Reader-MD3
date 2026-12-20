@@ -1,3 +1,5 @@
+import com.android.build.api.variant.HostTestBuilder
+
 plugins {
     id("pixiv.android.feature")
 }
@@ -8,6 +10,11 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+}
+
+androidComponents.onVariants { variant ->
+    // 字体测试直接校验 APK 使用的字体。
+    variant.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.sources?.resources?.addStaticSourceDirectory("src/main/assets")
 }
 
 dependencies {
@@ -21,9 +28,8 @@ dependencies {
     implementation(project(":core:comment"))
     implementation(project(":core:database"))
     implementation(project(":core:novel"))
-
     implementation(project(":core:datastore"))
-    // 后台下载（普通 Worker + EntryPoint，无需 @HiltWorker）
+
     implementation(libs.androidx.work.runtime.ktx)
     // PDF 导出
     implementation(libs.pdfbox)

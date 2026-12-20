@@ -4,7 +4,6 @@ plugins {
 
 android {
     namespace = "com.pixiv.reader.feature.reader"
-    buildFeatures { buildConfig = true }
     defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 }
 
