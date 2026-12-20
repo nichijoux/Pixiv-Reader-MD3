@@ -30,6 +30,23 @@ data class DownloadStatusRow(
 
 data class DownloadWithProgress(@Embedded val entry: DownloadEntryEntity, val liveProgress: Int?)
 
+data class DownloadFileRef(
+    val targetType: String,
+    val targetId: Long,
+    val format: String,
+    val scopeKey: String,
+    val localPath: String?,
+)
+
+// 等待续跑和暂停的批次可能已释放下载行，仍需保护断点。
+private const val FILE_REFS = """
+    SELECT targetType, targetId, format, scopeKey, localPath FROM download_entry
+    UNION ALL
+    SELECT i.targetType, i.targetId, i.format, i.scopeKey, NULL AS localPath
+    FROM batch_download_item i JOIN batch_download b ON b.id = i.batchId
+    WHERE b.activeLockKey IS NOT NULL AND i.status IN ('pending', 'running')
+"""
+
 data class DownloadTaskKey(
     val targetType: String,
     val targetId: Long,
@@ -48,6 +65,19 @@ private const val PROGRESS_JOIN =
 
 @Dao
 interface DownloadEntryDao {
+
+    @Query(FILE_REFS)
+    suspend fun fileRefs(): List<DownloadFileRef>
+
+    @Query("SELECT * FROM (" + FILE_REFS + ") WHERE targetType = :type AND targetId = :id")
+    suspend fun fileRefs(type: String, id: Long): List<DownloadFileRef>
+
+    @Query("SELECT * FROM download_entry WHERE activeBatchId = :batchId")
+    suspend fun batchEntries(batchId: Long): List<DownloadEntryEntity>
+
+    // 暂停时保留归属，恢复可以续传，之后主动取消也仍能定位文件。
+    @Query("UPDATE download_entry SET status = 'pending' WHERE activeBatchId = :batchId AND status = 'downloading'")
+    suspend fun pauseBatchEntries(batchId: Long)
 
     @Query("SELECT * FROM download_entry WHERE status IN ('pending','downloading') AND activeBatchId IS NULL")
     suspend fun activeStandaloneEntries(): List<DownloadEntryEntity>
@@ -135,8 +165,8 @@ interface DownloadEntryDao {
     suspend fun detachCompleted(batchId: Long)
 
     @Transaction
-    suspend fun discardOrphanWork() {
-        for (id in orphanBatchIds()) {
+    suspend fun discardOrphanWork(ids: List<Long>? = null) {
+        for (id in ids ?: orphanBatchIds()) {
             discardBatchWork(id)
             detachCompleted(id)
         }

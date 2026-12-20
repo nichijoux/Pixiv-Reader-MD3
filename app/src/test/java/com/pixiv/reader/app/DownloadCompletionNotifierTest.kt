@@ -53,6 +53,10 @@ class DownloadCompletionNotifierTest {
         constructor(snapshots: List<List<DownloadStatusRow>>) : this(flowOf(*snapshots.toTypedArray()))
 
         private var latest = emptyList<DownloadStatusRow>()
+        override suspend fun fileRefs() = error("unused")
+        override suspend fun fileRefs(type: String, id: Long) = error("unused")
+        override suspend fun batchEntries(batchId: Long) = error("unused")
+        override suspend fun pauseBatchEntries(batchId: Long) = error("unused")
         override suspend fun activeStandaloneEntries(): List<DownloadEntryEntity> = error("unused")
         override fun observeActiveStatuses() = snapshotsFlow.map { rows ->
             latest = rows

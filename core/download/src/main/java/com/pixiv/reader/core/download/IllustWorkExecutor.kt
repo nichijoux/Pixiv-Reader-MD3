@@ -48,6 +48,9 @@ class IllustWorkExecutor @Inject constructor(
         val pages = resolved.toPages()
         if (pages.isEmpty()) error(context.getString(CoreR.string.core_illust_page_no_image))
         val exportConfig = configProvider.current()
+        // 批量重下时保留已发布的索引，整作校验成功后才交接目录，取消不能删掉旧作品。
+        val keepPublished = activeBatchId != null &&
+            downloadEntryDao.get("illust", resolved.id)?.status == DownloadEntryEntity.STATUS_DONE
 
         if (pageIndex >= 0) {
             if (pageIndex !in pages.indices) error("pageIndex out of bounds: $pageIndex")
@@ -57,6 +60,7 @@ class IllustWorkExecutor @Inject constructor(
                 index = pageIndex,
                 total = pages.size,
                 single = true,
+                keepPublished = keepPublished,
                 activeBatchId = activeBatchId,
                 forceOverwrite = forceOverwrite,
                 refreshedPages = refreshedPages,
@@ -77,6 +81,7 @@ class IllustWorkExecutor @Inject constructor(
                 index = index,
                 total = targetTotal,
                 single = false,
+                keepPublished = keepPublished,
                 activeBatchId = activeBatchId,
                 forceOverwrite = forceOverwrite,
                 refreshedPages = refreshedPages,
@@ -121,6 +126,7 @@ class IllustWorkExecutor @Inject constructor(
         index: Int,
         total: Int,
         single: Boolean,
+        keepPublished: Boolean,
         activeBatchId: Long?,
         forceOverwrite: Boolean,
         refreshedPages: MutableSet<Int>?,
@@ -149,7 +155,7 @@ class IllustWorkExecutor @Inject constructor(
             authorId = illust.user?.id?.takeIf { it > 0L },
             authorName = illust.user?.name,
         )
-        downloadEntryDao.upsert(baseEntry)
+        if (!keepPublished) downloadEntryDao.upsert(baseEntry)
 
         var lastWritten = base
         var lastWriteAt = 0L
@@ -159,7 +165,9 @@ class IllustWorkExecutor @Inject constructor(
             pageIndex = index,
             url = url,
             forceOverwrite = shouldForcePage,
-            onProgress = { done, totalBytes ->
+            keepPublished = keepPublished,
+            onProgress = progress@{ done, totalBytes ->
+                if (keepPublished) return@progress
                 val pagePct =
                     if (totalBytes > 0) ((done * 100) / totalBytes).toInt().coerceIn(0, 100) else 0
                 val overall = (base + pagePct * span / 100).coerceIn(0, 100)
@@ -191,6 +199,7 @@ class IllustWorkExecutor @Inject constructor(
         }.getOrElse { 0 to 0 }
 
         val isLast = single || index == total - 1
+        if (keepPublished && !isLast) return
         if (!single && isLast) {
             val integrity = DownloadIntegrityChecker.checkIllustDir(dir, total)
             if (integrity != IntegrityResult.COMPLETE) {

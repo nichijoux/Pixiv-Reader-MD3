@@ -5,6 +5,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 
 /**
  * 插画单页下载器：先写入 `.part`（支持 Range 续传）再替换 `filesDir/Downloads/pixiv_{id}/p_{n}.jpg`。
@@ -22,6 +23,7 @@ class IllustPageDownloader @Inject constructor(
         pageIndex: Int,
         url: String,
         forceOverwrite: Boolean = false,
+        keepPublished: Boolean = false,
         onProgress: suspend (done: Long, total: Long) -> Unit = { _, _ -> },
     ): Result<File> {
         val dir = File(context.filesDir, "Downloads/pixiv_$illustId").apply { mkdirs() }
@@ -32,7 +34,14 @@ class IllustPageDownloader @Inject constructor(
             return Result.success(target)
         }
         val name = "pixiv_$illustId/p_${pageIndex + 1}.jpg.part"
-        return progressDownloader.download(url, name, onProgress).map { part ->
+        val downloaded = try {
+            progressDownloader.download(url, name, onProgress)
+        } catch (e: CancellationException) {
+            // 重下已发布作品时目录仍归原记录，取消只能回收当前页的临时文件。
+            if (keepPublished) partFile.delete()
+            throw e
+        }
+        return downloaded.map { part ->
             if (!part.exists() || part.length() <= 0L) error("downloaded part is empty: ${part.name}")
             val backup = if (target.exists()) File(dir, "p_${pageIndex + 1}.jpg.bak") else null
             if (backup != null) {

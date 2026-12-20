@@ -57,6 +57,44 @@ class DownloadDeletionTest {
         assertTrue(zip.isFile)
     }
 
+    @Test fun deletingLegacyIllustrationWithMissingPathAlsoRemovesPartialPages() = runTest {
+        val entry = DownloadEntryEntity(9, "illust", status = "failed")
+        val dir = root.newFolder("Downloads", "pixiv_9")
+        dir.resolve("p_1.jpg.part").createNewFile()
+        val result = removeDownloadRecord(
+            entry.deletionPath(root.root),
+            { deletePrivateArtifact(root.root, entry, java.io.File(it)) },
+        ) {
+            assertFalse(dir.exists())
+            true
+        }
+        assertEquals(DownloadDeleteResult.DELETED, result)
+    }
+
+    @Test fun deletingFailedExportWithoutPathOnlyRemovesTheSelectedCheckpoint() = runTest {
+        val scope = "partial_" + "a".repeat(64)
+        fun create(format: String, key: String) = novelCheckpointDirectory(root.root, 7, format, key).apply {
+            mkdirs()
+            resolve("chapter_0_7.json").createNewFile()
+        }
+        val siblings = listOf(create("TXT", scope), create("EPUB", ""), create("EPUB", "series"), create("EPUB", "partial"))
+        val target = create("EPUB", scope)
+        val result = removeDownloadRecord(null, { error("missing path") }, {
+            clearNovelCheckpoint(root.root, 7, "EPUB", scope)
+        }) { !target.exists() }
+        assertEquals(DownloadDeleteResult.DELETED, result)
+        assertTrue(siblings.all { it.isDirectory })
+        assertTrue(runCatching { novelCheckpointDirectory(root.root, 7, "TXT", "../series") }.isFailure)
+    }
+
+    @Test fun deletionStopsOnFileOrCheckpointFailure() = runTest {
+        val denied = removeDownloadRecord("content://old", { false }, { error("checkpoint lost") }) {
+            error("record lost")
+        }
+        assertEquals(DownloadDeleteResult.FAILED, denied)
+        assertEquals(DownloadDeleteResult.FAILED, removeDownloadRecord(null, { true }, { false }) { error("record lost") })
+    }
+
     @Test fun onlyMatchingIllustrationDirectoryCanBeRemoved() {
         val dir = root.newFolder("Downloads", "pixiv_1")
         dir.resolve("p_0.jpg").createNewFile()

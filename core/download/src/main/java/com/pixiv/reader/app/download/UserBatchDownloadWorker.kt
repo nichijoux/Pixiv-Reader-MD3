@@ -7,6 +7,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
+import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.download.BatchNovelExporter
 import com.pixiv.reader.core.download.BatchWorkerEntryPoint
 import com.pixiv.reader.core.download.BatchDownloadSpec
@@ -76,11 +77,10 @@ class UserBatchDownloadWorker(
             launcher.scheduleContinuationIfGeneration(batchId, expectedGen, spec.unmeteredOnly, delayMs, errorCode)
         }
 
-        suspend fun resetItemAndClean(item: BatchDownloadItemEntity, attemptCount: Int = item.attemptCount) {
+        suspend fun resetItem(item: BatchDownloadItemEntity, attemptCount: Int = item.attemptCount) {
             batchDao.recordItemOutcomeIfGeneration(
                 batchId, expectedGen, item, BatchDownloadItemEntity.STATUS_PENDING, attemptCount, null,
             )
-            entryDao.discardBatchWork(batchId, item)
         }
 
         if (!ensureOwnerOrPause()) return Result.success()
@@ -263,8 +263,18 @@ class UserBatchDownloadWorker(
                 }
 
                 // 认领后再复查完整性；旧产物若权限失效不中止整批，直接按当前导出目录重新导出
+                val existing = entryDao.get(item.targetType, item.targetId, item.format, item.scopeKey)
+                if (existing != null && existing.activeBatchId != batchId &&
+                    (existing.activeBatchId != null || existing.status == DownloadEntryEntity.STATUS_PENDING ||
+                        existing.status == DownloadEntryEntity.STATUS_DOWNLOADING)
+                ) {
+                    batchDao.recordItemOutcomeIfGeneration(
+                        batchId, expectedGen, item, BatchDownloadItemEntity.STATUS_FAILED,
+                        item.attemptCount + 1, "ARTIFACT_BUSY",
+                    )
+                    return@withClaim ItemFlow.NextItem
+                }
                 if (spec.skipExisting) {
-                    val existing = entryDao.get(item.targetType, item.targetId, item.format, item.scopeKey)
                     val integrity = when (item.targetType) {
                         "illust" -> integrityChecker.checkIllust(existing, item.expectedPageCount)
                         "novel" -> integrityChecker.checkNovel(existing)
@@ -350,19 +360,21 @@ class UserBatchDownloadWorker(
 
                     when {
                         safRevoked -> {
-                            resetItemAndClean(item)
+                            resetItem(item)
+                            entryDao.discardBatchWork(batchId, item)
                             batchDao.markBatchTerminalIfGeneration(
                                 batchId, expectedGen, BatchDownloadEntity.STATUS_FAILED, BatchDownloadEntity.ERROR_SAF_REVOKED,
                             )
                             ItemFlow.StopWorker
                         }
                         authPaused -> {
-                            resetItemAndClean(item)
+                            resetItem(item)
                             pauseForAuth(batchDao, entryDao, batchId, expectedGen)
                             ItemFlow.StopWorker
                         }
                         deferMs != null -> {
-                            resetItemAndClean(item, attempt.coerceAtMost(MAX_ITEM_ATTEMPTS - 1))
+                            resetItem(item, attempt.coerceAtMost(MAX_ITEM_ATTEMPTS - 1))
+                            entryDao.pauseBatchEntries(batchId)
                             deferContinuation(deferMs, BatchDownloadEntity.ERROR_RATE_LIMITED)
                             ItemFlow.StopWorker
                         }
@@ -396,7 +408,12 @@ class UserBatchDownloadWorker(
                     }
                 } catch (e: CancellationException) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                        entryDao.discardBatchWork(batchId, item)
+                        // 调度器发出取消时，Worker 可能尚未写入第一条下载记录。
+                        if (batchDao.getBatch(batchId)?.status == BatchDownloadEntity.STATUS_CANCELLED) {
+                            ep.downloadStorage().cleanClaimedItem(batchId, item.targetType, item.targetId, item.format, item.scopeKey)
+                        } else {
+                            entryDao.pauseBatchEntries(batchId)
+                        }
                     }
                     throw e
                 }
@@ -486,7 +503,7 @@ class UserBatchDownloadWorker(
         expectedGen: Int,
     ) {
         if (batchDao.pauseBatchForAuthIfActive(batchId, expectedGen)) {
-            entryDao.discardBatchWork(batchId)
+            entryDao.pauseBatchEntries(batchId)
         }
     }
 

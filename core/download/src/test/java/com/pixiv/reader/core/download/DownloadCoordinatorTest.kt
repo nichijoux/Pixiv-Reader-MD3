@@ -43,6 +43,19 @@ class DownloadCoordinatorTest {
         entry, claims, { false }, { row }, { row = it }, { scheduled }, schedule,
     ) == Submission.ENQUEUED
 
+    @Test fun requeuingFromDetailOrViewerPreservesTheIllustrationDirectory() = runTest {
+        val previous = DownloadEntryEntity(12, "illust", status = "done", localPath = "/files/Downloads/pixiv_12")
+        for (page in listOf(null, 1)) {
+            row = previous
+            val pending = DownloadEntryEntity(12, "illust", payloadJson = DownloadQueue.withPageIndex(null, page))
+            val result = submitDownload(pending, claims, { false }, { row }, { row = it }, { false }) {
+                assertEquals(previous.localPath, row?.localPath)
+                assertEquals(page, DownloadQueue.retryPageIndex(row?.payloadJson))
+            }
+            assertEquals(Submission.ENQUEUED, result)
+        }
+    }
+
     @Test fun completeArtifactSkipsSchedulingAndPreservesIndex() = runTest {
         val done = entry.copy(status = "done")
         val result = submitDownload(

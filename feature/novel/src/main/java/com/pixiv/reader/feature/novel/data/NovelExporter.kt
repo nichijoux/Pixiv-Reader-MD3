@@ -12,6 +12,8 @@ import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.download.DownloadFailure
+import com.pixiv.reader.core.download.clearNovelCheckpoint
+import com.pixiv.reader.core.download.novelCheckpointDirectory
 import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.novel.NovelContentLoader
 import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
@@ -87,14 +89,8 @@ class NovelExporter @Inject constructor(
 ) {
     private val storage = NovelExportStorage(context, userPreferences)
 
-    /** 断点缓存目录 `filesDir/Downloads/novels/.export_*`，按小说 ID、格式与 scopeKey 隔离防互相污染。 */
-    private fun cacheDir(novelId: Long, format: NovelExportFormat, scopeKey: String): File {
-        val scopePart = scopeKey.ifEmpty { "single" }
-        return File(
-            context.filesDir,
-            "Downloads/novels/.export_${novelId}_${format.name}_$scopePart"
-        ).apply { mkdirs() }
-    }
+    private fun cacheDir(novelId: Long, format: NovelExportFormat, scopeKey: String): File =
+        novelCheckpointDirectory(context.filesDir, novelId, format.name, scopeKey).apply { mkdirs() }
 
     /**
      * 断点续传导出单本/整系列（`seriesId > 0`）/部分分册（`chapterIds` 非空时合并为单文件），
@@ -175,7 +171,9 @@ class NovelExporter @Inject constructor(
             )
             // 老版记录没有选章标识，旧路径可能属于另一组分册。
             if (scopeKey != LEGACY_PARTIAL_SCOPE) storage.cleanupReplaced(existingOwnPath, localPath)
-            cache.deleteRecursively()
+            if (!clearNovelCheckpoint(context.filesDir, novelId, format.name, scopeKey)) {
+                Log.w(TAG, "小说断点未能完全清理 novelId=$novelId")
+            }
             ExportResult(localPath, coverNovel, chapters.size)
         }.onSuccess { result ->
             Log.d(

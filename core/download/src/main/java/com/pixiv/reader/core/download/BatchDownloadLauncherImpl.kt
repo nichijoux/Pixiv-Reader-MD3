@@ -38,6 +38,7 @@ class BatchDownloadLauncherImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val batchDownloadDao: BatchDownloadDao,
     private val downloadEntryDao: DownloadEntryDao,
+    private val storage: DownloadStorage,
     private val sessionRepository: SessionRepository,
     private val networkMonitor: NetworkMonitor,
 ) : BatchDownloadLauncher {
@@ -166,21 +167,21 @@ class BatchDownloadLauncherImpl @Inject constructor(
 
     override suspend fun cancel(batchId: Long, requireCurrentAccount: Boolean) =
         withContext(NonCancellable + Dispatchers.IO) {
-            mutex.withLock {
+            val cancelled = mutex.withLock {
                 val requiredUid = if (requireCurrentAccount) {
-                    sessionRepository.session.loggedInUid.takeIf { it > 0L } ?: return@withLock
+                    sessionRepository.session.loggedInUid.takeIf { it > 0L } ?: return@withLock false
                 } else {
                     null
                 }
                 // 先在 DB 原子落盘取消意图并推进代次（仅对活跃态生效，避免过期通知覆写已完成批次）
-                val cancelled = batchDownloadDao.markBatchCancelledIfActive(
+                val changed = batchDownloadDao.markBatchCancelledIfActive(
                     batchId = batchId,
                     requiredOwnerAccountId = requiredUid,
                 )
-                if (!cancelled) return@withLock
-                // 仅清理未完成的在途下载行，已完成成品与记录完整保留
-                cancelBatchWorkAndCleanup(WorkManager.getInstance(context), batchId)
+                if (changed) stopBatchWork(WorkManager.getInstance(context), batchId)
+                changed
             }
+            if (cancelled) storage.cleanCancelledBatch(batchId)
         }
 
     override suspend fun retryFailed(batchId: Long): Boolean = resumeOrRetryInternal(batchId)
@@ -242,10 +243,13 @@ class BatchDownloadLauncherImpl @Inject constructor(
      * 全程使用条件更新防止覆盖期间已经落终态的批次。
      */
     override suspend fun reconcileOnStartup() = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            downloadEntryDao.discardOrphanWork()
+        val cancelled = mutex.withLock {
+            val (cancelled, orphaned) = downloadEntryDao.orphanBatchIds().partition {
+                batchDownloadDao.getBatch(it)?.status == BatchDownloadEntity.STATUS_CANCELLED
+            }
+            if (orphaned.isNotEmpty()) downloadEntryDao.discardOrphanWork(orphaned)
             val activeBatches = batchDownloadDao.getActiveBatches()
-            if (activeBatches.isEmpty()) return@withLock
+            if (activeBatches.isEmpty()) return@withLock cancelled
             val currentUid = sessionRepository.session.loggedInUid
             val workManager = WorkManager.getInstance(context)
             val now = System.currentTimeMillis()
@@ -257,7 +261,7 @@ class BatchDownloadLauncherImpl @Inject constructor(
                 if (currentUid <= 0L || currentUid != batch.ownerAccountId) {
                     if (batchDownloadDao.pauseBatchForAuthIfActive(batch.id, batch.runGeneration, now)) {
                         runCatching { workManager.cancelUniqueWork(workName(batch.id)).await() }
-                        downloadEntryDao.discardBatchWork(batch.id)
+                        downloadEntryDao.pauseBatchEntries(batch.id)
                     }
                     return@forEach
                 }
@@ -289,13 +293,16 @@ class BatchDownloadLauncherImpl @Inject constructor(
                     }
                 }
             }
+            cancelled
         }
+        for (id in cancelled) storage.cleanCancelledBatch(id)
     }
 
     /** 仅中止失效账号 [accountId] 下的活跃批次，绝不误伤切换后新账号刚创建的任务。 */
     override suspend fun onSessionInvalidated(accountId: Long, explicitLogout: Boolean) =
         withContext(NonCancellable + Dispatchers.IO) {
             if (accountId <= 0L) return@withContext
+            val cancelled = mutableListOf<Long>()
             mutex.withLock {
                 val activeBatches = batchDownloadDao.getActiveBatchesForAccount(accountId)
                 val workManager = WorkManager.getInstance(context)
@@ -307,15 +314,16 @@ class BatchDownloadLauncherImpl @Inject constructor(
                         batchDownloadDao.pauseBatchForAuthIfActive(batch.id, batch.runGeneration, now)
                     }
                     if (!transitioned) return@forEach
-                    cancelBatchWorkAndCleanup(workManager, batch.id)
+                    stopBatchWork(workManager, batch.id)
+                    if (explicitLogout) cancelled += batch.id else downloadEntryDao.pauseBatchEntries(batch.id)
                 }
             }
+            for (id in cancelled) storage.cleanCancelledBatch(id)
         }
 
-    private suspend fun cancelBatchWorkAndCleanup(workManager: WorkManager, batchId: Long) {
+    private suspend fun stopBatchWork(workManager: WorkManager, batchId: Long) {
         runCatching { workManager.cancelUniqueWork(workName(batchId)).await() }
         runCatching { workManager.cancelAllWorkByTag(batchTag(batchId)).await() }
-        downloadEntryDao.discardBatchWork(batchId)
     }
 
     private fun initialStatusFor(spec: BatchDownloadSpec): String {

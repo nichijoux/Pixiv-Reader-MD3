@@ -18,6 +18,7 @@ interface BatchWorkerEntryPoint {
     fun illustWorkExecutor(): IllustWorkExecutor
     fun batchNovelExporter(): BatchNovelExporter
     fun downloadClaimRegistry(): DownloadClaimRegistry
+    fun downloadStorage(): DownloadStorage
     fun downloadRateLimiter(): DownloadRateLimiter
     fun downloadIntegrityChecker(): DownloadIntegrityChecker
     fun batchDownloadLauncher(): BatchDownloadLauncherImpl

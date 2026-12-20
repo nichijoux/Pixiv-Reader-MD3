@@ -146,10 +146,14 @@ class DownloadCoordinator @Inject constructor(
                     }
                 }
                 removeDownloadRecord(
-                    path = current.localPath.takeIf { deleteFiles },
+                    path = if (deleteFiles) current.deletionPath(context.filesDir) else null,
                     deleteFile = { path ->
                         if (path.startsWith("content://")) deleteContent(Uri.parse(path))
                         else deletePrivateArtifact(context.filesDir, current, File(path))
+                    },
+                    deleteCheckpoint = {
+                        !deleteFiles || current.targetType != "novel" ||
+                            clearNovelCheckpoint(context.filesDir, current.targetId, current.format, current.scopeKey)
                     },
                     deleteRecord = {
                         if (deleteFiles && current.status != DownloadEntryEntity.STATUS_DONE) cancel()
@@ -216,13 +220,16 @@ internal suspend fun markOrphanedStandaloneDownload(
 internal suspend fun removeDownloadRecord(
     path: String?,
     deleteFile: (String) -> Boolean,
+    deleteCheckpoint: () -> Boolean = { true },
     deleteRecord: suspend () -> Boolean,
 ): DownloadDeleteResult {
     if (!path.isNullOrBlank() && !deleteFile(path)) return DownloadDeleteResult.FAILED
+    if (!deleteCheckpoint()) return DownloadDeleteResult.FAILED
     return if (deleteRecord()) DownloadDeleteResult.DELETED else DownloadDeleteResult.BUSY
 }
 
 internal fun deletePrivateArtifact(filesDir: File, entry: DownloadEntryEntity, file: File): Boolean {
+    if (!file.inside(filesDir)) return false
     val root = filesDir.canonicalFile
     val target = file.canonicalFile
     if (target == root || !target.toPath().startsWith(root.toPath())) return false
@@ -230,7 +237,7 @@ internal fun deletePrivateArtifact(filesDir: File, entry: DownloadEntryEntity, f
         java.nio.file.Files.notExists(target.toPath()) -> true
         target.isFile -> target.delete()
         entry.targetType == "illust" && target == File(root, "Downloads/pixiv_${entry.targetId}") ->
-            target.deleteRecursively()
+            deleteTree(root, target)
         // 旧版动图在途记录指向各格式共享的目录，不能整体删除。
         else -> entry.targetType == "ugoira" && target == File(root, "Downloads/ugoira_${entry.targetId}")
     }
@@ -254,7 +261,11 @@ internal suspend fun submitDownload(
         if (previous?.activeBatchId != null || scheduled()) return@withClaim Submission.BUSY
         val pending = entry.copy(
             status = DownloadEntryEntity.STATUS_PENDING,
-            localPath = if (entry.targetType == "novel") previous?.localPath else entry.localPath,
+            localPath = when (entry.targetType) {
+                "novel" -> previous?.localPath
+                "illust" -> entry.localPath?.takeIf { it.isNotBlank() } ?: previous?.localPath
+                else -> entry.localPath
+            },
             activeBatchId = null,
             updatedAt = System.currentTimeMillis(),
         )

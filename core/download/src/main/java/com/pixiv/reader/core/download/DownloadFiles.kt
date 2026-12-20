@@ -1,0 +1,90 @@
+package com.pixiv.reader.core.download
+
+import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import java.io.File
+import java.io.IOException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
+
+internal val novelCheckpointName =
+    Regex("""\.export_([1-9]\d*)_(TXT|EPUB|PDF|MARKDOWN|DOCX)_(single|series|partial(?:_[a-f0-9]{64})?)""")
+
+internal fun checkpointPath(filesDir: File, id: Long, format: String, scope: String): File? {
+    val name = ".export_${id}_${format}_${scope.ifEmpty { "single" }}"
+    if (!novelCheckpointName.matches(name) || scope == "single") return null
+    return File(filesDir, "Downloads/novels/$name")
+}
+
+fun novelCheckpointDirectory(filesDir: File, id: Long, format: String, scope: String): File =
+    requireNotNull(checkpointPath(filesDir, id, format, scope)).also { require(it.inside(filesDir)) }
+
+internal fun DownloadEntryEntity.deletionPath(filesDir: File): String? =
+    localPath?.takeIf { it.isNotBlank() }
+        ?: if (targetType == "illust" && targetId > 0) File(filesDir, "Downloads/pixiv_$targetId").path else null
+
+internal fun File.inside(root: File): Boolean {
+    val parent = root.absoluteFile.toPath().normalize()
+    var path = absoluteFile.toPath()
+    if (!path.startsWith(parent) || path == parent || path != path.normalize()) return false
+    while (path != parent) {
+        if (Files.isSymbolicLink(path)) return false
+        path = path.parent
+    }
+    return true
+}
+
+// 不跟随链接。目录无法完整删除时返回失败，让下载记录可重试。
+internal fun deleteTree(root: File, dir: File): Boolean {
+    if (!dir.inside(root)) return false
+    val path = dir.toPath()
+    if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return true
+    if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) return false
+    return try {
+        Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
+            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                if (!attrs.isRegularFile) throw IOException("Unexpected download file")
+                Files.deleteIfExists(file)
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                if (exc != null) throw exc
+                Files.deleteIfExists(dir)
+                return FileVisitResult.CONTINUE
+            }
+        })
+        true
+    } catch (_: IOException) {
+        false
+    }
+}
+
+fun clearNovelCheckpoint(filesDir: File, id: Long, format: String, scope: String): Boolean =
+    checkpointPath(filesDir, id, format, scope)?.let { deleteTree(filesDir, it) } ?: true
+
+// 仅在持有该产物锁、确认仍归取消批次所有后调用。清理失败保留可重试记录。
+internal fun cancelBatchEntry(filesDir: File, entry: DownloadEntryEntity): DownloadEntryEntity? {
+    val published = entry.status == DownloadEntryEntity.STATUS_DONE
+    val cleaned = published || try {
+        when (entry.targetType) {
+            "novel" -> clearNovelCheckpoint(filesDir, entry.targetId, entry.format, entry.scopeKey)
+            "illust" -> {
+                val dir = File(filesDir, "Downloads/pixiv_${entry.targetId}")
+                (entry.localPath.isNullOrBlank() || entry.localPath == dir.path) && deleteTree(filesDir, dir)
+            }
+            else -> false
+        }
+    } catch (_: Exception) {
+        false
+    }
+    return when {
+        published || entry.hasPublishedNovel ->
+            entry.copy(status = DownloadEntryEntity.STATUS_DONE, progress = 100, activeBatchId = null)
+        !cleaned -> entry.copy(status = DownloadEntryEntity.STATUS_FAILED, activeBatchId = null)
+        else -> null
+    }
+}
