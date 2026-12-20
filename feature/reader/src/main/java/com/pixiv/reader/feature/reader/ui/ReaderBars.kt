@@ -651,7 +651,7 @@ private fun ReaderToolBar(
     ) {
         ReaderToolBarAction(
             icon = if (activePanel == ReaderPanel.TOC) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.List,
-            label = stringResource(R.string.reader_cd_toc),
+            label = stringResource(R.string.reader_panel_toc),
             contentColor = themeColors.text,
             active = activePanel == ReaderPanel.TOC,
             onClick = { toggleWithHaptic(ReaderPanel.TOC) },

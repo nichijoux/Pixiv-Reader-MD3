@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Pixiv Reader</string>
+    <string name="app_name" translatable="false">Pixiv Reader</string>
     <string name="main_tab_home">首页</string>
     <string name="main_tab_follow">关注</string>
     <string name="main_tab_manga">作品</string>
@@ -29,7 +29,7 @@
     <string name="batch_notif_title">批量 · %1$s</string>
     <string name="batch_notif_waiting_network">等待非计费网络…</string>
     <string name="batch_notif_scanning">扫描中（已发现 %1$d 项）…</string>
-    <string name="batch_notif_running">%1$d / %2$d</string>
+    <string name="batch_notif_running" translatable="false">%1$d / %2$d</string>
     <string name="batch_notif_waiting_retry">等待续跑…</string>
     <string name="batch_notif_paused_auth">登录失效，已暂停</string>
     <string name="batch_notif_done_title">批量完成</string>
@@ -58,8 +58,6 @@
     <string name="cmd_nav_watchlist">追更列表</string>
     <string name="cmd_nav_notifications">消息通知</string>
     <string name="cmd_nav_blocked">屏蔽与过滤管理</string>
-    <string name="cmd_nav_comic">pixiv COMIC</string>
-    <string name="cmd_nav_fanbox">FANBOX</string>
     <!-- 应用锁 -->
     <string name="app_lock_prompt_title">解锁 Pixiv Reader</string>
     <string name="app_lock_prompt_subtitle">请验证身份以继续访问</string>
@@ -70,7 +68,6 @@
     <!-- 每日排行桌面小组件 -->
     <string name="widget_daily_ranking_name">每日排行</string>
     <string name="widget_daily_ranking_desc">在桌面展示 Pixiv 当日安全级插画排行，点击直达作品</string>
-    <string name="widget_daily_ranking_badge">每日排行</string>
     <string name="widget_daily_ranking_badge_rank">#%1$d · 每日排行</string>
     <string name="widget_daily_ranking_refresh">换一张</string>
     <string name="widget_daily_ranking_placeholder_title">Pixiv 每日排行</string>

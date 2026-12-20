@@ -152,7 +152,7 @@ internal fun MeBrowseSection(
                 subtitle = stringResource(R.string.me_novel_default_language_desc),
                 selected = novelDefaultLanguage,
                 options = listOf(
-                    NovelLanguageFilter.ALL to R.string.me_novel_language_all,
+                    NovelLanguageFilter.ALL to R.string.user_label_all,
                     NovelLanguageFilter.CHINESE to R.string.me_novel_language_chinese,
                     NovelLanguageFilter.JAPANESE to R.string.me_novel_language_japanese,
                 ),

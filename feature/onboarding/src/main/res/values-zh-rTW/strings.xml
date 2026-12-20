@@ -4,7 +4,6 @@
     <string name="onboarding_next">下一步</string>
     <string name="tour_prev">上一步</string>
     <string name="tour_done">完成</string>
-    <string name="tour_step_counter">%1$d / %2$d</string>
 
     <string name="tour_search_title">搜尋與發現</string>
     <string name="tour_search_desc">搜尋插畫、小說與繪師，支援 SauceNAO 以圖搜源、多維篩選與搜尋結果多選批次操作。</string>
@@ -33,7 +32,7 @@
     <string name="tour_manga_desc">切換插畫、漫畫、動圖與多維榜單；長按卡片開啟下載、依標籤或繪師封鎖等快捷選單，長按愛心管理私密收藏。</string>
     <string name="tour_manga_tag_quick_menu">長按快捷選單</string>
     <string name="tour_manga_tag_mute">依標籤/繪師封鎖</string>
-    <string name="tour_manga_tag_private">長按私密收藏</string>
+    <string name="tour_tag_private_bookmark">長按私密收藏</string>
 
     <string name="tour_novel_title">小說與連載追更</string>
     <string name="tour_novel_desc">在推薦、關注、排行榜與追更中探索小說，有閱讀紀錄時頂部自動顯示「繼續閱讀」，一鍵回到上次進度。</string>
@@ -72,9 +71,7 @@
 
     <string name="tour_novel_detail_bookmark_title">收藏與連載追更</string>
     <string name="tour_novel_detail_bookmark_desc">輕點公開收藏，長按愛心管理私密收藏與標籤；連載系列可透過追更按鈕追蹤更新並紀錄各章進度。</string>
-    <string name="tour_novel_detail_bookmark_tag_private">長按私密收藏</string>
     <string name="tour_novel_detail_bookmark_tag_tags">標籤管理</string>
-    <string name="tour_novel_detail_bookmark_tag_watch">連載追更</string>
 
     <string name="tour_novel_detail_export_title">多格式匯出與本機閱讀</string>
     <string name="tour_novel_detail_export_desc">支援單本或系列匯出為 TXT、EPUB、Markdown、PDF 或 DOCX；前三者可在下載管理直接離線閱讀。</string>
@@ -112,7 +109,7 @@
     <string name="appearance_setup_theme_light_desc">明亮通透，適合日間瀏覽</string>
     <string name="appearance_setup_theme_dark">深色介面</string>
     <string name="appearance_setup_theme_dark_desc">低眩光護眼，凸顯作品色彩</string>
-    <string name="appearance_setup_theme_system">跟隨系統</string>
+    <string name="appearance_setup_follow_system">跟隨系統</string>
     <string name="appearance_setup_theme_system_desc">自動隨系統深淺模式切換</string>
     <string name="appearance_setup_dynamic_title">動態取色</string>
     <string name="appearance_setup_dynamic_off">經典配色</string>
@@ -141,13 +138,9 @@
 
     <string name="appearance_setup_language_title">選擇介面語言</string>
     <string name="appearance_setup_language_subtitle">切換選項即可即時預覽介面文字，稍後可在「我的 → 外觀與顯示」修改。</string>
-    <string name="appearance_setup_language_system">跟隨系統</string>
     <string name="appearance_setup_language_system_desc">自動配合裝置系統語言</string>
-    <string name="appearance_setup_language_zh">简体中文</string>
     <string name="appearance_setup_language_zh_desc">簡體中文介面</string>
-    <string name="appearance_setup_language_zh_tw">繁體中文</string>
     <string name="appearance_setup_language_zh_tw_desc">繁體中文介面</string>
-    <string name="appearance_setup_language_en">English</string>
     <string name="appearance_setup_language_en_desc">英文介面</string>
     <string name="appearance_setup_language_ja_desc">日文介面</string>
 

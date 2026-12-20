@@ -13,14 +13,12 @@
     <string name="novel_follow_empty">Nothing from authors you follow yet. Go follow some!</string>
     <string name="novel_ranking_title">Novel Ranking</string>
     <string name="novel_ranking_empty">No ranking data</string>
-    <string name="novel_ranking_banner">Novel Ranking</string>
     <string name="novel_ranking_banner_desc">Daily · Weekly · Male · Female · Rookie · R18</string>
     <string name="novel_ranking_day">Daily</string>
     <string name="novel_ranking_week">Weekly</string>
     <string name="novel_ranking_male">Male</string>
     <string name="novel_ranking_female">Female</string>
     <string name="novel_ranking_rookie">Rookie</string>
-    <string name="novel_ranking_r18">R18</string>
     <string name="novel_ranking_filter_all">All</string>
     <string name="novel_ranking_filter_chinese">Chinese only</string>
     <string name="novel_ranking_filter_japanese">Japanese only</string>
@@ -59,21 +57,15 @@
     <string name="novel_download">Download</string>
 
     <!-- Download bottom sheet -->
-    <string name="novel_download_title">Download</string>
     <string name="novel_download_scope_single">Single</string>
     <string name="novel_download_scope_series">Series</string>
     <string name="novel_download_scope_partial">Select</string>
     <string name="novel_download_select_hint">%1$d/%2$d selected</string>
     <string name="novel_download_group_export">Format</string>
-    <string name="novel_download_txt_current">TXT</string>
     <string name="novel_download_txt_current_desc">Plain text, no images</string>
-    <string name="novel_download_epub_current">EPUB</string>
     <string name="novel_download_epub_current_desc">Standard e-book, with embedded images</string>
-    <string name="novel_download_pdf_current">PDF</string>
     <string name="novel_download_pdf_current_desc">Portable document, great for sharing</string>
-    <string name="novel_download_markdown_current">Markdown</string>
     <string name="novel_download_markdown_current_desc">Plain text, keeps heading levels</string>
-    <string name="novel_download_docx_current">Word</string>
     <string name="novel_download_docx_current_desc">Office document, editable</string>
 
     <!-- ViewModel messages / errors -->
@@ -91,4 +83,11 @@
     <string name="novel_resume_untitled">Untitled novel</string>
     <string name="novel_continue_reading_removed">Removed from continue reading</string>
     <string name="novel_continue_reading_pct">Continue reading · %1$d%%</string>
+    <string name="novel_clear_online_progress">Clear online progress</string>
+    <string name="novel_resume_online">Online</string>
+    <string name="novel_resume_online_chapter">Online · Ch. %1$d</string>
+    <string name="novel_resume_local">Local · %1$s</string>
+    <string name="novel_resume_local_series">Local · %1$s · Series</string>
+    <string name="novel_resume_local_partial">Local · %1$s · Selection</string>
+    <string name="novel_open_document">Open a local TXT, Markdown or EPUB file</string>
 </resources>

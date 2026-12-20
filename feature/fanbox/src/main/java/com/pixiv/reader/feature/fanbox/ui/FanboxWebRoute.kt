@@ -102,7 +102,7 @@ fun FanboxWebRoute(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val resolvedTitle = title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.fanbox_web_title)
+    val resolvedTitle = title?.takeIf { it.isNotBlank() } ?: "FANBOX"
 
     // 按实际主机与路径识别登录入口，再用同一白名单校验初始地址和后续导航。
     val initialUrl = remember(url) { parseWebUrl(url) }

@@ -163,7 +163,7 @@ fun MeRoute(
         ) {
             val listState = rememberLazyListState()
             ScrollToTopEffect(reselectKey) { listState.animateScrollToItem(0) }
-            val fanboxTitle = stringResource(R.string.me_fanbox_title)
+            val fanboxTitle = "FANBOX"
             val navBarBottomPadding = LocalNavBarBottomPadding.current
             val systemNavBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -193,13 +193,13 @@ fun MeRoute(
                 // ── 用户内容管理（双列紧凑网格，大幅缩短纵向滚动距离） ──
                 item(key = "content") {
                     SectionSpacer()
-                    SectionTitle(stringResource(R.string.me_section_content))
+                    SectionTitle(stringResource(R.string.user_label_content))
                     val contentItems = listOf(
                         SettingsCardItem(Icons.Filled.Favorite, stringResource(R.string.me_bookmarks_title), stringResource(R.string.me_bookmarks_desc), accent = SettingAccentPink, onClick = onOpenBookmarks),
-                        SettingsCardItem(Icons.Filled.History, stringResource(R.string.me_history_title), stringResource(R.string.me_history_desc), accent = SettingAccentBlue, onClick = onOpenHistory),
-                        SettingsCardItem(Icons.Filled.Schedule, stringResource(R.string.me_read_later_title), stringResource(R.string.me_read_later_desc), accent = SettingAccentOrange, onClick = onOpenReadLater),
+                        SettingsCardItem(Icons.Filled.History, stringResource(R.string.history_title), stringResource(R.string.me_history_desc), accent = SettingAccentBlue, onClick = onOpenHistory),
+                        SettingsCardItem(Icons.Filled.Schedule, stringResource(R.string.read_later_title), stringResource(R.string.me_read_later_desc), accent = SettingAccentOrange, onClick = onOpenReadLater),
                         SettingsCardItem(Icons.Filled.Notifications, stringResource(R.string.me_watchlist_title), stringResource(R.string.me_watchlist_desc), accent = SettingAccentGreen, onClick = onOpenWatchlist),
-                        SettingsCardItem(Icons.Filled.Download, stringResource(R.string.me_downloads_title), stringResource(R.string.me_downloads_desc), accent = SettingAccentViolet, onClick = onOpenDownloads),
+                        SettingsCardItem(Icons.Filled.Download, stringResource(R.string.downloads_title), stringResource(R.string.me_downloads_desc), accent = SettingAccentViolet, onClick = onOpenDownloads),
                         SettingsCardItem(Icons.Filled.Block, stringResource(R.string.me_blocked_title), stringResource(R.string.me_blocked_desc), accent = SettingAccentTeal, onClick = onOpenBlocked),
                     )
                     MeQuickGrid(
@@ -229,7 +229,7 @@ fun MeRoute(
                         ),
                         SettingsCardItem(
                             Icons.Filled.AutoStories,
-                            stringResource(R.string.me_comic_title),
+                            "pixiv COMIC",
                             stringResource(R.string.me_comic_desc),
                             accent = SettingAccentOrange,
                             onClick = onOpenComic,
@@ -243,7 +243,7 @@ fun MeRoute(
                         ),
                         SettingsCardItem(
                             Icons.Filled.TravelExplore,
-                            stringResource(R.string.me_pixivision_title),
+                            "pixivision",
                             stringResource(R.string.me_pixivision_desc),
                             accent = SettingAccentTeal,
                             onClick = onOpenPixivision,

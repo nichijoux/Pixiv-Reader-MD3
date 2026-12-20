@@ -18,12 +18,12 @@ class IllustRankingViewModel @Inject constructor(
     pixivRepository = pixivRepository,
     favoriteActions = favoriteActions,
     modes = listOf(
-        RankingModeInfo(R.string.illust_ranking_day, "day"),
-        RankingModeInfo(R.string.illust_ranking_week, "week"),
-        RankingModeInfo(R.string.illust_ranking_month, "month"),
+        RankingModeInfo(R.string.artwork_ranking_day, "day"),
+        RankingModeInfo(R.string.artwork_ranking_week, "week"),
+        RankingModeInfo(R.string.artwork_ranking_month, "month"),
         RankingModeInfo(R.string.illust_ranking_male, "day_male"),
         RankingModeInfo(R.string.illust_ranking_female, "day_female"),
-        RankingModeInfo(R.string.illust_ranking_rookie, "week_rookie"),
-        RankingModeInfo(R.string.illust_ranking_r18, "day_r18"),
+        RankingModeInfo(R.string.artwork_ranking_rookie, "week_rookie"),
+        RankingModeInfo(R.string.artwork_ranking_r18, "day_r18"),
     ),
 )

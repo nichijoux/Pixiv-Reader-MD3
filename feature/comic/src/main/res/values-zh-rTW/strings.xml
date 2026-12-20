@@ -9,7 +9,6 @@
     <!-- 首頁 -->
     <string name="comic_tab_top">更新</string>
     <string name="comic_tab_ranking">排行</string>
-    <string name="comic_cd_search">搜尋</string>
     <string name="comic_cd_banner">活動橫幅</string>
     <string name="comic_ranking_mode_weekly">週榜</string>
     <string name="comic_ranking_mode_popularity">人氣</string>
@@ -30,7 +29,6 @@
     <!-- 閱讀器 -->
     <string name="comic_reader_page_error">載入失敗</string>
     <string name="comic_reader_page_retry">重試</string>
-    <string name="comic_reader_page_indicator">%1$d / %2$d</string>
     <string name="comic_reader_progress">頁碼進度</string>
     <string name="comic_reader_progress_expand">展開頁碼進度，%1$s</string>
     <string name="comic_reader_progress_collapse">收起頁碼進度，%1$s</string>

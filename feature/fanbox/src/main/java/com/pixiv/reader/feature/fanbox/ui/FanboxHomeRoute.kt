@@ -135,7 +135,7 @@ fun FanboxHomeRoute(
     Scaffold(
         topBar = {
             BackTopAppBar(
-                title = stringResource(R.string.fanbox_title),
+                title = "FANBOX",
                 onBack = detailPaneBackAction(selectedPostId, onBack),
             )
         },
@@ -411,7 +411,7 @@ private fun FanboxPostCard(post: FanboxPost, onClick: () -> Unit, modifier: Modi
                     }
                     if (post.hasAdultContent) {
                         FanboxBadge(
-                            text = stringResource(R.string.fanbox_r18),
+                            text = "R-18",
                             container = MaterialTheme.colorScheme.errorContainer,
                             content = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.padding(start = Spacing.xs),

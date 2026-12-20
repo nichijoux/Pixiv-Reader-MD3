@@ -3,20 +3,16 @@
     <string name="manga_content_illust">插画</string>
     <string name="manga_content_ugoira">动图</string>
     <string name="manga_cd_switch_type">切换内容类型</string>
-    <string name="manga_cd_ranking">漫画排行榜</string>
-    <string name="illust_cd_ranking">插画排行榜</string>
     <string name="illust_ranking_title">插画排行榜</string>
-    <string name="illust_ranking_banner">插画排行榜</string>
     <string name="illust_ranking_banner_desc">每日更新 · 日榜 / 周榜 / 月榜 / 男性向 / 女性向 / 新人 / R18</string>
-    <string name="illust_ranking_day">日榜</string>
-    <string name="illust_ranking_week">周榜</string>
-    <string name="illust_ranking_month">月榜</string>
+    <string name="artwork_ranking_day">日榜</string>
+    <string name="artwork_ranking_week">周榜</string>
+    <string name="artwork_ranking_month">月榜</string>
     <string name="illust_ranking_male">男性向</string>
     <string name="illust_ranking_female">女性向</string>
-    <string name="illust_ranking_rookie">新人</string>
-    <string name="illust_ranking_r18">R18</string>
-    <string name="illust_ranking_empty">暂无榜单数据</string>
-    <string name="manga_ranking_banner">漫画排行榜</string>
+    <string name="artwork_ranking_rookie">新人</string>
+    <string name="artwork_ranking_r18" translatable="false">R18</string>
+    <string name="artwork_ranking_empty">暂无榜单数据</string>
     <string name="manga_ranking_banner_desc">每日更新 · 日榜 / 周榜 / 月榜 / 新人 / R18</string>
     <string name="manga_ranking_title">漫画排行榜</string>
     <!-- 漫画系列详情（MangaSeriesRoute） -->
@@ -24,15 +20,9 @@
     <string name="manga_series_chapters">%1$d 话</string>
     <string name="manga_series_watchlist">追更</string>
     <string name="manga_series_watchlisted">已追更</string>
-    <string name="manga_ranking_day">日榜</string>
-    <string name="manga_ranking_week">周榜</string>
-    <string name="manga_ranking_month">月榜</string>
-    <string name="manga_ranking_rookie">新人</string>
-    <string name="manga_ranking_r18">R18</string>
     <string name="manga_empty">暂无漫画推荐</string>
     <string name="manga_illust_empty">暂无插画推荐</string>
     <string name="manga_ugoira_empty">暂无动图内容</string>
-    <string name="manga_ranking_empty">暂无榜单数据</string>
     <string name="manga_cd_watchlist">追更</string>
     <string name="manga_ranking_preview_placeholder">选择作品查看详情</string>
 </resources>

@@ -140,7 +140,7 @@ fun SelectionBatchBar(
                         val favoriteTint = MaterialTheme.extendedColors.favorite
                         SelectionActionPill(
                             icon = Icons.Filled.Favorite,
-                            label = stringResource(R.string.select_mode_action_bookmark),
+                            label = stringResource(R.string.action_bookmark),
                             accessibilityLabel = stringResource(R.string.select_mode_add_bookmarks),
                             enabled = hasSelection,
                             containerColor = favoriteTint.copy(alpha = if (dark) 0.2f else 0.14f),
@@ -185,7 +185,7 @@ fun SelectionBatchBar(
                     if (onDownload != null) {
                         SelectionActionPill(
                             icon = Icons.Filled.Download,
-                            label = stringResource(R.string.select_mode_download),
+                            label = stringResource(R.string.action_download),
                             enabled = hasSelection,
                             containerColor = colorScheme.primary,
                             contentColor = colorScheme.onPrimary,
@@ -244,7 +244,7 @@ fun SelectionBatchBar(
                 when {
                     onDownload != null -> SelectionActionPill(
                         icon = Icons.Filled.Download,
-                        label = stringResource(R.string.select_mode_download),
+                        label = stringResource(R.string.action_download),
                         enabled = hasSelection,
                         containerColor = colorScheme.primary,
                         contentColor = colorScheme.onPrimary,
@@ -258,7 +258,7 @@ fun SelectionBatchBar(
                         val favoriteTint = MaterialTheme.extendedColors.favorite
                         SelectionActionPill(
                             icon = Icons.Filled.Favorite,
-                            label = stringResource(R.string.select_mode_action_bookmark),
+                            label = stringResource(R.string.action_bookmark),
                             accessibilityLabel = stringResource(R.string.select_mode_add_bookmarks),
                             enabled = hasSelection,
                             containerColor = favoriteTint.copy(alpha = if (dark) 0.22f else 0.15f),

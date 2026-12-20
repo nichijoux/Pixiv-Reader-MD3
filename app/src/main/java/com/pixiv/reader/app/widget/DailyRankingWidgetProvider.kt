@@ -173,7 +173,7 @@ class DailyRankingWidgetProvider : AppWidgetProvider() {
                 WidgetSource.DAILY_RANKING -> if (rank > 0) {
                     context.getString(R.string.widget_daily_ranking_badge_rank, rank)
                 } else {
-                    context.getString(R.string.widget_daily_ranking_badge)
+                    context.getString(R.string.widget_daily_ranking_name)
                 }
                 WidgetSource.RECOMMENDED -> context.getString(R.string.widget_source_recommended)
                 WidgetSource.FOLLOW_NEW -> context.getString(R.string.widget_source_follow)

@@ -43,9 +43,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class UserSection(@param:StringRes val labelRes: Int) {
-    ILLUST(R.string.user_section_illust),
-    MANGA(R.string.user_section_manga),
-    NOVEL(R.string.user_section_novel),
+    ILLUST(R.string.user_label_illustrations),
+    MANGA(R.string.user_label_manga),
+    NOVEL(R.string.user_label_novels),
     SERIES(R.string.user_section_series),
     RELATED(R.string.user_tab_related),
 }

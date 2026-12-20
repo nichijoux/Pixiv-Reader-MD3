@@ -1,6 +1,5 @@
 <resources>
     <!-- FANBOX native browsing (home / post detail / embedded web) -->
-    <string name="fanbox_title">FANBOX</string>
 
     <!-- Home -->
     <string name="fanbox_tab_posts">Posts</string>
@@ -13,7 +12,6 @@
     <string name="fanbox_login_again">Sign in again</string>
     <string name="fanbox_fee_required">Requires ¥%1$d pledge</string>
     <string name="fanbox_fee_free">Free</string>
-    <string name="fanbox_r18">R-18</string>
     <string name="fanbox_supported">Supporting</string>
     <string name="fanbox_followed">Following</string>
     <string name="fanbox_restricted_badge">Paid content</string>
@@ -34,6 +32,5 @@
     <string name="fanbox_pane_placeholder">Select a post to view details</string>
 
     <!-- Embedded web -->
-    <string name="fanbox_web_title">FANBOX</string>
     <string name="fanbox_web_open_external">Open in browser</string>
 </resources>

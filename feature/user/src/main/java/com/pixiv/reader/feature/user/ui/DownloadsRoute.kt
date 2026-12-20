@@ -176,7 +176,7 @@ fun DownloadsRoute(
                         if (page.entries.isEmpty() && filter.active) {
                             EmptyBox(
                                 text = stringResource(R.string.downloads_filter_empty),
-                                actionLabel = stringResource(R.string.downloads_reset_filter),
+                                actionLabel = stringResource(R.string.downloads_filter_reset),
                                 onAction = {
                                     queueFilter = DownloadQueueFilter.ALL
                                     searchQuery = ""

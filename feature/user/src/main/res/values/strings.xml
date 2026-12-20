@@ -4,23 +4,22 @@
     <string name="cd_delete_tag">删除 %1$s</string>
     <string name="untitled">无标题</string>
     <string name="unknown_user">未知用户</string>
+    <string name="user_label_works">作品</string>
+    <string name="user_label_novels">小说</string>
+    <string name="user_label_illustrations">插画</string>
+    <string name="user_label_manga">漫画</string>
+    <string name="user_label_content">内容</string>
+    <string name="user_label_all">全部</string>
+    <string name="user_action_cancel">取消</string>
+    <string name="user_action_clear">清空</string>
 
     <!-- 平板详情 pane（用户页右栏） -->
     <string name="user_pane_placeholder">选择作品查看详情</string>
 
     <!-- 历史 HistoryFilter -->
-    <string name="history_filter_illust">作品</string>
-    <string name="history_filter_novel">小说</string>
     <string name="history_filter_user">用户</string>
 
-    <!-- 下载 DownloadFilter -->
-    <string name="downloads_filter_illust">作品</string>
-    <string name="downloads_filter_novel">小说</string>
-
     <!-- 用户分区 UserSection -->
-    <string name="user_section_illust">插画</string>
-    <string name="user_section_manga">漫画</string>
-    <string name="user_section_novel">小说</string>
     <string name="user_section_series">系列</string>
 
     <!-- 我的页 MeRoute -->
@@ -30,17 +29,13 @@
     <string name="me_logout_desc">退出当前账号</string>
     <string name="me_logout_confirm_title">退出登录？</string>
     <string name="me_logout_confirm_message">退出后需重新登录。</string>
-    <string name="me_section_content">内容</string>
-    <string name="me_fanbox_title">FANBOX</string>
     <string name="me_fanbox_desc">关注创作者的赞助动态</string>
     <string name="me_web_sso_hint">正在浏览器完成 pixiv 登录，完成后将自动返回本应用，再次点击即可打开</string>
     <string name="me_web_open_failed">打开浏览器失败：%1$s</string>
     <string name="me_section_ecosystem">pixiv 生态</string>
-    <string name="me_comic_title">pixiv COMIC</string>
     <string name="me_comic_desc">官方漫画平台</string>
     <string name="me_talk_title">私信</string>
     <string name="me_talk_desc">与关注的创作者和好P友对话</string>
-    <string name="me_pixivision_title">pixivision</string>
     <string name="me_pixivision_desc">官方特辑与企划</string>
     <string name="me_section_settings">设置</string>
     <string name="me_settings_appearance_title">外观与显示</string>
@@ -73,7 +68,6 @@
     <string name="me_novel_default_follow">关注</string>
     <string name="me_novel_default_language">小说默认显示语言</string>
     <string name="me_novel_default_language_desc">作用于小说推荐流与小说排行榜</string>
-    <string name="me_novel_language_all">全部</string>
     <string name="me_novel_language_chinese">仅中文</string>
     <string name="me_novel_language_japanese">仅日语</string>
     <string name="me_viewer_orientation">作品查看方向</string>
@@ -99,15 +93,11 @@
     <string name="me_file_name_preview_author">示例作者</string>
     <string name="me_file_name_preview_series">示例系列</string>
     <string name="me_save">保存</string>
-    <string name="me_cancel">取消</string>
     <string name="me_reset_default">恢复默认</string>
     <string name="me_bookmarks_title">我的收藏</string>
     <string name="me_bookmarks_desc">已收藏作品</string>
-    <string name="me_history_title">浏览历史</string>
     <string name="me_history_desc">近期浏览记录</string>
-    <string name="me_downloads_title">下载管理</string>
     <string name="me_downloads_desc">本地离线文件</string>
-    <string name="me_read_later_title">稍后再看</string>
     <string name="me_read_later_desc">暂存待看列表</string>
     <string name="me_watchlist_title">追更</string>
     <string name="me_watchlist_desc">已追更的小说与漫画系列</string>
@@ -115,7 +105,7 @@
     <string name="me_blocked_desc">已屏蔽的用户与标签</string>
 
     <string name="me_theme_mode">主题模式</string>
-    <string name="me_theme_follow_system">跟随系统</string>
+    <string name="me_follow_system">跟随系统</string>
     <string name="me_theme_light">浅色</string>
     <string name="me_theme_dark">深色</string>
     <string name="me_dynamic_color">动态取色</string>
@@ -129,10 +119,9 @@
     <string name="me_font_scale">字号缩放</string>
     <string name="me_font_scale_desc">调整文字大小</string>
     <string name="me_language">语言</string>
-    <string name="me_language_follow_system">跟随系统</string>
     <string name="me_language_chinese">简体中文</string>
-    <string name="me_language_chinese_traditional">繁體中文</string>
-    <string name="me_language_english">English</string>
+    <string name="me_language_chinese_traditional" translatable="false">繁體中文</string>
+    <string name="me_language_english" translatable="false">English</string>
     <string name="me_auto_update">自动更新</string>
     <string name="me_auto_update_desc">启动时检查更新</string>
     <string name="me_update_channel">更新通道</string>
@@ -199,7 +188,6 @@
 
     <!-- HistoryRoute -->
     <string name="history_title">浏览历史</string>
-    <string name="history_clear">清空</string>
     <string name="history_empty_illust">暂无作品浏览记录</string>
     <string name="history_empty_novel">暂无小说浏览记录</string>
     <string name="history_empty_user">暂无用户浏览记录</string>
@@ -223,13 +211,13 @@
     <string name="downloads_failed">下载失败</string>
     <string name="downloads_open_failed">无法打开文件</string>
     <string name="downloads_retry">重试</string>
-    <string name="downloads_format_txt">TXT</string>
-    <string name="downloads_format_epub">EPUB</string>
-    <string name="downloads_format_pdf">PDF</string>
-    <string name="downloads_format_markdown">Markdown</string>
-    <string name="downloads_format_docx">Word</string>
-    <string name="downloads_format_mp4">MP4</string>
-    <string name="downloads_format_zip">ZIP</string>
+    <string name="downloads_format_txt" translatable="false">TXT</string>
+    <string name="downloads_format_epub" translatable="false">EPUB</string>
+    <string name="downloads_format_pdf" translatable="false">PDF</string>
+    <string name="downloads_format_markdown" translatable="false">Markdown</string>
+    <string name="downloads_format_docx" translatable="false">Word</string>
+    <string name="downloads_format_mp4" translatable="false">MP4</string>
+    <string name="downloads_format_zip" translatable="false">ZIP</string>
 
     <!-- BlockedRoute -->
     <string name="blocked_title">屏蔽管理</string>
@@ -256,7 +244,6 @@
     <string name="user_comment_expand">展开</string>
     <string name="user_comment_collapse">收起</string>
     <string name="user_stat_illust">插画</string>
-    <string name="user_stat_novel">小说</string>
     <string name="user_stat_bookmark">收藏</string>
     <string name="user_stat_follow">关注</string>
     <string name="user_empty_illust">暂无作品</string>
@@ -286,19 +273,13 @@
     <string name="user_block_failed">pixiv 未确认更改，拉黑状态已恢复。</string>
 
     <!-- 批量下载 -->
-    <string name="cd_batch_download">批量下载</string>
     <string name="batch_sheet_title">批量下载</string>
     <string name="batch_stat_illust">插画 %1$d</string>
     <string name="batch_stat_manga">漫画 %1$d</string>
     <string name="batch_stat_novel">小说 %1$d</string>
-    <string name="batch_section_content">内容</string>
-    <string name="batch_category_illust">插画</string>
     <string name="batch_category_illust_desc">静态图全部页面（不含动图）</string>
-    <string name="batch_category_manga">漫画</string>
     <string name="batch_category_manga_desc">全部页面</string>
-    <string name="batch_category_novel">小说</string>
     <string name="batch_category_novel_desc">单篇逐本导出</string>
-    <string name="batch_novel_format_label">格式</string>
     <string name="batch_section_scope">数量上限</string>
     <string name="batch_limit_desc">每类最多获取的最近作品数</string>
     <string name="batch_limit_20">最近 20</string>
@@ -324,9 +305,6 @@
     <string name="batch_card_title">批量 · %1$s</string>
     <string name="batch_card_scanning_count">已发现 %1$d 项…</string>
     <string name="batch_card_counts">完成 %1$d / %2$d · 跳过 %3$d · 失败 %4$d</string>
-    <string name="batch_card_current_item">%1$s</string>
-    <string name="batch_action_cancel_batch">取消</string>
-    <string name="batch_action_retry">重试</string>
     <string name="batch_action_retry_failed">重试 (%1$d)</string>
     <string name="batch_action_resume">恢复</string>
     <string name="batch_action_dismiss">关闭</string>
@@ -341,28 +319,25 @@
     <string name="batch_status_done">已完成</string>
     <string name="batch_status_partial_failed">部分失败</string>
     <string name="batch_status_cancelled">已取消</string>
-    <string name="batch_status_failed">失败</string>
     <string name="batch_error_disk_low">存储空间不足</string>
     <string name="batch_error_saf_revoked">目录权限失效，请重选下载位置</string>
     <string name="batch_error_scan_stalled">列表扫描异常</string>
     <string name="me_font_follow_system">跟随系统字号</string>
     <string name="me_font_follow_system_desc">使用 Android 设置中的文字大小</string>
-    <string name="downloads_queue_all">全部</string>
     <string name="downloads_queue_active">进行中</string>
-    <string name="downloads_queue_failed">失败</string>
+    <string name="downloads_status_failed">失败</string>
     <string name="downloads_queue_done">已完成</string>
     <string name="downloads_filter_empty">没有符合条件的下载</string>
     <string name="downloads_search_completed">搜索标题、作者或作者 ID</string>
     <string name="downloads_search_title">搜索下载</string>
     <string name="downloads_search_action">搜索</string>
-    <string name="downloads_search_clear">清空</string>
     <string name="downloads_filter_cd">筛选下载</string>
     <string name="downloads_filter_status_label">状态</string>
-    <string name="downloads_filter_format_label">格式</string>
+    <string name="downloads_format_label">格式</string>
     <string name="downloads_filter_reset">重置筛选</string>
     <string name="downloads_all_formats">全部格式</string>
     <string name="downloads_format_image">图片</string>
-    <string name="downloads_format_gif">GIF</string>
+    <string name="downloads_format_gif" translatable="false">GIF</string>
     <string name="downloads_export_links_title">导出原图链接</string>
     <string name="downloads_export_links_copy">复制链接到剪贴板</string>
     <string name="downloads_export_links_share">分享链接给外部工具</string>
@@ -396,7 +371,6 @@
     <string name="blocked_work_unblocked_msg">已取消屏蔽该作品</string>
     <string name="blocked_rule_removed_msg">已移除过滤规则「%1$s」</string>
     <string name="blocked_server_load_failed_inline">服务端屏蔽列表加载失败</string>
-    <string name="downloads_reset_filter">重置筛选</string>
     <string name="me_waterfall_columns_portrait">竖屏列数</string>
     <string name="me_waterfall_columns_landscape">横屏 / 平板列数</string>
     <string name="me_waterfall_columns_auto">自动</string>
@@ -418,10 +392,10 @@
     <string name="me_detail_quality_original">始终原图</string>
     <string name="me_cache_limit">图片磁盘缓存上限</string>
     <string name="me_cache_limit_desc">修改后下次启动应用生效</string>
-    <string name="me_cache_limit_256mb">256 MB</string>
-    <string name="me_cache_limit_512mb">512 MB</string>
-    <string name="me_cache_limit_1gb">1 GB</string>
-    <string name="me_cache_limit_2gb">2 GB</string>
+    <string name="me_cache_limit_256mb" translatable="false">256 MB</string>
+    <string name="me_cache_limit_512mb" translatable="false">512 MB</string>
+    <string name="me_cache_limit_1gb" translatable="false">1 GB</string>
+    <string name="me_cache_limit_2gb" translatable="false">2 GB</string>
     <string name="me_cache_limit_restart_hint">缓存上限已更新，将在下次启动应用后生效</string>
     <string name="me_default_bookmark_private">默认私密收藏</string>
     <string name="me_default_bookmark_private_desc">轻点收藏默认私密，长按可改标签</string>
@@ -441,7 +415,6 @@
     <string name="me_widget_source_daily">每日排行</string>
     <string name="me_widget_source_recommended">首页推荐</string>
     <string name="me_widget_source_follow">关注新作</string>
-    <string name="me_widget_source_bookmarks">我的收藏</string>
     <string name="me_widget_show_info">小组件显示标题与作者</string>
     <string name="me_widget_show_info_desc">关闭后仅展示纯图封面与角标</string>
     <string name="me_auto_wallpaper">定时自动更换壁纸</string>
@@ -472,12 +445,10 @@
     <string name="network_mode_proxy_title">手动代理</string>
     <string name="network_mode_proxy_desc">填代理地址和端口，如 127.0.0.1:7890</string>
     <string name="network_proxy_protocol">代理协议</string>
-    <string name="network_http">HTTP</string>
-    <string name="network_socks">SOCKS</string>
+    <string name="network_http" translatable="false">HTTP</string>
+    <string name="network_socks" translatable="false">SOCKS</string>
     <string name="network_host">代理地址</string>
-    <string name="network_host_placeholder">127.0.0.1</string>
     <string name="network_port">端口</string>
-    <string name="network_port_placeholder">7890</string>
     <string name="network_image_section">图片加载加速（可选）</string>
     <string name="network_image_host">图床镜像域名</string>
     <string name="network_image_host_placeholder">留空使用官方 i.pximg.net</string>
@@ -545,4 +516,13 @@
     <string name="me_disclaimer_desc">查看第三方客户端风险与隐私说明</string>
     <string name="me_appearance_setup_wizard">外观风格向导</string>
     <string name="me_appearance_setup_wizard_desc">通过左右组件对比直观预览并选择界面风格</string>
+    <string name="downloads_export_links_summary">本次导出：%1$d 个作品，%2$d 条链接</string>
+    <string name="downloads_export_links_all">导出全部作品（忽略筛选）</string>
+    <string name="downloads_export_links_failed">无法导出链接，请缩小范围后重试</string>
+    <string name="offline_image_online_detail">在线详情</string>
+    <string name="offline_image_missing">本地图片缺失或不可读，请重新下载。</string>
+    <string name="offline_image_page">离线 · 第 %1$d / %2$d 页</string>
+    <plurals name="offline_image_partial">
+        <item quantity="other">本地有 %1$d 页，翻页时跳过缺页</item>
+    </plurals>
 </resources>

@@ -33,7 +33,6 @@
     <string name="filter_match_text">Body text</string>
     <string name="filter_match_keyword">Keyword</string>
     <string name="filter_date_range">Date range</string>
-    <string name="filter_unlimited">Any</string>
     <string name="filter_ai">AI works</string>
     <string name="filter_all">All</string>
     <string name="filter_ai_human">Human only</string>
@@ -79,15 +78,12 @@
     <string name="filter_duration_half_year">Within half a year</string>
     <string name="filter_duration_year">Within a year</string>
     <string name="filter_duration_custom">Custom range</string>
-    <string name="filter_bookmark_min_fmt">≥%1$d</string>
     <string name="filter_keyword_bucket_fmt">%1$d+ bookmark tag</string>
     <string name="filter_all_summary">Any</string>
     <string name="filter_date_start">Start date</string>
     <string name="filter_date_end">End date</string>
     <string name="filter_resolution_above_3000">3000px or more</string>
-    <string name="filter_resolution_1000_2999">1000~2999px</string>
     <string name="filter_resolution_below_1000">999px or less</string>
-    <string name="filter_body_length_all">Any</string>
     <string name="filter_body_length_section_char">Characters</string>
     <string name="filter_body_length_section_word">Words</string>
     <string name="filter_body_length_section_time">Reading time</string>
@@ -114,14 +110,12 @@
     <string name="filter_time_10_59">10~59 min</string>
     <string name="filter_time_60_179">1~3 hours</string>
     <string name="filter_time_above_180">Over 3 hours</string>
-    <string name="filter_r18">R-18</string>
     <string name="filter_r18_safe">All-ages only</string>
     <string name="filter_r18_only">R-18 only</string>
     <string name="filter_other_none">Not set</string>
 
     <!-- Discover entries + new ranking pages (pixivision / creators / AI / era / wallpapers) -->
     <string name="discover_entries_title">Discover</string>
-    <string name="discover_entry_pixivision">pixivision</string>
     <string name="discover_entry_user_ranking">Creators</string>
     <string name="discover_entry_ai_ranking">AI ranking</string>
     <string name="discover_entry_era_ranking">Era ranking</string>
@@ -137,7 +131,6 @@
     <string name="ranking_era_empty">No works in this period</string>
     <string name="ranking_user_title">Creator Ranking</string>
     <string name="ranking_user_empty">No recommended creators</string>
-    <string name="pixivision_title">pixivision</string>
     <string name="pixivision_subtitle">Official features and events</string>
     <string name="pixivision_empty">No articles yet</string>
     <string name="ranking_preview_placeholder">Select a work to view details</string>
@@ -186,7 +179,6 @@
     <string name="reverse_search_error_empty_image">Unable to read the selected image. Please pick another.</string>
     <string name="reverse_search_error_generic">Reverse search failed: %1$s</string>
     <string name="reverse_search_configure_api_key">Configure API key</string>
-    <string name="reverse_search_api_key_title">SauceNAO API Key</string>
     <string name="reverse_search_api_key_desc">Optional: enter your personal SauceNAO API key for higher daily quota and fewer rate limits. Leave blank for anonymous mode.</string>
     <string name="reverse_search_api_key_hint">Paste API key (blank to clear)</string>
     <string name="reverse_search_get_api_key">Get API key</string>

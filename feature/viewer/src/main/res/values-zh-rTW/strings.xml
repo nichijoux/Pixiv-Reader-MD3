@@ -3,9 +3,6 @@
     <string name="viewer_menu_unbookmark">取消收藏</string>
     <string name="viewer_menu_bookmark">收藏</string>
     <string name="viewer_menu_download_original">下載原圖</string>
-    <string name="viewer_cd_unbookmark">取消收藏</string>
-    <string name="viewer_cd_bookmark">收藏</string>
-    <string name="viewer_cd_download_original">下載原圖</string>
     <string name="viewer_cd_set_wallpaper">設為桌布</string>
     <string name="viewer_wallpaper_confirm_title">設為桌布？</string>
     <string name="viewer_wallpaper_confirm_message">將下載原圖並覆蓋目前桌布。</string>

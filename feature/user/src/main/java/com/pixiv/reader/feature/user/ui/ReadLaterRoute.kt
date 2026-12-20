@@ -65,7 +65,7 @@ fun ReadLaterRoute(
                 actions = {
                     if (items.isNotEmpty()) {
                         TopBarClearButton(
-                            text = stringResource(R.string.history_clear),
+                            text = stringResource(R.string.user_action_clear),
                             onClick = {
                                 detail.close()
                                 viewModel.clearByType(activeType)
@@ -90,7 +90,7 @@ fun ReadLaterRoute(
                     tabs = readLaterTabs,
                     state = pagerState,
                     onSelect = {},
-                    tabLabel = { if (it == "illust") R.string.history_filter_illust else R.string.history_filter_novel },
+                    tabLabel = { if (it == "illust") R.string.user_label_works else R.string.user_label_novels },
                     pageContent = { page, type ->
                         val pageItems by viewModel.itemsFor(type).collectAsStateWithLifecycle()
                         when (page) {

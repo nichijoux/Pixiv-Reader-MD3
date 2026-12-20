@@ -87,7 +87,7 @@ internal fun MeAppearanceSection(
                 onClick = onOpenAppearanceSetup,
             )
             val themeModes = listOf(
-                ThemeMode.FOLLOW_SYSTEM to R.string.me_theme_follow_system,
+                ThemeMode.FOLLOW_SYSTEM to R.string.me_follow_system,
                 ThemeMode.LIGHT to R.string.me_theme_light,
                 ThemeMode.DARK to R.string.me_theme_dark,
             )
@@ -239,7 +239,7 @@ private fun snapAppearanceFontScale(value: Float): Float {
 
 /** 语言选项按本地名显示（与系统语言设置一致），不跟随界面语言翻译。 */
 private val LANG_OPTIONS = listOf(
-    AppLanguage.SYSTEM to R.string.me_language_follow_system,
+    AppLanguage.SYSTEM to R.string.me_follow_system,
     AppLanguage.ZH to R.string.me_language_chinese,
     AppLanguage.ZH_TW to R.string.me_language_chinese_traditional,
     AppLanguage.EN to R.string.me_language_english,
@@ -248,12 +248,12 @@ private val LANG_OPTIONS = listOf(
 
 @Composable
 internal fun appearanceLanguageLabel(value: String): String =
-    stringResource(LANG_OPTIONS.firstOrNull { it.first == value }?.second ?: R.string.me_language_follow_system)
+    stringResource(LANG_OPTIONS.firstOrNull { it.first == value }?.second ?: R.string.me_follow_system)
 
 @Composable
 internal fun themeModeLabel(mode: ThemeMode): String = stringResource(
     when (mode) {
-        ThemeMode.FOLLOW_SYSTEM -> R.string.me_theme_follow_system
+        ThemeMode.FOLLOW_SYSTEM -> R.string.me_follow_system
         ThemeMode.LIGHT -> R.string.me_theme_light
         ThemeMode.DARK -> R.string.me_theme_dark
     },

@@ -1,5 +1,0 @@
-<resources>
-    <string name="downloads_export_links_summary">対象作品：%1$d 件、リンク：%2$d 件</string>
-    <string name="downloads_export_links_all">すべての作品を出力（絞り込みを無視）</string>
-    <string name="downloads_export_links_failed">リンクを出力できません。対象を絞ってもう一度お試しください。</string>
-</resources>

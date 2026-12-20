@@ -843,22 +843,22 @@ private fun LanguageStepPage(
     val options = listOf(
         Triple(
             AppLanguage.SYSTEM,
-            stringResource(R.string.appearance_setup_language_system),
+            stringResource(R.string.appearance_setup_follow_system),
             stringResource(R.string.appearance_setup_language_system_desc),
         ),
         Triple(
             AppLanguage.ZH,
-            stringResource(R.string.appearance_setup_language_zh),
+            "简体中文",
             stringResource(R.string.appearance_setup_language_zh_desc),
         ),
         Triple(
             AppLanguage.ZH_TW,
-            stringResource(R.string.appearance_setup_language_zh_tw),
+            "繁體中文",
             stringResource(R.string.appearance_setup_language_zh_tw_desc),
         ),
         Triple(
             AppLanguage.EN,
-            stringResource(R.string.appearance_setup_language_en),
+            "English",
             stringResource(R.string.appearance_setup_language_en_desc),
         ),
         Triple(
@@ -929,7 +929,7 @@ private fun ThemeModeStepPage(
             }
         }
         OptionRowCard(
-            title = stringResource(R.string.appearance_setup_theme_system),
+            title = stringResource(R.string.appearance_setup_follow_system),
             subtitle = stringResource(R.string.appearance_setup_theme_system_desc),
             selected = selectedThemeMode == ThemeMode.FOLLOW_SYSTEM,
             onSelect = { onSelectThemeMode(ThemeMode.FOLLOW_SYSTEM) },

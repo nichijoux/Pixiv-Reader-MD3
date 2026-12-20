@@ -54,9 +54,9 @@ import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.resolveAccent
 
 internal enum class DownloadQueueFilter(val labelRes: Int, val priority: Int?) {
-    ALL(R.string.downloads_queue_all, null),
+    ALL(R.string.user_label_all, null),
     ACTIVE(R.string.downloads_queue_active, 0),
-    FAILED(R.string.downloads_queue_failed, 1),
+    FAILED(R.string.downloads_status_failed, 1),
     DONE(R.string.downloads_queue_done, 2),
 }
 
@@ -137,7 +137,7 @@ internal fun DownloadFilterSelect(
                 color = colorScheme.outlineVariant.copy(alpha = 0.5f),
                 modifier = Modifier.padding(vertical = Spacing.xs),
             )
-            PillSelectSectionHeader(stringResource(R.string.downloads_filter_format_label))
+            PillSelectSectionHeader(stringResource(R.string.downloads_format_label))
             PillSelectMenuItem(
                 text = stringResource(R.string.downloads_all_formats),
                 selected = selectedFormat == null,
@@ -239,7 +239,7 @@ internal fun ActiveDownloadSearchBar(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.downloads_search_clear),
+                        contentDescription = stringResource(R.string.user_action_clear),
                         tint = accent,
                         modifier = Modifier.size(14.dp),
                     )
@@ -276,7 +276,7 @@ internal fun DownloadSearchDialog(
                     shape = AppShapes.pill,
                 ) {
                     Text(
-                        text = stringResource(R.string.downloads_search_clear),
+                        text = stringResource(R.string.user_action_clear),
                         color = MaterialTheme.colorScheme.error,
                     )
                 }

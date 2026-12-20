@@ -4,9 +4,6 @@
     <string name="viewer_menu_unbookmark">ブックマークを解除</string>
     <string name="viewer_menu_bookmark">ブックマーク</string>
     <string name="viewer_menu_download_original">原画をダウンロード</string>
-    <string name="viewer_cd_unbookmark">ブックマークを解除</string>
-    <string name="viewer_cd_bookmark">ブックマーク</string>
-    <string name="viewer_cd_download_original">原画をダウンロード</string>
     <string name="viewer_cd_set_wallpaper">壁紙に設定</string>
     <string name="viewer_wallpaper_confirm_title">壁紙に設定しますか？</string>
     <string name="viewer_wallpaper_confirm_message">元画像をダウンロードし、現在の壁紙を上書きします。</string>

@@ -2,7 +2,6 @@
     <string name="follow_tab_all">全部</string>
     <string name="follow_tab_novel">小說</string>
     <string name="follow_tab_illust">插畫</string>
-    <string name="follow_all_users">全部</string>
     <string name="follow_empty">暫無動態</string>
     <string name="follow_detail_placeholder">選擇動態查看詳情</string>
     <string name="follow_restrict_public">公開</string>

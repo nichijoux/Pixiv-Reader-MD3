@@ -22,8 +22,8 @@ import javax.inject.Inject
 
 /** 作品段涵盖插画/漫画/动图，小说段含 txt/epub/md/pdf/docx。 */
 enum class DownloadFilter(@param:StringRes val labelRes: Int, val types: List<String>) {
-    ILLUST(R.string.downloads_filter_illust, listOf("illust", "ugoira")),
-    NOVEL(R.string.downloads_filter_novel, listOf("novel")),
+    ILLUST(R.string.user_label_works, listOf("illust", "ugoira")),
+    NOVEL(R.string.user_label_novels, listOf("novel")),
 }
 
 @HiltViewModel

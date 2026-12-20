@@ -120,7 +120,7 @@ fun LoginScreen(
                 PixivTextField(
                     value = token,
                     onValueChange = { token = it },
-                    label = stringResource(R.string.auth_token_label),
+                    label = "Refresh Token",
                     supportingText = stringResource(R.string.auth_token_hint),
                     isPassword = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),

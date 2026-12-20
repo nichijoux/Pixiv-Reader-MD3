@@ -84,14 +84,14 @@ internal fun AppCommandPalette(
         ),
         CommandAction(
             id = "cmd_comic",
-            title = stringResource(R.string.cmd_nav_comic),
+            title = "pixiv COMIC",
             icon = Icons.AutoMirrored.Filled.MenuBook,
             keywords = "comic 漫画",
             onRun = { navController.navigate(com.pixiv.reader.app.navigation.ROUTE_COMIC_HOME) { launchSingleTop = true } },
         ),
         CommandAction(
             id = "cmd_fanbox",
-            title = stringResource(R.string.cmd_nav_fanbox),
+            title = "FANBOX",
             icon = Icons.Filled.Star,
             keywords = "fanbox 赞助",
             onRun = { navController.navigate(com.pixiv.reader.app.navigation.ROUTE_FANBOX_HOME) { launchSingleTop = true } },

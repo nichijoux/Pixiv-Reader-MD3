@@ -158,7 +158,7 @@ internal fun DownloadSheet(
                 .padding(bottom = Spacing.lg),
         ) {
             PixivSheetHeader(
-                title = stringResource(R.string.novel_download_title),
+                title = stringResource(R.string.novel_download),
                 icon = Icons.Filled.Download,
                 accent = SettingAccentBlue,
                 modifier = Modifier.padding(horizontal = Spacing.lgPlus, vertical = Spacing.xs),

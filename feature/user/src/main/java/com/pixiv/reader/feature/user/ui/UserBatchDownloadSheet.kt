@@ -154,14 +154,14 @@ internal fun UserBatchDownloadSheet(
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 SectionTitle(
-                    text = stringResource(R.string.batch_section_content),
+                    text = stringResource(R.string.user_label_content),
                     icon = Icons.Filled.Download,
                     accent = SettingAccentBlue,
                 )
                 BatchCategoryRow(
                     icon = Icons.Filled.Image,
                     accent = SettingAccentBlue,
-                    title = stringResource(R.string.batch_category_illust),
+                    title = stringResource(R.string.user_label_illustrations),
                     subtitle = stringResource(R.string.batch_category_illust_desc),
                     count = profile?.total_illusts,
                     checked = includeIllust,
@@ -170,7 +170,7 @@ internal fun UserBatchDownloadSheet(
                 BatchCategoryRow(
                     icon = Icons.Filled.Collections,
                     accent = SettingAccentTeal,
-                    title = stringResource(R.string.batch_category_manga),
+                    title = stringResource(R.string.user_label_manga),
                     subtitle = stringResource(R.string.batch_category_manga_desc),
                     count = profile?.total_manga,
                     checked = includeManga,
@@ -179,7 +179,7 @@ internal fun UserBatchDownloadSheet(
                 BatchCategoryRow(
                     icon = Icons.AutoMirrored.Filled.MenuBook,
                     accent = SettingAccentViolet,
-                    title = stringResource(R.string.batch_category_novel),
+                    title = stringResource(R.string.user_label_novels),
                     subtitle = stringResource(R.string.batch_category_novel_desc),
                     count = profile?.total_novels,
                     checked = includeNovel,
@@ -193,7 +193,7 @@ internal fun UserBatchDownloadSheet(
                             .padding(start = Spacing.md, top = Spacing.xs, bottom = Spacing.xs),
                     ) {
                         Text(
-                            text = stringResource(R.string.batch_novel_format_label),
+                            text = stringResource(R.string.downloads_format_label),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = Spacing.xs),
@@ -278,7 +278,7 @@ internal fun UserBatchDownloadSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = onDismiss, shape = AppShapes.pill) {
-                    Text(stringResource(R.string.me_cancel))
+                    Text(stringResource(R.string.user_action_cancel))
                 }
                 Spacer(Modifier.width(Spacing.sm))
                 if (activeBatch != null) {

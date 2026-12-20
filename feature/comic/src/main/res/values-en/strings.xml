@@ -9,7 +9,6 @@
     <!-- Home -->
     <string name="comic_tab_top">Updates</string>
     <string name="comic_tab_ranking">Ranking</string>
-    <string name="comic_cd_search">Search</string>
     <string name="comic_cd_banner">Promo banner</string>
     <string name="comic_ranking_mode_weekly">Weekly</string>
     <string name="comic_ranking_mode_popularity">Popular</string>
@@ -30,7 +29,6 @@
     <!-- Reader -->
     <string name="comic_reader_page_error">Load failed</string>
     <string name="comic_reader_page_retry">Retry</string>
-    <string name="comic_reader_page_indicator">%1$d / %2$d</string>
     <string name="comic_reader_progress">Page progress</string>
     <string name="comic_reader_progress_expand">Show page progress, %1$s</string>
     <string name="comic_reader_progress_collapse">Hide page progress, %1$s</string>

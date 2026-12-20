@@ -145,7 +145,7 @@ fun MangaRoute(
                             IconButton(onClick = onOpenMangaRanking) {
                                 Icon(
                                     Icons.Filled.Leaderboard,
-                                    contentDescription = stringResource(R.string.manga_cd_ranking),
+                                    contentDescription = stringResource(R.string.manga_ranking_title),
                                 )
                             }
                         }
@@ -159,7 +159,7 @@ fun MangaRoute(
                         ) {
                             Icon(
                                 Icons.Filled.Leaderboard,
-                                contentDescription = stringResource(R.string.illust_cd_ranking),
+                                contentDescription = stringResource(R.string.illust_ranking_title),
                             )
                         }
                         MangaContentType.UGOIRA -> Unit
@@ -196,7 +196,7 @@ fun MangaRoute(
                             MangaContentType.MANGA -> {
                                 {
                                     RankingBanner(
-                                        title = stringResource(R.string.manga_ranking_banner),
+                                        title = stringResource(R.string.manga_ranking_title),
                                         desc = stringResource(R.string.manga_ranking_banner_desc),
                                         onClick = onOpenMangaRanking,
                                     )
@@ -205,7 +205,7 @@ fun MangaRoute(
                             MangaContentType.ILLUST -> {
                                 {
                                     RankingBanner(
-                                        title = stringResource(R.string.illust_ranking_banner),
+                                        title = stringResource(R.string.illust_ranking_title),
                                         desc = stringResource(R.string.illust_ranking_banner_desc),
                                         onClick = onOpenIllustRanking,
                                     )

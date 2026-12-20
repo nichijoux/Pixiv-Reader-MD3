@@ -3,9 +3,6 @@
     <string name="viewer_menu_unbookmark">Remove bookmark</string>
     <string name="viewer_menu_bookmark">Bookmark</string>
     <string name="viewer_menu_download_original">Download original</string>
-    <string name="viewer_cd_unbookmark">Remove bookmark</string>
-    <string name="viewer_cd_bookmark">Bookmark</string>
-    <string name="viewer_cd_download_original">Download original</string>
     <string name="viewer_cd_set_wallpaper">Set as wallpaper</string>
     <string name="viewer_wallpaper_confirm_title">Set as wallpaper?</string>
     <string name="viewer_wallpaper_confirm_message">Download original and replace current wallpaper.</string>

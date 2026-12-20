@@ -4,23 +4,22 @@
     <string name="cd_delete_tag">Delete %1$s</string>
     <string name="untitled">Untitled</string>
     <string name="unknown_user">Unknown user</string>
+    <string name="user_label_works">Works</string>
+    <string name="user_label_novels">Novels</string>
+    <string name="user_label_illustrations">Illustrations</string>
+    <string name="user_label_manga">Manga</string>
+    <string name="user_label_content">Content</string>
+    <string name="user_label_all">All</string>
+    <string name="user_action_cancel">Cancel</string>
+    <string name="user_action_clear">Clear</string>
 
     <!-- tablet detail pane (user page right column) -->
     <string name="user_pane_placeholder">Select a work to view details</string>
 
     <!-- History filters -->
-    <string name="history_filter_illust">Works</string>
-    <string name="history_filter_novel">Novels</string>
     <string name="history_filter_user">Users</string>
 
-    <!-- Download filters -->
-    <string name="downloads_filter_illust">Works</string>
-    <string name="downloads_filter_novel">Novels</string>
-
     <!-- User sections -->
-    <string name="user_section_illust">Illustrations</string>
-    <string name="user_section_manga">Manga</string>
-    <string name="user_section_novel">Novels</string>
     <string name="user_section_series">Series</string>
 
     <!-- Me -->
@@ -30,17 +29,13 @@
     <string name="me_logout_desc">Sign out of current account</string>
     <string name="me_logout_confirm_title">Sign out?</string>
     <string name="me_logout_confirm_message">You\'ll need to sign in again.</string>
-    <string name="me_section_content">Content</string>
-    <string name="me_fanbox_title">FANBOX</string>
     <string name="me_fanbox_desc">Posts from creators you support</string>
     <string name="me_web_sso_hint">Finishing pixiv login in the browser… you will be returned to the app automatically; tap again to open</string>
     <string name="me_web_open_failed">Failed to open browser: %1$s</string>
     <string name="me_section_ecosystem">pixiv ecosystem</string>
-    <string name="me_comic_title">pixiv COMIC</string>
     <string name="me_comic_desc">Official manga platform</string>
     <string name="me_talk_title">Messages</string>
     <string name="me_talk_desc">Chat with creators and my pixiv friends</string>
-    <string name="me_pixivision_title">pixivision</string>
     <string name="me_pixivision_desc">Official features and events</string>
     <string name="me_section_settings">Settings</string>
     <string name="me_settings_appearance_title">Appearance &amp; Display</string>
@@ -73,7 +68,6 @@
     <string name="me_novel_default_follow">Following</string>
     <string name="me_novel_default_language">Default novel language</string>
     <string name="me_novel_default_language_desc">Applies to novel recommendations and rankings</string>
-    <string name="me_novel_language_all">All</string>
     <string name="me_novel_language_chinese">Chinese</string>
     <string name="me_novel_language_japanese">Japanese</string>
     <string name="me_viewer_orientation">Works view direction</string>
@@ -99,23 +93,19 @@
     <string name="me_file_name_preview_author">Sample author</string>
     <string name="me_file_name_preview_series">Sample series</string>
     <string name="me_save">Save</string>
-    <string name="me_cancel">Cancel</string>
     <string name="me_reset_default">Reset default</string>
     <string name="me_bookmarks_title">My bookmarks</string>
     <string name="me_bookmarks_desc">Bookmarked works</string>
-    <string name="me_history_title">Browse history</string>
     <string name="me_history_desc">Recently viewed</string>
-    <string name="me_downloads_title">Downloads</string>
     <string name="me_downloads_desc">Offline files</string>
     <string name="me_blocked_title">Mute management</string>
-    <string name="me_read_later_title">Read later</string>
     <string name="me_read_later_desc">Saved for later</string>
     <string name="me_watchlist_title">Watchlist</string>
     <string name="me_watchlist_desc">Novel and manga series you follow</string>
     <string name="me_blocked_desc">Muted users and tags</string>
 
     <string name="me_theme_mode">Theme mode</string>
-    <string name="me_theme_follow_system">Follow system</string>
+    <string name="me_follow_system">Follow system</string>
     <string name="me_theme_light">Light</string>
     <string name="me_theme_dark">Dark</string>
     <string name="me_dynamic_color">Dynamic color</string>
@@ -129,10 +119,7 @@
     <string name="me_font_scale">Font size</string>
     <string name="me_font_scale_desc">Adjust app text size</string>
     <string name="me_language">Language</string>
-    <string name="me_language_follow_system">Follow system</string>
     <string name="me_language_chinese">简体中文</string>
-    <string name="me_language_chinese_traditional">繁體中文</string>
-    <string name="me_language_english">English</string>
     <string name="me_auto_update">Auto update</string>
     <string name="me_auto_update_desc">Check for updates on launch</string>
     <string name="me_update_channel">Update channel</string>
@@ -199,7 +186,6 @@
 
     <!-- History -->
     <string name="history_title">Browse history</string>
-    <string name="history_clear">Clear</string>
     <string name="history_empty_illust">No work history yet</string>
     <string name="history_empty_novel">No novel history yet</string>
     <string name="history_empty_user">No user history yet</string>
@@ -223,13 +209,6 @@
     <string name="downloads_failed">Download failed</string>
     <string name="downloads_open_failed">Unable to open file</string>
     <string name="downloads_retry">Retry</string>
-    <string name="downloads_format_txt">TXT</string>
-    <string name="downloads_format_epub">EPUB</string>
-    <string name="downloads_format_pdf">PDF</string>
-    <string name="downloads_format_markdown">Markdown</string>
-    <string name="downloads_format_docx">Word</string>
-    <string name="downloads_format_mp4">MP4</string>
-    <string name="downloads_format_zip">ZIP</string>
 
     <!-- Blocked -->
     <string name="blocked_title">Blocked</string>
@@ -256,7 +235,6 @@
     <string name="user_comment_expand">Show more</string>
     <string name="user_comment_collapse">Collapse</string>
     <string name="user_stat_illust">Illusts</string>
-    <string name="user_stat_novel">Novels</string>
     <string name="user_stat_bookmark">Bookmarks</string>
     <string name="user_stat_follow">Follows</string>
     <string name="user_empty_illust">No works yet</string>
@@ -286,19 +264,13 @@
     <string name="user_block_failed">pixiv did not confirm this change. The previous block status has been restored.</string>
 
     <!-- Batch download -->
-    <string name="cd_batch_download">Batch download</string>
     <string name="batch_sheet_title">Batch download</string>
     <string name="batch_stat_illust">Illusts %1$d</string>
     <string name="batch_stat_manga">Manga %1$d</string>
     <string name="batch_stat_novel">Novels %1$d</string>
-    <string name="batch_section_content">Content</string>
-    <string name="batch_category_illust">Illustrations</string>
     <string name="batch_category_illust_desc">All pages (excludes ugoira)</string>
-    <string name="batch_category_manga">Manga</string>
     <string name="batch_category_manga_desc">All pages</string>
-    <string name="batch_category_novel">Novels</string>
     <string name="batch_category_novel_desc">Single novels</string>
-    <string name="batch_novel_format_label">Format</string>
     <string name="batch_section_scope">Limit</string>
     <string name="batch_limit_desc">Max recent works per category</string>
     <string name="batch_limit_20">Latest 20</string>
@@ -324,9 +296,6 @@
     <string name="batch_card_title">Batch · %1$s</string>
     <string name="batch_card_scanning_count">%1$d found…</string>
     <string name="batch_card_counts">%1$d / %2$d · Skipped %3$d · Failed %4$d</string>
-    <string name="batch_card_current_item">%1$s</string>
-    <string name="batch_action_cancel_batch">Cancel</string>
-    <string name="batch_action_retry">Retry</string>
     <string name="batch_action_retry_failed">Retry (%1$d)</string>
     <string name="batch_action_resume">Resume</string>
     <string name="batch_action_dismiss">Dismiss</string>
@@ -341,28 +310,24 @@
     <string name="batch_status_done">Done</string>
     <string name="batch_status_partial_failed">Partially failed</string>
     <string name="batch_status_cancelled">Cancelled</string>
-    <string name="batch_status_failed">Failed</string>
     <string name="batch_error_disk_low">Low storage</string>
     <string name="batch_error_saf_revoked">Folder permission revoked</string>
     <string name="batch_error_scan_stalled">Scan stalled</string>
     <string name="me_font_follow_system">Follow system text size</string>
     <string name="me_font_follow_system_desc">Use the text size set in Android</string>
-    <string name="downloads_queue_all">All</string>
     <string name="downloads_queue_active">In progress</string>
-    <string name="downloads_queue_failed">Failed</string>
+    <string name="downloads_status_failed">Failed</string>
     <string name="downloads_queue_done">Completed</string>
     <string name="downloads_filter_empty">No matching downloads</string>
     <string name="downloads_search_completed">Search by title, creator, or creator ID</string>
     <string name="downloads_search_title">Search downloads</string>
     <string name="downloads_search_action">Search</string>
-    <string name="downloads_search_clear">Clear</string>
     <string name="downloads_filter_cd">Filter downloads</string>
     <string name="downloads_filter_status_label">Status</string>
-    <string name="downloads_filter_format_label">Format</string>
+    <string name="downloads_format_label">Format</string>
     <string name="downloads_filter_reset">Reset filters</string>
     <string name="downloads_all_formats">All formats</string>
     <string name="downloads_format_image">Image</string>
-    <string name="downloads_format_gif">GIF</string>
     <string name="downloads_export_links_title">Export image URLs</string>
     <string name="downloads_export_links_copy">Copy URLs to clipboard</string>
     <string name="downloads_export_links_share">Share URLs to external app</string>
@@ -396,7 +361,6 @@
     <string name="blocked_work_unblocked_msg">Work unhidden</string>
     <string name="blocked_rule_removed_msg">Removed filter rule “%1$s”</string>
     <string name="blocked_server_load_failed_inline">Failed to load server mute list</string>
-    <string name="downloads_reset_filter">Reset filters</string>
     <string name="me_waterfall_columns_portrait">Portrait columns</string>
     <string name="me_waterfall_columns_landscape">Landscape / tablet columns</string>
     <string name="me_waterfall_columns_auto">Auto</string>
@@ -418,10 +382,6 @@
     <string name="me_detail_quality_original">Always original</string>
     <string name="me_cache_limit">Image disk cache limit</string>
     <string name="me_cache_limit_desc">Takes effect on next launch</string>
-    <string name="me_cache_limit_256mb">256 MB</string>
-    <string name="me_cache_limit_512mb">512 MB</string>
-    <string name="me_cache_limit_1gb">1 GB</string>
-    <string name="me_cache_limit_2gb">2 GB</string>
     <string name="me_cache_limit_restart_hint">Cache limit updated and will take effect on next launch</string>
     <string name="me_default_bookmark_private">Private bookmark by default</string>
     <string name="me_default_bookmark_private_desc">Tap saves privately; long-press edits tags</string>
@@ -441,7 +401,6 @@
     <string name="me_widget_source_daily">Daily ranking</string>
     <string name="me_widget_source_recommended">Recommended</string>
     <string name="me_widget_source_follow">Following</string>
-    <string name="me_widget_source_bookmarks">My bookmarks</string>
     <string name="me_widget_show_info">Show title &amp; creator on widget</string>
     <string name="me_widget_show_info_desc">Turn off for a clean artwork-only widget</string>
     <string name="me_auto_wallpaper">Auto-change wallpaper</string>
@@ -472,12 +431,8 @@
     <string name="network_mode_proxy_title">Manual proxy</string>
     <string name="network_mode_proxy_desc">Set proxy host and port, e.g. 127.0.0.1:7890</string>
     <string name="network_proxy_protocol">Proxy protocol</string>
-    <string name="network_http">HTTP</string>
-    <string name="network_socks">SOCKS</string>
     <string name="network_host">Proxy host</string>
-    <string name="network_host_placeholder">127.0.0.1</string>
     <string name="network_port">Port</string>
-    <string name="network_port_placeholder">7890</string>
     <string name="network_image_section">Image acceleration (Optional)</string>
     <string name="network_image_host">Image mirror host</string>
     <string name="network_image_host_placeholder">Leave blank for official i.pximg.net</string>
@@ -545,4 +500,14 @@
     <string name="me_disclaimer_desc">Review third-party client risks and privacy notice</string>
     <string name="me_appearance_setup_wizard">Appearance setup wizard</string>
     <string name="me_appearance_setup_wizard_desc">Preview and pick UI styles with side-by-side comparisons</string>
+    <string name="downloads_export_links_summary">Works: %1$d · Links: %2$d</string>
+    <string name="downloads_export_links_all">Export all works (ignore filters)</string>
+    <string name="downloads_export_links_failed">Could not export links. Try a smaller selection.</string>
+    <string name="offline_image_online_detail">Online details</string>
+    <string name="offline_image_missing">Local images are missing or unreadable. Download them again.</string>
+    <string name="offline_image_page">Offline · Page %1$d of %2$d</string>
+    <plurals name="offline_image_partial">
+        <item quantity="one">%1$d page available locally. Missing pages are skipped.</item>
+        <item quantity="other">%1$d pages available locally. Missing pages are skipped.</item>
+    </plurals>
 </resources>

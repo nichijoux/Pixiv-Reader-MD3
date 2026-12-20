@@ -2,7 +2,6 @@
     <string name="follow_tab_all">All</string>
     <string name="follow_tab_novel">Novels</string>
     <string name="follow_tab_illust">Illustrations</string>
-    <string name="follow_all_users">All</string>
     <string name="follow_empty">No updates yet</string>
     <string name="follow_detail_placeholder">Select an update to view details</string>
     <string name="follow_restrict_public">Public</string>

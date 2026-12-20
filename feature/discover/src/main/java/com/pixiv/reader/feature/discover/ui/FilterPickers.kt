@@ -190,7 +190,7 @@ internal fun DateRangeContent(
         onClose = onClose,
         onConfirm = { onConfirm(draftStart, draftEnd) },
     ) {
-        val any = stringResource(R.string.filter_unlimited)
+        val any = stringResource(R.string.filter_all_summary)
         Column(Modifier.clip(AppShapes.large).background(MaterialTheme.colorScheme.surfaceContainer)) {
             FilterRow(stringResource(R.string.filter_date_start), draftStart ?: any, draftStart != null) {
                 pickingSlot = DateSlot.START
@@ -262,7 +262,7 @@ internal fun BodyLengthPickerContent(
 ) {
     var customUnit by remember { mutableStateOf<Int?>(null) }
     val labels = buildList {
-        add(stringResource(R.string.filter_body_length_all))
+        add(stringResource(R.string.filter_all_summary))
         BODY_LENGTH_UNITS.forEach { spec ->
             add(stringResource(spec.sectionRes))
             spec.buckets.forEach { add(stringResource(it.labelRes)) }
@@ -447,7 +447,7 @@ internal fun OtherPickerContent(
             )
         }
         Column {
-            SectionTitle(text = stringResource(R.string.filter_r18))
+            SectionTitle(text = "R-18")
             PillSegmentedRow(
                 options = listOf(
                     R18Filter.ALL to R.string.filter_all,

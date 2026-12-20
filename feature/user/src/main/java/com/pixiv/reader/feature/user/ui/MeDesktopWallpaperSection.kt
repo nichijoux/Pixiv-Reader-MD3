@@ -54,7 +54,7 @@ internal fun MeDesktopWallpaperSection(
                 WidgetSource.DAILY_RANKING to R.string.me_widget_source_daily,
                 WidgetSource.RECOMMENDED to R.string.me_widget_source_recommended,
                 WidgetSource.FOLLOW_NEW to R.string.me_widget_source_follow,
-                WidgetSource.MY_BOOKMARKS to R.string.me_widget_source_bookmarks,
+                WidgetSource.MY_BOOKMARKS to R.string.me_bookmarks_title,
             )
             MeDropdownRow(
                 icon = Icons.Filled.Widgets,
@@ -93,7 +93,7 @@ internal fun MeDesktopWallpaperSection(
                 val wallpaperSourceOptions = listOf(
                     AutoWallpaperSource.DAILY_RANKING to R.string.me_widget_source_daily,
                     AutoWallpaperSource.RECOMMENDED to R.string.me_widget_source_recommended,
-                    AutoWallpaperSource.MY_BOOKMARKS to R.string.me_widget_source_bookmarks,
+                    AutoWallpaperSource.MY_BOOKMARKS to R.string.me_bookmarks_title,
                 )
                 MeDropdownRow(
                     icon = Icons.Filled.Image,
@@ -154,7 +154,7 @@ internal fun widgetSourceLabel(source: WidgetSource): String = stringResource(
         WidgetSource.DAILY_RANKING -> R.string.me_widget_source_daily
         WidgetSource.RECOMMENDED -> R.string.me_widget_source_recommended
         WidgetSource.FOLLOW_NEW -> R.string.me_widget_source_follow
-        WidgetSource.MY_BOOKMARKS -> R.string.me_widget_source_bookmarks
+        WidgetSource.MY_BOOKMARKS -> R.string.me_bookmarks_title
     },
 )
 

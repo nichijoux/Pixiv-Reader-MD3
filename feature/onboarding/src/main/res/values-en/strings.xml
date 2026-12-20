@@ -4,7 +4,6 @@
     <string name="onboarding_next">Next</string>
     <string name="tour_prev">Back</string>
     <string name="tour_done">Done</string>
-    <string name="tour_step_counter">%1$d / %2$d</string>
 
     <string name="tour_search_title">Search &amp; Discover</string>
     <string name="tour_search_desc">Search artworks, novels, and creators with SauceNAO reverse image search, filters, and multi-select batch actions.</string>
@@ -33,7 +32,7 @@
     <string name="tour_manga_desc">Switch between Illustrations, Manga, Ugoira, and rankings. Long-press cards for quick download or mute options, and long-press the heart for private bookmarks.</string>
     <string name="tour_manga_tag_quick_menu">Quick card menu</string>
     <string name="tour_manga_tag_mute">Mute tags/artists</string>
-    <string name="tour_manga_tag_private">Private bookmark</string>
+    <string name="tour_tag_private_bookmark">Private bookmark</string>
 
     <string name="tour_novel_title">Novels &amp; Watchlist</string>
     <string name="tour_novel_desc">Browse Recommended, Following, rankings, and series watchlists. Recent reads appear above as Continue Reading for one-tap resume.</string>
@@ -72,9 +71,7 @@
 
     <string name="tour_novel_detail_bookmark_title">Bookmarks &amp; Watchlist</string>
     <string name="tour_novel_detail_bookmark_desc">Tap for a public bookmark or long-press to manage private mode and tags. Serialized novels also support one-tap watchlist tracking.</string>
-    <string name="tour_novel_detail_bookmark_tag_private">Private bookmark</string>
     <string name="tour_novel_detail_bookmark_tag_tags">Tag editor</string>
-    <string name="tour_novel_detail_bookmark_tag_watch">Series watchlist</string>
 
     <string name="tour_novel_detail_export_title">Multi-Format Export &amp; Local Read</string>
     <string name="tour_novel_detail_export_desc">Export single novels or series to TXT, EPUB, Markdown, PDF, or DOCX. Open TXT, EPUB, and Markdown directly in the built-in reader.</string>
@@ -112,7 +109,7 @@
     <string name="appearance_setup_theme_light_desc">Clean and bright for daytime</string>
     <string name="appearance_setup_theme_dark">Dark</string>
     <string name="appearance_setup_theme_dark_desc">Easy on eyes, art pops more</string>
-    <string name="appearance_setup_theme_system">Follow system</string>
+    <string name="appearance_setup_follow_system">Follow system</string>
     <string name="appearance_setup_theme_system_desc">Switch automatically with device theme</string>
     <string name="appearance_setup_dynamic_title">Dynamic color</string>
     <string name="appearance_setup_dynamic_off">Default palette</string>
@@ -141,13 +138,9 @@
 
     <string name="appearance_setup_language_title">Choose app language</string>
     <string name="appearance_setup_language_subtitle">Preview interface text right away. You can change this anytime in Me → Appearance.</string>
-    <string name="appearance_setup_language_system">Follow system</string>
     <string name="appearance_setup_language_system_desc">Match your device language automatically</string>
-    <string name="appearance_setup_language_zh">简体中文</string>
     <string name="appearance_setup_language_zh_desc">Simplified Chinese</string>
-    <string name="appearance_setup_language_zh_tw">繁體中文</string>
     <string name="appearance_setup_language_zh_tw_desc">Traditional Chinese</string>
-    <string name="appearance_setup_language_en">English</string>
     <string name="appearance_setup_language_en_desc">English interface</string>
     <string name="appearance_setup_language_ja_desc">Japanese interface</string>
 

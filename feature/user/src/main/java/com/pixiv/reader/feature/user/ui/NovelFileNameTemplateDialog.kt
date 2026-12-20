@@ -225,7 +225,7 @@ internal fun FileNameTemplateSheet(
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss, shape = AppShapes.pill) {
                     Text(
-                        text = stringResource(R.string.me_cancel),
+                        text = stringResource(R.string.user_action_cancel),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

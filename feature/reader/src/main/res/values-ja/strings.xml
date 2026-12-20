@@ -10,8 +10,10 @@
     <string name="reader_font_family_serif">セリフ</string>
     <string name="reader_font_family_sans">サンセリフ</string>
     <string name="reader_font_family_mono">等幅</string>
-    <string name="reader_font_family_custom">カスタム</string>
     <string name="reader_settings_title">閲覧設定</string>
+    <string name="reader_option_custom">カスタム</string>
+    <string name="reader_option_auto">自動</string>
+    <string name="reader_option_off">閉じる</string>
     <string name="reader_settings_tab_appearance">外観</string>
     <string name="reader_settings_font_size">文字サイズ</string>
     <string name="reader_settings_font_smaller">文字を小さく</string>
@@ -20,7 +22,6 @@
     <string name="reader_settings_font_weight_thin">細字</string>
     <string name="reader_settings_font_weight_normal">標準</string>
     <string name="reader_settings_font_weight_bold">太字</string>
-    <string name="reader_settings_font_weight_custom">カスタム</string>
     <string name="reader_settings_font_weight_custom_desc">数値</string>
     <string name="reader_settings_indent">インデント</string>
     <string name="reader_settings_indent_value">%1$d文字</string>
@@ -29,7 +30,6 @@
     <string name="reader_settings_letter_spacing">文字間</string>
     <string name="reader_settings_section_typography">タイポグラフィ</string>
     <string name="reader_settings_brightness">明るさ</string>
-    <string name="reader_settings_brightness_auto">自動</string>
     <string name="reader_settings_section_font">フォント</string>
     <string name="reader_settings_change_custom_font">フォントを変更</string>
     <string name="reader_settings_import_custom_font">フォントをインポート</string>
@@ -41,12 +41,9 @@
     <string name="reader_settings_follow_system_desc">システムのダークモードに合わせて夜間/ペーパーを自動切り替え</string>
     <string name="reader_settings_section_page_mode">ページめくり</string>
     <string name="reader_settings_dual_page">見開きページ</string>
-    <string name="reader_dual_page_off">閉じる</string>
     <string name="reader_dual_page_always">オン</string>
     <string name="reader_dual_page_landscape">横画面のみ</string>
-    <string name="reader_dual_page_landscape_or_tablet">自動</string>
     <string name="reader_settings_chinese_convert">簡繁変換</string>
-    <string name="reader_settings_convert_off">閉じる</string>
     <string name="reader_settings_convert_s2t">簡→繁</string>
     <string name="reader_settings_convert_t2s">繁→簡</string>
     <string name="reader_title_default">読書</string>
@@ -58,7 +55,6 @@
     <string name="reader_menu_add_mark">ブックマークを追加</string>
     <string name="reader_menu_unwatch">ウォッチリストから削除</string>
     <string name="reader_menu_watch">ウォッチリストに追加</string>
-    <string name="reader_cd_toc">目次</string>
     <string name="reader_cd_search">検索</string>
     <string name="reader_bar_settings">設定</string>
     <string name="reader_bar_progress">進捗</string>
@@ -97,4 +93,19 @@
     <string name="reader_hint_pinch_font">本文を2本指でピンチすると、読書フォントサイズをリアルタイムで調整できます</string>
     <string name="reader_hint_left_brightness">左端を上下にスワイプして明るさを調整、左右タップでページ送り</string>
     <string name="reader_hint_volume_paging">左端のスワイプで明るさ調整、音量キーと左右タップでのページ送りを有効にしました</string>
+    <string name="reader_error_open_document">読み込めません。ファイルを選び直してください。UTF-8 の TXT・Markdown は 8 MiB まで、EPUB は 64 MiB まで（展開した本文は 16 MiB まで）対応しています。</string>
+    <string name="reader_translate_title">本文を翻訳</string>
+    <string name="reader_translate_local">端末内の本文を翻訳しますか？</string>
+    <string name="reader_translate_custom">カスタムモデル</string>
+    <string name="reader_translate_consent">現在の翻訳設定に従い、今の段落と、ページ送り、スクロール、段落の切り替えで表示される本文を %1$s に送信し、%2$s に翻訳します。料金が発生する場合があります。翻訳を閉じるか、この章から離れると送信を停止します。</string>
+    <string name="reader_translate_start">翻訳を開始</string>
+    <string name="reader_translate_previous">前の段落を翻訳</string>
+    <string name="reader_translate_next">次の段落を翻訳</string>
+    <string name="reader_translate_position">%1$d / %2$d 段落</string>
+    <string name="reader_translate_only">訳文のみ</string>
+    <string name="reader_translate_bilingual">対訳表示</string>
+    <string name="reader_translate_close">翻訳を閉じて原文に戻る</string>
+    <string name="reader_translate_loading">翻訳中…</string>
+    <string name="reader_translate_failed">翻訳できませんでした。接続または翻訳設定を確認し、もう一度お試しください。</string>
+    <string name="reader_translate_empty">翻訳できる本文がありません。</string>
 </resources>

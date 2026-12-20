@@ -252,7 +252,7 @@ internal fun ViewerActionBar(
         IconButton(onClick = onBookmark) {
             Icon(
                 imageVector = if (isBookmarked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                contentDescription = stringResource(if (isBookmarked) R.string.viewer_cd_unbookmark else R.string.viewer_cd_bookmark),
+                contentDescription = stringResource(if (isBookmarked) R.string.viewer_menu_unbookmark else R.string.viewer_menu_bookmark),
                 tint = if (isBookmarked) MaterialTheme.extendedColors.favoriteOnScrim else Color.White,
                 modifier = Modifier.graphicsLayer {
                     scaleX = favoriteScale
@@ -263,7 +263,7 @@ internal fun ViewerActionBar(
         IconButton(onClick = onDownload) {
             Icon(
                 imageVector = Icons.Filled.Download,
-                contentDescription = stringResource(R.string.viewer_cd_download_original),
+                contentDescription = stringResource(R.string.viewer_menu_download_original),
             )
         }
         IconButton(onClick = onWallpaper, enabled = !isGif) {

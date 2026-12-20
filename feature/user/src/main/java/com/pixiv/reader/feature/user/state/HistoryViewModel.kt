@@ -17,8 +17,8 @@ import kotlinx.coroutines.launch
 
 /** 历史类型筛选（作品 / 小说 / 用户；作品段涵盖插画/漫画/动图）。 */
 enum class HistoryFilter(val targetType: String, @param:StringRes val labelRes: Int) {
-    ILLUST("illust", R.string.history_filter_illust),
-    NOVEL("novel", R.string.history_filter_novel),
+    ILLUST("illust", R.string.user_label_works),
+    NOVEL("novel", R.string.user_label_novels),
     USER("user", R.string.history_filter_user),
 }
 

@@ -321,7 +321,7 @@ private fun ProxyConfigPanel(
                     onValueChange = { onUpdate(draft.copy(proxyHost = it)) },
                     modifier = Modifier.weight(1.8f),
                     label = stringResource(R.string.network_host),
-                    placeholder = stringResource(R.string.network_host_placeholder),
+                    placeholder = "127.0.0.1",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
                 PixivTextField(
@@ -331,7 +331,7 @@ private fun ProxyConfigPanel(
                     },
                     modifier = Modifier.weight(1f),
                     label = stringResource(R.string.network_port),
-                    placeholder = stringResource(R.string.network_port_placeholder),
+                    placeholder = "7890",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
             }

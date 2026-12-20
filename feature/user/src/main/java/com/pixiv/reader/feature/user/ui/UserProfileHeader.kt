@@ -299,7 +299,7 @@ internal fun UserHeaderDetails(
             StatMetricItem(
                 icon = Icons.AutoMirrored.Filled.MenuBook,
                 value = profile?.total_novels?.let { formatCount(it.toLong()) } ?: "-",
-                label = stringResource(R.string.user_stat_novel),
+                label = stringResource(R.string.user_label_novels),
                 accent = SettingAccentTeal,
                 modifier = Modifier.weight(1f),
                 onClick = { onScrollToSection(UserSection.NOVEL) },

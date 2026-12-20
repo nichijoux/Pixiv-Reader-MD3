@@ -221,7 +221,7 @@ fun UserRoute(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Download,
-                                contentDescription = stringResource(R.string.cd_batch_download),
+                                contentDescription = stringResource(R.string.batch_sheet_title),
                             )
                         }
                     }

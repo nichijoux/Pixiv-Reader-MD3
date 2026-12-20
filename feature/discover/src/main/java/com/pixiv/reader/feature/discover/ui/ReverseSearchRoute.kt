@@ -137,7 +137,7 @@ fun ReverseSearchRoute(
                     IconButton(onClick = { showApiKeyDialog = true }) {
                         Icon(
                             imageVector = Icons.Filled.Key,
-                            contentDescription = stringResource(R.string.reverse_search_api_key_title),
+                            contentDescription = "SauceNAO API Key",
                             tint = if (apiKey.isNotBlank()) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -608,7 +608,7 @@ private fun SauceNaoApiKeyDialog(
 ) {
     var draft by remember(initialKey) { mutableStateOf(initialKey) }
     ConfirmDialog(
-        title = stringResource(R.string.reverse_search_api_key_title),
+        title = "SauceNAO API Key",
         confirmText = stringResource(R.string.common_confirm),
         onConfirm = { onSave(draft) },
         onDismiss = onDismiss,

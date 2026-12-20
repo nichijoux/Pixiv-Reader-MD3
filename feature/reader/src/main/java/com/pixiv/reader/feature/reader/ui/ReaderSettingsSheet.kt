@@ -780,7 +780,7 @@ private fun ReaderFontSizeButtons(
 @Composable
 private fun readerBrightnessLabel(value: Float): String =
     if (value >= ReaderBrightnessRange.endInclusive) {
-        stringResource(R.string.reader_settings_brightness_auto)
+        stringResource(R.string.reader_option_auto)
     } else {
         "${(value * 100).roundToInt()}%"
     }
@@ -809,7 +809,7 @@ private val FONT_WEIGHT_OPTIONS = listOf(
     300 to R.string.reader_settings_font_weight_thin,
     400 to R.string.reader_settings_font_weight_normal,
     700 to R.string.reader_settings_font_weight_bold,
-    CUSTOM_WEIGHT_TOKEN to R.string.reader_settings_font_weight_custom,
+    CUSTOM_WEIGHT_TOKEN to R.string.reader_option_custom,
 )
 
 private fun roundStep(value: Float, step: Float): Float =
@@ -823,7 +823,7 @@ private fun formatEm(value: Float): String {
 }
 
 private val CHINESE_CONVERT_OPTIONS = listOf(
-    0 to R.string.reader_settings_convert_off,
+    0 to R.string.reader_option_off,
     1 to R.string.reader_settings_convert_s2t,
     2 to R.string.reader_settings_convert_t2s,
 )

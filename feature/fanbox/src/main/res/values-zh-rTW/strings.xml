@@ -1,6 +1,5 @@
 <resources>
     <!-- FANBOX 原生瀏覽（首頁 / 貼文詳情 / 內建網頁） -->
-    <string name="fanbox_title">FANBOX</string>
 
     <!-- 首頁 -->
     <string name="fanbox_tab_posts">投稿</string>
@@ -13,7 +12,6 @@
     <string name="fanbox_login_again">重新登入</string>
     <string name="fanbox_fee_required">需 %1$d 日圓贊助</string>
     <string name="fanbox_fee_free">免費</string>
-    <string name="fanbox_r18">R-18</string>
     <string name="fanbox_supported">已支持</string>
     <string name="fanbox_followed">已關注</string>
     <string name="fanbox_restricted_badge">付費內容</string>
@@ -34,6 +32,5 @@
     <string name="fanbox_pane_placeholder">選擇貼文查看詳情</string>
 
     <!-- 內建網頁 -->
-    <string name="fanbox_web_title">FANBOX</string>
     <string name="fanbox_web_open_external">瀏覽器開啟</string>
 </resources>

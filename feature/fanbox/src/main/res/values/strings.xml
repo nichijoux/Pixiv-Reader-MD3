@@ -1,6 +1,5 @@
 <resources>
     <!-- FANBOX 原生浏览（首页 / 帖子详情 / 内置网页） -->
-    <string name="fanbox_title">FANBOX</string>
 
     <!-- 首页 -->
     <string name="fanbox_tab_posts">投稿</string>
@@ -13,7 +12,6 @@
     <string name="fanbox_login_again">重新登录</string>
     <string name="fanbox_fee_required">需 %1$d 日元赞助</string>
     <string name="fanbox_fee_free">免费</string>
-    <string name="fanbox_r18">R-18</string>
     <string name="fanbox_supported">已支持</string>
     <string name="fanbox_followed">已关注</string>
     <string name="fanbox_restricted_badge">付费内容</string>
@@ -34,6 +32,5 @@
     <string name="fanbox_pane_placeholder">选择帖子查看详情</string>
 
     <!-- 内置网页 -->
-    <string name="fanbox_web_title">FANBOX</string>
     <string name="fanbox_web_open_external">浏览器打开</string>
 </resources>

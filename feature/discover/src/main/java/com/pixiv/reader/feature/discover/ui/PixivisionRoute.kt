@@ -72,7 +72,7 @@ fun PixivisionRoute(
             )
             Column {
                 Text(
-                    text = stringResource(R.string.pixivision_title),
+                    text = "pixivision",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )

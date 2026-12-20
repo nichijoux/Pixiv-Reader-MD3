@@ -18,10 +18,10 @@ class MangaRankingViewModel @Inject constructor(
     pixivRepository = pixivRepository,
     favoriteActions = favoriteActions,
     modes = listOf(
-        RankingModeInfo(R.string.manga_ranking_day, "day_manga"),
-        RankingModeInfo(R.string.manga_ranking_week, "week"),
-        RankingModeInfo(R.string.manga_ranking_month, "month"),
-        RankingModeInfo(R.string.manga_ranking_rookie, "week_rookie"),
-        RankingModeInfo(R.string.manga_ranking_r18, "day_r18"),
+        RankingModeInfo(R.string.artwork_ranking_day, "day_manga"),
+        RankingModeInfo(R.string.artwork_ranking_week, "week"),
+        RankingModeInfo(R.string.artwork_ranking_month, "month"),
+        RankingModeInfo(R.string.artwork_ranking_rookie, "week_rookie"),
+        RankingModeInfo(R.string.artwork_ranking_r18, "day_r18"),
     ),
 )

@@ -96,7 +96,7 @@ fun ComicHomeRoute(
                     IconButton(onClick = onOpenSearch) {
                         Icon(
                             Icons.Filled.Search,
-                            contentDescription = stringResource(R.string.comic_cd_search),
+                            contentDescription = stringResource(R.string.comic_search_action),
                         )
                     }
                 },

@@ -90,12 +90,12 @@ internal fun durationSummary(f: SearchFilters): String =
 
 @Composable
 internal fun bookmarkSummary(min: Int?): String =
-    if (min == null || min <= 0) stringResource(R.string.filter_unlimited)
+    if (min == null || min <= 0) stringResource(R.string.filter_all_summary)
     else stringResource(R.string.filter_bookmark_min_fmt, min)
 
 @Composable
 internal fun keywordBookmarkSummary(bucket: Int?): String =
-    if (bucket == null || bucket <= 0) stringResource(R.string.filter_unlimited)
+    if (bucket == null || bucket <= 0) stringResource(R.string.filter_all_summary)
     else stringResource(R.string.filter_keyword_bucket_fmt, bucket)
 
 @Composable
@@ -116,7 +116,7 @@ internal fun resolutionSummary(bucket: String?): String =
 
 @Composable
 internal fun bodyLengthSummary(f: SearchFilters): String {
-    val unit = f.bodyLengthUnit ?: return stringResource(R.string.filter_body_length_all)
+    val unit = f.bodyLengthUnit ?: return stringResource(R.string.filter_all_summary)
     val spec = BODY_LENGTH_UNITS.getOrElse(unit) { BODY_LENGTH_UNITS.last() }
     return spec.buckets.firstOrNull { it.min == f.bodyLengthMin && it.max == f.bodyLengthMax }
         ?.let { stringResource(it.labelRes) }

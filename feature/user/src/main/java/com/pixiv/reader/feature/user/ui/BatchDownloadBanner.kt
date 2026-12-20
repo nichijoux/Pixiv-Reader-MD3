@@ -140,7 +140,7 @@ private fun BatchDownloadBannerCard(
             batch.currentItemTitle?.takeIf { it.isNotBlank() && batch.status == BatchDownloadEntity.STATUS_RUNNING }
                 ?.let { currentTitle ->
                     Text(
-                        text = stringResource(R.string.batch_card_current_item, currentTitle),
+                        text = currentTitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -156,7 +156,7 @@ private fun BatchDownloadBannerCard(
                 when (batch.status) {
                     BatchDownloadEntity.STATUS_PAUSED_AUTH -> {
                         TextButton(onClick = onCancel, shape = AppShapes.pill) {
-                            Text(stringResource(R.string.me_cancel))
+                            Text(stringResource(R.string.user_action_cancel))
                         }
                         Spacer(Modifier.width(Spacing.xs))
                         TextButton(onClick = onResumePaused, shape = AppShapes.pill) {
@@ -182,7 +182,7 @@ private fun BatchDownloadBannerCard(
                                 if (batch.failedCount > 0) {
                                     stringResource(R.string.batch_action_retry_failed, batch.failedCount)
                                 } else {
-                                    stringResource(R.string.batch_action_retry)
+                                    stringResource(R.string.downloads_retry)
                                 },
                             )
                         }
@@ -196,7 +196,7 @@ private fun BatchDownloadBannerCard(
                     }
                     else -> {
                         TextButton(onClick = onCancel, shape = AppShapes.pill) {
-                            Text(stringResource(R.string.batch_action_cancel_batch))
+                            Text(stringResource(R.string.user_action_cancel))
                         }
                     }
                 }
@@ -233,7 +233,7 @@ private fun batchStatusLabel(batch: BatchDownloadEntity): String = when (batch.s
         BatchDownloadEntity.ERROR_DISK_LOW -> stringResource(R.string.batch_error_disk_low)
         BatchDownloadEntity.ERROR_SAF_REVOKED -> stringResource(R.string.batch_error_saf_revoked)
         BatchDownloadEntity.ERROR_SCAN_STALLED -> stringResource(R.string.batch_error_scan_stalled)
-        else -> stringResource(R.string.batch_status_failed)
+        else -> stringResource(R.string.downloads_status_failed)
     }
     else -> batch.status
 }

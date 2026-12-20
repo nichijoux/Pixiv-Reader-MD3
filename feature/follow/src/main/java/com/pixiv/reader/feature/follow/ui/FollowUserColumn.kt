@@ -80,7 +80,7 @@ internal fun FollowUserColumn(
         ) {
             item(key = "all") {
                 UserColumnItem(
-                    name = stringResource(R.string.follow_all_users),
+                    name = stringResource(R.string.follow_tab_all),
                     avatarUrl = null,
                     isAll = true,
                     selected = selectedUserId == null,

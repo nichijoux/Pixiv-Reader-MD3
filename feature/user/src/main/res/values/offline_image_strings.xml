@@ -1,6 +1,0 @@
-<resources>
-    <string name="offline_image_online_detail">在线详情</string>
-    <string name="offline_image_missing">本地图片缺失或不可读，请重新下载。</string>
-    <string name="offline_image_page">离线 · 第 %1$d / %2$d 页</string>
-    <string name="offline_image_partial">本地有 %1$d 页，翻页时跳过缺页</string>
-</resources>

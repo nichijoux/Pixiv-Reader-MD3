@@ -1,5 +1,4 @@
 <resources>
-    <string name="app_name">Pixiv Reader</string>
     <string name="main_tab_home">Home</string>
     <string name="main_tab_follow">Following</string>
     <string name="main_tab_manga">Artworks</string>
@@ -29,7 +28,6 @@
     <string name="batch_notif_title">Batch · %1$s</string>
     <string name="batch_notif_waiting_network">Waiting for unmetered network…</string>
     <string name="batch_notif_scanning">Scanning (%1$d found)…</string>
-    <string name="batch_notif_running">%1$d / %2$d</string>
     <string name="batch_notif_waiting_retry">Waiting to resume…</string>
     <string name="batch_notif_paused_auth">Sign-in expired; paused</string>
     <string name="batch_notif_done_title">Batch complete</string>
@@ -58,8 +56,6 @@
     <string name="cmd_nav_watchlist">Watchlist</string>
     <string name="cmd_nav_notifications">Notifications</string>
     <string name="cmd_nav_blocked">Blocked &amp; Filters</string>
-    <string name="cmd_nav_comic">pixiv COMIC</string>
-    <string name="cmd_nav_fanbox">FANBOX</string>
     <!-- App lock -->
     <string name="app_lock_prompt_title">Unlock Pixiv Reader</string>
     <string name="app_lock_prompt_subtitle">Verify your identity to continue</string>
@@ -70,7 +66,6 @@
     <!-- Daily ranking home screen widget -->
     <string name="widget_daily_ranking_name">Daily Ranking</string>
     <string name="widget_daily_ranking_desc">Display daily safe Pixiv illustrations on your home screen</string>
-    <string name="widget_daily_ranking_badge">Daily Ranking</string>
     <string name="widget_daily_ranking_badge_rank">#%1$d · Daily</string>
     <string name="widget_daily_ranking_refresh">Next artwork</string>
     <string name="widget_daily_ranking_placeholder_title">Pixiv Daily Ranking</string>

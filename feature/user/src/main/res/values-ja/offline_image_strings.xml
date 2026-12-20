@@ -1,6 +1,0 @@
-<resources>
-    <string name="offline_image_online_detail">オンライン詳細</string>
-    <string name="offline_image_missing">端末の画像がないか、読み取れません。再ダウンロードしてください。</string>
-    <string name="offline_image_page">オフライン · %1$d / %2$d ページ</string>
-    <string name="offline_image_partial">保存済みは %1$d ページです。未保存のページはスキップします。</string>
-</resources>

@@ -78,15 +78,15 @@ val READER_PAGE_MODE_NAME_RES = intArrayOf(
     R.string.reader_page_mode_simulation,
 )
 val READER_DUAL_PAGE_NAME_RES = intArrayOf(
-    R.string.reader_dual_page_off,
+    R.string.reader_option_off,
     R.string.reader_dual_page_always,
     R.string.reader_dual_page_landscape,
-    R.string.reader_dual_page_landscape_or_tablet,
+    R.string.reader_option_auto,
 )
 val READER_FONT_FAMILY_NAME_RES = intArrayOf(
     R.string.reader_font_family_serif,
     R.string.reader_font_family_sans,
     R.string.reader_font_family_mono,
-    R.string.reader_font_family_custom,
+    R.string.reader_option_custom,
 )
 val READER_FONT_FAMILY_KEYS = listOf("serif", "sans", "mono", "custom")

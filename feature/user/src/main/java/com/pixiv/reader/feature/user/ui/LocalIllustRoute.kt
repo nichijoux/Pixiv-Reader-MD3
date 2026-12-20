@@ -26,6 +26,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -131,7 +132,7 @@ private fun LocalIllustPager(album: LocalIllustPages, showBars: Boolean, onToggl
                 )
                 if (!album.singlePage && album.pages.size < album.total) {
                     Text(
-                        text = stringResource(R.string.offline_image_partial, album.pages.size),
+                        text = pluralStringResource(R.plurals.offline_image_partial, album.pages.size, album.pages.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White,
                     )

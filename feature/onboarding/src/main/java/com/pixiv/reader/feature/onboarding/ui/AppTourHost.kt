@@ -168,7 +168,7 @@ private val BASE_NAV_STEPS = listOf(
         highlightRes = listOf(
             R.string.tour_manga_tag_quick_menu,
             R.string.tour_manga_tag_mute,
-            R.string.tour_manga_tag_private,
+            R.string.tour_tag_private_bookmark,
         ),
         requiredTab = TOUR_TAB_MANGA,
     ),
@@ -264,9 +264,9 @@ private val NOVEL_DETAIL_STEPS = listOf(
         titleRes = R.string.tour_novel_detail_bookmark_title,
         descRes = R.string.tour_novel_detail_bookmark_desc,
         highlightRes = listOf(
-            R.string.tour_novel_detail_bookmark_tag_private,
+            R.string.tour_tag_private_bookmark,
             R.string.tour_novel_detail_bookmark_tag_tags,
-            R.string.tour_novel_detail_bookmark_tag_watch,
+            R.string.tour_novel_tag_watchlist,
         ),
     ),
     AppTourStep(

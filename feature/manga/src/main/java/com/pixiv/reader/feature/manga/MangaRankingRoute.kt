@@ -18,7 +18,7 @@ fun MangaRankingRoute(
 ) {
     IllustRankingScreen(
         title = stringResource(R.string.manga_ranking_title),
-        emptyText = stringResource(R.string.manga_ranking_empty),
+        emptyText = stringResource(R.string.artwork_ranking_empty),
         placeholderText = stringResource(R.string.manga_ranking_preview_placeholder),
         viewModel = viewModel,
         onBack = onBack,

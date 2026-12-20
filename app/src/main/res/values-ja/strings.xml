@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Pixiv Reader</string>
     <string name="main_tab_home">ホーム</string>
     <string name="main_tab_follow">フォロー</string>
     <string name="main_tab_manga">作品</string>
@@ -27,7 +26,6 @@
     <string name="batch_notif_title">一括 · %1$s</string>
     <string name="batch_notif_waiting_network">非課金ネットワークを待機中…</string>
     <string name="batch_notif_scanning">スキャン中（%1$d件検出）…</string>
-    <string name="batch_notif_running">%1$d / %2$d</string>
     <string name="batch_notif_waiting_retry">再開待機中…</string>
     <string name="batch_notif_paused_auth">ログイン無効のため一時停止</string>
     <string name="batch_notif_done_title">一括完了</string>
@@ -54,8 +52,6 @@
     <string name="cmd_nav_watchlist">ウォッチリスト</string>
     <string name="cmd_nav_notifications">メッセージ通知</string>
     <string name="cmd_nav_blocked">ミュートとフィルター管理</string>
-    <string name="cmd_nav_comic">pixiv COMIC</string>
-    <string name="cmd_nav_fanbox">FANBOX</string>
     <string name="app_lock_prompt_title">Pixiv Readerのロックを解除</string>
     <string name="app_lock_prompt_subtitle">続行するには本人確認してください</string>
     <string name="app_lock_auth_failed">認証が完了しませんでした。もう一度お試しください</string>
@@ -64,7 +60,6 @@
     <string name="app_lock_unlock_button">今すぐロック解除</string>
     <string name="widget_daily_ranking_name">デイリーランキング</string>
     <string name="widget_daily_ranking_desc">ホーム画面にPixivの当日の安全級イラストランキングを表示し、タップで作品へ</string>
-    <string name="widget_daily_ranking_badge">デイリーランキング</string>
     <string name="widget_daily_ranking_badge_rank">#%1$d · デイリーランキング</string>
     <string name="widget_daily_ranking_refresh">別の一枚</string>
     <string name="widget_daily_ranking_placeholder_title">Pixiv デイリーランキング</string>

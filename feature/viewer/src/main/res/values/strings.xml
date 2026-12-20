@@ -3,9 +3,6 @@
     <string name="viewer_menu_unbookmark">取消收藏</string>
     <string name="viewer_menu_bookmark">收藏</string>
     <string name="viewer_menu_download_original">下载原图</string>
-    <string name="viewer_cd_unbookmark">取消收藏</string>
-    <string name="viewer_cd_bookmark">收藏</string>
-    <string name="viewer_cd_download_original">下载原图</string>
     <string name="viewer_cd_set_wallpaper">设为壁纸</string>
     <string name="viewer_wallpaper_confirm_title">设为壁纸？</string>
     <string name="viewer_wallpaper_confirm_message">将下载原图并覆盖当前壁纸。</string>

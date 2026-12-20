@@ -33,7 +33,6 @@
     <string name="filter_match_text">正文</string>
     <string name="filter_match_keyword">關鍵詞</string>
     <string name="filter_date_range">時間範圍</string>
-    <string name="filter_unlimited">不限</string>
     <string name="filter_ai">AI 作品</string>
     <string name="filter_all">全部</string>
     <string name="filter_ai_human">僅人繪</string>
@@ -79,15 +78,12 @@
     <string name="filter_duration_half_year">半年內</string>
     <string name="filter_duration_year">一年內</string>
     <string name="filter_duration_custom">指定期間</string>
-    <string name="filter_bookmark_min_fmt">≥%1$d</string>
     <string name="filter_keyword_bucket_fmt">%1$d 收藏標籤</string>
     <string name="filter_all_summary">不限</string>
     <string name="filter_date_start">開始日期</string>
     <string name="filter_date_end">結束日期</string>
     <string name="filter_resolution_above_3000">3000px 以上</string>
-    <string name="filter_resolution_1000_2999">1000~2999px</string>
     <string name="filter_resolution_below_1000">999px 以下</string>
-    <string name="filter_body_length_all">不限</string>
     <string name="filter_body_length_section_char">文字數</string>
     <string name="filter_body_length_section_word">單詞數</string>
     <string name="filter_body_length_section_time">閱讀時長</string>
@@ -114,14 +110,12 @@
     <string name="filter_time_10_59">10~59 分鐘</string>
     <string name="filter_time_60_179">1~3 小時</string>
     <string name="filter_time_above_180">3 小時以上</string>
-    <string name="filter_r18">R-18</string>
     <string name="filter_r18_safe">僅全年齡</string>
     <string name="filter_r18_only">僅 R-18</string>
     <string name="filter_other_none">未設定</string>
 
     <!-- 發現入口區 + 新榜單頁（pixivision / 畫師榜 / AI榜 / 年代榜 / 壁紙榜） -->
     <string name="discover_entries_title">發現</string>
-    <string name="discover_entry_pixivision">pixivision</string>
     <string name="discover_entry_user_ranking">畫師榜</string>
     <string name="discover_entry_ai_ranking">AI 榜</string>
     <string name="discover_entry_era_ranking">年代榜</string>
@@ -137,7 +131,6 @@
     <string name="ranking_era_empty">該時段暫無作品</string>
     <string name="ranking_user_title">畫師榜</string>
     <string name="ranking_user_empty">暫無推薦創作者</string>
-    <string name="pixivision_title">pixivision</string>
     <string name="pixivision_subtitle">官方特輯與企劃</string>
     <string name="pixivision_empty">暫無特輯文章</string>
     <string name="ranking_preview_placeholder">選擇作品查看詳情</string>
@@ -186,7 +179,6 @@
     <string name="reverse_search_error_empty_image">無法讀取所選圖片，請重新選擇</string>
     <string name="reverse_search_error_generic">以圖搜圖失敗：%1$s</string>
     <string name="reverse_search_configure_api_key">設定 API Key</string>
-    <string name="reverse_search_api_key_title">SauceNAO API Key</string>
     <string name="reverse_search_api_key_desc">選填：填入個人 SauceNAO API Key 可顯著提高每日額度並避免公共限流，留空則使用匿名查詢。</string>
     <string name="reverse_search_api_key_hint">貼上 API Key（留空清除）</string>
     <string name="reverse_search_get_api_key">前往取得 Key</string>

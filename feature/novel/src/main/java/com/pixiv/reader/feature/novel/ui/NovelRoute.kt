@@ -387,7 +387,7 @@ private fun NovelFeedTab(
     val header: (@Composable () -> Unit)? = if (isRecommend) {
         {
             RankingBanner(
-                title = stringResource(R.string.novel_ranking_banner),
+                title = stringResource(R.string.novel_ranking_title),
                 desc = stringResource(R.string.novel_ranking_banner_desc),
                 onClick = onOpenNovelRanking,
             )

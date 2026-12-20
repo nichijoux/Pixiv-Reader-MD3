@@ -1,3 +1,0 @@
-<resources>
-    <string name="reader_error_open_document">読み込めません。ファイルを選び直してください。UTF-8 の TXT・Markdown は 8 MiB まで、EPUB は 64 MiB まで（展開した本文は 16 MiB まで）対応しています。</string>
-</resources>

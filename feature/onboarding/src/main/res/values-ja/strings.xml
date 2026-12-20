@@ -4,7 +4,6 @@
     <string name="onboarding_next">次へ</string>
     <string name="tour_prev">前へ</string>
     <string name="tour_done">完了</string>
-    <string name="tour_step_counter">%1$d / %2$d</string>
     <string name="tour_search_title">検索と発見</string>
     <string name="tour_search_desc">イラスト・小説・作者を検索。SauceNAO による類似画像検索、多条件フィルター、検索結果の複数選択一括操作に対応。</string>
     <string name="tour_search_tag_reverse">画像で検索</string>
@@ -28,7 +27,7 @@
     <string name="tour_manga_desc">イラスト・マンガ・うごイラ・各種ランキングを切替。カード長押しでダウンロードやタグ/作者ミュートなどのクイックメニューを開き、ハート長押しで非公開ブックマークを管理できます。</string>
     <string name="tour_manga_tag_quick_menu">長押しクイックメニュー</string>
     <string name="tour_manga_tag_mute">タグ/作者でミュート</string>
-    <string name="tour_manga_tag_private">長押しで非公開ブックマーク</string>
+    <string name="tour_tag_private_bookmark">長押しで非公開ブックマーク</string>
     <string name="tour_novel_title">小説とウォッチリスト</string>
     <string name="tour_novel_desc">おすすめ、フォロー、ランキング、ウォッチリストから小説を探せます。読書履歴がある場合は上部に「続きを読む」が表示され、前回の位置から再開できます。</string>
     <string name="tour_novel_tag_resume">読書を続ける</string>
@@ -60,9 +59,7 @@
     <string name="tour_novel_detail_read_tag_convert">簡繁変換</string>
     <string name="tour_novel_detail_bookmark_title">ブックマークとウォッチリスト</string>
     <string name="tour_novel_detail_bookmark_desc">タップで公開ブックマーク、ハートを長押しすると非公開設定やタグを管理できます。連載作品はウォッチリストに追加すると更新を確認でき、各話の読書位置も記録できます。</string>
-    <string name="tour_novel_detail_bookmark_tag_private">長押しで非公開ブックマーク</string>
     <string name="tour_novel_detail_bookmark_tag_tags">タグ管理</string>
-    <string name="tour_novel_detail_bookmark_tag_watch">ウォッチリスト</string>
     <string name="tour_novel_detail_export_title">多形式エクスポートとローカル読書</string>
     <string name="tour_novel_detail_export_desc">単巻またはシリーズを TXT・EPUB・Markdown・PDF・DOCX にエクスポート可能。最初の3形式はダウンロード管理から直接オフライン読書できます。</string>
     <string name="tour_novel_detail_export_tag_formats">5種類のエクスポート形式</string>
@@ -97,7 +94,7 @@
     <string name="appearance_setup_theme_light_desc">明るくすっきり、昼間の閲覧に最適</string>
     <string name="appearance_setup_theme_dark">ダーク表示</string>
     <string name="appearance_setup_theme_dark_desc">まぶしさを抑えて目に優しく、作品の色を引き立てます</string>
-    <string name="appearance_setup_theme_system">システムに従う</string>
+    <string name="appearance_setup_follow_system">システムに従う</string>
     <string name="appearance_setup_theme_system_desc">システムのダーク/ライトモードに自動で切り替わります</string>
     <string name="appearance_setup_dynamic_title">ダイナミックカラー</string>
     <string name="appearance_setup_dynamic_off">クラシック配色</string>
@@ -125,13 +122,9 @@
     <string name="appearance_setup_save_failed">外観設定の保存に失敗しました。もう一度お試しください</string>
     <string name="appearance_setup_language_title">表示言語を選択</string>
     <string name="appearance_setup_language_subtitle">オプションを切り替えるとリアルタイムでプレビューできます。後で「マイページ → 外観と表示」から変更できます。</string>
-    <string name="appearance_setup_language_system">システムに従う</string>
     <string name="appearance_setup_language_system_desc">端末のシステム言語に自動で合わせます</string>
-    <string name="appearance_setup_language_zh">简体中文</string>
     <string name="appearance_setup_language_zh_desc">中国語（簡体字）で表示</string>
-    <string name="appearance_setup_language_zh_tw">繁體中文</string>
     <string name="appearance_setup_language_zh_tw_desc">中国語（繁体字）で表示</string>
-    <string name="appearance_setup_language_en">English</string>
     <string name="appearance_setup_language_en_desc">英語で表示</string>
     <string name="appearance_setup_language_ja_desc">日本語で表示</string>
     <string name="appearance_setup_theme_subtitle">ライトモードとダークモードの作品カードと表面の階層を比較できます。システムに従うことも可能です。</string>

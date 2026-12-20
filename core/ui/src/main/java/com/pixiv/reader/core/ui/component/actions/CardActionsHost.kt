@@ -612,7 +612,7 @@ private fun CardActionSheet(
                         if (canEditBookmark) {
                             CardActionRow(
                                 icon = Icons.AutoMirrored.Filled.Label,
-                                title = stringResource(R.string.card_action_bookmark_edit),
+                                title = stringResource(R.string.bookmark_edit_title),
                                 accent = SettingAccentPink,
                                 onClick = {
                                     if (isDismissing) return@CardActionRow

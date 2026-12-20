@@ -1,9 +1,0 @@
-<resources>
-    <string name="novel_clear_online_progress">Clear online progress</string>
-    <string name="novel_resume_online">Online</string>
-    <string name="novel_resume_online_chapter">Online · Ch. %1$d</string>
-    <string name="novel_resume_local">Local · %1$s</string>
-    <string name="novel_resume_local_series">Local · %1$s · Series</string>
-    <string name="novel_resume_local_partial">Local · %1$s · Selection</string>
-    <string name="novel_open_document">Open a local TXT, Markdown or EPUB file</string>
-</resources>

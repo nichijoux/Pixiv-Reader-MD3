@@ -6,7 +6,6 @@
     <string name="comic_locked_toast">有料チャプターのため、現在閲覧できません</string>
     <string name="comic_tab_top">更新</string>
     <string name="comic_tab_ranking">ランキング</string>
-    <string name="comic_cd_search">検索</string>
     <string name="comic_cd_banner">イベントバナー</string>
     <string name="comic_ranking_mode_weekly">週間ランキング</string>
     <string name="comic_ranking_mode_popularity">人気</string>
@@ -23,7 +22,6 @@
     <string name="comic_empty_episodes">チャプターはありません</string>
     <string name="comic_reader_page_error">読み込みに失敗しました</string>
     <string name="comic_reader_page_retry">再試行</string>
-    <string name="comic_reader_page_indicator">%1$d / %2$d</string>
     <string name="comic_reader_progress">ページ進捗</string>
     <string name="comic_reader_progress_expand">ページ進捗を展開、%1$s</string>
     <string name="comic_reader_progress_collapse">ページ進捗を折りたたむ、%1$s</string>

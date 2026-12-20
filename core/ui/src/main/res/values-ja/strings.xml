@@ -31,7 +31,6 @@
     <string name="core_cd_back">戻る</string>
     <string name="common_cancel">キャンセル</string>
     <string name="common_delete">削除</string>
-    <string name="download_progress">%1$d%%</string>
     <string name="download_failed_short">ダウンロード失敗</string>
     <string name="ugoira_cd">うごイラ</string>
     <string name="series_parts">%1$d 話</string>
@@ -69,14 +68,12 @@
     <string name="select_mode_count">%1$d 件選択中</string>
     <string name="select_mode_all">すべて選択</string>
     <string name="select_mode_clear">クリア</string>
-    <string name="select_mode_download">ダウンロード</string>
     <string name="select_mode_exit">終了</string>
     <string name="select_mode_edit_bookmarks">ブックマークを一括編集</string>
     <string name="select_mode_remove_bookmarks">ブックマークを一括解除</string>
     <string name="select_mode_action_edit_tags">タグを編集</string>
     <string name="select_mode_action_remove">ブックマークを解除</string>
     <string name="select_mode_add_bookmarks">一括ブックマーク</string>
-    <string name="select_mode_action_bookmark">ブックマーク</string>
     <string name="card_action_block_author">この作者をローカルでミュート</string>
     <string name="card_action_unblock_author">この作者のローカルミュートを解除</string>
     <string name="card_msg_author_blocked">この作者はローカルでミュート済みです</string>
@@ -94,9 +91,9 @@
     <string name="detail_expand">展開</string>
     <string name="detail_collapse">折りたたむ</string>
     <string name="detail_section_related">関連作品</string>
-    <string name="detail_bookmark">ブックマーク</string>
+    <string name="action_bookmark">ブックマーク</string>
     <string name="detail_bookmarked">ブックマーク済み</string>
-    <string name="detail_download">ダウンロード</string>
+    <string name="action_download">ダウンロード</string>
     <string name="detail_comments">コメント</string>
     <string name="menu_search_saucenao">画像で検索 (SauceNAO)</string>
     <string name="menu_search_ascii2d">画像で検索 (Ascii2D)</string>
@@ -116,7 +113,6 @@
     <string name="nav_expand_action_panel">%1$sを展開</string>
     <string name="nav_collapse_action_panel">%1$sを折りたたむ</string>
     <string name="detail_long_press_hint">長押しでその他のオプションを表示</string>
-    <string name="detail_tags_more">+%1$d</string>
     <string name="cmd_palette_title">クイックコマンド</string>
     <string name="cmd_palette_placeholder">コマンド、キーワード、作品 ID、Pixiv リンクを入力…</string>
     <string name="cmd_palette_empty">一致するコマンドがありません</string>
@@ -129,7 +125,6 @@
     <string name="cmd_search_keyword">「%1$s」を検索</string>
     <string name="card_heart_long_press_cd">ブックマーク設定を開く</string>
     <string name="card_action_download">原画を一括ダウンロード</string>
-    <string name="card_action_bookmark_edit">ブックマーク設定</string>
     <string name="card_action_copy_id">ID をコピー</string>
     <string name="card_action_copy_link">リンクをコピー</string>
     <string name="card_action_share">共有</string>

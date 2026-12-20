@@ -10,10 +10,12 @@
     <string name="reader_font_family_serif">Serif</string>
     <string name="reader_font_family_sans">Sans</string>
     <string name="reader_font_family_mono">Mono</string>
-    <string name="reader_font_family_custom">Custom</string>
 
     <!-- Reader settings sheet -->
     <string name="reader_settings_title">Reader settings</string>
+    <string name="reader_option_custom">Custom</string>
+    <string name="reader_option_auto">Auto</string>
+    <string name="reader_option_off">Off</string>
     <string name="reader_settings_tab_appearance">Appearance</string>
     <string name="reader_settings_font_size">Font size</string>
     <string name="reader_settings_font_smaller">Decrease font size</string>
@@ -22,7 +24,6 @@
     <string name="reader_settings_font_weight_thin">Thin</string>
     <string name="reader_settings_font_weight_normal">Normal</string>
     <string name="reader_settings_font_weight_bold">Bold</string>
-    <string name="reader_settings_font_weight_custom">Custom</string>
     <string name="reader_settings_font_weight_custom_desc">Value</string>
     <string name="reader_settings_indent">Indent</string>
     <string name="reader_settings_indent_value">%1$d chars</string>
@@ -31,7 +32,6 @@
     <string name="reader_settings_letter_spacing">Letter spacing</string>
     <string name="reader_settings_section_typography">Typography</string>
     <string name="reader_settings_brightness">Brightness</string>
-    <string name="reader_settings_brightness_auto">Auto</string>
     <string name="reader_settings_section_font">Font</string>
     <string name="reader_settings_change_custom_font">Change font</string>
     <string name="reader_settings_import_custom_font">Import font</string>
@@ -43,12 +43,9 @@
     <string name="reader_settings_follow_system_desc">Switch night/paper automatically with system dark mode</string>
     <string name="reader_settings_section_page_mode">Paging</string>
     <string name="reader_settings_dual_page">Dual page</string>
-    <string name="reader_dual_page_off">Off</string>
     <string name="reader_dual_page_always">On</string>
     <string name="reader_dual_page_landscape">Landscape</string>
-    <string name="reader_dual_page_landscape_or_tablet">Auto</string>
     <string name="reader_settings_chinese_convert">Chinese conversion</string>
-    <string name="reader_settings_convert_off">Off</string>
     <string name="reader_settings_convert_s2t">Simp → Trad</string>
     <string name="reader_settings_convert_t2s">Trad → Simp</string>
 
@@ -64,7 +61,6 @@
     <string name="reader_menu_watch">Watch</string>
 
     <!-- Bottom bar / panels -->
-    <string name="reader_cd_toc">Contents</string>
     <string name="reader_cd_search">Search</string>
     <string name="reader_bar_settings">Settings</string>
     <string name="reader_bar_progress">Progress</string>
@@ -105,4 +101,19 @@
     <string name="reader_hint_pinch_font">Pinch in or spread out anywhere to adjust font size live</string>
     <string name="reader_hint_left_brightness">Slide along the left edge for brightness; tap sides to turn pages</string>
     <string name="reader_hint_volume_paging">Left edge adjusts brightness; volume keys and side taps turn pages</string>
+    <string name="reader_error_open_document">Could not read this file. Choose it again. Use UTF-8 TXT or Markdown up to 8 MiB, or EPUB up to 64 MiB with at most 16 MiB of decompressed text.</string>
+    <string name="reader_translate_title">Translate text</string>
+    <string name="reader_translate_local">Translate this local document?</string>
+    <string name="reader_translate_custom">Custom model</string>
+    <string name="reader_translate_consent">Your translation settings will send the current passage and those you reach by turning pages, scrolling or changing passages to %1$s for translation into %2$s. Charges may apply. Close translation or leave this chapter to stop.</string>
+    <string name="reader_translate_start">Translate</string>
+    <string name="reader_translate_previous">Translate previous passage</string>
+    <string name="reader_translate_next">Translate next passage</string>
+    <string name="reader_translate_position">%1$d of %2$d</string>
+    <string name="reader_translate_only">Hide source</string>
+    <string name="reader_translate_bilingual">Show source</string>
+    <string name="reader_translate_close">Close translation and return to original</string>
+    <string name="reader_translate_loading">Translating…</string>
+    <string name="reader_translate_failed">Translation failed. Check your connection or translation settings and try again.</string>
+    <string name="reader_translate_empty">No text to translate.</string>
 </resources>

@@ -138,9 +138,9 @@ fun defaultIllustDetailStrings(): IllustDetailStrings = IllustDetailStrings(
     follow = stringResource(R.string.follow),
     followed = stringResource(R.string.following),
     related = stringResource(R.string.detail_section_related),
-    bookmark = stringResource(R.string.detail_bookmark),
+    bookmark = stringResource(R.string.action_bookmark),
     bookmarked = stringResource(R.string.detail_bookmarked),
-    download = stringResource(R.string.detail_download),
+    download = stringResource(R.string.action_download),
     comments = stringResource(R.string.detail_comments),
 )
 

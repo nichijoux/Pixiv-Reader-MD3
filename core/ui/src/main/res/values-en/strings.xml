@@ -34,7 +34,6 @@
     <string name="core_cd_back">Back</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_delete">Delete</string>
-    <string name="download_progress">%1$d%%</string>
     <string name="download_failed_short">Download failed</string>
     <string name="ugoira_cd">Animated</string>
     <!-- 系列卡片（SeriesCard） -->
@@ -77,14 +76,12 @@
     <string name="select_mode_count">%1$d selected</string>
     <string name="select_mode_all">All</string>
     <string name="select_mode_clear">Clear</string>
-    <string name="select_mode_download">Download</string>
     <string name="select_mode_exit">Done</string>
     <string name="select_mode_edit_bookmarks">Edit bookmarks</string>
     <string name="select_mode_remove_bookmarks">Remove bookmarks</string>
     <string name="select_mode_action_edit_tags">Tags</string>
     <string name="select_mode_action_remove">Remove</string>
     <string name="select_mode_add_bookmarks">Bookmark selected</string>
-    <string name="select_mode_action_bookmark">Bookmark</string>
     <string name="card_action_block_author">Hide creator locally</string>
     <string name="card_action_unblock_author">Unhide creator locally</string>
     <string name="card_msg_author_blocked">Creator hidden locally</string>
@@ -103,9 +100,9 @@
     <string name="detail_expand">Show more</string>
     <string name="detail_collapse">Collapse</string>
     <string name="detail_section_related">Related works</string>
-    <string name="detail_bookmark">Bookmark</string>
+    <string name="action_bookmark">Bookmark</string>
     <string name="detail_bookmarked">Bookmarked</string>
-    <string name="detail_download">Download</string>
+    <string name="action_download">Download</string>
     <string name="detail_comments">Comments</string>
     <string name="menu_search_saucenao">Reverse search (SauceNAO)</string>
     <string name="menu_search_ascii2d">Reverse search (Ascii2D)</string>
@@ -125,7 +122,6 @@
     <string name="nav_expand_action_panel">Show %1$s</string>
     <string name="nav_collapse_action_panel">Hide %1$s</string>
     <string name="detail_long_press_hint">Long press for more options</string>
-    <string name="detail_tags_more">+%1$d</string>
     <string name="cmd_palette_title">Command Palette</string>
     <string name="cmd_palette_placeholder">Type a command, keyword, ID, or Pixiv URL…</string>
     <string name="cmd_palette_empty">No matching commands</string>
@@ -138,7 +134,6 @@
     <string name="cmd_search_keyword">Search “%1$s”</string>
     <string name="card_heart_long_press_cd">Open bookmark settings</string>
     <string name="card_action_download">Quick download original</string>
-    <string name="card_action_bookmark_edit">Bookmark settings</string>
     <string name="card_action_copy_id">Copy ID</string>
     <string name="card_action_copy_link">Copy link</string>
     <string name="card_action_share">Share</string>

@@ -79,7 +79,7 @@ fun HistoryRoute(
             ) {
                 if (history.isNotEmpty()) {
                     TopBarClearButton(
-                        text = stringResource(R.string.history_clear),
+                        text = stringResource(R.string.user_action_clear),
                         onClick = {
                             detail.close()
                             viewModel.clearByType(activeFilter)

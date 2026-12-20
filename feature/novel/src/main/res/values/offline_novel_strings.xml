@@ -1,9 +1,0 @@
-<resources>
-    <string name="novel_clear_online_progress">清除在线进度</string>
-    <string name="novel_resume_online">在线</string>
-    <string name="novel_resume_online_chapter">在线 · 第 %1$d 章</string>
-    <string name="novel_resume_local">本地 · %1$s</string>
-    <string name="novel_resume_local_series">本地 · %1$s · 整系列</string>
-    <string name="novel_resume_local_partial">本地 · %1$s · 分册</string>
-    <string name="novel_open_document">打开本地 TXT、Markdown 或 EPUB</string>
-</resources>

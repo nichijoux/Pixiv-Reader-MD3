@@ -1,3 +1,0 @@
-<resources>
-    <string name="reader_error_open_document">无法读取，请重新选择文件。支持 UTF-8 的 TXT、Markdown（不超过 8 MiB）或 EPUB（不超过 64 MiB，解压正文不超过 16 MiB）。</string>
-</resources>
