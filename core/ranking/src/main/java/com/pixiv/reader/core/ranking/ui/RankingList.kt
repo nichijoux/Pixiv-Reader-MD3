@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -39,12 +38,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.ranking.state.RankingModeInfo
+import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.acceptsAny
-import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.LazyStaggeredGridPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.LoadMoreItem
+import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
@@ -297,11 +297,13 @@ private fun <T> RankingPage(
                     val index = originalIndex(position)
                     Box(modifier = Modifier.fillMaxWidth()) { itemContent(items[index], index + 1) }
                 }
-                if (canContinue) {
-                    item(key = "load_more", span = StaggeredGridItemSpan.FullLine) {
-                        LoadMoreItem(isLoadingMore, { onLoadMore(modeValue) }, hasMore = hasMore, error = error)
-                    }
-                }
+                loadMoreFooter(
+                    hasMore = canContinue,
+                    isLoadingMore = isLoadingMore,
+                    onLoadMore = { onLoadMore(modeValue) },
+                    span = StaggeredGridItemSpan.FullLine,
+                    error = error,
+                )
             }
         } else {
             val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -318,11 +320,7 @@ private fun <T> RankingPage(
                     val index = originalIndex(position)
                     Box(modifier = Modifier.fillMaxWidth()) { itemContent(items[index], index + 1) }
                 }
-                if (canContinue) {
-                    item(key = "load_more") {
-                        LoadMoreItem(isLoadingMore, { onLoadMore(modeValue) }, hasMore = hasMore, error = error)
-                    }
-                }
+                loadMoreFooter(canContinue, isLoadingMore, { onLoadMore(modeValue) }, error)
             }
         }
     } else if (canContinue) {

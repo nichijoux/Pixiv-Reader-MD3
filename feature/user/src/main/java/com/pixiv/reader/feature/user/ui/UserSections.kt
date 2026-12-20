@@ -32,17 +32,17 @@ import com.pixiv.api.model.MangaSeriesItem
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.NovelSeriesItem
 import com.pixiv.api.model.UserPreview
+import com.pixiv.reader.core.common.model.toCardData
+import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.SeriesCard
 import com.pixiv.reader.core.ui.component.card.SeriesCardData
-import com.pixiv.reader.core.ui.component.card.toCardData
 import com.pixiv.reader.core.ui.component.card.toCreatorProfile
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.input.CompactFilterChip
-import com.pixiv.reader.core.ui.component.list.LoadMoreItem
 import com.pixiv.reader.core.ui.component.list.PagedFeed
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -113,15 +113,13 @@ private fun <T> PagedUserColumn(
             itemsIndexed(state.items, key = itemKey) { _, item ->
                 itemContent(item)
             }
-            if (state.hasMore) {
-                item(key = loadMoreKey) {
-                    LoadMoreItem(
-                        isLoadingMore = state.isLoadingMore,
-                        onLoadMore = onLoadMore,
-                        error = state.error,
-                    )
-                }
-            }
+            loadMoreFooter(
+                hasMore = state.hasMore,
+                isLoadingMore = state.isLoadingMore,
+                onLoadMore = onLoadMore,
+                error = state.error,
+                key = loadMoreKey,
+            )
         }
     }
 }

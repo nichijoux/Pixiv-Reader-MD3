@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridItemScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
@@ -110,14 +112,29 @@ fun LazyListScope.loadMoreFooter(
     isLoadingMore: Boolean,
     onLoadMore: () -> Unit,
     error: String? = null,
+    key: String = "load_more",
 ) {
     if (hasMore) {
-        item(key = "load_more") {
+        item(key = key) {
             LoadMoreItem(
                 isLoadingMore = isLoadingMore,
                 onLoadMore = onLoadMore,
                 error = error,
             )
+        }
+    }
+}
+
+fun LazyGridScope.loadMoreFooter(
+    hasMore: Boolean,
+    isLoadingMore: Boolean,
+    onLoadMore: () -> Unit,
+    error: String? = null,
+    key: String = "load_more",
+) {
+    if (hasMore || isLoadingMore) {
+        item(key = key, span = { GridItemSpan(maxLineSpan) }) {
+            LoadMoreItem(isLoadingMore, onLoadMore, error = error)
         }
     }
 }

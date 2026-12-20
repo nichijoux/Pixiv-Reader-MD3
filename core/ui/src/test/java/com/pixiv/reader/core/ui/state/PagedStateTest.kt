@@ -75,8 +75,10 @@ class PagedStateTest {
         repeat(99) { state.loadMore() }
         assertEquals(300, calls)
         assertEquals((1..100).flatMap { listOf(it, 0) }, state.items.value)
-        state.updateItems { it.filterNot { id -> id == 1 } + 101 }
+        val restore = checkNotNull(state.removeByKey(1))
         state.loadMore()
+        assertEquals(listOf(1, 101, 0), state.items.value.takeLast(3))
+        restore()
         assertEquals(1, state.items.value.count { it == 1 })
         assertEquals(1, state.items.value.count { it == 101 })
     }

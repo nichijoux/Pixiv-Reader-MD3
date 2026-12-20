@@ -82,13 +82,6 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
         }
     }
 
-    /** 乐观局部变更当前列表条目（如取消收藏/撤销恢复/发评插头），不丢失分页游标。 */
-    fun updateItems(transform: (List<T>) -> List<T>) {
-        val updated = transform(_items.value)
-        knownKeys = null
-        _items.value = updated
-    }
-
     /** 只恢复被移除的条目，保留后续分页。刷新成功或切换查询后旧撤销失效。 */
     fun removeByKey(key: Any): (() -> Unit)? {
         val select = keySelector ?: return null

@@ -11,16 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -45,7 +40,8 @@ import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.input.PixivTextField
-import com.pixiv.reader.core.ui.component.list.LoadMoreItem
+import com.pixiv.reader.core.ui.component.layout.BackIconButton
+import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.comic.R
@@ -80,14 +76,7 @@ fun ComicSearchRoute(
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                 ),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.comic_cd_back),
-                        )
-                    }
-                },
+                navigationIcon = { BackIconButton(onClick = onBack) },
                 title = {
                     PixivTextField(
                         value = input,
@@ -160,15 +149,13 @@ fun ComicSearchRoute(
                         onClick = { onOpenWork(work.id) },
                     )
                 }
-                if (hasMore || isLoadingMore) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "comic_search_more") {
-                        LoadMoreItem(
-                            isLoadingMore = isLoadingMore,
-                            onLoadMore = viewModel::loadMore,
-                            error = error,
-                        )
-                    }
-                }
+                loadMoreFooter(
+                    hasMore = hasMore,
+                    isLoadingMore = isLoadingMore,
+                    onLoadMore = viewModel::loadMore,
+                    error = error,
+                    key = "comic_search_more",
+                )
             }
         }
     }
