@@ -9,10 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.Novel
@@ -29,9 +24,9 @@ import com.pixiv.reader.core.ui.component.detail.HeroSeed
 import com.pixiv.reader.core.ui.component.detail.heroBoundsModifier
 import com.pixiv.reader.core.ui.component.detail.novelCoverKey
 import com.pixiv.reader.core.ui.component.image.PixivImage
+import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
-import com.pixiv.reader.feature.novel.R
 
 /**
  * 沉浸式封面 banner（仅作背景，无视差），底部渐变过渡到 surface。
@@ -109,19 +104,14 @@ internal fun NovelBanner(
 
 @Composable
 internal fun FloatingBackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(
+    BackIconButton(
         onClick = onBack,
         modifier = modifier
             .statusBarsPadding()
             .padding(Spacing.xs)
             .size(Sizes.s40),
-    ) {
-        Icon(
-            Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = stringResource(R.string.novel_cd_back),
-            tint = Color.White,
-        )
-    }
+        tint = Color.White,
+    )
 }
 
 /** 正文限宽居中（banner 仍全宽沉浸）。 */

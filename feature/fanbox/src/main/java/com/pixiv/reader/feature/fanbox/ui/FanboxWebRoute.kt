@@ -13,16 +13,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import com.pixiv.reader.core.network.fanbox.FanboxHeaderInterceptor
+import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.feature.fanbox.R
 import java.net.URI
 import org.json.JSONObject
@@ -100,7 +95,6 @@ private fun openExternalWebUrl(context: Context, url: String?) {
  * WebView 必开第三方 cookie（登录跨域种 cookie 必需）；登录完成（走过 accounts 域 + 回到 fanbox
  * 域 + FANBOXSESSID 存在）自动关闭本页，由首页 ON_RESUME 的重试刷出原生内容。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FanboxWebRoute(
     url: String?,
@@ -133,13 +127,10 @@ fun FanboxWebRoute(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(resolvedTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.fanbox_cd_back))
-                    }
-                },
+            BackTopAppBar(
+                title = resolvedTitle,
+                onBack = onBack,
+                singleLineOverflow = TextOverflow.Ellipsis,
                 actions = {
                     if (initialUrl != null) {
                         IconButton(onClick = {
@@ -149,7 +140,6 @@ fun FanboxWebRoute(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
         modifier = Modifier.fillMaxSize(),

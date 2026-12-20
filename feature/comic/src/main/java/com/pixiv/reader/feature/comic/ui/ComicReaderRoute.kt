@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material3.Button
@@ -88,6 +87,7 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.image.ZoomableVerticalCanvas
 import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyPagingEnabled
+import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.component.layout.ExpandableBottomPanel
 import com.pixiv.reader.core.ui.component.layout.ExpandablePanelTriggerButton
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -269,13 +269,7 @@ private fun ComicReaderPager(
                     .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.comic_cd_back),
-                        tint = Color.White,
-                    )
-                }
+                BackIconButton(onClick = onBack, tint = Color.White)
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = episode.workTitle.orEmpty(),
@@ -382,9 +376,7 @@ private fun ComicReaderBottomBar(
                         toolbarContentColor = Color.White,
                     ),
                 ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.comic_cd_back))
-                    }
+                    BackIconButton(onClick = onBack)
                     IconButton(
                         enabled = nextEpisode?.isReadable == true,
                         onClick = { nextEpisode?.let { onOpenNext(it.id) } },

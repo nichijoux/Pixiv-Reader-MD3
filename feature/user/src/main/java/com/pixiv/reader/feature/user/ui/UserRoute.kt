@@ -11,18 +11,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.PersonOff
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +45,7 @@ import com.pixiv.reader.core.detail.state.IllustViewModel
 import com.pixiv.reader.core.detail.state.NovelViewModel
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
+import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
@@ -69,7 +65,6 @@ import kotlin.math.roundToInt
  * （feature 之间禁止依赖，故不直接引用）。pane 间互跳用 paneHistory 压栈，返回键逐级还原、栈空才关闭。
  * 头部折叠由 NestedScrollConnection 接管：上滑先收简介+统计行，列表到顶后下滑先展开。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserRoute(
     onBack: () -> Unit,
@@ -194,14 +189,11 @@ fun UserRoute(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            BackTopAppBar(
+                title = user?.name ?: stringResource(R.string.user_title_default),
+                onBack = detailPaneBackAction(selectedPaneId, onBack),
                 modifier = Modifier.heroReturnChrome(),
-                title = { Text(user?.name ?: stringResource(R.string.user_title_default), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = detailPaneBackAction(selectedPaneId, onBack)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                },
+                singleLineOverflow = TextOverflow.Ellipsis,
                 actions = {
                     val confirmedZeroWorks = profile?.let { p ->
                         p.total_illusts == 0 && p.total_manga == 0 && p.total_novels == 0
@@ -234,9 +226,6 @@ fun UserRoute(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
             )
         },
         snackbarHost = {

@@ -45,7 +45,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BrightnessAuto
@@ -63,18 +62,14 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -116,7 +111,6 @@ import com.pixiv.reader.core.common.config.localeFor
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.common.ui.classifyWindowWidth
 import com.pixiv.reader.core.common.ui.useRail
-import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.actions.LocalCardActionsHost
 import com.pixiv.reader.core.ui.component.actions.LocalFavoriteState
 import com.pixiv.reader.core.ui.component.card.IllustCard
@@ -134,6 +128,7 @@ import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.AdaptiveBottomBar
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavItem
+import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.component.layout.detailListWidth
@@ -269,7 +264,6 @@ private val AppearanceSetupDraftSaver = listSaver<AppearanceSetupDraft, Any>(
  * - 草稿通过局部 [Configuration] 上下文、[PixivReaderTheme] 与 [LocalColorStyleEnabled] 实时生效、零副作用；
  * - 所有对比区直接复用应用内真实在用组件；点击应用/保存时一次性提交，跳过或返回完全保留原始偏好。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppearanceSetupScreen(
     mode: AppearanceSetupMode,
@@ -396,16 +390,10 @@ fun AppearanceSetupScreen(
                     topBar = {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (mode == AppearanceSetupMode.SETTINGS) {
-                                TopAppBar(
-                                    title = { Text(stringResource(R.string.appearance_setup_settings_title)) },
-                                    navigationIcon = {
-                                        IconButton(onClick = onBack, enabled = !saving) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                                contentDescription = stringResource(CoreUiR.string.core_cd_back),
-                                            )
-                                        }
-                                    },
+                                BackTopAppBar(
+                                    title = stringResource(R.string.appearance_setup_settings_title),
+                                    onBack = onBack,
+                                    backEnabled = !saving,
                                     actions = {
                                         if (!isLastPage && draft.hasChangesComparedTo(baselineDraft)) {
                                             TextButton(
@@ -427,9 +415,6 @@ fun AppearanceSetupScreen(
                                             modifier = Modifier.padding(end = Spacing.md),
                                         )
                                     },
-                                    colors = TopAppBarDefaults.topAppBarColors(
-                                        containerColor = MaterialTheme.colorScheme.surface,
-                                    ),
                                 )
                             } else {
                                 Box(

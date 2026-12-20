@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Copyright
 import androidx.compose.material.icons.filled.GppMaybe
 import androidx.compose.material.icons.filled.Info
@@ -31,17 +30,12 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,11 +51,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
-import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
+import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -133,7 +127,6 @@ private val DISCLAIMER_SECTIONS = listOf(
  * - [DisclaimerMode.REQUIRED] 用于冷启动门控，勾选已知晓后方可同意继续，返回键等同拒绝；
  * - [DisclaimerMode.READ_ONLY] 用于「我的 → 关于与更新」随时查阅。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DisclaimerScreen(
     mode: DisclaimerMode,
@@ -159,19 +152,9 @@ fun DisclaimerScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             if (mode == DisclaimerMode.READ_ONLY) {
-                TopAppBar(
-                    title = { Text(stringResource(R.string.disclaimer_title)) },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(CoreUiR.string.core_cd_back),
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
+                BackTopAppBar(
+                    title = stringResource(R.string.disclaimer_title),
+                    onBack = onBack,
                 )
             }
         },

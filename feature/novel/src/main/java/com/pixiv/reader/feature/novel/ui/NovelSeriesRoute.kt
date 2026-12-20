@@ -3,16 +3,7 @@ package com.pixiv.reader.feature.novel.ui
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
+import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.state.NovelSeriesViewModel
 
@@ -31,7 +23,6 @@ import com.pixiv.reader.feature.novel.state.NovelSeriesViewModel
  * 小说系列详情页：信息头 + 分册列表；内容区与下载弹窗/通知宿主复用 [NovelSeriesBody] + [NovelSeriesList]。
  * 底部沉浸式：Scaffold 不消耗系统栏 insets，列表底 padding 自行避让手势条。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NovelSeriesRoute(
     onBack: () -> Unit,
@@ -55,25 +46,10 @@ fun NovelSeriesRoute(
             // 不消耗系统栏 insets，内容背景延伸到导航栏后面
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = detail?.title ?: stringResource(R.string.novel_series_title),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.novel_cd_back),
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
+                BackTopAppBar(
+                    title = detail?.title ?: stringResource(R.string.novel_series_title),
+                    onBack = onBack,
+                    singleLineOverflow = TextOverflow.Ellipsis,
                 )
             },
             modifier = Modifier.fillMaxSize(),
