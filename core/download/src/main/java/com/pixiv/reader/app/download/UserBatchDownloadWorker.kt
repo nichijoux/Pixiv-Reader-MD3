@@ -252,10 +252,8 @@ class UserBatchDownloadWorker(
                 return Result.success()
             }
 
-            // 唯一令牌认领：获取成功立即进入 try/finally，零泄漏窗口
             val claimOutcome = claimRegistry.withClaim(
                 artifactKey = item.artifactKey,
-                batchId = batchId,
                 retryCount = 3,
                 retryDelayMs = 1_500L,
             ) {

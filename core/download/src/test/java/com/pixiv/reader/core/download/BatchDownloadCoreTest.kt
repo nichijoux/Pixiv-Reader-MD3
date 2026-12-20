@@ -9,7 +9,11 @@ import com.pixiv.api.model.User
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,16 +26,18 @@ class BatchDownloadCoreTest {
     @Test
     fun cancelWaitsForSlowWriterToReleaseClaim() = runTest {
         val registry = DownloadClaimRegistry()
-        val token = registry.newToken()
-        assertTrue(registry.tryClaimAll(listOf("video", "frames"), token))
+        val keys = listOf("video", "frames")
+        val writer = launch(start = CoroutineStart.UNDISPATCHED) {
+            registry.withClaims(keys) { awaitCancellation() }
+        }
+        assertEquals(ClaimOutcome.Busy, registry.withClaim("frames") { true })
         val pending = async { registry.withClaim("video", waitForRelease = true) { true } }
         kotlinx.coroutines.delay(2500)
         assertFalse(pending.isCompleted)
-        registry.releaseAll(listOf("video", "frames"), token)
+        writer.cancelAndJoin()
         assertEquals(ClaimOutcome.Acquired(true), pending.await())
-        assertFalse(registry.isClaimed("video"))
+        assertEquals(ClaimOutcome.Acquired(true), registry.withClaims(keys) { true })
     }
-
 
     @Test
     fun `BatchDownloadSpec JSON 往返一致`() {
@@ -216,22 +222,19 @@ class BatchDownloadCoreTest {
     }
 
     @Test
-    fun `DownloadClaimRegistry 唯一令牌阻止同类独立任务并发持有共享锁且取消自动释放`() = runTest {
+    fun `动图的 ZIP 和 MP4 任务不能抢占或释放对方的帧目录`() = runTest {
         val registry = DownloadClaimRegistry()
         val framesKey = ArtifactKey.ugoiraFramesLock(100L)
-        val zipToken = registry.newToken(batchId = null)
-        val mp4Token = registry.newToken(batchId = null)
+        val zipToken = ClaimToken()
+        val mp4Token = ClaimToken()
         assertTrue(registry.tryClaim(framesKey, zipToken))
-        // 同为独立任务（batchId=null）但令牌不同，MP4 不得抢占 ZIP 正在使用的 frames 目录
         assertFalse(registry.tryClaim(framesKey, mp4Token))
-        // 非持有令牌释放无效
         registry.release(framesKey, mp4Token)
-        assertTrue(registry.isClaimed(framesKey))
-        // 持有令牌释放后批次可认领
+        assertFalse(registry.tryClaim(framesKey, mp4Token))
         registry.release(framesKey, zipToken)
-        val batchOutcome = registry.withClaim(framesKey, batchId = 1L) { "ok" }
-        assertTrue(batchOutcome is ClaimOutcome.Acquired && batchOutcome.value == "ok")
-        assertFalse(registry.isClaimed(framesKey))
+        assertEquals(ClaimOutcome.Acquired("ok"), registry.withClaim(framesKey) { "ok" })
+        assertTrue(registry.tryClaim(framesKey, mp4Token))
+        registry.release(framesKey, mp4Token)
     }
 
     @Test

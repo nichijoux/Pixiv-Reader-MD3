@@ -1,6 +1,5 @@
 package com.pixiv.reader.core.download
 
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
@@ -10,11 +9,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** 每次执行持有的唯一认领令牌：即使是同类型独立任务（如同一动图的 ZIP/MP4）也不会互相误放行。 */
-data class ClaimToken(
-    val id: Long,
-    val batchId: Long? = null,
-)
+// 只按实例识别持有者，同一批次内的不同任务也不能互相释放。
+internal class ClaimToken
 
 sealed interface ClaimOutcome<out T> {
     data object Busy : ClaimOutcome<Nothing>
@@ -29,46 +25,29 @@ sealed interface ClaimOutcome<out T> {
 class DownloadClaimRegistry @Inject constructor() {
 
     private val mutex = Mutex()
-    private val seq = AtomicLong(0L)
     private val activeClaims = mutableMapOf<String, ClaimToken>()
     private val releases = mutableMapOf<String, CompletableDeferred<Unit>>()
 
-    fun newToken(batchId: Long? = null): ClaimToken = ClaimToken(
-        id = seq.incrementAndGet(),
-        batchId = batchId,
-    )
-
-    suspend fun tryClaim(artifactKey: String, token: ClaimToken): Boolean = mutex.withLock {
+    internal suspend fun tryClaim(artifactKey: String, token: ClaimToken): Boolean = mutex.withLock {
         if (activeClaims.containsKey(artifactKey)) return@withLock false
         activeClaims[artifactKey] = token
         true
     }
 
-    /** 原子认领多个键（如动图产物键 + 帧目录锁），任一失败立即全部回滚。 */
-    suspend fun tryClaimAll(artifactKeys: List<String>, token: ClaimToken): Boolean = mutex.withLock {
+    private suspend fun tryClaimAll(artifactKeys: List<String>, token: ClaimToken): Boolean = mutex.withLock {
         if (artifactKeys.any { activeClaims.containsKey(it) }) return@withLock false
         artifactKeys.forEach { activeClaims[it] = token }
         true
     }
 
-    suspend fun release(artifactKey: String, token: ClaimToken) = mutex.withLock {
-        if (activeClaims[artifactKey]?.id == token.id) {
-            activeClaims.remove(artifactKey)
-            releases.remove(artifactKey)?.complete(Unit)
-        }
+    internal suspend fun release(artifactKey: String, token: ClaimToken) = mutex.withLock {
+        releaseLocked(artifactKey, token)
     }
 
-    suspend fun releaseAll(artifactKeys: List<String>, token: ClaimToken) = mutex.withLock {
-        artifactKeys.forEach { key ->
-            if (activeClaims[key]?.id == token.id) {
-                activeClaims.remove(key)
-                releases.remove(key)?.complete(Unit)
-            }
-        }
-    }
-
-    suspend fun isClaimed(artifactKey: String): Boolean = mutex.withLock {
-        activeClaims.containsKey(artifactKey)
+    private fun releaseLocked(artifactKey: String, token: ClaimToken) {
+        if (activeClaims[artifactKey] !== token) return
+        activeClaims.remove(artifactKey)
+        releases.remove(artifactKey)?.complete(Unit)
     }
 
     /**
@@ -77,13 +56,12 @@ class DownloadClaimRegistry @Inject constructor() {
      */
     suspend fun <T> withClaim(
         artifactKey: String,
-        batchId: Long? = null,
         retryCount: Int = 0,
         retryDelayMs: Long = 0L,
         waitForRelease: Boolean = false,
         block: suspend () -> T,
     ): ClaimOutcome<T> {
-        val token = newToken(batchId)
+        val token = ClaimToken()
         var acquired = tryClaim(artifactKey, token)
         var remaining = retryCount
         while (!acquired && waitForRelease) {
@@ -110,16 +88,15 @@ class DownloadClaimRegistry @Inject constructor() {
 
     suspend fun <T> withClaims(
         artifactKeys: List<String>,
-        batchId: Long? = null,
         block: suspend () -> T,
     ): ClaimOutcome<T> {
-        val token = newToken(batchId)
+        val token = ClaimToken()
         if (!tryClaimAll(artifactKeys, token)) return ClaimOutcome.Busy
         return try {
             ClaimOutcome.Acquired(block())
         } finally {
             withContext(NonCancellable) {
-                releaseAll(artifactKeys, token)
+                mutex.withLock { artifactKeys.forEach { releaseLocked(it, token) } }
             }
         }
     }

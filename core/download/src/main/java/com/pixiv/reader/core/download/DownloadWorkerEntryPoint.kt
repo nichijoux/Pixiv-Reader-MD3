@@ -6,7 +6,6 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
-/** 下载 Worker 依赖入口：当前构建 @HiltWorker 聚合为空，改用普通 Worker 手动通过 EntryPoint 取依赖。 */
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface DownloadWorkerEntryPoint {

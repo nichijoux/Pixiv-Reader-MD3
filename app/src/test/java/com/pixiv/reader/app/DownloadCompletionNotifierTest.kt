@@ -63,8 +63,6 @@ class DownloadCompletionNotifierTest {
                 it.targetType == type && it.targetId == targetId && it.format == format && it.scopeKey == scopeKey &&
                     it.activeBatchId == null && it.status in listOf("done", "failed")
             }
-        override fun observeStatuses(targetType: String, targetId: Long): Flow<List<String>> =
-            throw UnsupportedOperationException()
         override fun observeStatus(
             targetType: String,
             targetId: Long,

@@ -52,11 +52,8 @@ class IllustDownloadEnqueuer @Inject constructor(
         val ownerUid = session.loggedInUid
         enqueueMutex.withLock {
             val unique = illusts.distinctBy { it.id }.filter { it.id > 0L }
-            if (unique.isEmpty()) return@withLock IllustBatchEnqueueResult(0, 0, 0)
-
             var enqueued = 0
             var skippedDone = 0
-            var skippedBusy = 0
 
             for (illust in unique) {
                 val isGif = illust.isGif()
@@ -98,15 +95,11 @@ class IllustDownloadEnqueuer @Inject constructor(
                 when (outcome) {
                     Submission.ENQUEUED -> enqueued++
                     Submission.COMPLETE -> skippedDone++
-                    Submission.BUSY -> skippedBusy++
+                    Submission.BUSY -> Unit
                 }
             }
 
-            IllustBatchEnqueueResult(
-                enqueued = enqueued,
-                skippedAlreadyDone = skippedDone,
-                skippedBusy = skippedBusy,
-            )
+            IllustBatchEnqueueResult(enqueued, skippedDone)
         }
     }
 }

@@ -9,7 +9,6 @@ interface IllustDownloadLauncher {
 data class IllustBatchEnqueueResult(
     val enqueued: Int,
     val skippedAlreadyDone: Int,
-    val skippedBusy: Int,
 )
 
 enum class UgoiraExportFormat(val format: String) {

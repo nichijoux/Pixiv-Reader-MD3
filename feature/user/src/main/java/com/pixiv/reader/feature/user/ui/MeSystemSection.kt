@@ -132,9 +132,8 @@ internal fun MeSystemSection(
     val (notificationsEnabled, liveUpdatesEnabled) = notificationStatus
     val notificationSubtitle = when {
         !notificationsEnabled -> stringResource(R.string.me_download_notif_disabled)
-        Build.VERSION.SDK_INT >= 36 && liveUpdatesEnabled ->
-            stringResource(R.string.me_download_notif_live_enabled)
-        Build.VERSION.SDK_INT >= 36 ->
+        liveUpdatesEnabled -> stringResource(R.string.me_download_notif_live_enabled)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA ->
             stringResource(R.string.me_download_notif_live_disabled)
         else -> stringResource(R.string.me_download_notif_enabled)
     }
@@ -198,20 +197,11 @@ internal fun MeSystemSection(
                 accent = SettingAccentTeal,
                 trailing = { MeArrowTrailing() },
                 onClick = {
-                    val postGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                        ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.POST_NOTIFICATIONS,
-                        ) == PackageManager.PERMISSION_GRANTED
-                    when {
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !postGranted ->
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        !notificationsEnabled ->
-                            openNotificationSettings(context)
-                        Build.VERSION.SDK_INT >= 36 && !liveUpdatesEnabled ->
-                            openPromotedNotificationSettings(context)
-                        else ->
-                            openNotificationSettings(context)
+                    val permission = missingNotificationPermission(context)
+                    if (permission != null) {
+                        notificationPermissionLauncher.launch(permission)
+                    } else {
+                        openNotificationSettings(context, promoted = notificationsEnabled && !liveUpdatesEnabled)
                     }
                 },
             )
@@ -291,32 +281,29 @@ internal fun MeSystemSection(
     }
 }
 
+private fun missingNotificationPermission(context: Context): String? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+    return Manifest.permission.POST_NOTIFICATIONS.takeIf {
+        ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+    }
+}
+
 private fun readNotificationStatus(context: Context): Pair<Boolean, Boolean> {
-    val postGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.POST_NOTIFICATIONS,
-        ) == PackageManager.PERMISSION_GRANTED
     val compat = NotificationManagerCompat.from(context)
-    val enabled = postGranted && compat.areNotificationsEnabled()
-    val liveEnabled = enabled && Build.VERSION.SDK_INT >= 36 && compat.canPostPromotedNotifications()
+    val enabled = missingNotificationPermission(context) == null && compat.areNotificationsEnabled()
+    val liveEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+        enabled && compat.canPostPromotedNotifications()
     return enabled to liveEnabled
 }
 
-private fun openNotificationSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-    }
-    runCatching { context.startActivity(intent) }
-}
-
 /** ROM 可能未实现实况通知开关页，启动失败就回退到普通通知管理页。 */
-private fun openPromotedNotificationSettings(context: Context) {
-    if (Build.VERSION.SDK_INT >= 36) {
-        val promoIntent = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
-            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        }
-        if (runCatching { context.startActivity(promoIntent) }.isSuccess) return
+private fun openNotificationSettings(context: Context, promoted: Boolean = false) {
+    fun open(action: String) = runCatching {
+        context.startActivity(Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+    }.isSuccess
+
+    if (promoted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+        if (open(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)) return
     }
-    openNotificationSettings(context)
+    open(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
 }
