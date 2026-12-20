@@ -15,19 +15,27 @@ enum class HomeFeed(internal val key: String) {
     FOLLOW(FeedSnapshotStore.KEY_HOME_FOLLOW),
 }
 
+interface HomeFeedSource {
+    suspend fun restoreHome(feed: HomeFeed): Pair<List<Illust>, String?>?
+    suspend fun home(feed: HomeFeed): Pageable<Illust>
+    suspend fun nextIllusts(url: String): Pageable<Illust>
+    suspend fun restoreTags(): List<TrendingTag>?
+    suspend fun trendingTags(): List<TrendingTag>
+}
+
 class FeedRepository internal constructor(
     private val api: () -> AppApi,
     private val snapshots: FeedSnapshotStore,
-) {
+) : HomeFeedSource {
     @Inject constructor(client: PixivRepository, snapshots: FeedSnapshotStore) : this({ client.api }, snapshots)
 
     private val illustType = object : TypeToken<List<Illust>>() {}.type
     private val novelType = object : TypeToken<List<Novel>>() {}.type
     private val tagType = object : TypeToken<List<TrendingTag>>() {}.type
 
-    suspend fun restoreHome(feed: HomeFeed) = snapshots.restore<Illust>(feed.key, illustType)
+    override suspend fun restoreHome(feed: HomeFeed) = snapshots.restore<Illust>(feed.key, illustType)
 
-    suspend fun home(feed: HomeFeed): Pageable<Illust> {
+    override suspend fun home(feed: HomeFeed): Pageable<Illust> {
         val page = when (feed) {
             HomeFeed.RECOMMEND -> recommendedIllusts()
             HomeFeed.FOLLOW -> followingIllusts()
@@ -36,9 +44,9 @@ class FeedRepository internal constructor(
         return page
     }
 
-    suspend fun restoreTags() = snapshots.restore<TrendingTag>(FeedSnapshotStore.KEY_HOME_TAGS, tagType)?.first
+    override suspend fun restoreTags() = snapshots.restore<TrendingTag>(FeedSnapshotStore.KEY_HOME_TAGS, tagType)?.first
 
-    suspend fun trendingTags(): List<TrendingTag> {
+    override suspend fun trendingTags(): List<TrendingTag> {
         val tags = api().getTrendingTags("illust").trend_tags.take(10)
         snapshots.save(FeedSnapshotStore.KEY_HOME_TAGS, tags, tagType)
         return tags
@@ -59,7 +67,7 @@ class FeedRepository internal constructor(
 
     suspend fun followingIllusts(): Pageable<Illust> = api().getFollowingIllusts("all")
     suspend fun followingNovels(restrict: String): Pageable<Novel> = api().getFollowingNovels(restrict)
-    suspend fun nextIllusts(url: String): Pageable<Illust> = api().getNextIllusts(url)
+    override suspend fun nextIllusts(url: String): Pageable<Illust> = api().getNextIllusts(url)
     suspend fun nextNovels(url: String): Pageable<Novel> = api().getNextNovels(url)
 
     suspend fun novelWatchlist() = api().getWatchlistNovel()

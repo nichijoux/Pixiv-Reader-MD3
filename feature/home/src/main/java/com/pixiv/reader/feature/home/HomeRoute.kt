@@ -56,12 +56,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.reader.core.ui.component.input.CompactFilterChip
-import kotlinx.coroutines.launch
-import com.pixiv.api.model.Illust
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
-import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.SEARCH_BAR_HERO_KEY
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
@@ -70,16 +66,21 @@ import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.FeedPhase
+import com.pixiv.reader.core.ui.component.feedback.NotificationHost
+import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.feedback.feedPhase
-import com.svenjacobs.reveal.RevealShape
+import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
+import com.pixiv.reader.core.ui.component.input.CompactFilterChip
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.theme.Spacing
+import com.svenjacobs.reveal.RevealShape
+import kotlinx.coroutines.launch
 
 /**
  * 首页：推荐瀑布流 + 热门标签 + 关注流。
@@ -104,6 +105,8 @@ fun HomeRoute(
 ) {
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val trendingTags by viewModel.trendingTags.collectAsStateWithLifecycle()
+    val notificationHost = rememberNotificationHostState()
+    UiMessageEffect(viewModel.message, notificationHost)
     // 平板详情 pane 的选中 id；手机端不启用恒为 null
     var selectedIllustId by rememberSaveable { mutableStateOf<Long?>(null) }
     // 平板端开启或重看实景引导时收起右栏，避免列表左移让位影响首页聚光灯定位
@@ -143,6 +146,7 @@ fun HomeRoute(
 
     val motionScheme = MaterialTheme.motionScheme
     Scaffold(
+        snackbarHost = { NotificationHost(notificationHost) },
         topBar = {
             TopAppBar(
                 modifier = Modifier.heroReturnChrome(),
@@ -276,17 +280,10 @@ fun HomeRoute(
                                 .weight(1f),
                         ) { page ->
                             val pageTab = HomeTab.entries[page]
-                            val paged = if (pageTab == HomeTab.RECOMMEND) {
-                                viewModel.recommendPaged
-                            } else {
-                                viewModel.followingPaged
-                            }
                             val pageHeroEnabled = LocalHeroMorphEnabled.current && page == pagerState.currentPage
                             CompositionLocalProvider(LocalHeroMorphEnabled provides pageHeroEnabled) {
                                 HomeFeedContent(
                                     pageTab = pageTab,
-                                    activeTab = tab,
-                                    paged = paged,
                                     viewModel = viewModel,
                                     onOpenIllust = { id ->
                                         if (detailPaneEnabled) selectedIllustId = id else onOpenIllust(id)
@@ -316,29 +313,25 @@ fun HomeRoute(
     }
 }
 
-/**
- * 推荐 / 关注两 Tab 共用（原双胞胎实现合并）。
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeFeedContent(
     pageTab: HomeTab,
-    activeTab: HomeTab,
-    paged: PagedState<Illust>,
     viewModel: HomeViewModel,
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
     scrollToTopKey: Int = 0,
     onSearchTag: (String) -> Unit = {},
 ) {
-    val state = paged.collectAsPagedUiState()
-    val globalRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
-    val isRefreshing = globalRefreshing && activeTab == pageTab
+    val state = viewModel.pagedFor(pageTab).collectAsPagedUiState()
+    val restoredTabs by viewModel.restoredTabs.collectAsStateWithLifecycle()
+    val refreshingTabs by viewModel.refreshingTabs.collectAsStateWithLifecycle()
+    val isRefreshing = pageTab in refreshingTabs
 
     RefreshHapticEffect(isRefreshing)
 
     val phase = feedPhase(
-        loading = state.isLoading,
+        loading = pageTab !in restoredTabs || state.isLoading,
         hasItems = state.items.isNotEmpty(),
         hasError = state.error != null,
     )

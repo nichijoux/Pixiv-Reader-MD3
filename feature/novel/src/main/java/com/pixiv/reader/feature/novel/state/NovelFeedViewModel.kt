@@ -176,7 +176,7 @@ class NovelFeedViewModel @Inject constructor(
             fetch = feeds::novelWatchlist,
             fetchNext = feeds::nextWatchlist,
         ).onSuccess {
-            loadWatchlistInfos()
+            loadWatchlistInfos(forceRefresh = true)
         }.onFailure {
             sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
         }
@@ -189,8 +189,10 @@ class NovelFeedViewModel @Inject constructor(
         }
     }
 
-    private suspend fun loadWatchlistInfos() {
-        series.loadNovelInfos(watchlist.items.value.map { it.id }, _watchlistInfos)
+    private fun loadWatchlistInfos(forceRefresh: Boolean = false) {
+        // 主列表已可用，刷新指示无需等所有系列详情逐批返回。
+        val ids = watchlist.items.value.map { it.id }
+        viewModelScope.launch { series.loadNovelInfos(ids, _watchlistInfos, forceRefresh = forceRefresh) }
     }
 
     /** 取真实落盘值而非 stateIn 占位（首帧定位用）。 */

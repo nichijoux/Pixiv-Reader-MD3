@@ -16,6 +16,7 @@ import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.data.UserRepository
 import com.pixiv.reader.core.data.SeriesRepository
+import com.pixiv.reader.core.data.firstNovelCover
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.data.NovelExportFormat
 import com.pixiv.reader.feature.novel.data.NovelExportQueue
@@ -129,14 +130,10 @@ class NovelSeriesViewModel @Inject constructor(
                     if (requestGate.isCurrent(request)) {
                         _detail.value = resp.novel_series_detail
                         _watchlistState.value = ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
-                        val info = series.rememberNovel(request.seriesId, resp)
-                        if (requestGate.isCurrent(request)) {
-                            _firstNovelCover.value = info.coverUrl
-                            val seriesDetail = resp.novel_series_detail
-                            seriesDetail?.user?.id?.let { userId ->
-                                _authorFollowState.value = ToggleUiState.from(seriesDetail.user?.is_followed == true)
-                                loadAuthorFollowState(userId, request)
-                            }
+                        _firstNovelCover.value = resp.firstNovelCover
+                        resp.novel_series_detail?.user?.let { user ->
+                            _authorFollowState.value = ToggleUiState.from(user.is_followed == true)
+                            loadAuthorFollowState(user.id, request)
                         }
                     }
                     resp

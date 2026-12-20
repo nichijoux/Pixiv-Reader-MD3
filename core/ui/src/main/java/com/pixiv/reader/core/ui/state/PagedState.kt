@@ -200,15 +200,18 @@ class PagedState<T>(private val keySelector: ((T) -> Any?)? = null) {
         _isLoadingMore.value = false
     }
 
-    /**
-     * 快照预填（冷启动秒开）：已有内容时忽略以免覆盖活动中的分页；loadInitial 成功后清除 stale。
-     */
-    fun restoreSnapshot(items: List<T>, nextUrl: String?) {
+    /** 已有内容时忽略快照。提供续页请求后，首屏刷新失败仍可沿用快照游标。 */
+    fun restoreSnapshot(
+        items: List<T>,
+        nextUrl: String?,
+        fetchNext: (suspend (String) -> Pageable<T>)? = null,
+    ) {
         if (_items.value.isNotEmpty()) return
         // 老快照可能保存了重复键，首次展示前沿用首页去重规则。
         contentGeneration++
         _items.value = mergePage(emptyList(), items)
         next = nextUrl
+        nextFetch = fetchNext
         _hasMore.value = nextUrl != null
         _isStale.value = items.isNotEmpty()
     }

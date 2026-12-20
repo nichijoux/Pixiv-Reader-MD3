@@ -1,49 +1,84 @@
 package com.pixiv.reader.core.data
 
-import com.pixiv.api.model.NovelSeriesResp
+import com.pixiv.api.model.Novel
+import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
 import com.pixiv.reader.core.network.session.PixivRepository
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 
-internal class SeriesCaches {
+internal class SeriesCaches(val generation: Long = 0L) {
     // 漫画和小说的系列 ID 分属不同命名空间，缓存和在途请求都不能混用。
     val novelCache = SeriesDetailCache()
     val novels = SeriesDetailLoader(novelCache)
-    val manga = SeriesDetailLoader()
+    val mangaCache = SeriesDetailCache()
+    val manga = SeriesDetailLoader(mangaCache)
 }
 
 @Singleton
-class SeriesRepository @Inject constructor(private val client: PixivRepository) {
-    private val caches = SeriesCaches()
+class SeriesRepository internal constructor(
+    private val api: () -> AppApi,
+    private val sessionGeneration: () -> Long,
+    private val chapters: suspend (Long) -> List<Novel>,
+) {
+    @Inject constructor(client: PixivRepository) : this(
+        { client.api },
+        { client.pixivApi.session.snapshot().generation },
+        { fetchAllSeriesChapters(client, it) },
+    )
 
-    suspend fun novel(id: Long) = client.api.getNovelSeries(id)
-    suspend fun nextNovelPage(url: String) = client.api.getNextNovelSeriesDetail(url)
-    suspend fun manga(id: Long) = client.api.getIllustSeries(id)
-    suspend fun nextMangaPage(url: String) = client.api.getNextIllustSeries(url)
+    private var active: SeriesCaches? = null
 
-    suspend fun allChapters(id: Long) = fetchAllSeriesChapters(client, id)
+    // 同账号重新登录也换代。请求发起前固定缓存对象，迟到的响应无法写入新会话。
+    @Synchronized
+    private fun currentCaches(): SeriesCaches {
+        val generation = sessionGeneration()
+        return active?.takeIf { it.generation == generation }
+            ?: SeriesCaches(generation).also { active = it }
+    }
 
-    fun rememberNovel(id: Long, response: NovelSeriesResp) =
-        caches.novelCache.put(id, response.toDetailInfo())
+    private suspend fun <T> SeriesCaches.request(fetch: suspend (AppApi) -> T): T {
+        // 批量补齐可能在信号量上排队，轮到它时登录账号已切换。
+        if (generation != sessionGeneration()) throw CancellationException("Session changed")
+        val result = fetch(api())
+        currentCoroutineContext().ensureActive()
+        if (generation != sessionGeneration()) throw CancellationException("Session changed")
+        return result
+    }
+
+    suspend fun novel(id: Long) = currentCaches().run {
+        request { it.getNovelSeries(id) }.also { novelCache.put(id, it.toDetailInfo()) }
+    }
+
+    suspend fun manga(id: Long) = currentCaches().run {
+        request { it.getIllustSeries(id) }.also { mangaCache.put(id, it.toDetailInfo()) }
+    }
+
+    suspend fun nextNovelPage(url: String) = api().getNextNovelSeriesDetail(url)
+    suspend fun nextMangaPage(url: String) = api().getNextIllustSeries(url)
+
+    suspend fun allChapters(id: Long) = chapters(id)
 
     suspend fun loadNovelInfos(
         ids: List<Long>,
         target: MutableStateFlow<Map<Long, SeriesDetailInfo>>,
         concurrency: Int = 6,
-    ) = caches.novels.backfillInfos(target, ids, concurrency) { novel(it).toDetailInfo() }
+        forceRefresh: Boolean = false,
+    ) = currentCaches().run {
+        novels.backfillInfos(target, ids, concurrency, forceRefresh) { id ->
+            request { it.getNovelSeries(id) }.toDetailInfo()
+        }
+    }
 
     suspend fun loadMangaCovers(ids: List<Long>, target: MutableStateFlow<Map<Long, String>>) =
-        caches.manga.backfillInto(target, ids, select = { it.coverUrl?.takeIf(String::isNotBlank) }) { id ->
-            val response = manga(id)
-            val urls = response.illust_series_first_illust?.image_urls
-            SeriesDetailInfo(
-                coverUrl = urls?.medium ?: urls?.square_medium,
-                caption = response.illust_series_detail?.caption,
-                isConcluded = response.illust_series_detail?.is_concluded,
-                updatedAt = response.illust_series_latest_illust?.create_date,
-            )
+        currentCaches().run {
+            manga.backfillInto(target, ids, select = { it.coverUrl?.takeIf(String::isNotBlank) }) { id ->
+                request { it.getIllustSeries(id) }.toDetailInfo()
+            }
         }
 }
