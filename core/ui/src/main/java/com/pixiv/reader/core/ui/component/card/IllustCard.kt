@@ -11,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -323,7 +322,7 @@ fun IllustCard(
                             role = Role.Button,
                             onClick = {
                                 if (!bookmarkKnown) {
-                                    onBookmarkUnknown?.invoke()
+                                    onBookmarkUnknown()
                                 } else {
                                     val next = !favorite
                                     if (favoriteState == null && favoriteActions == null) {

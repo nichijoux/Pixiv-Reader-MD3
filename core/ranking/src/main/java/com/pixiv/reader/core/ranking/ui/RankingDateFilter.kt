@@ -34,7 +34,6 @@ import com.pixiv.reader.core.ui.R as UiR
 import com.pixiv.reader.core.ui.component.list.parseDatePickerMillis
 import com.pixiv.reader.core.ui.component.list.formatDatePickerMillis
 import com.pixiv.reader.core.ui.theme.Spacing
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 

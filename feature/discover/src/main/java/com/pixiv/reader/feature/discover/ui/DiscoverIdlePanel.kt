@@ -66,7 +66,6 @@ import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.input.AccentIconBadgeCircle
-import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass

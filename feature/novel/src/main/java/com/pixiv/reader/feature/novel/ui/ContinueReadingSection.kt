@@ -53,8 +53,6 @@ import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.image.PixivImage
-import com.pixiv.reader.core.ui.component.input.ConfirmDialog
-import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.component.list.animateFeedItem

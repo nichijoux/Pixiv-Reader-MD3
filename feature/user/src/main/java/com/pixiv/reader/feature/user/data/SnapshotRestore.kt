@@ -3,7 +3,7 @@ package com.pixiv.reader.feature.user.data
 import com.google.gson.Gson
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.ImageUrls
-import com.pixiv.reader.core.ui.component.card.NovelCardData
+import com.pixiv.reader.core.common.model.NovelCardData
 
 /** Gson 线程安全但创建有开销，整个模块共享一个实例。 */
 internal val USER_PAYLOAD_GSON = Gson()

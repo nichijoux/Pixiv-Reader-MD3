@@ -15,7 +15,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.sp
 
 /**
  * 由 Composable 侧从 MaterialTheme 取色/取字号后传入解析纯函数，保持解析器可 JVM 单测。

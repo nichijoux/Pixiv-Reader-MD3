@@ -34,7 +34,6 @@ import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.google.gson.Gson
 import com.pixiv.reader.core.common.format.formatCountForNovel
+import com.pixiv.reader.core.common.model.NovelCardData
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.actions.BlockedOverlay
 import com.pixiv.reader.core.ui.component.actions.BlockedRevealBadge
@@ -80,9 +80,6 @@ import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.extendedColors
-
-/** 兼容 core:ui 既有引用方的 typealias，本体已下沉 core:common。 */
-typealias NovelCardData = com.pixiv.reader.core.common.model.NovelCardData
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -317,7 +314,7 @@ fun NovelCard(
                                         role = Role.Button,
                                         onClick = {
                                             if (!bookmarkKnown) {
-                                                onBookmarkUnknown?.invoke()
+                                                onBookmarkUnknown()
                                             } else {
                                                 val next = !favorite
                                                 if (favoriteState == null && favoriteActions == null) {

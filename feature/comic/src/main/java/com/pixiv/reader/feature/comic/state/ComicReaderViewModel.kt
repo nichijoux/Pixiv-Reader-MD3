@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.ComicPage
 import com.pixiv.api.model.ComicReadEpisode
-import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.loadFailureMessage
 import com.pixiv.reader.core.network.comic.ComicPageLoader
 import com.pixiv.reader.core.network.comic.ComicRepository
