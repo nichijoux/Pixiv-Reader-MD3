@@ -2,103 +2,130 @@
 
 Pixiv Reader — Android (Kotlin + Jetpack Compose + Hilt + Room) 客户端。Windows 环境、命令行构建、无 Android Studio。
 
-## 模块架构（依赖方向硬约束）
-
-```
-app → feature/* → core/detail → core/data → core/network → core/database → core/common → lib:pixivapi
-                  core/detail → core/ui → core/network
-                  core/download → core/network + core/database + core/common
-                  core/comment → core/detail + core/ui + core/network + core/datastore + core/common
-                  core/ranking → core/ui + core/common
-                  core/datastore → core/common
-                  core/novel（解析与文档模型，被 core:network、feature:novel、feature:reader 依赖）
-```
-
-- **模块清单**（settings.gradle.kts）：`:app` + `:lib:pixivapi` + core（`common`/`network`/`data`/`detail`/`download`/`database`/`datastore`/`ui`/`novel`/`comment`/`ranking`）+ feature 16 个（`auth`/`home`/`discover`/`illust`/`viewer`/`novel`/`reader`/`user`/`bookmark`/`watchlist`/`notification`/`manga`/`follow`/`onboarding`/`fanbox`/`comic`）。
-- **feature 之间禁止互相依赖**；共享逻辑放 core 层。当前无 feature→feature、core→feature 项目边。
-- app 直接依赖 8 个 core（common/network/download/database/datastore/ui/comment/detail）。Feature 通过 `implementation` 声明实际使用的模块，`core:ui` 不再传递暴露 `core:network`，`core:network` 不再传递暴露 database、novel 和 common。运行 `checkModuleDependencies` 检查生产依赖方向和环路，该任务也接入 `:app:check`。
-- **业务数据层**：`core:data` 依赖 network、database 和 common。FeedRepository 协调首屏快照与刷新，SeriesRepository 分开缓存漫画和小说系列，IllustRepository、NovelRepository、UserRepository 处理作品和作者数据，DownloadRepository 负责下载记录、批次查询与导出状态观察。直接使用方为 core:detail 及 home、manga、novel、follow、user、viewer、watchlist。
-- **共享详情**：`core:detail` 的 `IllustViewModel`、`NovelViewModel` 分别通过 `IllustDetailUiState` 和 `NovelDetailUiState` 发布详情快照，共用 `DetailSelection` 隔离切换前后的请求结果。插画右栏 `IllustDetailPane` 在 core:detail，评论通过槽位注入，小说右栏保留在 feature:novel。
-- **下载模块**：`app`、`feature:bookmark`、`feature:discover`、`feature:novel`、`feature:user` 直接依赖 `core:download`。`core:detail` 通过 `core:network` 的 `IllustDownloadLauncher` / `NovelDownloadLauncher` 接口发起下载，小说导出实现保留在 `feature:novel`。WorkManager 持久化 Worker 全限定类名，迁入 `core:download` 的 Worker 沿用原包名以兼容升级前的任务。
-- **偏好、备份与系统集成**：`core:datastore` 将启动期读取拆入 `StartupPreferences`，备份序列化结构在 `PreferencesBackupSnapshot`（与 `feature:user/data/` 的 `BackupCodec` / `LocalDataBackupManager` 配合导出/导入本地 JSON 备份，不含登录态与设备路径）；`core:network/search/SauceNaoClient` 支撑 `feature:discover` 原生 SauceNAO 以图搜源；`app` 层集成应用锁与隐私防截屏（`app/.../security/AppLockOverlay` + `core:common/.../DeviceAuthSupport`）、WorkManager 定时换壁纸（`app/.../wallpaper/`）及桌面小组件（`app/.../widget/`）；`feature:user` 二级设置页由 `MeSettingsRoute` 按 `MeSettingsCategory` 7 类分派至独立 Section 文件，评论垃圾/正则过滤位于 `BlockedRoute`。
-- 历史残留目录（`core/model`、`feature/settings`、`feature/download`）已彻底删除；下载管理实现在 `feature:user`。
-- **`lib:pixivapi` 是 vendor 副本**（namespace `com.pixiv.api`，17 个文件）：改 API 只能在 `lib/pixivapi/`。包结构：`com.pixiv.api`（PixivApi 入口/Constants，含 `Pageable` 分页接口）、`.auth`（PixivOAuth/SessionManager）、`.model`（Models/WebModels/FanboxModels/ComicModels）、`.network`（Retrofit 接口 `AppApi`/`PixivWebApi`/`FanboxApi`/`ComicApi`、`PixivClient` 创建实例、`PixivNetwork` 代理与图床镜像配置、`Interceptors`/`TokenInterceptor`/`PixivLang`）。FANBOX 的 Retrofit 接口与数据模型在 vendor（`FanboxApi`/`FanboxModels`），但其专用 OkHttp 拦截器 / 无屏 WebView 桥 / 仓库 / Hilt 装配在 `core:network fanbox/` 包（FANBOX 走 cookie 体系，与 pixiv OAuth 独立）。
-- 含 ViewModel 的 Feature 使用 `pixiv.android.feature`。该约定插件统一应用 Compose、Hilt、KSP 和协程配置。UI、业务仓库、网络、DAO、DataStore 与解析器依赖由模块显式声明。约定插件位于 `build-logic`。
-- **排行榜通用组件（core:ranking 模块）**：`RankingList<T>`（ScrollableTabRow + HorizontalPager 滑动切段 + 三态 + 触底加载，`itemContent(T, rank)` slot）、`RankingBanner`/`RankingBannerSkeleton`（排行入口卡及骨架）、`RankingIllustSkeleton`、`RankingDateFilter`（日期筛选）、`RankingPagedViewModel<T>`（`core/ranking/state/`，`pages.getOrPut` 缓存/日期筛选/按 mode 重试与触底）、`RankingModeInfo`（同包）；插画/漫画/小说排行卡统一用 `core:ui IllustCard`（`rank` 参数渲染名次徽标）。mode 列表：漫画 5 段（day_manga/week/month/week_rookie/day_r18，`feature:manga/MangaRankingViewModel`）、小说 6 段（day/week/day_male/day_female/week_rookie/day_r18，`feature:novel/NovelRankingViewModel`）、插画 7 段（day/week/month/day_male/day_female/week_rookie/day_r18，`feature:manga/IllustRankingViewModel`）。**每段独立分页**：调用方传 `stateFor(mode) -> PagedState<T>`（VM 内 `pages.getOrPut` 缓存，数据驻留 VM）+ `onRetry(mode)`/`onLoadMore(mode)`；RankingList 每页只 collect 自己 mode 的 PagedState——已加载段滑动切回**不重复请求、无过渡动画**（AnimatedContent targetState 用该页自身内容三态）。
-
-## 核心机制
-
-- **i18n**：全项目用户可见文案必须走各模块 `res/values/strings.xml`（默认中文）+ `res/values-en/`（英文）+ `res/values-zh-rTW/`（繁体），Compose 用 `stringResource(R.string.x)`；跨模块共用 toast 文案已收敛到 core:common（`core_msg_*`，VM 侧 `import com.pixiv.reader.core.common.R as CoreR` 引用）。语言中性 token（AI/`xP`/`#tag`/`+N`）保留内联。应用内语言切换：`UserPreferences.appLanguage`（system/zh/zh-TW/en）+ `MainActivity.attachBaseContext` 同步读（`core:datastore.readAppLanguageSync`）→ `localeFor` → `Locale.setDefault` + `PixivLang.code = pixivLanguageCode(...)`（lib:pixivapi 网络语言头/`lang` 参数动态化）+ `createConfigurationContext` 覆盖；位于「我的 → 外观与显示」二级设置页（切换后 `activity.recreate()` 生效）。**注意**：`@ApplicationContext.getString` 跟随系统语言而非应用内覆盖，VM 持续展示型文案偶发语言不一致——可接受。`formatCount/formatCountForNovel`（core:common）已 locale-aware（zh 万/亿，en K/M/B），纯函数默认 `Locale.getDefault()`。
-- **图片 URL 必须走 `PixivRepository.imageClient` / `imageCalls`**（lib `PixivClient` 专用 OkHttp：`maxRequestsPerHost=12`、`ConnectionPool(16, 5min)`、对 pximg.net 注入 `Referer=https://app-api.pixiv.net/` 并按 `PixivNetwork.imageHost` 重写镜像域名，否则 403）。Coil 由 `PixivApp` 注入 `imageCalls`（支持网络配置变更后即时重建客户端），`PixivImage`/`AsyncImage` 自动带；需加载进度用 `PixivImage(showProgress=true)`（SubcomposeAsyncImage）。
-- **消息管线**：ViewModel 通知继承 `MessageViewModel`（core:ui/state，`Channel(BUFFERED)` 满时 `sendMessage` 挂起等待，`trySendMessage` 丢弃），UI 侧一行 `UiMessageEffect(viewModel.message, notificationHostState)`（core:ui，封装 getString + `MessageType→NotificationType` 映射；**LaunchedEffect 内不可调 stringResource**）。`UiMessage(@StringRes res, args, type=INFO)` 定义在 core:common，附 `loadFailureMessage(failure, reasonRes, fallbackRes)` 按异常有无原因选文案。
-- **剪贴板链接**：`PixivUrlParser.parse(text)`（core:common）从任意文本提取第一个 pixiv 小说/系列/插画/用户链接；评论草稿富文本经 `EmoteDraftCodec`（core:comment，sentinel 编解码 `(tag)` 与 `@提及`）与 `EmoteCommentField` 配合。
-- **Gson 经 lib:pixivapi 传递**，feature 层可直接 `Gson()`（如历史 payloadJson）。**Gson UnsafeAllocator 对缺失键字段给 null**——反序列化到 Kotlin 非空字段会 NPE，兜底必须 `.orEmpty()`（历史小说卡 NPE 崩溃的根因）。
-- **数据库**：`core/database` `PixivDatabase` **version=10**，9 实体：`BrowseHistoryEntity`、`DownloadEntryEntity`（**主键 targetType+targetId+format+scopeKey**，含 status/progress/width/height/seriesId/payloadJson/activeBatchId/authorId 等快照）、`DownloadProgressEntity`（在途进度与下载记录使用相同的四列主键，外键级联删除）、`SearchHistoryEntity`、`ReadingProgressEntity`（主键 `novelId + sourceKey`。在线 `sourceKey` 为空，本地用 `format:scopeKey`）、`ReadLaterEntity`（v4 新增，稍后再看）、`FeedSnapshotEntity`（v6 新增，信息流首屏快照）、`BatchDownloadEntity` / `BatchDownloadItemEntity`（v8 新增，用户批量下载双表）。Room 结构快照提交到 `core/database/schemas`，升级时同步扩展 `DatabaseMigrationTest`。迁移链 `MIGRATION_1_2`～`MIGRATION_9_10` 全部保留并在 DatabaseModule 注册（v2 加 payloadJson、v3 主键扩列重建表、v4 read_later、v5 pending_action、v6 feed_snapshot、v7 删 pending_action、v8 批量下载双表与在途归属列、v9 重建阅读进度表并保留旧记录、v10 新增下载进度表和历史及下载查询索引）；后续加实体/字段必须升 version 并接续写新 Migration（改主键需重建表搬迁数据，列定义须与实体逐列一致，Room 启动时校验 schema）。DAO 模式：**仅** Browse（`deleteByTarget`→upsert）与 Search（`deleteByKeyword`→upsert）是「先删旧再插」去重置顶；Download/Reading 不适用。小说下载条目按 scopeKey 区分单本（`""`）/整系列（`"series"`）/部分分册（`"partial"`），派生函数 `novelScopeKey(seriesId, chapterIds)` 在 `feature/novel/data/NovelExporter.kt`。
-- **历史/下载快照完整性**：`BrowseHistoryEntity.payloadJson` 存完整卡片数据（历史插画宽高、小说作者等），否则通用组件信息不全/图片裁剪中间。
-- **插画完整显示**：`IllustCard` 按 `illust.width/height` aspectRatio 显示；无宽高会固定高度 + Crop 裁剪中间——数据源需带宽高（历史/下载实体存 width/height）。
-- **离线小说缓存已移除（确认）**：无 `OfflineNovelRepository`、无 `filesDir/offline` 读取，阅读器在线直连网络（`NovelContentLoader` 缓存未命中时拉取并解析）；`PixivApp` 启动仅删除旧版 offline 残留目录。仍在的缓存：`feature/reader/data/ReaderChapterCache`（**进程级内存** LRU，按登录会话隔离，章节和系列目录各上限 6，进程结束失效，非离线缓存）、`NovelExporter` 断点缓存（`filesDir/Downloads/novels/.export_*`，`NovelDocumentCodec` **运行时在用**——encode 写 payloadJson、decode 恢复断点，并非「仅测试使用」）。
-- **本地 TXT/EPUB/MD 阅读**：下载管理传下载条目主键到 `local_reader/{novelId}/{format}?scope={scope}`。`ReaderViewModel` 从 Room 重开文件，调用 core:novel 的 `TxtNovelParser`/`EpubNovelParser`/`MarkdownNovelParser`。进程重建可按原路由恢复正文与独立进度。PDF/DOCX 走 `ACTION_VIEW`。
-- **主题**：`core/ui/theme/PixivReaderTheme(darkTheme = isSystemInDarkTheme(), dynamicColor = true)`（Android S+ 动态色，否则固定 Light/Dark token，之上启用 M3 Expressive）；`UserPreferences.themeMode`(0 跟随/1 浅色/2 深色，`core:common AppModes.ThemeMode`) 与 `dynamicColor`、`appFontScaleOverride`（跟随时保留平台字号缩放，自定义时应用偏好）由 `MainActivity` 收集生效。静态 `LightColors`/`DarkColors` 补齐真实 `secondary`/`secondaryContainer` 色阶与深色中性角色（不再强制镜像 `primary`）；扩展语义色收敛在 `PixivExtendedColors`（`LocalExtendedColors` / `MaterialTheme.extendedColors`，提供常规/黑底收藏红、成功绿及七色设置点缀的浅/深双档色值）。**「我的」页背景为主题色派生纵向渐变**（`primaryContainer` 40% alpha → `surface`，Scaffold 容器透明），分组卡 `MeGroupCard` 用 92% 不透明度 `surfaceContainer` 让渐变透出；设置行前置图标为 40dp 圆角方形容器（12dp 圆角、点缀色 12% 淡底 + 同色图标）、组内无分割线纯留白、可点行带按压缩放 + SELECT/TOGGLE 触觉。**彩色风格开关**：`UserPreferences.colorStyleEnabled`（默认 false = 纯 M3 单色）+ `LocalColorStyleEnabled`（`core:ui/theme/ColorStyle.kt`，`MainActivity` 依偏好注入）+ `resolveAccent(accent)`——**所有彩色组件必须经它取色**（开启时把七个设置点缀 token 映射到当前明暗双档色值，关闭时统一回退 `colorScheme.primary`）；`AccentIconBadge`/`AccentIconBadgeCircle`（`core:ui/component/input/`）是唯一图标徽标语汇（淡底同色图标，深色 18% / 浅色 12% alpha，替代此前 MeRowIcon/ConfirmDialog/DiscoverEntryCard/ReadLaterEmpty 四种并存写法），`EmptyBox` 可选 `accent` 默认 `Color.Unspecified` 保持中性；彩色点缀已铺开至详情页操作按钮与统计格、发现页五入口与筛选卡分组、阅读器设置六分组标题、用户主页统计四格、`SeriesBookCover`/`TagChip`/`UserAvatar`/`CreatorProfileCard`。**阅读器四套主题调色板独立，只在设置面板标题加彩色图标，正文/工具栏严禁引入主题色渐变或彩色底**。
-- **会话/网络**：`PixivRepository`（core:network，`api`/`webApi`/`imageClient`/`imageCalls` 与 `applyNetwork(NetworkSettings)`：持久化代理模式 system/http/socks、图床镜像域名并即时重建三套客户端；HTTP 调试日志脱敏 `Authorization`/`Cookie`）；`NetworkSettings.probeTargets()` 对 API/OAuth/图床执行结构化匿名探测（延迟、403 与细分异常分类）；`MmkvSessionStore` 按 UID 分槽存储多账号并自动迁移旧单账号数据；`SessionRepository`（`activeUid`/`isLoggedIn`、PKCE OAuth、Refresh Token 登录、多账号切换与登出；切换账号时经 `DownloadAccountGuard` 中止旧账号后台下载、清理网页 Cookie 与会话缓存，Retrofit 入队固定 `SessionSnapshot` 防止串号）；`NetworkMonitor`（`isOnline: StateFlow<Boolean>`）；`AppUpdateChecker`（按 `UserPreferences.updateChannel` 正式版/预发布版查询 GitHub Releases；自动检查在 `MainActivity` LaunchedEffect，手动入口在「关于与更新」设置页，支持按设备 ABI 应用内流式下载 APK 并经 `FileProvider` 调起安装）。
-- **下载通知**：系统侧由 `app/.../download/DownloadNotificationManager` + `DownloadNotificationArt` + `DownloadNotificationActionReceiver` 提供下载进度/完成/失败通知与 Android 16 实况胶囊（`POST_PROMOTED_NOTIFICATIONS` + `ProgressStyle` 分段进度/圆形进度环/通知栏取消与直达下载页）；应用内由 `app/.../DownloadCompletionNotifier`（@Singleton）订阅 `DownloadEntryDao.observeActiveStatuses()` 和 `BatchDownloadDao.observeNotificationBatches()`。普通任务离开在途集合时按完整主键回查终态。进入 done/failed 时按订阅情况发 `SharedFlow<UiMessage>` 或系统通知，首次快照和恢复旧小说文件时不重复提醒。批次按运行代次汇总通知，`MainActivity` 收集事件到 `NotificationHost`。
-- **评论竖切（core:comment 模块）**：UI 在 `core/comment/ui/`（`CommentListContent` 可嵌入评论块、`CommentPane` 右栏 pane、`CommentListRoute` 全屏页 `comments/{type}/{targetId}`、`CommentInput`+`EmoteCommentField` 输入栏、`PixivEmojiTag` 表情渲染），状态在 `core/comment/state/`（`CommentListViewModel`：`type`/`targetId` 取自 SavedStateHandle，`commentsPaged: PagedState<Comment>` + 回复树/贴纸/草稿 StateFlow），草稿编解码在 `core/comment/data/`（`EmoteDraftCodec`）。宿主：评论路由页（novel/illust 共用）、排行右栏 `IllustDetailPane`（评论 UI 经 `comments` 槽位参数注入，core:detail 不反向依赖 core:comment）、小说详情右栏 `NovelDetailPane`；FANBOX 的只读评论区在 feature:fanbox（Fanbox 数据模型，不属本竖切）。
-- **排行分页**：`PagedState<T>`（core:ui/state，全项目通用；`items/isLoading/isLoadingMore/hasMore/error` + next_url 游标 + generation 防过期请求；`loadInitial/loadMore/reset`）+ 基类 `RankingPagedViewModel<T>(modes)`（core:ranking/state；`pages.getOrPut` 缓存、`stateFor`、`onPageSelected` 仅首次加载、`retry`/`loadMore` 按 mode 分派，`loadInitialFor` 抽象由子类实现；父类构造不预载——子类字段尚未初始化）。
-- **COMIC 竖切（pixiv COMIC，comic.pixiv.net）**：数据层在 `core:network comic/` 包（`ComicHeaderInterceptor` WAF 头三件套：浏览器 UA + `Referer` comic.pixiv.net + `X-Requested-With: pixivcomic`，缺浏览器 UA 一律 403；`ComicRepository.fetchReadEpisode` 阅读两步流 = viewer 页 HTML 正则提取 `__NEXT_DATA__` 的随机 salt → `X-Client-Hash=SHA256(time+salt)` 签名调 `read_v4`；`ComicViewerSaltParser`/`ComicGridUnscrambler` 纯函数可单测；`ComicPageLoader` 正文图直下——CDN `img-comic.pximg.net` 需 `Referer` + 每页 `x-cobalt-thumber-parameter-gridshuffle-key` 头，下载后按 XorShift128+逐行 Fisher–Yates 置换去扰（gridsize 实测 32，`STATIC_KEY` 硬编码常量），还原 JPEG 落盘 `cacheDir/comic_pages/{episodeId}/`）；Retrofit `ComicApi` + `ComicModels` 在 vendor（baseUrl `https://comic.pixiv.net/`，`/api/app/` 下 v5/v2/v4/v8 端点已 2026-09 实测钉死；搜索是页号翻页无 next_url，VM 合成占位游标适配 PagedState）；UI 在 feature:comic（`ComicHomeRoute` 更新/排行双页签、`ComicWorkDetailRoute`、`ComicReaderRoute` 沉浸竖向滚动 + 单页重试、`ComicSearchRoute`）。**免费内容无需登录**（Me 页 COMIC 条目直达原生，不做 FANBOX 式登录分流）；付费章节（sales_type≠free）v1 锁定提示，`ComicHeaderInterceptor` 的 CookieManager 现取通道为二期 WebView 登录预留；封面 CDN `public-img-comic.pximg.net` 的 Referer 已在 vendor `ImageInterceptor` 按域名特判。
-
-## 通用组件（core:ui，优先复用）
-
-- **card**：`IllustCard`（瀑布流卡：原比例封面 + 收藏/AI/页码/动图/下载进度）、`IllustWaterfallGrid` 配合 `NovelCard` + `NovelCardData`（core:common 下沉，ui 侧 typealias；字段 id/title/coverUrl/authorId/authorName/authorAvatarUrl/publishDate/seriesTitle/seriesId/favoriteCount/wordCount/tags/isFavorite）、`SeriesCard` + `SeriesCardData`、`SeriesBookCover`（无封面图书图标）、`RankingIllustCard`（名次徽标大图卡）、`UserAvatar`（URL null 首字母圆）、`ProfileHeader` + `ProfileHeaderData`（工厂 `from(user)`）、`CreatorProfileCard` + `CreatorProfile`、`UserPreviewToProfile`、`NovelToCardData`（ui re-export）、`rankColor`（internal，1/2/3 金橙灰）。
-- **list**：`LoadMoreItem`（尾部可见即分页，加载中转圈）+ `loadMoreFooter()`（LazyList/Staggered 双扩展，收敛 `if(hasMore) item("load_more")` 壳）、`PagedFeed`（五流 collect + feedPhase 三态门槛容器）、`DatePickerMillis`（M3 DatePicker UTC 契约换算）。排行榜列表组件（`RankingList`/`RankingBanner` 等）已迁至 core:ranking。
-- **detail**：`IllustDetailContent` + `IllustDetailStrings`（文案参数化，详情路由与排行右栏共用；收藏统计格可点击跳转作品收藏用户页）、`IllustDetailPane`（位于 core:detail，右栏评论 UI 经 `comments` 槽位注入）、`IllustPagePager`/`IllustInfoSection`/`IllustRelatedSection`、`IllustDetailSkeleton`（整页骨架，深链/无 seed 兜底）与 `IllustInfoSkeleton`（仅信息区，供合并链路加载期占位）；`IllustBrowseSessionStore`（进程级一次性横滑上下文暂存，供列表点入详情页启用左右横滑切图，配合 `IllustViewModel` 12 项 LRU 详情缓存与 `HeroSeedStore.activate` 同步返回锚点）。
-- **内容过滤与多选**：`ContentFilterConfig`（core:common）+ `LocalContentFilter`（core:ui，`MainActivity` 依 `UserPreferences.hideR18`/`hideAi` 注入），在 `IllustWaterfallGrid` / `RankingList` / `NovelPagedList` / `FollowFeed` / `IllustDetailContent` 相关作品流统一过滤并在整页被滤空时受限自动补拉；`SelectionBatchBar`（core:ui）配合 `IllustCard`/`IllustWaterfallGrid` 多选态与 `IllustDownloadEnqueuer`（core:download）支持收藏夹/搜索页多选批量下载；插画下载经 `IllustDownloadConfigProvider` + `IllustGalleryExporter` 按命名模板（`IllustFileNameTemplate`）与按画师分目录设置同步导出至 `Pictures/PixivReader[/画师名_ID]/`。
-- **hero 过渡（`core/ui/.../detail/HeroTransition.kt`）**：`HeroSeedStore`（进程级种子暂存，卡片点击 `seed` → 详情 `consume` 即删 → `DisposableEffect` clear 兜底）、`LocalSharedTransitionScope` + `LocalNavAnimatedVisibilityScope`（双 CompositionLocal 下发，core:ui 不依赖 navigation-compose）、`Modifier.heroBoundsModifier(key)`（卡片/详情组件内部消费，页面层零透传；bounds 用固定 200ms tween 与路由 spring 解耦）、`illustCoverKey(id)`/`novelCoverKey(id)`、`HeroSeedCover`（加载期占位封面）。**铁律**：hero 元素必须由详情页的单一容器独占且恒组合（数据未到时用 seed 占位、同一容器原地转真图）——用 loading/content 互斥子树分别挂同 key 会让 SharedTransition 重播进入动画（表现为「闪现」）。插画/小说两条链路已按此改造。
-- **feedback**：`UiMessageEffect`、`StatusViews`（`LoadingBox`/`ErrorBox`/`EmptyBox` 三态）、`Notification`（`NotificationHostState` + `LocalNotificationHostState` + `rememberNotificationHostState` + `NotificationHost`：根 `MainActivity` 在右上角安全区统一渲染、子页局部宿主自动退让；最多堆叠 3 条、同内容去重置顶、常规 2.6s / 带动作 4.2s 自动消失、支持点击或右滑关闭；随主题明暗与动态取色采用 `surfaceContainerHigh` + `onSurface` + 语义色描边，`expandVertically`/`shrinkVertically` 禁用默认裁剪并将淡入淡出、位移与 `6.dp` 圆角投影合入同一 `graphicsLayer` 防止投影截断）、`Skeleton`（`skeletonPulseColor`/`SkeletonBlock`/`RankingBannerSkeleton`）、`PixivHaptics`（触觉语义门面：`HapticCue` 枚举 SELECT/TOGGLE/SUCCESS/GESTURE_START + per-cue 100ms 节流门 + `rememberHapticCue()` 绑定 LocalView；API 30 以下常量降级 VIRTUAL_KEY；接线点：收藏成功、Tab 切换、评论发送、下拉刷新）。
-- **image**：`PixivImage`（全项目图片入口，走 imageClient）、`ZoomableImage`（telephoto 捏合/双击缩放）、`UgoiraPlayer`/`UgoiraCardPlayer`（动图双缓冲逐帧播放）。
-- **input**：`AccentIconBadge` / `AccentIconBadgeCircle`（彩色图标徽标：淡底 + 同色图标，`accent` 经 `resolveAccent`，深色 18% / 浅色 12% alpha；参数 `size`/`cornerRadius`/`iconSize` 可调，Circle 版圆角自动取 `size/2`；**全 App 唯一图标徽标语汇**）、`SettingsCardItem`（数据驱动设置卡条目；卡片本体由各设置页自组装；含 `accent: Color` 前置图标点缀色，`Color.Unspecified` 由渲染侧回退 primary）、`VerticalActionButton`（竖排操作钮；`accent` 未激活图标点缀色 + `activeIconTint` 激活态语义色）、`ConfirmDialog` + `ConfirmDialogVariant`（危险/警告确认框）、`PillSegmentedRow`（iOS 风胶囊分段：轨道 `surfaceContainerLow/High` + 明暗自适应滑块 `surfaceContainerHighest/surface`，滑块偏移走 `fastSpatialSpec`，`optionEnabled` 映射禁用态，点击发 SELECT 触觉；**全项目 14 处分段统一口径，M3 `SegmentedButton` 不再直接使用**）、`PixivTextField`（全项目统一输入框：Tonal 填底 + `AppShapes.card`/`pill` 圆角 + 外置静态标签 + 聚焦柔描边，内置 `showClear`/`isPassword`，**不再直接使用裸 M3 `OutlinedTextField`/`TextField`**）、`SegmentedButtonLabel`（分段单行缩字标签，14sp→9sp 步进 + 省略号兜底，防长文案换行撑高轨道；可传 `color`/`fontWeight` 覆盖选中态样式，`Color.Unspecified` 沿用 `LocalContentColor`）、`pressScale`（按压弹簧缩放修饰器：`Modifier.pressScale(pressedScale=0.97f)` 自建 source / 带 `MutableInteractionSource` 重载复用点击手势的 source，走 `fastSpatialSpec`；IllustCard/NovelCard/SeriesCard 根容器已挂——排名卡已并入 IllustCard 的 `rank` 参数；「我的」页设置行 `MeRow` 亦已挂）。评论输入（`CommentInput`/`EmoteCommentField`）与表情渲染（`PixivEmojiTag`）已迁至 core:comment。
-- **layout**：`SectionTitle`/`SectionSpacer`（全 App 统一分组标题：默认 labelMedium + onSurfaceVariant、左 4dp 底 6dp，可选 `icon`/`accent` 渲染 20dp 彩色图标徽标、`style`/`color` 供页面级分区提级使用；`SectionSpacer` 为 20dp 分组间距。由 feature:user 我的页下沉至 core:ui，MeRoute / 发现筛选面板 / 阅读器设置面板共用）、`AdaptiveNavScaffold` + `AdaptiveNavItem`（Compact = 覆盖式双样式自绘底栏：`BottomNavBarStyle.DOCKED` 贴边栏 / `FLOATING_CAPSULE` 悬浮胶囊，带滚动自动显隐 `BottomBarAutoHideController` 与 `LocalNavBarBottomPadding` 恒定底部净空；共用 `NavBarSliderState` 与容器层统一手势，支持整栏唯一滑块点按弹性位移与按住横滑 1:1 跟手、半途停留预览、两端橡胶阻尼、跨项微触觉、松手按速度弹簧吸附及绘制期 Oklab 颜色插值；Medium+ = 左 `WideNavigationRail`）、`DetailActionBottomBar`（详情页双风格自动隐藏操作栏）、`AdaptiveContentBox`（平板居中限宽 MAX_CONTENT_WIDTH_DP=760）、`AdaptiveContentTitle`、`currentWindowSizeClass`（core:common `WindowSizeClass` 分类：<600 Compact / <840 Medium / 否则 Expanded）、`FullscreenImageRoute`（黑底单图全屏）。
-- **下拉菜单**：全项目 `DropdownMenu` 统一 `shape = AppShapes.large`（16dp）+ `containerColor = surfaceContainerHigh`（高圆角浮层，抬一层容器色），新增菜单沿用。
-- **grid**：`IllustWaterfallGrid`（自适应列数瀑布流 + header + 触底分页；条目挂 `animateItem` 实现进场淡入与排序/刷新平滑重排）、`IllustWaterfallSkeleton`。
-- **骨架屏**（首载占位，全部基于 `Skeleton.kt` 的 `skeletonPulseColor` + `SkeletonBlock`，形状由调用方 `.clip(AppShapes.xxx)` 决定）：`IllustWaterfallSkeleton`、`RankingIllustSkeleton`/`RankingBannerSkeleton`（core:ranking）、`IllustDetailSkeleton`/`IllustInfoSkeleton`（core:ui/detail）、`NovelFeedSkeleton` + `NovelCardSkeleton`/`NovelDetailSkeleton` + `NovelInfoSkeleton`（feature:novel）、`NovelSearchSkeleton`（feature:discover）、`FollowFeedListSkeleton`、`CommentSkeleton`（core:comment）、`ComicHomeSkeleton`（feature:comic）、`FanboxPostSkeleton`（feature:fanbox）。四态判定统一收敛在 `feedPhase()`（`FeedPhase.kt`）；骨架化只需替换 `FeedPhase.LOADING` 分支内容，判定逻辑不动。阅读器（小说/COMIC）与数据量小的页面仍用 `LoadingBox` 转圈。
-- **theme**：`PixivReaderTheme`；`Color.kt`（MD3 token + 语义色 ViewerScrim/FavoriteRed/SuccessGreen/PixivBlue + 设置点缀色组 `SettingAccent*`（Violet/Blue/Teal/Green/Amber/Orange/Pink，装饰层不参与主题角色）+ 阅读器四主题色）、`ExtendedColors.kt`（`PixivExtendedColors` / `LocalExtendedColors` / `MaterialTheme.extendedColors`，浅/深双档业务语义色）、`Type.kt`（Typography）、`Shapes.kt`（`AppShapes`）、`Dimens.kt`（`Spacing` + `Sizes`）、`Durations.kt`（仅固定时长：普通通知 2600ms / 带动作通知 4200ms / 骨架脉冲 1000ms——**过渡类动画不在此定义**，统一走 `MotionScheme.expressive()`）、`Motion.kt`（导航过渡 token：`pixivNavEnter`/`pixivNavExit`/`pixivNavPopEnter`/`pixivNavPopExit` 路由级轻量位移+淡入，`pixivTabFadeIn`/`pixivTabFadeOut` Tab 级纯 fade；均为普通函数接收 `MotionScheme` 参数，因 NavHost transition lambda 非组合上下文）、`ColorStyle.kt`（`LocalColorStyleEnabled` + `resolveAccent`）。**M3 容器角色**（surfaceContainerLowest~Highest / surfaceDim / surfaceBright / surfaceTint / inverseSurface / inverseOnSurface / inversePrimary）已在静态 LightColors/DarkColors 逐项显式定义（由种子色派生），替代 M3 基线默认紫灰。
-
-## 导航约定
-
-- 顶层路由在 `app/.../navigation/PixivNavGraph.kt` 注册（FANBOX 与 COMIC 子图分别拆入 `FanboxGraph.kt` / `ComicGraph.kt`，双栏槽位见 `PaneSlots.kt`）。详情、系列、用户、查看器和阅读器的类型化路由见 `Destinations.kt`，`@SerialName` 和属性名须兼容原路径与 SavedStateHandle。跳转动作见 `AppNavigator.kt`，其他路径仍用 `ROUTE_*`：`auth`、`add_account`、`main`（底部 5 Tab 壳：首页/漫画/小说/关注/我的，`MainShell.rememberTabs` 定义，通过 `KeepAliveTabContainer` + `TabScopedHost` 按需访问保活并独立管理 `ViewModelStore` / 生命周期与 `LocalHeroMorphEnabled`）、`illust/{illustId}`、`illust_bookmark_users/{illustId}`、`viewer/{illustId}?page={page}`、`novel/{novelId}`、`comments/{type}/{targetId}`、`reader/{novelId}?toEnd={toEnd}`、`local_reader/{novelId}/{format}?scope={scope}`、`user/{userId}`、`user_bookmarks/{userId}`、`user_following/{userId}`、`novel_series/{seriesId}`、`illust_series/{seriesId}`、`pixivision`、`user_ranking`、`ai_ranking`、`era_ranking`、`wallpaper_ranking`、`reverse_search?uri={uri}`、`history`、`bookmarks`、`watchlist`、`read_later`、`notifications`、`notification_group/{groupId}?title={title}`、`blocked`、`downloads`、`manga_ranking`、`illust_ranking`、`novel_ranking`、`image_preview?url={url}&title={title}`、`fanbox_home`、`fanbox_post/{postId}`、`fanbox_web?url={url}&title={title}`、`comic_home`、`comic_work/{workId}`、`comic_reader/{episodeId}`、`comic_search`、`settings/{category}`（`MeSettingsCategory` 7 个分类二级设置页：appearance/browse/network/privacy/desktop_wallpaper/storage/about）。**除 `main` 外全部为全屏路由（隐藏底部导航）；MainShell 内 discover_tab 手机端隐藏底栏、平板端侧栏常驻**。
-- **启动链路**：未登录（`activeUid <= 0L`）→ `auth`（OAuth PKCE / Refresh Token / 账号切换）→ 已登录 → `main`（切换账号时 `activeUid` 变化重建返回栈）；首次进入主壳时由 `feature:onboarding AppTourHost`（基于 `svenjacobs/reveal`）直接在真实主界面上展示 driver.js 风格聚光灯分步引导（完成后写 DataStore，且「关于与更新」支持重看）。`PixivNavGraph(activeUid, onboardingComplete, onCompleteOnboarding, onLogout, ...)`。
-- **深链 scheme `pixiv://`**：`illust/{id}`、`novel/{id}`、`reader/{id}`、`user/{id}`、`downloads`；OAuth 回调 `pixiv://account/login`（MainActivity + Manifest）。Android `ACTION_SEND` 文本走 `PixivUrlParser`（系列链接进入 `novel_series/{seriesId}`），`image/*` 进入 `reverse_search?uri={uri}`。
-- **内层 Tab 无法直达顶层路由**——用回调链 `PixivNavGraph → MainShell → feature`（`onOpenUser`/`onOpenReader`/`onOpenIllust`/`onOpenNovel`/`onOpenSeries`/`onOpenComments` 等），全在顶层统一接线。
-- 跨 Tab 传搜索词：`main?search={search}` + `MainShell.pendingSearch`（State 单次消费）+ `DiscoverRoute.initialQuery`；阅读器章节切换用 `popUpTo<ReaderDestination>{inclusive=true}` 替换栈（`?toEnd=true` 定位末尾）。
-- **返回安全**：栈底时 `safeBack` 静默忽略（防快速操作连点把 startDestination 弹出，导致空栈 + 过渡竞态）。
-- **导航过渡**：外层 `PixivNavGraph` 取自 `core:ui theme/Motion.kt`，详情 Hero 与阅读器有独立过渡。主 Tab 通过 `MainShell.KeepAliveTabContainer` 保活，常规切换在淡入淡出时叠加 4% 进入和 3% 退出位移。搜索 Hero 入口保持纯淡入淡出。
-- 新增全屏页 = 顶层路由定义 + `PixivNavGraph` 接线（含回调链上抛）。
-
-## 精简与性能原则
-
-- **最小可行结构**：动手前先做减法，禁止照搬参考页面的样板壳（一次性 enum/data class、无意义拆文件、只用一次的薄封装）；同类 UI 项用数据驱动循环，重复字段与请求路径第一时间抽公共辅助函数。
-- **优先复用资源与组件**：新增 `strings.xml` 条目前先查同模块与 `core:common`/`core:ui` 既有键（如保存、重置、清空、测试中）；品牌名、协议名与语言原生名（如 `English`/`日本語`/`简体中文`）直接内联，不为语言中性 token 造三语重复条目。
-- **热路径零多余开销**：复用 `OkHttpClient`/`Gson`/`Regex` 等重对象，禁止按次请求重复 `newBuilder().build()` 或 `Gson()`；能单次请求完成的协议（如 POST 长文本）不写分片串行往返；配置校验与规范化前置到保存点，运行期直接消费已校验状态。
-- **交卷前自审删冗**：改动完成后先审 diff 行数与新增资源数，主动删去冗余包装、重复分支和多余文案。
-
-## 注释规范
-
-- 默认不写注释，优先用清晰命名表达意图；**禁止**为自解释代码、逐行步骤、`private`/`internal` 简单封装写注释，**禁止**机械套写 `@param` / `@return 无返回值`。
-- 仅在代码本身无法看出以下信息时写简短中文注释（1~3 行，说明 Why 而非 What）：
-  - 反直觉实现、历史踩坑或不能被「误优化」的约束；
-  - 外部协议/WAF/签名/安全边界与隐式跨文件契约（生命周期、线程、单位/公式、单次消费语义）；
-  - 跨模块公共 API 的非显而易见边界或抛错条件。
-- 修改代码时必须同步修正或删除已失效的旧注释；触及存量文件时，顺手清理改动范围内的冗余样板注释。
-
 ## 文件修改规则（重要）
 
 - **txt/md/json/yaml/xml/csv 等文本文件禁止 shell 改写**，用 edit/write 工具。
 - 代码注释用中文；命名按 `数据层 / 状态 / UI` 分包。
 - 改文件前先 read；不整文件重写。
+- 先查调用方，只改任务相关内容，保留用户改动。未经要求不升级依赖、不改签名配置。
+- 清理时核对反射、注入、资源、测试与历史兼容入口。禁止用 `@Suppress` 掩盖问题，或为通过构建删除测试、削弱断言。
+- 本文件只保留规则、关键入口和兼容约束。修改后用 `(Get-Item AGENTS.md).Length` 检查 UTF-8 字节数，控制在 16,000 字节以内。
+
+## 构建与验证
+
+在项目根目录使用 PowerShell 和 JDK 21。按需检查，见 `.github/workflows/android-checks.yml`。
+
+```powershell
+.\gradlew.bat checkModuleDependencies :app:compileDebugKotlin
+.\gradlew.bat testDebugUnitTest
+python -B scripts/check_android_sources.py
+.\gradlew.bat lintDebug --continue --max-workers=3
+git diff --check
+```
+
+- 单模块测试如 `.\gradlew.bat :core:ui:testDebugUnitTest`。设备测试需测试设备或模拟器，打包成功不能代替运行结果。
+- 交付时说明已验证的范围、失败或未执行的检查。
+
+## 模块架构（依赖方向硬约束）
+
+```
+app → feature/* → core（app 也可直接依赖 core）
+detail → data、ui、network、database、common
+data、download → network、database、common
+comment → detail、ui、network、datastore、common
+ranking → ui、common    ui → network、common
+network → database、novel、common、lib:pixivapi
+database、datastore → common → lib:pixivapi
+```
+
+- 模块以 `settings.gradle.kts` 为准。`core:novel` 供 network、小说与阅读器解析文档。**禁止 feature 互依、core 依赖 feature 和循环依赖**。共享逻辑下沉 core，`checkModuleDependencies` 已接入 `:app:check`。
+- 含 ViewModel 的 feature 使用 `pixiv.android.feature`（`build-logic` 统一 Compose、Hilt、KSP、协程）。按实际使用显式声明 `implementation`，不要通过 `core:ui` 导出 network，或通过 network 导出 database、novel、common。
+- `core:data` 协调首屏快照、刷新及业务数据。漫画和小说系列分开缓存。`core:detail` 通过 `DetailSelection` 隔离切换前后的请求，用各自的 UiState 发布详情快照。
+- `IllustDetailPane` 在 `core:detail`，`NovelDetailPane` 在 `feature:novel`。评论经槽位注入，禁止 detail 反向依赖 comment。评论列表、回复、贴纸和输入框归 `core:comment`，草稿用 `EmoteDraftCodec` 保留表情和提及。FANBOX 只读评论留在对应 feature。
+- **API 接口和模型只改 vendor `lib/pixivapi/`**。FANBOX、COMIC 专用拦截器、仓库、WebView 桥和 Hilt 装配放 `core:network`，界面放各自 feature。
+
+## 核心机制
+
+### 国际化、状态与分页
+
+- 可见文案用模块 `res/values/`（简中）、`values-en/`、`values-zh-rTW/`、`values-ja/`，四套资源同步维护。源码检查脚本仅比较英文、繁中和默认键，日文另行核对。公共提示用 `core:common` 的 `core_msg_*`（导入 `R as CoreR`）。
+- Compose 用 `stringResource`，禁止在 `LaunchedEffect` 内调用。`@ApplicationContext` 可能跟随系统语言。`appLanguage` 支持 system/zh/zh-TW/en/ja，切换后重建 Activity。保持 `attachBaseContext` 同步读取、资源 Locale、`PixivLang.code` 和数字格式化一致。
+- 通知继承 `MessageViewModel`，通过 `UiMessage` 和 `UiMessageEffect` 传递资源 ID、参数和类型。缓冲区满时 `sendMessage` 挂起，`trySendMessage` 可丢弃。失败原因用 `loadFailureMessage`。
+- `PagedState<T>` 保留 next_url 游标和 generation 防过期覆盖。`core:ranking` 按 mode 独立缓存、重试、翻页。`RankingPagedViewModel` 父类构造时不预载，首次选中才加载。`RankingList` 每页仅收集自己的 `stateFor(mode)`，切回已加载段不重复请求、不重播动画。
+- 列表、排行、关注、小说及详情相关作品统一使用 `LocalContentFilter` 过滤 R18/AI，整页滤空时有界补拉。收藏和搜索多选复用 `SelectionBatchBar` 与 `IllustDownloadEnqueuer`。
+
+### 网络、会话与系统集成
+
+- **图片走 `PixivRepository.imageClient` / `imageCalls`**，保证 pximg Referer 和镜像重写。Coil 由 `PixivApp` 注入，优先 `PixivImage`，显示进度传 `showProgress=true`。普通 pximg 请求保留 `Referer=https://app-api.pixiv.net/`。`applyNetwork` 保存代理和镜像后即时重建客户端。探测用 `probeTargets()`，日志脱敏 Authorization、Cookie 和登录凭据。
+- `SessionRepository` 管理 PKCE、Refresh Token、账号切换和登出。`MmkvSessionStore` 按 UID 隔离并兼容旧单账号。Retrofit 入队固定 `SessionSnapshot`。切换账号时中止旧账号下载并清理网页 Cookie 和会话缓存，Worker 经 `DownloadAccountGuard` 校验归属。
+- FANBOX 独立使用 Cookie。COMIC 免费章节无需登录，付费章节保持锁定。保留专用请求头、站点与 CDN 区分、正文加载与单页重试。搜索按页号分页，适配 `PagedState`。
+- `StartupPreferences` 负责启动读取。备份变更同步 `PreferencesBackupSnapshot`、`BackupCodec` 和 `LocalDataBackupManager`，**不导出登录态和设备路径**。设置按 `MeSettingsCategory` 分派。应用锁、防截屏、自动壁纸、桌面组件由 app 集成。
+- `AppUpdateChecker` 区分正式和预发布通道，按设备 ABI 选包，流式下载后经 `FileProvider` 调起安装。
+
+### Room 与快照
+
+- `PixivDatabase` 当前 v10。保留 `MIGRATION_1_2` 至 `MIGRATION_9_10` 及 `DatabaseModule` 注册。改实体或字段必须升版、接续迁移、提交 `core/database/schemas` 并扩展 `DatabaseMigrationTest`。改主键需重建表并搬迁数据，列定义与实体逐列一致。
+- 浏览历史、搜索历史和稍后再看用 `replaceTop` 先删旧再插以去重置顶。下载和阅读进度不能套用此模式。
+- `payloadJson` 保留完整卡片快照，含作者和插画宽高。`IllustCard` 按原比例显示，历史与下载数据不得丢失尺寸。`NovelCardData` 和 `Novel.toCardData()` 直接从 `core:common` 的 `model` 包导入。**Gson 反序列化旧记录时非空字段也可能为 null**，保留字段名、混淆保护和 `.orEmpty()` 等兜底。
+
+### 下载与阅读
+
+- 界面层禁止直接操作 `WorkManager`。`core:detail` 通过 network 的 `IllustDownloadLauncher` / `NovelDownloadLauncher` 发起下载。调度在 `core:download`，小说导出留在 `feature:novel`。**保留 WorkManager 持久化的 Worker 全限定类名**。插画按命名模板和画师分目录偏好同步导出到 `Pictures/PixivReader/`。
+- `DownloadEntryEntity` 与 `DownloadProgressEntity` 共用四列主键 `targetType + targetId + format + scopeKey`，进度外键级联删除。`novelScopeKey` 区分单本（空串）、整系列（series）和部分分册（partial）。
+- `DownloadCompletionNotifier` 观察在途任务和批次，普通任务离开集合后按完整主键回查终态，批次按运行代次汇总。首次快照、恢复旧文件不重复提醒。按订阅情况分发应用内或系统通知，保留取消、直达下载页及 Android 16 实况通知。
+- 在线小说由 `NovelContentLoader` 拉取解析，禁止恢复旧 `filesDir/offline` 读取。`ReaderChapterCache` 是按会话隔离的进程内 LRU。保留 `NovelExporter` 的 `.export_*` 断点及运行时使用的 `NovelDocumentCodec`。
+- 本地下载用 `LocalReaderDestination` 传主键，从 Room 重开文件。阅读进度按 `novelId + sourceKey` 隔离，在线键为空，本地用 `format:scopeKey`，部分分册可附正文摘要。续读保留并校验完整 `resumeKey`，摘要不进入下载主键。
+- 外部文档走 `LocalDocumentDestination`，按文档指纹记录位置。TXT/EPUB/MD 使用 `core:novel` 解析器，下载的 PDF/DOCX 走 `ACTION_VIEW`。保持进程重建后可恢复。
+
+## 通用组件（core:ui，优先复用）
+
+| 场景 | 统一入口与约束 |
+| --- | --- |
+| 顶栏、布局 | `BackTopAppBar`、`BackIconButton`、`SectionTitle`、`SectionSpacer`、`AdaptiveContentBox`（平板限宽 760dp）、`AdaptiveContentTitle` |
+| 卡片、网格 | `IllustCard`、`NovelCard`、`SeriesCard`、`SeriesBookCover`、`UserAvatar`、`ProfileHeader`、`CreatorProfileCard`、`IllustWaterfallGrid`。排名徽标传 `rank` |
+| 分页与排行 | `PagedFeed`、`loadMoreFooter()`、`LoadMoreItem`。排行用 `core:ranking` 的 `RankingList`、`RankingBanner`、`RankingDateFilter`。日期换算遵守 `DatePickerMillis` 的 UTC 契约 |
+| 状态与骨架 | `LoadingBox`、`ErrorBox`、`EmptyBox`。复用 `skeletonPulseColor`、`SkeletonBlock` 和已有骨架，只替换 `feedPhase()` 的 LOADING 分支。阅读器及小页面用 `LoadingBox` |
+| 图片与详情 | `PixivImage`、`ZoomableImage`、`UgoiraPlayer`、`UgoiraCardPlayer`、`FullscreenImageRoute`。详情与右栏共用 `IllustDetailContent` 和 `IllustDetailStrings` |
+| 输入与分段 | 用 `PixivTextField`、`PillSegmentedRow` 和单行缩字的 `SegmentedButtonLabel`。禁止直接用 M3 `TextField`、`OutlinedTextField`、`SegmentedButton` |
+| 设置与操作 | `SettingsCardItem`、`VerticalActionButton`、`ConfirmDialog`。`DropdownMenu` 统一 `AppShapes.large` 和 `surfaceContainerHigh` |
+| 触觉与按压 | `rememberHapticCue()` / `PixivHaptics` 按语义节流。`Modifier.pressScale` 必须与点击手势共用 `MutableInteractionSource` |
+| 通知 | 根 `NotificationHost` 在右上安全区统一渲染，子页复用宿主并退让。同内容去重置顶，最多 3 条，支持点击或右滑关闭 |
+
+### 主题与动效
+
+- `MainActivity` 应用明暗模式、动态色和字号偏好，跟随时保留系统缩放。`PixivReaderTheme` 使用 M3 Expressive，Android S+ 可用动态色。静态 Light/Dark 显式定义容器、反色与独立 secondary 色阶。
+- 字体、形状和尺寸复用 `Typography`、`AppShapes`、`Spacing`、`Sizes`，业务语义色用 `MaterialTheme.extendedColors`。**所有彩色点缀经 `resolveAccent` 取色**，`LocalColorStyleEnabled` 默认关闭回退 primary，开启按明暗映射。徽标只用 `AccentIconBadge` / `AccentIconBadgeCircle`（浅色 12%、深色 18% 淡底）。`EmptyBox` 默认中性。
+- 「我的」页使用 `primaryContainer` 40% → `surface` 纵向渐变、透明 Scaffold、92% 不透明度 `surfaceContainer` 分组卡。设置行图标容器 40dp、圆角 12dp，组内留白无分割线，可点行有按压缩放及 SELECT/TOGGLE 触觉。
+- **阅读器四套调色板独立，仅设置面板标题可用彩色图标，正文与工具栏严禁主题色渐变或彩色底。**
+- `Durations.kt` 只放通知、骨架等固定时长。过渡统一用 `MotionScheme.expressive()` 和 `Motion.kt`。Hero bounds 单独用 200ms tween，与路由 spring 解耦。
+- `core:ui` 不依赖 navigation-compose。经 `LocalSharedTransitionScope` 和 `LocalNavAnimatedVisibilityScope` 提供作用域，组件内部用 `heroBoundsModifier`。`HeroSeedStore` 点击 seed、详情 consume 即删、销毁 clear 兜底。
+- **同一 Hero key 由详情页单一容器持续持有**。先显示 seed 再原地切真图，禁止在 loading/content 互斥子树重复挂载。`IllustBrowseSessionStore` 一次性传递横滑上下文，`HeroSeedStore.activate` 同步更新锚点。插画、小说分别用 `illustCoverKey`、`novelCoverKey`，避免同 ID 串用。
+
+## 导航约定
+
+- 顶层注册在 `PixivNavGraph.kt`，子图见 `FanboxGraph.kt` / `ComicGraph.kt`，双栏槽位见 `PaneSlots.kt`。类型化路由见 `Destinations.kt`，保持 `@SerialName`、参数名、已有路径及 `SavedStateHandle` 兼容。其余用 `ROUTE_*`。
+- 新全屏页须定义路由、注册并接通回调。通过 `PixivNavGraph → MainShell → feature` 下发跳转回调，顶层用 `AppNavigator.kt` 接线。栈底 `safeBack` 忽略返回，避免连点弹空。
+- `activeUid <= 0L` 进入 auth，否则进入 main。切换账号重建返回栈。首次主界面用 `AppTourHost` 实景引导，完成写 DataStore，关于页支持重看。
+- 仅 main 显示主导航。`AdaptiveNavScaffold` 按 600/840dp 划分 Compact、Medium、Expanded。手机支持贴边与悬浮底栏，发现页隐藏底栏，Medium+ 常驻左侧栏。保留 `BottomBarAutoHideController`、`LocalNavBarBottomPadding` 恒定净空、`NavBarSliderState` 单滑块及统一手势（跟手预览、边缘阻尼、跨项触觉、速度吸附、Oklab 插值）。详情用 `DetailActionBottomBar`。
+- `MainShell` 五个 Tab 用 `KeepAliveTabContainer` 和 `TabScopedHost` 按需保活，各自管理 ViewModelStore、生命周期和 `LocalHeroMorphEnabled`。常规切换淡入淡出加轻位移，搜索 Hero 纯淡入淡出。详情与阅读器保留独立过渡。
+- 跨 Tab 搜索经 `main?search={search}`、`pendingSearch` 和 `DiscoverRoute.initialQuery` 单次消费。换章用 `popUpTo<ReaderDestination> { inclusive = true }` 替换栈，`toEnd=true` 定位末尾。
+- 保持 `pixiv://` 的 illust、novel、series、reader、user、downloads 及 `pixiv://account/login` 回调兼容。`ACTION_SEND` 文本用 `PixivUrlParser` 提取首个支持的链接，图片进入 `reverse_search`，搜源用 `SauceNaoClient`。
+
+## 精简与性能原则
+
+- **最小可行结构**。避免一次性 enum/data class、无意义拆文件和单次薄封装。相似 UI 用数据驱动，抽取重复字段和请求逻辑。
+- 新增资源前查同模块、`core:common` 和 `core:ui`。品牌、协议、语言原名及 AI、xP、#tag、+N 等中性标记可内联。
+- 复用 OkHttpClient、Gson、Regex，热路径禁止逐次构造或 `newBuilder().build()`。可单次完成的请求不串行分片。配置在保存时校验和规范化。
+- 交付前检查 diff 和新增资源，清除冗余包装、重复分支、无用导入和文案。
+
+## 注释规范
+
+- 默认用命名表达意图，禁止逐行、自解释、简单 `private` / `internal` 封装注释和机械的 `@param` / `@return`。
+- 只用 1～3 行中文解释代码难以表达的原因，如历史陷阱、协议与安全边界、生命周期、线程、单位、单次消费、公共 API 边界或异常。
+- 修改时同步修正或删除失效注释，清理改动范围内的样板说明。
 
 ## Git
 
-- 提交前自查：`:app:compileDebugKotlin` + 相关单测。
-- **`git add` 与 `git commit` 必须分开执行**（同一命令链会争 `index.lock`）。
-- **提交信息须分成多行**（避免单行过长导致 GitHub 显示异常）：首行 `feat:`/`fix:`/`docs:` 等简短中文标题（≤50 字），空一行后分点列出本轮改动摘要与验证结果（可用多段 `-m` 传入）。
-- **`CHANGELOG.md` 更新口径**（同步作为 GitHub Release 发布说明与包内离线更新日志来源）：
-  - **正式版（`vX.Y.Z`）**：必须总结**上一个正式版 tag（跳过 `-alpha`/`-beta`/`-rc`）到当前 `HEAD`**的完整差异，合并该周期所有预览版的最终改动，**严禁只写与上一个预览版之间的差量**；撰写前以 `git log <上一正式版tag>..HEAD` 核对全量变更。
-  - **预发布版（`-alpha.N`/`-beta.N`/`-rc.N`）**：按**上一个 tag 到当前 `HEAD`**的差异汇总，说明本轮预览新增与改动。
+- 提交前运行 `:app:compileDebugKotlin` 与相关单测。**`git add` 和 `git commit` 分开执行**，避免争用 `index.lock`。
+- 提交信息必须多行。首行用 `feat:` / `fix:` / `docs:` 等加简短中文标题（≤50 字），空一行后分点写改动摘要和验证结果。
+- `CHANGELOG.md` 同时用于 GitHub Release 和包内日志。正式版 `vX.Y.Z` 先用 `git log <上一正式版tag>..HEAD` 核对完整周期，跳过 alpha/beta/rc 标签选基线，合并所有预览改动，严禁只写最近预览版差量。预发布版按上一个 tag 到 HEAD 汇总。
