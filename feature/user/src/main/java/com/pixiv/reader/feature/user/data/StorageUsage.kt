@@ -20,8 +20,17 @@ internal data class StorageUsage(
     val fonts: Long,
     val other: Long,
     val reclaimable: Long,
+    val cache: Long = 0L,
 ) {
-    val total get() = downloads + checkpoints + orphaned + databases + fonts + other
+    /** 本地下载（已登记下载 + 仍在进行的受保护断点），与 [reclaimable] 互斥。 */
+    val downloadBytes: Long get() = (downloads + checkpoints + orphaned - reclaimable).coerceAtLeast(0L)
+
+    /** 数据库、自定义字体与其他应用私有数据。 */
+    val appDataBytes: Long get() = databases + fonts + other
+
+    val userDataTotal: Long get() = downloads + checkpoints + orphaned + databases + fonts + other
+
+    val total: Long get() = userDataTotal + cache
 }
 
 internal fun storageSize(bytes: Long): String = if (bytes < 1024) "$bytes B" else formatFileSize(bytes)
@@ -40,7 +49,11 @@ internal fun clearCacheFiles(dir: File) {
     if (failed) throw IOException("Incomplete cache cleanup")
 }
 
-internal suspend fun measureStorage(dataDir: File, downloads: DownloadUsage): StorageUsage {
+internal suspend fun measureStorage(
+    dataDir: File,
+    downloads: DownloadUsage,
+    cacheDir: File = File(dataDir, "cache"),
+): StorageUsage {
     val root = dataDir.toPath()
     val excluded = setOf(root.resolve("cache"), root.resolve("code_cache"), root.resolve("files/Downloads"))
     val databases = root.resolve("databases")
@@ -73,6 +86,7 @@ internal suspend fun measureStorage(dataDir: File, downloads: DownloadUsage): St
             throw exc
         }
     })
+    val cache = cacheBytes(cacheDir)
     return StorageUsage(
         downloads = downloads.downloads,
         checkpoints = downloads.checkpoints,
@@ -81,5 +95,6 @@ internal suspend fun measureStorage(dataDir: File, downloads: DownloadUsage): St
         fonts = fontBytes,
         other = otherBytes + downloads.other,
         reclaimable = downloads.reclaimable,
+        cache = cache,
     )
 }

@@ -13,16 +13,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,11 +36,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.ui.component.layout.SectionSpacer
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.feature.user.R
-import com.pixiv.reader.core.ui.theme.SettingAccentAmber
+import com.pixiv.reader.feature.user.data.StorageUsage
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentGreen
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
@@ -76,6 +74,8 @@ internal fun rememberExportDirName(novelExportDir: String): String {
 @Composable
 internal fun MeSystemSection(
     novelExportDir: String,
+    storage: LoadState<StorageUsage>,
+    storageRefreshing: Boolean,
     cacheSize: String,
     imageCacheLimit: ImageCacheLimit,
     illustFolderByAuthor: Boolean,
@@ -86,9 +86,10 @@ internal fun MeSystemSection(
     onSetIllustFolderByAuthor: (Boolean) -> Unit,
     onOpenIllustFileNameTemplate: () -> Unit,
     onOpenFileNameTemplate: () -> Unit,
+    onRefreshStorage: () -> Unit,
+    onCleanUnused: (StorageUsage) -> Unit,
     onSetImageCacheLimit: (ImageCacheLimit) -> Unit,
     onClearCache: () -> Unit,
-    storageBusy: Boolean,
     backupBusy: Boolean = false,
     onExportBackup: (Uri) -> Unit = {},
     onRequestImportBackup: (Uri) -> Unit = {},
@@ -209,40 +210,16 @@ internal fun MeSystemSection(
         }
 
         SectionSpacer()
-        SectionTitle(
-            text = stringResource(R.string.me_settings_group_storage_cache),
-            icon = Icons.Filled.Storage,
-            accent = SettingAccentTeal,
+        StorageOverview(
+            state = storage,
+            cacheSize = cacheSize,
+            imageCacheLimit = imageCacheLimit,
+            onRefresh = onRefreshStorage,
+            onClearCache = onClearCache,
+            onClean = onCleanUnused,
+            onSetImageCacheLimit = onSetImageCacheLimit,
+            refreshing = storageRefreshing,
         )
-        MeGroupCard {
-            val cacheLimitOptions = listOf(
-                ImageCacheLimit.MB_256 to R.string.me_cache_limit_256mb,
-                ImageCacheLimit.MB_512 to R.string.me_cache_limit_512mb,
-                ImageCacheLimit.GB_1 to R.string.me_cache_limit_1gb,
-                ImageCacheLimit.GB_2 to R.string.me_cache_limit_2gb,
-            )
-            MeDropdownRow(
-                icon = Icons.Filled.Storage,
-                title = stringResource(R.string.me_cache_limit),
-                currentValue = stringResource(cacheLimitOptions.first { it.first == imageCacheLimit }.second),
-                options = cacheLimitOptions,
-                accent = SettingAccentBlue,
-                onSelect = onSetImageCacheLimit,
-            )
-            MeRow(
-                icon = Icons.Filled.DeleteSweep,
-                title = stringResource(R.string.me_clear_cache),
-                subtitle = stringResource(R.string.me_cache_size, cacheSize),
-                subtitleMaxLines = 1,
-                accent = SettingAccentAmber,
-                trailing = {
-                    TextButton(onClick = onClearCache, enabled = !storageBusy) {
-                        Text(stringResource(R.string.me_clear), color = MaterialTheme.colorScheme.error)
-                    }
-                },
-                onClick = if (storageBusy) null else onClearCache,
-            )
-        }
 
         SectionSpacer()
         SectionTitle(

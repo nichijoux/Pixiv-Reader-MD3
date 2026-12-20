@@ -303,12 +303,14 @@ internal fun <T> MeDropdownRow(
     currentValue: String,
     options: List<Pair<T, Int>>,
     accent: Color = Color.Unspecified,
+    subtitle: String? = null,
     onSelect: (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     MeRow(
         icon = icon,
         title = title,
+        subtitle = subtitle,
         accent = accent,
         trailing = {
             Box {

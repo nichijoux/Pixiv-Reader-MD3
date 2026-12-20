@@ -65,7 +65,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.common.ui.WindowSizeClass
@@ -78,7 +77,6 @@ import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.UpdateReleaseDialog
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
-import com.pixiv.reader.core.ui.component.layout.SectionSpacer
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
@@ -146,6 +144,7 @@ fun MeSettingsRoute(
     val followSortMode by viewModel.followSortMode.collectAsStateWithLifecycle()
     val cacheSize by viewModel.cacheSize.collectAsStateWithLifecycle()
     val storage by viewModel.storage.collectAsStateWithLifecycle()
+    val storageRefreshing by viewModel.storageRefreshing.collectAsStateWithLifecycle()
     val novelFileNameTemplate by viewModel.novelFileNameTemplate.collectAsStateWithLifecycle()
     val novelFileNameTemplateSeries by viewModel.novelFileNameTemplateSeries.collectAsStateWithLifecycle()
     val novelExportDir by viewModel.novelExportDir.collectAsStateWithLifecycle()
@@ -229,17 +228,6 @@ fun MeSettingsRoute(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = contentPadding,
             ) {
-                if (activeCategory == MeSettingsCategory.STORAGE) {
-                    item(key = "storage_overview") {
-                        StorageOverview(
-                            state = storage,
-                            cacheSize = cacheSize,
-                            onRefresh = viewModel::refreshStorage,
-                            onClean = viewModel::clearUnused,
-                        )
-                        SectionSpacer()
-                    }
-                }
                 item(key = activeCategory.routeValue) {
                     when (activeCategory) {
                         MeSettingsCategory.TRANSLATION -> MeTranslationSection(
@@ -352,6 +340,8 @@ fun MeSettingsRoute(
 
                         MeSettingsCategory.STORAGE -> MeSystemSection(
                             novelExportDir = novelExportDir,
+                            storage = storage,
+                            storageRefreshing = storageRefreshing,
                             cacheSize = cacheSize,
                             imageCacheLimit = imageCacheLimit,
                             illustFolderByAuthor = illustFolderByAuthor,
@@ -377,9 +367,10 @@ fun MeSettingsRoute(
                             onSetIllustFolderByAuthor = viewModel::setIllustFolderByAuthor,
                             onOpenIllustFileNameTemplate = { activeDialog = SettingsDialog.ILLUST_FILE_NAME_TEMPLATE },
                             onOpenFileNameTemplate = { activeDialog = SettingsDialog.FILE_NAME_TEMPLATE },
+                            onRefreshStorage = viewModel::refreshStorage,
+                            onCleanUnused = viewModel::clearUnused,
                             onSetImageCacheLimit = viewModel::setImageCacheLimit,
-                            onClearCache = { activeDialog = SettingsDialog.CLEAR_CACHE },
-                            storageBusy = storage is LoadState.Loading,
+                            onClearCache = viewModel::clearCache,
                             backupBusy = backupBusy,
                             onExportBackup = viewModel::exportBackup,
                             onRequestImportBackup = { uri ->
@@ -406,17 +397,6 @@ fun MeSettingsRoute(
     }
 
     when (activeDialog) {
-        SettingsDialog.CLEAR_CACHE -> ConfirmDialog(
-            title = stringResource(R.string.me_cache_clear_title),
-            message = stringResource(R.string.me_cache_clear_message),
-            confirmText = stringResource(R.string.me_clear),
-            onConfirm = {
-                viewModel.clearCache()
-                activeDialog = null
-            },
-            onDismiss = { activeDialog = null },
-        )
-
         SettingsDialog.ILLUST_FILE_NAME_TEMPLATE -> IllustFileNameTemplateDialog(
             initialTemplate = illustFileNameTemplate,
             folderByAuthor = illustFolderByAuthor,
@@ -560,7 +540,6 @@ private fun SettingsPanes(
 }
 
 private enum class SettingsDialog {
-    CLEAR_CACHE,
     ILLUST_FILE_NAME_TEMPLATE,
     FILE_NAME_TEMPLATE,
     IMPORT_BACKUP,

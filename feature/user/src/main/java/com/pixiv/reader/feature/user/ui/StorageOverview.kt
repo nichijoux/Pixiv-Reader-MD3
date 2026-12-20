@@ -13,14 +13,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.LoadState
+import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
@@ -38,10 +45,9 @@ import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.LocalColorStyleEnabled
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
-import com.pixiv.reader.core.ui.theme.SettingAccentGreen
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
-import com.pixiv.reader.core.ui.theme.SettingAccentViolet
+import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.resolveAccent
 import com.pixiv.reader.feature.user.R
@@ -52,9 +58,22 @@ import com.pixiv.reader.feature.user.data.storageSize
 internal fun StorageOverview(
     state: LoadState<StorageUsage>,
     cacheSize: String,
+    imageCacheLimit: ImageCacheLimit,
     onRefresh: () -> Unit,
+    onClearCache: () -> Unit,
     onClean: (StorageUsage) -> Unit,
+    onSetImageCacheLimit: (ImageCacheLimit) -> Unit,
+    refreshing: Boolean = false,
 ) {
+    val usage = (state as? LoadState.Content)?.data
+    val busy = state is LoadState.Loading || refreshing
+    var activeDialog by remember(usage) { mutableStateOf<StorageDialog?>(null) }
+
+    // 重新扫描或清理开始后立即关闭旧快照的确认框，防止误操作过期数据。
+    LaunchedEffect(busy) {
+        if (busy) activeDialog = null
+    }
+
     Row(verticalAlignment = Alignment.CenterVertically) {
         SectionTitle(
             text = stringResource(R.string.storage_title),
@@ -62,91 +81,167 @@ internal fun StorageOverview(
             accent = SettingAccentTeal,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onRefresh, enabled = state !is LoadState.Loading) {
-            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.storage_refresh))
+        IconButton(onClick = onRefresh, enabled = !busy) {
+            if (refreshing && usage != null) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(Sizes.s18),
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.storage_refresh))
+            }
         }
     }
     MeGroupCard {
         when (state) {
-            LoadState.Loading -> LoadingBox(Modifier.height(Spacing.lg * 7))
+            LoadState.Loading -> LoadingBox(Modifier.height(Spacing.lg * 6))
             is LoadState.Error -> ErrorBox(stringResource(R.string.storage_scan_failed), onRefresh)
-            is LoadState.Content -> {
-                val usage = state.data
-                StorageBreakdown(usage, cacheSize)
-                val size = storageSize(usage.reclaimable)
-                var confirm by remember(usage) { mutableStateOf(false) }
-                if (usage.reclaimable > 0L) {
-                    MeRow(
-                        icon = Icons.Filled.DeleteSweep,
-                        title = stringResource(R.string.storage_clean),
-                        subtitle = stringResource(R.string.storage_reclaimable, size),
-                        accent = SettingAccentOrange,
-                        trailing = { MeArrowTrailing() },
-                        onClick = { confirm = true },
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.storage_no_unused),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
-                    )
-                }
-                if (confirm) {
-                    ConfirmDialog(
-                        title = stringResource(R.string.storage_clean),
-                        reserveActionSpace = true,
-                        bodyContent = {
-                            Text(
-                                text = stringResource(R.string.storage_confirm, size),
-                                modifier = Modifier.verticalScroll(rememberScrollState()),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        },
-                        confirmText = stringResource(R.string.me_clear),
-                        onConfirm = {
-                            confirm = false
-                            onClean(usage)
-                        },
-                        onDismiss = { confirm = false },
-                    )
-                }
-            }
+            is LoadState.Content -> StorageBreakdown(state.data)
         }
+
+        val displayCacheSize = usage?.let { storageSize(it.cache) } ?: cacheSize
+        val actionColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+        MeRow(
+            icon = Icons.Filled.DeleteSweep,
+            title = stringResource(R.string.me_clear_cache),
+            subtitle = stringResource(R.string.me_cache_size, displayCacheSize),
+            subtitleMaxLines = 1,
+            accent = SettingAccentAmber,
+            trailing = {
+                TextButton(
+                    onClick = { activeDialog = StorageDialog.CLEAR_CACHE },
+                    enabled = !busy,
+                    colors = actionColors,
+                ) {
+                    Text(stringResource(R.string.me_clear))
+                }
+            },
+            onClick = if (busy) null else {
+                { activeDialog = StorageDialog.CLEAR_CACHE }
+            },
+        )
+
+        val reclaimableBytes = usage?.reclaimable ?: 0L
+        val canCleanUnused = !busy && usage != null && reclaimableBytes > 0L
+        val unusedSubtitle = when {
+            usage != null && reclaimableBytes > 0L ->
+                stringResource(R.string.storage_reclaimable, storageSize(reclaimableBytes))
+            usage != null -> stringResource(R.string.storage_no_unused)
+            state is LoadState.Loading -> stringResource(R.string.me_cache_calculating)
+            else -> stringResource(R.string.storage_scan_failed)
+        }
+        MeRow(
+            icon = Icons.Filled.CleaningServices,
+            title = stringResource(R.string.storage_clean),
+            subtitle = unusedSubtitle,
+            subtitleMaxLines = 1,
+            accent = SettingAccentOrange,
+            trailing = {
+                TextButton(
+                    onClick = { activeDialog = StorageDialog.CLEAR_UNUSED },
+                    enabled = canCleanUnused,
+                    colors = actionColors,
+                ) {
+                    Text(stringResource(R.string.storage_clean_action))
+                }
+            },
+            onClick = if (canCleanUnused) {
+                { activeDialog = StorageDialog.CLEAR_UNUSED }
+            } else {
+                null
+            },
+        )
+
+        val cacheLimitOptions = listOf(
+            ImageCacheLimit.MB_256 to R.string.me_cache_limit_256mb,
+            ImageCacheLimit.MB_512 to R.string.me_cache_limit_512mb,
+            ImageCacheLimit.GB_1 to R.string.me_cache_limit_1gb,
+            ImageCacheLimit.GB_2 to R.string.me_cache_limit_2gb,
+        )
+        MeDropdownRow(
+            icon = Icons.Filled.Storage,
+            title = stringResource(R.string.me_cache_limit),
+            subtitle = stringResource(R.string.me_cache_limit_desc),
+            currentValue = stringResource(cacheLimitOptions.first { it.first == imageCacheLimit }.second),
+            options = cacheLimitOptions,
+            accent = SettingAccentBlue,
+            onSelect = onSetImageCacheLimit,
+        )
+    }
+
+    when (activeDialog) {
+        StorageDialog.CLEAR_CACHE -> ConfirmDialog(
+            title = stringResource(R.string.me_cache_clear_title),
+            message = stringResource(R.string.me_cache_clear_message),
+            confirmText = stringResource(R.string.me_clear),
+            onConfirm = {
+                activeDialog = null
+                onClearCache()
+            },
+            onDismiss = { activeDialog = null },
+        )
+
+        StorageDialog.CLEAR_UNUSED -> usage?.takeIf { it.reclaimable > 0L }?.let { snapshot ->
+            val size = storageSize(snapshot.reclaimable)
+            ConfirmDialog(
+                title = stringResource(R.string.storage_clean),
+                reserveActionSpace = true,
+                bodyContent = {
+                    Text(
+                        text = stringResource(R.string.storage_confirm, size),
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmText = stringResource(R.string.storage_clean_action),
+                onConfirm = {
+                    activeDialog = null
+                    onClean(snapshot)
+                },
+                onDismiss = { activeDialog = null },
+            )
+        }
+
+        null -> Unit
     }
 }
 
 @Composable
-private fun StorageBreakdown(usage: StorageUsage, cacheSize: String) {
+private fun StorageBreakdown(usage: StorageUsage) {
     val sections = listOf(
-        Triple(R.string.storage_downloads, usage.downloads, SettingAccentBlue),
-        Triple(R.string.storage_orphans, usage.orphaned, SettingAccentOrange),
-        Triple(R.string.storage_checkpoints, usage.checkpoints, SettingAccentAmber),
-        Triple(R.string.storage_databases, usage.databases, SettingAccentTeal),
-        Triple(R.string.storage_fonts, usage.fonts, SettingAccentViolet),
-        Triple(R.string.storage_other, usage.other, SettingAccentGreen),
+        Triple(R.string.storage_cache, usage.cache, SettingAccentAmber),
+        Triple(R.string.storage_downloads, usage.downloadBytes, SettingAccentBlue),
+        Triple(R.string.storage_reclaimable_label, usage.reclaimable, SettingAccentOrange),
+        Triple(R.string.storage_app_data, usage.appDataBytes, SettingAccentTeal),
     )
     val colorful = LocalColorStyleEnabled.current
     val colors = sections.mapIndexed { index, (_, _, accent) ->
-        resolveAccent(accent).copy(alpha = if (colorful) 1f else 1f - index * 0.13f)
+        resolveAccent(accent).copy(alpha = if (colorful) 1f else 1f - index * 0.22f)
     }
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg).padding(top = Spacing.lg),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.lg)
+            .padding(top = Spacing.lg, bottom = Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         Text(
-            text = stringResource(R.string.storage_user_data, storageSize(usage.total)),
+            text = stringResource(R.string.storage_total_usage, storageSize(usage.total)),
             style = MaterialTheme.typography.titleLarge,
         )
         Text(
-            text = stringResource(R.string.storage_scope, cacheSize),
+            text = stringResource(R.string.storage_scope),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xs)
-                .height(Spacing.md).clip(AppShapes.pill).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = Spacing.xs)
+                .height(Spacing.md)
+                .clip(AppShapes.pill)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
             sections.forEachIndexed { index, (_, bytes) ->
                 if (bytes > 0) Box(Modifier.weight(bytes.toFloat()).fillMaxHeight().background(colors[index]))
@@ -163,4 +258,9 @@ private fun StorageBreakdown(usage: StorageUsage, cacheSize: String) {
             }
         }
     }
+}
+
+private enum class StorageDialog {
+    CLEAR_CACHE,
+    CLEAR_UNUSED,
 }

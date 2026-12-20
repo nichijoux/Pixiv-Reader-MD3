@@ -215,6 +215,8 @@ class MeViewModel @Inject constructor(
 
     private val _storage = MutableStateFlow<LoadState<StorageUsage>>(LoadState.Loading)
     internal val storage = _storage.asStateFlow()
+    private val _storageRefreshing = MutableStateFlow(false)
+    val storageRefreshing: StateFlow<Boolean> = _storageRefreshing.asStateFlow()
     private var storageJob: Job? = null
     private var downloadsSnapshot: DownloadUsage? = null
 
@@ -398,7 +400,11 @@ class MeViewModel @Inject constructor(
 
     private fun updateStorage(action: (suspend () -> Unit)? = null) {
         if (storageJob?.isActive == true) return
-        _storage.value = LoadState.Loading
+        val hasContent = _storage.value is LoadState.Content
+        if (!hasContent) {
+            _storage.value = LoadState.Loading
+        }
+        _storageRefreshing.value = true
         downloadsSnapshot = null
         storageJob = viewModelScope.launch {
             try {
@@ -409,15 +415,23 @@ class MeViewModel @Inject constructor(
                 } catch (_: Exception) {
                     sendMessage(UiMessage(R.string.storage_clean_failed, type = com.pixiv.reader.core.common.MessageType.ERROR))
                 }
-                readCacheSize()
                 val snapshot = downloadStorage.scan()
-                val usage = withContext(Dispatchers.IO) { measureStorage(appContext.dataDir, snapshot) }
+                val usage = withContext(Dispatchers.IO) {
+                    measureStorage(appContext.dataDir, snapshot, appContext.cacheDir)
+                }
+                _cacheSize.value = storageSize(usage.cache)
                 downloadsSnapshot = snapshot
                 _storage.value = LoadState.Content(usage)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                _storage.value = LoadState.Error()
+                if (hasContent) {
+                    sendMessage(UiMessage(R.string.storage_scan_failed, type = com.pixiv.reader.core.common.MessageType.ERROR))
+                } else {
+                    _storage.value = LoadState.Error()
+                }
+            } finally {
+                _storageRefreshing.value = false
             }
         }
     }
