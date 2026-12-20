@@ -1,7 +1,6 @@
 package com.pixiv.reader.core.database.dao
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -44,9 +43,6 @@ interface BrowseHistoryDao {
         upsert(entity)
     }
 
-    @Delete
-    suspend fun delete(entity: BrowseHistoryEntity)
-
     @Query("SELECT * FROM browse_history WHERE targetType = :type ORDER BY viewedAt DESC, id DESC")
     suspend fun getByType(type: String): List<BrowseHistoryEntity>
 
@@ -81,7 +77,4 @@ interface BrowseHistoryDao {
 
     @Query("DELETE FROM browse_history WHERE targetType = :type")
     suspend fun clearByType(type: String)
-
-    @Query("DELETE FROM browse_history")
-    suspend fun clearAll()
 }

@@ -1,7 +1,6 @@
 package com.pixiv.reader.core.database.dao
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -19,10 +18,6 @@ data class ReadLaterTargetRow(
 interface ReadLaterDao {
     @Query("SELECT targetType, targetId, addedAt AS timestamp FROM read_later")
     suspend fun latestTimestamps(): List<TargetTimestamp>
-
-
-    @Query("SELECT * FROM read_later ORDER BY addedAt DESC")
-    fun observeAll(): Flow<List<ReadLaterEntity>>
 
     @Query("SELECT targetType, targetId FROM read_later")
     fun observeAllTargets(): Flow<List<ReadLaterTargetRow>>
@@ -53,9 +48,6 @@ interface ReadLaterDao {
         upsert(entity)
     }
 
-    @Delete
-    suspend fun delete(entity: ReadLaterEntity)
-
     @Query("SELECT * FROM read_later WHERE targetType = :type")
     suspend fun getByType(type: String): List<ReadLaterEntity>
 
@@ -71,7 +63,4 @@ interface ReadLaterDao {
 
     @Query("DELETE FROM read_later WHERE targetType = :type")
     suspend fun clearByType(type: String)
-
-    @Query("DELETE FROM read_later")
-    suspend fun clearAll()
 }

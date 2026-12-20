@@ -21,12 +21,6 @@ object CommentSpamFilter {
     // 同一可见字符连续重复 18 次以上视为刷屏
     private val REPEATED_CHAR_REGEX = Regex("""(\S)\1{17,}""")
 
-    fun shouldFilter(
-        text: String?,
-        filterSpam: Boolean,
-        customRules: List<String>,
-    ): Boolean = compile(filterSpam, customRules)(text)
-
     /** 同一规则快照复用匹配器，避免逐条评论重复编译正则。 */
     fun compile(filterSpam: Boolean, customRules: List<String>): (String?) -> Boolean {
         val rules = customRules.mapNotNull { raw ->

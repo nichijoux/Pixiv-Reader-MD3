@@ -133,7 +133,6 @@ class UserPreferences @Inject constructor(
     val appLanguage: Flow<String> = pref(KEY_APP_LANGUAGE, AppLanguage.SYSTEM)
     val disclaimerAcceptedVersion: Flow<Int> = pref(KEY_DISCLAIMER_ACCEPTED_VERSION, 0)
     val appearanceSetupComplete: Flow<Boolean?> = data.map { it[KEY_APPEARANCE_SETUP_COMPLETE] }.distinctUntilChanged()
-    val onboardingComplete: Flow<Boolean> = pref(KEY_ONBOARDING_COMPLETE, false)
     val illustDetailTourComplete: Flow<Boolean> = pref(KEY_ILLUST_DETAIL_TOUR_COMPLETE, false)
     val novelDetailTourComplete: Flow<Boolean> = pref(KEY_NOVEL_DETAIL_TOUR_COMPLETE, false)
     val viewerGestureHintComplete: Flow<Boolean> = pref(KEY_VIEWER_GESTURE_HINT_COMPLETE, false)

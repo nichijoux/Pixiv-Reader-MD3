@@ -51,7 +51,7 @@ class ComicRepository @Inject constructor(
                     Log.w(TAG, "viewer 页 HTTP ${response.code}, episodeId=$episodeId")
                     return@use null
                 }
-                response.body?.string()
+                response.body.string()
             }
         }.getOrElse {
             Log.w(TAG, "viewer 页请求失败, episodeId=$episodeId: $it")

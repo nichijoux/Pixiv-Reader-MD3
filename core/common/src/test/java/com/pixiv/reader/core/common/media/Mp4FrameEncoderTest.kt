@@ -7,6 +7,8 @@ import org.junit.Test
 
 class Mp4FrameEncoderTest {
 
+    private fun rgbIntToYuv(pixel: Int) = IntArray(3).also { rgbIntToYuvInto(pixel, it) }
+
     @Test
     fun `黑色映射到 limited range 下限`() {
         val yuv = rgbIntToYuv(0xFF000000.toInt())

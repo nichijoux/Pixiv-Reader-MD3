@@ -19,7 +19,7 @@ class ComicHeaderInterceptor : Interceptor {
 
         val builder = request.newBuilder()
             .header("Origin", COMIC_ORIGIN)
-            .header("Referer", "$COMIC_ORIGIN/")
+            .header("Referer", COMIC_URL)
             .header("X-Requested-With", X_REQUESTED_WITH)
             .header("Accept", "application/json")
             .header("User-Agent", PixivConstants.WEB_USER_AGENT)
@@ -30,20 +30,11 @@ class ComicHeaderInterceptor : Interceptor {
     companion object {
         private const val COMIC_HOST = "comic.pixiv.net"
 
-        const val COMIC_ORIGIN = "https://comic.pixiv.net"
+        private const val COMIC_ORIGIN = "https://$COMIC_HOST"
+        const val COMIC_URL = "$COMIC_ORIGIN/"
+        private const val X_REQUESTED_WITH = "pixivcomic"
 
-        const val COMIC_URL = "https://comic.pixiv.net/"
-
-        const val COMIC_API_BASE = "https://comic.pixiv.net/"
-
-        const val X_REQUESTED_WITH = "pixivcomic"
-
-        /** WebView 站内白名单：含 accounts.pixiv.net 以保证登录回跳留在 App 内拿到登录态。 */
-        fun isAllowedWebHost(host: String?): Boolean =
-            host != null && (host == "comic.pixiv.net" || host == "accounts.pixiv.net")
-
-        /** 现取 WebView 全局 CookieManager 中的 COMIC Cookie；组件未初始化时返回 null。 */
-        fun currentCookie(): String? =
+        private fun currentCookie(): String? =
             runCatching { CookieManager.getInstance().getCookie(COMIC_ORIGIN) }.getOrNull()
     }
 }

@@ -94,16 +94,22 @@ object AppUpdateVersion {
 
     /** 远程解析失败或版本不高于本地时返回 false（宁可漏报不误报）。 */
     fun isNewer(local: String, remoteTag: String): Boolean {
-        val cmp = compare(remoteTag, local) ?: return false
-        return cmp > 0
+        val remote = parse(remoteTag) ?: return false
+        val installed = parse(local) ?: return false
+        return remote > installed
     }
 
-    internal fun isValidTag(tag: String) = parse(tag) != null
-
-    internal fun compare(a: String, b: String): Int? {
-        val va = parse(a) ?: return null
-        val vb = parse(b) ?: return null
-        return va.compareTo(vb)
+    internal fun latest(releases: Sequence<AppRelease>): AppRelease? {
+        var best: AppRelease? = null
+        var highest: ParsedVersion? = null
+        for (release in releases) {
+            val version = parse(release.tagName) ?: continue
+            if (highest == null || version > highest) {
+                highest = version
+                best = release
+            }
+        }
+        return best
     }
 
     fun isPrereleaseTag(tag: String): Boolean = parse(tag)?.isPrerelease == true
@@ -176,13 +182,6 @@ class AppUpdateChecker internal constructor(
     private data class CachedApiResponse(
         val etag: String,
         val release: AppRelease?,
-    )
-
-    private data class AtomReleaseEntry(
-        val tagName: String,
-        val title: String,
-        val body: String,
-        val htmlUrl: String,
     )
 
     private val apiCache = ConcurrentHashMap<UpdateChannel, CachedApiResponse>()
@@ -342,9 +341,9 @@ class AppUpdateChecker internal constructor(
         val assets = runCatching { fetchExpandedAssets(tag) }.getOrDefault(emptyList())
         return AppRelease(
             tagName = tag,
-            name = atomMatch?.title?.takeIf { it.isNotBlank() } ?: tag,
+            name = atomMatch?.name ?: tag,
             body = atomMatch?.body.orEmpty(),
-            htmlUrl = atomMatch?.htmlUrl?.takeIf { it.isNotBlank() } ?: releaseTagWebUrl(tag),
+            htmlUrl = atomMatch?.htmlUrl ?: releaseTagWebUrl(tag),
             assets = assets,
             isPrerelease = false,
         )
@@ -352,16 +351,9 @@ class AppUpdateChecker internal constructor(
 
     private fun fetchPrereleaseViaWeb(): AppRelease? {
         val entries = fetchReleasesAtomEntries() ?: return null
-        val best = pickHighestAtomEntry(entries) ?: return null
+        val best = AppUpdateVersion.latest(entries.asSequence()) ?: return null
         val assets = runCatching { fetchExpandedAssets(best.tagName) }.getOrDefault(emptyList())
-        return AppRelease(
-            tagName = best.tagName,
-            name = best.title.ifBlank { best.tagName },
-            body = best.body,
-            htmlUrl = best.htmlUrl.ifBlank { releaseTagWebUrl(best.tagName) },
-            assets = assets,
-            isPrerelease = AppUpdateVersion.isPrereleaseTag(best.tagName),
-        )
+        return best.copy(assets = assets)
     }
 
     private fun fetchLatestStableTagFromRedirect(): String? {
@@ -384,7 +376,7 @@ class AppUpdateChecker internal constructor(
         }
     }
 
-    private fun fetchReleasesAtomEntries(): List<AtomReleaseEntry>? {
+    private fun fetchReleasesAtomEntries(): List<AppRelease>? {
         val request = Request.Builder()
             .url(releasesAtomUrl)
             .header("Accept", "application/atom+xml,application/xml,text/xml")
@@ -393,7 +385,7 @@ class AppUpdateChecker internal constructor(
         client.newCall(request).execute().use { response ->
             if (response.code == 404) return null
             check(response.isSuccessful) { "GitHub Atom HTTP ${response.code}" }
-            return parseReleasesAtomEntries(response.body.string(), webBaseUrl)
+            return parseReleasesAtom(response.body.string(), webBaseUrl)
         }
     }
 
@@ -419,24 +411,12 @@ class AppUpdateChecker internal constructor(
     internal fun parseLatestFromList(json: String, includePrerelease: Boolean): AppRelease? {
         if (json.isBlank()) return null
         val arr = runCatching { JsonParser.parseString(json).asJsonArray }.getOrNull() ?: return null
-        var best: AppRelease? = null
-        for (elem in arr) {
-            val obj = elem.takeIf { it.isJsonObject }?.asJsonObject ?: continue
-            if (obj.optBoolean("draft")) continue
-            val release = parseReleaseObject(obj) ?: continue
-            if (!includePrerelease && release.isPrerelease) continue
-            if (!AppUpdateVersion.isValidTag(release.tagName)) continue
-            val currentBest = best
-            if (currentBest == null) {
-                best = release
-            } else {
-                val cmp = AppUpdateVersion.compare(release.tagName, currentBest.tagName)
-                if (cmp != null && cmp > 0) {
-                    best = release
-                }
-            }
+        val releases = arr.asSequence().mapNotNull { elem ->
+            val obj = elem.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            if (obj.optBoolean("draft")) return@mapNotNull null
+            parseReleaseObject(obj)?.takeIf { includePrerelease || !it.isPrerelease }
         }
-        return best
+        return AppUpdateVersion.latest(releases)
     }
 
     /** 从 `releases/latest` 的重定向 `Location` 提取 tag 名称（无正式发布指向 `/releases` 时返回 null）。 */
@@ -483,26 +463,9 @@ class AppUpdateChecker internal constructor(
         xml: String,
         baseUrl: String = DEFAULT_WEB_BASE_URL,
     ): List<AppRelease> {
-        val entries = parseReleasesAtomEntries(xml, baseUrl)
-        return entries.map { entry ->
-            AppRelease(
-                tagName = entry.tagName,
-                name = entry.title.ifBlank { entry.tagName },
-                body = entry.body,
-                htmlUrl = entry.htmlUrl,
-                assets = emptyList(),
-                isPrerelease = AppUpdateVersion.isPrereleaseTag(entry.tagName),
-            )
-        }
-    }
-
-    private fun parseReleasesAtomEntries(
-        xml: String,
-        baseUrl: String = DEFAULT_WEB_BASE_URL,
-    ): List<AtomReleaseEntry> {
         if (xml.isBlank()) return emptyList()
         val host = baseUrl.trimEnd('/')
-        val result = ArrayList<AtomReleaseEntry>()
+        val result = ArrayList<AppRelease>()
         for (match in ATOM_ENTRY_REGEX.findAll(xml)) {
             val block = match.groupValues[1]
             val rawHref = ATOM_LINK_HREF_REGEX.find(block)?.groupValues?.get(1)?.let(::unescapeEntities).orEmpty()
@@ -524,32 +487,16 @@ class AppUpdateChecker internal constructor(
             val decodedHtml = unescapeEntities(rawContent)
             val body = htmlToMarkdown(decodedHtml)
             result.add(
-                AtomReleaseEntry(
+                AppRelease(
                     tagName = tagName,
-                    title = title,
+                    name = title.ifBlank { tagName },
                     body = body,
                     htmlUrl = htmlUrl.ifBlank { "$host/$REPO_PATH/releases/tag/${encodePathSegment(tagName)}" },
+                    isPrerelease = AppUpdateVersion.isPrereleaseTag(tagName),
                 ),
             )
         }
         return result
-    }
-
-    private fun pickHighestAtomEntry(entries: List<AtomReleaseEntry>): AtomReleaseEntry? {
-        var best: AtomReleaseEntry? = null
-        for (entry in entries) {
-            if (!AppUpdateVersion.isValidTag(entry.tagName)) continue
-            val currentBest = best
-            if (currentBest == null) {
-                best = entry
-            } else {
-                val cmp = AppUpdateVersion.compare(entry.tagName, currentBest.tagName)
-                if (cmp != null && cmp > 0) {
-                    best = entry
-                }
-            }
-        }
-        return best
     }
 
     /** 将 GitHub Atom `<content type="html">` 渲染片段还原为 `ChangelogMarkdownText` 兼容的轻量 Markdown。 */

@@ -34,20 +34,6 @@ class HistoryViewModel @Inject constructor(
     fun historyFor(filter: HistoryFilter): StateFlow<List<BrowseHistoryEntity>> =
         history.forType(filter.targetType)
 
-    fun delete(entity: BrowseHistoryEntity) {
-        viewModelScope.launch {
-            browseHistoryDao.delete(entity)
-            sendMessage(
-                UiMessage(
-                    res = R.string.history_item_removed,
-                    type = MessageType.INFO,
-                    actionRes = CoreR.string.core_action_undo,
-                    onAction = { restore(listOf(entity)) },
-                ),
-            )
-        }
-    }
-
     fun clearByType(filter: HistoryFilter) {
         viewModelScope.launch {
             val snapshot = runCatching { browseHistoryDao.takeByType(filter.targetType) }.getOrDefault(emptyList())
@@ -58,14 +44,10 @@ class HistoryViewModel @Inject constructor(
                     args = listOf(snapshot.size),
                     type = MessageType.INFO,
                     actionRes = CoreR.string.core_action_undo,
-                    onAction = { restore(snapshot) },
+                    onAction = { viewModelScope.launch { runCatching { browseHistoryDao.restoreRemoved(snapshot) } } },
                 ),
             )
         }
-    }
-
-    private fun restore(snapshot: List<BrowseHistoryEntity>) {
-        viewModelScope.launch { runCatching { browseHistoryDao.restoreRemoved(snapshot) } }
     }
 
     fun bookmarkFromUnknown(type: String, id: Long) {

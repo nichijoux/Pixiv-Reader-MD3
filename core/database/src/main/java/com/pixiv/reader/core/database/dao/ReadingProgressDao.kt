@@ -17,9 +17,6 @@ interface ReadingProgressDao {
     @Query("SELECT * FROM reading_progress WHERE novelId = :novelId AND sourceKey = :sourceKey")
     suspend fun getByNovel(novelId: Long, sourceKey: String = ""): ReadingProgressEntity?
 
-    @Query("SELECT * FROM reading_progress ORDER BY updatedAt DESC")
-    fun observeAll(): Flow<List<ReadingProgressEntity>>
-
     // 在线按系列选最新一章后再判断是否未读完；本地按实际文件独立续读。
     // 已发布的旧文件在重新导出期间仍可用，故以 localPath 而非任务状态为准。
     @Query(

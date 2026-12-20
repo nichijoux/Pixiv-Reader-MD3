@@ -250,6 +250,25 @@ class AppUpdateCheckerTest {
     }
 
     @Test
+    fun `atom selection skips invalid tags and preserves the first equivalent release`() {
+        val entries = checker.parseReleasesAtom(
+            """
+            <feed>
+              <entry><id>release/nightly</id></entry>
+              <entry><id>release/v1.2.0</id></entry>
+              <entry><id>release/v1.2</id><title>duplicate</title></entry>
+              <entry><id>release/v1.2.0-rc.4</id></entry>
+            </feed>
+            """.trimIndent(),
+        )
+        val latest = requireNotNull(AppUpdateVersion.latest(entries.asSequence()))
+        assertEquals("v1.2.0", latest.tagName)
+        assertEquals(latest.tagName, latest.name)
+        assertTrue(latest.htmlUrl.endsWith("/releases/tag/v1.2.0"))
+        assertFalse(latest.isPrerelease)
+    }
+
+    @Test
     fun `parseReleasesAtom converts html content to markdown and detects prerelease`() {
         val xml = """
             <?xml version="1.0" encoding="UTF-8"?>

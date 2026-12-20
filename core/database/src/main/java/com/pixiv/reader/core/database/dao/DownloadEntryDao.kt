@@ -69,9 +69,6 @@ interface DownloadEntryDao {
     )
     suspend fun terminalStatus(type: String, targetId: Long, format: String, scopeKey: String): DownloadStatusRow?
 
-    @Query("SELECT status FROM download_entry WHERE targetType = :targetType AND targetId = :targetId")
-    fun observeStatuses(targetType: String, targetId: Long): Flow<List<String>>
-
     @Query(
         "SELECT status FROM download_entry WHERE targetType = :targetType AND targetId = :targetId " +
             "AND format = :format AND scopeKey = :scopeKey LIMIT 1",

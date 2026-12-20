@@ -15,9 +15,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
-internal fun rgbIntToYuv(pixel: Int): IntArray = IntArray(3).also { rgbIntToYuvInto(pixel, it) }
-
-/** 零分配变体：结果写入调用方复用的 [out]（长度 ≥3）。 */
 internal fun rgbIntToYuvInto(pixel: Int, out: IntArray) {
     val r = (pixel shr 16) and 0xFF
     val g = (pixel shr 8) and 0xFF

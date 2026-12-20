@@ -106,7 +106,7 @@ class UgoiraLoader @Inject constructor(
             val request = Request.Builder().url(zipUrl).build()
             pixivRepository.imageClient.newCall(request).executeCancellable { response ->
                 if (!response.isSuccessful) throw IOException("ugoira zip HTTP ${response.code}")
-                val body = response.body ?: throw IOException("ugoira zip empty body")
+                val body = response.body
                 val total = body.contentLength()
                 var read = 0L
                 var lastPercent = -1

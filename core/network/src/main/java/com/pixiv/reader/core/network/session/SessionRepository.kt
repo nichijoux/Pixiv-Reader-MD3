@@ -42,9 +42,6 @@ class SessionRepository @Inject constructor(
 ) {
 
     private val pixivApi: PixivApi get() = repository.pixivApi
-    private val _isLoggedIn = MutableStateFlow(pixivApi.session.isLoggedIn)
-    val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
-
     private val _activeUid = MutableStateFlow(pixivApi.session.loggedInUid)
     val activeUid = _activeUid.asStateFlow()
 
@@ -61,9 +58,7 @@ class SessionRepository @Inject constructor(
         scope.launch {
             sessionEvents.invalidations.collect {
                 // 拦截器已清空底层会话，同步清理登录态与会话派生缓存，避免跨账号残留。
-                val loggedIn = pixivApi.session.isLoggedIn
-                _isLoggedIn.value = loggedIn
-                if (!loggedIn) {
+                if (!pixivApi.session.isLoggedIn) {
                     val invalidatedUid = _activeUid.value
                     _activeUid.value = 0L
                     clearSessionState()
@@ -157,7 +152,6 @@ class SessionRepository @Inject constructor(
             scope.launch { feedSnapshotStore.clearAll() }
         }
         _activeUid.value = session.loggedInUid
-        _isLoggedIn.value = true
     }
 
     /** 主动登出：清会话、WebView Cookie 与会话派生缓存。 */
@@ -165,7 +159,6 @@ class SessionRepository @Inject constructor(
         val loggedOutUid = _activeUid.value
         pixivApi.session.logout()
         _activeUid.value = 0L
-        _isLoggedIn.value = false
         clearSessionState()
         if (loggedOutUid > 0L) {
             _logoutEvents.tryEmit(SessionInvalidationEvent(loggedOutUid, explicitLogout = true))

@@ -201,7 +201,7 @@ class SauceNaoClient @Inject constructor(
 
             httpClient.newCall(request).execute().use { response ->
                 val code = response.code
-                val text = response.body?.string().orEmpty()
+                val text = response.body.string()
                 if (code == 429) {
                     throw SauceNaoApiException(STATUS_RATE_LIMITED, text.ifBlank { "rate_limited" })
                 }

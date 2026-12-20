@@ -80,14 +80,14 @@ class ComicPageLoader @Inject constructor(
         val key = page.key?.takeIf { it.isNotEmpty() } ?: throw IOException("page key missing")
         val request = Request.Builder()
             .url(url)
-            .header("Referer", "${ComicHeaderInterceptor.COMIC_ORIGIN}/")
+            .header("Referer", ComicHeaderInterceptor.COMIC_URL)
             // CDN 校验该头与 URL 中 gridshuffle 变换串的对应关系
             .header(GRIDSHUFFLE_KEY_HEADER, key)
             .header("User-Agent", PixivConstants.WEB_USER_AGENT)
             .build()
         okHttpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("page HTTP ${response.code}, url=$url")
-            response.body?.bytes() ?: throw IOException("page empty body, url=$url")
+            response.body.bytes()
         }
     }
 

@@ -35,7 +35,7 @@ object ComicModule {
     @Provides
     @Singleton
     fun provideComicApi(@ComicHttpClient client: OkHttpClient): ComicApi = Retrofit.Builder()
-        .baseUrl(ComicHeaderInterceptor.COMIC_API_BASE)
+        .baseUrl(ComicHeaderInterceptor.COMIC_URL)
         .client(client)
         .addConverterFactory(GsonConverterFactory.create())
         .build()
