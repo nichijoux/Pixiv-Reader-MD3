@@ -1,7 +1,6 @@
 package com.pixiv.reader.feature.viewer
 
 import android.view.KeyEvent as AndroidKeyEvent
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -36,7 +35,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -85,16 +83,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
@@ -140,6 +134,7 @@ import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import kotlinx.coroutines.launch
 import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.ui.theme.SystemBarsEffect
 import com.pixiv.reader.core.ui.theme.ViewerScrim
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -192,35 +187,7 @@ fun ViewerRoute(
             onBack()
         }
     }
-    // 全屏沉浸：工具栏收起时联动隐藏系统栏；纯黑背景强制浅色系统栏图标，退出时恢复原极性
-    val view = LocalView.current
-    LaunchedEffect(barsVisible) {
-        val window = (view.context as? ComponentActivity)?.window ?: return@LaunchedEffect
-        val controller = WindowCompat.getInsetsController(window, view)
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.isAppearanceLightStatusBars = false
-        controller.isAppearanceLightNavigationBars = false
-        if (barsVisible) {
-            controller.show(WindowInsetsCompat.Type.systemBars())
-        } else {
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-        }
-    }
-    DisposableEffect(view) {
-        val window = (view.context as? ComponentActivity)?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        val prevLightStatus = controller?.isAppearanceLightStatusBars
-        val prevLightNav = controller?.isAppearanceLightNavigationBars
-        controller?.isAppearanceLightStatusBars = false
-        controller?.isAppearanceLightNavigationBars = false
-        onDispose {
-            controller?.let {
-                if (prevLightStatus != null) it.isAppearanceLightStatusBars = prevLightStatus
-                if (prevLightNav != null) it.isAppearanceLightNavigationBars = prevLightNav
-                it.show(WindowInsetsCompat.Type.systemBars())
-            }
-        }
-    }
+    SystemBarsEffect(darkIcons = false, visible = barsVisible)
     // 无缝竖向取最靠近视口垂直中心的页（短横图混排更准确），其余取 pager 当前页
     val currentIndex by remember(orientation, pages.size) {
         derivedStateOf {
@@ -923,9 +890,10 @@ fun ViewerRoute(
             }
         }
 
+        val controlsPadding = if (scrubberExpanded) 152.dp else 100.dp
         val hintBottomPadding by animateDpAsState(
-            targetValue = if (scrubberExpanded) 152.dp else 100.dp,
-            animationSpec = motion.fastSpatialSpec(),
+            targetValue = controlsPadding,
+            animationSpec = motion.fastEffectsSpec(),
             label = "viewerHintBottom",
         )
         val showGestureHint = !gestureHintComplete &&
@@ -935,12 +903,8 @@ fun ViewerRoute(
             activeOverlay == null &&
             !bookmarkEditorOpen
         val notificationBottomPadding by animateDpAsState(
-            targetValue = when {
-                showGestureHint -> hintBottomPadding + 168.dp
-                scrubberExpanded -> 152.dp
-                else -> 100.dp
-            },
-            animationSpec = motion.fastSpatialSpec(),
+            targetValue = if (showGestureHint) controlsPadding + 168.dp else controlsPadding,
+            animationSpec = motion.fastEffectsSpec(),
             label = "viewerNotificationBottom",
         )
         val gestureHints = remember(isGif, pages.size, orientation) {
@@ -961,7 +925,7 @@ fun ViewerRoute(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = hintBottomPadding),
+                .padding(bottom = hintBottomPadding.coerceAtLeast(0.dp)),
         )
 
         NotificationHost(
@@ -972,7 +936,7 @@ fun ViewerRoute(
                 .padding(
                     start = Spacing.xl,
                     end = Spacing.xl,
-                    bottom = notificationBottomPadding,
+                    bottom = notificationBottomPadding.coerceAtLeast(0.dp),
                 ),
         )
     }

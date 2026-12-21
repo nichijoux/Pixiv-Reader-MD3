@@ -74,14 +74,12 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -114,6 +112,7 @@ import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.ui.theme.SystemBarsEffect
 import com.pixiv.reader.feature.reader.R
 import com.pixiv.reader.feature.reader.state.ReaderFontSizeRange
 import com.pixiv.reader.feature.reader.state.ReaderLoadState
@@ -249,13 +248,17 @@ fun ReaderRoute(
     val tocLoading by viewModel.tocLoading.collectAsStateWithLifecycle()
     val search by viewModel.searchSession.state.collectAsStateWithLifecycle()
 
-    // 目录内当前章节位置：驱动翻页跨章与底栏上/下一章圆钮可用性（非系列只有当前一条 → 双向禁用）
-    val tocIndex = toc.indexOfFirst { it.novelId == novelId }
+    val headingIndex by viewModel.headingIndex.collectAsStateWithLifecycle()
+    val inDocument = toc.firstOrNull()?.novelId == -1L
+    val tocIndex = if (inDocument) headingIndex else remember(toc, novelId) {
+        toc.indexOfFirst { it.novelId == novelId }
+    }
+    // 翻到首尾只跨分册，避免末页有多个小节时意外跳回本页。
     val onPrevChapterRequest: () -> Unit = {
-        if (tocIndex > 0) toc.getOrNull(tocIndex - 1)?.novelId?.let(onOpenNovelToEnd)
+        if (!inDocument && tocIndex > 0) toc.getOrNull(tocIndex - 1)?.novelId?.let(onOpenNovelToEnd)
     }
     val onNextChapterRequest: () -> Unit = {
-        if (tocIndex >= 0) toc.getOrNull(tocIndex + 1)?.novelId?.let(onOpenNovel)
+        if (!inDocument && tocIndex >= 0) toc.getOrNull(tocIndex + 1)?.novelId?.let(onOpenNovel)
     }
 
     val isDark = isSystemInDarkTheme()
@@ -331,12 +334,9 @@ fun ReaderRoute(
         }
     }
 
-    // 亮度联动系统（真实屏幕亮度，非遮罩）：
-    // screenBrightness 为窗口属性——手动 0.05~0.99 映射 5%~100%，1.0 保留为系统自动亮度；
-    // 同时按阅读器四套独立色板同步系统状态栏与导航栏图标极性，防止浅色系统+夜间阅读状态栏隐形。
+    SystemBarsEffect(darkIcons = effectiveTheme == ReaderThemeMode.DAY || effectiveTheme == ReaderThemeMode.PAPER)
+    // 手动亮度上限为 0.99，1.0 保留给系统自动亮度。
     val window = LocalActivity.current?.window
-    val view = LocalView.current
-    val isLightReaderTheme = effectiveTheme == ReaderThemeMode.DAY || effectiveTheme == ReaderThemeMode.PAPER
     val owner = remember { Any() }
     if (window != null) {
         fun applyBrightness(value: Float) {
@@ -345,23 +345,15 @@ fun ReaderRoute(
             }
         }
         DisposableEffect(window) {
-            val controller = WindowCompat.getInsetsController(window, view)
-            val prevLightStatus = controller.isAppearanceLightStatusBars
-            val prevLightNav = controller.isAppearanceLightNavigationBars
             val state = readerBrightness.getOrPut(window) { ReaderBrightness(window.attributes.screenBrightness) }
             state.levels[owner] = state.original
             onDispose {
-                controller.isAppearanceLightStatusBars = prevLightStatus
-                controller.isAppearanceLightNavigationBars = prevLightNav
                 state.levels.remove(owner)
                 applyBrightness(state.levels.values.lastOrNull() ?: state.original)
                 if (state.levels.isEmpty()) readerBrightness.remove(window)
             }
         }
         SideEffect {
-            val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = isLightReaderTheme
-            controller.isAppearanceLightNavigationBars = isLightReaderTheme
             val state = readerBrightness.getValue(window)
             state.levels[owner] = if (prefs.brightness >= 1f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                 else prefs.brightness.coerceIn(0.05f, 1f)
@@ -413,7 +405,7 @@ fun ReaderRoute(
             gestureHud = null
         }
     }
-    val currentBrightness by rememberUpdatedState(prefs.brightness)
+    val currentManualBrightness by rememberUpdatedState(prefs.manualBrightness)
     val currentFontSize by rememberUpdatedState(prefs.fontSize)
     val currentPageMode by rememberUpdatedState(prefs.pageMode)
 
@@ -421,7 +413,7 @@ fun ReaderRoute(
         ReaderTocPanel(
             toc = toc,
             tocLoading = tocLoading,
-            currentNovelId = novelId,
+            currentIndex = tocIndex,
             themeColors = themeColors,
             enabled = enabled,
             docked = docked,
@@ -522,7 +514,7 @@ fun ReaderRoute(
                         var totalDx = 0f
                         var totalDy = 0f
                         var mode = 0 // 0=未定 1=亮度 2=捏合字号
-                        var dragBrightness = currentBrightness
+                        var dragBrightness = currentManualBrightness.coerceIn(ReaderManualBrightnessRange)
                         var pinchStartSize = currentFontSize
                         var pinchScale = 1f
                         var lastAppliedSize = currentFontSize
@@ -570,8 +562,6 @@ fun ReaderRoute(
                                     if (abs(totalDx) > touchSlop && abs(totalDx) >= abs(totalDy)) break
                                     if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx) * 1.4f) {
                                         mode = 1
-                                        // 自动亮度起滑时从 70% 接手，避免刚一上滑跳到 100% 触发自动亮度哨兵
-                                        dragBrightness = if (currentBrightness >= 1f) 0.7f else currentBrightness.coerceIn(ReaderManualBrightnessRange)
                                         gestureHudActive = true
                                     }
                                 }
@@ -823,9 +813,10 @@ fun ReaderRoute(
             }
         }
 
+        // padding 不允许负值，必须使用无过冲的 effectsSpec 并兜底非负，避免收起工具栏时弹簧过冲闪退。
         val translationBottomPadding by animateDpAsState(
             targetValue = if (controlsVisible) READER_BAR_HEIGHT + Spacing.lg else 0.dp,
-            animationSpec = chromeMotion.fastSpatialSpec(),
+            animationSpec = chromeMotion.fastEffectsSpec(),
             label = "readerTranslationPadding",
         )
         AnimatedVisibility(
@@ -834,7 +825,7 @@ fun ReaderRoute(
             exit = slideOutVertically(chromeMotion.fastEffectsSpec<IntOffset>()) { it / 2 } + fadeOut(chromeMotion.fastEffectsSpec()),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = translationBottomPadding),
+                .padding(bottom = translationBottomPadding.coerceAtLeast(0.dp)),
         ) {
             ReaderTranslationPanel(
                 state = translation,
@@ -866,7 +857,7 @@ fun ReaderRoute(
         }
 
         val canPrevChapter = tocIndex > 0
-        val canNextChapter = tocIndex in 0 until toc.lastIndex
+        val canNextChapter = (inDocument || tocIndex >= 0) && tocIndex < toc.lastIndex
         val progressLabel = if (prefs.pageMode != ReaderPageMode.SCROLL && pageInfo.second > 0) {
             "${pageInfo.first + 1} / ${pageInfo.second}"
         } else {
@@ -888,8 +879,14 @@ fun ReaderRoute(
                 onSeekFinished = onProgressSeek,
                 canPrevChapter = canPrevChapter,
                 canNextChapter = canNextChapter,
-                onPrevChapter = onPrevChapterRequest,
-                onNextChapter = onNextChapterRequest,
+                onPrevChapter = {
+                    if (inDocument) jumpToChar = toc.getOrNull(tocIndex - 1)?.charOffset
+                    else onPrevChapterRequest()
+                },
+                onNextChapter = {
+                    if (inDocument) jumpToChar = toc.getOrNull(tocIndex + 1)?.charOffset
+                    else onNextChapterRequest()
+                },
                 tocContent = { enabled -> tocPanel(enabled, false) },
                 searchContent = { enabled ->
                     ReaderSearchPanel(
@@ -989,7 +986,7 @@ fun ReaderRoute(
                 showGestureHint -> 160.dp
                 else -> Spacing.md
             },
-            animationSpec = chromeMotion.fastSpatialSpec(),
+            animationSpec = chromeMotion.fastEffectsSpec(),
             label = "readerNotificationPadding",
         )
         NotificationHost(
@@ -997,7 +994,7 @@ fun ReaderRoute(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = notificationBottomPadding),
+                .padding(bottom = notificationBottomPadding.coerceAtLeast(0.dp)),
         )
     }
 

@@ -91,7 +91,7 @@ fun NovelDetailPane(
     val novel = detailState.novel
     val progress = detailState.progress
     val seriesNovels = detailState.seriesNovels
-    val error = detailState.error
+    val error = detailState.error?.takeIf { detailState.novelId == activeId }
     // 切卡首帧 LaunchedEffect 尚未执行，按 activeId 过滤避免闪现上一小说封面与数据
     val matchedNovel = novel?.takeIf { it.id == activeId }
     val matchedSeriesNovels = if (matchedNovel != null) seriesNovels else emptyList()
@@ -108,7 +108,7 @@ fun NovelDetailPane(
     val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
     val authorFollowState by viewModel.authorFollowState.collectAsStateWithLifecycle()
     val exportState by viewModel.exportState.collectAsStateWithLifecycle()
-    var showDownloadDialog by remember { mutableStateOf(false) }
+    var showDownloadDialog by remember(activeId) { mutableStateOf(false) }
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 

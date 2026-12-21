@@ -193,23 +193,15 @@ fun MeSettingsRoute(
     var selectedCategory by rememberSaveable(category) { mutableStateOf(category) }
     val activeCategory = if (allowCategorySwitch) selectedCategory else category
 
-    // 分类切换时保留未保存的编辑内容，不把代理配置和翻译密钥写入 SavedState。
-    val networkSettings = viewModel.networkSettings
-    val networkDraft = remember(networkSettings) { mutableStateOf(networkSettings) }
+    val networkDraft by viewModel.networkDraft.collectAsStateWithLifecycle()
+    val translationDraft by viewModel.translationDraft.collectAsStateWithLifecycle()
     val translationValues = remember(translationSettings) { translationSettings.copy(llmPresets = emptyList()) }
-    val translationDraft = remember(translationValues) { mutableStateOf(translationValues) }
-    var showDiscardDraftDialog by remember { mutableStateOf(false) }
-
-    val hasUnsavedDraft = (activeCategory == MeSettingsCategory.NETWORK && networkDraft.value != networkSettings) ||
-        (activeCategory == MeSettingsCategory.TRANSLATION && translationDraft.value != translationValues)
-    val handleBack = {
-        if (hasUnsavedDraft) {
-            showDiscardDraftDialog = true
-        } else {
-            onBack()
-        }
+    var pendingExit by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val hasUnsavedDraft = networkDraft != null || translationDraft != null
+    fun requestExit(exit: () -> Unit) {
+        if (hasUnsavedDraft) pendingExit = exit else exit()
     }
-    BackHandler(enabled = hasUnsavedDraft) { showDiscardDraftDialog = true }
+    BackHandler(enabled = hasUnsavedDraft) { requestExit(onBack) }
 
     if (activeCategory == MeSettingsCategory.STORAGE) {
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStorage() }
@@ -221,7 +213,7 @@ fun MeSettingsRoute(
         topBar = {
             BackTopAppBar(
                 title = stringResource(activeCategory.titleRes),
-                onBack = handleBack,
+                onBack = { requestExit(onBack) },
             )
         },
         snackbarHost = {
@@ -241,23 +233,29 @@ fun MeSettingsRoute(
             modifier = Modifier
                 .padding(padding)
                 .consumeWindowInsets(padding),
-        ) { contentPadding ->
+        ) { paneCategory, contentPadding ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = contentPadding,
             ) {
-                item(key = activeCategory.routeValue) {
-                    when (activeCategory) {
+                item(key = paneCategory.routeValue) {
+                    when (paneCategory) {
                         MeSettingsCategory.TRANSLATION -> MeTranslationSection(
                             settings = translationSettings,
-                            draftState = translationDraft,
+                            draft = translationDraft ?: translationValues,
+                            onDraftChange = viewModel::editTranslation,
                             onSave = viewModel::saveTranslationSettings,
                             onSavePreset = viewModel::saveLlmPreset,
                             onDeletePreset = viewModel::deleteLlmPreset,
                             onFetchModels = viewModel::fetchLlmModels,
                             onTest = viewModel::testTranslation,
                         )
-                        MeSettingsCategory.NETWORK -> MeNetworkSection(networkSettings, networkDraft, viewModel::saveNetwork)
+                        MeSettingsCategory.NETWORK -> MeNetworkSection(
+                            initial = viewModel.networkSettings,
+                            draft = networkDraft ?: viewModel.networkSettings,
+                            onDraftChange = viewModel::editNetwork,
+                            save = viewModel::saveNetwork,
+                        )
                         MeSettingsCategory.APPEARANCE -> MeAppearanceSection(
                             themeMode = themeMode,
                             dynamicColor = dynamicColor,
@@ -403,7 +401,7 @@ fun MeSettingsRoute(
                             updateChannel = updateChannel,
                             onSetAutoUpdate = viewModel::setAutoUpdate,
                             onSetUpdateChannel = viewModel::setUpdateChannel,
-                            onReplayTour = onReplayTour,
+                            onReplayTour = { requestExit(onReplayTour) },
                             onOpenChangelog = { showChangelog = true },
                             onCheckUpdate = { viewModel.checkUpdate() },
                             onOpenDisclaimer = onOpenDisclaimer,
@@ -462,17 +460,17 @@ fun MeSettingsRoute(
         null -> Unit
     }
 
-    if (showDiscardDraftDialog) {
+    pendingExit?.let { exit ->
         ConfirmDialog(
             title = stringResource(R.string.me_unsaved_discard_title),
             message = stringResource(R.string.me_unsaved_discard_message),
             confirmText = stringResource(R.string.me_unsaved_discard_action),
             variant = ConfirmDialogVariant.DANGER,
             onConfirm = {
-                showDiscardDraftDialog = false
-                onBack()
+                pendingExit = null
+                exit()
             },
-            onDismiss = { showDiscardDraftDialog = false },
+            onDismiss = { pendingExit = null },
         )
     }
 
@@ -521,7 +519,7 @@ private fun SettingsPanes(
     allowCategorySwitch: Boolean,
     onSelect: (MeSettingsCategory) -> Unit,
     modifier: Modifier = Modifier,
-    detail: @Composable (PaddingValues) -> Unit,
+    detail: @Composable (MeSettingsCategory, PaddingValues) -> Unit,
 ) {
     val detailStates = rememberSaveableStateHolder()
     val contentPadding = PaddingValues(
@@ -579,7 +577,7 @@ private fun SettingsPanes(
                 modifier = Modifier.weight(1f),
             ) { category ->
                 detailStates.SaveableStateProvider(category.routeValue) {
-                    detail(contentPadding)
+                    detail(category, contentPadding)
                 }
             }
         }

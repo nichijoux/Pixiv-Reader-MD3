@@ -55,12 +55,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,7 +100,6 @@ import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.extendedColors
 import com.pixiv.reader.feature.user.R
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 private const val DEFAULT_TEST_SAMPLE = "いつも応援ありがとうございます！新作イラストを投稿しました。"
 
@@ -119,7 +115,8 @@ private val BUILTIN_LLM_PRESETS = listOf(
 @Composable
 internal fun MeTranslationSection(
     settings: TranslationSettings,
-    draftState: MutableState<TranslationSettings>,
+    draft: TranslationSettings,
+    onDraftChange: (TranslationSettings) -> Unit,
     onSave: (TranslationSettings) -> Unit,
     onSavePreset: (LlmPreset) -> Unit,
     onDeletePreset: (String) -> Unit,
@@ -127,14 +124,11 @@ internal fun MeTranslationSection(
     onTest: suspend (TranslationSettings, String) -> TranslationTestResult,
 ) {
     val haptic = rememberHapticCue()
-    val scope = rememberCoroutineScope()
     val savedPresets = settings.llmPresets
-    var saved by remember { mutableStateOf(settings.copy(llmPresets = emptyList())) }
-    var draft by draftState
+    val saved = remember(settings) { settings.copy(llmPresets = emptyList()) }
     var feedback by remember { mutableStateOf<MeDraftFeedback?>(null) }
     var sampleText by remember { mutableStateOf(DEFAULT_TEST_SAMPLE) }
     var testing by remember { mutableStateOf(false) }
-    var testRunId by remember { mutableIntStateOf(0) }
     var testResult by remember { mutableStateOf<TranslationTestResult?>(null) }
 
     var presetMenuOpen by remember { mutableStateOf(false) }
@@ -149,18 +143,20 @@ internal fun MeTranslationSection(
     var showModelPicker by remember { mutableStateOf(false) }
 
     fun updateDraft(next: TranslationSettings) {
-        if (next.llmBaseUrl != draft.llmBaseUrl) {
+        testing = false
+        if (next.llmBaseUrl != draft.llmBaseUrl || next.llmApiKey != draft.llmApiKey || next.provider != draft.provider) {
+            fetchingModels = false
+            showModelPicker = false
             fetchedModels = emptyList()
             modelsError = null
         }
-        draft = next
+        onDraftChange(next)
         feedback = null
         testResult = null
     }
 
-    LaunchedEffect(testRunId) {
-        if (testRunId == 0) return@LaunchedEffect
-        testing = true
+    LaunchedEffect(testing) {
+        if (!testing) return@LaunchedEffect
         feedback = null
         testResult = null
         try {
@@ -171,6 +167,24 @@ internal fun MeTranslationSection(
             testResult = TranslationTestResult(errorMessage = e.message ?: e::class.java.simpleName)
         } finally {
             testing = false
+        }
+    }
+
+    LaunchedEffect(fetchingModels) {
+        if (!fetchingModels) return@LaunchedEffect
+        modelsError = null
+        try {
+            onFetchModels(draft.llmBaseUrl, draft.llmApiKey)
+                .onSuccess { list ->
+                    fetchedModels = list
+                    showModelPicker = true
+                }
+                .onFailure { err ->
+                    haptic(PixivHaptics.HapticCue.REJECT)
+                    modelsError = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
+                }
+        } finally {
+            fetchingModels = false
         }
     }
 
@@ -314,7 +328,14 @@ internal fun MeTranslationSection(
                                             accent = SettingAccentViolet,
                                             onClick = {
                                                 haptic(PixivHaptics.HapticCue.SELECT)
-                                                updateDraft(draft.copy(llmBaseUrl = url, llmModel = model))
+                                                // 内置预设不包含密钥，切换服务时不要沿用原服务的凭据。
+                                                updateDraft(
+                                                    draft.copy(
+                                                        llmBaseUrl = url,
+                                                        llmApiKey = if (trimmedUrl == url) draft.llmApiKey else "",
+                                                        llmModel = model,
+                                                    ),
+                                                )
                                                 dismiss()
                                             },
                                         )
@@ -369,19 +390,6 @@ internal fun MeTranslationSection(
                                     onClick = {
                                         haptic(PixivHaptics.HapticCue.SELECT)
                                         fetchingModels = true
-                                        modelsError = null
-                                        scope.launch {
-                                            onFetchModels(draft.llmBaseUrl, draft.llmApiKey)
-                                                .onSuccess { list ->
-                                                    fetchedModels = list
-                                                    showModelPicker = true
-                                                }
-                                                .onFailure { err ->
-                                                    haptic(PixivHaptics.HapticCue.REJECT)
-                                                    modelsError = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
-                                                }
-                                            fetchingModels = false
-                                        }
                                     },
                                     enabled = !fetchingModels && trimmedUrl.isNotEmpty(),
                                     interactionSource = fetchInteraction,
@@ -550,7 +558,7 @@ internal fun MeTranslationSection(
                 ) {
                     PixivTextField(
                         value = sampleText,
-                        onValueChange = { sampleText = it; testResult = null },
+                        onValueChange = { sampleText = it; testing = false; testResult = null },
                         modifier = Modifier.weight(1f),
                         singleLine = false,
                         maxLines = 2,
@@ -558,7 +566,7 @@ internal fun MeTranslationSection(
                     OutlinedButton(
                         onClick = {
                             haptic(PixivHaptics.HapticCue.SELECT)
-                            testRunId += 1
+                            testing = true
                         },
                         enabled = !testing,
                         interactionSource = testInteraction,
@@ -629,9 +637,6 @@ internal fun MeTranslationSection(
             feedback = feedback,
             onSave = {
                 if (runCatching { onSave(draft) }.isSuccess) {
-                    val clean = draft.sanitized().copy(llmPresets = emptyList())
-                    saved = clean
-                    draft = clean
                     haptic(PixivHaptics.HapticCue.SUCCESS)
                     feedback = MeDraftFeedback(R.string.network_saved, MeDraftFeedbackKind.SUCCESS)
                 } else {
@@ -640,9 +645,9 @@ internal fun MeTranslationSection(
                 }
             },
             onReset = {
-                draft = TranslationSettings()
-                testResult = null
-                feedback = MeDraftFeedback(R.string.network_reset_done, MeDraftFeedbackKind.INFO)
+                val defaults = TranslationSettings()
+                updateDraft(defaults)
+                if (saved != defaults) feedback = MeDraftFeedback(R.string.network_reset_done, MeDraftFeedbackKind.INFO)
             },
         )
     }
@@ -653,7 +658,10 @@ internal fun MeTranslationSection(
             confirmText = stringResource(CoreUiR.string.common_delete),
             variant = ConfirmDialogVariant.DANGER,
             onConfirm = {
-                onDeletePreset(presetName)
+                runCatching { onDeletePreset(presetName) }.onFailure {
+                    haptic(PixivHaptics.HapticCue.REJECT)
+                    feedback = MeDraftFeedback(R.string.translation_preset_delete_failed, MeDraftFeedbackKind.ERROR)
+                }
                 pendingDeletePreset = null
             },
             onDismiss = { pendingDeletePreset = null },
@@ -682,7 +690,7 @@ internal fun MeTranslationSection(
                 }.isSuccess
                 if (ok) {
                     haptic(PixivHaptics.HapticCue.SUCCESS)
-                    feedback = MeDraftFeedback(R.string.network_saved, MeDraftFeedbackKind.SUCCESS)
+                    feedback = MeDraftFeedback(R.string.translation_preset_saved, MeDraftFeedbackKind.SUCCESS)
                 } else {
                     haptic(PixivHaptics.HapticCue.REJECT)
                     feedback = MeDraftFeedback(R.string.translation_invalid, MeDraftFeedbackKind.ERROR)

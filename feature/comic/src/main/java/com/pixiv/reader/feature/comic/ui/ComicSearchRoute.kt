@@ -97,6 +97,7 @@ fun ComicSearchRoute(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    LaunchedEffect(focusRequester) { focusRequester.requestFocus() }
                 },
                 actions = {
                     TextButton(
@@ -158,10 +159,4 @@ fun ComicSearchRoute(
             }
         }
     }
-
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
 }
-
-private const val SEARCH_GRID_COLUMNS = 3

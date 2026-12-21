@@ -10,6 +10,7 @@ import com.pixiv.reader.core.network.comic.ComicRepository
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.feature.comic.R
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -71,9 +72,12 @@ class ComicWorkDetailViewModel @Inject constructor(
         _episodes.value = _episodes.value.copy(loadState = LoadState.Loading)
         episodesJob = viewModelScope.launch {
             try {
-                val entries = comicRepository.api
+                val data = comicRepository.api
                     .episodes(workId, if (ascending) "asc" else "desc")
-                    .data?.episodes.orEmpty()
+                    .data ?: throw IOException()
+                val entries = data.episodes.orEmpty()
+                    .filter { it.episode != null }
+                    .distinctBy { it.episode?.id?.takeIf { id -> id > 0L } ?: it }
                 _episodes.value = _episodes.value.copy(loadState = LoadState.Content(entries))
             } catch (e: CancellationException) {
                 throw e

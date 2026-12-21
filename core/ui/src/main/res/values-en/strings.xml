@@ -76,6 +76,8 @@
     <string name="select_mode_count">%1$d selected</string>
     <string name="select_mode_all">All</string>
     <string name="select_mode_clear">Clear</string>
+    <string name="text_field_show">Show text</string>
+    <string name="text_field_hide">Hide text</string>
     <string name="select_mode_exit">Done</string>
     <string name="select_mode_edit_bookmarks">Edit bookmarks</string>
     <string name="select_mode_remove_bookmarks">Remove bookmarks</string>

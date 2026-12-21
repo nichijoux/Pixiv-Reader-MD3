@@ -84,7 +84,7 @@ fun IllustDetailPane(
     val pages = detailState.pages
     val ugoiraState by viewModel.ugoiraState.collectAsStateWithLifecycle()
     val isLoading = detailState.isLoading
-    val error = detailState.error
+    val error = detailState.error?.takeIf { detailState.illustId == activeId }
     val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
     val isBookmarked = bookmarkState.isOn
     val isBookmarking = bookmarkState.inFlight

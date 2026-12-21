@@ -1,7 +1,6 @@
 package com.pixiv.reader.feature.comic.ui
 
 import android.view.KeyEvent as AndroidKeyEvent
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -67,7 +66,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -76,9 +74,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -101,6 +96,7 @@ import com.pixiv.reader.core.ui.component.layout.ExpandablePanelTriggerButton
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.ui.theme.SystemBarsEffect
 import com.pixiv.reader.feature.comic.R
 import com.pixiv.reader.feature.comic.state.ComicPageUi
 import com.pixiv.reader.feature.comic.state.ComicReaderUiState
@@ -121,16 +117,7 @@ fun ComicReaderRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val hostState = rememberNotificationHostState()
 
-    // 沉浸式：进入隐藏系统栏（边缘滑动临时呼出），离开页面时恢复
-    val view = LocalView.current
-    DisposableEffect(view) {
-        val window = (view.context as? ComponentActivity)?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        controller?.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller?.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
-    }
+    SystemBarsEffect(darkIcons = false, visible = false)
 
     UiMessageEffect(viewModel.message, hostState)
 

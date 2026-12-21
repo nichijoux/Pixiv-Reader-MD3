@@ -41,10 +41,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -72,7 +75,7 @@ fun PixivTextField(
     focusRequester: FocusRequester? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardOptions: KeyboardOptions = if (isPassword) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     containerColor: Color = Color.Unspecified,
     textColor: Color = Color.Unspecified,
@@ -98,9 +101,27 @@ fun PixivTextField(
     val borderColor by animateColorAsState(targetValue = targetBorder, label = "pixivFieldBorder")
     val borderWidth = if (focused || isError) 1.5.dp else 0.5.dp
 
-    val effectiveTrailing: (@Composable () -> Unit)? = trailingIcon ?: when {
-        isPassword -> {
-            {
+    val canClear = showClear && value.isNotEmpty()
+    val effectiveTrailing: (@Composable () -> Unit)? = trailingIcon ?: if (isPassword || canClear) {
+        {
+            if (canClear) {
+                IconButton(
+                    onClick = {
+                        passwordVisible = false
+                        onValueChange("")
+                    },
+                    enabled = enabled,
+                    modifier = Modifier.size(Sizes.s36),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.select_mode_clear),
+                        tint = resolvedPlaceholder,
+                        modifier = Modifier.size(Sizes.s18),
+                    )
+                }
+            }
+            if (isPassword) {
                 IconButton(
                     onClick = { passwordVisible = !passwordVisible },
                     enabled = enabled,
@@ -108,31 +129,16 @@ fun PixivTextField(
                 ) {
                     Icon(
                         imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                        contentDescription = null,
+                        contentDescription = stringResource(
+                            if (passwordVisible) R.string.text_field_hide else R.string.text_field_show,
+                        ),
                         tint = resolvedPlaceholder,
                         modifier = Modifier.size(Sizes.s18),
                     )
                 }
             }
         }
-        showClear && value.isNotEmpty() -> {
-            {
-                IconButton(
-                    onClick = { onValueChange("") },
-                    enabled = enabled,
-                    modifier = Modifier.size(Sizes.s36),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = null,
-                        tint = resolvedPlaceholder,
-                        modifier = Modifier.size(Sizes.s18),
-                    )
-                }
-            }
-        }
-        else -> null
-    }
+    } else null
 
     val fieldInput: @Composable (Modifier) -> Unit = { inputMod ->
         val selectionColors = remember(resolvedCursor) {

@@ -216,7 +216,7 @@ private fun AppearanceTabContent(
 ) {
     val haptic = rememberHapticCue()
     val isAutoBrightness = prefs.brightness >= 1f
-    val manualBrightness = if (isAutoBrightness) 0.7f else prefs.brightness.coerceIn(ReaderManualBrightnessRange)
+    val manualBrightness = prefs.manualBrightness.coerceIn(ReaderManualBrightnessRange)
     val autoInteraction = remember { MutableInteractionSource() }
 
     Column(
@@ -261,7 +261,7 @@ private fun AppearanceTabContent(
                 Surface(
                     onClick = {
                         haptic(PixivHaptics.HapticCue.TOGGLE)
-                        onBrightnessChange(if (isAutoBrightness) 0.7f else 1f)
+                        onBrightnessChange(if (isAutoBrightness) manualBrightness else 1f)
                     },
                     enabled = enabled,
                     interactionSource = autoInteraction,
@@ -515,19 +515,20 @@ private fun TypographyTabContent(
             }
         }
 
-        // 全宽单列排版滑块，确保拇指能精准微调；行距按直观倍数（1.2x–2.2x）呈现并映射底层增量
-        val lineMultiplier = (1.6f + prefs.lineHeight).coerceIn(1.2f, 2.2f)
-        val clampedLetterSpacing = prefs.letterSpacing.coerceIn(-0.05f, 0.25f)
+        val lineMultiplier = 1.6f + prefs.lineHeight
+        // 旧版允许更宽的范围。打开面板时确定刻度，避免拖动跨过新边界时滑块跳位。
+        val wideLineRange = remember { lineMultiplier !in 1.2f..2.2f }
+        val wideLetterRange = remember { prefs.letterSpacing !in -0.05f..0.25f }
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             ReaderSliderCard(
                 title = stringResource(R.string.reader_settings_line_spacing),
                 valueText = String.format(Locale.US, "%.2fx", lineMultiplier),
                 value = lineMultiplier,
-                valueRange = 1.2f..2.2f,
-                steps = 19,
+                valueRange = if (wideLineRange) 0.6f..2.6f else 1.2f..2.2f,
+                steps = if (wideLineRange) 39 else 19,
                 onValueChange = { onLineHeightChange(roundStep(it - 1.6f, 0.05f)) },
-                minLabel = "1.2x",
-                maxLabel = "2.2x",
+                minLabel = if (wideLineRange) "0.6x" else "1.2x",
+                maxLabel = if (wideLineRange) "2.6x" else "2.2x",
                 themeColors = themeColors,
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
@@ -560,13 +561,13 @@ private fun TypographyTabContent(
             )
             ReaderSliderCard(
                 title = stringResource(R.string.reader_settings_letter_spacing),
-                valueText = formatEm(clampedLetterSpacing),
-                value = clampedLetterSpacing,
-                valueRange = -0.05f..0.25f,
-                steps = 11,
+                valueText = formatEm(prefs.letterSpacing),
+                value = prefs.letterSpacing,
+                valueRange = if (wideLetterRange) -0.5f..0.5f else -0.05f..0.25f,
+                steps = if (wideLetterRange) 39 else 11,
                 onValueChange = { onLetterSpacingChange(roundStep(it, 0.025f)) },
-                minLabel = "-0.05",
-                maxLabel = "+0.25em",
+                minLabel = if (wideLetterRange) "-0.5" else "-0.05",
+                maxLabel = if (wideLetterRange) "+0.5em" else "+0.25em",
                 themeColors = themeColors,
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
@@ -917,12 +918,8 @@ private val FONT_WEIGHT_OPTIONS = listOf(
 private fun roundStep(value: Float, step: Float): Float =
     Math.round(value / step) * step
 
-private fun formatEm(value: Float): String {
-    val rounded = Math.round(value * 100) / 100f
-    return if (rounded == 0f) "0"
-    else if (rounded > 0) "+${String.format(Locale.US, "%.2f", rounded)}"
-    else String.format(Locale.US, "%.2f", rounded)
-}
+private fun formatEm(value: Float): String =
+    if (value == 0f) "0" else String.format(Locale.US, "%+.3f", value).removeSuffix("0")
 
 private val CHINESE_CONVERT_OPTIONS = listOf(
     0 to R.string.reader_option_off,

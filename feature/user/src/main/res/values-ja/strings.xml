@@ -474,6 +474,7 @@
     <string name="translation_preset_saved_group">保存済みプリセット</string>
     <string name="translation_preset_builtin_group">内蔵プリセット</string>
     <string name="translation_preset_save">プリセットを保存</string>
+    <string name="translation_preset_saved">プリセットを保存しました</string>
     <string name="translation_preset_name_hint">プリセット名</string>
     <string name="translation_fetch_models">モデルを取得</string>
     <string name="me_disclaimer">免責事項と利用上の注意</string>
@@ -490,9 +491,10 @@
     <string name="me_unsaved_discard_message">保存されていない変更は失われます</string>
     <string name="me_unsaved_discard_action">破棄</string>
     <string name="blocked_clear_tags_confirm_title">ローカルのフィルタタグをクリアしますか？</string>
-    <string name="blocked_clear_tags_confirm_message">すべてのローカルフィルタタグを削除します</string>
+    <string name="blocked_clear_tags_confirm_message">削除後、通知から元に戻せます。</string>
     <string name="translation_llm_advanced">詳細オプション（プロンプトと URL 規則）</string>
     <string name="translation_preset_delete_confirm_title">プリセット「%1$s」を削除しますか？</string>
+    <string name="translation_preset_delete_failed">プリセットを削除できませんでした。もう一度お試しください。</string>
     <string name="translation_models_empty">一致するモデルがありません</string>
     <plurals name="offline_image_partial">
         <item quantity="other">保存済みは %1$d ページです。未保存のページはスキップします。</item>

@@ -13,6 +13,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.Charset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -24,6 +27,16 @@ internal data class OpenDocument(val title: String?, val document: NovelDocument
 private const val TEXT_LIMIT = 8L * 1024 * 1024
 private const val EPUB_LIMIT = 64L * 1024 * 1024
 private const val EPUB_TEXT_LIMIT = 16L * 1024 * 1024
+
+internal fun decodeDocumentText(raw: ByteArray): String {
+    // 两种编码都严格解码，避免损坏的末尾字节被替换为乱码并写入阅读进度。
+    val text = try {
+        raw.decodeToString(throwOnInvalidSequence = true)
+    } catch (_: CharacterCodingException) {
+        Charset.forName("GB18030").newDecoder().decode(ByteBuffer.wrap(raw)).toString()
+    }
+    return text.removePrefix("\uFEFF")
+}
 
 internal fun documentFormat(name: String?, mime: String?): ExportFormat? =
     when (name?.substringAfterLast('.', "")?.lowercase().orEmpty()) {
@@ -79,13 +92,7 @@ internal suspend fun openDocument(context: Context, rawUri: String): OpenDocumen
                     ExportFormat.TXT, ExportFormat.MARKDOWN -> {
                         val bytes = ByteArrayOutputStream()
                         input.copyDocumentTo(bytes, TEXT_LIMIT)
-                        val raw = bytes.toByteArray()
-                        // 优先严格 UTF-8，失败时回退 GB18030 以兼容常见中文 TXT 小说
-                        val text = runCatching {
-                            raw.decodeToString(throwOnInvalidSequence = true)
-                        }.getOrElse {
-                            String(raw, java.nio.charset.Charset.forName("GB18030"))
-                        }.removePrefix("\uFEFF")
+                        val text = decodeDocumentText(bytes.toByteArray())
                         require('\u0000' !in text && text.count { it == '\n' } <= 150_000)
                         currentCoroutineContext().ensureActive()
                         if (format == ExportFormat.MARKDOWN) MarkdownNovelParser.parse(text, imagesAsText = true)

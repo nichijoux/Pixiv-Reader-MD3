@@ -30,10 +30,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Comment
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material.icons.filled.Shield
@@ -226,7 +226,8 @@ fun BlockedRoute(
                                         else -> type
                                     }
                                     val typeAccent = resolveAccent(if (type == "novel") SettingAccentTeal else SettingAccentBlue)
-                                    val canOpen = numericId != null && (type == "illust" || type == "novel")
+                                    val canOpen = numericId != null && numericId > 0L && parts.size == 2 &&
+                                        (type == "illust" || type == "novel")
                                     val rowInteraction = remember { MutableInteractionSource() }
                                     Row(
                                         modifier = Modifier
@@ -299,11 +300,12 @@ fun BlockedRoute(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .pressScale(rowInteraction)
+                                            .then(if (uid > 0L) Modifier.pressScale(rowInteraction) else Modifier)
                                             .clip(AppShapes.card)
                                             .clickable(
                                                 interactionSource = rowInteraction,
                                                 indication = LocalIndication.current,
+                                                enabled = uid > 0L,
                                             ) {
                                                 haptic(PixivHaptics.HapticCue.SELECT)
                                                 onOpenUser(uid)
@@ -354,7 +356,7 @@ fun BlockedRoute(
                     ) {
                         SectionTitle(
                             text = stringResource(R.string.blocked_comment_filter_title),
-                            icon = Icons.Filled.Comment,
+                            icon = Icons.AutoMirrored.Filled.Comment,
                             accent = SettingAccentTeal,
                         )
                         AddTagPillButton(onClick = { showAddCommentRuleDialog = true })
@@ -448,7 +450,7 @@ fun BlockedRoute(
                                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                                         mutedUsers.forEach { muted ->
                                             val u = muted.user
-                                            val canOpen = u?.id != null
+                                            val canOpen = (u?.id ?: 0L) > 0L
                                             val rowInteraction = remember { MutableInteractionSource() }
                                             Row(
                                                 modifier = Modifier
@@ -609,7 +611,6 @@ private fun BlockedInputDialog(
 ) {
     var draft by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
     val submit = {
         val cleaned = draft.trim()
         if (cleaned.isNotEmpty()) onAdd(cleaned)
@@ -634,6 +635,8 @@ private fun BlockedInputDialog(
                 keyboardActions = KeyboardActions(onDone = { submit() }),
                 modifier = Modifier.fillMaxWidth(),
             )
+            // 等弹窗自己的组合挂载输入框后再请求焦点。
+            LaunchedEffect(focusRequester) { focusRequester.requestFocus() }
         },
     )
 }

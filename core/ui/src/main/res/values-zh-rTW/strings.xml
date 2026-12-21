@@ -76,6 +76,8 @@
     <string name="select_mode_count">已選 %1$d 項</string>
     <string name="select_mode_all">全選</string>
     <string name="select_mode_clear">清空</string>
+    <string name="text_field_show">顯示內容</string>
+    <string name="text_field_hide">隱藏內容</string>
     <string name="select_mode_exit">退出</string>
     <string name="select_mode_edit_bookmarks">批次編輯收藏</string>
     <string name="select_mode_remove_bookmarks">批次取消收藏</string>

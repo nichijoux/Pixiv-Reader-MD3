@@ -3,20 +3,25 @@ package com.pixiv.reader.feature.fanbox.state
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.FanboxCreator
 import com.pixiv.api.model.FanboxPost
-import com.pixiv.api.model.FanboxPostList
 import com.pixiv.reader.core.common.LoadState
+import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
+import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.loadFailureMessage
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.ui.state.PagedState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
@@ -43,6 +48,7 @@ class FanboxHomeViewModel @Inject constructor(
     private val _creatorsRefreshing = MutableStateFlow(false)
     val creatorsRefreshing: StateFlow<Boolean> = _creatorsRefreshing.asStateFlow()
 
+    private var postsJob: Job? = null
     private var creatorsJob: Job? = null
 
     /** 需要登录或会话已过期（401）——true 时 UI 以登录引导替代普通错误态。 */
@@ -54,53 +60,51 @@ class FanboxHomeViewModel @Inject constructor(
         loadCreators()
     }
 
-    fun loadPosts() {
-        viewModelScope.launch {
-            postsPaged.loadInitial(
-                fetch = { guardSession { fanboxRepository.api.postListHome().body ?: FanboxPostList() } },
-                fetchNext = { url ->
-                    guardSession { fanboxRepository.api.postListHomeByUrl(url).body ?: FanboxPostList() }
-                },
-            )
-        }
-    }
-
-    fun refreshPosts() {
-        if (_postsRefreshing.value) return
-        viewModelScope.launch {
-            _postsRefreshing.value = true
+    private fun loadPosts(refresh: Boolean = false) {
+        if (refresh && (_postsRefreshing.value || postsPaged.isLoading.value)) return
+        postsJob?.cancel()
+        _postsRefreshing.value = refresh
+        postsJob = viewModelScope.launch {
             try {
-                postsPaged.loadInitial(
-                    fetch = { guardSession { fanboxRepository.api.postListHome().body ?: FanboxPostList() } },
+                // 刷新失败仍允许沿旧游标继续翻页。
+                postsPaged.refreshPreserving(
+                    fetch = { guardSession { fanboxRepository.api.postListHome().body ?: throw IOException() } },
                     fetchNext = { url ->
-                        guardSession { fanboxRepository.api.postListHomeByUrl(url).body ?: FanboxPostList() }
+                        guardSession { fanboxRepository.api.postListHomeByUrl(url).body ?: throw IOException() }
                     },
-                )
+                ).onFailure {
+                    if (isActive && !_sessionExpired.value && postsPaged.items.value.isNotEmpty()) {
+                        trySendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
+                    }
+                }
             } finally {
-                _postsRefreshing.value = false
+                if (isActive) _postsRefreshing.value = false
             }
         }
     }
 
+    fun refreshPosts() = loadPosts(refresh = true)
+
     fun loadMorePosts() {
-        viewModelScope.launch { postsPaged.loadMore() }
+        if (postsJob?.isActive == true) return
+        postsJob = viewModelScope.launch { postsPaged.loadMore() }
     }
 
     fun loadCreators(isRefresh: Boolean = false) {
         if (creatorsJob?.isActive == true) return
-        val hasContent = _creators.value is LoadState.Content
-        if (isRefresh && hasContent) {
+        val keepContent = isRefresh && _creators.value is LoadState.Content
+        if (keepContent) {
             _creatorsRefreshing.value = true
         } else {
             _creators.value = LoadState.Loading
         }
         creatorsJob = viewModelScope.launch {
             try {
-                val list = fanboxRepository.api.creatorListRecommended().body?.creators.orEmpty()
-                _creators.value = LoadState.Content(list)
+                val body = fanboxRepository.api.creatorListRecommended().body ?: throw IOException()
+                _creators.value = LoadState.Content(body.creators.orEmpty().distinctBy { it.creatorId ?: it.user?.userId ?: it })
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                if (!hasContent) _creators.value = LoadState.Error(null)
+                if (!keepContent) _creators.value = LoadState.Error(null)
                 trySendMessage(
                     loadFailureMessage(
                         e,
@@ -126,6 +130,7 @@ class FanboxHomeViewModel @Inject constructor(
     private suspend fun <T> guardSession(block: suspend () -> T): T = try {
         block()
     } catch (e: HttpException) {
+        currentCoroutineContext().ensureActive()
         if (e.code() == 401) {
             _sessionExpired.value = true
         }

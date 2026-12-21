@@ -12,12 +12,12 @@ import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.feature.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -53,7 +53,15 @@ class BlockedViewModel @Inject constructor(
         stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 
     private fun launchPrefSafe(block: suspend UserPreferences.() -> Unit) {
-        viewModelScope.launch { runCatching { userPreferences.block() } }
+        viewModelScope.launch {
+            try {
+                userPreferences.block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(e.message.orEmpty()), MessageType.ERROR))
+            }
+        }
     }
 
     private val _isLoading = MutableStateFlow(true)
@@ -107,20 +115,18 @@ class BlockedViewModel @Inject constructor(
     }
 
     fun clearLocalTags() {
-        viewModelScope.launch {
-            val snapshot = runCatching { userPreferences.mutedTags.first() }.getOrDefault(emptyList())
-            if (snapshot.isEmpty()) return@launch
-            runCatching { userPreferences.setMutedTags(emptyList()) }.onSuccess {
-                sendMessage(
-                    UiMessage(
-                        res = R.string.blocked_tags_cleared_msg,
-                        args = listOf(snapshot.size),
-                        type = MessageType.INFO,
-                        actionRes = CoreR.string.core_action_undo,
-                        onAction = { launchPrefSafe { setMutedTags(snapshot) } },
-                    ),
-                )
-            }
+        launchPrefSafe {
+            val removed = clearMutedTags()
+            if (removed.isEmpty()) return@launchPrefSafe
+            sendMessage(
+                UiMessage(
+                    res = R.string.blocked_tags_cleared_msg,
+                    args = listOf(removed.size),
+                    type = MessageType.INFO,
+                    actionRes = CoreR.string.core_action_undo,
+                    onAction = { launchPrefSafe { restoreMutedTags(removed) } },
+                ),
+            )
         }
     }
 

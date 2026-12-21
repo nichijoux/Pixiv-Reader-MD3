@@ -20,9 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material3.Button
@@ -183,7 +183,7 @@ internal fun FanboxPostContent(
                     }
                 }
 
-                if (post.isRestricted) {
+                if (post.isRestricted && !post.creatorId.isNullOrBlank()) {
                     item(key = "plans") {
                         PlansSection(
                             state = plansState,
@@ -288,12 +288,9 @@ private fun BodyNotice(
     onOpenWeb: () -> Unit,
 ) {
     val haptic = rememberHapticCue()
-    when {
-        postState.post.isRestricted -> LockNoticeRow(
-            message = stringResource(R.string.fanbox_restricted_title),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        postState.bodyFallback -> Surface(
+    val restricted = postState.post.isRestricted
+    if (restricted || postState.bodyFallback) {
+        Surface(
             shape = AppShapes.card,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier
@@ -305,13 +302,13 @@ private fun BodyNotice(
                 modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Info,
+                    imageVector = if (restricted) Icons.Filled.Lock else Icons.Filled.Info,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(Sizes.s18),
                 )
                 Text(
-                    text = stringResource(R.string.fanbox_body_fallback),
+                    text = stringResource(if (restricted) R.string.fanbox_restricted_title else R.string.fanbox_body_fallback),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -329,7 +326,6 @@ private fun BodyNotice(
                 }
             }
         }
-        else -> Unit
     }
 }
 
@@ -509,7 +505,7 @@ private fun AttachmentRowCard(
 
 @Composable
 private fun FileCard(section: FanboxSection.File, onOpenWeb: () -> Unit) = AttachmentRowCard(
-    icon = Icons.Filled.InsertDriveFile,
+    icon = Icons.AutoMirrored.Filled.InsertDriveFile,
     title = section.name.orEmpty(),
     subtitle = if (section.size > 0) formatFileSize(section.size) else null,
     badgeText = stringResource(R.string.fanbox_file_badge),

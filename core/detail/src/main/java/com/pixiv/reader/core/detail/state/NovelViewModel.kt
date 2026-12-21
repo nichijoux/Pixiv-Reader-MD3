@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class NovelDetailUiState(
+    val novelId: Long,
     val novel: Novel? = null,
     val progress: ReadingProgressEntity? = null,
     val seriesNovels: List<Novel> = emptyList(),
@@ -61,7 +62,7 @@ class NovelViewModel @Inject constructor(
     private val selection = DetailSelection(savedStateHandle.get<Long>("novelId") ?: 0L)
     private val requestedId get() = selection.id.value
 
-    private val _uiState = MutableStateFlow(NovelDetailUiState())
+    private val _uiState = MutableStateFlow(NovelDetailUiState(requestedId))
     val uiState = _uiState.asStateFlow()
     private val selectedNovel = uiState.map { it.novel }.distinctUntilChanged()
 
@@ -115,8 +116,9 @@ class NovelViewModel @Inject constructor(
     /** 排行右栏切换选中项时调用；先清空旧状态避免加载期间错位。 */
     fun switchTo(id: Long) {
         if (!selection.switchTo(id)) return
+        bookmarkEditor.close()
         exportObserverJob?.cancel()
-        _uiState.value = NovelDetailUiState()
+        _uiState.value = NovelDetailUiState(id)
         _bookmarkState.value = ToggleUiState.OFF
         _isEditorSaving.value = false
         bookmarkEditor.onTargetLoaded(false)

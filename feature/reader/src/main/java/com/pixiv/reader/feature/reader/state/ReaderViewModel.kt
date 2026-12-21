@@ -116,9 +116,12 @@ internal class ReaderProgress {
     var restoreOffset = 0
         private set
     val percentage = MutableStateFlow(0)
+    val visibleOffset = MutableStateFlow(0)
 
     fun update(document: NovelDocument, anchor: Int, atEnd: Boolean, scrolling: Boolean = false): Boolean {
         val next = anchor.coerceIn(0, document.textLength)
+        // 相邻标题可能不足 50 字，目录和翻译跟随可见位置，不能复用持久化阈值。
+        visibleOffset.value = next
         // 首行或页首是恢复锚点，读完只改变百分比。抵达或离开末尾不能被滚动阈值吞掉。
         if (scrolling && atEnd == (percentage.value == 100) && kotlin.math.abs(next - offset) < 50) return false
         offset = next
@@ -214,7 +217,10 @@ class ReaderViewModel @Inject constructor(
     val restoreOffset: Int get() = progress.restoreOffset
     val percentage: StateFlow<Int> = progress.percentage.asStateFlow()
 
-    private var translationAnchor: Int? = null
+    internal val headingIndex = combine(toc, progress.visibleOffset) { items, offset ->
+        items.headingIndexAt(offset)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), -1)
+
     private val translationSession = ReaderTranslationSession(
         scope = viewModelScope,
         settings = translator.settings,
@@ -228,7 +234,7 @@ class ReaderViewModel @Inject constructor(
     internal val translation = translationSession.state
 
     internal fun startTranslation(revision: Long) {
-        translationSession.start(revision, translationAnchor ?: progress.offset)
+        translationSession.start(revision, progress.visibleOffset.value)
     }
 
     internal fun stopTranslation() = translationSession.stop()
@@ -286,7 +292,7 @@ class ReaderViewModel @Inject constructor(
         bindPref(userPreferences.readerTheme) { copy(readerTheme = it) }
         bindPref(userPreferences.readerPageMode) { copy(pageMode = it) }
         bindPref(userPreferences.readerDualPageMode) { copy(dualPageMode = it) }
-        bindPref(userPreferences.readerBrightness) { copy(brightness = it) }
+        bindPref(userPreferences.readerBrightness) { withBrightness(it) }
         bindPref(userPreferences.readerFollowSystem) { copy(followSystem = it) }
         bindPref(userPreferences.readerCustomFontPath) { copy(customFontPath = it) }
         bindPref(userPreferences.readerFontWeight) { copy(fontWeight = it) }
@@ -501,7 +507,6 @@ class ReaderViewModel @Inject constructor(
     internal fun reportPosition(offset: Int, atEnd: Boolean, scrolling: Boolean) {
         val ready = _loadState.value as? ReaderLoadState.Ready ?: return
         // 翻译按实际可见段落跟随，不受原文持久化的 50 字防抖阈值影响。
-        translationAnchor = offset
         translationSession.follow(offset)
         if (!progress.update(ready.document, offset, atEnd, scrolling)) return
         scheduleProgressSave()
@@ -587,21 +592,14 @@ class ReaderViewModel @Inject constructor(
     fun onPageModeChange(value: ReaderPageMode) = updatePref(value, { copy(pageMode = it) }) { setReaderPageMode(it) }
     fun onDualPageModeChange(value: ReaderDualPageMode) = updatePref(value, { copy(dualPageMode = it) }) { setReaderDualPageMode(it) }
     fun onBrightnessChange(value: Float, persist: Boolean = true) {
-        if (persist) updatePref(value, { copy(brightness = it) }) { setReaderBrightness(it) }
-        else _prefs.update { it.copy(brightness = value) }
+        if (persist) updatePref(value, { withBrightness(it) }) { setReaderBrightness(it) }
+        else _prefs.update { it.withBrightness(value) }
     }
     fun onFollowSystemChange(value: Boolean) = updatePref(value, { copy(followSystem = it) }) { setReaderFollowSystem(it) }
     fun onVolumeKeyPagingChange(value: Boolean) = updatePref(value, { copy(volumeKeyPaging = it) }) { setViewerVolumeKeyPaging(it) }
 
     fun resetTypography() {
-        onFontSizeChange(18f)
-        onLineHeightChange(0f)
-        onFontFamilyChange("serif")
-        onFontWeightChange(400)
-        onParagraphIndentChange(2)
-        onParagraphSpacingChange(0.5f)
-        onLetterSpacingChange(0f)
-        onDualPageModeChange(ReaderDualPageMode.LANDSCAPE_OR_TABLET)
+        viewModelScope.launch { readerResult { userPreferences.resetReaderTypography() } }
     }
 
     /** 从本地文档或单篇小说的 Heading 块提取页内目录。 */
@@ -610,7 +608,7 @@ class ReaderViewModel @Inject constructor(
             .filterIsInstance<com.pixiv.reader.core.novel.model.NovelBlock.Heading>()
             .mapNotNull { heading ->
                 val title = heading.text.trim()
-                if (title.isEmpty()) null else ReaderTocItem(title = title, novelId = -1L, charOffset = heading.startChar)
+                if (title.isEmpty()) null else ReaderTocItem(title = title, charOffset = heading.startChar)
             }
 
     private fun mapSeriesToc(novels: List<Novel>): List<ReaderTocItem> {

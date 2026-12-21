@@ -30,6 +30,19 @@ class ReaderProgressTest {
 
     private val document = NovelDocument(emptyList(), "文".repeat(1_000))
 
+    @Test fun inDocumentHeadingsFollowShortScrollAndExcludeSeries() {
+        val toc = listOf(ReaderTocItem("甲", charOffset = 5), ReaderTocItem("乙", charOffset = 30))
+        val progress = ReaderProgress()
+        assertEquals(-1, toc.headingIndexAt(0))
+        progress.update(document, 10, atEnd = false)
+        assertEquals(0, toc.headingIndexAt(progress.visibleOffset.value))
+        assertFalse(progress.update(document, 30, atEnd = false, scrolling = true))
+        assertEquals(1, toc.headingIndexAt(progress.visibleOffset.value))
+        assertEquals(10, progress.offset)
+        assertEquals(1, toc.headingIndexAt(999))
+        assertEquals(-1, listOf(ReaderTocItem("分册", novelId = 7)).headingIndexAt(999))
+    }
+
     @Test fun reopenedDocumentsUseTheirContentAndNotAFileNameOrNovelId() {
         val first = documentFingerprint(document)
         assertEquals(first, documentFingerprint(document.copy()))

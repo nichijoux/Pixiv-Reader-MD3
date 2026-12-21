@@ -143,6 +143,7 @@ class IllustViewModel @Inject constructor(
     /** 排行右栏或详情页横滑切换选中项时调用；命中近期缓存时秒出，未命中则清空旧状态并重新加载。 */
     fun switchTo(id: Long) {
         if (!selection.switchTo(id)) return
+        bookmarkEditor.close()
         loadJob?.cancel()
         relatedLoadJob?.cancel()
         relatedLoadJob = null

@@ -112,7 +112,7 @@ fun UserRoute(
     val seriesInfos by viewModel.seriesInfos.collectAsStateWithLifecycle()
     val activeBatch by viewModel.activeBatch.collectAsStateWithLifecycle()
     var showBatchSheet by rememberSaveable { mutableStateOf(false) }
-    var showBlockConfirm by rememberSaveable { mutableStateOf(false) }
+    var showBlockConfirm by remember(user?.id, isBlocked) { mutableStateOf(false) }
 
     // 三者互斥，关闭时全清
     var selectedIllustId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -441,6 +441,7 @@ fun UserRoute(
             title = stringResource(R.string.user_block_confirm_title, targetName),
             message = stringResource(R.string.user_block_confirm_message),
             confirmText = stringResource(R.string.user_block),
+            confirmEnabled = !isBlocking && !isBlocked,
             variant = ConfirmDialogVariant.DANGER,
             onConfirm = {
                 showBlockConfirm = false

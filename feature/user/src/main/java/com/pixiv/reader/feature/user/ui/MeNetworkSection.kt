@@ -38,9 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,29 +75,27 @@ import kotlinx.coroutines.CancellationException
 @Composable
 internal fun MeNetworkSection(
     initial: NetworkSettings,
-    draftState: MutableState<NetworkSettings>,
+    draft: NetworkSettings,
+    onDraftChange: (NetworkSettings) -> Unit,
     save: (NetworkSettings) -> Unit,
 ) {
     val haptic = rememberHapticCue()
-    var saved by remember { mutableStateOf(initial) }
-    var draft by draftState
     var feedback by remember { mutableStateOf<MeDraftFeedback?>(null) }
     var testing by remember { mutableStateOf(false) }
-    var testRunId by remember { mutableIntStateOf(0) }
     var probeResults by remember { mutableStateOf<List<NetworkProbeResult>?>(null) }
 
-    val hasUnsavedChanges = draft != saved
+    val hasUnsavedChanges = draft != initial
     val isDefaultDraft = draft == NetworkSettings()
 
     fun updateDraft(next: NetworkSettings) {
-        draft = next
+        testing = false
+        onDraftChange(next)
         probeResults = null
         feedback = null
     }
 
-    LaunchedEffect(testRunId) {
-        if (testRunId == 0) return@LaunchedEffect
-        testing = true
+    LaunchedEffect(testing) {
+        if (!testing) return@LaunchedEffect
         feedback = null
         probeResults = null
         try {
@@ -189,7 +185,7 @@ internal fun MeNetworkSection(
                 draft = draft,
                 testing = testing,
                 results = probeResults,
-                onTest = { testRunId += 1 },
+                onTest = { testing = true },
             )
         }
 
@@ -202,7 +198,6 @@ internal fun MeNetworkSection(
             onSave = {
                 val ok = runCatching { save(draft) }.isSuccess
                 if (ok) {
-                    saved = draft
                     haptic(PixivHaptics.HapticCue.SUCCESS)
                     feedback = MeDraftFeedback(R.string.network_saved, MeDraftFeedbackKind.SUCCESS)
                 } else {
@@ -211,9 +206,9 @@ internal fun MeNetworkSection(
                 }
             },
             onReset = {
-                draft = NetworkSettings()
-                probeResults = null
-                feedback = MeDraftFeedback(R.string.network_reset_done, MeDraftFeedbackKind.INFO)
+                val defaults = NetworkSettings()
+                updateDraft(defaults)
+                if (initial != defaults) feedback = MeDraftFeedback(R.string.network_reset_done, MeDraftFeedbackKind.INFO)
             },
         )
 

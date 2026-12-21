@@ -238,6 +238,20 @@ class UserPreferences @Inject constructor(
     suspend fun setReaderParagraphIndent(value: Int) = setPref(KEY_PARAGRAPH_INDENT, value)
     suspend fun setReaderParagraphSpacing(value: Float) = setPref(KEY_PARAGRAPH_SPACING, value)
     suspend fun setReaderLetterSpacing(value: Float) = setPref(KEY_LETTER_SPACING, value)
+    suspend fun resetReaderTypography() {
+        // 一次清除排版覆盖项，由各偏好流恢复初始值，保留导入字体文件和阅读模式。
+        context.dataStore.edit { prefs ->
+            prefs.remove(KEY_FONT_SIZE)
+            prefs.remove(KEY_LINE_HEIGHT)
+            prefs.remove(KEY_FONT_FAMILY)
+            prefs.remove(KEY_FONT_WEIGHT)
+            prefs.remove(KEY_PARAGRAPH_INDENT)
+            prefs.remove(KEY_PARAGRAPH_SPACING)
+            prefs.remove(KEY_LETTER_SPACING)
+            prefs.remove(KEY_DUAL_PAGE)
+        }
+    }
+
     suspend fun setDynamicColor(value: Boolean) = setStartupPref(KEY_DYNAMIC_COLOR, value)
     suspend fun setColorStyleEnabled(value: Boolean) = setStartupPref(KEY_COLOR_STYLE, value)
     suspend fun setBottomNavBarStyle(value: BottomNavBarStyle) = setStartupPref(KEY_BOTTOM_NAV_BAR_STYLE, value.value)
@@ -255,7 +269,20 @@ class UserPreferences @Inject constructor(
     suspend fun setDisclaimerAcceptedVersion(value: Int) = setStartupPref(KEY_DISCLAIMER_ACCEPTED_VERSION, value)
     suspend fun setAppearanceSetupComplete(value: Boolean) = setStartupPref(KEY_APPEARANCE_SETUP_COMPLETE, value)
 
-    /** 一次性批量提交外观向导所选风格并同步 MMKV 启动镜像，避免逐项写入引起多次重组。 */
+    // 首次向导不展示其余选项，不能将尚未读到的列数等偏好写回默认值。
+    suspend fun completeInitialAppearanceSetup(appLanguage: String, themeMode: ThemeMode) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_APP_LANGUAGE] = appLanguage
+            prefs[KEY_THEME_MODE] = themeMode.value
+            prefs[KEY_APPEARANCE_SETUP_COMPLETE] = true
+        }
+        openStartupMmkv(context)?.let { kv ->
+            kv.encode(KEY_APP_LANGUAGE.name, appLanguage)
+            kv.encode(KEY_THEME_MODE.name, themeMode.value)
+            kv.encode(KEY_APPEARANCE_SETUP_COMPLETE.name, true)
+        }
+    }
+
     suspend fun applyAppearanceSetup(
         appLanguage: String,
         themeMode: ThemeMode,
@@ -265,7 +292,6 @@ class UserPreferences @Inject constructor(
         illustCompactCard: Boolean,
         waterfallColumnsPortrait: Int,
         waterfallColumnsLandscape: Int,
-        markComplete: Boolean,
     ) {
         val safePortrait = waterfallColumnsPortrait.takeIf { it == 0 || it in 2..6 } ?: 0
         val safeLandscape = waterfallColumnsLandscape.takeIf { it == 0 || it in 2..6 } ?: 0
@@ -278,7 +304,6 @@ class UserPreferences @Inject constructor(
             prefs[KEY_ILLUST_COMPACT_CARD] = illustCompactCard
             prefs[KEY_WATERFALL_COLUMNS_PORTRAIT] = safePortrait
             prefs[KEY_WATERFALL_COLUMNS_LANDSCAPE] = safeLandscape
-            if (markComplete) prefs[KEY_APPEARANCE_SETUP_COMPLETE] = true
         }
         openStartupMmkv(context)?.let { kv ->
             kv.encode(KEY_APP_LANGUAGE.name, appLanguage)
@@ -287,7 +312,6 @@ class UserPreferences @Inject constructor(
             kv.encode(KEY_COLOR_STYLE.name, colorStyleEnabled)
             kv.encode(KEY_BOTTOM_NAV_BAR_STYLE.name, bottomNavBarStyle.value)
             kv.encode(KEY_ILLUST_COMPACT_CARD.name, illustCompactCard)
-            if (markComplete) kv.encode(KEY_APPEARANCE_SETUP_COMPLETE.name, true)
         }
     }
 
@@ -308,9 +332,24 @@ class UserPreferences @Inject constructor(
     suspend fun setUpdateChannel(value: UpdateChannel) = setPref(KEY_UPDATE_CHANNEL, value.value)
     suspend fun setHotTags(value: List<String>) = setPref(KEY_HOT_TAGS, value.joinToString("\n"))
     suspend fun setHotTagsUpdatedAt(value: Long) = setPref(KEY_HOT_TAGS_AT, value)
-    suspend fun setMutedTags(value: List<String>) = setPref(KEY_MUTED_TAGS, value.joinToString("\n"))
     suspend fun addMutedTag(tag: String) = editLineList(KEY_MUTED_TAGS, tag, add = true)
     suspend fun removeMutedTag(tag: String) = editLineList(KEY_MUTED_TAGS, tag, add = false)
+
+    suspend fun clearMutedTags(): List<String> {
+        var removed = emptyList<String>()
+        context.dataStore.edit { prefs ->
+            removed = prefs.remove(KEY_MUTED_TAGS).orEmpty().lines().filter(String::isNotBlank)
+        }
+        return removed
+    }
+
+    suspend fun restoreMutedTags(removed: List<String>) {
+        // 清空和撤销之间可能新增标签，不能用旧快照覆盖。
+        context.dataStore.edit { prefs ->
+            val current = prefs[KEY_MUTED_TAGS].orEmpty().lines()
+            prefs[KEY_MUTED_TAGS] = (removed + current).filter(String::isNotBlank).distinct().joinToString("\n")
+        }
+    }
 
     suspend fun addBlockedTarget(type: String, id: Long) {
         context.dataStore.edit { it[KEY_BLOCKED_TARGETS] = (it[KEY_BLOCKED_TARGETS] ?: emptySet()) + "$type:$id" }

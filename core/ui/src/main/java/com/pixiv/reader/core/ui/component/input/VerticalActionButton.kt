@@ -71,6 +71,7 @@ fun VerticalActionButton(
                         interactionSource = interactionSource,
                         indication = LocalIndication.current,
                         enabled = enabled,
+                        hapticFeedbackEnabled = false,
                         onClick = {
                             haptic(PixivHaptics.HapticCue.SELECT)
                             onClick()

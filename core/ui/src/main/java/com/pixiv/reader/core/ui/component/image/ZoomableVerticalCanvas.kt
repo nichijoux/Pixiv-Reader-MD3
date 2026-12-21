@@ -19,7 +19,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,17 +59,18 @@ fun ZoomableVerticalCanvas(
     onLongClick: (() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
+    // 换作品时终止旧的缩放与惯性滚动，避免继续推动复用的列表。
+    val scope = key(contentKey, state) { rememberCoroutineScope() }
     val decaySpec = rememberSplineBasedDecay<Float>()
 
-    var transform by remember(contentKey) { mutableStateOf(SeamlessCanvasTransform()) }
+    var transform by remember(contentKey, state) { mutableStateOf(SeamlessCanvasTransform()) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
-    var activeAnimJob by remember(contentKey) { mutableStateOf<Job?>(null) }
+    var activeAnimJob by remember(contentKey, state) { mutableStateOf<Job?>(null) }
 
     val latestToggleChrome by rememberUpdatedState(onToggleChrome)
     val latestZoomChanged by rememberUpdatedState(onZoomChanged)
     val latestLongClick by rememberUpdatedState(onLongClick)
-    androidx.compose.runtime.LaunchedEffect(transform.isZoomed) {
+    LaunchedEffect(contentKey, state, transform.isZoomed) {
         latestZoomChanged?.invoke(transform.isZoomed)
     }
 
@@ -159,7 +162,7 @@ fun ZoomableVerticalCanvas(
             .fillMaxSize()
             .clipToBounds()
             .onSizeChanged { viewportSize = it }
-            .pointerInput(contentKey) {
+            .pointerInput(contentKey, state) {
                 val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     awaitFirstDown(
@@ -242,7 +245,7 @@ fun ZoomableVerticalCanvas(
                     }
                 }
             }
-            .pointerInput(contentKey) {
+            .pointerInput(contentKey, state, onLongClick != null) {
                 detectTapGestures(
                     onTap = { latestToggleChrome() },
                     onDoubleTap = { tapOffset -> animateDoubleTap(tapOffset) },

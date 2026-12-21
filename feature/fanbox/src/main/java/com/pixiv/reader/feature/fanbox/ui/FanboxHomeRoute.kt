@@ -128,6 +128,9 @@ fun FanboxHomeRoute(
     // Master-Detail：选中的帖子 id（平板详情 pane；手机端不启用恒为 null 不生效）
     val postVm: FanboxPostViewModel = hiltViewModel()
     var selectedPostId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(sessionExpired) {
+        if (sessionExpired) selectedPostId = null
+    }
 
     val notificationHost = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHost)
@@ -237,6 +240,10 @@ private fun FanboxPostPane(
     val postState by viewModel.post.collectAsStateWithLifecycle()
     val plansState by viewModel.plans.collectAsStateWithLifecycle()
     val commentsState by viewModel.comments.collectAsStateWithLifecycle()
+    if (viewModel.postId != selectedPostId) {
+        LoadingBox()
+        return
+    }
     val context = LocalContext.current
 
     fun openLink(url: String) = openFanboxLink(context, url, postState.postOrNull?.title.orEmpty(), onOpenWeb)
@@ -280,8 +287,7 @@ private fun PostsPage(
         else -> when (feedPhase(loading = state.isLoading, hasItems = state.items.isNotEmpty(), hasError = state.error != null)) {
             FeedPhase.LOADING -> FanboxPostSkeleton()
             FeedPhase.ERROR -> ErrorBox(message = state.error, onRetry = onRetry)
-            FeedPhase.EMPTY -> EmptyBox(text = stringResource(R.string.fanbox_empty_posts))
-            FeedPhase.CONTENT -> PullToRefreshBox(
+            FeedPhase.EMPTY, FeedPhase.CONTENT -> PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
@@ -296,6 +302,9 @@ private fun PostsPage(
                     ),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
+                    if (state.items.isEmpty()) {
+                        item { EmptyBox(stringResource(R.string.fanbox_empty_posts), Modifier.fillParentMaxSize()) }
+                    }
                     items(state.items, key = { it.id }) { post ->
                         FanboxPostCard(
                             post = post,
@@ -520,9 +529,7 @@ private fun CreatorsPage(
     when (state) {
         LoadState.Loading -> LoadingBox()
         is LoadState.Error -> ErrorBox(message = state.message, onRetry = onRetry)
-        is LoadState.Content -> if (state.data.isEmpty()) {
-            EmptyBox(text = stringResource(R.string.fanbox_empty_creators))
-        } else {
+        is LoadState.Content -> {
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
@@ -538,6 +545,9 @@ private fun CreatorsPage(
                     ),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
+                    if (state.data.isEmpty()) {
+                        item { EmptyBox(stringResource(R.string.fanbox_empty_creators), Modifier.fillParentMaxSize()) }
+                    }
                     items(
                         state.data,
                         key = { it.creatorId ?: it.user?.userId ?: it.hashCode().toString() },

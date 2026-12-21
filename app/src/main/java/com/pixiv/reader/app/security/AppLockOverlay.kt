@@ -8,6 +8,7 @@ import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
@@ -42,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,8 +68,7 @@ internal fun AppLockOverlay(
     onUnlocked: () -> Unit,
     onAuthenticatingChanged: (Boolean) -> Unit,
 ) {
-    val context = LocalContext.current
-    val activity = context as? Activity
+    val activity = LocalActivity.current
     val title = stringResource(R.string.app_lock_prompt_title)
     val subtitle = stringResource(R.string.app_lock_prompt_subtitle)
     val failedHint = stringResource(R.string.app_lock_auth_failed)
@@ -239,6 +238,6 @@ private fun authenticateDevice(
     if (intent != null) {
         launchCredentialIntent(intent)
     } else {
-        onSuccess()
+        onError(null)
     }
 }

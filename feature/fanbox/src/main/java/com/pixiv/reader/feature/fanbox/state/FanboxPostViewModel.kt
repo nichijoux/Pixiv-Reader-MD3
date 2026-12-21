@@ -10,9 +10,12 @@ import com.pixiv.reader.core.network.fanbox.FanboxRepository
 import com.pixiv.reader.core.network.fanbox.FanboxSection
 import com.pixiv.reader.core.network.fanbox.parseFanboxBody
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -99,34 +102,36 @@ class FanboxPostViewModel @Inject constructor(
 
     /** 优先无屏 WebView 取 post.info（唯一带正文），失败退回 post.get（仅元数据）。 */
     private suspend fun loadPostInternal(targetId: String) {
-        // post.info：CF 拦截 / 超时 / 解析失败均返回 null
-        val info = fanboxRepository.fetchPostInfo(targetId)
-        if (targetId != postId) return
-        if (info != null) {
-            applyPost(targetId, info, bodyFallback = false)
-            return
+        val info = try {
+            fanboxRepository.fetchPostInfo(targetId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
+        currentCoroutineContext().ensureActive()
         try {
-            val meta = fanboxRepository.api.postGet(targetId).body?.post
+            val post = info ?: fanboxRepository.api.postGet(targetId).body?.post
+            currentCoroutineContext().ensureActive()
             if (targetId != postId) return
-            if (meta != null) {
-                applyPost(targetId, meta, bodyFallback = true)
+            if (post != null) {
+                applyPost(targetId, post)
             } else {
                 _post.value = FanboxPostState.Error(null)
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            currentCoroutineContext().ensureActive()
             if (targetId != postId) return
             _post.value = FanboxPostState.Error(null)
         }
     }
 
-    private fun applyPost(targetId: String, post: FanboxPost, bodyFallback: Boolean) {
-        if (targetId != postId) return
+    private fun applyPost(targetId: String, post: FanboxPost) {
         _post.value = FanboxPostState.Loaded(
             post = post,
             sections = parseFanboxBody(post),
-            bodyFallback = bodyFallback,
+            bodyFallback = post.body == null && !post.isRestricted,
         )
         // 受限帖才有付费墙方案段；post.get / post.info 都带 creatorId。
         val creatorId = post.creatorId
@@ -140,12 +145,14 @@ class FanboxPostViewModel @Inject constructor(
         _plans.value = FanboxPlansState.Loading
         plansJob = viewModelScope.launch {
             try {
-                val list = fanboxRepository.api.planListCreator(creatorId).body?.plans.orEmpty()
+                val body = fanboxRepository.api.planListCreator(creatorId).body ?: throw IOException()
+                currentCoroutineContext().ensureActive()
                 if (targetId == postId) {
-                    _plans.value = FanboxPlansState.Loaded(list)
+                    _plans.value = FanboxPlansState.Loaded(body.plans.orEmpty())
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
+                currentCoroutineContext().ensureActive()
                 if (targetId == postId) {
                     _plans.value = FanboxPlansState.Error(null)
                 }
@@ -156,12 +163,14 @@ class FanboxPostViewModel @Inject constructor(
     /** 单次一页，楼中楼服务端已内嵌；403 / PLEDGE_INSUFFICIENT 按锁定态而非错误展示。 */
     private suspend fun loadCommentsInternal(targetId: String) {
         try {
-            val items = fanboxRepository.api.postGetComments(targetId).body?.commentList?.items.orEmpty()
+            val body = fanboxRepository.api.postGetComments(targetId).body ?: throw IOException()
+            currentCoroutineContext().ensureActive()
             if (targetId == postId) {
-                _comments.value = FanboxCommentsState.Loaded(items)
+                _comments.value = FanboxCommentsState.Loaded(body.commentList?.items.orEmpty())
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            currentCoroutineContext().ensureActive()
             if (targetId != postId) return
             _comments.value = if (isPledgeRequired(e)) {
                 FanboxCommentsState.Locked
@@ -172,7 +181,7 @@ class FanboxPostViewModel @Inject constructor(
     }
 
     fun retryPlans() {
-        val creatorId = _post.value.postOrNull?.creatorId ?: return
+        val creatorId = _post.value.postOrNull?.creatorId?.takeIf { it.isNotBlank() } ?: return
         if (postId.isNotBlank()) loadPlans(postId, creatorId)
     }
 
@@ -186,7 +195,7 @@ class FanboxPostViewModel @Inject constructor(
     private fun isPledgeRequired(e: Exception): Boolean {
         if (e !is HttpException) return false
         if (e.code() == 403) return true
-        // 部分场景以 200/4xx + 错误体返回，错误体内含 PLEDGE_INSUFFICIENT
+        // 其他 HTTP 状态码也可能在错误体中带 PLEDGE_INSUFFICIENT。
         val body = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
         return body?.contains("PLEDGE", ignoreCase = true) == true
     }

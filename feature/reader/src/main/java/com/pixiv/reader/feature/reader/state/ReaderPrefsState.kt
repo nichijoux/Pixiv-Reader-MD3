@@ -25,4 +25,11 @@ data class ReaderPrefsState(
     /** 设置面板据此决定是否显示简繁转换区。 */
     val appLanguage: String = "system",
     val volumeKeyPaging: Boolean = false,
-)
+    val manualBrightness: Float = if (brightness < 1f) brightness else 0.7f,
+) {
+    // 1 表示跟随系统，切换自动亮度时保留本次阅读的手动值。
+    fun withBrightness(value: Float) = copy(
+        brightness = value,
+        manualBrightness = if (value < 1f) value else manualBrightness,
+    )
+}

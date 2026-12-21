@@ -512,6 +512,7 @@
     <string name="translation_preset_saved_group">已保存预设</string>
     <string name="translation_preset_builtin_group">内置预设</string>
     <string name="translation_preset_save">保存预设</string>
+    <string name="translation_preset_saved">预设已保存</string>
     <string name="translation_preset_name_hint">预设名称</string>
     <string name="translation_fetch_models">拉取模型</string>
     <string name="me_disclaimer">免责声明与使用须知</string>
@@ -528,9 +529,10 @@
     <string name="me_unsaved_discard_message">当前配置尚未保存，离开后将丢失本次修改</string>
     <string name="me_unsaved_discard_action">放弃修改</string>
     <string name="blocked_clear_tags_confirm_title">清空本地过滤标签？</string>
-    <string name="blocked_clear_tags_confirm_message">将移除全部本地过滤标签，操作不可撤销</string>
+    <string name="blocked_clear_tags_confirm_message">清空后可在通知中撤销。</string>
     <string name="translation_llm_advanced">高级选项（提示词与地址规则）</string>
     <string name="translation_preset_delete_confirm_title">删除预设「%1$s」？</string>
+    <string name="translation_preset_delete_failed">删除预设失败，请重试</string>
     <string name="translation_models_empty">未找到匹配的模型</string>
     <plurals name="offline_image_partial">
         <item quantity="other">本地有 %1$d 页，翻页时跳过缺页</item>

@@ -12,6 +12,12 @@ data class ReaderTocItem(
     val charOffset: Int = 0,
 )
 
+internal fun List<ReaderTocItem>.headingIndexAt(offset: Int): Int {
+    if (firstOrNull()?.novelId != -1L) return -1
+    val index = binarySearchBy(offset) { it.charOffset }
+    return if (index >= 0) index else -index - 2
+}
+
 sealed class PageElement {
     abstract val startChar: Int
     abstract val endChar: Int

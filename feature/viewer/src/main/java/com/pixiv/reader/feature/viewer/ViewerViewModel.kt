@@ -157,24 +157,23 @@ class ViewerViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
                 // ErrorBox 兜底本地化文案，避免无意义英文硬编码与双重弹窗报错
                 _loadError.value = e.message?.takeIf { it.isNotBlank() } ?: ""
                 null
             }
-            if (ill == null) {
+            currentCoroutineContext().ensureActive()
+            val previousPages = _pages.value
+            val pages = ill?.toPages().orEmpty().resolveViewerPages(previousPages)
+            if (ill == null || (!ill.isGif() && pages.isEmpty())) {
                 sizes.cancel()
+                _loadError.value = _loadError.value.orEmpty()
                 _isLoading.value = false
                 return@launch
             }
-            currentCoroutineContext().ensureActive()
-            _isLoading.value = false
-            val previousPages = _pages.value
-            val pages = ill.toPages().mapIndexed { index, page ->
-                val previous = previousPages.getOrNull(index)
-                previous?.takeIf { it.hasSameImageAs(page) } ?: page
-            }
             _illust.value = ill
-            _pages.value = pages.ifEmpty { _pages.value }
+            _pages.value = pages.ifEmpty { previousPages }
+            _isLoading.value = false
             val bookmarked = ill.is_bookmarked == true
             _bookmarkState.value = ToggleUiState.from(bookmarked)
             favoriteActions.setIllustBookmarkState(ill.id, bookmarked)
@@ -431,8 +430,17 @@ class ViewerViewModel @Inject constructor(
     }
 }
 
-/**
- * 忽略网页补齐的尺寸，只比图片地址（download 据此定位同一张图）。
- */
-private fun IllustPageInfo.hasSameImageAs(other: IllustPageInfo): Boolean =
-    originalUrl == other.originalUrl && displayUrl == other.displayUrl
+// 整组无图时进入重试态。个别页缺图时保留原页码，避免下载和尺寸回填错位。
+internal fun List<IllustPageInfo>.resolveViewerPages(previousPages: List<IllustPageInfo>): List<IllustPageInfo> {
+    if (none { !it.displayUrl.isNullOrBlank() || !it.originalUrl.isNullOrBlank() }) return emptyList()
+    return mapIndexed { index, page ->
+        val original = page.originalUrl?.takeIf(String::isNotBlank)
+        val display = page.displayUrl?.takeIf(String::isNotBlank) ?: original
+        val previous = previousPages.getOrNull(index)
+        when {
+            previous != null && previous.originalUrl == original && previous.displayUrl == display -> previous
+            page.originalUrl == original && page.displayUrl == display -> page
+            else -> page.copy(originalUrl = original, displayUrl = display)
+        }
+    }
+}

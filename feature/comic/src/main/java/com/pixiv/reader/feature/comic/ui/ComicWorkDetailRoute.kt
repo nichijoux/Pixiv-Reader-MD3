@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -166,7 +167,7 @@ private fun ComicWorkDetailContent(
         if (!cleanComicDescription(data.description).isNullOrEmpty()) {
             item(key = "comic_work_desc") { ComicDescription(data) }
         }
-        data.firstEpisode?.takeIf { it.isReadable }?.let { first ->
+        data.firstEpisode?.takeIf { it.id > 0L && it.isReadable }?.let { first ->
             item(key = "comic_work_read_first") {
                 val readInteraction = remember { MutableInteractionSource() }
                 Button(
@@ -201,6 +202,7 @@ private fun ComicWorkDetailContent(
                         haptic(PixivHaptics.HapticCue.SELECT)
                         onToggleOrder()
                     },
+                    enabled = episodes.loadState !is LoadState.Loading,
                     interactionSource = orderInteraction,
                     shape = AppShapes.pill,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -241,10 +243,10 @@ private fun ComicWorkDetailContent(
                 }
             } else {
                 // 稳定 key 保证正序/倒序切换时 animateFeedItem 平滑重排生效
-                items(
+                itemsIndexed(
                     items = epState.data,
-                    key = { entry -> entry.episode?.id ?: entry.hashCode() },
-                ) { entry ->
+                    key = { index, entry -> entry.episode?.id?.takeIf { it > 0L } ?: "locked-$index" },
+                ) { _, entry ->
                     ComicEpisodeRow(
                         entry = entry,
                         onOpenReader = onOpenReader,
@@ -314,7 +316,7 @@ private fun ComicWorkHeader(work: ComicWork) {
 @Composable
 private fun ComicTagRow(work: ComicWork) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        items(work.categories.orEmpty(), key = { "cat-${it.id}" }) { category ->
+        items(work.categories.orEmpty()) { category ->
             // 服务端下发的是任意色值：解析失败或为空时回退主题容器色（不再硬编码 #888888）
             val parsedTagColor = remember(category.color) {
                 runCatching {
@@ -335,7 +337,7 @@ private fun ComicTagRow(work: ComicWork) {
                 contentColor = onTagColor,
             )
         }
-        items(work.tags.orEmpty(), key = { "tag-${it.id}" }) { tag ->
+        items(work.tags.orEmpty()) { tag ->
             ComicTagPill(
                 text = tag.name.orEmpty(),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -408,7 +410,7 @@ private fun ComicEpisodeRow(
     modifier: Modifier = Modifier,
 ) {
     val episode = entry.episode ?: return
-    val readable = entry.state == "readable" && episode.isReadable
+    val readable = episode.id > 0L && entry.state == "readable" && episode.isReadable
     val unpublished = entry.state != "readable"
     val haptic = rememberHapticCue()
     val interaction = remember { MutableInteractionSource() }

@@ -52,7 +52,7 @@ import com.pixiv.reader.feature.reader.state.ReaderTocItem
 internal fun ReaderTocPanel(
     toc: List<ReaderTocItem>,
     tocLoading: Boolean,
-    currentNovelId: Long?,
+    currentIndex: Int,
     themeColors: ReaderThemeColors,
     enabled: Boolean,
     docked: Boolean,
@@ -60,7 +60,6 @@ internal fun ReaderTocPanel(
     onOpenNovel: (Long) -> Unit,
     onClose: () -> Unit,
 ) {
-    val currentIndex = toc.indexOfFirst { it.novelId == currentNovelId || it.novelId == -1L }
     ReaderPanelSurface(themeColors, if (docked) Modifier.fillMaxHeight() else Modifier) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -134,8 +133,8 @@ internal fun ReaderTocPanel(
 
                 else -> {
                     val listState = rememberLazyListState()
-                    LaunchedEffect(toc, currentNovelId) {
-                        if (currentIndex > 2) {
+                    LaunchedEffect(toc, currentIndex) {
+                        if (currentIndex in toc.indices) {
                             listState.scrollToItem((currentIndex - 2).coerceAtLeast(0))
                         }
                     }
@@ -150,7 +149,7 @@ internal fun ReaderTocPanel(
                     ) {
                         // 页内目录项 novelId 均为 -1L，复合 key 防止 LazyColumn 重复键崩溃
                         itemsIndexed(toc, key = { index, item -> "${item.novelId}:${item.charOffset}:$index" }) { index, item ->
-                            val isCurrent = item.novelId == currentNovelId && item.novelId != -1L
+                            val isCurrent = index == currentIndex
                             val isInDoc = item.novelId == -1L
                             val rowInteraction = remember { MutableInteractionSource() }
                             Row(

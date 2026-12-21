@@ -212,7 +212,7 @@ private fun ComicBannerRow(banners: List<ComicBanner>, onOpenWork: (Long) -> Uni
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        items(banners.size, key = { banners[it].id }) { index ->
+        items(banners.size, key = { "${banners[it].id}:$it" }) { index ->
             val banner = banners[index]
             val workId = parseComicWorkId(banner.url)
             val interaction = remember { MutableInteractionSource() }
@@ -266,7 +266,7 @@ private fun ComicRankingTab(
     when {
         loadState is LoadState.Loading && ranking.labels.isEmpty() ->
             ComicHomeSkeleton(showRankingHeader = true)
-        loadState is LoadState.Error -> ErrorBox(message = loadState.message, onRetry = onRetry)
+        loadState is LoadState.Error && ranking.labels.isEmpty() -> ErrorBox(message = loadState.message, onRetry = onRetry)
         else -> PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
@@ -332,7 +332,9 @@ private fun ComicRankingTab(
                             onOpenWork = onOpenWork,
                         )
                     }
-                    is LoadState.Error -> Unit
+                    is LoadState.Error -> item(span = { GridItemSpan(maxLineSpan) }, key = "comic_ranking_error") {
+                        ErrorBox(message = loadState.message, onRetry = onRetry)
+                    }
                 }
             }
         }

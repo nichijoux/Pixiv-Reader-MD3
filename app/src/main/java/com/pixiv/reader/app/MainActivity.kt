@@ -21,11 +21,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import java.io.File
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
@@ -61,9 +62,12 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
-import androidx.core.view.WindowCompat
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -125,6 +129,7 @@ import com.pixiv.reader.core.ui.component.feedback.toNotificationType
 import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
 import com.pixiv.reader.core.ui.theme.LocalColorStyleEnabled
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
+import com.pixiv.reader.core.ui.theme.SystemBarsHost
 import com.pixiv.reader.app.actions.AppCardActions
 import com.pixiv.reader.core.ui.component.actions.CardActionsHost
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
@@ -320,12 +325,6 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
                 else -> isSystemDark
             }
-            // 应用内明暗主题覆盖系统时，同步更新系统栏图标明暗
-            LaunchedEffect(isDark, isSystemDark) {
-                val controller = WindowCompat.getInsetsController(window, window.decorView)
-                controller.isAppearanceLightStatusBars = !isDark
-                controller.isAppearanceLightNavigationBars = !isDark
-            }
             val notificationHostState = rememberNotificationHostState()
             val updateRelease = remember { mutableStateOf<AppRelease?>(null) }
             val context = LocalContext.current
@@ -491,11 +490,7 @@ class MainActivity : ComponentActivity() {
                 delay(800.milliseconds)
                 if (currentStartupReady && currentIsLoggedIn && currentClipboardPrompt) triggerClipboardCheck()
             }
-            StandardFontSize(fontScale) {
-            PixivReaderTheme(
-                darkTheme = isDark,
-                dynamicColor = dynamicColor,
-            ) {
+            AppTheme(fontScale, isDark, dynamicColor) {
                 CompositionLocalProvider(
                     LocalColorStyleEnabled provides colorStyleEnabled,
                     LocalBottomNavBarStyle provides bottomNavBarStyle,
@@ -565,16 +560,9 @@ class MainActivity : ComponentActivity() {
                                     if (languageChanged) pendingLanguageRecreate = true
                                     lifecycleScope.launch {
                                         try {
-                                            userPreferences.applyAppearanceSetup(
+                                            userPreferences.completeInitialAppearanceSetup(
                                                 appLanguage = draft.appLanguage,
                                                 themeMode = draft.themeMode,
-                                                dynamicColor = draft.dynamicColor,
-                                                colorStyleEnabled = draft.colorStyleEnabled,
-                                                bottomNavBarStyle = draft.bottomNavBarStyle,
-                                                illustCompactCard = draft.illustCompactCard,
-                                                waterfallColumnsPortrait = draft.waterfallColumnsPortrait,
-                                                waterfallColumnsLandscape = draft.waterfallColumnsLandscape,
-                                                markComplete = true,
                                             )
                                             if (languageChanged) recreate()
                                         } catch (e: CancellationException) {
@@ -635,7 +623,7 @@ class MainActivity : ComponentActivity() {
                                                 !commandPaletteOpen &&
                                                 navController.previousBackStackEntry != null
                                             ) {
-                                                navController.navigateUp()
+                                                onBackPressedDispatcher.onBackPressed()
                                                 true
                                             } else {
                                                 false
@@ -668,7 +656,7 @@ class MainActivity : ComponentActivity() {
                                                         },
                                                         onLogout = { sessionRepository.logout() },
                                                         navController = navController,
-                                                        pendingDeepLink = pendingDeepLink,
+                                                        pendingDeepLink = pendingDeepLink.takeUnless { isAppLocked },
                                                         onDeepLinkHandled = { handled ->
                                                             if (pendingDeepLink === handled) pendingDeepLink = null
                                                         },
@@ -692,7 +680,6 @@ class MainActivity : ComponentActivity() {
                                                                 illustCompactCard = draft.illustCompactCard,
                                                                 waterfallColumnsPortrait = draft.waterfallColumnsPortrait,
                                                                 waterfallColumnsLandscape = draft.waterfallColumnsLandscape,
-                                                                markComplete = false,
                                                             )
                                                         },
                                                     )
@@ -747,23 +734,27 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (isAppLocked) {
-                    androidx.activity.compose.BackHandler { moveTaskToBack(true) }
+                    // 回到前台时先遮住正文，另开不淡入的全屏窗口盖住现有对话框和底部面板。
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+                    Dialog(
+                        onDismissRequest = { moveTaskToBack(true) },
+                        properties = DialogProperties(
+                            dismissOnClickOutside = false,
+                            usePlatformDefaultWidth = false,
+                            decorFitsSystemWindows = false,
+                        ),
+                    ) {
+                        val lockWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+                        SideEffect { lockWindow?.setWindowAnimations(0) }
+                        AppLockOverlay(
+                            onUnlocked = {
+                                isAppLocked = false
+                                backgroundedAtElapsedMs = 0L
+                            },
+                            onAuthenticatingChanged = { isAuthenticatingLock = it },
+                        )
+                    }
                 }
-                val lockMotion = MaterialTheme.motionScheme
-                AnimatedVisibility(
-                    visible = isAppLocked,
-                    enter = fadeIn(lockMotion.fastEffectsSpec()),
-                    exit = fadeOut(lockMotion.fastEffectsSpec()),
-                ) {
-                    AppLockOverlay(
-                        onUnlocked = {
-                            isAppLocked = false
-                            backgroundedAtElapsedMs = 0L
-                        },
-                        onAuthenticatingChanged = { isAuthenticatingLock = it },
-                    )
-                }
-            }
             }
         }
     }
@@ -832,14 +823,21 @@ class MainActivity : ComponentActivity() {
         pendingDeepLink?.dataString?.let { outState.putString(STATE_PENDING_DEEP_LINK, it) }
     }
 
-@Composable
-private fun StandardFontSize(fontScale: Float?, content: @Composable () -> Unit) {
-    val d = LocalDensity.current
-    CompositionLocalProvider(
-        LocalDensity provides (if (fontScale == null) d else Density(d.density, fontScale = fontScale)),
-        content = content,
-    )
-}
+    @Composable
+    private fun AppTheme(
+        fontScale: Float?,
+        darkTheme: Boolean,
+        dynamicColor: Boolean,
+        content: @Composable () -> Unit,
+    ) {
+        val density = LocalDensity.current
+        val scaled = if (fontScale == null) density else Density(density.density, fontScale)
+        CompositionLocalProvider(LocalDensity provides scaled) {
+            PixivReaderTheme(darkTheme = darkTheme, dynamicColor = dynamicColor) {
+                SystemBarsHost(defaultDarkIcons = !darkTheme, content = content)
+            }
+        }
+    }
 
     private fun handleIntent(intent: Intent?) {
         if (intent?.action == Intent.ACTION_SEND) {

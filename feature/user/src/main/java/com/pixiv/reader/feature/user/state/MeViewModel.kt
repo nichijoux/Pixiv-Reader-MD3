@@ -95,11 +95,28 @@ class MeViewModel @Inject constructor(
     val otherAccounts = sessionRepository.otherAccounts()
     fun switchAccount(uid: Long) = sessionRepository.switchAccount(uid)
 
+    // 草稿随设置页的返回栈项保留，切换分类、打开子页或切换语言不丢失，也不把密钥写进 SavedState。
+    private val _networkDraft = MutableStateFlow<NetworkSettings?>(null)
+    internal val networkDraft = _networkDraft.asStateFlow()
     val networkSettings get() = repository.settings
-    fun saveNetwork(settings: NetworkSettings) = repository.applyNetwork(settings)
+    internal fun editNetwork(value: NetworkSettings) {
+        _networkDraft.value = value.takeUnless { it == networkSettings }
+    }
+    fun saveNetwork(settings: NetworkSettings) {
+        repository.applyNetwork(settings)
+        _networkDraft.value = null
+    }
 
+    private val _translationDraft = MutableStateFlow<TranslationSettings?>(null)
+    internal val translationDraft = _translationDraft.asStateFlow()
     val translationSettings: StateFlow<TranslationSettings> = textTranslator.settings
-    fun saveTranslationSettings(settings: TranslationSettings) = textTranslator.applySettings(settings)
+    internal fun editTranslation(value: TranslationSettings) {
+        _translationDraft.value = value.takeUnless { it == translationSettings.value.copy(llmPresets = emptyList()) }
+    }
+    fun saveTranslationSettings(settings: TranslationSettings) {
+        textTranslator.applySettings(settings)
+        _translationDraft.value = null
+    }
     fun saveLlmPreset(preset: LlmPreset) = textTranslator.saveLlmPreset(preset)
     fun deleteLlmPreset(name: String) = textTranslator.deleteLlmPreset(name)
     suspend fun fetchLlmModels(baseUrl: String, apiKey: String): Result<List<String>> =
