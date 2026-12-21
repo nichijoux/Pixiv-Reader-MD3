@@ -272,7 +272,7 @@ fun PixivNavGraph(
                     novelId = novelId,
                     onBack = navigator::back,
                     onOpenNovel = navigator::openNovel,
-                    onOpenReader = navigator::openReader,
+                    onOpenReader = navigator::openReaderFromNovel,
                     onOpenUser = navigator::openUser,
                     onOpenSeries = navigator::openSeries,
                     onOpenComments = navigator::openNovelComments,
@@ -303,6 +303,7 @@ fun PixivNavGraph(
                 toEnd = toEnd,
                 onBack = navigator::back,
                 onOpenNovel = { navigator.replaceReader(it, toEnd = false) },
+                onOpenNovelDetail = navigator::openNovelFromReader,
                 onOpenNovelToEnd = { navigator.replaceReader(it, toEnd = true) },
                 onOpenImage = navigator::openCover,
             )
@@ -473,6 +474,7 @@ fun PixivNavGraph(
                 novelId = backStackEntry.toRoute<LocalReaderDestination>().novelId,
                 onBack = navigator::back,
                 onOpenNovel = {},
+                onOpenNovelDetail = navigator::openNovelFromReader,
                 onOpenImage = navigator::openCover,
             )
         }

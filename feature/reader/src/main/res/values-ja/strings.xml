@@ -51,6 +51,7 @@
     <string name="reader_title_default">読書</string>
     <string name="reader_local_badge">ローカル</string>
     <string name="reader_cd_more">その他</string>
+    <string name="reader_open_novel_detail">小説の詳細を見る</string>
     <string name="reader_menu_unbookmark">ブックマークを解除</string>
     <string name="reader_menu_bookmark">ブックマーク</string>
     <string name="reader_menu_remove_mark">ブックマークを削除</string>

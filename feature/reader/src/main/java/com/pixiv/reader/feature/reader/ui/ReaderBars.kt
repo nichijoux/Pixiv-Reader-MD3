@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
@@ -110,6 +111,7 @@ internal fun ReaderTopBar(
     isWatchlisted: Boolean,
     canWatch: Boolean,
     onBack: () -> Unit,
+    onOpenDetail: (() -> Unit)?,
     onToggleBookmark: () -> Unit,
     onToggleMark: () -> Unit,
     onToggleWatchlist: () -> Unit,
@@ -126,7 +128,23 @@ internal fun ReaderTopBar(
         TopAppBar(
             modifier = Modifier.statusBarsPadding(),
             title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                val titleModifier = if (onOpenDetail != null) {
+                    val interaction = remember { MutableInteractionSource() }
+                    val haptic = rememberHapticCue()
+                    Modifier
+                        .height(48.dp)
+                        .pressScale(interaction)
+                        .clip(AppShapes.small)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = LocalIndication.current,
+                            onClickLabel = stringResource(R.string.reader_open_novel_detail),
+                        ) {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onOpenDetail()
+                        }
+                } else Modifier
+                Row(modifier = titleModifier, verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = title,
                         maxLines = 1,
@@ -140,6 +158,14 @@ internal fun ReaderTopBar(
                             style = MaterialTheme.typography.labelSmall,
                             color = themeColors.text.copy(alpha = 0.7f),
                             modifier = Modifier.padding(start = Spacing.xsPlus),
+                        )
+                    }
+                    if (onOpenDetail != null) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = themeColors.secondary,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }

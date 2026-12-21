@@ -210,6 +210,7 @@ fun ReaderRoute(
     onOpenImage: (String) -> Unit = {},
     toEnd: Boolean = false,
     onOpenNovelToEnd: (Long) -> Unit = onOpenNovel,
+    onOpenNovelDetail: ((Long) -> Unit)? = null,
     viewModel: ReaderViewModel = hiltViewModel(),
 ) {
     val loadState by viewModel.loadState.collectAsStateWithLifecycle()
@@ -769,6 +770,9 @@ fun ReaderRoute(
                 isWatchlisted = watchlistState.isOn,
                 canWatch = novel?.series?.id?.let { it > 0L } == true,
                 onBack = onBack,
+                onOpenDetail = if (novel != null && novelId != null && novelId > 0L && onOpenNovelDetail != null) {
+                    { onOpenNovelDetail(novelId) }
+                } else null,
                 onToggleBookmark = viewModel::toggleBookmark,
                 onToggleMark = viewModel::toggleMark,
                 onToggleWatchlist = viewModel::toggleWatchlist,

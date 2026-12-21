@@ -4,6 +4,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
+import androidx.navigation.toRoute
 import com.pixiv.reader.core.common.model.TagType
 import com.pixiv.reader.feature.user.ui.MeSettingsCategory
 import com.pixiv.reader.feature.watchlist.WatchlistSegment
@@ -18,6 +19,25 @@ internal class AppNavigator(val nav: NavHostController) {
     fun openMangaSeries(id: Long) = nav.navigate(MangaSeriesDestination(id))
     fun openViewer(id: Long, page: Int) = nav.navigate(ViewerDestination(id, page))
     fun openReader(id: Long) = nav.navigate(ReaderDestination(id))
+
+    // 详情和阅读器可互相打开，同一作品优先退回上一页，避免反复压栈。
+    fun openNovelFromReader(id: Long) {
+        val current = nav.currentDestination ?: return
+        if (!current.hasRoute<ReaderDestination>() && !current.hasRoute<LocalReaderDestination>()) return
+        val previous = nav.previousBackStackEntry
+        if (previous?.destination?.hasRoute<NovelDestination>() == true &&
+            previous.toRoute<NovelDestination>().novelId == id
+        ) back() else openNovel(id)
+    }
+
+    fun openReaderFromNovel(id: Long) {
+        if (nav.currentDestination?.hasRoute<NovelDestination>() != true) return
+        val previous = nav.previousBackStackEntry
+        if (previous?.destination?.hasRoute<ReaderDestination>() == true &&
+            previous.toRoute<ReaderDestination>().novelId == id
+        ) back() else openReader(id)
+    }
+
     fun openIllustComments(id: Long) = open("comments/illust/$id")
     fun openNovelComments(id: Long) = open("comments/novel/$id")
     fun openBookmarkUsers(id: Long) = nav.navigate(BookmarkUsersDestination(id))

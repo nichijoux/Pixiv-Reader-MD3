@@ -55,6 +55,7 @@
     <string name="reader_title_default">阅读</string>
     <string name="reader_local_badge">本地</string>
     <string name="reader_cd_more">更多</string>
+    <string name="reader_open_novel_detail">查看小说详情</string>
     <string name="reader_menu_unbookmark">取消收藏</string>
     <string name="reader_menu_bookmark">收藏</string>
     <string name="reader_menu_remove_mark">移除书签</string>
