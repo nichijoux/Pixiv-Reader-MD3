@@ -214,6 +214,8 @@
     <string name="user_not_found">ユーザーが存在しません</string>
     <string name="user_block">ブロック</string>
     <string name="user_unblock">ブロック解除</string>
+    <string name="user_block_confirm_title">「%1$s」をブロックしますか？</string>
+    <string name="user_block_confirm_message">Pixiv アカウントのブロックリストに同期され、相手の作品と交流が非表示になります</string>
     <string name="user_comment_expand">展開</string>
     <string name="user_comment_collapse">折りたたむ</string>
     <string name="user_stat_illust">イラスト</string>
@@ -484,6 +486,14 @@
     <string name="offline_image_online_detail">オンライン詳細</string>
     <string name="offline_image_missing">端末の画像がないか、読み取れません。再ダウンロードしてください。</string>
     <string name="offline_image_page">オフライン · %1$d / %2$d ページ</string>
+    <string name="me_unsaved_discard_title">未保存の変更を破棄しますか？</string>
+    <string name="me_unsaved_discard_message">保存されていない変更は失われます</string>
+    <string name="me_unsaved_discard_action">破棄</string>
+    <string name="blocked_clear_tags_confirm_title">ローカルのフィルタタグをクリアしますか？</string>
+    <string name="blocked_clear_tags_confirm_message">すべてのローカルフィルタタグを削除します</string>
+    <string name="translation_llm_advanced">詳細オプション（プロンプトと URL 規則）</string>
+    <string name="translation_preset_delete_confirm_title">プリセット「%1$s」を削除しますか？</string>
+    <string name="translation_models_empty">一致するモデルがありません</string>
     <plurals name="offline_image_partial">
         <item quantity="other">保存済みは %1$d ページです。未保存のページはスキップします。</item>
     </plurals>

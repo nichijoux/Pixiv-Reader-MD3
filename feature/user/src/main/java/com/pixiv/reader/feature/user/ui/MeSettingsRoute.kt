@@ -3,7 +3,13 @@ package com.pixiv.reader.feature.user.ui
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -192,6 +198,18 @@ fun MeSettingsRoute(
     val networkDraft = remember(networkSettings) { mutableStateOf(networkSettings) }
     val translationValues = remember(translationSettings) { translationSettings.copy(llmPresets = emptyList()) }
     val translationDraft = remember(translationValues) { mutableStateOf(translationValues) }
+    var showDiscardDraftDialog by remember { mutableStateOf(false) }
+
+    val hasUnsavedDraft = (activeCategory == MeSettingsCategory.NETWORK && networkDraft.value != networkSettings) ||
+        (activeCategory == MeSettingsCategory.TRANSLATION && translationDraft.value != translationValues)
+    val handleBack = {
+        if (hasUnsavedDraft) {
+            showDiscardDraftDialog = true
+        } else {
+            onBack()
+        }
+    }
+    BackHandler(enabled = hasUnsavedDraft) { showDiscardDraftDialog = true }
 
     if (activeCategory == MeSettingsCategory.STORAGE) {
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStorage() }
@@ -203,7 +221,7 @@ fun MeSettingsRoute(
         topBar = {
             BackTopAppBar(
                 title = stringResource(activeCategory.titleRes),
-                onBack = onBack,
+                onBack = handleBack,
             )
         },
         snackbarHost = {
@@ -444,6 +462,20 @@ fun MeSettingsRoute(
         null -> Unit
     }
 
+    if (showDiscardDraftDialog) {
+        ConfirmDialog(
+            title = stringResource(R.string.me_unsaved_discard_title),
+            message = stringResource(R.string.me_unsaved_discard_message),
+            confirmText = stringResource(R.string.me_unsaved_discard_action),
+            variant = ConfirmDialogVariant.DANGER,
+            onConfirm = {
+                showDiscardDraftDialog = false
+                onBack()
+            },
+            onDismiss = { showDiscardDraftDialog = false },
+        )
+    }
+
     if (showChangelog) {
         val changelog by viewModel.changelog.collectAsStateWithLifecycle()
         MeChangelogDialog(changelog, onDismiss = { showChangelog = false })
@@ -515,13 +547,18 @@ private fun SettingsPanes(
                     item { SectionTitle(stringResource(R.string.me_section_settings)) }
                     items(MeSettingsCategory.entries, key = { it.routeValue }) { entry ->
                         val isActive = entry == activeCategory
+                        val rowBg by animateColorAsState(
+                            targetValue = if (isActive) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "settingsCategoryBg",
+                        )
                         MeRow(
                             icon = entry.icon,
                             title = stringResource(entry.titleRes),
                             accent = entry.accent,
                             modifier = Modifier
                                 .clip(AppShapes.large)
-                                .background(if (isActive) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                                .background(rowBg)
                                 .semantics {
                                     selected = isActive
                                     role = Role.Tab
@@ -532,8 +569,18 @@ private fun SettingsPanes(
                 }
                 VerticalDivider()
             }
-            detailStates.SaveableStateProvider(activeCategory.routeValue) {
-                detail(contentPadding)
+            val motionScheme = MaterialTheme.motionScheme
+            AnimatedContent(
+                targetState = activeCategory,
+                transitionSpec = {
+                    fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
+                },
+                label = "settingsDetailSwitch",
+                modifier = Modifier.weight(1f),
+            ) { category ->
+                detailStates.SaveableStateProvider(category.routeValue) {
+                    detail(contentPadding)
+                }
             }
         }
     }

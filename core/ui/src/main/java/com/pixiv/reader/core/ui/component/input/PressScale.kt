@@ -68,6 +68,7 @@ private class PressScaleNode(
         collectJob = null
         animJob?.cancel()
         animJob = null
+        scaleAnim = null
         currentScale = 1f
     }
 

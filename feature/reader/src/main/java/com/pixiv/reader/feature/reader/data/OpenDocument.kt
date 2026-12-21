@@ -79,8 +79,13 @@ internal suspend fun openDocument(context: Context, rawUri: String): OpenDocumen
                     ExportFormat.TXT, ExportFormat.MARKDOWN -> {
                         val bytes = ByteArrayOutputStream()
                         input.copyDocumentTo(bytes, TEXT_LIMIT)
-                        val text = bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
-                            .removePrefix("\uFEFF")
+                        val raw = bytes.toByteArray()
+                        // 优先严格 UTF-8，失败时回退 GB18030 以兼容常见中文 TXT 小说
+                        val text = runCatching {
+                            raw.decodeToString(throwOnInvalidSequence = true)
+                        }.getOrElse {
+                            String(raw, java.nio.charset.Charset.forName("GB18030"))
+                        }.removePrefix("\uFEFF")
                         require('\u0000' !in text && text.count { it == '\n' } <= 150_000)
                         currentCoroutineContext().ensureActive()
                         if (format == ExportFormat.MARKDOWN) MarkdownNovelParser.parse(text, imagesAsText = true)

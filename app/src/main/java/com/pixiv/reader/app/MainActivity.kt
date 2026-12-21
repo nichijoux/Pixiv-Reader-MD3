@@ -20,7 +20,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import java.io.File
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +36,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -509,7 +515,16 @@ class MainActivity : ComponentActivity() {
                     LocalVolumeKeyDispatcher provides volumeKeyDispatcher,
                     LocalVolumeKeyPagingEnabled provides volumeKeyPaging,
                 ) {
-                    when (startupStage) {
+                    val motionScheme = MaterialTheme.motionScheme
+                    AnimatedContent(
+                        targetState = startupStage,
+                        transitionSpec = {
+                            fadeIn(motionScheme.defaultEffectsSpec()) togetherWith
+                                fadeOut(motionScheme.fastEffectsSpec())
+                        },
+                        label = "startupStage",
+                    ) { stage ->
+                        when (stage) {
                         StartupStage.DISCLAIMER -> {
                             DisclaimerScreen(
                                 mode = DisclaimerMode.REQUIRED,
@@ -601,7 +616,8 @@ class MainActivity : ComponentActivity() {
                                         .fillMaxSize()
                                         .padding(padding)
                                         .onPreviewKeyEvent { event ->
-                                            if (event.type == KeyEventType.KeyDown &&
+                                            if (!isAppLocked &&
+                                                event.type == KeyEventType.KeyDown &&
                                                 (event.isCtrlPressed || event.isMetaPressed) &&
                                                 event.key == Key.K &&
                                                 currentIsLoggedIn
@@ -613,7 +629,8 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                         .onKeyEvent { event ->
-                                            if (event.type == KeyEventType.KeyDown &&
+                                            if (!isAppLocked &&
+                                                event.type == KeyEventType.KeyDown &&
                                                 event.key == Key.Escape &&
                                                 !commandPaletteOpen &&
                                                 navController.previousBackStackEntry != null
@@ -683,7 +700,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     }
-                                    if (commandPaletteOpen && isLoggedIn) {
+                                    if (!isAppLocked && commandPaletteOpen && isLoggedIn) {
                                         AppCommandPalette(
                                             navigator = navigator,
                                             onDownloads = ::openDownloadsRoute,
@@ -704,30 +721,40 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             }
-                            updateRelease.value?.let { release ->
-                                UpdateReleaseDialog(
-                                    release = release,
-                                    currentVersion = installedVersion,
-                                    fetchHistory = updateChecker::fetchHistory,
-                                    title = stringResource(UserR.string.me_update_available_title, release.tagName),
-                                    dismissText = stringResource(UserR.string.me_update_later),
-                                    downloadState = updateDownloadState,
-                                    onStartDownload = {
-                                        if (!updateDownloader.startDownload(release)) {
-                                            openExternalUrl(release.htmlUrl)
-                                            updateRelease.value = null
-                                        }
-                                    },
-                                    onCancelDownload = updateDownloader::cancel,
-                                    onOpenBrowser = { openExternalUrl(release.htmlUrl) },
-                                    onDismiss = { updateRelease.value = null },
-                                )
+                            if (!isAppLocked) {
+                                updateRelease.value?.let { release ->
+                                    UpdateReleaseDialog(
+                                        release = release,
+                                        currentVersion = installedVersion,
+                                        fetchHistory = updateChecker::fetchHistory,
+                                        title = stringResource(UserR.string.me_update_available_title, release.tagName),
+                                        dismissText = stringResource(UserR.string.me_update_later),
+                                        downloadState = updateDownloadState,
+                                        onStartDownload = {
+                                            if (!updateDownloader.startDownload(release)) {
+                                                openExternalUrl(release.htmlUrl)
+                                                updateRelease.value = null
+                                            }
+                                        },
+                                        onCancelDownload = updateDownloader::cancel,
+                                        onOpenBrowser = { openExternalUrl(release.htmlUrl) },
+                                        onDismiss = { updateRelease.value = null },
+                                    )
+                                }
                             }
+                        }
                         }
                     }
                 }
                 if (isAppLocked) {
                     androidx.activity.compose.BackHandler { moveTaskToBack(true) }
+                }
+                val lockMotion = MaterialTheme.motionScheme
+                AnimatedVisibility(
+                    visible = isAppLocked,
+                    enter = fadeIn(lockMotion.fastEffectsSpec()),
+                    exit = fadeOut(lockMotion.fastEffectsSpec()),
+                ) {
                     AppLockOverlay(
                         onUnlocked = {
                             isAppLocked = false

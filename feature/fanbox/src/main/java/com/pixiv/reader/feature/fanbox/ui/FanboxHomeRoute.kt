@@ -1,6 +1,7 @@
 package com.pixiv.reader.feature.fanbox.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ModeComment
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -31,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.FanboxCreator
 import com.pixiv.api.model.FanboxPost
@@ -57,9 +61,13 @@ import com.pixiv.reader.core.ui.component.feedback.FeedPhase
 import com.pixiv.reader.core.ui.component.feedback.feedPhase
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.image.PixivImage
+import com.pixiv.reader.core.ui.component.input.AccentIconBadgeCircle
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
@@ -67,9 +75,12 @@ import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.component.layout.PanePlaceholder
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.list.PagedUiState
+import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
+import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.Sizes
@@ -109,7 +120,9 @@ fun FanboxHomeRoute(
     viewModel: FanboxHomeViewModel = hiltViewModel(),
 ) {
     val postsState = viewModel.postsPaged.collectAsPagedUiState()
+    val postsRefreshing by viewModel.postsRefreshing.collectAsStateWithLifecycle()
     val creators by viewModel.creators.collectAsStateWithLifecycle()
+    val creatorsRefreshing by viewModel.creatorsRefreshing.collectAsStateWithLifecycle()
     val sessionExpired by viewModel.sessionExpired.collectAsStateWithLifecycle()
 
     // Master-Detail：选中的帖子 id（平板详情 pane；手机端不启用恒为 null 不生效）
@@ -162,7 +175,9 @@ fun FanboxHomeRoute(
                             when (tab) {
                                 FanboxHomeTab.POSTS -> PostsPage(
                                     state = postsState,
+                                    isRefreshing = postsRefreshing,
                                     sessionExpired = sessionExpired,
+                                    onRefresh = viewModel::refreshPosts,
                                     onRetry = viewModel::retry,
                                     onLoadMore = viewModel::loadMorePosts,
                                     // 平板（pane 启用）→ 选中进右栏详情；手机 → 全屏路由跳转
@@ -178,7 +193,9 @@ fun FanboxHomeRoute(
                                 )
                                 FanboxHomeTab.CREATORS -> CreatorsPage(
                                     state = creators,
-                                    onRetry = viewModel::loadCreators,
+                                    isRefreshing = creatorsRefreshing,
+                                    onRefresh = { viewModel.loadCreators(isRefresh = true) },
+                                    onRetry = { viewModel.loadCreators(isRefresh = false) },
                                     onOpenCreator = { creatorId, name ->
                                         onOpenWeb("${FanboxHeaderInterceptor.FANBOX_URL}@$creatorId", name)
                                     },
@@ -224,11 +241,15 @@ private fun FanboxPostPane(
 
     fun openLink(url: String) = openFanboxLink(context, url, postState.postOrNull?.title.orEmpty(), onOpenWeb)
 
+    val postUrl = "${FanboxHeaderInterceptor.FANBOX_URL}posts/$selectedPostId"
     FanboxPostContent(
         postState = postState,
         plansState = plansState,
         commentsState = commentsState,
+        postUrl = postUrl,
         onRetry = viewModel::retry,
+        onRetryPlans = viewModel::retryPlans,
+        onRetryComments = viewModel::retryComments,
         onOpenWeb = onOpenWeb,
         onOpenImage = onOpenImage,
         openLink = ::openLink,
@@ -236,12 +257,15 @@ private fun FanboxPostPane(
 }
 
 /**
- * 投稿流页：会话过期 → 过期引导；首载中 / 错误 / 空三态；列表 + 触底加载。
+ * 投稿流页：需要登录/过期 → 登录引导；首载中 / 错误 / 空三态；列表 + 下拉刷新 + 触底加载。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PostsPage(
     state: PagedUiState<FanboxPost>,
+    isRefreshing: Boolean,
     sessionExpired: Boolean,
+    onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenPost: (String) -> Unit,
@@ -249,56 +273,74 @@ private fun PostsPage(
 ) {
     // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
     val motionScheme = MaterialTheme.motionScheme
-    // 过期引导优先级最高（即使有残留数据也整页替换）；其余按集中判定的互斥四态
+    RefreshHapticEffect(isRefreshing)
+    // 登录引导优先级最高（即使有残留数据也整页替换）；其余按集中判定的互斥四态
     when {
         sessionExpired -> SessionExpiredBox(onLoginAgain = onLoginAgain, onRetry = onRetry)
         else -> when (feedPhase(loading = state.isLoading, hasItems = state.items.isNotEmpty(), hasError = state.error != null)) {
             FeedPhase.LOADING -> FanboxPostSkeleton()
             FeedPhase.ERROR -> ErrorBox(message = state.error, onRetry = onRetry)
             FeedPhase.EMPTY -> EmptyBox(text = stringResource(R.string.fanbox_empty_posts))
-            FeedPhase.CONTENT -> LazyColumn(
+            FeedPhase.CONTENT -> PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = Spacing.lg,
-                    top = Spacing.sm,
-                    end = Spacing.lg,
-                    bottom = Spacing.sm + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-                ),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                items(state.items, key = { it.id }) { post ->
-                    FanboxPostCard(
-                        post = post,
-                        onClick = { onOpenPost(post.id) },
-                        // 进场淡入 + 翻页追加时位置平滑过渡
-                        modifier = animateFeedItem(Modifier, motionScheme),
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = Spacing.lg,
+                        top = Spacing.sm,
+                        end = Spacing.lg,
+                        bottom = Spacing.sm + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                ) {
+                    items(state.items, key = { it.id }) { post ->
+                        FanboxPostCard(
+                            post = post,
+                            onClick = { onOpenPost(post.id) },
+                            // 进场淡入 + 翻页追加时位置平滑过渡
+                            modifier = animateFeedItem(Modifier, motionScheme),
+                        )
+                    }
+                    loadMoreFooter(
+                        hasMore = state.hasMore,
+                        isLoadingMore = state.isLoadingMore,
+                        onLoadMore = onLoadMore,
+                        error = state.error,
                     )
                 }
-                loadMoreFooter(
-                    hasMore = state.hasMore,
-                    isLoadingMore = state.isLoadingMore,
-                    onLoadMore = onLoadMore,
-                    error = state.error,
-                )
             }
         }
     }
 }
 
 /**
- * 会话过期引导（无投稿数据时整页展示）：去网页重登 + 返回后重试。
+ * 登录引导（401 未登录或会话失效时整页展示）：去网页登录 + 返回后刷新。
  */
 @Composable
 private fun SessionExpiredBox(onLoginAgain: () -> Unit, onRetry: () -> Unit) {
+    val haptic = rememberHapticCue()
+    val loginInteraction = remember { MutableInteractionSource() }
+    val retryInteraction = remember { MutableInteractionSource() }
     Column(
         modifier = Modifier.fillMaxSize().padding(Spacing.xl),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        AccentIconBadgeCircle(
+            icon = Icons.Filled.Lock,
+            accent = SettingAccentAmber,
+            size = 64.dp,
+            iconSize = 28.dp,
+        )
         Text(
             text = stringResource(R.string.fanbox_session_expired),
             style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = Spacing.lg),
         )
         Text(
             text = stringResource(R.string.fanbox_session_expired_hint),
@@ -306,11 +348,31 @@ private fun SessionExpiredBox(onLoginAgain: () -> Unit, onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = Spacing.xs),
         )
-        Button(onClick = onLoginAgain, modifier = Modifier.padding(top = Spacing.lg)) {
+        Button(
+            onClick = {
+                haptic(PixivHaptics.HapticCue.SELECT)
+                onLoginAgain()
+            },
+            interactionSource = loginInteraction,
+            shape = AppShapes.pill,
+            modifier = Modifier
+                .padding(top = Spacing.lg)
+                .pressScale(loginInteraction),
+        ) {
             Text(stringResource(R.string.fanbox_login_again))
         }
-        // 网页重登返回后由此恢复（同时复位过期态）
-        TextButton(onClick = onRetry, modifier = Modifier.padding(top = Spacing.xs)) {
+        // 网页登录返回后由此恢复（同时复位过期态）
+        TextButton(
+            onClick = {
+                haptic(PixivHaptics.HapticCue.SELECT)
+                onRetry()
+            },
+            interactionSource = retryInteraction,
+            shape = AppShapes.pill,
+            modifier = Modifier
+                .padding(top = Spacing.xs)
+                .pressScale(retryInteraction),
+        ) {
             Text(stringResource(R.string.fanbox_retry))
         }
     }
@@ -319,11 +381,19 @@ private fun SessionExpiredBox(onLoginAgain: () -> Unit, onRetry: () -> Unit) {
 @Composable
 private fun FanboxPostCard(post: FanboxPost, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val fallbackTitle = stringResource(R.string.fanbox_post_title)
+    val haptic = rememberHapticCue()
+    val interaction = remember { MutableInteractionSource() }
     Card(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
+        onClick = {
+            haptic(PixivHaptics.HapticCue.SELECT)
+            onClick()
+        },
+        interactionSource = interaction,
+        shape = AppShapes.cardLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .pressScale(interaction),
     ) {
         Column {
             if (post.coverUrl.isNotEmpty()) {
@@ -435,42 +505,52 @@ private fun FanboxPostCard(post: FanboxPost, onClick: () -> Unit, modifier: Modi
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CreatorsPage(
     state: FanboxCreatorsState,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onOpenCreator: (String, String) -> Unit,
 ) {
     // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
     val motionScheme = MaterialTheme.motionScheme
+    RefreshHapticEffect(isRefreshing)
     when (state) {
         LoadState.Loading -> LoadingBox()
         is LoadState.Error -> ErrorBox(message = state.message, onRetry = onRetry)
         is LoadState.Content -> if (state.data.isEmpty()) {
             EmptyBox(text = stringResource(R.string.fanbox_empty_creators))
         } else {
-            LazyColumn(
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = Spacing.lg,
-                    top = Spacing.sm,
-                    end = Spacing.lg,
-                    bottom = Spacing.sm + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-                ),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                items(
-                    state.data,
-                    key = { it.creatorId ?: it.user?.userId ?: it.hashCode().toString() },
-                ) { creator ->
-                    FanboxCreatorCard(
-                        creator = creator,
-                        onClick = {
-                            creator.creatorId?.let { id -> onOpenCreator(id, creator.user?.name.orEmpty()) }
-                        },
-                        // 进场淡入 + 刷新时位置平滑过渡
-                        modifier = animateFeedItem(Modifier, motionScheme),
-                    )
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = Spacing.lg,
+                        top = Spacing.sm,
+                        end = Spacing.lg,
+                        bottom = Spacing.sm + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                ) {
+                    items(
+                        state.data,
+                        key = { it.creatorId ?: it.user?.userId ?: it.hashCode().toString() },
+                    ) { creator ->
+                        FanboxCreatorCard(
+                            creator = creator,
+                            onClick = {
+                                creator.creatorId?.let { id -> onOpenCreator(id, creator.user?.name.orEmpty()) }
+                            },
+                            // 进场淡入 + 刷新时位置平滑过渡
+                            modifier = animateFeedItem(Modifier, motionScheme),
+                        )
+                    }
                 }
             }
         }
@@ -479,11 +559,19 @@ private fun CreatorsPage(
 
 @Composable
 private fun FanboxCreatorCard(creator: FanboxCreator, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val haptic = rememberHapticCue()
+    val interaction = remember { MutableInteractionSource() }
     Card(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
+        onClick = {
+            haptic(PixivHaptics.HapticCue.SELECT)
+            onClick()
+        },
+        interactionSource = interaction,
+        shape = AppShapes.cardLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .pressScale(interaction),
     ) {
         Column(modifier = Modifier.padding(Spacing.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

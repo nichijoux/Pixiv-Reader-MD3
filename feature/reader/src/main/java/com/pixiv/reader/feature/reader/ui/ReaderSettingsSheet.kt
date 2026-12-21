@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,9 +40,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +68,7 @@ import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -80,7 +84,9 @@ private enum class ReaderSettingsTab(@StringRes val labelRes: Int) {
     TYPOGRAPHY(R.string.reader_settings_section_typography),
 }
 
-private val ReaderBrightnessRange = 0.05f..1f
+// 手动亮度区间 0.05..0.99（1.0 保留为兼容旧偏好的系统自动亮度哨兵值）
+internal const val READER_BRIGHTNESS_MAX_MANUAL = 0.99f
+internal val ReaderManualBrightnessRange = 0.05f..READER_BRIGHTNESS_MAX_MANUAL
 
 /**
  * 统一阅读设置浮层面板：复用 [ReaderPanelSurface] 与阅读器四套独立配色，
@@ -106,6 +112,8 @@ internal fun ReaderSettingsPanel(
     onDualPageModeChange: (ReaderDualPageMode) -> Unit,
     onBrightnessChange: (Float) -> Unit,
     onFollowSystemChange: (Boolean) -> Unit,
+    onVolumeKeyPagingChange: (Boolean) -> Unit,
+    onResetTypography: () -> Unit,
     onImportFont: () -> Unit,
     onClearFont: () -> Unit,
 ) {
@@ -166,6 +174,7 @@ internal fun ReaderSettingsPanel(
                             onThemeChange = onThemeChange,
                             onFollowSystemChange = onFollowSystemChange,
                             onPageModeChange = onPageModeChange,
+                            onVolumeKeyPagingChange = onVolumeKeyPagingChange,
                         )
 
                         ReaderSettingsTab.TYPOGRAPHY -> TypographyTabContent(
@@ -181,6 +190,7 @@ internal fun ReaderSettingsPanel(
                             onLetterSpacingChange = onLetterSpacingChange,
                             onDualPageModeChange = onDualPageModeChange,
                             onChineseConvertChange = onChineseConvertChange,
+                            onResetTypography = onResetTypography,
                             onImportFont = onImportFont,
                             onClearFont = onClearFont,
                         )
@@ -202,7 +212,13 @@ private fun AppearanceTabContent(
     onThemeChange: (ReaderThemeMode) -> Unit,
     onFollowSystemChange: (Boolean) -> Unit,
     onPageModeChange: (ReaderPageMode) -> Unit,
+    onVolumeKeyPagingChange: (Boolean) -> Unit,
 ) {
+    val haptic = rememberHapticCue()
+    val isAutoBrightness = prefs.brightness >= 1f
+    val manualBrightness = if (isAutoBrightness) 0.7f else prefs.brightness.coerceIn(ReaderManualBrightnessRange)
+    val autoInteraction = remember { MutableInteractionSource() }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -224,15 +240,12 @@ private fun AppearanceTabContent(
                     tint = themeColors.secondary,
                     modifier = Modifier.size(Sizes.s18),
                 )
-                Text(
-                    text = brightnessLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = themeColors.text,
-                )
                 Slider(
-                    value = prefs.brightness,
-                    onValueChange = onBrightnessChange,
-                    valueRange = ReaderBrightnessRange,
+                    value = manualBrightness,
+                    onValueChange = { value ->
+                        onBrightnessChange(value.coerceIn(ReaderManualBrightnessRange))
+                    },
+                    valueRange = ReaderManualBrightnessRange,
                     enabled = enabled,
                     colors = readerSliderColors(themeColors),
                     modifier = Modifier
@@ -245,6 +258,25 @@ private fun AppearanceTabContent(
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = themeColors.secondary,
                 )
+                Surface(
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.TOGGLE)
+                        onBrightnessChange(if (isAutoBrightness) 0.7f else 1f)
+                    },
+                    enabled = enabled,
+                    interactionSource = autoInteraction,
+                    shape = AppShapes.pill,
+                    color = if (isAutoBrightness) themeColors.text else themeColors.text.copy(alpha = 0.08f),
+                    modifier = Modifier.pressScale(autoInteraction),
+                ) {
+                    Text(
+                        text = stringResource(R.string.reader_option_auto),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isAutoBrightness) themeColors.background else themeColors.text,
+                        modifier = Modifier.padding(horizontal = Spacing.smPlus, vertical = Spacing.xs),
+                    )
+                }
             }
         }
 
@@ -325,6 +357,37 @@ private fun AppearanceTabContent(
                 labelRes = { mode -> READER_PAGE_MODE_NAME_RES[mode.ordinal] },
                 onSelect = onPageModeChange,
             )
+            if (prefs.pageMode != ReaderPageMode.SCROLL) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = Spacing.xxs, start = Spacing.xxs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.reader_settings_volume_paging),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = themeColors.text,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = prefs.volumeKeyPaging,
+                        onCheckedChange = {
+                            haptic(PixivHaptics.HapticCue.TOGGLE)
+                            onVolumeKeyPagingChange(it)
+                        },
+                        enabled = enabled,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = themeColors.background,
+                            checkedTrackColor = themeColors.text,
+                            uncheckedThumbColor = themeColors.secondary,
+                            uncheckedTrackColor = themeColors.text.copy(alpha = 0.08f),
+                            uncheckedBorderColor = themeColors.divider,
+                        ),
+                    )
+                }
+            }
         }
     }
 }
@@ -343,6 +406,7 @@ private fun TypographyTabContent(
     onLetterSpacingChange: (Float) -> Unit,
     onDualPageModeChange: (ReaderDualPageMode) -> Unit,
     onChineseConvertChange: (Int) -> Unit,
+    onResetTypography: () -> Unit,
     onImportFont: () -> Unit,
     onClearFont: () -> Unit,
 ) {
@@ -451,63 +515,62 @@ private fun TypographyTabContent(
             }
         }
 
+        // 全宽单列排版滑块，确保拇指能精准微调；行距按直观倍数（1.2x–2.2x）呈现并映射底层增量
+        val lineMultiplier = (1.6f + prefs.lineHeight).coerceIn(1.2f, 2.2f)
+        val clampedLetterSpacing = prefs.letterSpacing.coerceIn(-0.05f, 0.25f)
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                ReaderSliderCard(
-                    title = stringResource(R.string.reader_settings_indent),
-                    valueText = stringResource(R.string.reader_settings_indent_value, prefs.paragraphIndent),
-                    value = prefs.paragraphIndent.toFloat(),
-                    valueRange = 0f..4f,
-                    steps = 3,
-                    onValueChange = { onParagraphIndentChange(it.roundToInt()) },
-                    minLabel = "0",
-                    maxLabel = "4",
-                    themeColors = themeColors,
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f),
-                )
-                ReaderSliderCard(
-                    title = stringResource(R.string.reader_settings_paragraph_spacing),
-                    valueText = formatEm(prefs.paragraphSpacing),
-                    value = prefs.paragraphSpacing,
-                    valueRange = 0f..2f,
-                    steps = 19,
-                    onValueChange = { onParagraphSpacingChange(roundStep(it, 0.1f)) },
-                    minLabel = "0",
-                    maxLabel = "2em",
-                    themeColors = themeColors,
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                ReaderSliderCard(
-                    title = stringResource(R.string.reader_settings_line_spacing),
-                    valueText = String.format(Locale.US, "%.2f", prefs.lineHeight),
-                    value = prefs.lineHeight,
-                    valueRange = -1f..1f,
-                    steps = 39,
-                    onValueChange = { onLineHeightChange(roundStep(it, 0.05f)) },
-                    minLabel = "-1.0",
-                    maxLabel = "+1.0",
-                    themeColors = themeColors,
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f),
-                )
-                ReaderSliderCard(
-                    title = stringResource(R.string.reader_settings_letter_spacing),
-                    valueText = formatEm(prefs.letterSpacing),
-                    value = prefs.letterSpacing,
-                    valueRange = -0.5f..0.5f,
-                    steps = 19,
-                    onValueChange = { onLetterSpacingChange(roundStep(it, 0.05f)) },
-                    minLabel = "-0.5",
-                    maxLabel = "0.5em",
-                    themeColors = themeColors,
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            ReaderSliderCard(
+                title = stringResource(R.string.reader_settings_line_spacing),
+                valueText = String.format(Locale.US, "%.2fx", lineMultiplier),
+                value = lineMultiplier,
+                valueRange = 1.2f..2.2f,
+                steps = 19,
+                onValueChange = { onLineHeightChange(roundStep(it - 1.6f, 0.05f)) },
+                minLabel = "1.2x",
+                maxLabel = "2.2x",
+                themeColors = themeColors,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ReaderSliderCard(
+                title = stringResource(R.string.reader_settings_paragraph_spacing),
+                valueText = formatEm(prefs.paragraphSpacing),
+                value = prefs.paragraphSpacing.coerceIn(0f, 2f),
+                valueRange = 0f..2f,
+                steps = 19,
+                onValueChange = { onParagraphSpacingChange(roundStep(it, 0.1f)) },
+                minLabel = "0",
+                maxLabel = "2em",
+                themeColors = themeColors,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ReaderSliderCard(
+                title = stringResource(R.string.reader_settings_indent),
+                valueText = stringResource(R.string.reader_settings_indent_value, prefs.paragraphIndent),
+                value = prefs.paragraphIndent.toFloat().coerceIn(0f, 4f),
+                valueRange = 0f..4f,
+                steps = 3,
+                onValueChange = { onParagraphIndentChange(it.roundToInt()) },
+                minLabel = "0",
+                maxLabel = "4",
+                themeColors = themeColors,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ReaderSliderCard(
+                title = stringResource(R.string.reader_settings_letter_spacing),
+                valueText = formatEm(clampedLetterSpacing),
+                value = clampedLetterSpacing,
+                valueRange = -0.05f..0.25f,
+                steps = 11,
+                onValueChange = { onLetterSpacingChange(roundStep(it, 0.025f)) },
+                minLabel = "-0.05",
+                maxLabel = "+0.25em",
+                themeColors = themeColors,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus)) {
@@ -538,6 +601,27 @@ private fun TypographyTabContent(
                     onSelect = onChineseConvertChange,
                 )
             }
+        }
+
+        val haptic = rememberHapticCue()
+        val resetInteraction = remember { MutableInteractionSource() }
+        TextButton(
+            onClick = {
+                haptic(PixivHaptics.HapticCue.SELECT)
+                onResetTypography()
+            },
+            enabled = enabled,
+            interactionSource = resetInteraction,
+            shape = AppShapes.pill,
+            colors = ButtonDefaults.textButtonColors(contentColor = themeColors.secondary),
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .pressScale(resetInteraction),
+        ) {
+            Text(
+                text = stringResource(R.string.reader_settings_reset_typography),
+                style = MaterialTheme.typography.labelMedium,
+            )
         }
     }
 }
@@ -603,9 +687,9 @@ private fun ReaderThemeSwatchesRow(
     }
 }
 
-/** 将阅读器独立配色注入局部 MaterialTheme，确保分段滑块与文本均不引入应用主题色。 */
+/** 将阅读器独立配色注入局部 MaterialTheme，确保状态页、分段滑块与文本均不引入应用主题色。 */
 @Composable
-private fun ReaderScopedTheme(
+internal fun ReaderScopedTheme(
     themeColors: ReaderThemeColors,
     content: @Composable () -> Unit,
 ) {
@@ -614,9 +698,12 @@ private fun ReaderScopedTheme(
         colorScheme = MaterialTheme.colorScheme.copy(
             primary = themeColors.text,
             onPrimary = themeColors.background,
+            primaryContainer = trackBg,
+            onPrimaryContainer = themeColors.text,
             onSurface = themeColors.text,
             onSurfaceVariant = themeColors.secondary,
             surface = themeColors.background,
+            surfaceContainer = trackBg,
             surfaceContainerLow = trackBg,
             surfaceContainerHigh = trackBg,
             surfaceContainerHighest = themeColors.background,
@@ -736,22 +823,31 @@ private fun ReaderFontSizeButtons(
     enabled: Boolean,
     themeColors: ReaderThemeColors,
 ) {
+    val haptic = rememberHapticCue()
+    val smallerInteraction = remember { MutableInteractionSource() }
+    val largerInteraction = remember { MutableInteractionSource() }
     val colors = IconButtonDefaults.outlinedIconButtonColors(
         contentColor = themeColors.text,
         disabledContentColor = themeColors.text.copy(alpha = 0.35f),
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedIconButton(
-            onClick = { onFontSizeChange(stepReaderFontSize(fontSize, -1)) },
+            onClick = {
+                haptic(PixivHaptics.HapticCue.SELECT)
+                onFontSizeChange(stepReaderFontSize(fontSize, -1))
+            },
             enabled = enabled && fontSize > ReaderFontSizeRange.start,
-            modifier = Modifier.size(34.dp),
+            interactionSource = smallerInteraction,
+            modifier = Modifier
+                .size(40.dp)
+                .pressScale(smallerInteraction),
             colors = colors,
             border = BorderStroke(0.5.dp, themeColors.text.copy(alpha = 0.28f)),
         ) {
             Icon(
                 imageVector = Icons.Default.Remove,
                 contentDescription = stringResource(R.string.reader_settings_font_smaller),
-                modifier = Modifier.size(Sizes.s16),
+                modifier = Modifier.size(Sizes.s18),
             )
         }
         Text(
@@ -762,16 +858,22 @@ private fun ReaderFontSizeButtons(
             modifier = Modifier.padding(horizontal = Spacing.md),
         )
         OutlinedIconButton(
-            onClick = { onFontSizeChange(stepReaderFontSize(fontSize, 1)) },
+            onClick = {
+                haptic(PixivHaptics.HapticCue.SELECT)
+                onFontSizeChange(stepReaderFontSize(fontSize, 1))
+            },
             enabled = enabled && fontSize < ReaderFontSizeRange.endInclusive,
-            modifier = Modifier.size(34.dp),
+            interactionSource = largerInteraction,
+            modifier = Modifier
+                .size(40.dp)
+                .pressScale(largerInteraction),
             colors = colors,
             border = BorderStroke(0.5.dp, themeColors.text.copy(alpha = 0.28f)),
         ) {
             Icon(
                 imageVector = Icons.Default.Add,
                 contentDescription = stringResource(R.string.reader_settings_font_larger),
-                modifier = Modifier.size(Sizes.s16),
+                modifier = Modifier.size(Sizes.s18),
             )
         }
     }
@@ -779,10 +881,10 @@ private fun ReaderFontSizeButtons(
 
 @Composable
 private fun readerBrightnessLabel(value: Float): String =
-    if (value >= ReaderBrightnessRange.endInclusive) {
+    if (value >= 1f) {
         stringResource(R.string.reader_option_auto)
     } else {
-        "${(value * 100).roundToInt()}%"
+        "${((value / READER_BRIGHTNESS_MAX_MANUAL) * 100f).roundToInt().coerceIn(5, 100)}%"
     }
 
 @Composable

@@ -53,6 +53,7 @@ enum class ConfirmDialogVariant(
 ) {
     DANGER(Icons.Filled.DeleteOutline),
     WARNING(Icons.Filled.Info),
+    NEUTRAL(Icons.Filled.Info),
 }
 
 /**

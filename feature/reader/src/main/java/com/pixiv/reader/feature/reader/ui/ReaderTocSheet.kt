@@ -1,7 +1,9 @@
 package com.pixiv.reader.feature.reader.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,12 +18,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +34,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -40,6 +47,7 @@ import com.pixiv.reader.feature.reader.state.ReaderTocItem
  * 阅读器目录浮层面板：复用 [ReaderPanelSurface] 与阅读器四套独立配色，
  * 与搜索 / 快捷设置 / 进度保持一致的锚点展开风格与互斥交互。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ReaderTocPanel(
     toc: List<ReaderTocItem>,
@@ -100,9 +108,8 @@ internal fun ReaderTocPanel(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
                 ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
+                    LoadingIndicator(
+                        modifier = Modifier.size(20.dp),
                         color = themeColors.text,
                     )
                     Text(
@@ -132,6 +139,7 @@ internal fun ReaderTocPanel(
                             listState.scrollToItem((currentIndex - 2).coerceAtLeast(0))
                         }
                     }
+                    val haptic = rememberHapticCue()
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxWidth().then(
@@ -140,11 +148,15 @@ internal fun ReaderTocPanel(
                         contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xsPlus),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        itemsIndexed(toc, key = { _, item -> item.novelId }) { index, item ->
-                            val isCurrent = item.novelId == currentNovelId || item.novelId == -1L
+                        // 页内目录项 novelId 均为 -1L，复合 key 防止 LazyColumn 重复键崩溃
+                        itemsIndexed(toc, key = { index, item -> "${item.novelId}:${item.charOffset}:$index" }) { index, item ->
+                            val isCurrent = item.novelId == currentNovelId && item.novelId != -1L
+                            val isInDoc = item.novelId == -1L
+                            val rowInteraction = remember { MutableInteractionSource() }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .pressScale(rowInteraction)
                                     .clip(AppShapes.card)
                                     .background(
                                         if (isCurrent) {
@@ -153,8 +165,13 @@ internal fun ReaderTocPanel(
                                             Color.Transparent
                                         },
                                     )
-                                    .clickable(enabled = enabled) {
-                                        if (isCurrent) {
+                                    .clickable(
+                                        interactionSource = rowInteraction,
+                                        indication = LocalIndication.current,
+                                        enabled = enabled,
+                                    ) {
+                                        haptic(PixivHaptics.HapticCue.SELECT)
+                                        if (isCurrent || isInDoc) {
                                             onJumpToChar(item.charOffset)
                                         } else {
                                             onOpenNovel(item.novelId)

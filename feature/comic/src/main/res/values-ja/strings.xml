@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="comic_title">pixiv マンガ</string>
+    <string name="comic_title">pixiv COMIC</string>
     <string name="comic_load_failed_reason">読み込みに失敗しました：%1$s</string>
     <string name="comic_load_failed">読み込みに失敗しました。再試行</string>
-    <string name="comic_locked_toast">有料チャプターのため、現在閲覧できません</string>
+    <string name="comic_locked_toast">有料エピソードはアプリ内で閲覧できません</string>
     <string name="comic_tab_top">更新</string>
     <string name="comic_tab_ranking">ランキング</string>
     <string name="comic_cd_banner">イベントバナー</string>
@@ -15,6 +15,8 @@
     <string name="comic_empty_ranking">作品はありません</string>
     <string name="comic_work_episodes">チャプター</string>
     <string name="comic_work_order_cd">並び替えを切替</string>
+    <string name="comic_work_order_asc">昇順</string>
+    <string name="comic_work_order_desc">降順</string>
     <string name="comic_likes_count">%1$s いいね</string>
     <string name="comic_locked_badge">有料</string>
     <string name="comic_not_publishing">非公開</string>
@@ -31,4 +33,5 @@
     <string name="comic_search_hint">マンガを検索</string>
     <string name="comic_search_action">検索</string>
     <string name="comic_search_empty">作品が見つかりません</string>
+    <string name="comic_search_empty_initial">作品名または作者名で検索</string>
 </resources>

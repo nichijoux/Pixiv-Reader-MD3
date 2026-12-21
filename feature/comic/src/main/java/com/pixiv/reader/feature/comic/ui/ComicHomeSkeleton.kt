@@ -22,8 +22,8 @@ import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 
-/** 必须与真实网格 [GRID_COLUMNS] 一致。 */
-private const val SKELETON_GRID_COLUMNS = 3
+/** 与真实列表一致的自适应列宽，避免平板加载完列数跳变。 */
+private val SKELETON_MIN_COLUMN_WIDTH = 112.dp
 
 private const val SKELETON_CARD_COUNT = 9
 
@@ -38,7 +38,7 @@ internal fun ComicHomeSkeleton(
 ) {
     val color = skeletonPulseColor(label = "comicHomeSkeleton")
     LazyVerticalGrid(
-        columns = GridCells.Fixed(SKELETON_GRID_COLUMNS),
+        columns = GridCells.Adaptive(SKELETON_MIN_COLUMN_WIDTH),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.sm),
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
@@ -46,12 +46,12 @@ internal fun ComicHomeSkeleton(
     ) {
         if (showRankingHeader) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "comic_skeleton_modes") {
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     repeat(2) {
                         SkeletonBlock(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
+                                .width(76.dp)
+                                .height(32.dp)
                                 .clip(AppShapes.pill),
                             color = color,
                         )
@@ -62,7 +62,7 @@ internal fun ComicHomeSkeleton(
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     repeat(4) {
                         SkeletonBlock(
-                            modifier = Modifier.width(64.dp).height(32.dp).clip(AppShapes.cardSmall),
+                            modifier = Modifier.width(64.dp).height(32.dp).clip(AppShapes.pill),
                             color = color,
                         )
                     }

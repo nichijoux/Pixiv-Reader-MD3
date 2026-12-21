@@ -12,11 +12,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,10 +55,12 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.ViewStream
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,13 +88,21 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.pixiv.reader.core.ui.R as CoreUiR
+import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
+import com.pixiv.reader.core.ui.component.input.PixivSheetHeader
+import com.pixiv.reader.core.ui.component.input.pressScale
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
+import com.pixiv.reader.core.ui.theme.SettingAccentTeal
+import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 import kotlin.math.abs
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -180,12 +192,14 @@ fun ViewerRoute(
             onBack()
         }
     }
-    // 全屏沉浸：工具栏收起时联动隐藏系统状态栏与导航栏，退出时恢复
+    // 全屏沉浸：工具栏收起时联动隐藏系统栏；纯黑背景强制浅色系统栏图标，退出时恢复原极性
     val view = LocalView.current
     LaunchedEffect(barsVisible) {
         val window = (view.context as? ComponentActivity)?.window ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(window, view)
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
         if (barsVisible) {
             controller.show(WindowInsetsCompat.Type.systemBars())
         } else {
@@ -193,9 +207,18 @@ fun ViewerRoute(
         }
     }
     DisposableEffect(view) {
+        val window = (view.context as? ComponentActivity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val prevLightStatus = controller?.isAppearanceLightStatusBars
+        val prevLightNav = controller?.isAppearanceLightNavigationBars
+        controller?.isAppearanceLightStatusBars = false
+        controller?.isAppearanceLightNavigationBars = false
         onDispose {
-            val window = (view.context as? ComponentActivity)?.window ?: return@onDispose
-            WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.systemBars())
+            controller?.let {
+                if (prevLightStatus != null) it.isAppearanceLightStatusBars = prevLightStatus
+                if (prevLightNav != null) it.isAppearanceLightNavigationBars = prevLightNav
+                it.show(WindowInsetsCompat.Type.systemBars())
+            }
         }
     }
     // 无缝竖向取最靠近视口垂直中心的页（短横图混排更准确），其余取 pager 当前页
@@ -403,6 +426,7 @@ fun ViewerRoute(
                                         if (locked) {
                                             val velocityY = velocityTracker.calculateVelocity().y
                                             if (shouldDismissOnRelease(currentOffset, velocityY, dismissThresholdPx, dismissVelocityPx)) {
+                                                haptic(PixivHaptics.HapticCue.SELECT)
                                                 isDraggingToDismiss = false
                                                 onBackState()
                                             } else {
@@ -470,10 +494,18 @@ fun ViewerRoute(
                                 frames = ugoiraFrames,
                                 modifier = Modifier.fillMaxSize(),
                                 loadingContent = {
-                                    Text(
-                                        text = stringResource(R.string.viewer_ugoira_loading),
-                                        color = Color.White.copy(alpha = 0.8f),
-                                    )
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                    ) {
+                                        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                                        LoadingIndicator(color = Color.White.copy(alpha = 0.85f))
+                                        Text(
+                                            text = stringResource(R.string.viewer_ugoira_loading),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.White.copy(alpha = 0.8f),
+                                        )
+                                    }
                                 },
                             )
                         }
@@ -560,10 +592,11 @@ fun ViewerRoute(
                 scrubberExpanded = false
             }
         }
+        val motion = MaterialTheme.motionScheme
         AnimatedVisibility(
             visible = showBars,
-            enter = slideInVertically { -it } + fadeIn(),
-            exit = slideOutVertically { -it } + fadeOut(),
+            enter = slideInVertically(motion.fastEffectsSpec<IntOffset>()) { -it } + fadeIn(motion.fastEffectsSpec()),
+            exit = slideOutVertically(motion.fastEffectsSpec<IntOffset>()) { -it } + fadeOut(motion.fastEffectsSpec()),
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             Row(
@@ -585,6 +618,7 @@ fun ViewerRoute(
                     color = Color.White,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Box {
                     IconButton(onClick = { activeOverlay = ViewerOverlay.MENU }) {
@@ -725,39 +759,42 @@ fun ViewerRoute(
                                         viewModel.setVolumeKeyPaging(!volumeKeyPaging)
                                     },
                                 )
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Filled.TouchApp,
-                                            contentDescription = null,
-                                            tint = if (tapPaging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(Sizes.s18),
-                                        )
-                                    },
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.viewer_menu_tap_paging),
-                                            fontWeight = if (tapPaging) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (tapPaging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    },
-                                    trailingIcon = if (tapPaging) {
-                                        {
+                                if (orientation != ViewerOrientation.SEAMLESS) {
+                                    DropdownMenuItem(
+                                        leadingIcon = {
                                             Icon(
-                                                imageVector = Icons.Filled.Check,
+                                                imageVector = Icons.Filled.TouchApp,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
+                                                tint = if (tapPaging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(Sizes.s18),
                                             )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        activeOverlay = null
-                                        viewModel.setTapPaging(!tapPaging)
-                                    },
-                                )
+                                        },
+                                        text = {
+                                            Text(
+                                                text = stringResource(R.string.viewer_menu_tap_paging),
+                                                fontWeight = if (tapPaging) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (tapPaging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        },
+                                        trailingIcon = if (tapPaging) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(Sizes.s18),
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            haptic(PixivHaptics.HapticCue.TOGGLE)
+                                            activeOverlay = null
+                                            viewModel.setTapPaging(!tapPaging)
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -767,34 +804,8 @@ fun ViewerRoute(
 
         AnimatedVisibility(
             visible = showBars,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter),
-        ) {
-            if (pages.size > 1 && !isGif) {
-                Row(
-                    modifier = Modifier
-                        .statusBarsPadding()
-                        .padding(top = 52.dp)
-                        .clip(CircleShape)
-                        .background(ImageScrim)
-                        .padding(horizontal = Spacing.md, vertical = Spacing.xsPlus),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "${currentIndex + 1} / ${pages.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                    )
-                }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = showBars,
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
+            enter = slideInVertically(motion.fastEffectsSpec<IntOffset>()) { it } + fadeIn(motion.fastEffectsSpec()),
+            exit = slideOutVertically(motion.fastEffectsSpec<IntOffset>()) { it } + fadeOut(motion.fastEffectsSpec()),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             Box(
@@ -912,10 +923,10 @@ fun ViewerRoute(
             }
         }
 
-        val notificationBottomPadding by animateDpAsState(
+        val hintBottomPadding by animateDpAsState(
             targetValue = if (scrubberExpanded) 152.dp else 100.dp,
-            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-            label = "viewerNotificationBottom",
+            animationSpec = motion.fastSpatialSpec(),
+            label = "viewerHintBottom",
         )
         val showGestureHint = !gestureHintComplete &&
             !isLoading &&
@@ -923,6 +934,15 @@ fun ViewerRoute(
             (pages.isNotEmpty() || isGif) &&
             activeOverlay == null &&
             !bookmarkEditorOpen
+        val notificationBottomPadding by animateDpAsState(
+            targetValue = when {
+                showGestureHint -> hintBottomPadding + 168.dp
+                scrubberExpanded -> 152.dp
+                else -> 100.dp
+            },
+            animationSpec = motion.fastSpatialSpec(),
+            label = "viewerNotificationBottom",
+        )
         val gestureHints = remember(isGif, pages.size, orientation) {
             buildViewerGestureHints(isGif = isGif, pageCount = pages.size, orientation = orientation)
         }.map { kind ->
@@ -941,7 +961,7 @@ fun ViewerRoute(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = notificationBottomPadding),
+                .padding(bottom = hintBottomPadding),
         )
 
         NotificationHost(
@@ -973,21 +993,35 @@ fun ViewerRoute(
                 pages.getOrNull(currentIndex)?.let(viewModel::wallpaper)
             },
             onDismiss = { activeOverlay = null },
-            variant = ConfirmDialogVariant.WARNING,
+            variant = ConfirmDialogVariant.NEUTRAL,
         )
 
         ViewerOverlay.GIF_EXPORT -> PixivBottomSheet(
             onDismissRequest = { activeOverlay = null },
             skipPartiallyExpanded = false,
         ) {
-            GIF_EXPORT_OPTIONS.forEach { opt ->
-                GifExportOption(
-                    icon = opt.icon,
-                    title = stringResource(opt.titleRes),
-                    subtitle = stringResource(opt.descRes),
-                ) {
-                    activeOverlay = null
-                    viewModel.downloadGif(opt.format)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.lgPlus)
+                    .padding(bottom = Spacing.lgPlus),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                PixivSheetHeader(
+                    title = stringResource(R.string.viewer_gif_export_title),
+                    icon = Icons.Filled.Gif,
+                    accent = SettingAccentViolet,
+                )
+                GIF_EXPORT_OPTIONS.forEach { opt ->
+                    GifExportOption(
+                        icon = opt.icon,
+                        accent = opt.accent,
+                        title = stringResource(opt.titleRes),
+                        subtitle = stringResource(opt.descRes),
+                    ) {
+                        activeOverlay = null
+                        viewModel.downloadGif(opt.format)
+                    }
                 }
             }
         }
@@ -999,14 +1033,15 @@ fun ViewerRoute(
 private data class GifExportOptionSpec(
     val format: UgoiraExportFormat,
     val icon: ImageVector,
+    val accent: Color,
     val titleRes: Int,
     val descRes: Int,
 )
 
 private val GIF_EXPORT_OPTIONS = listOf(
-    GifExportOptionSpec(UgoiraExportFormat.GIF, Icons.Filled.Gif, R.string.viewer_gif_export_gif, R.string.viewer_gif_export_gif_desc),
-    GifExportOptionSpec(UgoiraExportFormat.MP4, Icons.Filled.Videocam, R.string.viewer_gif_export_mp4, R.string.viewer_gif_export_mp4_desc),
-    GifExportOptionSpec(UgoiraExportFormat.ZIP, Icons.Filled.FolderZip, R.string.viewer_gif_export_zip, R.string.viewer_gif_export_zip_desc),
+    GifExportOptionSpec(UgoiraExportFormat.GIF, Icons.Filled.Gif, SettingAccentViolet, R.string.viewer_gif_export_gif, R.string.viewer_gif_export_gif_desc),
+    GifExportOptionSpec(UgoiraExportFormat.MP4, Icons.Filled.Videocam, SettingAccentBlue, R.string.viewer_gif_export_mp4, R.string.viewer_gif_export_mp4_desc),
+    GifExportOptionSpec(UgoiraExportFormat.ZIP, Icons.Filled.FolderZip, SettingAccentTeal, R.string.viewer_gif_export_zip, R.string.viewer_gif_export_zip_desc),
 )
 
 private enum class ViewerOverlay {
@@ -1018,21 +1053,38 @@ private enum class ViewerOverlay {
 @Composable
 private fun GifExportOption(
     icon: ImageVector,
+    accent: Color,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
 ) {
+    val haptic = rememberHapticCue()
+    val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.xl, vertical = Spacing.smPlus),
+            .pressScale(interaction)
+            .clip(AppShapes.card)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+            ) {
+                haptic(PixivHaptics.HapticCue.SELECT)
+                onClick()
+            }
+            .padding(horizontal = Spacing.sm, vertical = Spacing.smPlus),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Column {
-            Text(text = title, style = MaterialTheme.typography.titleSmall)
+        AccentIconBadge(
+            icon = icon,
+            accent = accent,
+            size = Sizes.s40,
+            cornerRadius = 12.dp,
+            iconSize = Sizes.s20,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,

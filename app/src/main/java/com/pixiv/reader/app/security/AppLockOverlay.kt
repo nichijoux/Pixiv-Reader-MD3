@@ -10,6 +10,9 @@ import android.os.Build
 import android.os.CancellationSignal
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,13 +46,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.app.R
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.AccentIconBadgeCircle
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
+import kotlin.math.roundToInt
 
 /**
  * 全屏应用锁覆盖层：完全遮挡下层内容，自动唤起一次系统生物识别或锁屏密码验证；
@@ -63,7 +73,23 @@ internal fun AppLockOverlay(
     val title = stringResource(R.string.app_lock_prompt_title)
     val subtitle = stringResource(R.string.app_lock_prompt_subtitle)
     val failedHint = stringResource(R.string.app_lock_auth_failed)
+    val haptic = rememberHapticCue()
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var shakeTrigger by remember { mutableIntStateOf(0) }
+    val shakeOffsetPx = remember { Animatable(0f) }
+
+    LaunchedEffect(shakeTrigger) {
+        if (shakeTrigger == 0) return@LaunchedEffect
+        for (target in floatArrayOf(-18f, 16f, -10f, 6f, 0f)) {
+            shakeOffsetPx.animateTo(
+                targetValue = target,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessHigh,
+                ),
+            )
+        }
+    }
 
     val credentialLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -71,9 +97,12 @@ internal fun AppLockOverlay(
         onAuthenticatingChanged(false)
         if (result.resultCode == Activity.RESULT_OK) {
             errorMessage = null
+            haptic(PixivHaptics.HapticCue.SUCCESS)
             onUnlocked()
         } else {
             errorMessage = failedHint
+            haptic(PixivHaptics.HapticCue.REJECT)
+            shakeTrigger++
         }
     }
 
@@ -88,11 +117,14 @@ internal fun AppLockOverlay(
             launchCredentialIntent = { intent -> credentialLauncher.launch(intent) },
             onSuccess = {
                 onAuthenticatingChanged(false)
+                haptic(PixivHaptics.HapticCue.SUCCESS)
                 onUnlocked()
             },
             onError = { msg ->
                 onAuthenticatingChanged(false)
                 errorMessage = msg ?: failedHint
+                haptic(PixivHaptics.HapticCue.REJECT)
+                shakeTrigger++
             },
         )
     }
@@ -100,6 +132,8 @@ internal fun AppLockOverlay(
     LaunchedEffect(Unit) {
         triggerAuth()
     }
+
+    val unlockInteraction = remember { MutableInteractionSource() }
 
     // 拦截底层点击穿透，避免锁屏期间误触下方页面
     Box(
@@ -114,7 +148,9 @@ internal fun AppLockOverlay(
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = Spacing.xl),
+            modifier = Modifier
+                .padding(horizontal = Spacing.xl)
+                .offset { IntOffset(shakeOffsetPx.value.roundToInt(), 0) },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -144,8 +180,13 @@ internal fun AppLockOverlay(
             )
             Spacer(Modifier.height(Spacing.xl))
             Button(
-                onClick = ::triggerAuth,
+                onClick = {
+                    haptic(PixivHaptics.HapticCue.SELECT)
+                    triggerAuth()
+                },
+                interactionSource = unlockInteraction,
                 shape = AppShapes.pill,
+                modifier = Modifier.pressScale(unlockInteraction),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Fingerprint,

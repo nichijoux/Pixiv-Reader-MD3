@@ -295,7 +295,7 @@ internal fun ReaderImageBlock(
                 text = caption,
                 maxLines = 1,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = LocalContentColor.current.copy(alpha = 0.65f),
                 modifier = Modifier.padding(top = Spacing.xs),
             )
         }

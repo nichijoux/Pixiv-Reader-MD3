@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +60,7 @@ import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -556,7 +559,7 @@ private fun SpotlightTourHost(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RevealOverlayScope.TourPopoverBalloon(
     step: AppTourStep,
@@ -567,6 +570,7 @@ private fun RevealOverlayScope.TourPopoverBalloon(
     onNext: () -> Unit,
     onSkip: () -> Unit,
 ) {
+    val haptic = rememberHapticCue()
     // anchorToReveal=true 让箭头始终指向目标中心（通知图标靠右或侧栏项靠上下边缘时气泡避让后仍对准目标）
     val (alignModifier, arrow) = when {
         step.zone == TourAnchorZone.TOP_BAR -> Pair(
@@ -585,12 +589,13 @@ private fun RevealOverlayScope.TourPopoverBalloon(
     val maxBalloonWidth = if (useRail) 376.dp else 328.dp
     val accent = resolveAccent(step.accent)
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val pillAlpha = if (dark) 0.18f else 0.12f
+    val pillAlpha = if (dark) 0.14f else 0.10f
     val denseDots = totalSteps > 8
     val dotSpacing = if (denseDots) 4.dp else 5.dp
     val dotHeight = if (denseDots) 5.dp else 6.dp
     val dotActiveWidth = if (denseDots) 14.dp else 16.dp
     val dotIdleWidth = if (denseDots) 5.dp else 6.dp
+    val dotSpatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.Dp>()
 
     Balloon(
         arrow = arrow,
@@ -636,7 +641,10 @@ private fun RevealOverlayScope.TourPopoverBalloon(
                     )
                 }
                 TextButton(
-                    onClick = onSkip,
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onSkip()
+                    },
                     contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp),
                 ) {
                     Text(
@@ -656,11 +664,11 @@ private fun RevealOverlayScope.TourPopoverBalloon(
             )
 
             if (step.highlightRes.isNotEmpty()) {
-                Spacer(Modifier.height(Spacing.md))
+                Spacer(Modifier.height(Spacing.smPlus))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 ) {
                     step.highlightRes.forEach { tagRes ->
                         Text(
@@ -671,13 +679,13 @@ private fun RevealOverlayScope.TourPopoverBalloon(
                             modifier = Modifier
                                 .clip(AppShapes.pill)
                                 .background(accent.copy(alpha = pillAlpha))
-                                .padding(horizontal = Spacing.smPlus, vertical = Spacing.xs),
+                                .padding(horizontal = Spacing.sm, vertical = 3.dp),
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(Spacing.lg))
+            Spacer(Modifier.height(Spacing.md))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -688,6 +696,7 @@ private fun RevealOverlayScope.TourPopoverBalloon(
                         val selected = dotIdx == stepIndex
                         val dotWidth by animateDpAsState(
                             targetValue = if (selected) dotActiveWidth else dotIdleWidth,
+                            animationSpec = dotSpatialSpec,
                             label = "tour_dot_$dotIdx",
                         )
                         Box(
@@ -704,8 +713,11 @@ private fun RevealOverlayScope.TourPopoverBalloon(
                 }
                 Spacer(Modifier.weight(1f))
                 if (stepIndex > 0) {
+                    val prevInteraction = remember { MutableInteractionSource() }
                     TextButton(
                         onClick = onPrevious,
+                        interactionSource = prevInteraction,
+                        modifier = Modifier.pressScale(prevInteraction),
                         contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp),
                     ) {
                         Text(
@@ -715,8 +727,11 @@ private fun RevealOverlayScope.TourPopoverBalloon(
                     }
                     Spacer(Modifier.width(Spacing.xs))
                 }
+                val nextInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = onNext,
+                    interactionSource = nextInteraction,
+                    modifier = Modifier.pressScale(nextInteraction),
                     shape = AppShapes.pill,
                     contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.xs),
                 ) {

@@ -11,7 +11,7 @@ import androidx.compose.ui.platform.LocalView
 /** 全 App 轻触觉语义门面（长震/波形震动走系统震动 API，不归此处）。 */
 object PixivHaptics {
 
-    enum class HapticCue { SELECT, TOGGLE, SUCCESS, GESTURE_START }
+    enum class HapticCue { SELECT, TOGGLE, SUCCESS, GESTURE_START, REJECT, LONG_PRESS }
 
     private val lastFired = LongArray(HapticCue.entries.size)
 
@@ -40,6 +40,14 @@ object PixivHaptics {
             } else {
                 HapticFeedbackConstants.VIRTUAL_KEY
             }
+
+            HapticCue.REJECT -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.REJECT
+            } else {
+                HapticFeedbackConstants.VIRTUAL_KEY
+            }
+
+            HapticCue.LONG_PRESS -> HapticFeedbackConstants.LONG_PRESS
         }
         view.performHapticFeedback(constant)
     }

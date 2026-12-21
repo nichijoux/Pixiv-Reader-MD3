@@ -54,6 +54,8 @@ import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.state.UserSection
 import com.pixiv.reader.feature.user.state.UserViewModel
@@ -110,6 +112,7 @@ fun UserRoute(
     val seriesInfos by viewModel.seriesInfos.collectAsStateWithLifecycle()
     val activeBatch by viewModel.activeBatch.collectAsStateWithLifecycle()
     var showBatchSheet by rememberSaveable { mutableStateOf(false) }
+    var showBlockConfirm by rememberSaveable { mutableStateOf(false) }
 
     // 三者互斥，关闭时全清
     var selectedIllustId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -258,13 +261,16 @@ fun UserRoute(
                             val detail = checkNotNull(user)
                             UserHeaderProfileRow(
                                 user = detail,
+                                isSelf = viewModel.isSelf,
                                 isFollowed = isFollowed,
                                 isFollowing = isFollowing,
                                 isBlocked = isBlocked,
                                 isBlocking = isBlocking,
                                 onToggleFollow = viewModel::toggleFollow,
                                 onFollowPrivately = { viewModel.toggleFollow(PixivConstants.RESTRICT_PRIVATE) },
-                                onToggleBlock = viewModel::toggleBlock,
+                                onToggleBlock = {
+                                    if (isBlocked) viewModel.toggleBlock() else showBlockConfirm = true
+                                },
                                 onOpenAvatar = onOpenCover,
                             )
                             // 显示高度 = 总高 - 已折叠，内容整体上移并裁剪（简介先收，统计行最后消失）
@@ -426,6 +432,21 @@ fun UserRoute(
                     )
                 }
             },
+        )
+    }
+
+    if (showBlockConfirm) {
+        val targetName = user?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.user_title_default)
+        ConfirmDialog(
+            title = stringResource(R.string.user_block_confirm_title, targetName),
+            message = stringResource(R.string.user_block_confirm_message),
+            confirmText = stringResource(R.string.user_block),
+            variant = ConfirmDialogVariant.DANGER,
+            onConfirm = {
+                showBlockConfirm = false
+                viewModel.toggleBlock()
+            },
+            onDismiss = { showBlockConfirm = false },
         )
     }
 

@@ -5,9 +5,9 @@
     <string name="fanbox_retry">再試行</string>
     <string name="fanbox_empty_posts">投稿はありません</string>
     <string name="fanbox_empty_creators">おすすめの作者はありません</string>
-    <string name="fanbox_session_expired">FANBOX のログインが期限切れです</string>
-    <string name="fanbox_session_expired_hint">ウェブで再ログインしてから戻ってください</string>
-    <string name="fanbox_login_again">再ログイン</string>
+    <string name="fanbox_session_expired">FANBOX にログインしてください</string>
+    <string name="fanbox_session_expired_hint">ウェブでログインすると自動で更新されます</string>
+    <string name="fanbox_login_again">ログイン</string>
     <string name="fanbox_fee_required">%1$d 円の支援が必要</string>
     <string name="fanbox_fee_free">無料</string>
     <string name="fanbox_supported">支援済み</string>
@@ -23,8 +23,9 @@
     <string name="fanbox_comments_title">コメント（%1$d）</string>
     <string name="fanbox_comments_locked">支援するとコメントを閲覧できます</string>
     <string name="fanbox_comments_empty">コメントはまだありません</string>
-    <string name="fanbox_file_badge">添付ファイル</string>
+    <string name="fanbox_file_badge">ウェブで開く</string>
     <string name="fanbox_embed_open">埋め込みコンテンツを開く</string>
     <string name="fanbox_pane_placeholder">投稿を選択して詳細を表示</string>
     <string name="fanbox_web_open_external">ブラウザで開く</string>
+    <string name="fanbox_web_refresh">更新</string>
 </resources>

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 通用 -->
-    <string name="comic_title">pixiv 漫画</string>
+    <string name="comic_title">pixiv COMIC</string>
     <string name="comic_load_failed_reason">加载失败：%1$s</string>
     <string name="comic_load_failed">加载失败，请重试</string>
-    <string name="comic_locked_toast">付费章节，暂不支持阅读</string>
+    <string name="comic_locked_toast">付费章节暂不支持在应用内阅读</string>
 
     <!-- 首页 -->
     <string name="comic_tab_top">更新</string>
@@ -20,6 +20,8 @@
     <!-- 作品详情 -->
     <string name="comic_work_episodes">章节</string>
     <string name="comic_work_order_cd">切换排序</string>
+    <string name="comic_work_order_asc">正序</string>
+    <string name="comic_work_order_desc">倒序</string>
     <string name="comic_likes_count">%1$s 赞</string>
     <string name="comic_locked_badge">付费</string>
     <string name="comic_not_publishing">未公开</string>
@@ -41,4 +43,5 @@
     <string name="comic_search_hint">搜索漫画</string>
     <string name="comic_search_action">搜索</string>
     <string name="comic_search_empty">未找到作品</string>
+    <string name="comic_search_empty_initial">输入作品名或作者搜索</string>
 </resources>

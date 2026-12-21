@@ -84,7 +84,7 @@
     <string name="disclaimer_unofficial_title">Unofficial Open-Source Client</string>
     <string name="disclaimer_unofficial_body">Pixiv Reader is an unofficial open-source third-party client licensed under GPL-2.0. It is not affiliated with, authorized, or endorsed by Pixiv Inc. or its pixiv, pixiv COMIC, or FANBOX services.</string>
     <string name="disclaimer_account_title">Account &amp; Service Risks</string>
-    <string name="disclaimer_account_body_1">This app accesses Pixiv through third-party client methods including OAuth, Refresh Token, and Cookie authentication.</string>
+    <string name="disclaimer_account_body_1">This app accesses Pixiv as a third-party client. Sign-in credentials stay stored locally on your device.</string>
     <string name="disclaimer_account_body_2">Using an unofficial client, making frequent requests, or running batch downloads may trigger platform rate limits, restrictions, or account suspension. Keep your credentials safe and use at your own discretion.</string>
     <string name="disclaimer_copyright_title">Copyright &amp; Compliance</string>
     <string name="disclaimer_copyright_body_1">All illustrations, manga, novels, and other works belong to their respective creators or rights holders.</string>
@@ -137,18 +137,14 @@
     <string name="appearance_setup_save_failed">Failed to save appearance settings. Please try again.</string>
 
     <string name="appearance_setup_language_title">Choose app language</string>
-    <string name="appearance_setup_language_subtitle">Preview interface text right away. You can change this anytime in Me → Appearance.</string>
-    <string name="appearance_setup_language_system_desc">Match your device language automatically</string>
-    <string name="appearance_setup_language_zh_desc">Simplified Chinese</string>
-    <string name="appearance_setup_language_zh_tw_desc">Traditional Chinese</string>
-    <string name="appearance_setup_language_en_desc">English interface</string>
-    <string name="appearance_setup_language_ja_desc">Japanese interface</string>
+    <string name="appearance_setup_language_subtitle">Preview text immediately. Change anytime in Appearance settings.</string>
+    <string name="appearance_setup_language_system_desc">Match your device language</string>
 
-    <string name="appearance_setup_theme_subtitle">Compare light and dark card surfaces, or follow your system theme.</string>
-    <string name="appearance_setup_dynamic_subtitle">Compare classic Pixiv blue with Material You wallpaper colors.</string>
-    <string name="appearance_setup_color_style_subtitle">Keep accents monochrome and minimal, or color-code sections.</string>
-    <string name="appearance_setup_nav_bar_subtitle">Compare the full-width docked bar with a floating pill capsule.</string>
-    <string name="appearance_setup_card_subtitle">Compare full info cards with image-only cards. Pinch grids anytime to switch.</string>
+    <string name="appearance_setup_theme_subtitle">Choose light, dark, or follow system theme.</string>
+    <string name="appearance_setup_dynamic_subtitle">Use classic Pixiv blue or adapt colors to your wallpaper.</string>
+    <string name="appearance_setup_color_style_subtitle">Keep accents monochrome or color-code sections.</string>
+    <string name="appearance_setup_nav_bar_subtitle">Choose a docked bar or floating pill; both support horizontal scrub.</string>
+    <string name="appearance_setup_card_subtitle">Choose full info or image-only cards. Pinch grids anytime to switch.</string>
 
     <string name="appearance_setup_columns_title">Waterfall grid columns</string>
     <string name="appearance_setup_columns_subtitle_portrait">Switch portrait columns to preview real card density. Landscape columns can be tuned separately in Settings.</string>

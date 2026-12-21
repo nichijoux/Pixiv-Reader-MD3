@@ -40,10 +40,12 @@ import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.input.PixivTextField
+import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
+import androidx.compose.ui.unit.dp
 import com.pixiv.reader.feature.comic.R
 import com.pixiv.reader.feature.comic.state.ComicSearchViewModel
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -111,51 +113,48 @@ fun ComicSearchRoute(
         },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
-        when {
-            query.isEmpty() -> EmptyBox(
-                text = stringResource(R.string.comic_search_hint),
-                modifier = Modifier.padding(padding),
-            )
-            isLoading && items.isEmpty() -> LoadingBox(modifier = Modifier.padding(padding))
-            error != null && items.isEmpty() -> ErrorBox(
-                message = error,
-                onRetry = viewModel::retry,
-                modifier = Modifier.padding(padding),
-            )
-            items.isEmpty() -> EmptyBox(
-                text = stringResource(R.string.comic_search_empty),
-                modifier = Modifier.padding(padding),
-            )
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(SEARCH_GRID_COLUMNS),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(
-                    start = Spacing.lg,
-                    top = Spacing.lg,
-                    end = Spacing.lg,
-                    bottom = Spacing.lg + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-                ),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            ) {
-                items(items, key = { it.id }) { work ->
-                    ComicWorkCard(
-                        title = work.name.orEmpty(),
-                        author = work.author.orEmpty(),
-                        coverUrl = work.image?.thumbnail ?: work.coverUrl,
-                        storiesCount = work.storiesCount,
-                        onClick = { onOpenWork(work.id) },
+        AdaptiveContentBox(modifier = Modifier.padding(padding).fillMaxSize()) {
+            when {
+                query.isEmpty() -> EmptyBox(
+                    text = stringResource(R.string.comic_search_empty_initial),
+                )
+                isLoading && items.isEmpty() -> LoadingBox()
+                error != null && items.isEmpty() -> ErrorBox(
+                    message = error,
+                    onRetry = viewModel::retry,
+                )
+                items.isEmpty() -> EmptyBox(
+                    text = stringResource(R.string.comic_search_empty),
+                )
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(112.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = Spacing.lg,
+                        top = Spacing.lg,
+                        end = Spacing.lg,
+                        bottom = Spacing.lg + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                ) {
+                    items(items, key = { it.id }) { work ->
+                        ComicWorkCard(
+                            title = work.name.orEmpty(),
+                            author = work.author.orEmpty(),
+                            coverUrl = work.image?.thumbnail ?: work.coverUrl,
+                            storiesCount = work.storiesCount,
+                            onClick = { onOpenWork(work.id) },
+                        )
+                    }
+                    loadMoreFooter(
+                        hasMore = hasMore,
+                        isLoadingMore = isLoadingMore,
+                        onLoadMore = viewModel::loadMore,
+                        error = error,
+                        key = "comic_search_more",
                     )
                 }
-                loadMoreFooter(
-                    hasMore = hasMore,
-                    isLoadingMore = isLoadingMore,
-                    onLoadMore = viewModel::loadMore,
-                    error = error,
-                    key = "comic_search_more",
-                )
             }
         }
     }

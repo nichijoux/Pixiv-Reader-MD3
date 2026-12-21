@@ -15,14 +15,14 @@
     <string name="viewer_msg_wallpaper_failed_generic">设置壁纸失败</string>
     <string name="viewer_msg_download_started">开始下载…</string>
     <string name="viewer_msg_switched_preview">已切换预览</string>
-    <string name="viewer_msg_loaded_original">已加载原图</string>
+    <string name="viewer_msg_loaded_original">已切换原图</string>
     <string name="viewer_msg_ugoira_export_started">已加入导出队列</string>
     <string name="viewer_gif_export_mp4">MP4 视频</string>
     <string name="viewer_gif_export_mp4_desc">通用视频，直接播放</string>
     <string name="viewer_gif_export_zip">ZIP 帧包</string>
     <string name="viewer_gif_export_zip_desc">原始帧与延时数据</string>
     <string name="viewer_gif_export_gif">GIF 动图</string>
-    <string name="viewer_gif_export_gif_desc">动态图格式，并同步保存至相册</string>
+    <string name="viewer_gif_export_gif_desc">动图格式，保存至相册</string>
     <string name="viewer_menu_orientation_section">浏览方向</string>
     <string name="viewer_orientation_horizontal">横向翻页</string>
     <string name="viewer_orientation_vertical">竖向翻页</string>
@@ -32,10 +32,11 @@
     <string name="viewer_cd_scrubber_expand">展开页码进度</string>
     <string name="viewer_cd_scrubber_collapse">收起页码进度</string>
     <string name="viewer_hint_title">看图手势提示</string>
-    <string name="viewer_hint_zoom_menu">双指缩放或双击放大，轻点显隐工具栏，长按打开快捷菜单</string>
-    <string name="viewer_hint_seamless">上下连续无缝浏览，双指可缩放整幅画布并自由拖动</string>
-    <string name="viewer_hint_ugoira">动图自动播放，点击下载可导出为 GIF、MP4 或 ZIP</string>
-    <string name="viewer_hint_multipage">滑动翻页，点击底栏页码按钮可展开缩略图并快速跳转</string>
-    <string name="viewer_hint_paging_options">可在右上角菜单开启两侧点击翻页与音量键翻页</string>
-    <string name="viewer_hint_pull_dismiss">未放大时向下滑动图片即可快速退出查看器</string>
+    <string name="viewer_hint_zoom_menu">双指或双击缩放，轻点显隐工具栏，长按开菜单</string>
+    <string name="viewer_hint_seamless">上下无缝浏览，双指缩放整幅画布，长按开菜单</string>
+    <string name="viewer_hint_ugoira">点击下载可导出 GIF、MP4 或 ZIP</string>
+    <string name="viewer_hint_multipage">点击底栏页码展开缩略图快速跳转</string>
+    <string name="viewer_hint_paging_options">右上角菜单可开启点击与音量键翻页</string>
+    <string name="viewer_hint_pull_dismiss">未放大时下滑即可退出</string>
+    <string name="viewer_gif_export_title">导出动图</string>
 </resources>

@@ -157,14 +157,8 @@ class ViewerViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _loadError.value = e.message.orEmpty().ifBlank { "load_failed" }
-                sendMessage(
-                    UiMessage(
-                        R.string.viewer_msg_load_failed_reason,
-                        listOf(e.message.orEmpty()),
-                        type = com.pixiv.reader.core.common.MessageType.ERROR,
-                    ),
-                )
+                // ErrorBox 兜底本地化文案，避免无意义英文硬编码与双重弹窗报错
+                _loadError.value = e.message?.takeIf { it.isNotBlank() } ?: ""
                 null
             }
             if (ill == null) {

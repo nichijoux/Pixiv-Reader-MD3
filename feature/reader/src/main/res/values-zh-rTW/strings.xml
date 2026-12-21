@@ -48,6 +48,8 @@
     <string name="reader_settings_chinese_convert">簡繁轉換</string>
     <string name="reader_settings_convert_s2t">簡→繁</string>
     <string name="reader_settings_convert_t2s">繁→簡</string>
+    <string name="reader_settings_volume_paging">音量鍵翻頁</string>
+    <string name="reader_settings_reset_typography">重設預設排版</string>
 
     <!-- 阅读器顶栏 / 菜单 -->
     <string name="reader_title_default">閱讀</string>
@@ -97,15 +99,15 @@
     <string name="reader_search_prompt">輸入關鍵字搜尋正文</string>
     <string name="reader_search_empty">未找到相符內容</string>
     <string name="reader_hint_title">閱讀手勢提示</string>
-    <string name="reader_hint_center_toolbar">輕點螢幕中央顯示工具列，快速開啟目錄、搜尋與設定</string>
-    <string name="reader_hint_pinch_font">雙指捏合或展開正文，即時調整閱讀字號</string>
-    <string name="reader_hint_left_brightness">在左邊緣上下滑動可調整閱讀亮度，左右輕點可翻頁</string>
-    <string name="reader_hint_volume_paging">左邊緣滑調亮度，已開啟音量鍵翻頁與左右點擊翻頁</string>
-    <string name="reader_error_open_document">無法讀取，請重新選取檔案。支援 UTF-8 的 TXT、Markdown（不超過 8 MiB）或 EPUB（不超過 64 MiB，解壓縮後的正文不超過 16 MiB）。</string>
+    <string name="reader_hint_center_toolbar">輕點螢幕中央顯示工具列</string>
+    <string name="reader_hint_pinch_font">雙指捏合調整字號</string>
+    <string name="reader_hint_left_brightness">左邊緣滑動調亮度，點兩側翻頁</string>
+    <string name="reader_hint_volume_paging">左邊緣滑動調亮度，支援音量鍵與點兩側翻頁</string>
+    <string name="reader_error_open_document">無法讀取檔案。支援 TXT / Markdown（≤8 MB）或 EPUB（≤64 MB）</string>
     <string name="reader_translate_title">內文翻譯</string>
     <string name="reader_translate_local">翻譯本機文件的內文？</string>
     <string name="reader_translate_custom">自訂模型</string>
-    <string name="reader_translate_consent">依目前翻譯設定，這個段落及翻頁、捲動或切換段落時讀到的文字會傳送給 %1$s，譯為%2$s。此服務可能收費。關閉翻譯或離開本章後即停止傳送。</string>
+    <string name="reader_translate_consent">閱讀中的段落將傳送至 %1$s 譯為%2$s（服務可能收費），關閉或離開本章後停止</string>
     <string name="reader_translate_start">開啟翻譯</string>
     <string name="reader_translate_previous">翻譯上一段</string>
     <string name="reader_translate_next">翻譯下一段</string>

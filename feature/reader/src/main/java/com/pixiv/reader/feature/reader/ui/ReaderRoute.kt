@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -73,11 +74,14 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -102,7 +106,9 @@ import com.pixiv.reader.core.ui.component.feedback.GestureHintCard
 import com.pixiv.reader.core.ui.component.feedback.GestureHintItem
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
@@ -326,9 +332,11 @@ fun ReaderRoute(
     }
 
     // 亮度联动系统（真实屏幕亮度，非遮罩）：
-    // screenBrightness 为窗口属性——滑块值直接应用（0.05~1.0），拖到最右 1.0 = 跟随系统（不覆盖）；
-    // reader 页在 MainActivity 内，离开页面需恢复进入前的窗口亮度
+    // screenBrightness 为窗口属性——手动 0.05~0.99 映射 5%~100%，1.0 保留为系统自动亮度；
+    // 同时按阅读器四套独立色板同步系统状态栏与导航栏图标极性，防止浅色系统+夜间阅读状态栏隐形。
     val window = LocalActivity.current?.window
+    val view = LocalView.current
+    val isLightReaderTheme = effectiveTheme == ReaderThemeMode.DAY || effectiveTheme == ReaderThemeMode.PAPER
     val owner = remember { Any() }
     if (window != null) {
         fun applyBrightness(value: Float) {
@@ -337,21 +345,30 @@ fun ReaderRoute(
             }
         }
         DisposableEffect(window) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            val prevLightStatus = controller.isAppearanceLightStatusBars
+            val prevLightNav = controller.isAppearanceLightNavigationBars
             val state = readerBrightness.getOrPut(window) { ReaderBrightness(window.attributes.screenBrightness) }
             state.levels[owner] = state.original
             onDispose {
+                controller.isAppearanceLightStatusBars = prevLightStatus
+                controller.isAppearanceLightNavigationBars = prevLightNav
                 state.levels.remove(owner)
                 applyBrightness(state.levels.values.lastOrNull() ?: state.original)
                 if (state.levels.isEmpty()) readerBrightness.remove(window)
             }
         }
         SideEffect {
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = isLightReaderTheme
+            controller.isAppearanceLightNavigationBars = isLightReaderTheme
             val state = readerBrightness.getValue(window)
             state.levels[owner] = if (prefs.brightness >= 1f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                 else prefs.brightness.coerceIn(0.05f, 1f)
             applyBrightness(state.levels.values.last())
         }
     }
+    val haptic = rememberHapticCue()
 
     val readerScope = rememberCoroutineScope()
     val volumeKeyDispatcher = LocalVolumeKeyDispatcher.current
@@ -534,6 +551,7 @@ fun ReaderRoute(
                                                 .coerceIn(ReaderFontSizeRange.start, ReaderFontSizeRange.endInclusive)
                                             if (next != lastAppliedSize) {
                                                 lastAppliedSize = next
+                                                haptic(PixivHaptics.HapticCue.SELECT)
                                                 viewModel.onFontSizeChange(next, persist = false)
                                             }
                                             gestureHud = Icons.Filled.FormatSize to "${next.roundToInt()} sp"
@@ -552,16 +570,18 @@ fun ReaderRoute(
                                     if (abs(totalDx) > touchSlop && abs(totalDx) >= abs(totalDy)) break
                                     if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx) * 1.4f) {
                                         mode = 1
-                                        dragBrightness = currentBrightness
+                                        // 自动亮度起滑时从 70% 接手，避免刚一上滑跳到 100% 触发自动亮度哨兵
+                                        dragBrightness = if (currentBrightness >= 1f) 0.7f else currentBrightness.coerceIn(ReaderManualBrightnessRange)
                                         gestureHudActive = true
                                     }
                                 }
                                 if (mode == 1) {
                                     change.consume()
                                     val step = -delta.y / (size.height * 0.65f).coerceAtLeast(1f)
-                                    dragBrightness = (dragBrightness + step).coerceIn(0.05f, 1f)
+                                    dragBrightness = (dragBrightness + step).coerceIn(ReaderManualBrightnessRange)
                                     viewModel.onBrightnessChange(dragBrightness, persist = false)
-                                    gestureHud = Icons.Filled.Brightness6 to "${(dragBrightness * 100f).roundToInt()}%"
+                                    val pct = ((dragBrightness / READER_BRIGHTNESS_MAX_MANUAL) * 100f).roundToInt().coerceIn(5, 100)
+                                    gestureHud = Icons.Filled.Brightness6 to "$pct%"
                                 }
                             }
                         } finally {
@@ -599,17 +619,20 @@ fun ReaderRoute(
                 ),
         ) {
             // Crossfade：加载完成（Loading/Error/空态 → 正文）淡入过渡，
-            // 缓存命中的章节秒开时也有内容动画（与慢加载观感一致）。
-            // 渲染用 displayDocument（按简繁转换设置转换文本块）；进度/搜索锚点仍在原始 document 上。
-            Crossfade(targetState = loadState, animationSpec = tween(200)) { state ->
+            // 状态页统一包在 ReaderScopedTheme 内，确保不泄露应用主题色。
+            val motionScheme = MaterialTheme.motionScheme
+            Crossfade(targetState = loadState, animationSpec = motionScheme.fastEffectsSpec(), label = "readerLoadState") { state ->
                 when (state) {
-                    ReaderLoadState.Loading -> LoadingBox()
-                    is ReaderLoadState.Error ->
+                    ReaderLoadState.Loading -> ReaderScopedTheme(themeColors) { LoadingBox() }
+                    is ReaderLoadState.Error -> ReaderScopedTheme(themeColors) {
                         ErrorBox(
                             message = stringResource(state.message.res, *state.message.args.toTypedArray()),
                             onRetry = viewModel::load,
                         )
-                    ReaderLoadState.Empty -> EmptyBox(stringResource(R.string.reader_empty_content))
+                    }
+                    ReaderLoadState.Empty -> ReaderScopedTheme(themeColors) {
+                        EmptyBox(stringResource(R.string.reader_empty_content))
+                    }
                     is ReaderLoadState.Ready -> {
                         val doc = displayDocument ?: state.document
                         // 单双页共用一个组合位置。调整窗口或开关目录不会丢失字符锚点。
@@ -739,10 +762,11 @@ fun ReaderRoute(
         // 沉浸式：Box 实色背景覆盖状态栏（时间栏）区域，内部内容再避让状态栏
         // 进出场动画：从顶部滑入 / 滑出 + 淡入淡出
         val topBarVisible = controlsVisible || loadState is ReaderLoadState.Error || loadState is ReaderLoadState.Empty
+        val chromeMotion = MaterialTheme.motionScheme
         AnimatedVisibility(
             visible = topBarVisible,
-            enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(tween(200)),
-            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(tween(200)),
+            enter = slideInVertically(chromeMotion.fastEffectsSpec<IntOffset>()) { -it } + fadeIn(chromeMotion.fastEffectsSpec()),
+            exit = slideOutVertically(chromeMotion.fastEffectsSpec<IntOffset>()) { -it } + fadeOut(chromeMotion.fastEffectsSpec()),
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             ReaderTopBar(
@@ -799,7 +823,19 @@ fun ReaderRoute(
             }
         }
 
-        if (translation.enabled && readyState != null && activePanel == null) {
+        val translationBottomPadding by animateDpAsState(
+            targetValue = if (controlsVisible) READER_BAR_HEIGHT + Spacing.lg else 0.dp,
+            animationSpec = chromeMotion.fastSpatialSpec(),
+            label = "readerTranslationPadding",
+        )
+        AnimatedVisibility(
+            visible = translation.enabled && readyState != null && activePanel == null,
+            enter = slideInVertically(chromeMotion.fastEffectsSpec<IntOffset>()) { it / 2 } + fadeIn(chromeMotion.fastEffectsSpec()),
+            exit = slideOutVertically(chromeMotion.fastEffectsSpec<IntOffset>()) { it / 2 } + fadeOut(chromeMotion.fastEffectsSpec()),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = translationBottomPadding),
+        ) {
             ReaderTranslationPanel(
                 state = translation,
                 colors = themeColors,
@@ -808,8 +844,6 @@ fun ReaderRoute(
                 onNext = viewModel::nextTranslation,
                 onRetry = viewModel::retryTranslation,
                 onClose = viewModel::stopTranslation,
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = if (controlsVisible) READER_BAR_HEIGHT + Spacing.lg else 0.dp),
             )
         }
 
@@ -841,8 +875,8 @@ fun ReaderRoute(
 
         AnimatedVisibility(
             visible = controlsVisible,
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(tween(200)),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(200)),
+            enter = slideInVertically(chromeMotion.fastEffectsSpec<IntOffset>()) { it } + fadeIn(chromeMotion.fastEffectsSpec()),
+            exit = slideOutVertically(chromeMotion.fastEffectsSpec<IntOffset>()) { it } + fadeOut(chromeMotion.fastEffectsSpec()),
             modifier = Modifier.align(Alignment.BottomCenter).imePadding(),
         ) {
             ReaderBottomToolBar(
@@ -889,6 +923,8 @@ fun ReaderRoute(
                         onDualPageModeChange = viewModel::onDualPageModeChange,
                         onBrightnessChange = viewModel::onBrightnessChange,
                         onFollowSystemChange = viewModel::onFollowSystemChange,
+                        onVolumeKeyPagingChange = viewModel::onVolumeKeyPagingChange,
+                        onResetTypography = viewModel::resetTypography,
                         onChineseConvertChange = viewModel::onChineseConvertChange,
                         onImportFont = {
                             fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream"))
@@ -901,8 +937,8 @@ fun ReaderRoute(
 
         AnimatedVisibility(
             visible = gestureHud != null,
-            enter = fadeIn(tween(120)),
-            exit = fadeOut(tween(180)),
+            enter = fadeIn(chromeMotion.fastEffectsSpec()),
+            exit = fadeOut(chromeMotion.fastEffectsSpec()),
             modifier = Modifier.align(Alignment.Center),
         ) {
             gestureHud?.let { (icon, text) ->
@@ -947,12 +983,21 @@ fun ReaderRoute(
                 .padding(bottom = Spacing.xl),
         )
 
+        val notificationBottomPadding by animateDpAsState(
+            targetValue = when {
+                controlsVisible -> READER_BAR_HEIGHT + Spacing.lg
+                showGestureHint -> 160.dp
+                else -> Spacing.md
+            },
+            animationSpec = chromeMotion.fastSpatialSpec(),
+            label = "readerNotificationPadding",
+        )
         NotificationHost(
             state = notificationHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = Spacing.sm),
+                .padding(bottom = notificationBottomPadding),
         )
     }
 

@@ -1,7 +1,15 @@
 package com.pixiv.reader.feature.user.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,12 +34,12 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -57,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -67,6 +76,8 @@ import com.pixiv.reader.core.network.translate.TranslationProvider
 import com.pixiv.reader.core.network.translate.TranslationSettings
 import com.pixiv.reader.core.network.translate.TranslationTargetLanguage
 import com.pixiv.reader.core.network.translate.TranslationTestResult
+import com.pixiv.reader.core.ui.R as CoreUiR
+import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
@@ -77,6 +88,7 @@ import com.pixiv.reader.core.ui.component.input.PillSelectSectionHeader
 import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
 import com.pixiv.reader.core.ui.component.input.PixivSheetHeader
 import com.pixiv.reader.core.ui.component.input.PixivTextField
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.SectionSpacer
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -119,7 +131,7 @@ internal fun MeTranslationSection(
     val savedPresets = settings.llmPresets
     var saved by remember { mutableStateOf(settings.copy(llmPresets = emptyList())) }
     var draft by draftState
-    var feedback by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
+    var feedback by remember { mutableStateOf<MeDraftFeedback?>(null) }
     var sampleText by remember { mutableStateOf(DEFAULT_TEST_SAMPLE) }
     var testing by remember { mutableStateOf(false) }
     var testRunId by remember { mutableIntStateOf(0) }
@@ -127,7 +139,9 @@ internal fun MeTranslationSection(
 
     var presetMenuOpen by remember { mutableStateOf(false) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
+    var pendingDeletePreset by remember { mutableStateOf<String?>(null) }
     var presetNameDraft by remember { mutableStateOf("") }
+    var showLlmAdvanced by remember { mutableStateOf(draft.llmSystemPrompt.isNotBlank()) }
 
     var fetchingModels by remember { mutableStateOf(false) }
     var fetchedModels by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -183,12 +197,12 @@ internal fun MeTranslationSection(
                     title = translationProviderLabel(provider),
                     subtitle = stringResource(providerDescRes(provider)),
                     accent = accent,
-                    trailing = { RadioButton(selected = selected, onClick = onSelect) },
+                    trailing = { RadioButton(selected = selected, onClick = null) },
                     onClick = onSelect,
                 )
                 if (provider == TranslationProvider.LIBRE_TRANSLATE) {
                     AnimatedVisibility(visible = selected) {
-                        ConfigPanel {
+                        MeConfigPanel {
                             PixivTextField(
                                 value = draft.libreEndpoint,
                                 onValueChange = { updateDraft(draft.copy(libreEndpoint = it)) },
@@ -217,7 +231,7 @@ internal fun MeTranslationSection(
                         }
                         val activePresetLabel = matchedSaved?.name ?: matchedBuiltin?.first
 
-                        ConfigPanel {
+                        MeConfigPanel {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -258,18 +272,23 @@ internal fun MeTranslationSection(
                                                 },
                                                 trailingIcon = {
                                                     IconButton(
-                                                        onClick = { onDeletePreset(preset.name) },
+                                                        onClick = {
+                                                            haptic(PixivHaptics.HapticCue.SELECT)
+                                                            dismiss()
+                                                            pendingDeletePreset = preset.name
+                                                        },
                                                         modifier = Modifier.size(Sizes.s32),
                                                     ) {
                                                         Icon(
                                                             imageVector = Icons.Filled.DeleteOutline,
-                                                            contentDescription = null,
+                                                            contentDescription = stringResource(CoreUiR.string.common_delete),
                                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(Sizes.s18),
                                                         )
                                                     }
                                                 },
                                                 onClick = {
+                                                    haptic(PixivHaptics.HapticCue.SELECT)
                                                     updateDraft(
                                                         draft.copy(
                                                             llmBaseUrl = preset.baseUrl,
@@ -294,6 +313,7 @@ internal fun MeTranslationSection(
                                             selected = matchedSaved == null && matchedBuiltin?.first == label,
                                             accent = SettingAccentViolet,
                                             onClick = {
+                                                haptic(PixivHaptics.HapticCue.SELECT)
                                                 updateDraft(draft.copy(llmBaseUrl = url, llmModel = model))
                                                 dismiss()
                                             },
@@ -303,6 +323,7 @@ internal fun MeTranslationSection(
                                 Spacer(Modifier.weight(1f))
                                 TextButton(
                                     onClick = {
+                                        haptic(PixivHaptics.HapticCue.SELECT)
                                         presetNameDraft = matchedSaved?.name ?: trimmedModel.ifEmpty { matchedBuiltin?.first.orEmpty() }
                                         showSavePresetDialog = true
                                     },
@@ -330,6 +351,7 @@ internal fun MeTranslationSection(
                                 placeholder = "sk-...",
                                 isPassword = true,
                             )
+                            val fetchInteraction = remember { MutableInteractionSource() }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.Bottom,
@@ -345,6 +367,7 @@ internal fun MeTranslationSection(
                                 )
                                 OutlinedButton(
                                     onClick = {
+                                        haptic(PixivHaptics.HapticCue.SELECT)
                                         fetchingModels = true
                                         modelsError = null
                                         scope.launch {
@@ -354,15 +377,19 @@ internal fun MeTranslationSection(
                                                     showModelPicker = true
                                                 }
                                                 .onFailure { err ->
+                                                    haptic(PixivHaptics.HapticCue.REJECT)
                                                     modelsError = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
                                                 }
                                             fetchingModels = false
                                         }
                                     },
                                     enabled = !fetchingModels && trimmedUrl.isNotEmpty(),
-                                    shape = AppShapes.card,
+                                    interactionSource = fetchInteraction,
+                                    shape = AppShapes.pill,
                                     contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.sm),
-                                    modifier = Modifier.height(46.dp),
+                                    modifier = Modifier
+                                        .height(46.dp)
+                                        .pressScale(fetchInteraction),
                                 ) {
                                     if (fetchingModels) {
                                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -378,20 +405,66 @@ internal fun MeTranslationSection(
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             }
-                            PixivTextField(
-                                value = draft.llmSystemPrompt,
-                                onValueChange = { updateDraft(draft.copy(llmSystemPrompt = it)) },
-                                label = stringResource(R.string.translation_llm_prompt),
-                                placeholder = "{target_language}",
-                                singleLine = false,
-                                minLines = 2,
-                                maxLines = 4,
+                            // 进阶系统提示词与 URL 补全说明默认折叠，降低主表单认知负荷
+                            val advRotation by animateFloatAsState(
+                                targetValue = if (showLlmAdvanced) 180f else 0f,
+                                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                                label = "llmAdvArrow",
                             )
-                            Text(
-                                text = stringResource(R.string.translation_llm_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            val advInteraction = remember { MutableInteractionSource() }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .pressScale(advInteraction)
+                                    .clip(AppShapes.card)
+                                    .clickable(
+                                        interactionSource = advInteraction,
+                                        indication = LocalIndication.current,
+                                    ) {
+                                        haptic(PixivHaptics.HapticCue.SELECT)
+                                        showLlmAdvanced = !showLlmAdvanced
+                                    }
+                                    .padding(vertical = Spacing.xs, horizontal = Spacing.xxs),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.translation_llm_advanced),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Icon(
+                                    imageVector = Icons.Filled.ExpandMore,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .size(Sizes.s18)
+                                        .rotate(advRotation),
+                                )
+                            }
+                            val advMotion = MaterialTheme.motionScheme
+                            AnimatedVisibility(
+                                visible = showLlmAdvanced,
+                                enter = expandVertically(advMotion.fastSpatialSpec()) + fadeIn(advMotion.fastEffectsSpec()),
+                                exit = shrinkVertically(advMotion.fastSpatialSpec()) + fadeOut(advMotion.fastEffectsSpec()),
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                                    PixivTextField(
+                                        value = draft.llmSystemPrompt,
+                                        onValueChange = { updateDraft(draft.copy(llmSystemPrompt = it)) },
+                                        label = stringResource(R.string.translation_llm_prompt),
+                                        placeholder = "{target_language}",
+                                        singleLine = false,
+                                        minLines = 2,
+                                        maxLines = 4,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.translation_llm_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -420,9 +493,29 @@ internal fun MeTranslationSection(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
                             TranslationTargetLanguage.entries.forEach { lang ->
+                                val isCurrent = lang == draft.targetLanguageEnum
                                 DropdownMenuItem(
-                                    text = { Text(translationTargetLanguageLabel(lang)) },
+                                    text = {
+                                        Text(
+                                            text = translationTargetLanguageLabel(lang),
+                                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    },
+                                    trailingIcon = if (isCurrent) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(Sizes.s18),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                                     onClick = {
+                                        haptic(PixivHaptics.HapticCue.SELECT)
                                         updateDraft(draft.copy(targetLanguage = lang.code))
                                         expanded = false
                                     },
@@ -442,8 +535,12 @@ internal fun MeTranslationSection(
             accent = SettingAccentGreen,
         )
         MeGroupCard {
+            val motion = MaterialTheme.motionScheme
+            val testInteraction = remember { MutableInteractionSource() }
             Column(
-                modifier = Modifier.padding(Spacing.lg),
+                modifier = Modifier
+                    .animateContentSize(motion.fastSpatialSpec())
+                    .padding(Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 Row(
@@ -459,9 +556,15 @@ internal fun MeTranslationSection(
                         maxLines = 2,
                     )
                     OutlinedButton(
-                        onClick = { testRunId += 1 },
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            testRunId += 1
+                        },
                         enabled = !testing,
+                        interactionSource = testInteraction,
+                        shape = AppShapes.pill,
                         contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs),
+                        modifier = Modifier.pressScale(testInteraction),
                     ) {
                         if (testing) {
                             CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
@@ -472,40 +575,46 @@ internal fun MeTranslationSection(
                         }
                     }
                 }
-                testResult?.takeIf { !testing }?.let { res ->
-                    val tone = if (res.isSuccess) MaterialTheme.extendedColors.success else MaterialTheme.colorScheme.error
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = AppShapes.card,
-                        color = tone.copy(alpha = 0.12f),
-                    ) {
-                        Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                            ) {
-                                Icon(
-                                    imageVector = if (res.isSuccess) Icons.Filled.CheckCircle else Icons.Filled.Error,
-                                    contentDescription = null,
-                                    tint = tone,
-                                    modifier = Modifier.size(16.dp),
-                                )
+                AnimatedVisibility(
+                    visible = testResult != null && !testing,
+                    enter = expandVertically(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                    exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+                ) {
+                    testResult?.let { res ->
+                        val tone = if (res.isSuccess) MaterialTheme.extendedColors.success else MaterialTheme.colorScheme.error
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = AppShapes.card,
+                            color = tone.copy(alpha = 0.12f),
+                        ) {
+                            Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                ) {
+                                    Icon(
+                                        imageVector = if (res.isSuccess) Icons.Filled.CheckCircle else Icons.Filled.Error,
+                                        contentDescription = null,
+                                        tint = tone,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = if (res.isSuccess) {
+                                            stringResource(R.string.translation_test_ok, res.latencyMs)
+                                        } else {
+                                            stringResource(R.string.translation_test_failed)
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = tone,
+                                    )
+                                }
                                 Text(
-                                    text = if (res.isSuccess) {
-                                        stringResource(R.string.translation_test_ok, res.latencyMs)
-                                    } else {
-                                        stringResource(R.string.translation_test_failed)
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = tone,
+                                    text = res.translatedText ?: res.errorMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
-                            Text(
-                                text = res.translatedText ?: res.errorMessage.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
                         }
                     }
                 }
@@ -514,61 +623,41 @@ internal fun MeTranslationSection(
 
         Spacer(Modifier.height(Spacing.lg))
 
-        feedback?.let { (msgRes, isError) ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = AppShapes.card,
-                color = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.extendedColors.success.copy(alpha = 0.12f),
-            ) {
-                Text(
-                    text = stringResource(msgRes),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(Spacing.md),
-                )
-            }
-            Spacer(Modifier.height(Spacing.sm))
-        } ?: if (draft != saved) {
-            Text(
-                text = stringResource(R.string.network_unsaved_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs),
-            )
-            Spacer(Modifier.height(Spacing.xs))
-        } else {
-            Unit
-        }
-
-        Button(
-            onClick = {
+        MeDraftActionBar(
+            hasUnsavedChanges = draft != saved,
+            showReset = draft != TranslationSettings(),
+            feedback = feedback,
+            onSave = {
                 if (runCatching { onSave(draft) }.isSuccess) {
                     val clean = draft.sanitized().copy(llmPresets = emptyList())
                     saved = clean
                     draft = clean
                     haptic(PixivHaptics.HapticCue.SUCCESS)
-                    feedback = R.string.network_saved to false
+                    feedback = MeDraftFeedback(R.string.network_saved, MeDraftFeedbackKind.SUCCESS)
                 } else {
-                    feedback = R.string.translation_invalid to true
+                    haptic(PixivHaptics.HapticCue.REJECT)
+                    feedback = MeDraftFeedback(R.string.translation_invalid, MeDraftFeedbackKind.ERROR)
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-        ) {
-            Text(stringResource(R.string.network_save))
-        }
+            onReset = {
+                draft = TranslationSettings()
+                testResult = null
+                feedback = MeDraftFeedback(R.string.network_reset_done, MeDraftFeedbackKind.INFO)
+            },
+        )
+    }
 
-        if (draft != TranslationSettings()) {
-            TextButton(
-                onClick = {
-                    draft = TranslationSettings()
-                    testResult = null
-                    feedback = R.string.network_reset_done to false
-                },
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = Spacing.xs),
-            ) {
-                Text(stringResource(R.string.network_reset))
-            }
-        }
+    pendingDeletePreset?.let { presetName ->
+        ConfirmDialog(
+            title = stringResource(R.string.translation_preset_delete_confirm_title, presetName),
+            confirmText = stringResource(CoreUiR.string.common_delete),
+            variant = ConfirmDialogVariant.DANGER,
+            onConfirm = {
+                onDeletePreset(presetName)
+                pendingDeletePreset = null
+            },
+            onDismiss = { pendingDeletePreset = null },
+        )
     }
 
     if (showSavePresetDialog) {
@@ -578,7 +667,7 @@ internal fun MeTranslationSection(
             confirmEnabled = presetNameDraft.isNotBlank(),
             icon = Icons.Filled.BookmarkAdd,
             accent = SettingAccentViolet,
-            variant = ConfirmDialogVariant.WARNING,
+            variant = ConfirmDialogVariant.NEUTRAL,
             onConfirm = {
                 val ok = runCatching {
                     onSavePreset(
@@ -593,9 +682,10 @@ internal fun MeTranslationSection(
                 }.isSuccess
                 if (ok) {
                     haptic(PixivHaptics.HapticCue.SUCCESS)
-                    feedback = R.string.network_saved to false
+                    feedback = MeDraftFeedback(R.string.network_saved, MeDraftFeedbackKind.SUCCESS)
                 } else {
-                    feedback = R.string.translation_invalid to true
+                    haptic(PixivHaptics.HapticCue.REJECT)
+                    feedback = MeDraftFeedback(R.string.translation_invalid, MeDraftFeedbackKind.ERROR)
                 }
                 showSavePresetDialog = false
             },
@@ -642,54 +732,54 @@ internal fun MeTranslationSection(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
-                    items(visibleModels, key = { it }) { modelId ->
-                        val isCurrent = modelId == draft.llmModel.trim()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(AppShapes.card)
-                                .clickable {
-                                    updateDraft(draft.copy(llmModel = modelId))
-                                    showModelPicker = false
-                                }
-                                .padding(horizontal = Spacing.md, vertical = Spacing.md),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = modelId,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (isCurrent) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(Sizes.s18),
+                if (visibleModels.isEmpty()) {
+                    EmptyBox(
+                        text = stringResource(R.string.translation_models_empty),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = Spacing.xl),
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                        items(visibleModels, key = { it }) { modelId ->
+                            val isCurrent = modelId == draft.llmModel.trim()
+                            val rowInteraction = remember { MutableInteractionSource() }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .pressScale(rowInteraction)
+                                    .clip(AppShapes.card)
+                                    .clickable(
+                                        interactionSource = rowInteraction,
+                                        indication = LocalIndication.current,
+                                    ) {
+                                        haptic(PixivHaptics.HapticCue.SELECT)
+                                        updateDraft(draft.copy(llmModel = modelId))
+                                        showModelPicker = false
+                                    }
+                                    .padding(horizontal = Spacing.md, vertical = Spacing.md),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = modelId,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                if (isCurrent) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(Sizes.s18),
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ConfigPanel(content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
-        shape = AppShapes.card,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            content()
         }
     }
 }

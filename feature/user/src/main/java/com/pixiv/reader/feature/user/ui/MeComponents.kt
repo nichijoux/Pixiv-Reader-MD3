@@ -1,5 +1,11 @@
 package com.pixiv.reader.feature.user.ui
 
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -10,10 +16,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -23,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,10 +56,10 @@ import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.ui.theme.extendedColors
+import com.pixiv.reader.feature.user.R
 
-/**
- * 容器取不透明 `surfaceContainer`（MD3 tonal 表层层级）：用透明色会与「我的」页的主题色渐变背景混在一起，削弱分组卡层级。
- */
+/** 分组卡采用 MD3 tonal `surfaceContainer` 与大圆角，组内纯留白分隔。 */
 @Composable
 internal fun MeGroupCard(
     modifier: Modifier = Modifier,
@@ -307,6 +318,7 @@ internal fun <T> MeDropdownRow(
     onSelect: (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val haptic = rememberHapticCue()
     MeRow(
         icon = icon,
         title = title,
@@ -323,9 +335,34 @@ internal fun <T> MeDropdownRow(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     options.forEach { (value, labelRes) ->
+                        val label = stringResource(labelRes)
+                        val isSelected = label == currentValue
                         DropdownMenuItem(
-                            text = { Text(stringResource(labelRes)) },
+                            text = {
+                                Text(
+                                    text = label,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                            },
+                            trailingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(Sizes.s18),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             onClick = {
+                                haptic(PixivHaptics.HapticCue.SELECT)
                                 onSelect(value)
                                 expanded = false
                             },
@@ -336,6 +373,130 @@ internal fun <T> MeDropdownRow(
         },
         onClick = { expanded = true },
     )
+}
+
+internal enum class MeDraftFeedbackKind { INFO, SUCCESS, ERROR }
+
+internal data class MeDraftFeedback(
+    @param:StringRes val messageRes: Int,
+    val kind: MeDraftFeedbackKind,
+)
+
+/** 网络与翻译页共用的二级表单容器（置于 `MeGroupCard` 内形成柔和嵌套层）。 */
+@Composable
+internal fun MeConfigPanel(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
+        shape = AppShapes.card,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier.padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            content = content,
+        )
+    }
+}
+
+/** 网络与翻译页共用的草稿反馈与底部保存/重置操作区。 */
+@Composable
+internal fun MeDraftActionBar(
+    hasUnsavedChanges: Boolean,
+    showReset: Boolean,
+    feedback: MeDraftFeedback?,
+    onSave: () -> Unit,
+    onReset: () -> Unit,
+) {
+    val motion = MaterialTheme.motionScheme
+    val haptic = rememberHapticCue()
+    val saveInteraction = remember { MutableInteractionSource() }
+    val resetInteraction = remember { MutableInteractionSource() }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        AnimatedVisibility(
+            visible = feedback != null || hasUnsavedChanges,
+            enter = expandVertically(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+            exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+        ) {
+            if (feedback != null) {
+                val (bgColor, textColor) = when (feedback.kind) {
+                    MeDraftFeedbackKind.SUCCESS ->
+                        MaterialTheme.extendedColors.success.copy(alpha = 0.12f) to MaterialTheme.colorScheme.onSurface
+                    MeDraftFeedbackKind.ERROR ->
+                        MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+                    MeDraftFeedbackKind.INFO ->
+                        MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurface
+                }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = Spacing.sm),
+                    shape = AppShapes.card,
+                    color = bgColor,
+                ) {
+                    Text(
+                        text = stringResource(feedback.messageRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = textColor,
+                        modifier = Modifier.padding(Spacing.md),
+                    )
+                }
+            } else if (hasUnsavedChanges) {
+                Text(
+                    text = stringResource(R.string.network_unsaved_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs),
+                )
+            }
+        }
+
+        Button(
+            onClick = {
+                haptic(PixivHaptics.HapticCue.SELECT)
+                onSave()
+            },
+            enabled = hasUnsavedChanges,
+            interactionSource = saveInteraction,
+            shape = AppShapes.pill,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .pressScale(saveInteraction),
+        ) {
+            Text(stringResource(R.string.network_save))
+        }
+
+        AnimatedVisibility(
+            visible = showReset,
+            enter = expandVertically(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+            exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = Spacing.xs),
+                contentAlignment = Alignment.Center,
+            ) {
+                TextButton(
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onReset()
+                    },
+                    interactionSource = resetInteraction,
+                    shape = AppShapes.pill,
+                    modifier = Modifier.pressScale(resetInteraction),
+                ) {
+                    Text(stringResource(R.string.network_reset))
+                }
+            }
+        }
+    }
 }
 
 /**

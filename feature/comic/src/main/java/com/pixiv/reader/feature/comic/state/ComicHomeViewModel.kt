@@ -46,8 +46,14 @@ class ComicHomeViewModel @Inject constructor(
     private val _top = MutableStateFlow<ComicTopState>(LoadState.Loading)
     val top: StateFlow<ComicTopState> = _top.asStateFlow()
 
+    private val _topRefreshing = MutableStateFlow(false)
+    val topRefreshing: StateFlow<Boolean> = _topRefreshing.asStateFlow()
+
     private val _ranking = MutableStateFlow(ComicRankingState())
     val ranking: StateFlow<ComicRankingState> = _ranking.asStateFlow()
+
+    private val _rankingRefreshing = MutableStateFlow(false)
+    val rankingRefreshing: StateFlow<Boolean> = _rankingRefreshing.asStateFlow()
 
     private var topJob: Job? = null
     private var rankingJob: Job? = null
@@ -57,9 +63,14 @@ class ComicHomeViewModel @Inject constructor(
         loadLabels()
     }
 
-    fun loadTop() {
+    fun loadTop(isRefresh: Boolean = false) {
         if (topJob?.isActive == true) return
-        _top.value = LoadState.Loading
+        val hasContent = _top.value is LoadState.Content
+        if (isRefresh && hasContent) {
+            _topRefreshing.value = true
+        } else {
+            _top.value = LoadState.Loading
+        }
         topJob = viewModelScope.launch {
             try {
                 val data = comicRepository.api.top().data
@@ -72,8 +83,10 @@ class ComicHomeViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _top.value = LoadState.Error(e.message)
+                if (!hasContent) _top.value = LoadState.Error(e.message)
                 notifyFailure(e)
+            } finally {
+                _topRefreshing.value = false
             }
         }
     }
@@ -120,39 +133,61 @@ class ComicHomeViewModel @Inject constructor(
         if (_ranking.value.labels.isEmpty()) loadLabels() else loadRanking()
     }
 
-    private fun loadRanking() {
-        if (_ranking.value.selectedLabel == null || rankingJob?.isActive == true) return
+    fun refreshRanking() {
+        if (_ranking.value.labels.isEmpty()) {
+            loadLabels()
+            return
+        }
+        if (rankingJob?.isActive == true) return
         rankingJob = viewModelScope.launch {
-            fetchRankingForCurrentSelection()
+            fetchRankingForCurrentSelection(isRefresh = true)
         }
     }
 
-    private suspend fun fetchRankingForCurrentSelection() {
-        while (true) {
-            val snapshot = _ranking.value
-            val label = snapshot.selectedLabel ?: return
-            _ranking.value = snapshot.copy(loadState = LoadState.Loading)
-            try {
-                val items = when (snapshot.selectedMode) {
-                    ComicRankingMode.WEEKLY ->
-                        comicRepository.api.weeklyRanking(label).data?.ranking.orEmpty()
-                    ComicRankingMode.POPULARITY ->
-                        comicRepository.api.popularityRanking(label).data?.ranking.orEmpty()
+    private fun loadRanking() {
+        if (_ranking.value.selectedLabel == null || rankingJob?.isActive == true) return
+        rankingJob = viewModelScope.launch {
+            fetchRankingForCurrentSelection(isRefresh = false)
+        }
+    }
+
+    private suspend fun fetchRankingForCurrentSelection(isRefresh: Boolean = false) {
+        try {
+            while (true) {
+                val snapshot = _ranking.value
+                val label = snapshot.selectedLabel ?: return
+                val keepContent = isRefresh && snapshot.loadState is LoadState.Content
+                if (keepContent) {
+                    _rankingRefreshing.value = true
+                } else {
+                    _ranking.value = snapshot.copy(loadState = LoadState.Loading)
                 }
-                // 等待响应期间切换了选项时，丢弃旧榜单并在下一轮补拉最新选择。
-                if (isRankingSelectionCurrent(snapshot)) {
-                    _ranking.value = _ranking.value.copy(loadState = LoadState.Content(items))
-                    return
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (isRankingSelectionCurrent(snapshot)) {
-                    _ranking.value = _ranking.value.copy(loadState = LoadState.Error(e.message))
-                    notifyFailure(e)
-                    return
+                try {
+                    val items = when (snapshot.selectedMode) {
+                        ComicRankingMode.WEEKLY ->
+                            comicRepository.api.weeklyRanking(label).data?.ranking.orEmpty()
+                        ComicRankingMode.POPULARITY ->
+                            comicRepository.api.popularityRanking(label).data?.ranking.orEmpty()
+                    }
+                    // 等待响应期间切换了选项时，丢弃旧榜单并在下一轮补拉最新选择。
+                    if (isRankingSelectionCurrent(snapshot)) {
+                        _ranking.value = _ranking.value.copy(loadState = LoadState.Content(items))
+                        return
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (isRankingSelectionCurrent(snapshot)) {
+                        if (!keepContent) {
+                            _ranking.value = _ranking.value.copy(loadState = LoadState.Error(e.message))
+                        }
+                        notifyFailure(e)
+                        return
+                    }
                 }
             }
+        } finally {
+            _rankingRefreshing.value = false
         }
     }
 

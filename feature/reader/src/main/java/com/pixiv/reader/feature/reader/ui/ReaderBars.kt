@@ -3,7 +3,7 @@ package com.pixiv.reader.feature.reader.ui
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -17,7 +17,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,6 +86,7 @@ import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.component.layout.ExpandableBottomPanel
 import com.pixiv.reader.core.ui.component.layout.ExpandablePanelTriggerButton
@@ -418,17 +418,28 @@ private fun ReaderToolbarPanel(
     var outgoingPanel by remember { mutableStateOf<ReaderPanel?>(null) }
     SideEffect { if (activePanel != null) outgoingPanel = activePanel }
     val shownPanel = activePanel ?: outgoingPanel
+    val motion = MaterialTheme.motionScheme
     ExpandableBottomPanel(
         expanded = activePanel != null,
         anchorPivotX = readerPanelAnchorPivotX(shownPanel, floating),
-        modifier = modifier.padding(bottom = Spacing.smPlus),
+        modifier = modifier
+            .padding(bottom = Spacing.smPlus)
+            .animateContentSize(motion.defaultSpatialSpec()),
     ) {
-        when (shownPanel) {
-            ReaderPanel.TOC -> tocContent(activePanel == ReaderPanel.TOC)
-            ReaderPanel.PROGRESS -> progressContent()
-            ReaderPanel.SEARCH -> searchContent(activePanel == ReaderPanel.SEARCH)
-            ReaderPanel.APPEARANCE -> appearanceContent(activePanel == ReaderPanel.APPEARANCE)
-            null -> Unit
+        AnimatedContent(
+            targetState = shownPanel,
+            transitionSpec = {
+                fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
+            },
+            label = "readerToolbarPanelSwitch",
+        ) { panel ->
+            when (panel) {
+                ReaderPanel.TOC -> tocContent(activePanel == ReaderPanel.TOC)
+                ReaderPanel.PROGRESS -> progressContent()
+                ReaderPanel.SEARCH -> searchContent(activePanel == ReaderPanel.SEARCH)
+                ReaderPanel.APPEARANCE -> appearanceContent(activePanel == ReaderPanel.APPEARANCE)
+                null -> Unit
+            }
         }
     }
 }
@@ -696,12 +707,6 @@ private fun ReaderToolBarAction(
     active: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.93f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "readerToolActionScale",
-    )
     val activeBg by animateColorAsState(
         targetValue = if (active) contentColor.copy(alpha = 0.10f) else Color.Transparent,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
@@ -714,10 +719,7 @@ private fun ReaderToolBarAction(
         modifier = modifier
             .fillMaxHeight()
             .padding(vertical = 4.dp, horizontal = 2.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .pressScale(interactionSource, pressedScale = 0.93f)
             .clip(AppShapes.pill)
             .background(activeBg)
             .clickable(

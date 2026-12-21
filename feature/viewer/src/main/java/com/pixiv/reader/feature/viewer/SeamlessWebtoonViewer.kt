@@ -90,6 +90,8 @@ internal fun SeamlessWebtoonViewer(
         contentKey = illustKey,
         state = state,
         onToggleChrome = onToggleBars,
+        onZoomChanged = onZoomChanged,
+        onLongClick = onLongClick,
         modifier = modifier,
     ) {
         itemsIndexed(

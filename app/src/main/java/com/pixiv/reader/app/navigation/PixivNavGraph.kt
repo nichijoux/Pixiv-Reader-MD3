@@ -447,7 +447,12 @@ fun PixivNavGraph(
             )
         }
         composable(ROUTE_BLOCKED) {
-            BlockedRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
+            BlockedRoute(
+                onBack = navigator::back,
+                onOpenUser = navigator::openUser,
+                onOpenIllust = navigator::openIllust,
+                onOpenNovel = navigator::openNovel,
+            )
         }
         heroComposable(
             route = ROUTE_DOWNLOADS,

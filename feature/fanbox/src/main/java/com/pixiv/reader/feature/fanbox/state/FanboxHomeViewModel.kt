@@ -5,11 +5,11 @@ import com.pixiv.api.model.FanboxCreator
 import com.pixiv.api.model.FanboxPost
 import com.pixiv.api.model.FanboxPostList
 import com.pixiv.reader.core.common.LoadState
-import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.common.R as CoreR
+import com.pixiv.reader.core.common.loadFailureMessage
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.ui.state.PagedState
-import com.pixiv.reader.feature.fanbox.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -24,8 +24,8 @@ import retrofit2.HttpException
 typealias FanboxCreatorsState = LoadState<List<FanboxCreator>>
 
 /**
- * FANBOX 认证走 cookie：`FANBOXSESSID` 存在但失效时 post.listHome 返回 401，
- * 在 fetch 内识别并置 [sessionExpired]，由 UI 换「重新登录」引导替代普通错误态。
+ * FANBOX 认证走 cookie：`FANBOXSESSID` 缺失或失效时 post.listHome 返回 401，
+ * 在 fetch 内识别并置 [sessionExpired]，由 UI 换登录引导替代普通错误态。
  */
 @HiltViewModel
 class FanboxHomeViewModel @Inject constructor(
@@ -34,12 +34,18 @@ class FanboxHomeViewModel @Inject constructor(
 
     val postsPaged = PagedState<FanboxPost>(keySelector = { it.id })
 
+    private val _postsRefreshing = MutableStateFlow(false)
+    val postsRefreshing: StateFlow<Boolean> = _postsRefreshing.asStateFlow()
+
     private val _creators = MutableStateFlow<FanboxCreatorsState>(LoadState.Loading)
     val creators: StateFlow<FanboxCreatorsState> = _creators.asStateFlow()
 
+    private val _creatorsRefreshing = MutableStateFlow(false)
+    val creatorsRefreshing: StateFlow<Boolean> = _creatorsRefreshing.asStateFlow()
+
     private var creatorsJob: Job? = null
 
-    /** 会话已过期（401）——true 时 UI 以「重新登录」引导替代普通错误态。 */
+    /** 需要登录或会话已过期（401）——true 时 UI 以登录引导替代普通错误态。 */
     private val _sessionExpired = MutableStateFlow(false)
     val sessionExpired: StateFlow<Boolean> = _sessionExpired.asStateFlow()
 
@@ -59,25 +65,56 @@ class FanboxHomeViewModel @Inject constructor(
         }
     }
 
+    fun refreshPosts() {
+        if (_postsRefreshing.value) return
+        viewModelScope.launch {
+            _postsRefreshing.value = true
+            try {
+                postsPaged.loadInitial(
+                    fetch = { guardSession { fanboxRepository.api.postListHome().body ?: FanboxPostList() } },
+                    fetchNext = { url ->
+                        guardSession { fanboxRepository.api.postListHomeByUrl(url).body ?: FanboxPostList() }
+                    },
+                )
+            } finally {
+                _postsRefreshing.value = false
+            }
+        }
+    }
+
     fun loadMorePosts() {
         viewModelScope.launch { postsPaged.loadMore() }
     }
 
-    fun loadCreators() {
+    fun loadCreators(isRefresh: Boolean = false) {
         if (creatorsJob?.isActive == true) return
-        _creators.value = LoadState.Loading
+        val hasContent = _creators.value is LoadState.Content
+        if (isRefresh && hasContent) {
+            _creatorsRefreshing.value = true
+        } else {
+            _creators.value = LoadState.Loading
+        }
         creatorsJob = viewModelScope.launch {
             try {
                 val list = fanboxRepository.api.creatorListRecommended().body?.creators.orEmpty()
                 _creators.value = LoadState.Content(list)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                _creators.value = LoadState.Error(e.message)
+                if (!hasContent) _creators.value = LoadState.Error(null)
+                trySendMessage(
+                    loadFailureMessage(
+                        e,
+                        CoreR.string.core_illust_load_failed_reason,
+                        CoreR.string.core_illust_load_failed,
+                    ),
+                )
+            } finally {
+                _creatorsRefreshing.value = false
             }
         }
     }
 
-    /** 重登返回后由此恢复：过期态一并复位。 */
+    /** 登录返回后由此恢复：过期态一并复位。 */
     fun retry() {
         _sessionExpired.value = false
         postsPaged.reset()
@@ -85,15 +122,12 @@ class FanboxHomeViewModel @Inject constructor(
         if (_creators.value is LoadState.Error) loadCreators()
     }
 
-    /**
-     * 过期时置 [sessionExpired] 并发通知，异常照常上抛（PagedState 置 error，UI 优先按过期态展示）。
-     */
+    /** 401 时仅切全屏引导态，不再叠加右上角通知造成双重报错。 */
     private suspend fun <T> guardSession(block: suspend () -> T): T = try {
         block()
     } catch (e: HttpException) {
         if (e.code() == 401) {
             _sessionExpired.value = true
-            trySendMessage(UiMessage(R.string.fanbox_session_expired))
         }
         throw e
     }

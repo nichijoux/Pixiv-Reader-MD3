@@ -2,6 +2,12 @@ package com.pixiv.reader.feature.user.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,7 +29,6 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +36,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -57,6 +61,7 @@ import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.PixivTextField
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.SectionSpacer
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -69,17 +74,6 @@ import com.pixiv.reader.core.ui.theme.extendedColors
 import com.pixiv.reader.feature.user.R
 import kotlinx.coroutines.CancellationException
 
-private enum class NetworkFeedbackKind {
-    INFO,
-    SUCCESS,
-    ERROR,
-}
-
-private data class NetworkFeedback(
-    @param:StringRes val messageRes: Int,
-    val kind: NetworkFeedbackKind,
-)
-
 @Composable
 internal fun MeNetworkSection(
     initial: NetworkSettings,
@@ -89,7 +83,7 @@ internal fun MeNetworkSection(
     val haptic = rememberHapticCue()
     var saved by remember { mutableStateOf(initial) }
     var draft by draftState
-    var feedback by remember { mutableStateOf<NetworkFeedback?>(null) }
+    var feedback by remember { mutableStateOf<MeDraftFeedback?>(null) }
     var testing by remember { mutableStateOf(false) }
     var testRunId by remember { mutableIntStateOf(0) }
     var probeResults by remember { mutableStateOf<List<NetworkProbeResult>?>(null) }
@@ -113,22 +107,14 @@ internal fun MeNetworkSection(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            feedback = NetworkFeedback(R.string.network_invalid, NetworkFeedbackKind.ERROR)
+            haptic(PixivHaptics.HapticCue.REJECT)
+            feedback = MeDraftFeedback(R.string.network_invalid, MeDraftFeedbackKind.ERROR)
         } finally {
             testing = false
         }
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.network_scope),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs),
-        )
-
-        Spacer(Modifier.height(Spacing.sm))
-
         SectionTitle(
             text = stringResource(R.string.network_mode_section),
             icon = Icons.Filled.Language,
@@ -209,52 +195,34 @@ internal fun MeNetworkSection(
 
         Spacer(Modifier.height(Spacing.lg))
 
-        val currentFeedback = feedback
-        if (currentFeedback != null) {
-            FeedbackBanner(currentFeedback)
-            Spacer(Modifier.height(Spacing.sm))
-        } else if (hasUnsavedChanges) {
-            Text(
-                text = stringResource(R.string.network_unsaved_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs),
-            )
-            Spacer(Modifier.height(Spacing.xs))
-        }
-
-        Button(
-            onClick = {
+        MeDraftActionBar(
+            hasUnsavedChanges = hasUnsavedChanges,
+            showReset = !isDefaultDraft,
+            feedback = feedback,
+            onSave = {
                 val ok = runCatching { save(draft) }.isSuccess
                 if (ok) {
                     saved = draft
                     haptic(PixivHaptics.HapticCue.SUCCESS)
-                    feedback = NetworkFeedback(R.string.network_saved, NetworkFeedbackKind.SUCCESS)
+                    feedback = MeDraftFeedback(R.string.network_saved, MeDraftFeedbackKind.SUCCESS)
                 } else {
-                    feedback = NetworkFeedback(R.string.network_invalid, NetworkFeedbackKind.ERROR)
+                    haptic(PixivHaptics.HapticCue.REJECT)
+                    feedback = MeDraftFeedback(R.string.network_invalid, MeDraftFeedbackKind.ERROR)
                 }
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-        ) {
-            Text(stringResource(R.string.network_save))
-        }
+            onReset = {
+                draft = NetworkSettings()
+                probeResults = null
+                feedback = MeDraftFeedback(R.string.network_reset_done, MeDraftFeedbackKind.INFO)
+            },
+        )
 
-        if (!isDefaultDraft) {
-            TextButton(
-                onClick = {
-                    draft = NetworkSettings()
-                    probeResults = null
-                    feedback = NetworkFeedback(R.string.network_reset_done, NetworkFeedbackKind.INFO)
-                },
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(top = Spacing.xs),
-            ) {
-                Text(stringResource(R.string.network_reset))
-            }
-        }
+        Text(
+            text = stringResource(R.string.network_scope),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Spacing.md, start = Spacing.xs, end = Spacing.xs),
+        )
     }
 }
 
@@ -273,9 +241,10 @@ private fun ConnectionModeRow(
         subtitle = subtitle,
         accent = accent,
         trailing = {
+            // 置空 onClick 让整行统一承载 pressScale 与触觉，避免点击圆圈绕过反馈
             RadioButton(
                 selected = selected,
-                onClick = onSelect,
+                onClick = null,
             )
         },
         onClick = onSelect,
@@ -287,54 +256,43 @@ private fun ProxyConfigPanel(
     draft: NetworkSettings,
     onUpdate: (NetworkSettings) -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
-        shape = AppShapes.card,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
-            modifier = Modifier.padding(Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    MeConfigPanel {
+        Text(
+            text = stringResource(R.string.network_proxy_protocol),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        PillSegmentedRow(
+            options = listOf(
+                "http" to R.string.network_http,
+                "socks" to R.string.network_socks,
+            ),
+            selected = draft.proxyMode,
+            onSelect = { onUpdate(draft.copy(proxyMode = it)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            Text(
-                text = stringResource(R.string.network_proxy_protocol),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            PixivTextField(
+                value = draft.proxyHost,
+                onValueChange = { onUpdate(draft.copy(proxyHost = it)) },
+                modifier = Modifier.weight(1.8f),
+                label = stringResource(R.string.network_host),
+                placeholder = "127.0.0.1",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
-            PillSegmentedRow(
-                options = listOf(
-                    "http" to R.string.network_http,
-                    "socks" to R.string.network_socks,
-                ),
-                selected = draft.proxyMode,
-                onSelect = { onUpdate(draft.copy(proxyMode = it)) },
-                modifier = Modifier.fillMaxWidth(),
+            PixivTextField(
+                value = draft.proxyPort,
+                onValueChange = { input ->
+                    onUpdate(draft.copy(proxyPort = input.filter(Char::isDigit).take(5)))
+                },
+                modifier = Modifier.weight(1f),
+                label = stringResource(R.string.network_port),
+                placeholder = "7890",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                PixivTextField(
-                    value = draft.proxyHost,
-                    onValueChange = { onUpdate(draft.copy(proxyHost = it)) },
-                    modifier = Modifier.weight(1.8f),
-                    label = stringResource(R.string.network_host),
-                    placeholder = "127.0.0.1",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                )
-                PixivTextField(
-                    value = draft.proxyPort,
-                    onValueChange = { input ->
-                        onUpdate(draft.copy(proxyPort = input.filter(Char::isDigit).take(5)))
-                    },
-                    modifier = Modifier.weight(1f),
-                    label = stringResource(R.string.network_port),
-                    placeholder = "7890",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-            }
         }
     }
 }
@@ -348,9 +306,14 @@ private fun ProbeDiagnosticsCard(
 ) {
     val resultByTarget = results?.associateBy { it.target }.orEmpty()
     val mirrorHost = draft.imageHost.trim()
+    val haptic = rememberHapticCue()
+    val testInteraction = remember { MutableInteractionSource() }
+    val motion = MaterialTheme.motionScheme
 
     Column(
-        modifier = Modifier.padding(Spacing.lg),
+        modifier = Modifier
+            .animateContentSize(motion.fastSpatialSpec())
+            .padding(Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         Row(
@@ -365,9 +328,15 @@ private fun ProbeDiagnosticsCard(
                 modifier = Modifier.weight(1f),
             )
             OutlinedButton(
-                onClick = onTest,
+                onClick = {
+                    haptic(PixivHaptics.HapticCue.SELECT)
+                    onTest()
+                },
                 enabled = !testing,
+                interactionSource = testInteraction,
+                shape = AppShapes.pill,
                 contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs),
+                modifier = Modifier.pressScale(testInteraction),
             ) {
                 if (testing) {
                     CircularProgressIndicator(
@@ -403,8 +372,12 @@ private fun ProbeDiagnosticsCard(
             )
         }
 
-        if (results != null && !testing) {
-            ProbeAdviceBox(draft = draft, results = results)
+        AnimatedVisibility(
+            visible = results != null && !testing,
+            enter = expandVertically(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+            exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+        ) {
+            results?.let { ProbeAdviceBox(draft = draft, results = it) }
         }
     }
 }
@@ -522,30 +495,6 @@ private fun ProbeAdviceBox(
             text = stringResource(messageRes),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(Spacing.md),
-        )
-    }
-}
-
-@Composable
-private fun FeedbackBanner(feedback: NetworkFeedback) {
-    val (bgColor, textColor) = when (feedback.kind) {
-        NetworkFeedbackKind.SUCCESS ->
-            MaterialTheme.extendedColors.success.copy(alpha = 0.12f) to MaterialTheme.colorScheme.onSurface
-        NetworkFeedbackKind.ERROR ->
-            MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-        NetworkFeedbackKind.INFO ->
-            MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurface
-    }
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = AppShapes.card,
-        color = bgColor,
-    ) {
-        Text(
-            text = stringResource(feedback.messageRes),
-            style = MaterialTheme.typography.bodySmall,
-            color = textColor,
             modifier = Modifier.padding(Spacing.md),
         )
     }

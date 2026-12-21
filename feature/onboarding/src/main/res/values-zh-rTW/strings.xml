@@ -84,7 +84,7 @@
     <string name="disclaimer_unofficial_title">非官方開源用戶端</string>
     <string name="disclaimer_unofficial_body">Pixiv Reader 是一款遵循 GPL-2.0 授權條款的開源第三方用戶端，與 Pixiv Inc. 及其旗下 pixiv、pixiv COMIC、FANBOX 等服務無官方關聯，亦未獲得官方授權或背書。</string>
     <string name="disclaimer_account_title">帳號與風控風險</string>
-    <string name="disclaimer_account_body_1">本應用透過第三方用戶端方式存取 Pixiv 服務，支援 OAuth、Refresh Token 及 Cookie 等驗證方式。</string>
+    <string name="disclaimer_account_body_1">本應用作為第三方用戶端存取 Pixiv 服務，登入憑證僅儲存在本機。</string>
     <string name="disclaimer_account_body_2">使用非官方用戶端、頻繁請求或批次下載可能觸發平台風控，導致存取受限、帳號凍結或停權。請妥善保管登入憑證，並自行評估與承擔相關使用風險。</string>
     <string name="disclaimer_copyright_title">版權與內容合規</string>
     <string name="disclaimer_copyright_body_1">應用內顯示的插畫、漫畫、小說等內容，其版權歸原作者或其他合法權利人所有。</string>
@@ -137,18 +137,14 @@
     <string name="appearance_setup_save_failed">儲存外觀設定失敗，請重試</string>
 
     <string name="appearance_setup_language_title">選擇介面語言</string>
-    <string name="appearance_setup_language_subtitle">切換選項即可即時預覽介面文字，稍後可在「我的 → 外觀與顯示」修改。</string>
-    <string name="appearance_setup_language_system_desc">自動配合裝置系統語言</string>
-    <string name="appearance_setup_language_zh_desc">簡體中文介面</string>
-    <string name="appearance_setup_language_zh_tw_desc">繁體中文介面</string>
-    <string name="appearance_setup_language_en_desc">英文介面</string>
-    <string name="appearance_setup_language_ja_desc">日文介面</string>
+    <string name="appearance_setup_language_subtitle">切換選項即時預覽，隨時可在外觀設定修改。</string>
+    <string name="appearance_setup_language_system_desc">自動配合系統語言</string>
 
-    <string name="appearance_setup_theme_subtitle">對比淺色與深色模式下的作品卡片與表面層次，也可選擇跟隨系統。</string>
-    <string name="appearance_setup_dynamic_subtitle">對比 Pixiv 經典藍與系統桌布擷取的 Material You 主題色盤。</string>
-    <string name="appearance_setup_color_style_subtitle">選擇克制統一的單色主題，或依功能分區呈現多彩點綴。</string>
-    <string name="appearance_setup_nav_bar_subtitle">對比底部貼邊導覽列與輕盈懸浮膠囊樣式，均支援按住橫滑切換頁籤。</string>
-    <string name="appearance_setup_card_subtitle">對比完整資訊卡片與純圖緊湊卡片，瀏覽清單時也可雙指捏合隨時切換。</string>
+    <string name="appearance_setup_theme_subtitle">選擇淺色、深色或跟隨系統。</string>
+    <string name="appearance_setup_dynamic_subtitle">選擇經典 Pixiv 藍，或跟隨桌布產生主題色。</string>
+    <string name="appearance_setup_color_style_subtitle">統一單色主題，或依分區顯示彩色點綴。</string>
+    <string name="appearance_setup_nav_bar_subtitle">選擇貼邊列或懸浮膠囊，皆支援橫滑切頁。</string>
+    <string name="appearance_setup_card_subtitle">選擇完整資訊或純圖緊湊卡片，清單內可雙指捏合切換。</string>
 
     <string name="appearance_setup_columns_title">瀑布流欄數</string>
     <string name="appearance_setup_columns_subtitle_portrait">切換直向欄數即時對比真實作品密度，橫向欄數可在設定中獨立調整。</string>

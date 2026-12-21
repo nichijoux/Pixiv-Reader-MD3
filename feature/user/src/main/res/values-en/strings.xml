@@ -223,7 +223,7 @@
     <string name="blocked_local_works_desc">Works blocked via card long-press can be unblocked here</string>
     <string name="blocked_local_works_empty">No locally blocked works</string>
     <string name="blocked_server_title">Server-side mutes</string>
-    <string name="blocked_server_desc">This list is read-only. Manage mutes and blocks on the pixiv website.</string>
+    <string name="blocked_server_desc">Read-only synced mute list. Manage mutes and blocks on pixiv.net</string>
     <string name="blocked_server_empty">No server-side mutes</string>
     <string name="blocked_unblock">Unmute</string>
 
@@ -232,6 +232,8 @@
     <string name="user_not_found">User not found</string>
     <string name="user_block">Block</string>
     <string name="user_unblock">Unblock</string>
+    <string name="user_block_confirm_title">Block %1$s?</string>
+    <string name="user_block_confirm_message">Syncs to your Pixiv block list and hides their works and interactions</string>
     <string name="user_comment_expand">Show more</string>
     <string name="user_comment_collapse">Collapse</string>
     <string name="user_stat_illust">Illusts</string>
@@ -506,6 +508,14 @@
     <string name="offline_image_online_detail">Online details</string>
     <string name="offline_image_missing">Local images are missing or unreadable. Download them again.</string>
     <string name="offline_image_page">Offline · Page %1$d of %2$d</string>
+    <string name="me_unsaved_discard_title">Discard unsaved changes?</string>
+    <string name="me_unsaved_discard_message">Your changes have not been saved and will be lost</string>
+    <string name="me_unsaved_discard_action">Discard</string>
+    <string name="blocked_clear_tags_confirm_title">Clear all filter tags?</string>
+    <string name="blocked_clear_tags_confirm_message">Removes all local filter tags. This cannot be undone</string>
+    <string name="translation_llm_advanced">Advanced options (prompt &amp; URL rules)</string>
+    <string name="translation_preset_delete_confirm_title">Delete preset "%1$s"?</string>
+    <string name="translation_models_empty">No matching models</string>
     <plurals name="offline_image_partial">
         <item quantity="one">%1$d page available locally. Missing pages are skipped.</item>
         <item quantity="other">%1$d pages available locally. Missing pages are skipped.</item>

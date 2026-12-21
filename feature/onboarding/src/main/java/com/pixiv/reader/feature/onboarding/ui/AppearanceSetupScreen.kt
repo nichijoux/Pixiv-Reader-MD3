@@ -8,8 +8,13 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,9 +66,10 @@ import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -161,12 +167,15 @@ enum class AppearanceSetupStep {
     WATERFALL_COLUMNS,
 }
 
+// 首次启动仅保留语言与主题两步核心决策以降低冷启动阻力，其余视觉微调留在设置页完整向导中。
 internal fun appearanceSetupSteps(
     showDynamicColor: Boolean,
     showBottomBar: Boolean,
+    mode: AppearanceSetupMode = AppearanceSetupMode.SETTINGS,
 ): List<AppearanceSetupStep> = buildList {
     add(AppearanceSetupStep.LANGUAGE)
     add(AppearanceSetupStep.THEME_MODE)
+    if (mode == AppearanceSetupMode.STARTUP) return@buildList
     if (showDynamicColor) add(AppearanceSetupStep.DYNAMIC_COLOR)
     add(AppearanceSetupStep.COLOR_STYLE)
     if (showBottomBar) add(AppearanceSetupStep.BOTTOM_NAV_BAR)
@@ -264,6 +273,7 @@ private val AppearanceSetupDraftSaver = listSaver<AppearanceSetupDraft, Any>(
  * - 草稿通过局部 [Configuration] 上下文、[PixivReaderTheme] 与 [LocalColorStyleEnabled] 实时生效、零副作用；
  * - 所有对比区直接复用应用内真实在用组件；点击应用/保存时一次性提交，跳过或返回完全保留原始偏好。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppearanceSetupScreen(
     mode: AppearanceSetupMode,
@@ -308,10 +318,11 @@ fun AppearanceSetupScreen(
     }
     val showBottomBarOption = !currentWindowSizeClass().useRail()
     val showDynamicColorOption = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val steps = remember(showDynamicColorOption, showBottomBarOption) {
+    val steps = remember(showDynamicColorOption, showBottomBarOption, mode) {
         appearanceSetupSteps(
             showDynamicColor = showDynamicColorOption,
             showBottomBar = showBottomBarOption,
+            mode = mode,
         )
     }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { steps.size })
@@ -498,14 +509,18 @@ fun AppearanceSetupScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             if (!isFirstPage) {
+                                                val prevInteraction = remember { MutableInteractionSource() }
                                                 OutlinedButton(
                                                     onClick = {
                                                         haptic(PixivHaptics.HapticCue.SELECT)
                                                         scope.launch { pagerState.animateScrollToPage(currentPage - 1) }
                                                     },
                                                     enabled = !saving,
+                                                    interactionSource = prevInteraction,
                                                     shape = AppShapes.pill,
-                                                    modifier = Modifier.height(48.dp),
+                                                    modifier = Modifier
+                                                        .height(48.dp)
+                                                        .pressScale(prevInteraction),
                                                 ) {
                                                     Text(
                                                         text = stringResource(R.string.tour_prev),
@@ -513,6 +528,7 @@ fun AppearanceSetupScreen(
                                                     )
                                                 }
                                             }
+                                            val primaryInteraction = remember { MutableInteractionSource() }
                                             Button(
                                                 onClick = {
                                                     if (isLastPage) {
@@ -524,15 +540,16 @@ fun AppearanceSetupScreen(
                                                     }
                                                 },
                                                 enabled = !saving,
+                                                interactionSource = primaryInteraction,
                                                 shape = AppShapes.pill,
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .height(48.dp),
+                                                    .height(48.dp)
+                                                    .pressScale(primaryInteraction),
                                             ) {
                                                 if (saving && isLastPage) {
-                                                    CircularProgressIndicator(
-                                                        modifier = Modifier.size(Sizes.s18),
-                                                        strokeWidth = 2.dp,
+                                                    LoadingIndicator(
+                                                        modifier = Modifier.size(Sizes.s20),
                                                         color = MaterialTheme.colorScheme.onPrimary,
                                                     )
                                                     Spacer(Modifier.width(Spacing.sm))
@@ -655,12 +672,15 @@ private fun StepCounterBadge(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun StepProgressBar(
     totalSteps: Int,
     currentStep: Int,
     onSelectStep: (Int) -> Unit,
 ) {
+    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.Dp>()
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
@@ -678,6 +698,20 @@ private fun StepProgressBar(
                 val active = index <= currentStep
                 val current = index == currentStep
                 val stepLabel = stringResource(R.string.tour_step_counter, index + 1, totalSteps)
+                val barHeight by animateDpAsState(
+                    targetValue = if (current) 5.dp else 4.dp,
+                    animationSpec = spatialSpec,
+                    label = "step_bar_height_$index",
+                )
+                val barColor by animateColorAsState(
+                    targetValue = when {
+                        current -> MaterialTheme.colorScheme.primary
+                        active -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
+                    animationSpec = effectsSpec,
+                    label = "step_bar_color_$index",
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -695,15 +729,9 @@ private fun StepProgressBar(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (current) 5.dp else 4.dp)
+                            .height(barHeight)
                             .clip(AppShapes.pill)
-                            .background(
-                                when {
-                                    current -> MaterialTheme.colorScheme.primary
-                                    active -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                },
-                            ),
+                            .background(barColor),
                     )
                 }
             }
@@ -846,26 +874,10 @@ private fun LanguageStepPage(
             stringResource(R.string.appearance_setup_follow_system),
             stringResource(R.string.appearance_setup_language_system_desc),
         ),
-        Triple(
-            AppLanguage.ZH,
-            "简体中文",
-            stringResource(R.string.appearance_setup_language_zh_desc),
-        ),
-        Triple(
-            AppLanguage.ZH_TW,
-            "繁體中文",
-            stringResource(R.string.appearance_setup_language_zh_tw_desc),
-        ),
-        Triple(
-            AppLanguage.EN,
-            "English",
-            stringResource(R.string.appearance_setup_language_en_desc),
-        ),
-        Triple(
-            AppLanguage.JA,
-            stringResource(CoreR.string.core_language_japanese),
-            stringResource(R.string.appearance_setup_language_ja_desc),
-        ),
+        Triple(AppLanguage.ZH, "简体中文", null),
+        Triple(AppLanguage.ZH_TW, "繁體中文", null),
+        Triple(AppLanguage.EN, "English", null),
+        Triple(AppLanguage.JA, stringResource(CoreR.string.core_language_japanese), null),
     )
     Column(
         modifier = Modifier
@@ -1272,6 +1284,7 @@ private fun WaterfallColumnsStepPage(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun StyleComparisonCard(
     title: String,
@@ -1286,21 +1299,35 @@ private fun StyleComparisonCard(
 ) {
     val haptic = rememberHapticCue()
     val interaction = remember { MutableInteractionSource() }
-    val borderColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-    }
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer
-    }
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        },
+        animationSpec = effectsSpec,
+        label = "style_card_border",
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        animationSpec = effectsSpec,
+        label = "style_card_bg",
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (selected) 2.dp else 1.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "style_card_border_w",
+    )
     Box(
         modifier = modifier
             .pressScale(interaction)
             .clip(AppShapes.large)
-            .border(width = if (selected) 2.dp else 1.dp, color = borderColor, shape = AppShapes.large)
+            .border(width = borderWidth, color = borderColor, shape = AppShapes.large)
             .background(containerColor),
     ) {
         Column(
@@ -1356,9 +1383,7 @@ private fun StyleComparisonCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (selected) {
-                    SelectedCheckBadge()
-                }
+                SelectedCheckBadge(visible = selected)
             }
         }
         // 顶层透明选中遮罩：拦截真实预览组件的点击/长按/横滑手势，确保点击任意位置都能选中本项且不干扰滚动/翻页
@@ -1380,10 +1405,11 @@ private fun StyleComparisonCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun OptionRowCard(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     selected: Boolean,
     onSelect: () -> Unit,
     icon: ImageVector? = null,
@@ -1391,22 +1417,36 @@ private fun OptionRowCard(
 ) {
     val haptic = rememberHapticCue()
     val interaction = remember { MutableInteractionSource() }
-    val borderColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-    }
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer
-    }
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        },
+        animationSpec = effectsSpec,
+        label = "option_row_border",
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        animationSpec = effectsSpec,
+        label = "option_row_bg",
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (selected) 2.dp else 1.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "option_row_border_w",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .pressScale(interaction)
             .clip(AppShapes.cardLarge)
-            .border(width = if (selected) 2.dp else 1.dp, color = borderColor, shape = AppShapes.cardLarge)
+            .border(width = borderWidth, color = borderColor, shape = AppShapes.cardLarge)
             .background(containerColor)
             .selectable(
                 selected = selected,
@@ -1438,35 +1478,48 @@ private fun OptionRowCard(
                 fontWeight = FontWeight.SemiBold,
                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        if (selected) {
-            SelectedCheckBadge()
-        }
+        SelectedCheckBadge(visible = selected)
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SelectedCheckBadge() {
-    Box(
-        modifier = Modifier
-            .size(22.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary),
-        contentAlignment = Alignment.Center,
+private fun SelectedCheckBadge(visible: Boolean) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = scaleIn(
+            initialScale = 0.6f,
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        ) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+        exit = scaleOut(
+            targetScale = 0.6f,
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        ) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
     ) {
-        Icon(
-            imageVector = Icons.Filled.Check,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(14.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(14.dp),
+            )
+        }
     }
 }
 

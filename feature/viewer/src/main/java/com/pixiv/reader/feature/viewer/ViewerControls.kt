@@ -1,6 +1,7 @@
 package com.pixiv.reader.feature.viewer
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -32,6 +33,7 @@ import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,6 +58,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.ui.component.detail.rememberFavoriteBounceScale
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
@@ -141,6 +145,12 @@ internal fun ViewerPageScrubber(
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
             )
+            val haptic = rememberHapticCue()
+            val thumbRadiusDp by animateDpAsState(
+                targetValue = if (draggingFraction != null) 7.dp else 5.dp,
+                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                label = "viewerScrubberThumb",
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -151,6 +161,7 @@ internal fun ViewerPageScrubber(
                             val usable = (size.width - paddingPx * 2f).coerceAtLeast(1f)
                             val fraction = ((offset.x - paddingPx) / usable).coerceIn(0f, 1f)
                             val target = scrubberPageIndex(fraction, pageCountState)
+                            if (target != currentIdxState) haptic(PixivHaptics.HapticCue.SELECT)
                             onJumpState(target)
                         }
                     }
@@ -162,7 +173,10 @@ internal fun ViewerPageScrubber(
                                 val fraction = ((offset.x - paddingPx) / usable).coerceIn(0f, 1f)
                                 draggingFraction = fraction
                                 val target = scrubberPageIndex(fraction, pageCountState)
-                                if (target != currentIdxState) onJumpState(target)
+                                if (target != currentIdxState) {
+                                    haptic(PixivHaptics.HapticCue.SELECT)
+                                    onJumpState(target)
+                                }
                             },
                             onHorizontalDrag = { change, _ ->
                                 change.consume()
@@ -171,7 +185,10 @@ internal fun ViewerPageScrubber(
                                 val fraction = ((change.position.x - paddingPx) / usable).coerceIn(0f, 1f)
                                 draggingFraction = fraction
                                 val target = scrubberPageIndex(fraction, pageCountState)
-                                if (target != currentIdxState) onJumpState(target)
+                                if (target != currentIdxState) {
+                                    haptic(PixivHaptics.HapticCue.SELECT)
+                                    onJumpState(target)
+                                }
                             },
                             onDragEnd = {
                                 val target = draggingFraction?.let { scrubberPageIndex(it, pageCountState) }
@@ -185,10 +202,9 @@ internal fun ViewerPageScrubber(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                val isDragging = draggingFraction != null
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val trackHeight = 3.5.dp.toPx()
-                    val thumbRadius = if (isDragging) 7.dp.toPx() else 5.dp.toPx()
+                    val thumbRadius = thumbRadiusDp.toPx()
                     val horizontalPad = 8.dp.toPx()
                     val trackLeft = horizontalPad
                     val trackWidth = (size.width - horizontalPad * 2f).coerceAtLeast(1f)
@@ -239,6 +255,7 @@ internal fun ViewerActionBar(
     onOriginal: () -> Unit,
 ) {
     val favoriteScale = rememberFavoriteBounceScale(illustId, isBookmarked)
+    val haptic = rememberHapticCue()
     HorizontalFloatingToolbar(
         expanded = true,
         // 纯黑背景图上给悬浮胶囊补极淡白描边，避免边界融进背景
@@ -249,7 +266,10 @@ internal fun ViewerActionBar(
             toolbarContentColor = Color.White,
         ),
     ) {
-        IconButton(onClick = onBookmark) {
+        IconButton(onClick = {
+            haptic(PixivHaptics.HapticCue.SELECT)
+            onBookmark()
+        }) {
             Icon(
                 imageVector = if (isBookmarked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                 contentDescription = stringResource(if (isBookmarked) R.string.viewer_menu_unbookmark else R.string.viewer_menu_bookmark),
@@ -260,22 +280,40 @@ internal fun ViewerActionBar(
                 },
             )
         }
-        IconButton(onClick = onDownload) {
+        IconButton(onClick = {
+            haptic(PixivHaptics.HapticCue.SELECT)
+            onDownload()
+        }) {
             Icon(
                 imageVector = Icons.Filled.Download,
                 contentDescription = stringResource(R.string.viewer_menu_download_original),
             )
         }
-        IconButton(onClick = onWallpaper, enabled = !isGif) {
+        IconButton(onClick = {
+            haptic(PixivHaptics.HapticCue.SELECT)
+            onWallpaper()
+        }, enabled = !isGif) {
             Icon(
                 imageVector = Icons.Filled.Wallpaper,
                 contentDescription = stringResource(R.string.viewer_cd_set_wallpaper),
             )
         }
+        // 深底黑胶囊内显式配置配色，防止浅色系统下未选中态出现突兀浅灰块
         FilledIconToggleButton(
             checked = isOriginal,
-            onCheckedChange = { onOriginal() },
+            onCheckedChange = {
+                haptic(PixivHaptics.HapticCue.TOGGLE)
+                onOriginal()
+            },
             enabled = !isGif,
+            colors = IconButtonDefaults.filledIconToggleButtonColors(
+                containerColor = Color.White.copy(alpha = 0.12f),
+                contentColor = Color.White,
+                checkedContainerColor = MaterialTheme.colorScheme.primary,
+                checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                disabledContainerColor = Color.Transparent,
+                disabledContentColor = Color.White.copy(alpha = 0.35f),
+            ),
         ) {
             Icon(
                 imageVector = Icons.Filled.HighQuality,

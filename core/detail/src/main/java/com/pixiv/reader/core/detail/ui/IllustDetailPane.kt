@@ -1,11 +1,15 @@
 package com.pixiv.reader.core.detail.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.detail.state.IllustViewModel
 import com.pixiv.reader.core.network.ugoira.UgoiraState
+import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
 import com.pixiv.reader.core.ui.component.detail.IllustDetailContent
 import com.pixiv.reader.core.ui.component.detail.IllustDetailSkeleton
@@ -27,6 +32,10 @@ import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.illustCoverKey
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
+import com.pixiv.reader.core.ui.component.feedback.NotificationHost
+import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
+import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
+import com.pixiv.reader.core.ui.component.layout.PanePlaceholder
 
 /**
  * Master-Detail 右栏详情 pane：评论 UI 经 [comments] 槽位注入以避免 core:detail 反向依赖 core:comment；
@@ -79,6 +88,7 @@ fun IllustDetailPane(
     val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
     val isBookmarked = bookmarkState.isOn
     val isBookmarking = bookmarkState.inFlight
+    val editorSaving by viewModel.isEditorSaving.collectAsStateWithLifecycle()
     val authorFollowState by viewModel.authorFollowState.collectAsStateWithLifecycle()
     val isAuthorFollowed = authorFollowState.isOn
     val isAuthorFollowing = authorFollowState.inFlight
@@ -88,12 +98,16 @@ fun IllustDetailPane(
     val relatedHasMore by viewModel.relatedPaged.hasMore.collectAsStateWithLifecycle()
     val relatedError by viewModel.relatedPaged.error.collectAsStateWithLifecycle()
 
+    val notificationHostState = rememberNotificationHostState()
+    UiMessageEffect(viewModel.message, notificationHostState)
+
     // 切卡首帧 LaunchedEffect 尚未执行，按 activeId 过滤避免闪现上一作品封面与数据
     val matchedIllust = illust?.takeIf { it.id == activeId }
     val matchedPages = if (matchedIllust != null) pages else emptyList()
     val matchedUgoira = if (matchedIllust != null) ugoiraState else UgoiraState.Idle
     val matchedRelated = if (matchedIllust != null) relatedItems else emptyList()
     val effectiveSeed = if (activeId == currentId) heroSeed else null
+    val motionScheme = MaterialTheme.motionScheme
 
     Box(
         modifier = Modifier
@@ -101,16 +115,7 @@ fun IllustDetailPane(
             .background(MaterialTheme.colorScheme.surface),
     ) {
         when {
-            activeId == null -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = placeholder,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            activeId == null -> PanePlaceholder(text = placeholder)
 
             error != null && matchedIllust == null -> ErrorBox(
                 message = stringResource(error.res, *error.args.toTypedArray()),
@@ -121,47 +126,70 @@ fun IllustDetailPane(
             matchedPages.isEmpty() && effectiveSeed == null && (isLoading || matchedIllust == null) ->
                 IllustDetailSkeleton()
 
-            showComments -> comments { showComments = false }
-
-            else -> key(activeId) {
-                val targetId = checkNotNull(activeId)
-                IllustDetailContent(
-                    illust = matchedIllust,
-                    pages = matchedPages,
-                    ugoiraState = matchedUgoira,
-                    relatedItems = matchedRelated,
-                    strings = strings,
-                    onPageChange = {},
-                    onOpenViewer = { page -> onOpenViewer(targetId, page) },
-                    onOpenUser = onOpenUser,
-                    onOpenIllust = { nextId ->
-                        activeId = nextId
-                        viewModel.switchTo(nextId)
-                    },
-                    onSearchTag = onSearchTag,
-                    isAuthorFollowed = isAuthorFollowed,
-                    isAuthorFollowing = isAuthorFollowing,
-                    onToggleFollowAuthor = viewModel::toggleFollowAuthor,
-                    isBookmarked = isBookmarked,
-                    isBookmarking = isBookmarking,
-                    onToggleBookmark = viewModel::toggleBookmark,
-                    onDownload = viewModel::download,
-                    onOpenComments = {
-                        showComments = true
-                        onOpenComments(targetId)
-                    },
-                    seed = effectiveSeed,
-                    heroIllustId = targetId,
-                    relatedIsLoading = matchedIllust != null && relatedIsLoading,
-                    relatedIsLoadingMore = matchedIllust != null && relatedIsLoadingMore,
-                    relatedHasMore = matchedIllust != null && relatedHasMore,
-                    relatedError = if (matchedIllust != null) relatedError else null,
-                    onLoadMoreRelated = viewModel::loadMoreRelated,
-                    onRetryRelated = viewModel::loadRelated,
-                    onToggleRelatedFavorite = viewModel::toggleRelatedFavorite,
-                    onOpenBookmarkUsers = onOpenBookmarkUsers?.let { cb -> { cb(targetId) } },
-                )
+            else -> AnimatedContent(
+                targetState = showComments,
+                transitionSpec = {
+                    fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
+                },
+                label = "illustPaneCommentsSwitch",
+            ) { showingComments ->
+                if (showingComments) {
+                    comments { showComments = false }
+                } else {
+                    key(activeId) {
+                        val targetId = checkNotNull(activeId)
+                        IllustDetailContent(
+                            illust = matchedIllust,
+                            pages = matchedPages,
+                            ugoiraState = matchedUgoira,
+                            relatedItems = matchedRelated,
+                            strings = strings,
+                            onPageChange = {},
+                            onOpenViewer = { page -> onOpenViewer(targetId, page) },
+                            onOpenUser = onOpenUser,
+                            onOpenIllust = { nextId ->
+                                activeId = nextId
+                                viewModel.switchTo(nextId)
+                            },
+                            onSearchTag = onSearchTag,
+                            isAuthorFollowed = isAuthorFollowed,
+                            isAuthorFollowing = isAuthorFollowing,
+                            onToggleFollowAuthor = viewModel::toggleFollowAuthor,
+                            isBookmarked = isBookmarked,
+                            isBookmarking = isBookmarking,
+                            onToggleBookmark = viewModel::toggleBookmark,
+                            onBookmarkLongClick = viewModel.bookmarkEditor::open,
+                            onDownload = viewModel::download,
+                            onOpenComments = {
+                                showComments = true
+                                onOpenComments(targetId)
+                            },
+                            seed = effectiveSeed,
+                            heroIllustId = targetId,
+                            relatedIsLoading = matchedIllust != null && relatedIsLoading,
+                            relatedIsLoadingMore = matchedIllust != null && relatedIsLoadingMore,
+                            relatedHasMore = matchedIllust != null && relatedHasMore,
+                            relatedError = if (matchedIllust != null) relatedError else null,
+                            onLoadMoreRelated = viewModel::loadMoreRelated,
+                            onRetryRelated = viewModel::loadRelated,
+                            onToggleRelatedFavorite = viewModel::toggleRelatedFavorite,
+                            onOpenBookmarkUsers = onOpenBookmarkUsers?.let { cb -> { cb(targetId) } },
+                        )
+                    }
+                }
             }
         }
+
+        NotificationHost(
+            state = notificationHostState,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            contentModifier = Modifier.navigationBarsPadding(),
+        )
     }
+
+    BookmarkEditSheet(
+        editor = viewModel.bookmarkEditor,
+        saving = editorSaving,
+        onConfirm = viewModel::saveBookmarkEditor,
+    )
 }

@@ -5,8 +5,15 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,9 +44,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -55,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -69,13 +79,15 @@ import com.pixiv.reader.core.common.parse.ImageReverseSearch
 import com.pixiv.reader.core.network.search.SauceNaoMatch
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
-import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.input.AccentIconBadgeCircle
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -92,7 +104,7 @@ import java.util.Locale
 
 private const val SAUCENAO_API_KEY_URL = "https://saucenao.com/user.php?page=search-api"
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ReverseSearchRoute(
     onBack: () -> Unit,
@@ -137,7 +149,7 @@ fun ReverseSearchRoute(
                     IconButton(onClick = { showApiKeyDialog = true }) {
                         Icon(
                             imageVector = Icons.Filled.Key,
-                            contentDescription = "SauceNAO API Key",
+                            contentDescription = stringResource(R.string.reverse_search_configure_api_key),
                             tint = if (apiKey.isNotBlank()) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -191,7 +203,7 @@ fun ReverseSearchRoute(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                                 ) {
-                                    LoadingBox()
+                                    LoadingIndicator()
                                     Text(
                                         text = stringResource(R.string.reverse_search_loading),
                                         style = MaterialTheme.typography.bodyMedium,
@@ -340,7 +352,9 @@ private fun PickerHeaderCard(
                     )
                 }
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec()),
                     verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 ) {
                     Text(
@@ -351,11 +365,19 @@ private fun PickerHeaderCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Text(
-                        text = stringResource(R.string.reverse_search_pick_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    // 选图后收起说明，让结果优先占据首屏
+                    val motionScheme = MaterialTheme.motionScheme
+                    AnimatedVisibility(
+                        visible = selectedUri.isNullOrBlank(),
+                        enter = expandVertically(motionScheme.fastSpatialSpec()) + fadeIn(motionScheme.fastEffectsSpec()),
+                        exit = shrinkVertically(motionScheme.fastSpatialSpec()) + fadeOut(motionScheme.fastEffectsSpec()),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.reverse_search_pick_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (longRemaining != null) {
                         Text(
                             text = stringResource(R.string.reverse_search_quota_remaining, longRemaining),
@@ -365,15 +387,24 @@ private fun PickerHeaderCard(
                     }
                 }
             }
+            val haptic = rememberHapticCue()
+            val pickInteraction = remember { MutableInteractionSource() }
+            val retryInteraction = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 Button(
-                    onClick = onPickImage,
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onPickImage()
+                    },
                     enabled = !isLoading,
+                    interactionSource = pickInteraction,
                     shape = AppShapes.pill,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .pressScale(pickInteraction),
                 ) {
                     Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(Sizes.s18))
                     Text(
@@ -386,9 +417,14 @@ private fun PickerHeaderCard(
                 }
                 if (!selectedUri.isNullOrBlank()) {
                     FilledTonalButton(
-                        onClick = onRetry,
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onRetry()
+                        },
                         enabled = !isLoading,
+                        interactionSource = retryInteraction,
                         shape = AppShapes.pill,
+                        modifier = Modifier.pressScale(retryInteraction),
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(Sizes.s18))
                         Text(
@@ -414,11 +450,17 @@ private fun ExternalEngineChip(
     label: String,
     onClick: () -> Unit,
 ) {
+    val haptic = rememberHapticCue()
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptic(PixivHaptics.HapticCue.SELECT)
+            onClick()
+        },
+        interactionSource = interactionSource,
         shape = AppShapes.pill,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.pressScale(interactionSource),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xsPlus),
@@ -453,6 +495,8 @@ private fun SauceNaoMatchCard(
         match.similarity >= 60.0 -> resolveAccent(SettingAccentAmber)
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val badgeAlpha = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) 0.18f else 0.12f
+    val haptic = rememberHapticCue()
     val similarityText = String.format(Locale.US, "%.1f%%", match.similarity)
 
     Card(
@@ -511,7 +555,7 @@ private fun SauceNaoMatchCard(
                             color = similarityAccent,
                             modifier = Modifier
                                 .clip(AppShapes.pill)
-                                .background(similarityAccent.copy(alpha = 0.14f))
+                                .background(similarityAccent.copy(alpha = badgeAlpha))
                                 .padding(horizontal = Spacing.sm, vertical = 2.dp),
                         )
                         if (match.indexName.isNotBlank()) {
@@ -551,10 +595,16 @@ private fun SauceNaoMatchCard(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 match.pixivId?.let { pid ->
+                    val illustInteraction = remember { MutableInteractionSource() }
                     Button(
-                        onClick = { onOpenIllust(pid) },
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onOpenIllust(pid)
+                        },
+                        interactionSource = illustInteraction,
                         shape = AppShapes.pill,
                         contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xsPlus),
+                        modifier = Modifier.pressScale(illustInteraction),
                     ) {
                         Text(
                             text = stringResource(R.string.reverse_search_open_illust, pid),
@@ -563,10 +613,16 @@ private fun SauceNaoMatchCard(
                     }
                 }
                 match.memberId?.let { uid ->
+                    val authorInteraction = remember { MutableInteractionSource() }
                     FilledTonalButton(
-                        onClick = { onOpenUser(uid) },
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onOpenUser(uid)
+                        },
+                        interactionSource = authorInteraction,
                         shape = AppShapes.pill,
                         contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xsPlus),
+                        modifier = Modifier.pressScale(authorInteraction),
                     ) {
                         Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(Sizes.s16))
                         Text(
@@ -577,10 +633,16 @@ private fun SauceNaoMatchCard(
                     }
                 }
                 match.externalUrls.firstOrNull()?.let { extUrl ->
+                    val extInteraction = remember { MutableInteractionSource() }
                     OutlinedButton(
-                        onClick = { onOpenExternal(extUrl) },
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onOpenExternal(extUrl)
+                        },
+                        interactionSource = extInteraction,
                         shape = AppShapes.pill,
                         contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xsPlus),
+                        modifier = Modifier.pressScale(extInteraction),
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.OpenInNew,
@@ -608,11 +670,11 @@ private fun SauceNaoApiKeyDialog(
 ) {
     var draft by remember(initialKey) { mutableStateOf(initialKey) }
     ConfirmDialog(
-        title = "SauceNAO API Key",
+        title = stringResource(R.string.reverse_search_configure_api_key),
         confirmText = stringResource(R.string.common_confirm),
         onConfirm = { onSave(draft) },
         onDismiss = onDismiss,
-        variant = ConfirmDialogVariant.WARNING,
+        variant = ConfirmDialogVariant.NEUTRAL,
         icon = Icons.Filled.Key,
         accent = SettingAccentBlue,
         bodyContent = {
@@ -626,22 +688,12 @@ private fun SauceNaoApiKeyDialog(
                     value = draft,
                     onValueChange = { draft = it },
                     placeholder = stringResource(R.string.reverse_search_api_key_hint),
+                    isPassword = true,
                     showClear = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = onOpenGuide) {
-                        Text(stringResource(R.string.reverse_search_get_api_key))
-                    }
-                    if (draft.isNotEmpty()) {
-                        TextButton(onClick = { draft = "" }) {
-                            Text(stringResource(R.string.search_clear))
-                        }
-                    }
+                TextButton(onClick = onOpenGuide) {
+                    Text(stringResource(R.string.reverse_search_get_api_key))
                 }
             }
         },

@@ -221,7 +221,7 @@
     <string name="blocked_local_works_desc">長按卡片屏蔽的作品在此解除</string>
     <string name="blocked_local_works_empty">暫無本地屏蔽的作品</string>
     <string name="blocked_server_title">服務端遮蔽</string>
-    <string name="blocked_server_desc">此處僅顯示帳號的靜音清單。請在 pixiv 官網管理靜音和封鎖設定。</string>
+    <string name="blocked_server_desc">僅展示官網同步的靜音清單，修改請前往 pixiv 官網</string>
     <string name="blocked_server_empty">暫無服務端遮蔽</string>
     <string name="blocked_unblock">取消遮蔽</string>
 
@@ -230,6 +230,8 @@
     <string name="user_not_found">使用者不存在</string>
     <string name="user_block">拉黑</string>
     <string name="user_unblock">取消拉黑</string>
+    <string name="user_block_confirm_title">封鎖「%1$s」？</string>
+    <string name="user_block_confirm_message">將同步至 Pixiv 帳號封鎖清單，並隱藏對方作品與互動</string>
     <string name="user_comment_expand">展開</string>
     <string name="user_comment_collapse">收起</string>
     <string name="user_stat_illust">插畫</string>
@@ -506,6 +508,14 @@
     <string name="offline_image_online_detail">線上詳情</string>
     <string name="offline_image_missing">本機圖片遺失或無法讀取，請重新下載。</string>
     <string name="offline_image_page">離線 · 第 %1$d / %2$d 頁</string>
+    <string name="me_unsaved_discard_title">捨棄未儲存變更？</string>
+    <string name="me_unsaved_discard_message">目前設定尚未儲存，離開後將遺失本次修改</string>
+    <string name="me_unsaved_discard_action">捨棄修改</string>
+    <string name="blocked_clear_tags_confirm_title">清空本地過濾標籤？</string>
+    <string name="blocked_clear_tags_confirm_message">將移除全部本地過濾標籤，操作無法復原</string>
+    <string name="translation_llm_advanced">進階選項（提示詞與位址規則）</string>
+    <string name="translation_preset_delete_confirm_title">刪除預設「%1$s」？</string>
+    <string name="translation_models_empty">未找到符合的模型</string>
     <plurals name="offline_image_partial">
         <item quantity="other">本機有 %1$d 頁，翻頁時略過缺頁</item>
     </plurals>

@@ -50,6 +50,8 @@ import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.ui.component.card.StatMetricItem
 import com.pixiv.reader.core.ui.component.card.UserAvatar
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.component.input.FollowPillButton
 import com.pixiv.reader.core.ui.component.input.pressScale
@@ -69,6 +71,7 @@ private const val MAX_COMMENT_LINES = 4
 @Composable
 internal fun UserHeaderProfileRow(
     user: User,
+    isSelf: Boolean,
     isFollowed: Boolean,
     isFollowing: Boolean,
     isBlocked: Boolean,
@@ -113,22 +116,24 @@ internal fun UserHeaderProfileRow(
                 )
             }
         }
-        EqualWidthPillRow(
-            spacing = Spacing.sm,
-            minButtonWidth = 68.dp,
-        ) {
-            // 长按触发私密关注
-            FollowPillButton(
-                isFollowed = isFollowed,
-                enabled = !isFollowing,
-                onClick = onToggleFollow,
-                onLongClick = onFollowPrivately,
-            )
-            UserBlockPillButton(
-                isBlocked = isBlocked,
-                enabled = !isBlocking,
-                onClick = onToggleBlock,
-            )
+        if (!isSelf) {
+            EqualWidthPillRow(
+                spacing = Spacing.sm,
+                minButtonWidth = 68.dp,
+            ) {
+                // 长按触发私密关注
+                FollowPillButton(
+                    isFollowed = isFollowed,
+                    enabled = !isFollowing,
+                    onClick = onToggleFollow,
+                    onLongClick = onFollowPrivately,
+                )
+                UserBlockPillButton(
+                    isBlocked = isBlocked,
+                    enabled = !isBlocking,
+                    onClick = onToggleBlock,
+                )
+            }
         }
     }
 }
@@ -166,6 +171,7 @@ private fun UserBlockPillButton(
     val borderColor by animateColorAsState(targetBorder, animationSpec = colorSpec, label = "blockBorder")
 
     val interactionSource = remember { MutableInteractionSource() }
+    val haptic = rememberHapticCue()
     val textStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
 
     Box(
@@ -185,7 +191,10 @@ private fun UserBlockPillButton(
                 indication = LocalIndication.current,
                 enabled = enabled,
                 role = Role.Button,
-                onClick = onClick,
+                onClick = {
+                    haptic(PixivHaptics.HapticCue.SELECT)
+                    onClick()
+                },
             )
             .padding(horizontal = Spacing.lg, vertical = 10.dp),
         contentAlignment = Alignment.Center,

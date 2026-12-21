@@ -7,9 +7,9 @@
     <string name="fanbox_retry">Retry</string>
     <string name="fanbox_empty_posts">No posts yet</string>
     <string name="fanbox_empty_creators">No recommended creators</string>
-    <string name="fanbox_session_expired">FANBOX session expired</string>
-    <string name="fanbox_session_expired_hint">Sign in again on the web page, then come back</string>
-    <string name="fanbox_login_again">Sign in again</string>
+    <string name="fanbox_session_expired">Sign in to FANBOX</string>
+    <string name="fanbox_session_expired_hint">Sign in on the web page to refresh automatically</string>
+    <string name="fanbox_login_again">Sign in</string>
     <string name="fanbox_fee_required">Requires ¥%1$d pledge</string>
     <string name="fanbox_fee_free">Free</string>
     <string name="fanbox_supported">Supporting</string>
@@ -27,10 +27,11 @@
     <string name="fanbox_comments_title">Comments (%1$d)</string>
     <string name="fanbox_comments_locked">Comments are for patrons only</string>
     <string name="fanbox_comments_empty">No comments yet</string>
-    <string name="fanbox_file_badge">File</string>
+    <string name="fanbox_file_badge">Open on web</string>
     <string name="fanbox_embed_open">Open embedded content</string>
     <string name="fanbox_pane_placeholder">Select a post to view details</string>
 
     <!-- Embedded web -->
     <string name="fanbox_web_open_external">Open in browser</string>
+    <string name="fanbox_web_refresh">Refresh</string>
 </resources>

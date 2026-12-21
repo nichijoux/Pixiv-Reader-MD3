@@ -53,6 +53,8 @@ fun ZoomableVerticalCanvas(
     state: LazyListState,
     onToggleChrome: () -> Unit,
     modifier: Modifier = Modifier,
+    onZoomChanged: ((Boolean) -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -63,6 +65,11 @@ fun ZoomableVerticalCanvas(
     var activeAnimJob by remember(contentKey) { mutableStateOf<Job?>(null) }
 
     val latestToggleChrome by rememberUpdatedState(onToggleChrome)
+    val latestZoomChanged by rememberUpdatedState(onZoomChanged)
+    val latestLongClick by rememberUpdatedState(onLongClick)
+    androidx.compose.runtime.LaunchedEffect(transform.isZoomed) {
+        latestZoomChanged?.invoke(transform.isZoomed)
+    }
 
     fun applyVerticalPan(dy: Float, targetScale: Float): Float {
         val maxY = maxCanvasOffset(viewportSize.height.toFloat(), targetScale)
@@ -239,6 +246,7 @@ fun ZoomableVerticalCanvas(
                 detectTapGestures(
                     onTap = { latestToggleChrome() },
                     onDoubleTap = { tapOffset -> animateDoubleTap(tapOffset) },
+                    onLongPress = if (latestLongClick != null) ({ latestLongClick?.invoke() }) else null,
                 )
             },
     ) {

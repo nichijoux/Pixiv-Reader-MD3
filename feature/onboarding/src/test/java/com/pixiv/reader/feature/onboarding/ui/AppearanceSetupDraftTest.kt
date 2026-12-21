@@ -73,6 +73,16 @@ class AppearanceSetupDraftTest {
         assertFalse(AppearanceSetupStep.DYNAMIC_COLOR in tabletLegacy)
         assertFalse(AppearanceSetupStep.BOTTOM_NAV_BAR in tabletLegacy)
         assertEquals(5, tabletLegacy.size)
+
+        val startup = appearanceSetupSteps(
+            showDynamicColor = true,
+            showBottomBar = true,
+            mode = AppearanceSetupMode.STARTUP,
+        )
+        assertEquals(
+            listOf(AppearanceSetupStep.LANGUAGE, AppearanceSetupStep.THEME_MODE),
+            startup,
+        )
     }
 
     @Test

@@ -338,6 +338,7 @@ class ReaderViewModel @Inject constructor(
                         progressKey = withContext(Dispatchers.Default) { documentFingerprint(file.document) },
                     )
                     loadedContent = content
+                    _toc.value = extractDocumentToc(file.document)
                     restoreProgress(content)
                     return@launch
                 }
@@ -367,6 +368,7 @@ class ReaderViewModel @Inject constructor(
                         return@launch
                     }
                     loadedContent = content
+                    _toc.value = extractDocumentToc(document)
                     restoreProgress(content)
                     return@launch
                 }
@@ -589,6 +591,27 @@ class ReaderViewModel @Inject constructor(
         else _prefs.update { it.copy(brightness = value) }
     }
     fun onFollowSystemChange(value: Boolean) = updatePref(value, { copy(followSystem = it) }) { setReaderFollowSystem(it) }
+    fun onVolumeKeyPagingChange(value: Boolean) = updatePref(value, { copy(volumeKeyPaging = it) }) { setViewerVolumeKeyPaging(it) }
+
+    fun resetTypography() {
+        onFontSizeChange(18f)
+        onLineHeightChange(0f)
+        onFontFamilyChange("serif")
+        onFontWeightChange(400)
+        onParagraphIndentChange(2)
+        onParagraphSpacingChange(0.5f)
+        onLetterSpacingChange(0f)
+        onDualPageModeChange(ReaderDualPageMode.LANDSCAPE_OR_TABLET)
+    }
+
+    /** 从本地文档或单篇小说的 Heading 块提取页内目录。 */
+    private fun extractDocumentToc(document: NovelDocument): List<ReaderTocItem> =
+        document.blocks
+            .filterIsInstance<com.pixiv.reader.core.novel.model.NovelBlock.Heading>()
+            .mapNotNull { heading ->
+                val title = heading.text.trim()
+                if (title.isEmpty()) null else ReaderTocItem(title = title, novelId = -1L, charOffset = heading.startChar)
+            }
 
     private fun mapSeriesToc(novels: List<Novel>): List<ReaderTocItem> {
         val untitled = context.getString(R.string.reader_untitled)
@@ -596,18 +619,21 @@ class ReaderViewModel @Inject constructor(
     }
 
     /**
-     * 系列小说展示系列内各本，非系列只显示本小说；系列列表优先走缓存，目录就绪后预加载相邻章。
+     * 系列小说展示系列内各本，非系列优先提取章节 Heading 目录，无标题时回退当前章节。
      */
     private suspend fun buildToc(detail: Novel) {
         val series = detail.series
         if (series == null || series.id <= 0L) {
-            _toc.value = listOf(
-                ReaderTocItem(
-                    detail.title ?: context.getString(R.string.reader_toc_current_novel),
-                    detail.id,
-                    0
-                ),
-            )
+            val headings = loadedContent?.document?.let(::extractDocumentToc).orEmpty()
+            _toc.value = headings.ifEmpty {
+                listOf(
+                    ReaderTocItem(
+                        detail.title ?: context.getString(R.string.reader_toc_current_novel),
+                        detail.id,
+                        0,
+                    ),
+                )
+            }
             return
         }
         val seriesId = series.id

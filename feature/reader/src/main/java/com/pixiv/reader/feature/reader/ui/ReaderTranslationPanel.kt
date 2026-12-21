@@ -74,13 +74,20 @@ internal fun ReaderTranslationConsent(
     val language = TranslationTargetLanguage.fromCode(state.targetLang).nativeLabel.ifBlank { state.targetLang }
     ConfirmDialog(
         title = stringResource(if (local) R.string.reader_translate_local else R.string.reader_translate_title),
-        message = stringResource(R.string.reader_translate_consent, service, language),
         confirmText = stringResource(R.string.reader_translate_start),
-        variant = ConfirmDialogVariant.WARNING,
+        variant = ConfirmDialogVariant.NEUTRAL,
         icon = Icons.Filled.Translate,
         onConfirm = onConfirm,
         onDismiss = onDismiss,
-        modifier = Modifier.verticalScroll(rememberScrollState()),
+        reserveActionSpace = true,
+        bodyContent = {
+            Text(
+                text = stringResource(R.string.reader_translate_consent, service, language),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
     )
 }
 

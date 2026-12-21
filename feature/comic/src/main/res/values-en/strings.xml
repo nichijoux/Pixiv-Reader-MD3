@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Common -->
-    <string name="comic_title">pixiv Comics</string>
+    <string name="comic_title">pixiv COMIC</string>
     <string name="comic_load_failed_reason">Load failed: %1$s</string>
     <string name="comic_load_failed">Load failed, please retry</string>
-    <string name="comic_locked_toast">Paid episode, reading unsupported</string>
+    <string name="comic_locked_toast">Paid episodes cannot be read in-app</string>
 
     <!-- Home -->
     <string name="comic_tab_top">Updates</string>
@@ -20,6 +20,8 @@
     <!-- Work detail -->
     <string name="comic_work_episodes">Episodes</string>
     <string name="comic_work_order_cd">Toggle order</string>
+    <string name="comic_work_order_asc">Oldest first</string>
+    <string name="comic_work_order_desc">Newest first</string>
     <string name="comic_likes_count">%1$s likes</string>
     <string name="comic_locked_badge">Paid</string>
     <string name="comic_not_publishing">Unavailable</string>
@@ -40,4 +42,5 @@
     <string name="comic_search_hint">Search comics</string>
     <string name="comic_search_action">Search</string>
     <string name="comic_search_empty">No works found</string>
+    <string name="comic_search_empty_initial">Search by title or author</string>
 </resources>

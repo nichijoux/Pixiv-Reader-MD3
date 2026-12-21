@@ -112,12 +112,12 @@ class FanboxPostViewModel @Inject constructor(
             if (meta != null) {
                 applyPost(targetId, meta, bodyFallback = true)
             } else {
-                _post.value = FanboxPostState.Error("empty response")
+                _post.value = FanboxPostState.Error(null)
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             if (targetId != postId) return
-            _post.value = FanboxPostState.Error(e.message)
+            _post.value = FanboxPostState.Error(null)
         }
     }
 
@@ -147,7 +147,7 @@ class FanboxPostViewModel @Inject constructor(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 if (targetId == postId) {
-                    _plans.value = FanboxPlansState.Error(e.message)
+                    _plans.value = FanboxPlansState.Error(null)
                 }
             }
         }
@@ -166,9 +166,21 @@ class FanboxPostViewModel @Inject constructor(
             _comments.value = if (isPledgeRequired(e)) {
                 FanboxCommentsState.Locked
             } else {
-                FanboxCommentsState.Error(e.message)
+                FanboxCommentsState.Error(null)
             }
         }
+    }
+
+    fun retryPlans() {
+        val creatorId = _post.value.postOrNull?.creatorId ?: return
+        if (postId.isNotBlank()) loadPlans(postId, creatorId)
+    }
+
+    fun retryComments() {
+        val id = postId.takeIf { it.isNotBlank() } ?: return
+        commentsJob?.cancel()
+        _comments.value = FanboxCommentsState.Loading
+        commentsJob = viewModelScope.launch { loadCommentsInternal(id) }
     }
 
     private fun isPledgeRequired(e: Exception): Boolean {

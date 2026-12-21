@@ -7,9 +7,9 @@
     <string name="fanbox_retry">重試</string>
     <string name="fanbox_empty_posts">暫無投稿</string>
     <string name="fanbox_empty_creators">暫無推薦創作者</string>
-    <string name="fanbox_session_expired">FANBOX 登入已過期</string>
-    <string name="fanbox_session_expired_hint">在網頁中重新登入後返回即可</string>
-    <string name="fanbox_login_again">重新登入</string>
+    <string name="fanbox_session_expired">需要登入 FANBOX</string>
+    <string name="fanbox_session_expired_hint">在網頁完成登入後將自動重新整理</string>
+    <string name="fanbox_login_again">前往登入</string>
     <string name="fanbox_fee_required">需 %1$d 日圓贊助</string>
     <string name="fanbox_fee_free">免費</string>
     <string name="fanbox_supported">已支持</string>
@@ -19,18 +19,19 @@
     <!-- 貼文詳情 -->
     <string name="fanbox_post_title">貼文詳情</string>
     <string name="fanbox_open_in_web">網頁開啟</string>
-    <string name="fanbox_body_fallback">正文暫不可用，可在網頁查看</string>
+    <string name="fanbox_body_fallback">無法載入正文，請在網頁中查看</string>
     <string name="fanbox_restricted_title">需贊助解鎖</string>
     <string name="fanbox_plans_title">贊助方案</string>
     <string name="fanbox_plan_fee">%1$d 日圓/月</string>
     <string name="fanbox_plan_join">加入方案</string>
     <string name="fanbox_comments_title">留言（%1$d）</string>
-    <string name="fanbox_comments_locked">贊助後可看留言</string>
+    <string name="fanbox_comments_locked">贊助創作者後即可查看留言</string>
     <string name="fanbox_comments_empty">暫無留言</string>
-    <string name="fanbox_file_badge">附件</string>
+    <string name="fanbox_file_badge">網頁下載</string>
     <string name="fanbox_embed_open">開啟嵌入內容</string>
     <string name="fanbox_pane_placeholder">選擇貼文查看詳情</string>
 
     <!-- 內建網頁 -->
     <string name="fanbox_web_open_external">瀏覽器開啟</string>
+    <string name="fanbox_web_refresh">重新整理</string>
 </resources>

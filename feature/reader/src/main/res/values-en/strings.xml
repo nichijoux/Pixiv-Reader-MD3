@@ -48,6 +48,8 @@
     <string name="reader_settings_chinese_convert">Chinese conversion</string>
     <string name="reader_settings_convert_s2t">Simp → Trad</string>
     <string name="reader_settings_convert_t2s">Trad → Simp</string>
+    <string name="reader_settings_volume_paging">Volume key paging</string>
+    <string name="reader_settings_reset_typography">Reset typography</string>
 
     <!-- Reader top bar / menu -->
     <string name="reader_title_default">Reading</string>
@@ -97,15 +99,15 @@
     <string name="reader_search_prompt">Type keywords to search text</string>
     <string name="reader_search_empty">No matches found</string>
     <string name="reader_hint_title">Reader gesture tips</string>
-    <string name="reader_hint_center_toolbar">Tap the center to show toolbar for TOC, search, and settings</string>
-    <string name="reader_hint_pinch_font">Pinch in or spread out anywhere to adjust font size live</string>
-    <string name="reader_hint_left_brightness">Slide along the left edge for brightness; tap sides to turn pages</string>
-    <string name="reader_hint_volume_paging">Left edge adjusts brightness; volume keys and side taps turn pages</string>
-    <string name="reader_error_open_document">Could not read this file. Choose it again. Use UTF-8 TXT or Markdown up to 8 MiB, or EPUB up to 64 MiB with at most 16 MiB of decompressed text.</string>
+    <string name="reader_hint_center_toolbar">Tap center to toggle toolbar</string>
+    <string name="reader_hint_pinch_font">Pinch to adjust font size</string>
+    <string name="reader_hint_left_brightness">Slide left edge for brightness, tap sides to turn pages</string>
+    <string name="reader_hint_volume_paging">Left edge adjusts brightness; volume keys &amp; side taps turn pages</string>
+    <string name="reader_error_open_document">Could not read file. Supports TXT / Markdown (≤8 MB) or EPUB (≤64 MB)</string>
     <string name="reader_translate_title">Translate text</string>
     <string name="reader_translate_local">Translate this local document?</string>
     <string name="reader_translate_custom">Custom model</string>
-    <string name="reader_translate_consent">Your translation settings will send the current passage and those you reach by turning pages, scrolling or changing passages to %1$s for translation into %2$s. Charges may apply. Close translation or leave this chapter to stop.</string>
+    <string name="reader_translate_consent">Passages you read are sent to %1$s to translate into %2$s (charges may apply). Stops when closed or leaving this chapter</string>
     <string name="reader_translate_start">Translate</string>
     <string name="reader_translate_previous">Translate previous passage</string>
     <string name="reader_translate_next">Translate next passage</string>

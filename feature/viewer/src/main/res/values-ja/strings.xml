@@ -16,7 +16,7 @@
     <string name="viewer_msg_wallpaper_failed_generic">壁紙の設定に失敗しました</string>
     <string name="viewer_msg_download_started">ダウンロードを開始しています…</string>
     <string name="viewer_msg_switched_preview">プレビューに切り替えました</string>
-    <string name="viewer_msg_loaded_original">元画像を読み込みました</string>
+    <string name="viewer_msg_loaded_original">元画像に切り替えました</string>
     <string name="viewer_msg_ugoira_export_started">エクスポートキューに追加しました</string>
     <string name="viewer_gif_export_mp4">MP4 動画</string>
     <string name="viewer_gif_export_mp4_desc">汎用動画。そのまま再生できます</string>
@@ -35,8 +35,9 @@
     <string name="viewer_hint_title">画像表示のジェスチャーヒント</string>
     <string name="viewer_hint_zoom_menu">ピンチまたはダブルタップで拡大、タップでツールバーの表示切替、長押しでショートカットメニューを開きます</string>
     <string name="viewer_hint_seamless">上下にシームレスに連続閲覧。ピンチでキャンバス全体を拡大し自由にドラッグできます</string>
-    <string name="viewer_hint_ugoira">うごイラを自動再生。ダウンロードをタップすると GIF、MP4、ZIP で書き出せます</string>
-    <string name="viewer_hint_multipage">スワイプでページめくり。下部のページ番号ボタンをタップするとサムネイルを展開してすばやく移動できます</string>
-    <string name="viewer_hint_paging_options">右上メニューで両端タップによるページめくりと音量キーでのページめくりを有効にできます</string>
-    <string name="viewer_hint_pull_dismiss">拡大していないとき、画像を下にスワイプするとビューアーをすばやく閉じられます</string>
+    <string name="viewer_hint_ugoira">ダウンロードで GIF・MP4・ZIP 書き出し</string>
+    <string name="viewer_hint_multipage">下部のページ番号からサムネイル移動</string>
+    <string name="viewer_hint_paging_options">右上メニューでタップ・音量キーめくりを設定</string>
+    <string name="viewer_hint_pull_dismiss">未拡大時に下スワイプで閉じる</string>
+    <string name="viewer_gif_export_title">うごイラを書き出し</string>
 </resources>

@@ -1,6 +1,9 @@
 package com.pixiv.reader.feature.fanbox.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -17,20 +20,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -49,12 +59,17 @@ import com.pixiv.api.model.FanboxPost
 import com.pixiv.reader.core.common.format.formatFileSize
 import com.pixiv.reader.core.network.fanbox.FanboxHeaderInterceptor
 import com.pixiv.reader.core.network.fanbox.FanboxSection
+import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.image.PixivImage
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
+import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -109,7 +124,10 @@ fun FanboxPostRoute(
             postState = postState,
             plansState = plansState,
             commentsState = commentsState,
+            postUrl = postUrl,
             onRetry = viewModel::retry,
+            onRetryPlans = viewModel::retryPlans,
+            onRetryComments = viewModel::retryComments,
             onOpenWeb = onOpenWeb,
             onOpenImage = onOpenImage,
             openLink = ::openLink,
@@ -124,12 +142,16 @@ internal fun FanboxPostContent(
     postState: FanboxPostState,
     plansState: FanboxPlansState,
     commentsState: FanboxCommentsState,
+    postUrl: String,
     onRetry: () -> Unit,
+    onRetryPlans: () -> Unit,
+    onRetryComments: () -> Unit,
     onOpenWeb: (String, String) -> Unit,
     onOpenImage: (String, String) -> Unit,
     openLink: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val fallbackTitle = stringResource(R.string.fanbox_post_title)
     AdaptiveContentBox(modifier = modifier) {
         when (postState) {
             FanboxPostState.Loading -> LoadingBox()
@@ -141,8 +163,14 @@ internal fun FanboxPostContent(
                 ),
             ) {
                 val post = postState.post
+                val postTitle = post.title.orEmpty().ifEmpty { fallbackTitle }
                 item(key = "header") { PostHeader(post = post, onOpenWeb = onOpenWeb) }
-                item(key = "body_notice") { BodyNotice(postState = postState) }
+                item(key = "body_notice") {
+                    BodyNotice(
+                        postState = postState,
+                        onOpenWeb = { onOpenWeb(postUrl, postTitle) },
+                    )
+                }
 
                 postState.sections.forEachIndexed { index, section ->
                     item(key = "section_$index") {
@@ -150,6 +178,7 @@ internal fun FanboxPostContent(
                             section = section,
                             onOpenImage = onOpenImage,
                             openLink = openLink,
+                            onOpenPostWeb = { onOpenWeb(postUrl, postTitle) },
                         )
                     }
                 }
@@ -160,12 +189,16 @@ internal fun FanboxPostContent(
                             state = plansState,
                             plansUrl = "${FanboxHeaderInterceptor.FANBOX_URL}@${post.creatorId.orEmpty()}/plans",
                             creatorName = post.user?.name.orEmpty(),
+                            onRetry = onRetryPlans,
                             onOpenWeb = onOpenWeb,
                         )
                     }
                 }
                 item(key = "comments") {
-                    CommentsSection(state = commentsState)
+                    CommentsSection(
+                        state = commentsState,
+                        onRetry = onRetryComments,
+                    )
                 }
             }
         }
@@ -197,11 +230,21 @@ private fun PostHeader(post: FanboxPost, onOpenWeb: (String, String) -> Unit) {
                     modifier = Modifier.padding(top = Spacing.xs),
                 )
             }
+            val haptic = rememberHapticCue()
+            val canOpenAuthor = !post.creatorId.isNullOrBlank()
+            val authorInteraction = remember { MutableInteractionSource() }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = !post.creatorId.isNullOrBlank()) {
+                    .then(if (canOpenAuthor) Modifier.pressScale(authorInteraction) else Modifier)
+                    .clip(AppShapes.card)
+                    .clickable(
+                        interactionSource = authorInteraction,
+                        indication = LocalIndication.current,
+                        enabled = canOpenAuthor,
+                    ) {
+                        haptic(PixivHaptics.HapticCue.SELECT)
                         post.creatorId?.let { id ->
                             onOpenWeb("${FanboxHeaderInterceptor.FANBOX_URL}@$id", post.user?.name.orEmpty())
                         }
@@ -225,20 +268,69 @@ private fun PostHeader(post: FanboxPost, onOpenWeb: (String, String) -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (canOpenAuthor) {
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = Spacing.xxs).size(Sizes.s18),
+                    )
+                }
             }
         }
     }
 }
 
-/** 受限帖说明与元数据兜底说明共用；均正常则不渲染。 */
+/** 受限帖说明与正文降级说明共用；正文降级提供直达网页按钮。 */
 @Composable
-private fun BodyNotice(postState: FanboxPostState.Loaded) {
-    val message = when {
-        postState.post.isRestricted -> stringResource(R.string.fanbox_restricted_title)
-        postState.bodyFallback -> stringResource(R.string.fanbox_body_fallback)
-        else -> return
+private fun BodyNotice(
+    postState: FanboxPostState.Loaded,
+    onOpenWeb: () -> Unit,
+) {
+    val haptic = rememberHapticCue()
+    when {
+        postState.post.isRestricted -> LockNoticeRow(
+            message = stringResource(R.string.fanbox_restricted_title),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        postState.bodyFallback -> Surface(
+            shape = AppShapes.card,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(Sizes.s18),
+                )
+                Text(
+                    text = stringResource(R.string.fanbox_body_fallback),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(start = Spacing.sm)
+                        .weight(1f),
+                )
+                TextButton(
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onOpenWeb()
+                    },
+                    shape = AppShapes.pill,
+                ) {
+                    Text(stringResource(R.string.fanbox_open_in_web))
+                }
+            }
+        }
+        else -> Unit
     }
-    LockNoticeRow(message = message, modifier = Modifier.fillMaxWidth())
 }
 
 @Composable
@@ -267,6 +359,7 @@ private fun SectionContent(
     section: FanboxSection,
     onOpenImage: (String, String) -> Unit,
     openLink: (String) -> Unit,
+    onOpenPostWeb: () -> Unit,
 ) {
     when (section) {
         is FanboxSection.Paragraph -> ParagraphText(section, openLink = openLink)
@@ -277,7 +370,7 @@ private fun SectionContent(
             modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
         )
         is FanboxSection.Image -> BodyImage(section, onOpenImage = onOpenImage)
-        is FanboxSection.File -> FileCard(section)
+        is FanboxSection.File -> FileCard(section, onOpenWeb = onOpenPostWeb)
         is FanboxSection.Embed -> EmbedCard(section, openLink = openLink)
     }
 }
@@ -345,7 +438,7 @@ private fun BodyImage(section: FanboxSection.Image, onOpenImage: (String, String
     }
 }
 
-/** 附件卡（点击无动作，下载走网页）与嵌入占位卡（服务商标签 + 跳转）共用行卡。 */
+/** 附件卡（点击进网页下载）与嵌入占位卡（服务商标签 + 跳转）共用行卡。 */
 @Composable
 private fun AttachmentRowCard(
     icon: ImageVector,
@@ -355,16 +448,34 @@ private fun AttachmentRowCard(
     subtitle: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
+    val haptic = rememberHapticCue()
+    val interaction = remember { MutableInteractionSource() }
     Card(
         shape = AppShapes.card,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.lg, vertical = Spacing.xs)
-            .let { if (onClick != null) it.clickable(onClick = onClick) else it },
+            .then(if (onClick != null) Modifier.pressScale(interaction) else Modifier),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(Spacing.md),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (onClick != null) {
+                        Modifier.clickable(
+                            interactionSource = interaction,
+                            indication = LocalIndication.current,
+                        ) {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onClick()
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(Spacing.md),
         ) {
             Icon(
                 imageVector = icon,
@@ -397,12 +508,13 @@ private fun AttachmentRowCard(
 }
 
 @Composable
-private fun FileCard(section: FanboxSection.File) = AttachmentRowCard(
+private fun FileCard(section: FanboxSection.File, onOpenWeb: () -> Unit) = AttachmentRowCard(
     icon = Icons.Filled.InsertDriveFile,
     title = section.name.orEmpty(),
     subtitle = if (section.size > 0) formatFileSize(section.size) else null,
     badgeText = stringResource(R.string.fanbox_file_badge),
-    badgeColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    badgeColor = MaterialTheme.colorScheme.primary,
+    onClick = onOpenWeb,
 )
 
 @Composable
@@ -420,11 +532,11 @@ private fun EmbedCard(section: FanboxSection.Embed, openLink: (String) -> Unit) 
 @Composable
 private fun FanboxSectionColumn(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().padding(top = Spacing.lg)) {
-        Text(
+        SectionTitle(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = Spacing.lg),
         )
         content()
     }
@@ -436,13 +548,31 @@ private fun SectionLoadingBox() {
 }
 
 @Composable
-private fun SectionErrorText(message: String?) {
-    Text(
-        text = message.orEmpty(),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.padding(horizontal = Spacing.lg),
-    )
+private fun SectionErrorRow(message: String?, onRetry: () -> Unit) {
+    val haptic = rememberHapticCue()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.lg),
+    ) {
+        Text(
+            text = message?.takeIf { it.isNotBlank() } ?: stringResource(CoreUiR.string.load_failed),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(
+            onClick = {
+                haptic(PixivHaptics.HapticCue.SELECT)
+                onRetry()
+            },
+            shape = AppShapes.pill,
+        ) {
+            Text(stringResource(R.string.fanbox_retry))
+        }
+    }
 }
 
 /** 赞助方案段（受限帖）：标题 + 方案卡（费用 / 说明 / 加入按钮 → 网页）。 */
@@ -451,15 +581,19 @@ private fun PlansSection(
     state: FanboxPlansState,
     plansUrl: String,
     creatorName: String,
+    onRetry: () -> Unit,
     onOpenWeb: (String, String) -> Unit,
 ) = FanboxSectionColumn(title = stringResource(R.string.fanbox_plans_title)) {
+    val haptic = rememberHapticCue()
     when (state) {
         FanboxPlansState.Idle -> Unit
         FanboxPlansState.Loading -> SectionLoadingBox()
-        is FanboxPlansState.Error -> SectionErrorText(state.message)
+        is FanboxPlansState.Error -> SectionErrorRow(state.message, onRetry = onRetry)
         is FanboxPlansState.Loaded -> state.items.forEach { plan ->
+            val joinInteraction = remember { MutableInteractionSource() }
             Card(
                 shape = AppShapes.card,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.xs),
             ) {
                 Column(modifier = Modifier.padding(Spacing.md)) {
@@ -491,8 +625,16 @@ private fun PlansSection(
                         )
                     }
                     Button(
-                        onClick = { onOpenWeb(plansUrl, creatorName) },
-                        modifier = Modifier.padding(top = Spacing.sm).align(Alignment.End),
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onOpenWeb(plansUrl, creatorName)
+                        },
+                        interactionSource = joinInteraction,
+                        shape = AppShapes.pill,
+                        modifier = Modifier
+                            .padding(top = Spacing.sm)
+                            .align(Alignment.End)
+                            .pressScale(joinInteraction),
                     ) {
                         Text(stringResource(R.string.fanbox_plan_join))
                     }
@@ -503,14 +645,17 @@ private fun PlansSection(
 }
 
 @Composable
-private fun CommentsSection(state: FanboxCommentsState) {
+private fun CommentsSection(
+    state: FanboxCommentsState,
+    onRetry: () -> Unit,
+) {
     val commentCount = (state as? FanboxCommentsState.Loaded)
         ?.items?.sumOf { 1 + it.replies.orEmpty().size } ?: 0
     FanboxSectionColumn(title = stringResource(R.string.fanbox_comments_title, commentCount)) {
         when (state) {
             FanboxCommentsState.Locked -> LockNoticeRow(stringResource(R.string.fanbox_comments_locked))
             FanboxCommentsState.Loading -> SectionLoadingBox()
-            is FanboxCommentsState.Error -> SectionErrorText(state.message)
+            is FanboxCommentsState.Error -> SectionErrorRow(state.message, onRetry = onRetry)
             is FanboxCommentsState.Loaded -> if (state.items.isEmpty()) {
                 Text(
                     text = stringResource(R.string.fanbox_comments_empty),

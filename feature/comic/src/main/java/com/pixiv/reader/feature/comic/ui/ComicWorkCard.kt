@@ -1,21 +1,29 @@
 package com.pixiv.reader.feature.comic.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.image.PixivImage
+import com.pixiv.reader.core.ui.component.input.pressScale
+import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.comic.R
 
-/** 首页 / 排行 / 搜索共用的最小网格卡。 */
+/** 首页 / 排行 / 搜索共用的漫画网格卡。 */
 @Composable
 internal fun ComicWorkCard(
     title: String,
@@ -25,39 +33,53 @@ internal fun ComicWorkCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    val haptic = rememberHapticCue()
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = {
+            haptic(PixivHaptics.HapticCue.SELECT)
+            onClick()
+        },
+        interactionSource = interactionSource,
+        shape = AppShapes.cardLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .pressScale(interactionSource),
     ) {
-        PixivImage(
-            url = coverUrl,
-            contentDescription = title,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(CARD_COVER_RATIO),
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = Spacing.sm),
-        )
-        Text(
-            text = author,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = Spacing.xxs),
-        )
-        Text(
-            text = stringResource(R.string.comic_stories_count, storiesCount),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = Spacing.xxs),
-        )
+        Column {
+            PixivImage(
+                url = coverUrl,
+                contentDescription = title,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(CARD_COVER_RATIO)
+                    .clip(AppShapes.cardLargeTop),
+            )
+            Column(modifier = Modifier.padding(Spacing.sm)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = author,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = Spacing.xxs),
+                )
+                Text(
+                    text = stringResource(R.string.comic_stories_count, storiesCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Spacing.xxs),
+                )
+            }
+        }
     }
 }
 

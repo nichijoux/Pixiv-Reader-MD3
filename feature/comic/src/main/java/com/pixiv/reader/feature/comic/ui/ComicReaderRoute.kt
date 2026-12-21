@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,10 +34,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -68,8 +71,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -82,11 +87,14 @@ import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationHostState
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.image.ZoomableVerticalCanvas
 import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyPagingEnabled
+import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.component.layout.ExpandableBottomPanel
 import com.pixiv.reader.core.ui.component.layout.ExpandablePanelTriggerButton
@@ -255,10 +263,11 @@ private fun ComicReaderPager(
             }
         }
 
+        val motion = MaterialTheme.motionScheme
         AnimatedVisibility(
             visible = chromeVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = slideInVertically(motion.fastEffectsSpec<IntOffset>()) { -it } + fadeIn(motion.fastEffectsSpec()),
+            exit = slideOutVertically(motion.fastEffectsSpec<IntOffset>()) { -it } + fadeOut(motion.fastEffectsSpec()),
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             Row(
@@ -276,12 +285,14 @@ private fun ComicReaderPager(
                         style = MaterialTheme.typography.titleSmall,
                         color = Color.White,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = episode.title.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.7f),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -289,8 +300,8 @@ private fun ComicReaderPager(
 
         AnimatedVisibility(
             visible = chromeVisible,
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
+            enter = slideInVertically(motion.fastEffectsSpec<IntOffset>()) { it } + fadeIn(motion.fastEffectsSpec()),
+            exit = slideOutVertically(motion.fastEffectsSpec<IntOffset>()) { it } + fadeOut(motion.fastEffectsSpec()),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             ComicReaderBottomBar(
@@ -304,7 +315,6 @@ private fun ComicReaderPager(
                     listState.requestScrollToItem(page, -center)
                 },
                 nextEpisode = episode.nextEpisode,
-                onBack = onBack,
                 onOpenNext = onOpenNext,
             )
         }
@@ -320,11 +330,11 @@ private fun ComicReaderBottomBar(
     onToggleProgress: () -> Unit,
     onJump: (Int) -> Unit,
     nextEpisode: ComicEpisode?,
-    onBack: () -> Unit,
     onOpenNext: (Long) -> Unit,
 ) {
     val outline = Color.White.copy(alpha = 0.14f)
     val pageIndicator = stringResource(R.string.comic_reader_page_indicator, currentPage + 1, pageCount)
+    val haptic = rememberHapticCue()
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
         Box(
             Modifier
@@ -349,7 +359,11 @@ private fun ComicReaderBottomBar(
                             val label = stringResource(R.string.comic_reader_progress)
                             Slider(
                                 value = currentPage.toFloat(),
-                                onValueChange = { onJump(it.roundToInt()) },
+                                onValueChange = {
+                                    val target = it.roundToInt()
+                                    if (target != currentPage) haptic(PixivHaptics.HapticCue.SELECT)
+                                    onJump(target)
+                                },
                                 valueRange = 0f..(pageCount - 1).toFloat(),
                                 steps = pageCount - 2,
                                 enabled = expanded,
@@ -368,26 +382,32 @@ private fun ComicReaderBottomBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
             ) {
-                HorizontalFloatingToolbar(
-                    expanded = true,
-                    modifier = Modifier.border(0.5.dp, outline, AppShapes.pill),
-                    colors = FloatingToolbarDefaults.standardFloatingToolbarColors().copy(
-                        toolbarContainerColor = ImageScrim,
-                        toolbarContentColor = Color.White,
-                    ),
-                ) {
-                    BackIconButton(onClick = onBack)
-                    IconButton(
-                        enabled = nextEpisode?.isReadable == true,
-                        onClick = { nextEpisode?.let { onOpenNext(it.id) } },
+                if (nextEpisode?.isReadable == true) {
+                    HorizontalFloatingToolbar(
+                        expanded = true,
+                        modifier = Modifier.border(0.5.dp, outline, AppShapes.pill),
+                        colors = FloatingToolbarDefaults.standardFloatingToolbarColors().copy(
+                            toolbarContainerColor = ImageScrim,
+                            toolbarContentColor = Color.White,
+                        ),
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.comic_reader_next))
+                        IconButton(
+                            onClick = {
+                                haptic(PixivHaptics.HapticCue.SELECT)
+                                onOpenNext(nextEpisode.id)
+                            },
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.comic_reader_next))
+                        }
                     }
                 }
                 if (pageCount > 1) {
                     ExpandablePanelTriggerButton(
                         expanded = expanded,
-                        onClick = onToggleProgress,
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onToggleProgress()
+                        },
                         contentDescription = stringResource(
                             if (expanded) R.string.comic_reader_progress_collapse else R.string.comic_reader_progress_expand,
                             pageIndicator,
@@ -421,6 +441,7 @@ private fun ComicReaderBottomBar(
 }
 
 /** 等比占位：加载中纯黑，就绪盖文件，失败给重试。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ComicReaderPageItem(
     ui: ComicPageUi,
@@ -430,6 +451,7 @@ private fun ComicReaderPageItem(
     onRetryPage: (Int) -> Unit,
 ) {
     val ratio = if (width > 0 && height > 0) width.toFloat() / height else 3f / 4f
+    val haptic = rememberHapticCue()
     Box(
         Modifier
             .fillMaxWidth()
@@ -450,17 +472,22 @@ private fun ComicReaderPageItem(
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.8f),
                 )
+                val retryInteraction = remember { MutableInteractionSource() }
                 Button(
-                    onClick = { onRetryPage(index) },
-                    modifier = Modifier.padding(top = Spacing.md),
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onRetryPage(index)
+                    },
+                    interactionSource = retryInteraction,
+                    shape = AppShapes.pill,
+                    modifier = Modifier
+                        .padding(top = Spacing.md)
+                        .pressScale(retryInteraction),
                 ) {
                     Text(stringResource(R.string.comic_reader_page_retry))
                 }
             }
-            ComicPageUi.Loading -> androidx.compose.material3.CircularProgressIndicator(
-                color = Color.White.copy(alpha = 0.7f),
-                strokeWidth = 2.dp,
-            )
+            ComicPageUi.Loading -> LoadingIndicator(color = Color.White.copy(alpha = 0.85f))
         }
     }
 }
@@ -472,6 +499,7 @@ private fun ComicReaderEndSection(
     onOpenNext: (Long) -> Unit,
     minHeight: Dp,
 ) {
+    val haptic = rememberHapticCue()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -486,7 +514,16 @@ private fun ComicReaderEndSection(
                 R.string.comic_reader_next_episode,
                 nextEpisode.numberingTitle.orEmpty(),
             )
-            Button(onClick = { onOpenNext(nextEpisode.id) }) { Text(label) }
+            val nextInteraction = remember { MutableInteractionSource() }
+            Button(
+                onClick = {
+                    haptic(PixivHaptics.HapticCue.SELECT)
+                    onOpenNext(nextEpisode.id)
+                },
+                interactionSource = nextInteraction,
+                shape = AppShapes.pill,
+                modifier = Modifier.pressScale(nextInteraction),
+            ) { Text(label) }
         } else {
             Text(
                 text = stringResource(R.string.comic_reader_ended),
