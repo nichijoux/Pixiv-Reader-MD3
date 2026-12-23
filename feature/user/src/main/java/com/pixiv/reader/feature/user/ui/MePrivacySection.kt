@@ -28,8 +28,8 @@ internal fun MePrivacySection(
     privacyScreenEnabled: Boolean,
     onSetHideR18: (Boolean) -> Unit,
     onSetHideAi: (Boolean) -> Unit,
-    onSetAppLockEnabled: (Boolean) -> Unit,
-    onSetPrivacyScreenEnabled: (Boolean) -> Unit,
+    onSetAppLockEnabled: ((Boolean) -> Unit)?,
+    onSetPrivacyScreenEnabled: ((Boolean) -> Unit)?,
     onOpenBlocked: (() -> Unit)? = null,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -67,29 +67,31 @@ internal fun MePrivacySection(
             }
         }
 
-        SectionSpacer()
-        SectionTitle(
-            text = stringResource(R.string.me_settings_group_security),
-            icon = Icons.Filled.Lock,
-            accent = SettingAccentViolet,
-        )
-        MeGroupCard {
-            MeSwitchRow(
-                icon = Icons.Filled.Fingerprint,
-                title = stringResource(R.string.me_app_lock_title),
-                subtitle = stringResource(R.string.me_app_lock_desc),
-                checked = appLockEnabled,
+        if (onSetAppLockEnabled != null && onSetPrivacyScreenEnabled != null) {
+            SectionSpacer()
+            SectionTitle(
+                text = stringResource(R.string.me_settings_group_security),
+                icon = Icons.Filled.Lock,
                 accent = SettingAccentViolet,
-                onCheckedChange = onSetAppLockEnabled,
             )
-            MeSwitchRow(
-                icon = Icons.Filled.VisibilityOff,
-                title = stringResource(R.string.me_privacy_screen_title),
-                subtitle = stringResource(R.string.me_privacy_screen_desc),
-                checked = privacyScreenEnabled,
-                accent = SettingAccentPink,
-                onCheckedChange = onSetPrivacyScreenEnabled,
-            )
+            MeGroupCard {
+                MeSwitchRow(
+                    icon = Icons.Filled.Fingerprint,
+                    title = stringResource(R.string.me_app_lock_title),
+                    subtitle = stringResource(R.string.me_app_lock_desc),
+                    checked = appLockEnabled,
+                    accent = SettingAccentViolet,
+                    onCheckedChange = onSetAppLockEnabled,
+                )
+                MeSwitchRow(
+                    icon = Icons.Filled.VisibilityOff,
+                    title = stringResource(R.string.me_privacy_screen_title),
+                    subtitle = stringResource(R.string.me_privacy_screen_desc),
+                    checked = privacyScreenEnabled,
+                    accent = SettingAccentPink,
+                    onCheckedChange = onSetPrivacyScreenEnabled,
+                )
+            }
         }
     }
 }

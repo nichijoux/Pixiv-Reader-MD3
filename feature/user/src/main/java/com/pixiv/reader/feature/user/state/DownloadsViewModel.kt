@@ -1,30 +1,23 @@
 package com.pixiv.reader.feature.user.state
 
-import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pixiv.reader.core.data.DownloadRepository
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.download.BatchDownloadLauncher
 import com.pixiv.reader.core.download.DownloadCoordinator
 import com.pixiv.reader.core.download.DownloadDeleteResult
-import com.pixiv.reader.core.data.DownloadRepository
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.data.matchesDownloadQuery
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-
-/** 作品段涵盖插画/漫画/动图，小说段含 txt/epub/md/pdf/docx。 */
-enum class DownloadFilter(@param:StringRes val labelRes: Int, val types: List<String>) {
-    ILLUST(R.string.user_label_works, listOf("illust", "ugoira")),
-    NOVEL(R.string.user_label_novels, listOf("novel")),
-}
 
 @HiltViewModel
 class DownloadsViewModel @Inject constructor(

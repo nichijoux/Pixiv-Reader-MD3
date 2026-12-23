@@ -34,47 +34,50 @@ internal fun MeDesktopWallpaperSection(
     autoWallpaperTarget: AutoWallpaperTarget,
     autoWallpaperInterval: AutoWallpaperInterval,
     autoWallpaperWifiOnly: Boolean,
-    onSetWidgetSource: (WidgetSource) -> Unit,
-    onSetWidgetShowInfo: (Boolean) -> Unit,
+    onSetWidgetSource: ((WidgetSource) -> Unit)?,
+    onSetWidgetShowInfo: ((Boolean) -> Unit)?,
     onSetAutoWallpaperEnabled: (Boolean) -> Unit,
     onSetAutoWallpaperSource: (AutoWallpaperSource) -> Unit,
-    onSetAutoWallpaperTarget: (AutoWallpaperTarget) -> Unit,
+    onSetAutoWallpaperTarget: ((AutoWallpaperTarget) -> Unit)?,
     onSetAutoWallpaperInterval: (AutoWallpaperInterval) -> Unit,
     onSetAutoWallpaperWifiOnly: (Boolean) -> Unit,
     onApplyWallpaperNow: () -> Unit,
+    unavailableReason: String? = null,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        SectionTitle(
-            text = stringResource(R.string.me_settings_group_widget),
-            icon = Icons.Filled.Widgets,
-            accent = SettingAccentBlue,
-        )
-        MeGroupCard {
-            val widgetSourceOptions = listOf(
-                WidgetSource.DAILY_RANKING to R.string.me_widget_source_daily,
-                WidgetSource.RECOMMENDED to R.string.me_widget_source_recommended,
-                WidgetSource.FOLLOW_NEW to R.string.me_widget_source_follow,
-                WidgetSource.MY_BOOKMARKS to R.string.me_bookmarks_title,
-            )
-            MeDropdownRow(
+        if (onSetWidgetSource != null && onSetWidgetShowInfo != null) {
+            SectionTitle(
+                text = stringResource(R.string.me_settings_group_widget),
                 icon = Icons.Filled.Widgets,
-                title = stringResource(R.string.me_widget_source),
-                currentValue = stringResource(widgetSourceOptions.first { it.first == widgetSource }.second),
-                options = widgetSourceOptions,
                 accent = SettingAccentBlue,
-                onSelect = onSetWidgetSource,
             )
-            MeSwitchRow(
-                icon = Icons.Filled.Image,
-                title = stringResource(R.string.me_widget_show_info),
-                subtitle = stringResource(R.string.me_widget_show_info_desc),
-                checked = widgetShowInfo,
-                accent = SettingAccentTeal,
-                onCheckedChange = onSetWidgetShowInfo,
-            )
-        }
+            MeGroupCard {
+                val widgetSourceOptions = listOf(
+                    WidgetSource.DAILY_RANKING to R.string.me_widget_source_daily,
+                    WidgetSource.RECOMMENDED to R.string.me_widget_source_recommended,
+                    WidgetSource.FOLLOW_NEW to R.string.me_widget_source_follow,
+                    WidgetSource.MY_BOOKMARKS to R.string.me_bookmarks_title,
+                )
+                MeDropdownRow(
+                    icon = Icons.Filled.Widgets,
+                    title = stringResource(R.string.me_widget_source),
+                    currentValue = stringResource(widgetSourceOptions.first { it.first == widgetSource }.second),
+                    options = widgetSourceOptions,
+                    accent = SettingAccentBlue,
+                    onSelect = onSetWidgetSource,
+                )
+                MeSwitchRow(
+                    icon = Icons.Filled.Image,
+                    title = stringResource(R.string.me_widget_show_info),
+                    subtitle = stringResource(R.string.me_widget_show_info_desc),
+                    checked = widgetShowInfo,
+                    accent = SettingAccentTeal,
+                    onCheckedChange = onSetWidgetShowInfo,
+                )
+            }
 
-        SectionSpacer()
+            SectionSpacer()
+        }
         SectionTitle(
             text = stringResource(R.string.me_settings_group_auto_wallpaper),
             icon = Icons.Filled.Wallpaper,
@@ -84,12 +87,13 @@ internal fun MeDesktopWallpaperSection(
             MeSwitchRow(
                 icon = Icons.Filled.Wallpaper,
                 title = stringResource(R.string.me_auto_wallpaper),
-                subtitle = stringResource(R.string.me_auto_wallpaper_desc),
+                subtitle = unavailableReason ?: stringResource(R.string.me_auto_wallpaper_desc),
+                enabled = unavailableReason == null || autoWallpaperEnabled,
                 checked = autoWallpaperEnabled,
                 accent = SettingAccentGreen,
                 onCheckedChange = onSetAutoWallpaperEnabled,
             )
-            if (autoWallpaperEnabled) {
+            if (autoWallpaperEnabled && unavailableReason == null) {
                 val wallpaperSourceOptions = listOf(
                     AutoWallpaperSource.DAILY_RANKING to R.string.me_widget_source_daily,
                     AutoWallpaperSource.RECOMMENDED to R.string.me_widget_source_recommended,
@@ -103,18 +107,20 @@ internal fun MeDesktopWallpaperSection(
                     accent = SettingAccentGreen,
                     onSelect = onSetAutoWallpaperSource,
                 )
-                MeSegmentedRow(
-                    icon = Icons.Filled.Smartphone,
-                    title = stringResource(R.string.me_auto_wallpaper_target),
-                    selected = autoWallpaperTarget,
-                    options = listOf(
-                        AutoWallpaperTarget.BOTH to R.string.me_auto_wallpaper_target_both,
-                        AutoWallpaperTarget.HOME to R.string.me_auto_wallpaper_target_home,
-                        AutoWallpaperTarget.LOCK to R.string.me_auto_wallpaper_target_lock,
-                    ),
-                    accent = SettingAccentBlue,
-                    onSelect = onSetAutoWallpaperTarget,
-                )
+                if (onSetAutoWallpaperTarget != null) {
+                    MeSegmentedRow(
+                        icon = Icons.Filled.Smartphone,
+                        title = stringResource(R.string.me_auto_wallpaper_target),
+                        selected = autoWallpaperTarget,
+                        options = listOf(
+                            AutoWallpaperTarget.BOTH to R.string.me_auto_wallpaper_target_both,
+                            AutoWallpaperTarget.HOME to R.string.me_auto_wallpaper_target_home,
+                            AutoWallpaperTarget.LOCK to R.string.me_auto_wallpaper_target_lock,
+                        ),
+                        accent = SettingAccentBlue,
+                        onSelect = onSetAutoWallpaperTarget,
+                    )
+                }
                 MeSegmentedRow(
                     icon = Icons.Filled.Schedule,
                     title = stringResource(R.string.me_auto_wallpaper_interval),

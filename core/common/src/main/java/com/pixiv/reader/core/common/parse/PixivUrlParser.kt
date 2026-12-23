@@ -3,21 +3,6 @@ package com.pixiv.reader.core.common.parse
 import java.net.URI
 import java.net.URLDecoder
 
-enum class PixivLinkType {
-    NOVEL,
-    SERIES,
-    MANGA_SERIES,
-    ILLUST,
-    USER,
-    TAG,
-}
-
-data class PixivLink(
-    val type: PixivLinkType,
-    val id: Long,
-    val tag: String? = null,
-)
-
 /**
  * 从任意文本中提取第一个有效 pixiv 链接（小说/小说系列/漫画系列/插画/漫画/用户/标签），
  * 兼容旧式 php 链接、`/en/` 前缀与 `pixiv://` 深链，跳过非法 URL/ID。
@@ -108,5 +93,3 @@ object PixivUrlParser {
         raw?.takeIf { value -> value.isNotEmpty() && value.all { it in '0'..'9' } }
             ?.toLongOrNull()?.takeIf { it > 0L }
 }
-
-fun parseNumericId(text: String): Long? = text.trim().toLongOrNull()?.takeIf { it > 0L }

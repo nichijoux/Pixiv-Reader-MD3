@@ -9,26 +9,12 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.DownloadForOffline
-import androidx.compose.material.icons.filled.FolderCopy
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.app.NotificationManagerCompat
@@ -38,14 +24,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.config.ImageCacheLimit
-import com.pixiv.reader.core.ui.component.layout.SectionSpacer
-import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.data.StorageUsage
-import com.pixiv.reader.core.ui.theme.SettingAccentBlue
-import com.pixiv.reader.core.ui.theme.SettingAccentGreen
-import com.pixiv.reader.core.ui.theme.SettingAccentOrange
-import com.pixiv.reader.core.ui.theme.SettingAccentTeal
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -140,123 +120,42 @@ internal fun MeSystemSection(
         else -> stringResource(R.string.me_download_notif_enabled)
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        SectionTitle(
-            text = stringResource(R.string.me_settings_group_download_files),
-            icon = Icons.Filled.FolderOpen,
-            accent = SettingAccentBlue,
-        )
-        MeGroupCard {
-            MeRow(
-                icon = Icons.Filled.FolderOpen,
-                title = stringResource(R.string.me_export_dir),
-                subtitle = stringResource(R.string.me_export_dir_value, exportDirName),
-                subtitleMaxLines = 1,
-                accent = SettingAccentBlue,
-                trailing = {
-                    if (novelExportDir.isNotBlank()) {
-                        TextButton(onClick = onResetExportDir) {
-                            Text(stringResource(R.string.me_export_dir_reset))
-                        }
-                    } else {
-                        MeArrowTrailing()
-                    }
-                },
-                // 避免从存储根进入时被系统「保护隐私」限制拦截
-                onClick = { exportDirLauncher.launch(DOWNLOAD_DOCUMENT_URI) },
-            )
-            MeSwitchRow(
-                icon = Icons.Filled.FolderCopy,
-                title = stringResource(R.string.me_illust_folder_by_author),
-                subtitle = stringResource(R.string.me_illust_folder_by_author_desc),
-                checked = illustFolderByAuthor,
-                accent = SettingAccentBlue,
-                onCheckedChange = onSetIllustFolderByAuthor,
-            )
-            MeRow(
-                icon = Icons.Filled.Image,
-                title = stringResource(R.string.me_illust_file_name_template),
-                subtitle = illustFileNameTemplate,
-                subtitleMaxLines = 1,
-                accent = SettingAccentOrange,
-                trailing = { MeArrowTrailing() },
-                onClick = onOpenIllustFileNameTemplate,
-            )
-            MeRow(
-                icon = Icons.Filled.Description,
-                title = stringResource(R.string.me_novel_file_name_template),
-                subtitle = novelFileNameTemplate,
-                subtitleMaxLines = 1,
-                accent = SettingAccentOrange,
-                trailing = { MeArrowTrailing() },
-                onClick = onOpenFileNameTemplate,
-            )
-            MeRow(
-                icon = Icons.Filled.NotificationsActive,
-                title = stringResource(R.string.me_download_notifications),
-                subtitle = notificationSubtitle,
-                subtitleMaxLines = 1,
-                accent = SettingAccentTeal,
-                trailing = { MeArrowTrailing() },
-                onClick = {
-                    val permission = missingNotificationPermission(context)
-                    if (permission != null) {
-                        notificationPermissionLauncher.launch(permission)
-                    } else {
-                        openNotificationSettings(context, promoted = notificationsEnabled && !liveUpdatesEnabled)
-                    }
-                },
-            )
-        }
-
-        SectionSpacer()
-        StorageOverview(
-            state = storage,
-            cacheSize = cacheSize,
-            imageCacheLimit = imageCacheLimit,
-            onRefresh = onRefreshStorage,
-            onClearCache = onClearCache,
-            onClean = onCleanUnused,
-            onSetImageCacheLimit = onSetImageCacheLimit,
-            refreshing = storageRefreshing,
-        )
-
-        SectionSpacer()
-        SectionTitle(
-            text = stringResource(R.string.me_settings_group_backup),
-            icon = Icons.Filled.Backup,
-            accent = SettingAccentGreen,
-        )
-        MeGroupCard {
-            MeRow(
-                icon = Icons.Filled.UploadFile,
-                title = stringResource(R.string.me_backup_export),
-                subtitle = stringResource(R.string.me_backup_export_desc),
-                accent = SettingAccentGreen,
-                trailing = { MeArrowTrailing() },
-                onClick = if (backupBusy) {
-                    null
-                } else {
-                    {
-                        val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
-                        exportBackupLauncher.launch("pixiv_reader_backup_$stamp.json")
-                    }
-                },
-            )
-            MeRow(
-                icon = Icons.Filled.DownloadForOffline,
-                title = stringResource(R.string.me_backup_import),
-                subtitle = stringResource(R.string.me_backup_import_desc),
-                accent = SettingAccentBlue,
-                trailing = { MeArrowTrailing() },
-                onClick = if (backupBusy) {
-                    null
-                } else {
-                    { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
-                },
-            )
-        }
-    }
+    MeSystemLayout(
+        exportDirName = exportDirName,
+        hasCustomDir = novelExportDir.isNotBlank(),
+        storage = storage,
+        storageRefreshing = storageRefreshing,
+        cacheSize = cacheSize,
+        imageCacheLimit = imageCacheLimit,
+        illustFolderByAuthor = illustFolderByAuthor,
+        illustFileNameTemplate = illustFileNameTemplate,
+        novelFileNameTemplate = novelFileNameTemplate,
+        // 避免从存储根进入时被系统「保护隐私」限制拦截。
+        onPickExportDir = { exportDirLauncher.launch(DOWNLOAD_DOCUMENT_URI) },
+        onResetExportDir = onResetExportDir,
+        onSetIllustFolderByAuthor = onSetIllustFolderByAuthor,
+        onOpenIllustFileNameTemplate = onOpenIllustFileNameTemplate,
+        onOpenFileNameTemplate = onOpenFileNameTemplate,
+        onRefreshStorage = onRefreshStorage,
+        onCleanUnused = onCleanUnused,
+        onSetImageCacheLimit = onSetImageCacheLimit,
+        onClearCache = onClearCache,
+        backupBusy = backupBusy,
+        onExportBackup = {
+            val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
+            exportBackupLauncher.launch("pixiv_reader_backup_$stamp.json")
+        },
+        onRequestImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+        notificationSubtitle = notificationSubtitle,
+        onManageNotifications = {
+            val permission = missingNotificationPermission(context)
+            if (permission != null) {
+                notificationPermissionLauncher.launch(permission)
+            } else {
+                openNotificationSettings(context, promoted = notificationsEnabled && !liveUpdatesEnabled)
+            }
+        },
+    )
 }
 
 private fun missingNotificationPermission(context: Context): String? {

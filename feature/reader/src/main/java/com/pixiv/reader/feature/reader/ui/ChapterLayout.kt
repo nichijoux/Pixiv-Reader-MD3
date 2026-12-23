@@ -1,11 +1,11 @@
 package com.pixiv.reader.feature.reader.ui
 
-import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -86,7 +86,10 @@ internal fun rememberChapterLayout(
     pageHeight: Dp,
     columns: Int,
     scrolling: Boolean,
+    fixedWidth: Boolean = false,
+    onFailure: (Exception) -> Unit = {},
 ): ChapterLayout? {
+    val reportFailure by rememberUpdatedState(onFailure)
     val resolver = LocalFontFamilyResolver.current
     val direction = LocalLayoutDirection.current
     val density = LocalDensity.current
@@ -96,7 +99,7 @@ internal fun rememberChapterLayout(
     var result by remember(document.fullText, columns, scrolling) { mutableStateOf<ChapterLayout?>(null) }
 
     // 字符锚点仅用于新排版的首屏，翻页或更换配色不能重启排版。
-    LaunchedEffect(document, style, width, height, spacing, columns, density, direction, resolver) {
+    LaunchedEffect(document, style, width, height, spacing, columns, density, direction, resolver, fixedWidth) {
         if (result != null) delay(70)
         val imageHeight = (width * 0.75f).roundToInt()
             .coerceAtMost(if (scrolling) Int.MAX_VALUE else (height * IMAGE_MAX_HEIGHT_RATIO).roundToInt())
@@ -104,7 +107,7 @@ internal fun rememberChapterLayout(
         val engine = ReaderLineEngine(
             TextMeasurer(resolver, density, direction),
             style, density, width, with(density) { style.lineHeight.roundToPx() }.coerceAtLeast(1),
-            imageHeight, spacing,
+            imageHeight, spacing, fixedWidth,
         )
         val paginator = ReaderPaginator(engine, height)
         suspend fun measure(blocks: List<NovelBlock>, complete: Boolean) = withContext(Dispatchers.Default) {
@@ -123,7 +126,7 @@ internal fun rememberChapterLayout(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w("ReaderPaginator", "排版失败", e)
+            reportFailure(e)
             result = ChapterLayout(complete = true)
         }
     }

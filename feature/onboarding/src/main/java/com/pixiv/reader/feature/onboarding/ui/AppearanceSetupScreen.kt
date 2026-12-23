@@ -1,12 +1,6 @@
 package com.pixiv.reader.feature.onboarding.ui
 
-import android.content.Context
-import android.content.res.Configuration
-import android.content.res.Resources
-import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -70,6 +64,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -91,10 +86,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -104,25 +96,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.pixiv.api.model.Illust
-import com.pixiv.api.model.ImageUrls
-import com.pixiv.api.model.Tag
-import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ThemeMode
-import com.pixiv.reader.core.common.config.localeFor
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.common.ui.classifyWindowWidth
 import com.pixiv.reader.core.common.ui.useRail
-import com.pixiv.reader.core.ui.component.actions.LocalCardActionsHost
-import com.pixiv.reader.core.ui.component.actions.LocalFavoriteState
-import com.pixiv.reader.core.ui.component.card.IllustCard
+import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.card.StatMetricItem
 import com.pixiv.reader.core.ui.component.card.TagChip
-import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
@@ -140,7 +124,6 @@ import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.component.layout.detailListWidth
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.LocalColorStyleEnabled
-import com.pixiv.reader.core.ui.theme.PixivReaderTheme
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentGreen
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
@@ -270,7 +253,7 @@ private val AppearanceSetupDraftSaver = listSaver<AppearanceSetupDraft, Any>(
 
 /**
  * 使用前与设置页共用的分步 UI 风格可视化对比自定义向导（一页一项，语言置于首页）：
- * - 草稿通过局部 [Configuration] 上下文、[PixivReaderTheme] 与 [LocalColorStyleEnabled] 实时生效、零副作用；
+ * - 草稿通过局部 [AppearanceLanguage]、[AppearanceTheme] 与 [LocalColorStyleEnabled] 实时生效、零副作用；
  * - 所有对比区直接复用应用内真实在用组件；点击应用/保存时一次性提交，跳过或返回完全保留原始偏好。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -282,7 +265,7 @@ fun AppearanceSetupScreen(
     modifier: Modifier = Modifier,
     saving: Boolean = false,
     errorMessage: String? = null,
-    @StringRes errorMessageRes: Int? = null,
+    errorMessageRes: UiStringId? = null,
     onSkip: () -> Unit = {},
     onBack: () -> Unit = {},
     homeContentWidthPx: Int = 0,
@@ -308,8 +291,6 @@ fun AppearanceSetupScreen(
         draft = transform(draft)
     }
 
-    val baseContext = LocalContext.current
-    val baseConfiguration = LocalConfiguration.current
     val systemDark = isSystemInDarkTheme()
     val draftIsDark = when (draft.themeMode) {
         ThemeMode.LIGHT -> false
@@ -317,7 +298,7 @@ fun AppearanceSetupScreen(
         else -> systemDark
     }
     val showBottomBarOption = !currentWindowSizeClass().useRail()
-    val showDynamicColorOption = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val showDynamicColorOption = appearanceWindow().dynamicColor
     val steps = remember(showDynamicColorOption, showBottomBarOption, mode) {
         appearanceSetupSteps(
             showDynamicColor = showDynamicColorOption,
@@ -347,22 +328,6 @@ fun AppearanceSetupScreen(
         }
     }
 
-    // 局部覆盖语言上下文：向导内切语言立即刷新全页与真实预览文案，不触发 Activity 重建也不污染原偏好
-    val previewContext = remember(baseContext, baseConfiguration, draft.appLanguage) {
-        val targetLocale = localeFor(draft.appLanguage)
-        val config = Configuration(baseConfiguration).apply {
-            if (targetLocale != null) {
-                setLocale(targetLocale)
-                setLayoutDirection(targetLocale)
-            } else {
-                val systemLocales = Resources.getSystem().configuration.locales
-                setLocales(systemLocales)
-                if (!systemLocales.isEmpty) setLayoutDirection(systemLocales[0])
-            }
-        }
-        baseContext.createConfigurationContext(config)
-    }
-
     val currentPage = pagerState.currentPage.coerceIn(0, steps.lastIndex)
     val isFirstPage = currentPage == 0
     val isLastPage = currentPage == steps.lastIndex
@@ -379,12 +344,8 @@ fun AppearanceSetupScreen(
         }
     }
 
-    CompositionLocalProvider(
-        LocalContext provides previewContext,
-        LocalResources provides previewContext.resources,
-        LocalConfiguration provides previewContext.resources.configuration,
-    ) {
-        PixivReaderTheme(
+    AppearanceLanguage(draft.appLanguage) {
+        AppearanceTheme(
             darkTheme = draftIsDark,
             dynamicColor = draft.dynamicColor,
         ) {
@@ -807,53 +768,51 @@ private fun LanguageStepPage(
                     .clearAndSetSemantics {},
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
-                IsolatedPreviewScope {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = Spacing.md, end = Spacing.md, top = Spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = Spacing.md, end = Spacing.md, top = Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    SectionTitle(
+                        text = stringResource(R.string.appearance_setup_sample_stats_header),
+                        icon = Icons.Filled.Translate,
+                        accent = SettingAccentTeal,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SectionTitle(
-                            text = stringResource(R.string.appearance_setup_sample_stats_header),
-                            icon = Icons.Filled.Translate,
-                            accent = SettingAccentTeal,
+                        FollowPillButton(
+                            isFollowed = false,
+                            onClick = {},
+                            compact = true,
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                            verticalAlignment = Alignment.CenterVertically,
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                         ) {
-                            FollowPillButton(
-                                isFollowed = false,
-                                onClick = {},
+                            TagChip(
+                                text = "#${stringResource(R.string.appearance_setup_sample_tag_scenery)}",
+                                onClick = null,
                                 compact = true,
                             )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
-                                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                            ) {
-                                TagChip(
-                                    text = "#${stringResource(R.string.appearance_setup_sample_tag_scenery)}",
-                                    onClick = null,
-                                    compact = true,
-                                )
-                                TagChip(
-                                    text = "#${stringResource(R.string.appearance_setup_sample_tag_illust)}",
-                                    onClick = null,
-                                    compact = true,
-                                )
-                            }
+                            TagChip(
+                                text = "#${stringResource(R.string.appearance_setup_sample_tag_illust)}",
+                                onClick = null,
+                                compact = true,
+                            )
                         }
                     }
-                    AdaptiveBottomBar(
-                        items = navItems,
-                        selectedRoute = PREVIEW_TAB_HOME,
-                        onSelect = {},
-                        style = bottomNavBarStyle,
-                        applyWindowInsets = false,
-                    )
                 }
+                AdaptiveBottomBar(
+                    items = navItems,
+                    selectedRoute = PREVIEW_TAB_HOME,
+                    onSelect = {},
+                    style = bottomNavBarStyle,
+                    applyWindowInsets = false,
+                )
             }
             Box(
                 modifier = Modifier
@@ -900,7 +859,7 @@ private fun LanguageStepPage(
 private fun ThemeModeStepPage(
     selectedThemeMode: ThemeMode,
     dynamicColor: Boolean,
-    sampleIllust: Illust,
+    sampleIllust: AppearanceSample,
     onSelectThemeMode: (ThemeMode) -> Unit,
 ) {
     WizardStepHeader(
@@ -924,7 +883,7 @@ private fun ThemeModeStepPage(
                 onSelect = { onSelectThemeMode(ThemeMode.LIGHT) },
                 modifier = Modifier.weight(1f),
             ) {
-                PixivReaderTheme(darkTheme = false, dynamicColor = dynamicColor) {
+                AppearanceTheme(darkTheme = false, dynamicColor = dynamicColor) {
                     RealThemeModePreview(illust = sampleIllust)
                 }
             }
@@ -935,7 +894,7 @@ private fun ThemeModeStepPage(
                 onSelect = { onSelectThemeMode(ThemeMode.DARK) },
                 modifier = Modifier.weight(1f),
             ) {
-                PixivReaderTheme(darkTheme = true, dynamicColor = dynamicColor) {
+                AppearanceTheme(darkTheme = true, dynamicColor = dynamicColor) {
                     RealThemeModePreview(illust = sampleIllust)
                 }
             }
@@ -976,7 +935,7 @@ private fun DynamicColorStepPage(
             onSelect = { onSelectDynamicColor(false) },
             modifier = Modifier.weight(1f),
         ) {
-            PixivReaderTheme(darkTheme = darkTheme, dynamicColor = false) {
+            AppearanceTheme(darkTheme = darkTheme, dynamicColor = false) {
                 RealDynamicColorPreview()
             }
         }
@@ -987,7 +946,7 @@ private fun DynamicColorStepPage(
             onSelect = { onSelectDynamicColor(true) },
             modifier = Modifier.weight(1f),
         ) {
-            PixivReaderTheme(darkTheme = darkTheme, dynamicColor = true) {
+            AppearanceTheme(darkTheme = darkTheme, dynamicColor = true) {
                 RealDynamicColorPreview()
             }
         }
@@ -1086,7 +1045,7 @@ private fun BottomNavBarStepPage(
 @Composable
 private fun CardStyleStepPage(
     compactCard: Boolean,
-    sampleIllust: Illust,
+    sampleIllust: AppearanceSample,
     onSelectCompactCard: (Boolean) -> Unit,
 ) {
     WizardStepHeader(
@@ -1138,14 +1097,13 @@ private fun CardStyleStepPage(
 @Composable
 private fun WaterfallColumnsStepPage(
     draft: AppearanceSetupDraft,
-    samples: List<Illust>,
+    samples: List<AppearanceSample>,
     homeContentWidthPx: Int,
     onSelectPortraitColumns: (Int) -> Unit,
     onSelectLandscapeColumns: (Int) -> Unit,
 ) {
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
-        configuration.screenWidthDp > configuration.screenHeightDp
+    val configuration = appearanceWindow()
+    val isLandscape = configuration.landscape
     val selectedColumns = if (isLandscape) draft.waterfallColumnsLandscape else draft.waterfallColumnsPortrait
     val density = LocalDensity.current
     val autoColumns = remember(configuration.screenWidthDp, homeContentWidthPx, density) {
@@ -1225,45 +1183,33 @@ private fun WaterfallColumnsStepPage(
                     )
                     .clearAndSetSemantics {},
             ) {
-                IsolatedPreviewScope {
-                    CompositionLocalProvider(
-                        LocalIllustDisplayConfig provides IllustDisplayConfig(
-                            compactCard = draft.illustCompactCard,
-                        ),
-                    ) {
-                        AnimatedContent(
-                            targetState = effectiveColumns,
-                            transitionSpec = {
-                                fadeIn(motionSpec) togetherWith fadeOut(motionSpec)
-                            },
-                            label = "waterfallColumnsPreview",
-                        ) { columns ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(Spacing.sm),
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                            ) {
-                                repeat(columns) { colIndex ->
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                    ) {
-                                        val first = samples[(colIndex * 2) % samples.size]
-                                        val second = samples[(colIndex * 2 + 1) % samples.size]
-                                        IllustCard(
-                                            illust = first,
-                                            onClick = {},
-                                            onToggleFavorite = {},
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                        IllustCard(
-                                            illust = second,
-                                            onClick = {},
-                                            onToggleFavorite = {},
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                    }
+                CompositionLocalProvider(
+                    LocalIllustDisplayConfig provides IllustDisplayConfig(
+                        compactCard = draft.illustCompactCard,
+                    ),
+                ) {
+                    AnimatedContent(
+                        targetState = effectiveColumns,
+                        transitionSpec = {
+                            fadeIn(motionSpec) togetherWith fadeOut(motionSpec)
+                        },
+                        label = "waterfallColumnsPreview",
+                    ) { columns ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(Spacing.sm),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        ) {
+                            repeat(columns) { colIndex ->
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                ) {
+                                    val first = samples[(colIndex * 2) % samples.size]
+                                    val second = samples[(colIndex * 2 + 1) % samples.size]
+                                    AppearanceCard(first)
+                                    AppearanceCard(second)
                                 }
                             }
                         }
@@ -1352,9 +1298,7 @@ private fun StyleComparisonCard(
                     .clearAndSetSemantics {},
                 contentAlignment = previewContentAlignment,
             ) {
-                IsolatedPreviewScope {
-                    preview()
-                }
+                preview()
             }
             Row(
                 modifier = Modifier
@@ -1523,20 +1467,11 @@ private fun SelectedCheckBadge(visible: Boolean) {
     }
 }
 
-/** 隔离全局长按菜单、屏蔽名单、收藏快照与 hero 边界，避免设置页进入向导时真实卡片被用户屏蔽/收藏态干扰。 */
 @Composable
-private fun IsolatedPreviewScope(content: @Composable () -> Unit) {
+private fun RealThemeModePreview(illust: AppearanceSample) {
     CompositionLocalProvider(
-        LocalCardActionsHost provides null,
-        LocalFavoriteState provides null,
-        LocalHeroMorphEnabled provides false,
-        content = content,
-    )
-}
-
-@Composable
-private fun RealThemeModePreview(illust: Illust) {
-    CompositionLocalProvider(
+        // 嵌套主题预览不能沿用外层浅色页面的标题颜色。
+        LocalContentColor provides MaterialTheme.colorScheme.onSurface,
         LocalIllustDisplayConfig provides IllustDisplayConfig(compactCard = false),
     ) {
         Box(
@@ -1545,13 +1480,7 @@ private fun RealThemeModePreview(illust: Illust) {
                 .background(MaterialTheme.colorScheme.surface)
                 .padding(Spacing.sm),
         ) {
-            IllustCard(
-                illust = illust,
-                onClick = {},
-                onToggleFavorite = {},
-                onTagClick = {},
-                modifier = Modifier.fillMaxWidth(),
-            )
+            AppearanceCard(illust, clickableTags = true)
         }
     }
 }
@@ -1683,7 +1612,7 @@ private fun BoxScope.RealBottomNavPreview(
 
 @Composable
 private fun RealIllustCardPreview(
-    illust: Illust,
+    illust: AppearanceSample,
     compact: Boolean,
 ) {
     CompositionLocalProvider(
@@ -1695,12 +1624,7 @@ private fun RealIllustCardPreview(
                 .background(MaterialTheme.colorScheme.surface)
                 .padding(Spacing.sm),
         ) {
-            IllustCard(
-                illust = illust,
-                onClick = {},
-                onToggleFavorite = {},
-                modifier = Modifier.fillMaxWidth(),
-            )
+            AppearanceCard(illust)
         }
     }
 }
@@ -1710,147 +1634,6 @@ private const val PREVIEW_TAB_WORKS = "preview_works"
 private const val PREVIEW_TAB_NOVEL = "preview_novel"
 private const val PREVIEW_TAB_FOLLOW = "preview_follow"
 private const val PREVIEW_TAB_ME = "preview_me"
-
-/** Coil 2 ResourceUriFetcher 要求的 `android.resource://<package>/<resId>` 数值资源 URI。 */
-internal fun localDrawableResourceUri(packageName: String, @DrawableRes resId: Int): String =
-    "android.resource://$packageName/$resId"
-
-private fun Context.drawableUri(@DrawableRes resId: Int): String =
-    localDrawableResourceUri(packageName, resId)
-
-@Composable
-private fun rememberThemeSampleIllust(): Illust {
-    val context = LocalContext.current
-    val title = stringResource(R.string.appearance_setup_sample_theme_title)
-    val author = stringResource(R.string.appearance_setup_sample_theme_author)
-    val tagScenery = stringResource(R.string.appearance_setup_sample_tag_scenery)
-    val tagIllust = stringResource(R.string.appearance_setup_sample_tag_illust)
-    val coverUri = remember(context) { context.drawableUri(R.drawable.preview_illust_dawn) }
-    return remember(title, author, tagScenery, tagIllust, coverUri) {
-        Illust(
-            id = -101L,
-            title = title,
-            type = "illust",
-            image_urls = ImageUrls(medium = coverUri, large = coverUri),
-            user = User(id = -101L, name = author),
-            tags = listOf(Tag(name = tagScenery), Tag(name = tagIllust)),
-            page_count = 1,
-            width = 400,
-            height = 280,
-            total_bookmarks = 860,
-            is_bookmarked = false,
-        )
-    }
-}
-
-@Composable
-private fun rememberCardSampleIllust(): Illust {
-    val context = LocalContext.current
-    val title = stringResource(R.string.appearance_setup_sample_card_title)
-    val author = stringResource(R.string.appearance_setup_sample_card_author)
-    val coverUri = remember(context) { context.drawableUri(R.drawable.preview_illust_starlight) }
-    return remember(title, author, coverUri) {
-        Illust(
-            id = -102L,
-            title = title,
-            type = "illust",
-            image_urls = ImageUrls(medium = coverUri, large = coverUri),
-            user = User(id = -102L, name = author),
-            page_count = 3,
-            width = 400,
-            height = 340,
-            total_bookmarks = 1280,
-            is_bookmarked = true,
-        )
-    }
-}
-
-@Composable
-private fun rememberWaterfallSampleIllusts(): List<Illust> {
-    val context = LocalContext.current
-    val title1 = stringResource(R.string.appearance_setup_sample_theme_title)
-    val author1 = stringResource(R.string.appearance_setup_sample_theme_author)
-    val title2 = stringResource(R.string.appearance_setup_sample_card_title)
-    val author2 = stringResource(R.string.appearance_setup_sample_card_author)
-    val dawnUri = remember(context) { context.drawableUri(R.drawable.preview_illust_dawn) }
-    val starUri = remember(context) { context.drawableUri(R.drawable.preview_illust_starlight) }
-    return remember(title1, author1, title2, author2, dawnUri, starUri) {
-        listOf(
-            Illust(
-                id = -201L,
-                title = title2,
-                type = "illust",
-                image_urls = ImageUrls(medium = starUri, large = starUri),
-                user = User(id = -201L, name = author2),
-                page_count = 3,
-                width = 320,
-                height = 400,
-                total_bookmarks = 1280,
-                is_bookmarked = true,
-            ),
-            Illust(
-                id = -202L,
-                title = title1,
-                type = "illust",
-                image_urls = ImageUrls(medium = dawnUri, large = dawnUri),
-                user = User(id = -202L, name = author1),
-                page_count = 1,
-                width = 400,
-                height = 280,
-                total_bookmarks = 860,
-                is_bookmarked = false,
-            ),
-            Illust(
-                id = -203L,
-                title = title1,
-                type = "illust",
-                image_urls = ImageUrls(medium = dawnUri, large = dawnUri),
-                user = User(id = -203L, name = author1),
-                page_count = 2,
-                width = 360,
-                height = 320,
-                total_bookmarks = 640,
-                is_bookmarked = false,
-            ),
-            Illust(
-                id = -204L,
-                title = title2,
-                type = "illust",
-                image_urls = ImageUrls(medium = starUri, large = starUri),
-                user = User(id = -204L, name = author2),
-                page_count = 1,
-                width = 340,
-                height = 420,
-                total_bookmarks = 1520,
-                is_bookmarked = true,
-            ),
-            Illust(
-                id = -205L,
-                title = title2,
-                type = "illust",
-                image_urls = ImageUrls(medium = starUri, large = starUri),
-                user = User(id = -205L, name = author2),
-                page_count = 4,
-                width = 380,
-                height = 300,
-                total_bookmarks = 920,
-                is_bookmarked = false,
-            ),
-            Illust(
-                id = -206L,
-                title = title1,
-                type = "illust",
-                image_urls = ImageUrls(medium = dawnUri, large = dawnUri),
-                user = User(id = -206L, name = author1),
-                page_count = 1,
-                width = 320,
-                height = 380,
-                total_bookmarks = 730,
-                is_bookmarked = true,
-            ),
-        )
-    }
-}
 
 @Composable
 private fun rememberPreviewNavItems(): List<AdaptiveNavItem> {

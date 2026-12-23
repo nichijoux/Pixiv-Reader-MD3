@@ -6,6 +6,8 @@
 
 **[English](./README-en.md) | 简体中文**
 
+[Windows 与 Linux 桌面测试版](./multiplatform/README.md) 复用平板布局，可独立构建和运行。下方功能表与 APK 发布说明适用于 Android。
+
 > 🌐 **在线发布页**：<https://nichijoux.github.io/Pixiv-Reader-MD3/> —— APK 下载、安装方法与多端界面预览。
 
 > ⚠️ 本项目为**非官方**第三方客户端，与 Pixiv Inc. 无关。所有插画、漫画、小说作品版权归原作者或 Pixiv 所有。使用本应用产生的账号风险（如 Pixiv 对第三方客户端的风控、OAuth 登录限制等）由使用者自行承担，请遵守 Pixiv 服务条款。

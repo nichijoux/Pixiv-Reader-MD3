@@ -11,11 +11,8 @@ import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.model.toPages
 import com.pixiv.reader.core.network.session.PixivRepository
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -90,48 +87,12 @@ class DownloadRepository @Inject constructor(
     }
 }
 
-data class DownloadLinks(val workCount: Int, val urls: List<String>)
-
 internal suspend fun resolveDownloadLinks(
     targets: List<DownloadEntryEntity>,
     fetch: suspend (DownloadEntryEntity) -> List<String?>,
-): DownloadLinks {
-    val urls = LinkedHashSet<String>()
-    val works = HashSet<Long>()
-    val fetched = mutableMapOf<Pair<String, Long>, List<String?>>()
-    for (entry in targets) {
-        currentCoroutineContext().ensureActive()
-        if (entry.targetId <= 0L || (entry.targetType != "illust" && entry.targetType != "ugoira")) continue
-        val snapshot = try {
-            entry.exportSnapshot()
-        } catch (_: RuntimeException) {
-            // 解析失败时无法确定是整作还是单页，不能补成整作。
-            continue
-        }
-        val resolved = snapshot.urls.ifEmpty {
-            val pages = fetched.getOrPut(entry.targetType to entry.targetId) {
-                try {
-                    fetch(entry)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    emptyList()
-                }
-            }
-            pages.selectLinks(snapshot.pageIndex)
-        }
-        if (resolved.isEmpty()) {
-            if (snapshot.pageIndex != null) continue
-            urls.add(entry.coverUrl?.takeIf(String::isNotBlank) ?: "https://www.pixiv.net/artworks/${entry.targetId}")
-        } else {
-            urls.addAll(resolved)
-        }
-        works.add(entry.targetId)
-    }
-    return DownloadLinks(works.size, urls.toList())
-}
-
-private data class ExportSnapshot(val pageIndex: Int?, val urls: List<String>)
+): DownloadLinks = resolveOriginalLinks(
+    targets, { it.targetId }, { it.targetType }, { it.coverUrl }, { it.exportSnapshot() }, fetch,
+)
 
 private fun DownloadEntryEntity.exportSnapshot(): ExportSnapshot {
     val json = payloadJson ?: return ExportSnapshot(null, emptyList())
@@ -146,8 +107,3 @@ private fun DownloadEntryEntity.exportSnapshot(): ExportSnapshot {
     val pages = originals.map { it.takeIf { url -> url.isJsonPrimitive && url.asJsonPrimitive.isString }?.asString }
     return ExportSnapshot(page, pages.selectLinks(page))
 }
-
-private fun List<String?>.selectLinks(pageIndex: Int?): List<String> =
-    (if (pageIndex == null) this else listOf(getOrNull(pageIndex)))
-        .filterNotNull()
-        .filter { it.isNotBlank() && '\n' !in it && '\r' !in it }

@@ -1,6 +1,5 @@
 package com.pixiv.reader.core.ui.component.layout
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -32,13 +30,6 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
-
-data class BottomBarPanelAction(
-    val icon: ImageVector,
-    @StringRes val labelRes: Int,
-    val enabled: Boolean = true,
-    val content: @Composable (enabled: Boolean, dismiss: () -> Unit) -> Unit,
-)
 
 @Stable
 class BottomBarPanelState {

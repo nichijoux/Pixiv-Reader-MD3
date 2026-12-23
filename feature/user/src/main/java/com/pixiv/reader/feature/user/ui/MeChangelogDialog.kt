@@ -29,8 +29,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.network.update.ReleaseHistory
+import com.pixiv.reader.core.network.update.ReleaseArchive
 import com.pixiv.reader.core.network.update.ReleaseNote
+import com.pixiv.reader.core.network.update.releaseNotesBetween
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
@@ -40,11 +41,10 @@ import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentGreen
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
-import com.pixiv.reader.feature.user.state.OfflineChangelog
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun MeChangelogDialog(changelog: OfflineChangelog?, onDismiss: () -> Unit) {
+internal fun MeChangelogDialog(changelog: ReleaseArchive?, onDismiss: () -> Unit) {
     var fromTag by rememberSaveable { mutableStateOf<String?>(null) }
     var targetTag by rememberSaveable { mutableStateOf<String?>(null) }
     ConfirmDialog(
@@ -78,7 +78,7 @@ internal fun MeChangelogDialog(changelog: OfflineChangelog?, onDismiss: () -> Un
                 val from = all.getOrNull(fromIndex)?.tag?.takeIf { fromIndex > targetIndex }
                 val target = all[targetIndex].tag
                 val entries = remember(all, from, target) {
-                    if (from == null) all else ReleaseHistory.between(all, from, target)
+                    if (from == null) all else releaseNotesBetween(all, from, target)
                 }
                 ReleaseHistoryList(entries = entries, modifier = body, fromVersion = from) {
                     if (all.size > 1) {

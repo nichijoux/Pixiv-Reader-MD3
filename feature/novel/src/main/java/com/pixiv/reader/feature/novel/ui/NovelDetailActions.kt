@@ -1,28 +1,17 @@
 package com.pixiv.reader.feature.novel.ui
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.ModeComment
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsNone
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.common.ExportState
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.ui.R as CoreUiR
 import com.pixiv.reader.core.ui.component.detail.rememberFavoriteBounceScale
@@ -33,50 +22,8 @@ import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
-import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.extendedColors
 import com.pixiv.reader.feature.novel.R
-
-@Composable
-internal fun NovelActions(
-    exportState: ExportState,
-    onRead: () -> Unit,
-    progressPercentage: Int? = null,
-) {
-    Column(modifier = Modifier.padding(Spacing.lg)) {
-        val pct = progressPercentage?.takeIf { it in 1..99 }
-        val readLabel = if (pct != null) {
-            stringResource(R.string.novel_continue_reading_pct, pct)
-        } else {
-            stringResource(R.string.novel_start_reading)
-        }
-        Button(
-            onClick = onRead, modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-        ) {
-            Icon(
-                Icons.Filled.AutoStories,
-                contentDescription = null,
-                modifier = Modifier.size(Sizes.s18)
-            )
-            Text(
-                text = readLabel,
-                style = novelReadButtonStyle(),
-                modifier = Modifier.padding(start = Spacing.xsPlus),
-            )
-        }
-        if (exportState is ExportState.Running && exportState.status.isNotBlank()) {
-            Text(
-                text = exportState.status,
-                style = novelMetaStyle(),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(top = Spacing.sm),
-            )
-        }
-    }
-}
 
 /** 私密收藏经长按菜单设置。 */
 enum class BookmarkPrivacy {
@@ -103,6 +50,7 @@ internal fun NovelActionBar(
     style: BottomNavBarStyle = LocalBottomNavBarStyle.current,
     navigationBarInset: Boolean = true,
     modifier: Modifier = Modifier,
+    onDownloadLongClick: (() -> Unit)? = null,
 ) {
     val favoriteScale = rememberFavoriteBounceScale(novelId, privacy != BookmarkPrivacy.NONE)
     val favoriteTint = MaterialTheme.extendedColors.favorite
@@ -153,6 +101,7 @@ internal fun NovelActionBar(
                 accent = SettingAccentBlue,
                 tourTarget = AppTourTarget.NOVEL_DETAIL_DOWNLOAD,
                 onClick = onDownload,
+                onLongClick = onDownloadLongClick,
             ),
         )
         add(

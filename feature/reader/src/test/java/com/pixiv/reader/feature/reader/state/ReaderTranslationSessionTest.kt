@@ -2,6 +2,7 @@ package com.pixiv.reader.feature.reader.state
 
 import com.pixiv.reader.core.network.translate.TranslationProvider
 import com.pixiv.reader.core.network.translate.TranslationSettings
+import com.pixiv.reader.core.network.translate.effectiveTargetLang
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.feature.reader.data.readerTranslationSegments

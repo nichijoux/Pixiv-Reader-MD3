@@ -21,12 +21,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-enum class ComicRankingMode {
-    WEEKLY,
-
-    POPULARITY,
-}
-
 data class ComicTopData(
     val banners: List<ComicBanner> = emptyList(),
     val recentWorks: List<ComicWorkSummary> = emptyList(),

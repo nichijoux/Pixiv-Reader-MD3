@@ -55,7 +55,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.pixiv.reader.core.common.parse.PixivLink
 import com.pixiv.reader.core.common.parse.PixivLinkType
-import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.common.parse.parseNumericId
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -76,7 +75,8 @@ data class CommandAction(
  * 支持指令检索、Pixiv URL 自动识别直达、纯数字 ID 作品/画师直达与关键词搜索。
  */
 @Composable
-fun CommandPaletteDialog(
+fun CommandPaletteContent(
+    parseLink: (String) -> PixivLink?,
     actions: List<CommandAction>,
     onDismiss: () -> Unit,
     onOpenIllust: (Long) -> Unit,
@@ -92,7 +92,7 @@ fun CommandPaletteDialog(
 
     val trimmed = query.trim()
     val parsedLink = remember(trimmed) {
-        if (trimmed.isEmpty()) null else PixivUrlParser.parse(trimmed)
+        if (trimmed.isEmpty()) null else parseLink(trimmed)
     }
     val numericId = remember(trimmed) {
         if (parsedLink != null) null else parseNumericId(trimmed)

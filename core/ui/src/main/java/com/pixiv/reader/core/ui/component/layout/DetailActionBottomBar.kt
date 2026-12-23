@@ -28,13 +28,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
+import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -280,7 +281,7 @@ private fun DetailBottomActionItem(
     }
 
     val longClickHint = if (action.onLongClick != null) {
-        stringResource(com.pixiv.reader.core.ui.R.string.detail_long_press_hint)
+        stringResource(R.string.detail_long_press_hint)
     } else {
         null
     }

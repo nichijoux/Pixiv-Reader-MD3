@@ -1,9 +1,10 @@
 package com.pixiv.reader.feature.reader.ui
 
+import android.util.Log
 import android.view.KeyEvent as AndroidKeyEvent
-import androidx.activity.compose.LocalActivity
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -16,20 +17,13 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -37,14 +31,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Brightness6
-import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -58,33 +47,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -92,107 +56,44 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.input.ConfirmDialog
-import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
-import com.pixiv.reader.core.ui.component.feedback.GestureHintCard
-import com.pixiv.reader.core.ui.component.feedback.GestureHintItem
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
-import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
-import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.ImageScrim
-import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyDispatcher
+import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.SystemBarsEffect
 import com.pixiv.reader.feature.reader.R
-import com.pixiv.reader.feature.reader.state.ReaderFontSizeRange
 import com.pixiv.reader.feature.reader.state.ReaderLoadState
 import com.pixiv.reader.feature.reader.state.ReaderPanel
-import com.pixiv.reader.feature.reader.state.ReaderTapZone
-import com.pixiv.reader.feature.reader.state.ReaderViewModel
 import com.pixiv.reader.feature.reader.state.ReaderSpread
+import com.pixiv.reader.feature.reader.state.ReaderViewModel
+import com.pixiv.reader.feature.reader.state.indexForChar
 import com.pixiv.reader.feature.reader.state.rememberReaderFontFamily
 import com.pixiv.reader.feature.reader.state.rememberReaderTextStyle
-import com.pixiv.reader.feature.reader.state.readerTapZone
-import com.pixiv.reader.feature.reader.state.indexForChar
 import com.pixiv.reader.feature.reader.state.toggle
 import java.io.File
-import kotlin.math.abs
-import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-/**
- * 快速轻点检测：无移动且在长按阈值内抬起才回调。
- * 不消费 down/move 且 requireUnconsumed=false：下层 Pager/LazyColumn/卷页消费的移动仍可见，
- * 翻页/滚动手势的松手 up 才不会被误判为轻点（「滑动误触工具栏」的根因）。
- */
-private fun Modifier.quickTap(onTap: (Offset, Size) -> Unit): Modifier = composed {
-    val currentTap by rememberUpdatedState(onTap)
-    pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            var tapPosition = Offset.Zero
-            var tapped = false
-            while (true) {
-                // awaitPointerEvent 默认 Main pass：下层 Pager/LazyColumn/卷页 消费的移动事件仍可见，
-                // 翻页/滚动手势的松手 up 不会因消费被跳过 → 配合下方移动判定取消误判点击
-                val event = awaitPointerEvent()
-                if (event.changes.size > 1) break
-                val change = event.changes.firstOrNull { it.id == down.id } ?: continue
-                if (change.changedToUpIgnoreConsumed()) {
-                    // 抬起：按住时长 < 长按阈值 且 无移动 → 快速点击
-                    if (change.uptimeMillis - down.uptimeMillis <
-                        viewConfiguration.longPressTimeoutMillis
-                    ) {
-                        tapPosition = down.position
-                        tapped = true
-                    }
-                    break
-                }
-                // 移动超 slop = 拖动（含长按后拖动）→ 取消点击，事件留给下层滚动
-                if (change.positionChanged() &&
-                    (change.position - down.position).getDistance() >
-                    viewConfiguration.touchSlop
-                ) {
-                    break
-                }
-            }
-            if (tapped) {
-                currentTap(tapPosition, Size(size.width.toFloat(), size.height.toFloat()))
-            }
-        }
-    }
-}
-
-/**
- * 触控井字九宫格（quickTap 之上，分区判定与仿真模式共用 [readerTapZone]）：中间格切换工具栏；
- * 其余 8 格同样沿中间对称轴平分为左右两半——工具栏显示时点击关闭（避免误翻页），隐藏时
- * 左半区翻上一页、右半区翻下一页（滑动模式无翻页，仅关闭工具栏）。
- */
-private fun Modifier.tapZones(
-    isBarsVisible: () -> Boolean,
-    onToggleBars: () -> Unit,
-    onCloseBars: () -> Unit,
-    onPrevPage: () -> Unit,
-    onNextPage: () -> Unit,
-): Modifier = quickTap { offset, containerSize ->
-    // 中间格切换工具栏；左右半区翻页/关闭
-    when (readerTapZone(offset.x, offset.y, containerSize.width, containerSize.height)) {
-        ReaderTapZone.CENTER -> onToggleBars()
-        ReaderTapZone.LEFT -> if (isBarsVisible()) onCloseBars() else onPrevPage()
-        ReaderTapZone.RIGHT -> if (isBarsVisible()) onCloseBars() else onNextPage()
-    }
-}
 
 private class ReaderBrightness(val original: Float) {
     val levels = linkedMapOf<Any, Float>()
@@ -361,7 +262,6 @@ fun ReaderRoute(
             applyBrightness(state.levels.values.last())
         }
     }
-    val haptic = rememberHapticCue()
 
     val readerScope = rememberCoroutineScope()
     val volumeKeyDispatcher = LocalVolumeKeyDispatcher.current
@@ -397,18 +297,6 @@ fun ReaderRoute(
 
     val currentTurnPrev by rememberUpdatedState(turnPrevPage)
     val currentTurnNext by rememberUpdatedState(turnNextPage)
-
-    var gestureHud by remember { mutableStateOf<Pair<ImageVector, String>?>(null) }
-    var gestureHudActive by remember { mutableStateOf(false) }
-    LaunchedEffect(gestureHud, gestureHudActive) {
-        if (gestureHud != null && !gestureHudActive) {
-            delay(800)
-            gestureHud = null
-        }
-    }
-    val currentManualBrightness by rememberUpdatedState(prefs.manualBrightness)
-    val currentFontSize by rememberUpdatedState(prefs.fontSize)
-    val currentPageMode by rememberUpdatedState(prefs.pageMode)
 
     val tocPanel: @Composable (Boolean, Boolean) -> Unit = { enabled, docked ->
         ReaderTocPanel(
@@ -472,7 +360,9 @@ fun ReaderRoute(
     ) { layout ->
         // 目录停靠时不让浮层遮住正文，正文保留翻页/缩放，轻点中央或返回可收起目录。
         val controlsVisible = barsVisible && !layout.tocDocked
-        val currentBarsVisible by rememberUpdatedState(controlsVisible)
+        val gestures = readerGestureInput(
+            prefs, controlsVisible, viewModel::onFontSizeChange, viewModel::onBrightnessChange,
+        )
         val toggleBars: () -> Unit = {
             if (layout.tocDocked) closePanel() else setBarsVisible(!barsVisible)
         }
@@ -506,82 +396,7 @@ fun ReaderRoute(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                // 左边缘纵滑调亮度（仅翻页/仿真模式防与滚动冲突）+ 双指捏合调字号（全模式可用）
-                .pointerInput(Unit) {
-                    val touchSlop = viewConfiguration.touchSlop
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        val startInLeftEdge = down.position.x < size.width * 0.16f
-                        var totalDx = 0f
-                        var totalDy = 0f
-                        var mode = 0 // 0=未定 1=亮度 2=捏合字号
-                        var dragBrightness = currentManualBrightness.coerceIn(ReaderManualBrightnessRange)
-                        var pinchStartSize = currentFontSize
-                        var pinchScale = 1f
-                        var lastAppliedSize = currentFontSize
-                        try {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val pressed = event.changes.filter { it.pressed }
-                                if (pressed.isEmpty()) break
-                                if (currentBarsVisible) break
-
-                                if (pressed.size >= 2) {
-                                    val zoom = event.calculateZoom()
-                                    if (zoom != 1f) {
-                                        pinchScale *= zoom
-                                        if (mode == 0 && abs(pinchScale - 1f) > 0.04f) {
-                                            mode = 2
-                                            pinchStartSize = currentFontSize
-                                            lastAppliedSize = pinchStartSize
-                                            gestureHudActive = true
-                                        }
-                                        if (mode == 2) {
-                                            event.changes.forEach { it.consume() }
-                                            val next = (pinchStartSize * pinchScale)
-                                                .roundToInt()
-                                                .toFloat()
-                                                .coerceIn(ReaderFontSizeRange.start, ReaderFontSizeRange.endInclusive)
-                                            if (next != lastAppliedSize) {
-                                                lastAppliedSize = next
-                                                haptic(PixivHaptics.HapticCue.SELECT)
-                                                viewModel.onFontSizeChange(next, persist = false)
-                                            }
-                                            gestureHud = Icons.Filled.FormatSize to "${next.roundToInt()} sp"
-                                        }
-                                    }
-                                    continue
-                                }
-
-                                if (mode == 2) break
-                                if (!startInLeftEdge || currentPageMode == ReaderPageMode.SCROLL) continue
-                                val change = pressed.firstOrNull { it.id == down.id } ?: continue
-                                val delta = change.positionChange()
-                                totalDx += delta.x
-                                totalDy += delta.y
-                                if (mode == 0) {
-                                    if (abs(totalDx) > touchSlop && abs(totalDx) >= abs(totalDy)) break
-                                    if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx) * 1.4f) {
-                                        mode = 1
-                                        gestureHudActive = true
-                                    }
-                                }
-                                if (mode == 1) {
-                                    change.consume()
-                                    val step = -delta.y / (size.height * 0.65f).coerceAtLeast(1f)
-                                    dragBrightness = (dragBrightness + step).coerceIn(ReaderManualBrightnessRange)
-                                    viewModel.onBrightnessChange(dragBrightness, persist = false)
-                                    val pct = ((dragBrightness / READER_BRIGHTNESS_MAX_MANUAL) * 100f).roundToInt().coerceIn(5, 100)
-                                    gestureHud = Icons.Filled.Brightness6 to "$pct%"
-                                }
-                            }
-                        } finally {
-                            if (mode == 1) viewModel.onBrightnessChange(dragBrightness, persist = true)
-                            else if (mode == 2) viewModel.onFontSizeChange(lastAppliedSize, persist = true)
-                            if (mode != 0) gestureHudActive = false
-                        }
-                    }
-                }
+                .then(gestures.modifier)
                 // 触控井字九宫格：宽高各三等分，仅中间格点击切换工具栏（唤出/关闭）；
                 // 其余 8 格沿中间对称轴平分左右两半——工具栏显示时点击关闭（避免误翻页），
                 // 隐藏时左半区翻上一页、右半区翻下一页（滑动模式无翻页，左右半区仅关闭工具栏）；
@@ -658,6 +473,7 @@ fun ReaderRoute(
                                 val chapter = rememberChapterLayout(
                                     doc, restoreOffset, baseStyle, prefs.paragraphSpacing,
                                     contentWidth, pageHeight, layout.columns, scrolling,
+                                    onFailure = { Log.w("ReaderPaginator", "排版失败", it) },
                                 )
                                 if (chapter == null) {
                                     LoadingBox()
@@ -787,60 +603,16 @@ fun ReaderRoute(
             )
         }
 
-        // 底部信息条（常驻，工具栏弹出时被其覆盖）：左侧章节标题 + 右侧 第 x/y 页
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .height(READER_STATUS_BAR_HEIGHT)
-                .padding(horizontal = Spacing.lg),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = novel?.title.orEmpty(),
-                    style = MaterialTheme.typography.labelMedium,
-                    // 随当前阅读器主题文字色自适应，防止系统浅色时夜间/黑底阅读模式下文字隐形。
-                    color = themeColors.text.copy(alpha = 0.6f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (pageInfo.second > 0) {
-                    Text(
-                        text = "${pageInfo.first + 1} / ${pageInfo.second}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = themeColors.text.copy(alpha = 0.6f),
-                        modifier = Modifier.padding(start = Spacing.md),
-                    )
-                }
-            }
-        }
+        ReaderStatusBar(novel?.title.orEmpty(), pageInfo, themeColors)
 
-        // padding 不允许负值，必须使用无过冲的 effectsSpec 并兜底非负，避免收起工具栏时弹簧过冲闪退。
-        val translationBottomPadding by animateDpAsState(
-            targetValue = if (controlsVisible) READER_BAR_HEIGHT + Spacing.lg else 0.dp,
-            animationSpec = chromeMotion.fastEffectsSpec(),
-            label = "readerTranslationPadding",
+        ReaderTranslationLayer(
+            translation, themeColors, prefs.fontSize,
+            visible = readyState != null && activePanel == null,
+            controlsVisible = controlsVisible,
+            onMove = { if (it < 0) viewModel.previousTranslation() else viewModel.nextTranslation() },
+            onRetry = viewModel::retryTranslation,
+            onClose = viewModel::stopTranslation,
         )
-        AnimatedVisibility(
-            visible = translation.enabled && readyState != null && activePanel == null,
-            enter = slideInVertically(chromeMotion.fastEffectsSpec<IntOffset>()) { it / 2 } + fadeIn(chromeMotion.fastEffectsSpec()),
-            exit = slideOutVertically(chromeMotion.fastEffectsSpec<IntOffset>()) { it / 2 } + fadeOut(chromeMotion.fastEffectsSpec()),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = translationBottomPadding.coerceAtLeast(0.dp)),
-        ) {
-            ReaderTranslationPanel(
-                state = translation,
-                colors = themeColors,
-                fontSize = prefs.fontSize,
-                onPrevious = viewModel::previousTranslation,
-                onNext = viewModel::nextTranslation,
-                onRetry = viewModel::retryTranslation,
-                onClose = viewModel::stopTranslation,
-            )
-        }
 
         // 底栏进度胶囊：翻页/仿真按跨页页码显示与跳转，滚动模式按全章百分比跳字符
         val progressFraction = if (prefs.pageMode != ReaderPageMode.SCROLL && pageInfo.second > 0) {
@@ -936,26 +708,7 @@ fun ReaderRoute(
             )
         }
 
-        AnimatedVisibility(
-            visible = gestureHud != null,
-            enter = fadeIn(chromeMotion.fastEffectsSpec()),
-            exit = fadeOut(chromeMotion.fastEffectsSpec()),
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            gestureHud?.let { (icon, text) ->
-                Row(
-                    modifier = Modifier
-                        .clip(AppShapes.pill)
-                        .background(ImageScrim)
-                        .padding(horizontal = Spacing.lg, vertical = Spacing.smPlus),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                ) {
-                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(Sizes.s20))
-                    Text(text, style = MaterialTheme.typography.titleSmall, color = Color.White)
-                }
-            }
-        }
+        ReaderGestureHud(gestures)
 
         val showGestureHint = !gestureHintComplete && !translation.enabled &&
             readyState != null &&
@@ -963,26 +716,7 @@ fun ReaderRoute(
             activePanel == null &&
             !confirmClearFont &&
             !barsVisible
-        val gestureHints = remember(prefs.pageMode, prefs.volumeKeyPaging) {
-            buildReaderGestureHints(prefs.pageMode, prefs.volumeKeyPaging)
-        }.map { kind ->
-            GestureHintItem(icon = kind.icon, text = stringResource(kind.textRes))
-        }
-        GestureHintCard(
-            visible = showGestureHint,
-            title = stringResource(R.string.reader_hint_title),
-            items = gestureHints,
-            onDismiss = viewModel::dismissGestureHint,
-            containerColor = themeColors.topBar,
-            contentColor = themeColors.text,
-            secondaryContentColor = themeColors.secondary,
-            accentColor = themeColors.text,
-            borderColor = themeColors.divider,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = Spacing.xl),
-        )
+        ReaderGestureHints(showGestureHint, prefs, themeColors, viewModel::dismissGestureHint)
 
         val notificationBottomPadding by animateDpAsState(
             targetValue = when {

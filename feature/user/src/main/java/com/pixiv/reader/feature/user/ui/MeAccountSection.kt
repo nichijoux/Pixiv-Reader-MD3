@@ -13,8 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.SwitchAccount
-import com.pixiv.api.model.User
-import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +30,7 @@ import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.pressScale
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -39,7 +38,7 @@ import com.pixiv.reader.feature.user.R
 
 @Composable
 internal fun MeAccountSection(
-    accounts: List<User>,
+    accounts: List<Pair<Long, String>>,
     onSwitch: (Long) -> Unit,
     onAdd: () -> Unit,
     profile: ProfileHeaderData,
@@ -113,14 +112,14 @@ internal fun MeAccountSection(
                 MeArrowTrailing()
             }
         }
-        accounts.forEach { user ->
+        accounts.forEach { (id, name) ->
             MeRow(
                 icon = Icons.Filled.SwitchAccount,
-                title = stringResource(R.string.me_switch_account, user.name ?: user.account.orEmpty()),
-                subtitle = user.id.toString(),
+                title = stringResource(R.string.me_switch_account, name),
+                subtitle = id.toString(),
                 accent = SettingAccentBlue,
                 trailing = { MeArrowTrailing() },
-                onClick = { onSwitch(user.id) },
+                onClick = { onSwitch(id) },
             )
         }
         MeRow(

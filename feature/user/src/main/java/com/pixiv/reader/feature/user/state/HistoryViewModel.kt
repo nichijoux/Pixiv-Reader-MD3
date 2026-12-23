@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.user.state
 
-import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
@@ -14,13 +13,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-
-/** 历史类型筛选（作品 / 小说 / 用户；作品段涵盖插画/漫画/动图）。 */
-enum class HistoryFilter(val targetType: String, @param:StringRes val labelRes: Int) {
-    ILLUST("illust", R.string.user_label_works),
-    NOVEL("novel", R.string.user_label_novels),
-    USER("user", R.string.history_filter_user),
-}
 
 @HiltViewModel
 class HistoryViewModel @Inject constructor(

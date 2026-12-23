@@ -1,19 +1,18 @@
 package com.pixiv.reader.feature.bookmark
 
-import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.BookmarkTag
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.MessageType
+import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.download.IllustDownloadEnqueuer
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.ui.R as UiR
+import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.ui.state.PagedState
-import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -23,7 +22,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import com.pixiv.reader.core.common.R as CoreR
 
 internal suspend fun unbookmarkIllusts(
     ids: Set<Long>,
@@ -47,16 +45,6 @@ internal suspend fun editBookmarksBatch(
         if (ok) succeeded++
     }
     return succeeded
-}
-
-enum class BookmarkType(@param:StringRes val labelRes: Int) {
-    ILLUST(R.string.bookmark_type_illust),
-    NOVEL(R.string.bookmark_type_novel),
-}
-
-enum class BookmarkRestrict(val apiValue: String, @param:StringRes val labelRes: Int) {
-    PUBLIC("public", UiR.string.bookmark_restrict_public),
-    PRIVATE("private", UiR.string.bookmark_restrict_private),
 }
 
 /**

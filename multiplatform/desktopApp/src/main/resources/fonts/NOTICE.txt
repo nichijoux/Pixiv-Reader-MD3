@@ -1,0 +1,14 @@
+Roboto variable font, from the Android Open Source Project
+https://android.googlesource.com/platform/external/roboto-fonts/+/refs/heads/main/Roboto-Regular.ttf
+Upstream Git blob f608454f8b49ecf912559c10db9e0817b7909c47
+SHA-256 9ca9debb09459bf4e3e7f826f5cd0f35f253902b85684921fce2ba3f28dd0f50
+
+The font is bundled without modification. See LICENSE.txt for the Apache License, Version 2.0.
+
+Noto Sans CJK variable collection, from the Android Open Source Project
+(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+https://android.googlesource.com/platform/external/noto-fonts/+/refs/heads/main/notosanscjk/NotoSansCJK-wght-400-900.otf.ttc
+Upstream Git blob 9d566366d8a50ecdea805a9658a6b3b69e795025
+SHA-256 3e7e5afaac2c6d872592d76abedac03a51c6f0fc42d11e311ff2816a6c368afe
+
+The font is bundled without modification. See OFL.txt for the SIL Open Font License, Version 1.1.

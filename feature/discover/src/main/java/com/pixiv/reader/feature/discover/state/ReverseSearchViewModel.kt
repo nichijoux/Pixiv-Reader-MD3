@@ -22,13 +22,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-sealed interface ReverseSearchError {
-    data object RateLimited : ReverseSearchError
-    data object InvalidApiKey : ReverseSearchError
-    data object EmptyImage : ReverseSearchError
-    data class Generic(val detail: String) : ReverseSearchError
-}
-
 @HiltViewModel
 class ReverseSearchViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,

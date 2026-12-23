@@ -25,13 +25,13 @@ class FanboxHeaderInterceptor : Interceptor {
     companion object {
         const val FANBOX_ORIGIN = "https://www.fanbox.cc"
 
-        const val FANBOX_URL = "https://www.fanbox.cc/"
+        const val FANBOX_URL = FANBOX_WEB_URL
 
         /**
          * 必须走 `www.fanbox.cc/login` 触发 302 携带官方 SSO 回调；手工拼 `return_to` 会跳过凭证换发，
          * 导致仅种游客 FANBOXSESSID、接口仍 401。
          */
-        const val FANBOX_LOGIN_URL = "https://www.fanbox.cc/login"
+        const val FANBOX_LOGIN_URL = "${FANBOX_WEB_URL}login"
 
         const val SESSION_COOKIE = "FANBOXSESSID"
 

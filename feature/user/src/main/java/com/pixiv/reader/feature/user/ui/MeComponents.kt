@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.user.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -47,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
@@ -287,7 +287,7 @@ internal fun <T> MeSegmentedRow(
     icon: ImageVector,
     title: String,
     selected: T,
-    options: List<Pair<T, Int>>,
+    options: List<Pair<T, UiStringId>>,
     accent: Color = Color.Unspecified,
     subtitle: String? = null,
     onSelect: (T) -> Unit,
@@ -312,7 +312,7 @@ internal fun <T> MeDropdownRow(
     icon: ImageVector,
     title: String,
     currentValue: String,
-    options: List<Pair<T, Int>>,
+    options: List<Pair<T, UiStringId>>,
     accent: Color = Color.Unspecified,
     subtitle: String? = null,
     onSelect: (T) -> Unit,
@@ -376,11 +376,6 @@ internal fun <T> MeDropdownRow(
 }
 
 internal enum class MeDraftFeedbackKind { INFO, SUCCESS, ERROR }
-
-internal data class MeDraftFeedback(
-    @param:StringRes val messageRes: Int,
-    val kind: MeDraftFeedbackKind,
-)
 
 /** 网络与翻译页共用的二级表单容器（置于 `MeGroupCard` 内形成柔和嵌套层）。 */
 @Composable
@@ -510,6 +505,7 @@ internal fun MeSwitchRow(
     subtitle: String?,
     checked: Boolean,
     accent: Color = Color.Unspecified,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val haptic = rememberHapticCue()
@@ -521,12 +517,13 @@ internal fun MeSwitchRow(
         trailing = {
             Switch(
                 checked = checked,
+                enabled = enabled,
                 onCheckedChange = {
                     haptic(PixivHaptics.HapticCue.TOGGLE)
                     onCheckedChange(it)
                 },
             )
         },
-        onClick = { onCheckedChange(!checked) },
+        onClick = if (enabled) ({ onCheckedChange(!checked) }) else null,
     )
 }

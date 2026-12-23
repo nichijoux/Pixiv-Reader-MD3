@@ -51,23 +51,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.Comment
+import com.pixiv.api.model.Stamp
 import com.pixiv.reader.core.comment.R
 import com.pixiv.reader.core.comment.state.CommentSortOrder
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
-import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
 import com.pixiv.reader.core.ui.R as UiR
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
-import com.pixiv.reader.core.ui.component.feedback.FeedPhase
-import com.pixiv.reader.core.ui.component.feedback.feedPhase
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
+import com.pixiv.reader.core.ui.component.feedback.FeedPhase
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
+import com.pixiv.reader.core.ui.component.feedback.feedPhase
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
 import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.Spacing
 
 /**
  * 评论列表内容块（评论页与排行右栏评论区共用）：不含 Scaffold/TopAppBar，外壳由调用方决定；传入的都是 collect
@@ -89,7 +90,7 @@ fun CommentListContent(
     expandedReplies: Set<Long>,
     draft: String,
     replyTarget: Comment?,
-    stamps: List<com.pixiv.api.model.Stamp>,
+    stamps: List<Stamp>,
     emptyText: String,
     onLoadComments: () -> Unit,
     onLoadMoreComments: () -> Unit,
@@ -110,6 +111,7 @@ fun CommentListContent(
     translatingIds: Set<Long> = emptySet(),
     onTranslateComment: ((Long, String) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     // 切换排序后列表整体翻转，滚回顶部避免视口内容跳变（首组合同样触发一次，无害）
@@ -136,7 +138,7 @@ fun CommentListContent(
     // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
     val motionScheme = MaterialTheme.motionScheme
     val navBarStyle = LocalBottomNavBarStyle.current
-    val inputBarPadding = if (navBarStyle == BottomNavBarStyle.FLOATING_CAPSULE) 84.dp else 76.dp
+    val inputBarPadding = if (readOnly) 0.dp else if (navBarStyle == BottomNavBarStyle.FLOATING_CAPSULE) 84.dp else 76.dp
 
     Box(modifier = modifier.fillMaxSize()) {
         when (feedPhase(
@@ -188,7 +190,7 @@ fun CommentListContent(
                                 comment = comment,
                                 ownUid = ownUid,
                                 onOpenUser = onOpenUser,
-                                onReply = { target -> onReply(target, comment.id) },
+                                onReply = if (readOnly) null else { target -> onReply(target, comment.id) },
                                 onDeleteComment = onDeleteComment,
                                 replies = replies[comment.id].orEmpty(),
                                 repliesLoaded = replies.containsKey(comment.id),
@@ -230,13 +232,13 @@ fun CommentListContent(
             }
         }
         // 底部 overlay：按 LocalBottomNavBarStyle 切换贴边停靠或悬浮胶囊
-        CommentInput(
+        if (!readOnly) CommentInput(
             draft = draft,
             onDraftChange = onDraftChange,
             onPost = onPost,
             stamps = stamps,
-            onStampPick = { stamp -> onStampPick(stamp.stamp_id) },
-            mentionName = replyTarget?.user?.name,
+            onStampPick = { stamp -> onStampPick(stamp.pickerId) },
+            mentionName = replyTarget?.authorName,
             style = navBarStyle,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -252,7 +254,7 @@ private fun CommentRow(
     comment: Comment,
     ownUid: Long,
     onOpenUser: (Long) -> Unit,
-    onReply: (Comment) -> Unit,
+    onReply: ((Comment) -> Unit)?,
     onDeleteComment: ((Long) -> Unit)?,
     replies: List<Comment>,
     repliesLoaded: Boolean,
@@ -266,11 +268,11 @@ private fun CommentRow(
     translatingIds: Set<Long>,
     onTranslateComment: ((Long, String) -> Unit)?,
 ) {
-    val bodyText = comment.comment.orEmpty().trim()
+    val bodyText = comment.bodyText.trim()
     CommentItemRow(
         comment = comment,
-        displayBody = comment.comment.orEmpty(),
-        isMine = ownUid > 0L && comment.user?.id == ownUid,
+        displayBody = comment.bodyText,
+        isMine = ownUid > 0L && comment.authorId == ownUid,
         avatarSize = Sizes.s36,
         contentStartPadding = Spacing.smPlus,
         nameStyle = MaterialTheme.typography.bodyMedium,
@@ -278,7 +280,7 @@ private fun CommentRow(
         actionsTopPadding = Spacing.xsPlus,
         rowModifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.smPlus),
         onOpenUser = onOpenUser,
-        onReply = { onReply(comment) },
+        onReply = onReply?.let { reply -> { reply(comment) } },
         onDelete = onDeleteComment?.let { cb -> { cb(comment.id) } },
         translatedText = translations[comment.id],
         isTranslating = comment.id in translatingIds,
@@ -288,7 +290,7 @@ private fun CommentRow(
             null
         },
     ) {
-        if (comment.has_replies) {
+        if (comment.hasReplies) {
             LaunchedEffect(comment.id, repliesLoaded) {
                 if (!repliesLoaded && !repliesFailed) onLoadReplies()
             }
@@ -318,24 +320,24 @@ private fun CommentRow(
                         .padding(horizontal = Spacing.smPlus, vertical = Spacing.sm),
                 ) {
                     visibleReplies.forEachIndexed { index, reply ->
-                        val parentName = reply.parent_comment?.user?.name
+                        val parentName = reply.parentName
                         val prefix = if (!parentName.isNullOrBlank()) {
                             stringResource(R.string.comment_reply_prefix, parentName)
                         } else {
                             null
                         }
-                        val replyTrimmed = reply.comment.orEmpty().trim()
+                        val replyTrimmed = reply.bodyText.trim()
                         CommentItemRow(
                             comment = reply,
-                            displayBody = if (prefix != null) prefix + reply.comment.orEmpty() else reply.comment.orEmpty(),
-                            isMine = ownUid > 0L && reply.user?.id == ownUid,
+                            displayBody = if (prefix != null) prefix + reply.bodyText else reply.bodyText,
+                            isMine = ownUid > 0L && reply.authorId == ownUid,
                             avatarSize = Sizes.s28,
                             contentStartPadding = Spacing.sm,
                             nameStyle = MaterialTheme.typography.labelMedium,
                             bodyTopPadding = Spacing.xxs,
                             actionsTopPadding = Spacing.xs,
                             onOpenUser = null,
-                            onReply = { onReply(reply) },
+                            onReply = onReply?.let { respond -> { respond(reply) } },
                             onDelete = onDeleteComment?.let { cb -> { cb(reply.id) } },
                             translatedText = translations[reply.id],
                             isTranslating = reply.id in translatingIds,
@@ -378,7 +380,7 @@ private fun CommentItemRow(
     bodyTopPadding: androidx.compose.ui.unit.Dp,
     actionsTopPadding: androidx.compose.ui.unit.Dp,
     onOpenUser: ((Long) -> Unit)?,
-    onReply: () -> Unit,
+    onReply: (() -> Unit)?,
     onDelete: (() -> Unit)?,
     translatedText: String?,
     isTranslating: Boolean,
@@ -388,7 +390,7 @@ private fun CommentItemRow(
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val userClickModifier = if (onOpenUser != null) {
-        Modifier.clickable { comment.user?.id?.let(onOpenUser) }
+        Modifier.clickable { comment.authorId?.let(onOpenUser) }
     } else {
         Modifier
     }
@@ -406,14 +408,14 @@ private fun CommentItemRow(
         verticalAlignment = Alignment.Top,
     ) {
         UserAvatar(
-            name = comment.user?.name,
-            avatarUrl = comment.user?.profile_image_urls?.best(),
+            name = comment.authorName,
+            avatarUrl = comment.authorIcon,
             modifier = Modifier.size(avatarSize).then(userClickModifier),
         )
         Column(modifier = Modifier.weight(1f).padding(start = contentStartPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = comment.user?.name ?: stringResource(R.string.comment_anonymous_user),
+                    text = comment.authorName ?: stringResource(R.string.comment_anonymous_user),
                     style = nameStyle,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -431,7 +433,7 @@ private fun CommentItemRow(
             if (!translatedText.isNullOrBlank()) {
                 TranslatedCommentBox(text = translatedText, modifier = Modifier.padding(top = Spacing.xs))
             }
-            comment.stamp?.stamp_url?.takeIf { it.isNotBlank() }?.let { stampUrl ->
+            comment.stampUrl?.takeIf { it.isNotBlank() }?.let { stampUrl ->
                 PixivImage(
                     url = stampUrl,
                     contentDescription = stringResource(R.string.comment_stamp_cd),
@@ -444,7 +446,7 @@ private fun CommentItemRow(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ReplyPill(text = stringResource(R.string.comment_reply), onClick = onReply)
+                if (onReply != null) ReplyPill(text = stringResource(R.string.comment_reply), onClick = onReply)
                 if (onTranslate != null) {
                     TranslatePill(
                         translated = !translatedText.isNullOrBlank(),

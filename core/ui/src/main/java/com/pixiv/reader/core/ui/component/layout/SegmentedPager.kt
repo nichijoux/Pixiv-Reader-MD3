@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.theme.Spacing
 import kotlinx.coroutines.launch
@@ -22,7 +23,7 @@ import kotlinx.coroutines.launch
 fun <T> SegmentedPager(
     tabs: List<T>,
     onSelect: (T) -> Unit,
-    tabLabel: (T) -> Int,
+    tabLabel: (T) -> UiStringId,
     modifier: Modifier = Modifier,
     state: PagerState = rememberPagerState(pageCount = { tabs.size }),
     pagerModifier: Modifier = Modifier,

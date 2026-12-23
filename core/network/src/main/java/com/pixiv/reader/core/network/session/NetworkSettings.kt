@@ -20,31 +20,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-enum class NetworkProbeTarget {
-    API,
-    OAUTH,
-    IMAGE,
-}
-
-enum class NetworkProbeError {
-    TIMEOUT,
-    CONNECTION_RESET,
-    CONNECTION_REFUSED,
-    DNS_FAILED,
-    TLS_FAILED,
-    NETWORK_ERROR,
-}
-
-data class NetworkProbeResult(
-    val target: NetworkProbeTarget,
-    val statusCode: Int? = null,
-    val latencyMs: Long = 0L,
-    val error: NetworkProbeError? = null,
-) {
-    val isReachable: Boolean get() = statusCode != null
-    val isRejectedByServer: Boolean get() = statusCode == 403
-}
-
 @Keep
 data class NetworkSettings(
     val imageHost: String = "",

@@ -1,6 +1,10 @@
 package com.pixiv.reader.feature.viewer
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.LinearScale
@@ -8,12 +12,24 @@ import androidx.compose.material.icons.filled.SwipeDown
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewStream
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.ViewerOrientation
+import com.pixiv.reader.core.ui.UiStringId
+import com.pixiv.reader.core.ui.component.feedback.GestureHintCard
+import com.pixiv.reader.core.ui.component.feedback.GestureHintItem
 
 internal enum class ViewerGestureHintKind(
     val icon: ImageVector,
-    @param:StringRes val textRes: Int,
+    @param:StringRes val textRes: UiStringId,
 ) {
     ZOOM_AND_QUICK_MENU(Icons.Filled.TouchApp, R.string.viewer_hint_zoom_menu),
     SEAMLESS_CANVAS(Icons.Filled.ViewStream, R.string.viewer_hint_seamless),
@@ -49,5 +65,43 @@ internal fun buildViewerGestureHints(
     else -> listOf(
         ViewerGestureHintKind.ZOOM_AND_QUICK_MENU,
         ViewerGestureHintKind.PULL_DISMISS,
+    )
+}
+
+@Composable
+internal fun BoxScope.ViewerGestureHints(
+    visible: Boolean,
+    isGif: Boolean,
+    pageCount: Int,
+    orientation: ViewerOrientation,
+    scrubberExpanded: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val motion = MaterialTheme.motionScheme
+    val controlsPadding = if (scrubberExpanded) 152.dp else 100.dp
+    val hintBottomPadding by animateDpAsState(
+        targetValue = controlsPadding,
+        animationSpec = motion.fastEffectsSpec(),
+        label = "viewerHintBottom",
+    )
+    val gestureHints = remember(isGif, pageCount, orientation) {
+        buildViewerGestureHints(isGif = isGif, pageCount = pageCount, orientation = orientation)
+    }.map { kind ->
+        GestureHintItem(icon = kind.icon, text = stringResource(kind.textRes))
+    }
+    GestureHintCard(
+        visible = visible,
+        title = stringResource(R.string.viewer_hint_title),
+        items = gestureHints,
+        onDismiss = onDismiss,
+        containerColor = Color(0xE618181E),
+        contentColor = Color.White,
+        secondaryContentColor = Color.White.copy(alpha = 0.84f),
+        accentColor = MaterialTheme.colorScheme.primaryContainer,
+        borderColor = Color.White.copy(alpha = 0.16f),
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .navigationBarsPadding()
+            .padding(bottom = hintBottomPadding.coerceAtLeast(0.dp)),
     )
 }

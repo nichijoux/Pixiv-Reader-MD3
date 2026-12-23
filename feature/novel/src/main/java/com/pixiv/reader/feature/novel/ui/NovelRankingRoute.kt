@@ -1,44 +1,31 @@
 package com.pixiv.reader.feature.novel.ui
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.common.model.toCardData
 import com.pixiv.reader.core.detail.state.NovelViewModel
+import com.pixiv.reader.core.ranking.ui.RankingDateChipRow
+import com.pixiv.reader.core.ranking.ui.RankingDatePickerButton
+import com.pixiv.reader.core.ranking.ui.RankingList
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
@@ -49,15 +36,9 @@ import com.pixiv.reader.core.ui.component.layout.AdaptiveContentTitle
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
-import com.pixiv.reader.core.ranking.ui.RankingDateChipRow
-import com.pixiv.reader.core.ranking.ui.RankingDatePickerButton
-import com.pixiv.reader.core.ranking.ui.RankingList
-import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.state.NovelRankingViewModel
-import com.pixiv.reader.feature.novel.state.labelRes
 import com.pixiv.reader.feature.novel.state.matchesLanguageFilter
 
 /**
@@ -82,7 +63,6 @@ fun NovelRankingRoute(
     val languageFilter by viewModel.languageFilter.collectAsStateWithLifecycle()
     // 日期筛选状态：null = 最新榜
     val currentDate by viewModel.selectedDate.collectAsStateWithLifecycle()
-    var menuExpanded by remember { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
     // 同一 backstack entry 作用域：pane 内部按选中项 switchTo，详情/评论/下载弹窗均由 pane 自管
     val detailVm: NovelViewModel = hiltViewModel()
@@ -138,51 +118,7 @@ fun NovelRankingRoute(
                 },
                 navigationIcon = { BackIconButton(onClick = detailPaneBackAction(selectedId, onBack)) },
                 actions = {
-                    Box {
-                        TextButton(
-                            onClick = { menuExpanded = true },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                        ) {
-                            Icon(
-                                Icons.Filled.Translate,
-                                contentDescription = null,
-                                modifier = Modifier.width(18.dp),
-                            )
-                            Text(
-                                text = stringResource(languageFilter.labelRes()),
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = Spacing.xs),
-                            )
-                            Icon(
-                                Icons.Filled.ArrowDropDown,
-                                contentDescription = stringResource(R.string.novel_cd_language_filter),
-                                modifier = Modifier.width(18.dp),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            shape = AppShapes.large,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            NovelLanguageFilter.entries.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(option.labelRes())) },
-                                    leadingIcon = {
-                                        if (option == languageFilter) {
-                                            Icon(Icons.Filled.Check, contentDescription = null)
-                                        } else {
-                                            Spacer(Modifier.width(24.dp))
-                                        }
-                                    },
-                                    onClick = {
-                                        viewModel.setLanguageFilter(option)
-                                        menuExpanded = false
-                                    },
-                                )
-                            }
-                        }
-                    }
+                    RankingLanguageMenu(languageFilter, viewModel::setLanguageFilter)
                     RankingDatePickerButton(
                         selectedDate = currentDate,
                         onSelectDate = viewModel::selectDate,

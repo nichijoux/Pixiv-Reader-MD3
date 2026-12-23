@@ -1,6 +1,8 @@
 package com.pixiv.reader.app.wallpaper
 
 import com.pixiv.api.model.Illust
+import com.pixiv.reader.core.common.model.WallpaperEntry
+import com.pixiv.reader.core.common.model.chooseWallpaper
 
 internal data class WallpaperCandidate(
     val illustId: Long,
@@ -19,38 +21,17 @@ internal fun selectWallpaperCandidate(
     blockedWorks: Set<String>,
     lastAppliedId: Long = 0L,
 ): WallpaperCandidate? {
-    val safePool = illusts.asSequence()
-        .filter { illust ->
-            !illust.isR18() &&
-                !illust.isGif() &&
-                (!hideAi || !illust.isAi()) &&
-                (illust.user?.id ?: 0L) !in blockedUsers &&
-                "illust:${illust.id}" !in blockedWorks
-        }
-        .mapNotNull { illust ->
-            val url = illust.meta_single_page?.original_image_url?.takeIf(String::isNotBlank)
-                ?: illust.meta_pages?.firstOrNull()?.image_urls?.original?.takeIf(String::isNotBlank)
-                ?: illust.image_urls?.large?.takeIf(String::isNotBlank)
-                ?: return@mapNotNull null
-            illust to url
-        }
-        .toList()
-
-    if (safePool.isEmpty()) return null
-
-    val orientationMatched = safePool.filter { (illust, _) ->
-        if (illust.width <= 0 || illust.height <= 0) {
-            false
-        } else if (preferPortrait) {
-            illust.height >= illust.width
-        } else {
-            illust.width >= illust.height
-        }
+    val entries = illusts.mapNotNull { illust ->
+        val url = illust.meta_single_page?.original_image_url?.takeIf(String::isNotBlank)
+            ?: illust.meta_pages?.firstOrNull()?.image_urls?.original?.takeIf(String::isNotBlank)
+            ?: illust.image_urls?.large?.takeIf(String::isNotBlank)
+            ?: return@mapNotNull null
+        WallpaperEntry(
+            id = illust.id, imageUrl = url, width = illust.width, height = illust.height,
+            author = illust.user?.id ?: 0L, adult = illust.isR18(), animated = illust.isGif(), ai = illust.isAi(),
+        )
     }
-    val preferredPool = orientationMatched.ifEmpty { safePool }
-    val fresh = preferredPool.firstOrNull { (illust, _) -> illust.id != lastAppliedId }
-        ?: safePool.firstOrNull { (illust, _) -> illust.id != lastAppliedId }
-        ?: preferredPool.first()
-
-    return WallpaperCandidate(illustId = fresh.first.id, imageUrl = fresh.second)
+    val fresh = chooseWallpaper(entries, preferPortrait, hideAi, blockedUsers, blockedWorks, lastAppliedId)
+        ?: return null
+    return WallpaperCandidate(illustId = fresh.id, imageUrl = fresh.imageUrl)
 }

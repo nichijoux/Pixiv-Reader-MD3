@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
+import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
@@ -78,9 +79,9 @@ enum class DisclaimerMode {
 private data class DisclaimerSection(
     val icon: ImageVector,
     val accent: Color,
-    @param:StringRes val titleRes: Int,
-    val bodyResList: List<Int>,
-    val bulletResList: List<Int> = emptyList(),
+    @param:StringRes val titleRes: UiStringId,
+    val bodyResList: List<UiStringId>,
+    val bulletResList: List<UiStringId> = emptyList(),
 )
 
 private val DISCLAIMER_SECTIONS = listOf(

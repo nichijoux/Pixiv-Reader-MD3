@@ -127,7 +127,7 @@ fun CommentInput(
         if (!panelExpanded) return
         panelExpanded = false
         if (showKeyboard) {
-            handle.view?.requestFocus()
+            handle.focus()
             keyboard?.show()
         }
     }
@@ -135,7 +135,7 @@ fun CommentInput(
     // 点回复后：聚焦输入框并唤起键盘，离去置于缓冲区末尾（胶囊之后）
     LaunchedEffect(mentionName) {
         if (!mentionName.isNullOrBlank()) {
-            handle.view?.requestFocus()
+            handle.focus()
             keyboard?.show()
         }
     }
@@ -151,14 +151,14 @@ fun CommentInput(
         } else {
             // 先清焦再隐藏：部分设备对已聚焦 EditText 直接 hide 不生效，清焦让系统原生收起键盘
             panelExpanded = true
-            handle.view?.clearFocus()
+            handle.blur()
             keyboard?.hide()
         }
     }
     val onFieldActivated: () -> Unit = {
         // 激活输入框即键盘接管：收面板并确保键盘弹出（已聚焦时无 focus 事件也覆盖）
         panelExpanded = false
-        handle.view?.requestFocus()
+        handle.focus()
         keyboard?.show()
     }
     val onSend: () -> Unit = {
@@ -458,9 +458,9 @@ private fun CommentEmojiPanel(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
                             verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
                         ) {
-                            items(stamps, key = { it.stamp_id }) { stamp ->
+                            items(stamps, key = { it.pickerId }) { stamp ->
                                 PixivImage(
-                                    url = stamp.stamp_url,
+                                    url = stamp.pickerUrl,
                                     contentDescription = stringResource(R.string.comment_stamp_cd),
                                     modifier = Modifier
                                         .size(Sizes.s72)

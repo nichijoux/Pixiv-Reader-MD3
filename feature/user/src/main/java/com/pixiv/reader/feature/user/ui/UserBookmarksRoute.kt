@@ -1,27 +1,18 @@
 package com.pixiv.reader.feature.user.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
-import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.list.PagedFeed
 import com.pixiv.reader.core.ui.component.list.PagedUiState
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -64,42 +55,14 @@ internal fun <T> UserRestrictedListScaffold(
     content: @Composable (state: PagedUiState<T>, navBarBottom: Dp) -> Unit,
 ) {
     val restrict by viewModel.restrict.collectAsStateWithLifecycle()
-
-    Scaffold(
-        topBar = {
-            BackTopAppBar(
-                title = stringResource(titleRes),
-                onBack = onBack,
-                singleLineOverflow = TextOverflow.Ellipsis,
-            )
-        },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        modifier = Modifier.fillMaxSize(),
-    ) { padding ->
-        AdaptiveContentBox(modifier = Modifier.padding(padding)) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                if (viewModel.isSelf) {
-                    PillSegmentedRow(
-                        options = listOf(
-                            "public" to R.string.user_restrict_public,
-                            "private" to R.string.user_restrict_private,
-                        ),
-                        selected = restrict,
-                        onSelect = viewModel::selectRestrict,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
-                    )
-                }
-                PagedFeed(
-                    paged = viewModel.paged,
-                    emptyText = stringResource(emptyTextRes),
-                    onRetry = viewModel::load,
-                    modifier = Modifier.weight(1f),
-                ) { state ->
-                    content(state, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
-                }
-            }
+    UserRestrictedLayout(titleRes, onBack, viewModel.isSelf, restrict, viewModel::selectRestrict) {
+        PagedFeed(
+            paged = viewModel.paged,
+            emptyText = stringResource(emptyTextRes),
+            onRetry = viewModel::load,
+            modifier = Modifier.weight(1f),
+        ) { state ->
+            content(state, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
         }
     }
 }

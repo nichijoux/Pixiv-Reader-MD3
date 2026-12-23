@@ -1,19 +1,13 @@
 package com.pixiv.reader.core.network.translate
 
-import androidx.annotation.Keep
-import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.pixiv.reader.core.network.download.executeCancellable
-import com.pixiv.reader.core.network.session.PixivRepository
-import com.tencent.mmkv.MMKV
 import java.net.Proxy
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,188 +24,17 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.jsoup.parser.Parser
 
-enum class TranslationProvider(val id: String) {
-    GOOGLE("google"),
-    MICROSOFT("microsoft"),
-    MYMEMORY("mymemory"),
-    LIBRE_TRANSLATE("libre_translate"),
-    CUSTOM_LLM("custom_llm");
-
-    companion object {
-        fun fromId(raw: String?): TranslationProvider = entries.firstOrNull { it.id == raw } ?: GOOGLE
-    }
-}
-
-enum class TranslationTargetLanguage(
-    val code: String,
-    val nativeLabel: String,
-    val llmName: String,
-) {
-    AUTO("auto", "", ""),
-    ZH_CN("zh-CN", "简体中文", "Simplified Chinese"),
-    ZH_TW("zh-TW", "繁體中文", "Traditional Chinese"),
-    EN("en", "English", "English"),
-    JA("ja", "日本語", "Japanese"),
-    KO("ko", "한국어", "Korean");
-
-    companion object {
-        fun fromCode(raw: String?): TranslationTargetLanguage = entries.firstOrNull { it.code == raw } ?: AUTO
-    }
-}
-
-data class TranslationTestResult(
-    val translatedText: String? = null,
-    val latencyMs: Long = 0L,
-    val errorMessage: String? = null,
-) {
-    val isSuccess: Boolean get() = translatedText != null && errorMessage == null
-}
-
-@Keep
-data class LlmPreset(
-    val name: String = "",
-    val baseUrl: String = "",
-    val apiKey: String = "",
-    val model: String = "",
-    val systemPrompt: String = "",
-) {
-    fun sanitizedOrNull(): LlmPreset? {
-        val cleanName = (name as String?).orEmpty().trim()
-        val cleanUrl = (baseUrl as String?).orEmpty().trim()
-        if (cleanName.isEmpty() || cleanUrl.isEmpty()) return null
-        return LlmPreset(
-            name = cleanName,
-            baseUrl = cleanUrl,
-            apiKey = (apiKey as String?).orEmpty().trim(),
-            model = (model as String?).orEmpty().trim(),
-            systemPrompt = (systemPrompt as String?).orEmpty().trim(),
-        )
-    }
-}
-
-@Keep
-data class TranslationSettings(
-    val provider: String = TranslationProvider.GOOGLE.id,
-    val targetLanguage: String = TranslationTargetLanguage.AUTO.code,
-    val libreEndpoint: String = DEFAULT_LIBRE_ENDPOINT,
-    val libreApiKey: String = "",
-    val llmBaseUrl: String = DEFAULT_LLM_BASE_URL,
-    val llmApiKey: String = "",
-    val llmModel: String = DEFAULT_LLM_MODEL,
-    val llmSystemPrompt: String = "",
-    val llmPresets: List<LlmPreset> = emptyList(),
-) {
-    val providerEnum: TranslationProvider get() = TranslationProvider.fromId(provider)
-    val targetLanguageEnum: TranslationTargetLanguage get() = TranslationTargetLanguage.fromCode(targetLanguage)
-
-    fun effectiveTargetLang(locale: Locale = Locale.getDefault()): String =
-        if (targetLanguageEnum == TranslationTargetLanguage.AUTO) {
-            TextTranslator.targetLangForLocale(locale)
-        } else {
-            targetLanguageEnum.code
-        }
-
-    /** 兜底防 Gson UnsafeAllocator 反序列化缺失键写入 null。 */
-    fun sanitized(): TranslationSettings = TranslationSettings(
-        provider = TranslationProvider.fromId(provider as String?).id,
-        targetLanguage = TranslationTargetLanguage.fromCode(targetLanguage as String?).code,
-        libreEndpoint = (libreEndpoint as String?).orEmpty().trim(),
-        libreApiKey = (libreApiKey as String?).orEmpty().trim(),
-        llmBaseUrl = (llmBaseUrl as String?).orEmpty().trim(),
-        llmApiKey = (llmApiKey as String?).orEmpty().trim(),
-        llmModel = (llmModel as String?).orEmpty().trim(),
-        llmSystemPrompt = (llmSystemPrompt as String?).orEmpty().trim(),
-        llmPresets = (llmPresets as List<LlmPreset>?).orEmpty().mapNotNull { it.sanitizedOrNull() },
-    )
-
-    fun validate(): Result<TranslationSettings> = runCatching {
-        val clean = sanitized()
-        when (clean.providerEnum) {
-            TranslationProvider.LIBRE_TRANSLATE ->
-                require(resolveLibreUrl(clean.libreEndpoint) != null) { "Invalid LibreTranslate URL" }
-            TranslationProvider.CUSTOM_LLM -> {
-                require(resolveLlmUrl(clean.llmBaseUrl) != null) { "Invalid LLM API URL" }
-                require(clean.llmModel.isNotBlank()) { "LLM model is required" }
-            }
-            else -> Unit
-        }
-        clean
-    }
-
-    fun cacheKeyPrefix(targetLang: String): String = when (providerEnum) {
-        TranslationProvider.LIBRE_TRANSLATE -> "$provider:$targetLang:$libreEndpoint"
-        TranslationProvider.CUSTOM_LLM -> "$provider:$targetLang:$llmBaseUrl:$llmModel:${llmSystemPrompt.hashCode()}"
-        else -> "$provider:$targetLang"
-    }
-
-    companion object {
-        const val DEFAULT_LIBRE_ENDPOINT = "https://libretranslate.com/translate"
-        const val DEFAULT_LLM_BASE_URL = "https://api.openai.com/v1"
-        const val DEFAULT_LLM_MODEL = "gpt-4o-mini"
-        private val gson = Gson()
-
-        fun fromJson(raw: String?): TranslationSettings =
-            if (raw.isNullOrBlank()) TranslationSettings()
-            else runCatching { gson.fromJson(raw, TranslationSettings::class.java)?.sanitized() }.getOrNull()
-                ?: TranslationSettings()
-
-        fun toJson(settings: TranslationSettings): String = gson.toJson(settings.sanitized())
-
-        internal fun resolveLibreUrl(raw: String): String? {
-            val trimmed = raw.trim().trimEnd('/')
-            if (trimmed.isEmpty()) return null
-            val url = if (trimmed.endsWith("/translate", ignoreCase = true)) trimmed else "$trimmed/translate"
-            return url.toHttpUrlOrNull()?.takeIf { it.scheme == "http" || it.scheme == "https" }?.toString()
-        }
-
-        /** 末尾 `#` 强制原样；已含 `/chat/completions` 原样；空路径补 `/v1/chat/completions`；其余补 `/chat/completions`。 */
-        internal fun resolveLlmUrl(raw: String): String? {
-            val trimmed = raw.trim()
-            if (trimmed.isEmpty()) return null
-            val forceExact = trimmed.endsWith("#")
-            val cleaned = if (forceExact) trimmed.dropLast(1).trim() else trimmed.trimEnd('/')
-            val parsed = cleaned.toHttpUrlOrNull()?.takeIf { it.scheme == "http" || it.scheme == "https" } ?: return null
-            if (forceExact || cleaned.endsWith("/chat/completions", ignoreCase = true)) return parsed.toString()
-            val suffix = if (parsed.pathSegments.any { it.isNotEmpty() }) "/chat/completions" else "/v1/chat/completions"
-            return "$cleaned$suffix".toHttpUrlOrNull()?.toString()
-        }
-
-        internal fun resolveLlmModelsUrl(raw: String): String? {
-            val cleaned = raw.trim().removeSuffix("#").trim().trimEnd('/')
-            if (cleaned.isEmpty()) return null
-            val parsed = cleaned.toHttpUrlOrNull()?.takeIf { it.scheme == "http" || it.scheme == "https" } ?: return null
-            val target = when {
-                cleaned.endsWith("/models", ignoreCase = true) -> cleaned
-                cleaned.endsWith("/chat/completions", ignoreCase = true) ->
-                    cleaned.dropLast("/chat/completions".length) + "/models"
-                parsed.pathSegments.any { it.isNotEmpty() } -> "$cleaned/models"
-                else -> "$cleaned/v1/models"
-            }
-            return target.toHttpUrlOrNull()?.toString()
-        }
-    }
-}
-
 /**
  * 多引擎文本翻译服务（Google / 微软 Bing / MyMemory / LibreTranslate / 自定义 LLM），
- * 复用应用代理配置（本地地址自动直连），内置 128 条 LRU 缓存与 MMKV 持久化。
+ * 复用应用代理配置（本地地址自动直连），内置 128 条 LRU 缓存，由宿主负责持久化。
  */
-@Singleton
-class TextTranslator private constructor(
+class TextTranslator internal constructor(
     initialSettings: TranslationSettings,
     private val persistSettings: (TranslationSettings) -> Unit,
     private val resolveProxy: () -> Proxy?,
     private val baseClient: OkHttpClient,
     private val nowMs: () -> Long,
 ) {
-    @Inject
-    constructor(mmkv: MMKV, pixivRepository: PixivRepository) : this(
-        initialSettings = TranslationSettings.fromJson(mmkv.decodeString(SETTINGS_KEY)),
-        persistSettings = { check(mmkv.encode(SETTINGS_KEY, TranslationSettings.toJson(it))) },
-        resolveProxy = { runCatching { pixivRepository.settings.build().proxy }.getOrNull() },
-        baseClient = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build(),
-        nowMs = System::currentTimeMillis,
-    )
 
     internal constructor(
         initialSettings: TranslationSettings = TranslationSettings(),
@@ -466,7 +289,6 @@ class TextTranslator private constructor(
     }
 
     companion object {
-        private const val SETTINGS_KEY = "pixiv_translation_v1"
         private const val CACHE_CAPACITY = 128
         private const val MAX_TEXT_CHARS = 5_000
         private const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36"

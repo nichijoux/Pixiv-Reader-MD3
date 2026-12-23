@@ -2,14 +2,6 @@ package com.pixiv.reader.core.common.config
 
 import java.util.Locale
 
-object AppLanguage {
-    const val SYSTEM = "system"
-    const val ZH = "zh"
-    const val ZH_TW = "zh-TW"
-    const val EN = "en"
-    const val JA = "ja"
-}
-
 /** [AppLanguage.SYSTEM] 返回 null，表示沿用系统 Locale 不强制覆盖。 */
 fun localeFor(appLanguage: String): Locale? = when (appLanguage) {
     AppLanguage.ZH -> Locale.forLanguageTag("zh")

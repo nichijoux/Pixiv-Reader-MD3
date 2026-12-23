@@ -8,7 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Gif
-import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -107,7 +107,7 @@ internal fun IllustDownloadMenuItems(
 internal fun IllustBookmarkSettingsMenuItem(enabled: Boolean, onOpen: () -> Unit) {
     DropdownMenuItem(
         text = { Text(stringResource(CoreUiR.string.bookmark_edit_title)) },
-        leadingIcon = { Icon(Icons.Filled.Label, null) },
+        leadingIcon = { Icon(Icons.AutoMirrored.Filled.Label, null) },
         enabled = enabled,
         onClick = onOpen,
     )

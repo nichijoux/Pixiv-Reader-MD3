@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
@@ -17,7 +15,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,9 +30,7 @@ import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
-import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
-import com.pixiv.reader.core.ui.component.layout.TopBarClearButton
 import com.pixiv.reader.core.ui.component.layout.WorkDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.WorkDetailState
 import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
@@ -71,32 +66,21 @@ fun HistoryRoute(
     val notificationHostState = com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState()
     com.pixiv.reader.core.ui.component.feedback.UiMessageEffect(viewModel.message, notificationHostState)
 
-    Scaffold(
-        topBar = {
-            BackTopAppBar(
-                title = stringResource(R.string.history_title),
-                onBack = detailPaneBackAction(detail.selected, onBack),
-            ) {
-                if (history.isNotEmpty()) {
-                    TopBarClearButton(
-                        text = stringResource(R.string.user_action_clear),
-                        onClick = {
-                            detail.close()
-                            viewModel.clearByType(activeFilter)
-                        },
-                    )
-                }
-            }
+    StoredWorkLayout(
+        title = stringResource(R.string.history_title),
+        onBack = detailPaneBackAction(detail.selected, onBack),
+        canClear = history.isNotEmpty(),
+        onClear = {
+            detail.close()
+            viewModel.clearByType(activeFilter)
         },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        modifier = Modifier.fillMaxSize(),
-    ) { padding ->
+    ) { contentModifier ->
         WorkDetailOverlay(
             state = detail,
             onOpenIllust = onOpenIllust,
             onOpenNovel = onOpenNovel,
             detailPane = detailPane,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            modifier = contentModifier,
         ) { openIllust, openNovel ->
             Column(modifier = Modifier.fillMaxSize()) {
                 SegmentedPager(

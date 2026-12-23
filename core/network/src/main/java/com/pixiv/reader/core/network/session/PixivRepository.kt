@@ -73,10 +73,5 @@ class PixivRepository @Inject constructor(
         }.build()
 
     /** pixiv 网页写操作要求 x-csrf-token 头；无会话或 Cookie 中无该键返回 null。 */
-    fun csrfToken(): String? =
-        pixivApi.session.cookie()
-            .split(';')
-            .map { it.trim() }
-            .firstOrNull { it.startsWith("csrf_token=") }
-            ?.substringAfter('=')
+    fun csrfToken(): String? = webSessionToken(pixivApi.session.cookie())
 }

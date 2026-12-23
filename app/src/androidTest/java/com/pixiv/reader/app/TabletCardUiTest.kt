@@ -1,0 +1,111 @@
+package com.pixiv.reader.app
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import com.pixiv.api.model.Illust
+import com.pixiv.api.model.Tag
+import com.pixiv.api.model.User
+import com.pixiv.reader.core.common.model.NovelCardData
+import com.pixiv.reader.core.ui.component.card.IllustCard
+import com.pixiv.reader.core.ui.component.card.NovelCard
+import com.pixiv.reader.core.ui.theme.PixivReaderTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import java.io.File
+
+/** 固定静态配色、密度和离线数据，便于同一模拟器在组件抽取前后逐像素复验。 */
+class TabletCardUiTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun lightCards() = cards(false)
+    @Test fun darkCards() = cards(true)
+
+    private fun cards(dark: Boolean) {
+        val tags = listOf("sky", "sea", "tree", "wind", "cloud", "sun")
+        val illustration = Illust(
+            id = 41L, title = "Long illustration title on two lines", user = User(6, "Alice"),
+            tags = tags.map { Tag(it) }, width = 4, height = 5, page_count = 3,
+            total_bookmarks = 731, illust_ai_type = 2, is_bookmarked = true,
+        )
+        val novel = NovelCardData(
+            id = 42L, title = "A voyage to the sea", coverUrl = null, authorId = 7L, authorName = "Bob",
+            authorAvatarUrl = null, publishDate = "2026-03-15", seriesTitle = "Voyages", seriesId = 43L,
+            favoriteCount = 235, wordCount = 1234, tags = tags, isFavorite = false,
+        )
+        var event = ""
+        compose.setContent {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val scale = minOf(1f, constraints.maxWidth / 760f, constraints.maxHeight / 480f)
+                CompositionLocalProvider(LocalDensity provides Density(scale)) {
+                    PixivReaderTheme(darkTheme = dark, dynamicColor = false) {
+                        Surface(Modifier.size(760.dp, 480.dp).testTag("cards")) {
+                            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                IllustCard(
+                                    illustration, { event = "illust" }, Modifier.width(196.dp),
+                                    onOpenAuthor = { event = "author" },
+                                    onTagClick = { event = "illust:$it" },
+                                    onToggleFavorite = { event = "heart:$it" },
+                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    NovelCard(
+                                        novel, { event = "novel" }, {}, {}, { event = "novel:$it" },
+                                        onSeriesClick = { event = "series:$it" },
+                                    )
+                                    NovelCard(
+                                        novel.copy(id = 44L, title = "Selected", tags = emptyList()),
+                                        {}, {}, {}, {}, selectionMode = true, selected = true,
+                                        onToggleSelect = { event = "select" },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("731", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("+3", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("+1", useUnmergedTree = true).assertIsDisplayed()
+        if (InstrumentationRegistry.getArguments().getString("tabletScreens") == "true") {
+            val bitmap = compose.onNodeWithTag("cards").captureToImage().asAndroidBitmap()
+            val file = File(compose.activity.cacheDir, if (dark) "cards-dark.png" else "cards-light.png")
+            file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            val root = compose.onRoot(useUnmergedTree = true).fetchSemanticsNode()
+            compose.runOnIdle { writeTabletMetrics(File(file.parentFile, file.nameWithoutExtension + ".tsv"), root) }
+        }
+        fun click(text: String, expected: String) {
+            compose.onNodeWithText(text, useUnmergedTree = true).performClick()
+            compose.runOnIdle { assertEquals(expected, event) }
+        }
+        click("Alice", "author")
+        click("#cloud", "novel:cloud")
+        click("Selected", "select")
+        click(illustration.title.orEmpty(), "illust")
+    }
+}

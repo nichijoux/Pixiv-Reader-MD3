@@ -1,43 +1,19 @@
 package com.pixiv.reader.feature.home
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -49,11 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.TrendingTag
@@ -62,24 +35,19 @@ import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.SEARCH_BAR_HERO_KEY
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.detail.searchBarHeroBounds
-import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.FeedPhase
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
-import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.feedback.feedPhase
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
-import com.pixiv.reader.core.ui.component.input.CompactFilterChip
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
-import com.pixiv.reader.core.ui.theme.Spacing
-import com.svenjacobs.reveal.RevealShape
 import kotlinx.coroutines.launch
 
 /**
@@ -144,85 +112,26 @@ fun HomeRoute(
         }
     }
 
-    val motionScheme = MaterialTheme.motionScheme
     Scaffold(
         snackbarHost = { NotificationHost(notificationHost) },
         topBar = {
-            TopAppBar(
+            HomeTopBar(
+                activePage = tab.ordinal,
+                onOpenNotifications = onOpenNotifications,
                 modifier = Modifier.heroReturnChrome(),
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AnimatedContent(
-                            targetState = tab,
-                            transitionSpec = {
-                                val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                                (slideInVertically(motionScheme.fastSpatialSpec<IntOffset>()) { it / 3 * dir } +
-                                    fadeIn(motionScheme.fastEffectsSpec())) togetherWith
-                                    (slideOutVertically(motionScheme.fastEffectsSpec<IntOffset>()) { -it / 3 * dir } +
-                                        fadeOut(motionScheme.fastEffectsSpec()))
-                            },
-                            label = "homeTitleSwitch",
-                        ) { currentTab ->
-                            Text(
-                                text = if (currentTab == HomeTab.RECOMMEND) {
-                                    stringResource(R.string.home_recommend)
-                                } else {
-                                    stringResource(R.string.home_follow)
-                                },
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        // 外层固定占位盒撑住顶栏高度并承载实景引导坐标；内层互斥 AnimatedVisibility 仅卸载搜索条本体
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 44.dp)
-                                .appTourTarget(
-                                    target = AppTourTarget.HOME_SEARCH,
-                                    shape = RevealShape.RoundRect(24.dp),
-                                    padding = PaddingValues(4.dp),
-                                ),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = searchBarVisible,
-                                enter = fadeIn(motionScheme.defaultEffectsSpec()),
-                                exit = fadeOut(motionScheme.fastEffectsSpec()),
-                            ) {
-                                HomeSearchBar(
-                                    onClick = onOpenSearch,
-                                    modifier = modifier
-                                        .fillMaxWidth()
-                                        .searchBarHeroBounds(
-                                            key = SEARCH_BAR_HERO_KEY,
-                                            animatedVisibilityScope = this@AnimatedVisibility,
-                                            enabled = searchBarHeroEnabled,
-                                        ),
-                                )
-                            }
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = onOpenNotifications,
-                        modifier = Modifier.appTourTarget(
-                            target = AppTourTarget.HOME_NOTIFICATIONS,
-                            shape = RevealShape.Circle,
-                            padding = PaddingValues(4.dp),
+                searchBarVisible = searchBarVisible,
+            ) { visibility ->
+                HomeSearchBar(
+                    onClick = onOpenSearch,
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .searchBarHeroBounds(
+                            key = SEARCH_BAR_HERO_KEY,
+                            animatedVisibilityScope = visibility,
+                            enabled = searchBarHeroEnabled,
                         ),
-                    ) {
-                        Icon(
-                            Icons.Filled.Notifications,
-                            contentDescription = stringResource(R.string.home_cd_notifications),
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-            )
+                )
+            }
         },
         modifier = Modifier.fillMaxSize(),
         // Scaffold 不垫高内容（平板导航栏区域留给列表/详情直通）；手机底部导航栏由壳层 bottomBar 承担
@@ -238,40 +147,18 @@ fun HomeRoute(
                     Column(
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        LazyRow(
-                            modifier = Modifier
-                                .heroReturnChrome()
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface)
-                                .appTourTarget(
-                                    target = AppTourTarget.HOME_FEED_CHIPS,
-                                    shape = RevealShape.RoundRect(16.dp),
-                                    padding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                                ),
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                            contentPadding = PaddingValues(horizontal = Spacing.mdPlus, vertical = Spacing.xs),
-                        ) {
-                            items(HomeTab.entries, key = { it.name }) { chipTab ->
-                                CompactFilterChip(
-                                    label = stringResource(
-                                        if (chipTab == HomeTab.RECOMMEND) R.string.home_for_you else R.string.home_follow,
-                                    ),
-                                    selected = tab == chipTab,
-                                    onClick = {
-                                        viewModel.selectTab(chipTab)
-                                        scope.launch { pagerState.animateScrollToPage(chipTab.ordinal) }
-                                    },
-                                )
-                            }
-                            items(
-                                trendingTags,
-                                key = { it.tag.orEmpty() + it.translated_name.orEmpty() }) { tag ->
-                                AssistChip(
-                                    onClick = { onSearchTag(tag.displayName()) },
-                                    label = { Text(tag.displayName()) },
-                                )
-                            }
-                        }
+                        HomeFeedChips(
+                            activePage = tab.ordinal,
+                            onSelect = { index ->
+                                viewModel.selectTab(HomeTab.entries[index])
+                                scope.launch { pagerState.animateScrollToPage(index) }
+                            },
+                            trendingTags = trendingTags,
+                            tagKey = { it.tag.orEmpty() + it.translated_name.orEmpty() },
+                            tagLabel = { it.displayName() },
+                            onSearchTag = onSearchTag,
+                            modifier = Modifier.heroReturnChrome(),
+                        )
 
                         HorizontalPager(
                             state = pagerState,

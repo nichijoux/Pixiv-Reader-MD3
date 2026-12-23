@@ -4,19 +4,13 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -24,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.pixiv.api.model.Illust
@@ -32,21 +25,18 @@ import com.pixiv.api.model.MangaSeriesItem
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.NovelSeriesItem
 import com.pixiv.api.model.UserPreview
-import com.pixiv.reader.core.common.model.toCardData
-import com.pixiv.reader.core.ui.component.list.loadMoreFooter
-import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.common.model.toCardData
 import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.SeriesCard
 import com.pixiv.reader.core.ui.component.card.SeriesCardData
 import com.pixiv.reader.core.ui.component.card.toCreatorProfile
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
-import com.pixiv.reader.core.ui.component.input.CompactFilterChip
 import com.pixiv.reader.core.ui.component.list.PagedFeed
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
-import com.pixiv.reader.core.ui.theme.SettingAccentBlue
-import com.pixiv.reader.core.ui.theme.SettingAccentOrange
+import com.pixiv.reader.core.ui.component.list.loadMoreFooter
+import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
 
@@ -171,28 +161,7 @@ internal fun SectionSeries(
     var mangaTab by rememberSaveable { mutableStateOf(false) }
     val motionScheme = MaterialTheme.motionScheme
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            CompactFilterChip(
-                label = stringResource(R.string.user_series_tab_novel),
-                icon = Icons.AutoMirrored.Filled.MenuBook,
-                selected = !mangaTab,
-                accent = SettingAccentBlue,
-                onClick = { mangaTab = false },
-            )
-            CompactFilterChip(
-                label = stringResource(R.string.user_series_tab_manga),
-                icon = Icons.Filled.CollectionsBookmark,
-                selected = mangaTab,
-                accent = SettingAccentOrange,
-                onClick = { mangaTab = true },
-            )
-        }
+        UserSeriesChooser(mangaTab) { mangaTab = it }
         if (!mangaTab) {
             PagedUserColumn(
                 paged = paged,

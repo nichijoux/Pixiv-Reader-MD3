@@ -6,6 +6,8 @@
 
 **English | [简体中文](./README.md)**
 
+The [Windows and Linux desktop preview](./multiplatform/README.md) uses the tablet layout and builds independently. The feature list and APK release instructions below apply to Android.
+
 > 🌐 **Release site**: <https://nichijoux.github.io/Pixiv-Reader-MD3/> — APK downloads, setup guide and phone/tablet screenshots.
 
 > ⚠️ This is an **unofficial** third-party client, not affiliated with Pixiv Inc. All illustrations, manga and novel works remain copyrighted by their respective creators or Pixiv. Use at your own risk regarding account security (e.g. Pixiv rate-limit/risk-control on third-party clients, OAuth login restrictions). Please comply with Pixiv's Terms of Service.

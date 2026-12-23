@@ -1,76 +1,26 @@
 package com.pixiv.reader.feature.watchlist
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.api.model.WatchlistSeries
-import com.pixiv.reader.core.common.model.SeriesDetailInfo
-import com.pixiv.reader.core.ui.component.card.SeriesBookCover
-import com.pixiv.reader.core.ui.component.card.SeriesCard
+import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.ui.component.card.toSeriesCardData
-import com.pixiv.reader.core.ui.component.feedback.EmptyBox
-import com.pixiv.reader.core.ui.component.feedback.ErrorBox
-import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.image.PixivImage
-import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
-import com.pixiv.reader.core.ui.component.list.PagedUiState
-import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
-import com.pixiv.reader.core.ui.component.list.loadMoreFooter
-import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.ImageScrim
-import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.core.ui.theme.Sizes
 
 /**
  * 追更页。两种形态由入口 type 决定：作品 Tab 顶栏铃铛（type=manga）不显示分段；
@@ -113,221 +63,23 @@ fun WatchlistRoute(
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         AdaptiveContentBox(modifier = Modifier.padding(padding)) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                if (!mangaOnly) {
-                    PillSegmentedRow(
-                        options = listOf(
-                            WatchlistViewModel.TYPE_NOVEL to R.string.watchlist_type_novel,
-                            WatchlistViewModel.TYPE_MANGA to R.string.watchlist_type_manga,
-                        ),
-                        selected = type,
-                        onSelect = viewModel::selectType,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-                    )
-                }
-                when {
-                    pagedState.isLoading && pagedState.items.isEmpty() -> LoadingBox()
-                    pagedState.error != null && pagedState.items.isEmpty() -> ErrorBox(
-                        message = pagedState.error.orEmpty(),
-                        onRetry = { viewModel.retry(type) }
-                    )
-
-                    pagedState.items.isEmpty() -> EmptyBox(stringResource(R.string.watchlist_empty))
-                    type == WatchlistViewModel.TYPE_MANGA -> MangaWatchlistGrid(
-                        state = pagedState,
-                        covers = mangaCovers,
-                        onLoadMore = { viewModel.loadMore(type) },
-                        onOpenIllust = onOpenIllust,
-                        onRemove = viewModel::removeWatchlist,
-                    )
-                    else -> NovelWatchlistList(
-                        state = pagedState,
-                        infos = novelInfos,
-                        onLoadMore = { viewModel.loadMore(type) },
-                        onOpenSeries = onOpenSeries,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** 与小说 Tab 追更页签同一组件与数据补齐方式。 */
-@Composable
-private fun NovelWatchlistList(
-    state: PagedUiState<WatchlistSeries>,
-    infos: Map<Long, SeriesDetailInfo>,
-    onLoadMore: () -> Unit,
-    onOpenSeries: (Long) -> Unit,
-) {
-    // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
-    val motionScheme = MaterialTheme.motionScheme
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = Spacing.lg,
-            end = Spacing.lg,
-            top = Spacing.sm,
-            bottom = Spacing.lg + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-        ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-    ) {
-        items(state.items, key = { "novel_${it.id}" }) { series ->
-            SeriesCard(
-                data = series.toSeriesCardData(infos[series.id], stringResource(R.string.watchlist_masked_series)),
-                onClick = { onOpenSeries(series.id) },
-                modifier = animateFeedItem(Modifier, motionScheme),
+            val manga = type == WatchlistViewModel.TYPE_MANGA
+            WatchlistLayout(
+                manga = manga,
+                mangaOnly = mangaOnly,
+                onSelect = { viewModel.selectType(if (it) WatchlistViewModel.TYPE_MANGA else WatchlistViewModel.TYPE_NOVEL) },
+                state = pagedState,
+                key = { it.id },
+                data = { series ->
+                    val card = series.toSeriesCardData(novelInfos[series.id], stringResource(R.string.watchlist_masked_series))
+                    if (manga) card.copy(coverUrl = mangaCovers[series.id]) else card
+                },
+                formatCharacters = { formatCountForNovel(it) },
+                onRetry = { viewModel.retry(type) },
+                onLoadMore = { viewModel.loadMore(type) },
+                onOpen = { if (manga) it.latest_content_id?.let(onOpenIllust) else onOpenSeries(it.id) },
+                onRemove = viewModel::removeWatchlist,
             )
-        }
-        loadMoreFooter(
-            hasMore = state.hasMore,
-            isLoadingMore = state.isLoadingMore,
-            onLoadMore = onLoadMore,
-            error = state.error,
-        )
-    }
-}
-
-/**
- * 漫画追更瀑布流：3:4 封面 + 话数徽章 + 取消追更钮 + 标题/作者。
- */
-@Composable
-private fun MangaWatchlistGrid(
-    state: PagedUiState<WatchlistSeries>,
-    covers: Map<Long, String>,
-    onLoadMore: () -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onRemove: (WatchlistSeries) -> Unit,
-) {
-    // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
-    val motionScheme = MaterialTheme.motionScheme
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Adaptive(150.dp),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = Spacing.md,
-            top = Spacing.md,
-            end = Spacing.md,
-            bottom = Spacing.md + navBarBottom,
-        ),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        verticalItemSpacing = Spacing.sm,
-    ) {
-        items(state.items, key = { it.id }) { series ->
-            MangaWatchlistCard(
-                series = series,
-                coverUrl = covers[series.id],
-                onClick = { series.latest_content_id?.let(onOpenIllust) },
-                onRemove = { onRemove(series) },
-                modifier = animateFeedItem(Modifier, motionScheme),
-            )
-        }
-        loadMoreFooter(
-            hasMore = state.hasMore,
-            isLoadingMore = state.isLoadingMore,
-            onLoadMore = onLoadMore,
-            span = StaggeredGridItemSpan.FullLine,
-            error = state.error,
-        )
-    }
-}
-
-@Composable
-private fun MangaWatchlistCard(
-    series: WatchlistSeries,
-    coverUrl: String?,
-    onClick: () -> Unit,
-    onRemove: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .clip(AppShapes.cardLarge)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onClick),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(3f / 4f)
-                .clip(AppShapes.card),
-        ) {
-            if (!coverUrl.isNullOrBlank()) {
-                PixivImage(
-                    url = coverUrl,
-                    contentDescription = series.title,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                SeriesBookCover(modifier = Modifier.fillMaxSize(), iconSize = 48.dp)
-            }
-            // 左上话数徽章（ImageScrim 70% 黑底白字，与排行卡徽标同语汇）
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(Spacing.sm),
-                color = ImageScrim,
-                shape = AppShapes.small,
-            ) {
-                Text(
-                    text = stringResource(R.string.watchlist_manga_chapters, series.published_content_count),
-                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White,
-                )
-            }
-            // 右上取消追更（外层 48dp 热区满足 M3 最小触控目标，内层 32dp ImageScrim 视觉圆底）
-            val removeInteraction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(Sizes.s48)
-                    .clickable(
-                        role = Role.Button,
-                        interactionSource = removeInteraction,
-                        indication = null,
-                        onClick = onRemove,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(Sizes.s32)
-                        .clip(CircleShape)
-                        .background(ImageScrim)
-                        .indication(removeInteraction, ripple(bounded = true, color = Color.White)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.NotificationsOff,
-                        contentDescription = stringResource(R.string.watchlist_unwatch),
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-        Column(modifier = Modifier.padding(Spacing.smPlus)) {
-            Text(
-                text = if (series.isMasked) stringResource(R.string.watchlist_masked_series) else series.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!series.user?.name.isNullOrBlank()) {
-                Text(
-                    text = series.user?.name.orEmpty(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = Spacing.xs),
-                )
-            }
         }
     }
 }

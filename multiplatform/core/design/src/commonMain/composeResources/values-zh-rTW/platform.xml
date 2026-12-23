@@ -1,0 +1,30 @@
+<resources>
+    <string name="disclaimer_service_saucenao">使用以圖搜圖時，確認上傳後會將所選圖片傳送至 SauceNAO。</string>
+    <string name="disclaimer_service_update">檢查更新時，瀏覽器會開啟 GitHub 發行頁面。</string>
+    <string name="fanbox_session_expired_hint">網頁登入後，在「過濾與隱私」中設定 FANBOX 工作階段，再按重試。</string>
+    <string name="me_about_description">開源的 Pixiv 桌面用戶端，支援瀏覽插畫和小說、收藏、評論、下載匯出與離線閱讀。資料來自 pixiv 官方介面，僅供學習交流使用。</string>
+    <string name="me_auto_wallpaper_desc">僅在應用程式執行時依螢幕方向定時更換全年齡桌布</string>
+    <string name="me_auto_wallpaper_wifi_only">僅在非計量付費網路下自動更換</string>
+    <string name="me_auto_wallpaper_wifi_only_desc">無法確認網路類型時暫停自動更換</string>
+    <string name="me_cache_clear_message">清除目前帳號的預覽圖快取和首頁快照，保留下載、歷史與閱讀進度。此動作無法復原。</string>
+    <string name="me_cache_limit_desc">調整後自動移除最久未使用的預覽圖</string>
+    <string name="me_export_dir">下載位置</string>
+    <string name="me_illust_folder_by_author_desc">在下載位置建立「畫師名_ID」子目錄</string>
+    <string name="me_switch_hint">切換後暫停目前的下載，歷史與下載紀錄依帳號儲存</string>
+    <string name="storage_cache">圖片預覽快取</string>
+    <string name="storage_clean">清理過期快取</string>
+    <string name="storage_confirm">清理 30 天內未使用的預覽圖，約 %1$s。保留已下載檔案、斷點和閱讀進度。</string>
+    <string name="storage_no_unused">暫無超過 30 天未使用的預覽圖</string>
+    <string name="storage_reclaimable_label">過期快取</string>
+    <string name="storage_scope">僅統計目前帳號的預覽圖、應用資料和已登記的下載檔案</string>
+    <string name="tour_illust_viewer_desc">按圖片進入檢視器。滾輪縮放、方向鍵翻頁、Esc 返回。</string>
+    <string name="tour_illust_viewer_title">檢視大圖</string>
+    <string name="tour_me_desc">在這裡切換帳號，管理收藏、下載、歷史和備份，也能開啟 FANBOX 與 pixiv COMIC。</string>
+    <string name="tour_me_tag_backup_widget">備份與桌面桌布</string>
+    <string name="tour_me_tag_translate_privacy">翻譯與隱私設定</string>
+    <string name="tour_novel_detail_export_desc">可下載單篇、整系列或選定章節。選擇離線閱讀格式可在下載管理中直接開啟。</string>
+    <string name="tour_search_desc">搜尋作品與繪師，或貼上 Pixiv 連結。可使用篩選或選圖查找出處。</string>
+    <string name="viewer_hint_paging_options">右上角選單可開啟點擊翻頁，也可用方向鍵翻頁</string>
+    <string name="viewer_hint_seamless">上下無縫瀏覽，雙指縮放整幅畫布，右鍵開啟選單</string>
+    <string name="viewer_hint_zoom_menu">滾輪、雙指或按兩下縮放，按一下顯示或隱藏工具列，右鍵開啟選單</string>
+</resources>

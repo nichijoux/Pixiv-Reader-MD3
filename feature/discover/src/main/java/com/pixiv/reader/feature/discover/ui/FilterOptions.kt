@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.pixiv.api.model.SearchGenreOption
 import com.pixiv.api.model.SearchLangOption
+import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.AiFilter
 import com.pixiv.reader.feature.discover.state.R18Filter
@@ -26,18 +27,18 @@ internal sealed interface Picker {
     data object Other : Picker
 }
 
-internal data class OptionSpec<out T>(val value: T, val labelRes: Int)
+internal data class OptionSpec<out T>(val value: T, val labelRes: UiStringId)
 
 internal fun <T> List<OptionSpec<T>>.indexOfValue(value: T): Int =
     indexOfFirst { it.value == value }.coerceAtLeast(0)
 
 @Composable
-private fun <T> List<OptionSpec<T>>.labelFor(value: T, fallbackRes: Int): String =
+private fun <T> List<OptionSpec<T>>.labelFor(value: T, fallbackRes: UiStringId): String =
     stringResource(firstOrNull { it.value == value }?.labelRes ?: fallbackRes)
 
 @Composable
 internal fun <T> simpleOptionPicker(
-    titleRes: Int,
+    titleRes: UiStringId,
     options: List<OptionSpec<T>>,
     current: T,
     onSelect: (T) -> Unit,
@@ -50,7 +51,7 @@ internal fun <T> simpleOptionPicker(
 
 @Composable
 internal fun <T> allPlusOptionPicker(
-    titleRes: Int,
+    titleRes: UiStringId,
     options: List<T>,
     labelOf: (T) -> String,
     currentMatch: (T) -> Boolean,
@@ -210,12 +211,12 @@ internal val DURATION_SPECS = listOf(
     OptionSpec("LastYear", R.string.filter_duration_year),
 )
 
-internal data class RangeSpec(val min: Int?, val max: Int?, val labelRes: Int)
+internal data class RangeSpec(val min: Int?, val max: Int?, val labelRes: UiStringId)
 
 internal data class BodyLengthUnitSpec(
-    val sectionRes: Int,
-    val customLabelRes: Int,
-    val customFmtRes: Int,
+    val sectionRes: UiStringId,
+    val customLabelRes: UiStringId,
+    val customFmtRes: UiStringId,
     val buckets: List<RangeSpec>,
 )
 

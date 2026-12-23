@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.reader.state
 
+import com.pixiv.reader.core.network.novel.findNovelMarkerPage
+
 import com.pixiv.api.model.MarkedNovel
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.NovelMarker

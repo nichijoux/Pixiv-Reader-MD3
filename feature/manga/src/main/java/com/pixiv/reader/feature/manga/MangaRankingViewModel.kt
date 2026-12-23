@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.manga
 
-import com.pixiv.reader.core.ranking.state.RankingModeInfo
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,11 +16,5 @@ class MangaRankingViewModel @Inject constructor(
 ) : IllustRankingViewModelBase(
     pixivRepository = pixivRepository,
     favoriteActions = favoriteActions,
-    modes = listOf(
-        RankingModeInfo(R.string.artwork_ranking_day, "day_manga"),
-        RankingModeInfo(R.string.artwork_ranking_week, "week"),
-        RankingModeInfo(R.string.artwork_ranking_month, "month"),
-        RankingModeInfo(R.string.artwork_ranking_rookie, "week_rookie"),
-        RankingModeInfo(R.string.artwork_ranking_r18, "day_r18"),
-    ),
+    modes = MANGA_MODES,
 )

@@ -30,6 +30,7 @@ internal fun IllustFileNameTemplateDialog(
     onSave: (String) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
+    outputFolder: String = "Pictures/PixivReader",
 ) {
     var template by rememberSaveable { mutableStateOf(initialTemplate) }
 
@@ -48,9 +49,9 @@ internal fun IllustFileNameTemplateDialog(
         extension = "png",
     )
     val previewPath = if (folderByAuthor) {
-        "Pictures/PixivReader/${renderIllustAuthorFolder(sampleAuthor, 9527L)}/$fileNamePreview"
+        "$outputFolder/${renderIllustAuthorFolder(sampleAuthor, 9527L)}/$fileNamePreview"
     } else {
-        "Pictures/PixivReader/$fileNamePreview"
+        "$outputFolder/$fileNamePreview"
     }
 
     FileNameTemplateSheet(

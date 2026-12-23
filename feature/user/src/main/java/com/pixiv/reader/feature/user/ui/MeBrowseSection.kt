@@ -48,14 +48,14 @@ internal fun MeBrowseSection(
     onSetNovelDefaultTab: (NovelDefaultTab) -> Unit,
     onSetNovelDefaultLanguage: (NovelLanguageFilter) -> Unit,
     onSetViewerOrientation: (ViewerOrientation) -> Unit,
-    onSetViewerVolumeKeyPaging: (Boolean) -> Unit,
+    onSetViewerVolumeKeyPaging: ((Boolean) -> Unit)?,
     onSetViewerTapPaging: (Boolean) -> Unit,
     onSetThumbImageQuality: (ThumbImageQuality) -> Unit,
     onSetDetailImageQuality: (DetailImageQuality) -> Unit,
     onSetDefaultBookmarkPrivate: (Boolean) -> Unit,
     onSetDoubleTapBookmark: (Boolean) -> Unit,
     onSetFollowSortMode: (FollowSortMode) -> Unit,
-    onSetClipboardLinkPrompt: (Boolean) -> Unit,
+    onSetClipboardLinkPrompt: ((Boolean) -> Unit)?,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         SectionTitle(
@@ -76,7 +76,7 @@ internal fun MeBrowseSection(
                 accent = SettingAccentBlue,
                 onSelect = onSetViewerOrientation,
             )
-            MeSwitchRow(
+            if (onSetViewerVolumeKeyPaging != null) MeSwitchRow(
                 icon = Icons.AutoMirrored.Filled.VolumeUp,
                 title = stringResource(R.string.me_viewer_volume_key_paging),
                 subtitle = stringResource(R.string.me_viewer_volume_key_paging_desc),
@@ -198,7 +198,7 @@ internal fun MeBrowseSection(
                 accent = SettingAccentPink,
                 onCheckedChange = onSetDoubleTapBookmark,
             )
-            MeSwitchRow(
+            if (onSetClipboardLinkPrompt != null) MeSwitchRow(
                 icon = Icons.Filled.ContentPaste,
                 title = stringResource(R.string.me_clipboard_link_prompt),
                 subtitle = stringResource(R.string.me_clipboard_link_prompt_desc),

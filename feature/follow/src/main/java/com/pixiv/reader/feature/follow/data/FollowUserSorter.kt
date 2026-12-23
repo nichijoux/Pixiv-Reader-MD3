@@ -2,6 +2,7 @@ package com.pixiv.reader.feature.follow.data
 
 import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.config.FollowSortMode
+import com.pixiv.reader.core.common.config.sortedUsers
 import java.text.Collator
 import java.util.Locale
 
@@ -18,30 +19,10 @@ object FollowUserSorter {
     private val nameCollator: Collator =
         Collator.getInstance(Locale.CHINA).apply { strength = Collator.PRIMARY }
 
-    private fun byName(descending: Boolean) = Comparator<UserPreview> { a, b ->
-        val na = a.user?.name.orEmpty()
-        val nb = b.user?.name.orEmpty()
-        val blankA = na.isBlank()
-        val blankB = nb.isBlank()
-        when {
-            blankA && blankB -> 0
-            blankA -> 1
-            blankB -> -1
-            descending -> nameCollator.compare(nb, na)
-            else -> nameCollator.compare(na, nb)
-        }
-    }
-
-    /**
-     * 分页加载新用户后调用方会重新执行，列表始终有序。
-     * 名称类模式空白/缺失名恒排最后；代表作模式按 [UserPreview.illusts] 首项发布时间倒序，无代表作排最后。
-     */
-    fun sort(users: List<UserPreview>, mode: FollowSortMode) = when (mode) {
-        FollowSortMode.FOLLOW_TIME -> users
-        FollowSortMode.NAME_ASC -> users.sortedWith(byName(descending = false))
-        FollowSortMode.NAME_DESC -> users.sortedWith(byName(descending = true))
-        FollowSortMode.LATEST_WORK -> users.sortedWith(
-            compareByDescending { it.illusts.firstOrNull()?.create_date ?: "" },
-        )
-    }
+    fun sort(users: List<UserPreview>, mode: FollowSortMode) = mode.sortedUsers(
+        users,
+        name = { it.user?.name.orEmpty() },
+        latest = { it.illusts.firstOrNull()?.create_date },
+        compareNames = nameCollator::compare,
+    )
 }

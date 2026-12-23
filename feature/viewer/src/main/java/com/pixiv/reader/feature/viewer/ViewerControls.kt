@@ -51,16 +51,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.ui.component.detail.rememberFavoriteBounceScale
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
-import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -69,11 +66,11 @@ import com.pixiv.reader.core.ui.theme.extendedColors
 @Composable
 internal fun ViewerPageScrubber(
     currentIndex: Int,
-    pages: List<IllustPageInfo>,
+    pageCount: Int,
+    preview: @Composable (Int) -> Unit,
     onJumpToPage: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pageCount = pages.size
     val maxIndex = (pageCount - 1).coerceAtLeast(1)
     var draggingFraction by remember { mutableStateOf<Float?>(null) }
     val currentIdxState by rememberUpdatedState(currentIndex)
@@ -100,7 +97,6 @@ internal fun ViewerPageScrubber(
                     .padding(bottom = Spacing.sm)
                     .offset(x = offsetX),
             ) {
-                val previewPage = pages.getOrNull(shownIndex)
                 Box(
                     modifier = Modifier
                         .size(width = previewWidth, height = previewHeight)
@@ -108,12 +104,7 @@ internal fun ViewerPageScrubber(
                         .background(Color.Black.copy(alpha = 0.82f))
                         .border(1.dp, Color.White.copy(alpha = 0.28f), AppShapes.card),
                 ) {
-                    PixivImage(
-                        url = previewPage?.displayUrl ?: previewPage?.originalUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    preview(shownIndex)
                     Text(
                         text = "${shownIndex + 1} / $pageCount",
                         style = labelStyle,
@@ -253,6 +244,8 @@ internal fun ViewerActionBar(
     onDownload: () -> Unit,
     onWallpaper: () -> Unit,
     onOriginal: () -> Unit,
+    remoteActions: Boolean = true,
+    canWallpaper: Boolean = true,
 ) {
     val favoriteScale = rememberFavoriteBounceScale(illustId, isBookmarked)
     val haptic = rememberHapticCue()
@@ -266,7 +259,7 @@ internal fun ViewerActionBar(
             toolbarContentColor = Color.White,
         ),
     ) {
-        IconButton(onClick = {
+        if (remoteActions) IconButton(onClick = {
             haptic(PixivHaptics.HapticCue.SELECT)
             onBookmark()
         }) {
@@ -280,7 +273,7 @@ internal fun ViewerActionBar(
                 },
             )
         }
-        IconButton(onClick = {
+        if (remoteActions) IconButton(onClick = {
             haptic(PixivHaptics.HapticCue.SELECT)
             onDownload()
         }) {
@@ -292,14 +285,14 @@ internal fun ViewerActionBar(
         IconButton(onClick = {
             haptic(PixivHaptics.HapticCue.SELECT)
             onWallpaper()
-        }, enabled = !isGif) {
+        }, enabled = !isGif && canWallpaper) {
             Icon(
                 imageVector = Icons.Filled.Wallpaper,
                 contentDescription = stringResource(R.string.viewer_cd_set_wallpaper),
             )
         }
         // 深底黑胶囊内显式配置配色，防止浅色系统下未选中态出现突兀浅灰块
-        FilledIconToggleButton(
+        if (remoteActions) FilledIconToggleButton(
             checked = isOriginal,
             onCheckedChange = {
                 haptic(PixivHaptics.HapticCue.TOGGLE)

@@ -1,0 +1,72 @@
+package com.pixiv.reader.shared.library
+
+import androidx.compose.material3.*
+import com.pixiv.reader.shared.design.TabletText as Text
+import androidx.compose.runtime.*
+import com.pixiv.reader.core.ui.component.card.ProfileHeaderData
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.input.SettingsCardItem
+import com.pixiv.reader.feature.user.ui.*
+import com.pixiv.reader.shared.*
+import com.pixiv.reader.shared.design.*
+import com.pixiv.reader.shared.resources.*
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+fun Profile(reselectKey: Int = 0) {
+    val app = LocalApp.current
+    val session by app.accounts.state.collectAsState()
+    var logout by remember { mutableStateOf(false) }
+    if (logout) ConfirmDialog(
+        title = stringResource(Res.string.me_logout_confirm_title),
+        message = stringResource(Res.string.me_logout_confirm_message), confirmText = stringResource(Res.string.me_logout),
+        onDismiss = { logout = false }, onConfirm = { logout = false; app.runTask { app.accounts.logout() } },
+    )
+    val user = session.active
+    MeContent(
+        reselectKey = reselectKey,
+        onOpenHistory = { app.navigate(Destination.Listing(Query(Feed.HISTORY))) },
+        onOpenBookmarks = { app.navigate(Destination.Listing(Query(Feed.BOOKMARKS))) },
+        onOpenWatchlist = { app.navigate(Destination.Listing(Query(Feed.WATCH_NOVELS))) },
+        onOpenReadLater = { app.navigate(Destination.Listing(Query(Feed.LATER))) },
+        onOpenPixivision = { app.navigate(Destination.Listing(Query(Feed.ARTICLES))) },
+        onOpenBlocked = { app.navigate(Destination.Settings("blocked")) },
+        onOpenDownloads = { app.navigate(Destination.Downloads) },
+        onOpenFanbox = { app.navigate(Destination.Listing(Query(Feed.FANBOX))) },
+        onOpenComic = { app.navigate(Destination.Listing(Query(Feed.COMIC))) },
+        onOpenTalk = { app.runTask { app.actions.openLink("https://www.pixiv.net/message.php") } },
+        account = {
+            if (user == null) {
+                Button(onClick = { app.navigate(Destination.AddAccount) }) {
+                    Text(stringResource(Res.string.auth_login_button))
+                }
+            } else {
+                MeAccountSection(
+                    accounts = session.accounts.filterNot { it.uid == user.uid }.map { it.uid to it.name },
+                    onSwitch = { uid -> app.runTask { app.accounts.activate(uid) } },
+                    onAdd = { app.navigate(Destination.AddAccount) },
+                    profile = ProfileHeaderData(name = user.name, avatarUrl = user.avatar),
+                    onClickProfile = {
+                        app.navigate(Destination.Detail(Work(user.uid, Kind.USER, user.name,
+                            Creator(user.uid, user.name, user.avatar), user.avatar)))
+                    },
+                    onLogout = { logout = true },
+                )
+                if (!session.persistent) Text(stringResource(Res.string.desktop_memory),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        settings = {
+            val prefs by app.library.preferences.collectAsState()
+            MeItemGroup(desktopCategories.map { category ->
+                SettingsCardItem(
+                    icon = category.icon,
+                    title = stringResource(category.titleRes),
+                    description = categorySummary(category, prefs),
+                    accent = category.accent,
+                    onClick = { app.navigate(Destination.Settings(category.routeValue)) },
+                )
+            })
+        },
+    )
+}

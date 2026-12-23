@@ -1,7 +1,5 @@
 package com.pixiv.reader.feature.novel.data
 
-enum class NovelExportFormat { TXT, EPUB, PDF, MARKDOWN, DOCX }
-
 /** [width]/[height] 仅 DOCX 按页宽缩放使用，EPUB/Markdown 传 0。 */
 internal data class ExportImage(
     val ref: String,

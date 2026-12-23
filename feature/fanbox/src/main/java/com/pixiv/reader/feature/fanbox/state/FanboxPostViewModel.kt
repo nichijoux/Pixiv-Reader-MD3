@@ -3,12 +3,12 @@ package com.pixiv.reader.feature.fanbox.state
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pixiv.api.model.FanboxComment
-import com.pixiv.api.model.FanboxPlan
 import com.pixiv.api.model.FanboxPost
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
-import com.pixiv.reader.core.network.fanbox.FanboxSection
+import com.pixiv.reader.core.network.fanbox.commentPreview
 import com.pixiv.reader.core.network.fanbox.parseFanboxBody
+import com.pixiv.reader.core.network.fanbox.planPreview
+import com.pixiv.reader.core.network.fanbox.postPreview
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
@@ -21,44 +21,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
-
-/** 正文取不到时退回元数据（[Loaded.bodyFallback]），页面不塌。 */
-sealed interface FanboxPostState {
-    data object Loading : FanboxPostState
-
-    data class Loaded(
-        val post: FanboxPost,
-        val sections: List<FanboxSection>,
-        val bodyFallback: Boolean = false,
-    ) : FanboxPostState
-
-    data class Error(val message: String? = null) : FanboxPostState
-
-    val postOrNull: FanboxPost?
-        get() = (this as? Loaded)?.post
-}
-
-/** 仅受限帖加载。 */
-sealed interface FanboxPlansState {
-    data object Idle : FanboxPlansState
-
-    data object Loading : FanboxPlansState
-
-    data class Loaded(val items: List<FanboxPlan>) : FanboxPlansState
-
-    data class Error(val message: String? = null) : FanboxPlansState
-}
-
-/** [Locked] = 赞助门槛拦截（PLEDGE_INSUFFICIENT），按锁定展示而非报错。 */
-sealed interface FanboxCommentsState {
-    data object Loading : FanboxCommentsState
-
-    data class Loaded(val items: List<FanboxComment>) : FanboxCommentsState
-
-    data object Locked : FanboxCommentsState
-
-    data class Error(val message: String? = null) : FanboxCommentsState
-}
 
 @HiltViewModel
 class FanboxPostViewModel @Inject constructor(
@@ -129,7 +91,7 @@ class FanboxPostViewModel @Inject constructor(
 
     private fun applyPost(targetId: String, post: FanboxPost) {
         _post.value = FanboxPostState.Loaded(
-            post = post,
+            post = post.postPreview(),
             sections = parseFanboxBody(post),
             bodyFallback = post.body == null && !post.isRestricted,
         )
@@ -148,7 +110,7 @@ class FanboxPostViewModel @Inject constructor(
                 val body = fanboxRepository.api.planListCreator(creatorId).body ?: throw IOException()
                 currentCoroutineContext().ensureActive()
                 if (targetId == postId) {
-                    _plans.value = FanboxPlansState.Loaded(body.plans.orEmpty())
+                    _plans.value = FanboxPlansState.Loaded(body.plans.orEmpty().map { it.planPreview() })
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -166,7 +128,7 @@ class FanboxPostViewModel @Inject constructor(
             val body = fanboxRepository.api.postGetComments(targetId).body ?: throw IOException()
             currentCoroutineContext().ensureActive()
             if (targetId == postId) {
-                _comments.value = FanboxCommentsState.Loaded(body.commentList?.items.orEmpty())
+                _comments.value = FanboxCommentsState.Loaded(body.commentList?.items.orEmpty().map { it.commentPreview() })
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e

@@ -1,7 +1,6 @@
 package com.pixiv.reader.feature.follow.ui
 
 import androidx.compose.foundation.background
-import com.pixiv.reader.core.common.ui.WindowSizeClass
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +28,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -40,19 +40,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.pixiv.api.model.UserPreview
+import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.follow.R
 
 /**
  * 左列关注用户列表。列宽（手机 60dp / 平板 168dp）与 [FollowRoute] 的 pane 可用性判定耦合，改动需同步。
  */
 @Composable
-internal fun FollowUserColumn(
-    users: List<UserPreview>,
+internal fun <T> FollowUserColumn(
+    users: List<T>,
+    id: (T) -> Long,
+    name: (T) -> String,
+    avatar: (T) -> String?,
     selectedUserId: Long?,
     followRestrict: String,
     isLoadingUsers: Boolean,
@@ -60,6 +63,8 @@ internal fun FollowUserColumn(
     onSelectUser: (Long?) -> Unit,
     onToggleFollowRestrict: () -> Unit,
     onLoadMoreUsers: () -> Unit,
+    hasMore: Boolean = true,
+    retryLabel: String? = null,
 ) {
     val isCompact = windowClass == WindowSizeClass.Compact
     val columnWidth = if (isCompact) 60.dp else 168.dp
@@ -96,18 +101,23 @@ internal fun FollowUserColumn(
                     onClick = onToggleFollowRestrict,
                 )
             }
-            items(users.filter { it.user != null }.distinctBy { it.user?.id }, key = { checkNotNull(it.user).id }) { preview ->
-                val user = preview.user ?: return@items
+            items(users, key = { id(it) }) { user ->
                 UserColumnItem(
-                    name = user.name.orEmpty(),
-                    avatarUrl = user.profile_image_urls?.best(),
+                    name = name(user),
+                    avatarUrl = avatar(user),
                     isAll = false,
-                    selected = selectedUserId == user.id,
+                    selected = selectedUserId == id(user),
                     windowClass = windowClass,
-                    onClick = { onSelectUser(user.id) },
+                    onClick = { onSelectUser(id(user)) },
                 )
             }
-            if (users.isNotEmpty() && !isLoadingUsers) {
+            if (retryLabel != null) {
+                item(key = "retry_users") {
+                    TextButton(onClick = onLoadMoreUsers, modifier = Modifier.fillMaxWidth()) {
+                        Text(retryLabel)
+                    }
+                }
+            } else if (users.isNotEmpty() && !isLoadingUsers && hasMore) {
                 item(key = "load_more_users") {
                     LaunchedEffect(Unit) { onLoadMoreUsers() }
                     Box(modifier = Modifier.fillMaxWidth().height(36.dp))

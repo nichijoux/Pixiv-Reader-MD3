@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.user.data
 
-import com.pixiv.reader.core.common.format.formatFileSize
 import com.pixiv.reader.core.download.DownloadUsage
 import java.io.File
 import java.io.IOException
@@ -12,28 +11,7 @@ import java.nio.file.attribute.BasicFileAttributes
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-internal data class StorageUsage(
-    val downloads: Long,
-    val checkpoints: Long,
-    val orphaned: Long,
-    val databases: Long,
-    val fonts: Long,
-    val other: Long,
-    val reclaimable: Long,
-    val cache: Long = 0L,
-) {
-    /** 本地下载（已登记下载 + 仍在进行的受保护断点），与 [reclaimable] 互斥。 */
-    val downloadBytes: Long get() = (downloads + checkpoints + orphaned - reclaimable).coerceAtLeast(0L)
-
-    /** 数据库、自定义字体与其他应用私有数据。 */
-    val appDataBytes: Long get() = databases + fonts + other
-
-    val userDataTotal: Long get() = downloads + checkpoints + orphaned + databases + fonts + other
-
-    val total: Long get() = userDataTotal + cache
-}
-
-internal fun storageSize(bytes: Long): String = if (bytes < 1024) "$bytes B" else formatFileSize(bytes)
+internal typealias StorageUsage = com.pixiv.reader.core.common.model.StorageUsage
 
 private fun cacheEntries(dir: File) = dir.walkBottomUp()
     .onEnter { !Files.isSymbolicLink(it.toPath()) }

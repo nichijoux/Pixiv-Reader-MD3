@@ -1,0 +1,166 @@
+package com.pixiv.reader.shared.browse
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material3.*
+import com.pixiv.reader.shared.design.TabletText as Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditorLayout
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
+import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
+import com.pixiv.reader.core.ui.theme.*
+import com.pixiv.reader.shared.*
+import com.pixiv.reader.shared.design.*
+import com.pixiv.reader.shared.resources.*
+import kotlinx.coroutines.CancellationException
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+internal fun BookmarkDialog(work: Work, close: () -> Unit) {
+    val app = LocalApp.current
+    val prefs by app.library.preferences.collectAsState()
+    val current = app.shown(work)
+    var draft by remember(work.key) { mutableStateOf(BookmarkDetails(prefs.privateFavorites, emptyList())) }
+    var ready by remember(work.key) { mutableStateOf(!current.bookmarked) }
+    var tags by remember(work.key, draft.privateOnly) { mutableStateOf(emptyList<String>()) }
+    var loading by remember(work.key, draft.privateOnly) { mutableStateOf(true) }
+    var saving by remember(work.key) { mutableStateOf(false) }
+    LaunchedEffect(work.key) {
+        if (!ready) {
+            try {
+                draft = app.catalog.bookmarkDetails(current)
+                ready = true
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // 旧标签未能回填时禁止用空草稿覆盖原收藏。
+                app.message(Res.string.desktop_failed)
+                close()
+            }
+        }
+    }
+    LaunchedEffect(work.key, draft.privateOnly, ready) {
+        if (!ready) return@LaunchedEffect
+        try {
+            tags = app.catalog.bookmarkTags(current.isNovel, draft.privateOnly)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // 目录加载失败时保留作品原标签和手工新建标签的能力。
+        } finally {
+            loading = false
+        }
+    }
+    BookmarkEditorLayout(
+        visible = true,
+        privateOnly = draft.privateOnly,
+        savedTags = draft.tags,
+        allTags = (tags + draft.tags).distinct(),
+        tagsLoading = !ready || loading,
+        saving = saving || !ready,
+        onDismiss = { if (!saving) close() },
+        onRestrictChange = { if (ready && !saving) draft = draft.copy(privateOnly = it) },
+        onToggleTag = {
+            if (!saving) draft = draft.copy(tags = if (it in draft.tags) draft.tags - it else draft.tags + it)
+        },
+        onCreateTag = { tag ->
+            val value = tag.trim()
+            if (ready && !saving && value.isNotEmpty() && value !in draft.tags) {
+                draft = draft.copy(tags = draft.tags + value)
+            }
+        },
+        onConfirm = {
+            if (ready && !saving) {
+                saving = true
+                app.runTask {
+                    try {
+                        app.saveBookmark(current, true, draft.privateOnly, draft.tags)
+                        close()
+                    } finally {
+                        saving = false
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+internal fun DownloadDialog(work: Work, close: () -> Unit) {
+    val app = LocalApp.current
+    val formats = when {
+        work.isNovel -> listOf("pixiv")
+        work.kind == Kind.UGOIRA -> listOf("original", "zip", "gif", "mp4")
+        else -> listOf("original")
+    }
+    var selected by remember { mutableStateOf(formats.first()) }
+    val preferences by app.library.preferences.collectAsState()
+    val series = work.seriesId?.takeIf { work.isNovel && it > 0 }
+    var scope by remember { mutableIntStateOf(0) }
+    var directory by remember(series) { mutableStateOf<SeriesDirectory?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    val chosen = remember(work.id) { mutableStateMapOf(work.id to true) }
+    LaunchedEffect(series, scope != 0, attempt) {
+        if (series == null || scope == 0 || directory != null) return@LaunchedEffect
+        failed = false
+        try {
+            directory = app.catalog.seriesDirectory(series, preferences)
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
+    }
+    val chapters = directory?.chapters.orEmpty()
+    val selectedChapters = if (scope == 2) chapters.filter { chosen[it.id] == true } else chapters
+    ConfirmDialog(title = stringResource(Res.string.desktop_download_as), variant = ConfirmDialogVariant.NEUTRAL,
+        confirmEnabled = scope == 0 || selectedChapters.isNotEmpty(),
+        confirmText = stringResource(Res.string.action_download), onDismiss = close, onConfirm = {
+            app.runTask {
+                if (scope == 0) app.downloads.enqueue(work, selected)
+                else app.downloads.enqueueSeries(work, selected, selectedChapters, scope == 1 && directory?.filtered == false)
+                app.message(Res.string.desktop_queue_added)
+            }
+            close()
+        }) {
+        if (series != null) {
+            PillSegmentedRow(listOf(0 to Res.string.novel_download_scope_single, 1 to Res.string.novel_download_scope_series,
+                2 to Res.string.novel_download_scope_partial), scope, { scope = it })
+        }
+        LazyColumn(Modifier.heightIn(max = 360.dp)) {
+            if (scope != 0) item {
+                when {
+                    failed -> TextButton(onClick = { attempt++ }) { Text(stringResource(Res.string.detail_load_retry)) }
+                    directory == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    chapters.isEmpty() -> Text(stringResource(Res.string.novel_export_series_empty))
+                    else -> {
+                        Text(stringResource(Res.string.novel_download_select_hint, selectedChapters.size, chapters.size))
+                        if (directory?.filtered == true) Text(stringResource(Res.string.desktop_series_filtered))
+                    }
+                }
+            }
+            items(formats) { format ->
+                Row(Modifier.fillMaxWidth().clickable { selected = format },
+                verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(format == selected, { selected = format })
+                    Text(when (format) {
+                        "original" -> stringResource(Res.string.desktop_images)
+                        "pixiv" -> stringResource(Res.string.desktop_offline_read)
+                        "zip" -> stringResource(Res.string.desktop_archive)
+                        else -> format.uppercase()
+                    })
+                }
+            }
+            if (scope == 2) items(chapters, key = { it.id }) { chapter ->
+                val checked = chosen[chapter.id] == true
+                Row(Modifier.fillMaxWidth().clickable { chosen[chapter.id] = !checked }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked, { chosen[chapter.id] = it })
+                    Text(chapter.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}

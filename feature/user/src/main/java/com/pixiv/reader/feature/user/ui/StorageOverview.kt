@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.config.ImageCacheLimit
+import com.pixiv.reader.core.common.model.StorageUsage
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
@@ -51,7 +52,6 @@ import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.resolveAccent
 import com.pixiv.reader.feature.user.R
-import com.pixiv.reader.feature.user.data.StorageUsage
 import com.pixiv.reader.feature.user.data.storageSize
 
 @Composable

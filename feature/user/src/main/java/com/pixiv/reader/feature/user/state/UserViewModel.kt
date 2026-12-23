@@ -1,10 +1,8 @@
 package com.pixiv.reader.feature.user.state
 
-import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.PixivConstants
-import com.pixiv.reader.core.data.CsrfUnavailableException
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.MangaSeriesItem
 import com.pixiv.api.model.Novel
@@ -16,19 +14,20 @@ import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.data.CsrfUnavailableException
 import com.pixiv.reader.core.data.DownloadRepository
+import com.pixiv.reader.core.data.FeedRepository
+import com.pixiv.reader.core.data.SeriesRepository
+import com.pixiv.reader.core.data.UserRepository
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.download.BatchDownloadLauncher
 import com.pixiv.reader.core.download.BatchDownloadSpec
 import com.pixiv.reader.core.download.BatchStartResult
+import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.ui.state.PagedState
-import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.data.UserRepository
-import com.pixiv.reader.core.data.FeedRepository
-import com.pixiv.reader.core.data.SeriesRepository
-import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.feature.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -41,14 +40,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-enum class UserSection(@param:StringRes val labelRes: Int) {
-    ILLUST(R.string.user_label_illustrations),
-    MANGA(R.string.user_label_manga),
-    NOVEL(R.string.user_label_novels),
-    SERIES(R.string.user_section_series),
-    RELATED(R.string.user_tab_related),
-}
 
 @HiltViewModel
 class UserViewModel @Inject constructor(

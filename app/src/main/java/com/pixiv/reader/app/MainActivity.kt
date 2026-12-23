@@ -138,6 +138,7 @@ import com.pixiv.reader.core.ui.component.detail.LocalSharedTransitionScope
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.ui.component.grid.LocalOnCompactCardChange
 import com.pixiv.reader.core.ui.component.text.LocalTextTranslator
+import com.pixiv.reader.core.ui.component.text.rememberCaptionTranslation
 import com.pixiv.reader.core.ui.theme.Spacing
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.Locale
@@ -640,7 +641,7 @@ class MainActivity : ComponentActivity() {
                                             CompositionLocalProvider(
                                                 LocalSharedTransitionScope provides this,
                                                 LocalFavoriteActions provides favoriteActions,
-                                                LocalTextTranslator provides textTranslator,
+                                                LocalTextTranslator provides rememberCaptionTranslation(textTranslator),
                                                 LocalNotificationHostState provides notificationHostState,
                                             ) {
                                                 CardActionsHost(

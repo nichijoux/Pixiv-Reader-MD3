@@ -34,8 +34,6 @@ import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.theme.Spacing
 
-/** 仅在作品缺少宽高数据时作为瀑布流封面回退高度。 */
-private val CoverHeights = listOf(150.dp, 120.dp, 180.dp, 140.dp, 130.dp, 160.dp)
 private const val MAX_FILTER_AUTO_LOAD_PAGES = 3
 
 /**
@@ -130,7 +128,7 @@ fun IllustWaterfallGrid(
             contentType = { if (it.isGif()) "ugoira" else "illust" },
         ) { illust ->
             // 用 mod 避免负 ID 取余产生负数索引越界
-            val coverHeight: Dp = CoverHeights[illust.id.mod(CoverHeights.size)]
+            val coverHeight: Dp = fallbackCoverHeight(illust.id)
             IllustCard(
                 illust = illust,
                 onClick = { onItemClick(illust.id) },

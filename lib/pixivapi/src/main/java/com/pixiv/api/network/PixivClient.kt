@@ -32,14 +32,24 @@ object PixivClient {
         network: PixivNetwork = PixivNetwork(),
         debug: Boolean = false,
         onInvalidRefreshToken: () -> Unit = {},
-    ): PixivClientBundle {
-        val oauthClient = PixivOAuthClient(
+    ): PixivClientBundle = assemble(session, network, debug, onInvalidRefreshToken) { builder ->
+        PixivOAuthClient(
             config = config,
-            baseClient = network.configure(baseClient()).build(),
+            baseClient = builder.build(),
             logHttp = false,
             verifierStore = verifierStore,
         )
+    }
 
+    // 平台仅适配 OAuth 客户端，首次登录和自动刷新必须共用同一个实例。
+    internal fun assemble(
+        session: SessionManager,
+        network: PixivNetwork,
+        debug: Boolean,
+        onInvalidRefreshToken: () -> Unit,
+        oauthFactory: (OkHttpClient.Builder) -> PixivOAuthClient,
+    ): PixivClientBundle {
+        val oauthClient = oauthFactory(network.configure(baseClient()))
         val refresher = AuthRefresher(
             oauthClient = oauthClient,
             session = session,

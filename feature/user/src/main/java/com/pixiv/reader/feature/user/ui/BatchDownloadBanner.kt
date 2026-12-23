@@ -23,8 +23,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.database.entity.BatchDownloadEntity
-import com.pixiv.reader.core.download.BatchDownloadSpec
+import com.pixiv.reader.core.common.model.BatchIssue
+import com.pixiv.reader.core.common.model.BatchProgress
+import com.pixiv.reader.core.common.model.BatchStage
 import com.pixiv.reader.core.ui.component.card.StatusPill
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -35,7 +36,7 @@ import com.pixiv.reader.feature.user.R
 /** 下载管理页顶部的批量下载状态卡片列表：展示扫描/下载/等待/暂停/失败进度与精确控制。 */
 @Composable
 internal fun BatchDownloadBannerList(
-    batches: List<BatchDownloadEntity>,
+    batches: List<BatchProgress>,
     onCancel: (Long) -> Unit,
     onRetryFailed: (Long) -> Unit,
     onResumePaused: (Long) -> Unit,
@@ -68,7 +69,7 @@ internal fun BatchDownloadBannerList(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BatchDownloadBannerCard(
-    batch: BatchDownloadEntity,
+    batch: BatchProgress,
     onCancel: () -> Unit,
     onRetryFailed: () -> Unit,
     onResumePaused: () -> Unit,
@@ -116,8 +117,8 @@ private fun BatchDownloadBannerCard(
                 )
             }
 
-            if (batch.isActive && batch.status != BatchDownloadEntity.STATUS_PAUSED_AUTH) {
-                if (batch.status == BatchDownloadEntity.STATUS_RUNNING && batch.discoveredCount > 0) {
+            if (batch.isActive && batch.status != BatchStage.PAUSED_AUTH) {
+                if (batch.status == BatchStage.RUNNING && batch.discoveredCount > 0) {
                     val fraction = (batch.processedCount.toFloat() / batch.discoveredCount.toFloat())
                         .coerceIn(0f, 1f)
                     LinearWavyProgressIndicator(
@@ -137,7 +138,7 @@ private fun BatchDownloadBannerCard(
                 overflow = TextOverflow.Ellipsis,
             )
 
-            batch.currentItemTitle?.takeIf { it.isNotBlank() && batch.status == BatchDownloadEntity.STATUS_RUNNING }
+            batch.currentItemTitle?.takeIf { it.isNotBlank() && batch.status == BatchStage.RUNNING }
                 ?.let { currentTitle ->
                     Text(
                         text = currentTitle,
@@ -154,7 +155,7 @@ private fun BatchDownloadBannerCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 when (batch.status) {
-                    BatchDownloadEntity.STATUS_PAUSED_AUTH -> {
+                    BatchStage.PAUSED_AUTH -> {
                         TextButton(onClick = onCancel, shape = AppShapes.pill) {
                             Text(stringResource(R.string.user_action_cancel))
                         }
@@ -163,7 +164,7 @@ private fun BatchDownloadBannerCard(
                             Text(stringResource(R.string.batch_action_resume))
                         }
                     }
-                    BatchDownloadEntity.STATUS_PARTIAL_FAILED -> {
+                    BatchStage.PARTIAL_FAILED -> {
                         TextButton(onClick = onDismiss, shape = AppShapes.pill) {
                             Text(stringResource(R.string.batch_action_dismiss))
                         }
@@ -172,7 +173,7 @@ private fun BatchDownloadBannerCard(
                             Text(stringResource(R.string.batch_action_retry_failed, batch.failedCount))
                         }
                     }
-                    BatchDownloadEntity.STATUS_FAILED -> {
+                    BatchStage.FAILED -> {
                         TextButton(onClick = onDismiss, shape = AppShapes.pill) {
                             Text(stringResource(R.string.batch_action_dismiss))
                         }
@@ -187,8 +188,8 @@ private fun BatchDownloadBannerCard(
                             )
                         }
                     }
-                    BatchDownloadEntity.STATUS_DONE,
-                    BatchDownloadEntity.STATUS_CANCELLED,
+                    BatchStage.DONE,
+                    BatchStage.CANCELLED,
                     -> {
                         TextButton(onClick = onDismiss, shape = AppShapes.pill) {
                             Text(stringResource(R.string.batch_action_dismiss))
@@ -206,55 +207,53 @@ private fun BatchDownloadBannerCard(
 }
 
 @Composable
-private fun batchStatusLabel(batch: BatchDownloadEntity): String = when (batch.status) {
-    BatchDownloadEntity.STATUS_QUEUED -> stringResource(R.string.batch_status_queued)
-    BatchDownloadEntity.STATUS_WAITING_NETWORK -> {
-        val unmeteredOnly = BatchDownloadSpec.fromJson(batch.configJson)?.unmeteredOnly != false
-        if (unmeteredOnly) {
+private fun batchStatusLabel(batch: BatchProgress): String = when (batch.status) {
+    BatchStage.QUEUED -> stringResource(R.string.batch_status_queued)
+    BatchStage.WAITING_NETWORK -> {
+        if (batch.unmeteredOnly) {
             stringResource(R.string.batch_status_waiting_network)
         } else {
             stringResource(R.string.batch_status_waiting_any_network)
         }
     }
-    BatchDownloadEntity.STATUS_SCANNING -> stringResource(R.string.batch_status_scanning)
-    BatchDownloadEntity.STATUS_RUNNING -> stringResource(R.string.batch_status_running)
-    BatchDownloadEntity.STATUS_WAITING_RETRY -> {
-        if (batch.lastErrorCode == BatchDownloadEntity.ERROR_RATE_LIMITED) {
+    BatchStage.SCANNING -> stringResource(R.string.batch_status_scanning)
+    BatchStage.RUNNING -> stringResource(R.string.batch_status_running)
+    BatchStage.WAITING_RETRY -> {
+        if (batch.lastErrorCode == BatchIssue.RATE_LIMITED) {
             stringResource(R.string.batch_status_rate_limited)
         } else {
             stringResource(R.string.batch_status_waiting_retry)
         }
     }
-    BatchDownloadEntity.STATUS_PAUSED_AUTH -> stringResource(R.string.batch_status_paused_auth)
-    BatchDownloadEntity.STATUS_DONE -> stringResource(R.string.batch_status_done)
-    BatchDownloadEntity.STATUS_PARTIAL_FAILED -> stringResource(R.string.batch_status_partial_failed)
-    BatchDownloadEntity.STATUS_CANCELLED -> stringResource(R.string.batch_status_cancelled)
-    BatchDownloadEntity.STATUS_FAILED -> when (batch.lastErrorCode) {
-        BatchDownloadEntity.ERROR_DISK_LOW -> stringResource(R.string.batch_error_disk_low)
-        BatchDownloadEntity.ERROR_SAF_REVOKED -> stringResource(R.string.batch_error_saf_revoked)
-        BatchDownloadEntity.ERROR_SCAN_STALLED -> stringResource(R.string.batch_error_scan_stalled)
+    BatchStage.PAUSED_AUTH -> stringResource(R.string.batch_status_paused_auth)
+    BatchStage.DONE -> stringResource(R.string.batch_status_done)
+    BatchStage.PARTIAL_FAILED -> stringResource(R.string.batch_status_partial_failed)
+    BatchStage.CANCELLED -> stringResource(R.string.batch_status_cancelled)
+    BatchStage.FAILED -> when (batch.lastErrorCode) {
+        BatchIssue.DISK_LOW -> stringResource(R.string.batch_error_disk_low)
+        BatchIssue.SAF_REVOKED -> stringResource(R.string.batch_error_saf_revoked)
+        BatchIssue.SCAN_STALLED -> stringResource(R.string.batch_error_scan_stalled)
         else -> stringResource(R.string.downloads_status_failed)
     }
-    else -> batch.status
 }
 
 @Composable
-private fun batchStatusColor(batch: BatchDownloadEntity) = when (batch.status) {
-    BatchDownloadEntity.STATUS_FAILED,
-    BatchDownloadEntity.STATUS_PAUSED_AUTH,
+private fun batchStatusColor(batch: BatchProgress) = when (batch.status) {
+    BatchStage.FAILED,
+    BatchStage.PAUSED_AUTH,
     -> MaterialTheme.colorScheme.error
-    BatchDownloadEntity.STATUS_PARTIAL_FAILED,
-    BatchDownloadEntity.STATUS_WAITING_RETRY,
+    BatchStage.PARTIAL_FAILED,
+    BatchStage.WAITING_RETRY,
     -> MaterialTheme.colorScheme.tertiary
-    BatchDownloadEntity.STATUS_RUNNING,
-    BatchDownloadEntity.STATUS_SCANNING,
+    BatchStage.RUNNING,
+    BatchStage.SCANNING,
     -> MaterialTheme.colorScheme.primary
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 @Composable
-private fun batchProgressDetail(batch: BatchDownloadEntity): String = when (batch.status) {
-    BatchDownloadEntity.STATUS_SCANNING ->
+private fun batchProgressDetail(batch: BatchProgress): String = when (batch.status) {
+    BatchStage.SCANNING ->
         stringResource(R.string.batch_card_scanning_count, batch.discoveredCount)
     else -> stringResource(
         R.string.batch_card_counts,

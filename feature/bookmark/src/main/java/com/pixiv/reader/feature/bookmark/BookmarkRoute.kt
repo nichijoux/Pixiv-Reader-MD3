@@ -8,13 +8,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -22,14 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Tag
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -39,15 +29,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
 import com.pixiv.reader.core.common.model.toCardData
-import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
@@ -56,14 +43,9 @@ import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
-import com.pixiv.reader.core.ui.component.input.CompactFilterChip
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
-import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
-import com.pixiv.reader.core.ui.component.input.PillSelectButton
-import com.pixiv.reader.core.ui.component.input.PillSelectMenuItem
 import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
-import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.WorkDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
@@ -71,9 +53,7 @@ import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.core.ui.component.list.PagedFeed
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
-import com.pixiv.reader.core.ui.theme.SettingAccentBlue
-import com.pixiv.reader.core.ui.theme.SettingAccentPink
-import com.pixiv.reader.core.ui.theme.SettingAccentViolet
+import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
@@ -136,31 +116,16 @@ fun BookmarkRoute(
 
     Scaffold(
         topBar = {
-            BackTopAppBar(
-                title = stringResource(R.string.bookmark_title),
+            BookmarkTopBar(
                 onBack = detailPaneBackAction(detail.selected) {
                     if (selectionMode) exitSelection() else onBack()
                 },
-                actions = {
-                    if (visibleIds.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                if (selectionMode) exitSelection() else {
-                                    detail.close()
-                                    selectionMode = true
-                                }
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Checklist,
-                                contentDescription = stringResource(R.string.bookmark_select_mode_cd),
-                                tint = if (selectionMode) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
+                hasVisible = visibleIds.isNotEmpty(),
+                selectionMode = selectionMode,
+                onToggle = {
+                    if (selectionMode) exitSelection() else {
+                        detail.close()
+                        selectionMode = true
                     }
                 },
             )
@@ -231,7 +196,7 @@ fun BookmarkRoute(
                             onSelectPage = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
                             restrict = restrict,
                             onSelectRestrict = viewModel::selectRestrict,
-                            tags = tags,
+                            tags = remember(tags) { tags.map { it.name } },
                             selectedTag = selectedTag,
                             onSelectTag = viewModel::selectTag,
                         )
@@ -337,97 +302,6 @@ fun BookmarkRoute(
         },
         warningHint = stringResource(R.string.bookmark_batch_overwrite_hint),
     )
-}
-
-/**
- * 收藏页双层导航筛选头：
- * 一级为「插画 / 小说」胶囊分段（驱动 Pager 滑动切换），
- * 二级为紧凑筛选条，将「公开 / 私密」轻量化筛选芯片与「标签」下拉胶囊收敛在同一行。
- */
-@Composable
-private fun BookmarkFilterHeader(
-    selectedPage: Int,
-    onSelectPage: (Int) -> Unit,
-    restrict: BookmarkRestrict,
-    onSelectRestrict: (BookmarkRestrict) -> Unit,
-    tags: List<com.pixiv.api.model.BookmarkTag>,
-    selectedTag: String?,
-    onSelectTag: (String?) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        PillSegmentedRow(
-            options = BookmarkType.entries.mapIndexed { index, tab -> index to tab.labelRes },
-            selected = selectedPage,
-            onSelect = onSelectPage,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs),
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = Spacing.lg,
-                    end = Spacing.lg,
-                    top = Spacing.xxs,
-                    bottom = Spacing.xs,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            CompactFilterChip(
-                label = stringResource(BookmarkRestrict.PUBLIC.labelRes),
-                icon = Icons.Outlined.Public,
-                selected = restrict == BookmarkRestrict.PUBLIC,
-                accent = SettingAccentBlue,
-                onClick = { onSelectRestrict(BookmarkRestrict.PUBLIC) },
-            )
-            CompactFilterChip(
-                label = stringResource(BookmarkRestrict.PRIVATE.labelRes),
-                icon = Icons.Outlined.Lock,
-                selected = restrict == BookmarkRestrict.PRIVATE,
-                accent = SettingAccentViolet,
-                onClick = { onSelectRestrict(BookmarkRestrict.PRIVATE) },
-            )
-            Spacer(Modifier.weight(1f))
-            if (tags.isNotEmpty()) {
-                var tagMenuExpanded by remember { mutableStateOf(false) }
-                PillSelectButton(
-                    label = selectedTag ?: stringResource(R.string.bookmark_tag_all),
-                    leadingIcon = Icons.Filled.Tag,
-                    expanded = tagMenuExpanded,
-                    onExpandedChange = { tagMenuExpanded = it },
-                    active = selectedTag != null,
-                    accent = SettingAccentPink,
-                    maxLabelWidth = 120.dp,
-                ) { dismiss ->
-                    PillSelectMenuItem(
-                        text = stringResource(R.string.bookmark_tag_all),
-                        selected = selectedTag == null,
-                        accent = SettingAccentPink,
-                        onClick = {
-                            onSelectTag(null)
-                            dismiss()
-                        },
-                    )
-                    tags.forEach { tag ->
-                        val tagName = tag.name.orEmpty()
-                        if (tagName.isNotBlank()) {
-                            PillSelectMenuItem(
-                                text = tagName,
-                                selected = selectedTag == tagName,
-                                accent = SettingAccentPink,
-                                onClick = {
-                                    onSelectTag(tagName)
-                                    dismiss()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 /** 插画收藏：三态门槛 + 瀑布流。 */

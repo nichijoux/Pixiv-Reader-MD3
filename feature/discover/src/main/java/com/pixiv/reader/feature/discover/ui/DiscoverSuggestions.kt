@@ -1,7 +1,5 @@
 package com.pixiv.reader.feature.discover.ui
 
-import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
-
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -48,23 +46,24 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import com.pixiv.api.model.AutocompleteTag
 import com.pixiv.reader.core.common.parse.PixivLink
 import com.pixiv.reader.core.common.parse.PixivLinkType
-import com.pixiv.reader.feature.discover.R
+import com.pixiv.reader.core.ui.UiStringId
+import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.feature.discover.R
 
 private data class IdQuickOpenAction(
     val icon: ImageVector,
-    @param:StringRes val labelRes: Int,
+    @param:StringRes val labelRes: UiStringId,
     val onClick: () -> Unit,
 )
 
 @Composable
 internal fun SuggestionList(
-    suggestions: List<AutocompleteTag>,
+    suggestions: List<String?>,
     parsedLink: PixivLink?,
     numericId: Long?,
     onOpenLink: () -> Unit,
@@ -161,17 +160,17 @@ internal fun SuggestionList(
                 )
             }
         }
-        items(suggestions.distinctBy { it.name }, key = { it.name.orEmpty() }) { tag ->
+        items(suggestions.distinct(), key = { it.orEmpty() }) { tag ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { tag.name?.let(onPick) }
+                    .clickable { tag?.let(onPick) }
                     .padding(horizontal = Spacing.lg, vertical = Spacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(Sizes.s18))
                 Text(
-                    text = tag.name.orEmpty(),
+                    text = tag.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(start = Spacing.md),
                     maxLines = 1,

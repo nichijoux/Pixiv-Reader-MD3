@@ -6,14 +6,6 @@ import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
 import java.io.StringReader
 
-data class ReleaseNote(
-    val tag: String,
-    val notes: String?,
-) {
-    internal val version = requireNotNull(AppUpdateVersion.releaseVersion(tag))
-    val isPrerelease: Boolean get() = version.isPrerelease
-}
-
 object ReleaseHistory {
     internal const val MAX_BYTES = 2 * 1024 * 1024
     private const val MAX_NOTE_BYTES = 100 * 1024
@@ -40,19 +32,12 @@ object ReleaseHistory {
                 raw.asString.also { require(it.isNotBlank() && it.toByteArray().size <= MAX_NOTE_BYTES) }
             }
             ReleaseNote(tag, notes)
-        }.sortedByDescending { it.version }
+        }.sortedDescending()
     } catch (_: Exception) {
         emptyList()
     }
 
     /** 起点不必在归档内。正式版汇总上个正式版以来的变化，即使途中预览版的版本号不同。 */
-    fun between(entries: List<ReleaseNote>, from: String, target: String): List<ReleaseNote> {
-        val start = AppUpdateVersion.releaseVersion(from) ?: return emptyList()
-        val end = AppUpdateVersion.releaseVersion(target) ?: return emptyList()
-        if (start >= end) return emptyList()
-        val range = entries.filter { it.version > start && it.version <= end }.sortedByDescending { it.version }
-        if (range.firstOrNull()?.version != end) return emptyList()
-        val lastStable = range.firstOrNull { !it.isPrerelease }?.version ?: start
-        return range.filter { !it.isPrerelease || it.version > lastStable }
-    }
+    fun between(entries: List<ReleaseNote>, from: String, target: String): List<ReleaseNote> =
+        releaseNotesBetween(entries, from, target)
 }

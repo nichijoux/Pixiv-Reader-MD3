@@ -1,0 +1,1059 @@
+package com.pixiv.reader.desktop
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.pixiv.reader.app.TabletSceneData
+import com.pixiv.reader.core.common.model.AuthorCounts
+import com.pixiv.reader.core.common.model.AuthorInfo
+import com.pixiv.reader.core.common.model.BatchProgress
+import com.pixiv.reader.core.common.model.BatchStage
+import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.common.model.UserBatchOptions
+import com.pixiv.reader.core.network.model.InboxItem
+import com.pixiv.reader.core.network.search.SauceNaoMatch
+import com.pixiv.reader.core.network.translate.TranslationSettings
+import com.pixiv.reader.core.novel.parser.MarkdownNovelParser
+import com.pixiv.reader.desktop.data.DesktopLibrary
+import com.pixiv.reader.desktop.network.DesktopNetwork
+import com.pixiv.reader.feature.onboarding.images.Res as SampleArt
+import com.pixiv.reader.feature.onboarding.images.preview_illust_dawn
+import com.pixiv.reader.feature.onboarding.images.preview_illust_starlight
+import com.pixiv.reader.shared.*
+import com.pixiv.reader.shared.app.*
+import com.pixiv.reader.shared.design.*
+import java.io.File
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.swing.Swing
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+@OptIn(ExperimentalComposeUiApi::class)
+class WindowFlowTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val out = File("build/reports/previews")
+    private val translated = mutableListOf<String>()
+    private val markers = mutableMapOf<Long, Int>()
+    private val wallpaperCalls = mutableListOf<String>()
+    private var clipboardReads = 0
+    private val person = Creator(TabletSceneData.AUTHOR_ID, TabletSceneData.AUTHOR)
+    private val works = TabletSceneData.entries.map { item ->
+        val image = if (item.night) "starlight" else "dawn"
+        Work(item.id, Kind.ILLUST, item.title, person, image, TabletSceneData.ART_WIDTH,
+            item.height, TabletSceneData.CAPTION, tags = TabletSceneData.tags,
+            pages = if (item.pages == 2) listOf(image, "starlight") else listOf(image),
+            pageCount = item.pages)
+    }
+
+    private fun previewCover(source: DrawableResource, height: Int): ImageBitmap {
+        val scene = ImageComposeScene(width = 400, height = height, density = Density(1f)) {
+            Image(painterResource(source), null, Modifier.fillMaxSize())
+        }
+        return try {
+            repeat(3) { scene.render().close() }
+            scene.render().toComposeImageBitmap()
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun tabletFlowAndBackOrder() = runBlocking(Dispatchers.Swing) {
+        val initial = Locale.getDefault()
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        val root = folder.root.toPath()
+        val network = DesktopNetwork(root) { error("Network disabled") }
+        val connection = network.connection.value
+        val db = DesktopLibrary(root, 123)
+        val auth = object : Accounts by network {
+            override val state = MutableStateFlow(SessionState())
+        }
+        val fanboxSite = FixtureFanboxSource()
+        val catalog = object : Catalog by connection.catalog {
+            override val fanbox = fanboxSite
+            override val translations = object : Translations by connection.catalog.translations {
+                override suspend fun translate(text: String, language: String, approved: TranslationSettings?): String {
+                    check(approved != null)
+                    translated += text
+                    return "第 ${translated.size} 段样例译文"
+                }
+                override suspend fun test(settings: TranslationSettings, text: String) = error("No external service")
+                override suspend fun listModels(endpoint: String, key: String) = error("No external service")
+            }
+            override val comics = FixtureComicSource
+            override suspend fun fillSeries(
+                target: MutableStateFlow<Map<Long, SeriesDetailInfo>>,
+                ids: List<Long>,
+                novels: Boolean,
+            ) {
+                target.value = ids.associateWith { SeriesDetailInfo("fixture", "共赴夏日旅途", false, 4800) }
+            }
+            override suspend fun findSources(image: SearchImage, key: String) = SourceResults(
+                listOf(SauceNaoMatch(98.2, null, "Pixiv", "星空与海", person.name, 1L, person.id, emptyList())), 35)
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> = when (query.feed) {
+                Feed.NOVELS, Feed.SERIES, Feed.SEARCH_NOVELS, Feed.USER_NOVELS -> Page(works.map { it.copy(kind = Kind.NOVEL, title = "海边的灯塔 · ${it.id}",
+                    wordCount = 1200, seriesId = 9, seriesTitle = "沿岸故事") },
+                    series = if (query.feed == Feed.SERIES) Work(9, Kind.SERIES, "沿岸故事", person,
+                        novelSeries = true, pageCount = works.size, wordCount = works.size * 1200,
+                        caption = "灯塔、潮汐与沿海小镇。") else null)
+                Feed.ARTICLES -> Page(listOf(Work(81, Kind.ARTICLE, "星空特辑", person, "fixture",
+                    tags = listOf("插画"), date = "2026-08-06")))
+                Feed.NOTIFICATIONS -> {
+                    val item = InboxItem(33, "Hana 关注了你", "fixture", "fixture", "2026-08-03T09:30:00+09:00",
+                        false, "pixiv://users/125")
+                    val list = if (query.id == 0L) listOf(item.copy(id = 30, groupTitle = "最近的关注", groupUnread = true), item)
+                        else listOf(item)
+                    Page(list.map { Work(it.id, Kind.ARTICLE, it.text, person, notificationId = it.id, notice = it) })
+                }
+                Feed.WATCH_NOVELS -> Page(listOf(Work(9, Kind.SERIES, "沿岸故事", person, novelSeries = true)))
+                Feed.WATCH_MANGA -> Page(listOf(Work(11, Kind.SERIES, "夏日旅途", person, pageCount = 8, latestId = 4L)))
+                Feed.MANGA_SERIES -> Page(works, series = Work(query.id, Kind.SERIES, "夏日旅途", person,
+                    pageCount = 8, captionHtml = "看见 <b>灯塔</b>，遇到夏天。"))
+                Feed.USER_NOVEL_SERIES -> Page(listOf(Work(9, Kind.SERIES, "沿岸故事", person,
+                    novelSeries = true, pageCount = 36, cover = "fixture")))
+                Feed.USER_MANGA_SERIES -> Page(listOf(Work(11, Kind.SERIES, "夏日旅途", person, pageCount = 8)))
+                Feed.RELATED_USERS -> Page(listOf(Work(125, Kind.USER, "Hana", Creator(125, "Hana"), "fixture")))
+                Feed.FOLLOWING_USERS -> Page(listOf(Work(person.id, Kind.USER, person.name, person, "fixture")))
+                else -> Page(works)
+            }
+            override val premium = false
+            override suspend fun trending() = TabletSceneData.topics.map { Trend(it, it) }
+            override suspend fun suggestions(word: String) = listOf("星空", "星轨")
+            override suspend fun bookmarkTags(novel: Boolean, privateOnly: Boolean) =
+                if (privateOnly) listOf("夜读", "笔记") else listOf("星空", "风景")
+            override suspend fun bookmarkDetails(work: Work) = BookmarkDetails(false, listOf("星空"))
+            override suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) =
+                error("Unexpected bookmark write")
+            override suspend fun searchOptions() = SearchOptions(tools = listOf("鉛筆"))
+            override suspend fun marker(novelId: Long) = markers[novelId]
+            override suspend fun mark(novelId: Long, page: Int?) {
+                if (page == null) markers.remove(novelId) else markers[novelId] = page
+            }
+            override suspend fun stickers() = listOf(Sticker(25L, "fixture"))
+            override suspend fun mutedHistory() = MutedHistory(tags = listOf("剪纸"))
+            override suspend fun watch(seriesId: Long, novel: Boolean, add: Boolean) {
+                check(!novel && seriesId == 11L)
+            }
+            override suspend fun isUserBlocked(id: Long) = false
+            override suspend fun changeUserBlock(id: Long, blocked: Boolean) = error("Unexpected block request")
+            override suspend fun detail(work: Work) = if (work.kind == Kind.USER) {
+                val name = if (work.id == person.id) person.name else "Hana"
+                work.copy(title = name, creator = Creator(work.id, name, "fixture"),
+                    authorInfo = AuthorInfo(work.id, name, name.lowercase(), "fixture",
+                    "画画，也写故事。", AuthorCounts(36, 12, 3, 64, 50)))
+            } else if (work.isNovel && work.title.isBlank())
+                fetch(Query(Feed.SERIES), null).items.first { it.id == work.id }.copy(
+                    caption = "潮水在傍晚退去，灯塔在远处亮起。\n\n" + "海岸线一直延伸到山脚。".repeat(45),
+                    date = "2026-08-04", favorites = 7688, views = 124000, wordCount = 24000,
+                ) else work
+            override suspend fun comments(work: Work, cursor: String?, parentId: Long?) =
+                if (parentId == null) Page(listOf(Comment(77, person, "晚安。", "2026-08-05", true, null)))
+                else Page((1L..4L).map { Comment(80 + it, person, "回信 $it", "2026-08-06", false, null) })
+            override suspend fun post(work: Work, text: String, parentId: Long?, stamp: Long?) =
+                error("Unexpected comment submission")
+        }
+        val downloads = object : Downloads {
+            override val entries = MutableStateFlow(emptyList<Download>())
+            override val batches = MutableStateFlow(emptyList<BatchProgress>())
+            override suspend fun startBatch(
+                user: AuthorInfo,
+                options: UserBatchOptions,
+            ) = error("Unexpected batch")
+            override suspend fun cancelBatch(id: Long) = error("Unexpected batch")
+            override suspend fun retryBatch(id: Long) = error("Unexpected batch")
+            override suspend fun dismissBatch(id: Long) = error("Unexpected batch")
+            override suspend fun enqueue(work: Work, format: String, scope: String) = error("Unexpected download")
+            override suspend fun enqueueSeries(work: Work, format: String, chapters: List<Chapter>, complete: Boolean) =
+                error("Unexpected series download")
+            override suspend fun retry(key: DownloadKey) = error("Unexpected download")
+            override suspend fun cancel(key: DownloadKey) = error("Unexpected download")
+            override suspend fun forget(key: DownloadKey) = error("Unexpected download")
+        }
+        val books = object : BookSource {
+            override suspend fun read(id: Long, source: String, conversion: Int): Book {
+                val lines = "白色的灯塔站在海边。远处的船缓慢驶向港口。\n\n".repeat(65)
+                return Book("海边的灯塔 · $id", "Sora", MarkdownNovelParser.parse("# 第一章\n\n$lines# 第二章\n\n$lines"), 9)
+            }
+        }
+        val icon = renderIcon(384).toComposeImageBitmap()
+        val dawn = previewCover(SampleArt.drawable.preview_illust_dawn, 280)
+        val starlight = previewCover(SampleArt.drawable.preview_illust_starlight, 340)
+        val images = object : ArtworkLoader {
+            override val canSetWallpaper = true
+            override suspend fun setWallpaper(url: String) {
+                wallpaperCalls += url
+            }
+            override suspend fun fromBytes(bytes: ByteArray) = icon
+            override suspend fun load(url: String) = when (url) {
+                "dawn" -> dawn
+                "starlight" -> starlight
+                else -> icon
+            }
+            override suspend fun load(page: DownloadPage) = icon
+            override suspend fun animation(info: AnimationInfo) = error("Unexpected animation")
+        }
+        val back = BackStack()
+        val events = Channel<String>(16)
+        val flow = events.receiveAsFlow()
+        val actions = object : PlatformActions by HostActions(db, null) {
+            override val defaultOutput = "Pictures/PixivReader"
+            override fun portraitDisplay() = false
+            override suspend fun clipboardLink(): com.pixiv.reader.core.common.parse.PixivLink? {
+                clipboardReads++
+                return parseLink("https://www.pixiv.net/novel/show.php?id=3")
+            }
+            override suspend fun chooseImage(): SearchImage {
+                val preview = java.awt.image.BufferedImage(120, 80, java.awt.image.BufferedImage.TYPE_INT_RGB)
+                val bytes = java.io.ByteArrayOutputStream()
+                javax.imageio.ImageIO.write(preview, "jpg", bytes)
+                return SearchImage("test.jpg", bytes.toByteArray())
+            }
+        }
+        var declined = false
+        val consent = DesktopConsent(root)
+        val failingOnce = object : FirstRunConsent by consent {
+            var first = true
+            override suspend fun accept() {
+                if (!first) consent.accept() else {
+                    first = false
+                    throw java.io.IOException("fixture")
+                }
+            }
+        }
+        val services = AppServices(auth, db, catalog, downloads, actions, books, images, failingOnce)
+        Locale.setDefault(Locale.US)
+        try {
+            val compare = ImageComposeScene(width = TabletSceneData.WIDTH, height = TabletSceneData.HEIGHT, density = Density(1f),
+                coroutineContext = Dispatchers.Swing) {
+                ProvideTabletFonts { ReaderApp(services, back, flow, false) { declined = true } }
+            }
+            try {
+                compare.preview("disclaimer-en")
+                compare.assertVisible("Disclaimer & Terms of Use")
+                compare.assertVisible("Agree and continue")
+            } finally {
+                compare.close()
+            }
+        } finally {
+            Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        }
+        val windowWidth = mutableIntStateOf(1280)
+        val scene = ImageComposeScene(width = TabletSceneData.WIDTH, height = TabletSceneData.HEIGHT, density = Density(1f),
+                coroutineContext = Dispatchers.Swing) {
+            ProvideTabletFonts {
+                Box { Box(Modifier.width(windowWidth.intValue.dp)) { ReaderApp(services, back, flow, false) { declined = true } } }
+            }
+        }
+        try {
+            scene.preview("disclaimer")
+            scene.assertVisible("免责声明与使用须知")
+            assertFalse(consent.accepted.value)
+            assertTrue(back.back())
+            assertTrue(declined)
+            assertFalse(DesktopConsent(root).accepted.value)
+            scene.click("我已阅读并了解上述内容及相关风险")
+            scene.preview()
+            scene.click("同意并继续")
+            scene.preview()
+            assertFalse(consent.accepted.value)
+            scene.assertVisible("保存确认状态失败，请重试")
+            scene.click("同意并继续")
+            checkFirstAppearance(scene, db)
+            scene.preview("login-memory")
+            scene.assertVisible("系统凭据库不可用，退出应用后需重新登录。")
+            auth.state.value = SessionState(persistent = true)
+            scene.preview("login")
+            scene.click("网络设置")
+            scene.preview("login-network")
+            scene.assertVisible("粘贴登录回调链接")
+            scene.assertVisible("允许浏览器返回应用")
+            scene.assertVisible("离线使用")
+            assertTrue(back.back())
+            scene.preview()
+            events.send("pixiv://account/login?code=")
+            scene.preview()
+            scene.assertVisible("没有收到有效的授权码。请重新登录，并允许浏览器返回应用。")
+            events.send("pixiv://account/login?code=fixture")
+            scene.preview()
+            scene.assertVisible("本次登录已过期、已处理或尚未发起。请在此窗口重新登录。")
+            assertTrue(DesktopConsent(root).accepted.value)
+            auth.state.value = SessionState(Identity(person.id, person.name, "fixture"), generation = 1, persistent = true)
+            scene.preview("tour", 25)
+            scene.click("下一步")
+            scene.preview("tour-feed", 20)
+            scene.click("跳过")
+            scene.preview("home", 14)
+            assertTrue("main" in db.preferences.value.seenTours)
+            db.save(db.preferences.value.copy(theme = "dark"))
+            scene.preview("home-dark")
+            db.save(db.preferences.value.copy(theme = "system"))
+            scene.preview()
+            events.send("palette")
+            scene.preview("commands", 16)
+            scene.assertVisible("↑↓ 选择 · Enter 执行 · Esc 关闭")
+            scene.fill("123456")
+            scene.preview("commands-id")
+            scene.assertVisible("打开小说 #123456")
+            scene.fill("https://www.pixiv.net/users/41")
+            scene.preview("commands-link")
+            scene.assertVisible("打开画师 #41")
+            assertTrue(back.back())
+            scene.preview()
+            checkImageViewer(scene, back, db)
+            checkNotifications(scene, back)
+            checkReader(scene, back, db)
+            db.savePosition(ReadingPlace(3, "", 9400, "海边的灯塔 · 3", 39))
+            events.send("pixiv://novel/3")
+            scene.preview("novel-wide", 15)
+            scene.assertVisible("2.4万")
+            scene.assertVisible("继续阅读 · 39%")
+            assertTrue(back.back())
+            scene.preview()
+            scene.click("关注")
+            scene.preview("following")
+            scene.click("我的")
+            scene.preview("profile")
+            checkAuthor(scene, back)
+            checkWatchlistAndBlocked(scene, back, db)
+            checkComicAndMagazine(scene, back)
+            checkFanbox(scene, back, fanboxSite)
+            checkPersonalLibrary(scene, back, db)
+            val localKey = DownloadKey("illust", 1, "original")
+            downloads.entries.value = listOf(
+                Download(localKey, works.first(), 123, "done", 1f, listOf("1.jpg", "2.jpg")),
+                Download(DownloadKey("novel", 3, "txt"), catalog.fetch(Query(Feed.NOVELS)).items[2],
+                    123, "done", 1f, listOf("3.txt")),
+            )
+            downloads.batches.value = listOf(BatchProgress(1L, person.id, person.name, person.avatar,
+                true, BatchStage.RUNNING, discoveredCount = 20, completedCount = 9))
+            scene.click("下载管理")
+            scene.preview("downloads-batch")
+            scene.assertVisible("下载中")
+            downloads.batches.value = emptyList()
+            scene.preview("downloads")
+            scene.click("小说")
+            scene.preview("downloads-novels", frames = 18)
+            scene.assertVisible("海边的灯塔 · 3")
+            scene.assertVisible("TXT")
+            scene.click("作品")
+            scene.preview(frames = 18)
+            scene.click("星空与海 · 1")
+            scene.preview("offline-viewer")
+            scene.assertVisible("1/2")
+            scene.click("更多")
+            scene.preview()
+            scene.assertVisible("1 / 2")
+            scene.click("下一页")
+            scene.preview(frames = 24)
+            scene.assertVisible("2/2")
+            scene.click("更多")
+            scene.preview()
+            scene.assertVisible("2 / 2")
+            scene.click("放大")
+            scene.preview()
+            scene.assertVisible("125%")
+            assertTrue(back.back())
+            scene.preview()
+            assertEquals(1, db.position(1, localKey.imageSource))
+            scene.click("星空与海 · 1")
+            scene.preview("offline-resume")
+            scene.assertVisible("2/2")
+            scene.click("更多")
+            scene.preview()
+            scene.assertVisible("2 / 2")
+            assertTrue(back.back())
+            scene.preview()
+            assertTrue(back.back())
+            scene.preview()
+            assertTrue(back.back())
+            scene.preview()
+            events.send("settings")
+            scene.preview("settings")
+            scene.assertVisible("主题与色彩")
+            checkAppearance(scene, back, db)
+            scene.click("2 列")
+            scene.preview()
+            assertEquals(2, db.preferences.value.effectivePortraitColumns)
+            assertEquals(0, db.preferences.value.columns)
+            scene.click("5 列")
+            scene.preview()
+            assertEquals(2, db.preferences.value.effectivePortraitColumns)
+            assertEquals(5, db.preferences.value.columns)
+            scene.click("翻译设置")
+            scene.preview("translations", 16)
+            scene.click("自定义 LLM")
+            scene.preview("translations-llm", 18)
+            scene.assertVisible("模型名称")
+            scene.click("Google 翻译")
+            scene.preview()
+            scene.click("浏览与阅读")
+            scene.preview("browse-preferences", 16)
+            scene.assertVisible("竖向翻页")
+            checkDesktopOptions(scene, back, db)
+            checkStorage(scene, back, db)
+            scene.click("关于与更新")
+            scene.preview("about", 16)
+            scene.assertVisible("重看功能导览")
+            scene.click("更新日志")
+            scene.preview("changelog", 24)
+            scene.assertVisible("选择升级前的版本")
+            assertTrue(back.back())
+            scene.preview()
+            scene.assertVisible("重看功能导览")
+            scene.click("过滤与隐私")
+            scene.preview("privacy", 18)
+            scene.assertVisible("内容过滤")
+            windowWidth.intValue = 520
+            scene.preview("settings-narrow")
+            scene.assertVisible("内容过滤")
+            windowWidth.intValue = 1280
+            scene.preview()
+            scene.click("网络")
+            scene.preview("network", 18)
+            scene.assertVisible("图片加载加速（可选）")
+            scene.click("手动代理")
+            scene.preview("network-proxy", 18)
+            scene.assertVisible("代理地址")
+            assertTrue(back.back())
+            scene.preview("network-discard")
+            scene.assertVisible("放弃未保存更改？")
+            scene.click("放弃修改")
+            scene.preview()
+            events.send("search")
+            scene.preview("search")
+            scene.click("年代榜")
+            scene.preview("era-ranking")
+            scene.click("2015")
+            scene.preview("era-selected")
+            scene.assertVisible("2015-12-31")
+            scene.click("周榜")
+            scene.preview(frames = 18)
+            scene.assertVisible("2015-12-31")
+            assertTrue(back.back())
+            scene.preview()
+            scene.click("筛选")
+            scene.preview("search-filter")
+            scene.assertVisible("重置")
+            scene.click("应用筛选")
+            scene.preview()
+            scene.click("星空")
+            scene.preview("search-results")
+            scene.assertVisible("非会员热门排序仅预览前 10 项")
+            scene.click("保存为常用搜索")
+            scene.preview()
+            assertEquals("星空", db.savedSearches().single().text)
+            scene.click("按最新查看全部")
+            scene.preview("search-latest")
+            scene.click("小说", minX = 200f)
+            scene.preview("search-novels", frames = 18)
+            scene.assertVisible("插画")
+            scene.click("插画")
+            scene.preview(frames = 18)
+            scene.click("多选批量下载")
+            scene.preview()
+            scene.click("星空与海 · 1")
+            scene.preview()
+            scene.assertVisible("已选 1 项")
+            scene.click("全选")
+            scene.preview("batch-selection")
+            scene.assertVisible("已选 36 项")
+            windowWidth.intValue = 440
+            scene.preview("batch-narrow")
+            scene.assertVisible("已选 36 项")
+            scene.click("清空")
+            scene.preview()
+            scene.assertVisible("已选 0 项")
+            assertTrue(back.back())
+            windowWidth.intValue = 1280
+            scene.preview()
+            scene.click("清除")
+            scene.preview("search-saved")
+            scene.assertVisible("星空")
+            scene.click("以图搜图")
+            scene.preview()
+            scene.click("从相册选图")
+            scene.preview()
+            scene.click("上传并搜索")
+            scene.preview("reverse-search")
+            scene.click("打开插画 #1")
+            scene.preview()
+            scene.click("评论")
+            scene.preview("comments")
+            scene.assertVisible("晚安。")
+            scene.assertVisible("回信 3")
+            scene.click("展开 4 条回复")
+            scene.preview()
+            scene.assertVisible("回信 4")
+            scene.click("最新在前")
+            scene.preview()
+            scene.click("回复")
+            scene.preview("comment-reply")
+            scene.click("表情")
+            scene.preview("comment-emoji")
+            scene.click("贴纸")
+            scene.preview("comment-stamp")
+            assertTrue(back.back())
+            scene.preview()
+            scene.assertVisible("晚安。")
+            assertTrue(back.back())
+        } finally {
+            scene.close()
+            connection.close()
+            db.close()
+            Locale.setDefault(initial)
+        }
+    }
+
+    private suspend fun checkFirstAppearance(scene: ImageComposeScene, db: DesktopLibrary) {
+        scene.preview("setup-language-system", 18)
+        scene.assertVisible("选择界面语言")
+        scene.click("English")
+        scene.preview("setup-english", 16)
+        scene.assertVisible("Choose app language")
+        assertEquals("system", db.preferences.value.language)
+        assertEquals(Locale.SIMPLIFIED_CHINESE, Locale.getDefault())
+        scene.click("简体中文")
+        scene.preview("setup-language", 18)
+        scene.click("下一步")
+        scene.preview("setup-theme", 42)
+        scene.assertVisible("主题模式")
+        scene.click("应用并继续")
+        scene.preview(frames = 16)
+        assertTrue(db.appearanceReady.value)
+        assertEquals("zh", db.preferences.value.language)
+    }
+
+    private suspend fun checkAppearance(scene: ImageComposeScene, back: BackStack, db: DesktopLibrary) {
+        scene.click("外观风格向导")
+        scene.preview("setup-full")
+        scene.click("English")
+        scene.preview()
+        assertTrue(back.back())
+        scene.preview()
+        assertEquals("zh", db.preferences.value.language)
+        scene.click("外观风格向导")
+        scene.preview()
+        for ((step, label) in listOf("theme" to "主题模式", "color" to "色彩风格", "cards" to "作品卡片样式", "columns" to "瀑布流列数")) {
+            scene.click("下一步")
+            scene.preview("wizard-$step", 40)
+            scene.assertVisible(label)
+        }
+        scene.click("保存更改")
+        scene.preview(frames = 18)
+        scene.assertVisible("主题与色彩")
+    }
+
+    private suspend fun checkDesktopOptions(scene: ImageComposeScene, back: BackStack, db: DesktopLibrary) {
+        assertEquals(0, clipboardReads)
+        scene.click("剪贴板链接提示")
+        scene.preview("clipboard", 16)
+        assertTrue(db.preferences.value.clipboardLinkPrompt)
+        assertEquals(1, clipboardReads)
+        scene.assertVisible("检测到小说链接")
+        scene.click("剪贴板链接提示")
+        scene.preview()
+        assertFalse(db.preferences.value.clipboardLinkPrompt)
+        scene.click("桌面与壁纸")
+        scene.preview("wallpaper", 18)
+        scene.click("定时自动更换壁纸")
+        scene.preview("wallpaper-consent", 18)
+        assertFalse(db.preferences.value.autoWallpaper)
+        assertTrue(back.back())
+        scene.preview()
+        assertFalse(db.preferences.value.autoWallpaper)
+        scene.click("定时自动更换壁纸")
+        scene.preview()
+        scene.click("确定")
+        scene.preview("wallpaper-options", 20)
+        assertTrue(db.preferences.value.autoWallpaper)
+        assertTrue(wallpaperCalls.isEmpty())
+        scene.click("6 小时")
+        scene.preview()
+        assertEquals(0, db.preferences.value.wallpaperInterval)
+        scene.click("立即更换一次壁纸")
+        scene.preview()
+        assertEquals(1, wallpaperCalls.size)
+        assertTrue(db.preferences.value.lastWallpaperId > 0L)
+        scene.click("定时自动更换壁纸")
+        scene.preview()
+        assertFalse(db.preferences.value.autoWallpaper)
+    }
+
+    private suspend fun checkStorage(scene: ImageComposeScene, back: BackStack, db: DesktopLibrary) {
+        scene.click("下载与存储")
+        scene.preview("storage", 20)
+        scene.assertVisible("存储空间")
+        scene.click("插画下载命名模板")
+        scene.preview("name-illustration", 20)
+        scene.click("{author_id}")
+        scene.preview()
+        scene.click("保存")
+        scene.preview(frames = 20)
+        assertTrue(db.preferences.value.fileTemplate.endsWith("{author_id}"))
+        scene.click("小说下载命名")
+        scene.preview("name-novel", 20)
+        scene.fill("{title}-{id}")
+        scene.preview()
+        scene.click("系列导出")
+        scene.preview()
+        scene.fill("{series}-{date}")
+        scene.preview("name-series", 12)
+        scene.click("保存")
+        scene.preview(frames = 18)
+        assertEquals("{title}-{id}", db.preferences.value.novelFileTemplate)
+        assertEquals("{series}-{date}", db.preferences.value.seriesFileTemplate)
+        scene.click("清除缓存")
+        scene.preview("storage-confirm", 18)
+        scene.assertVisible("清除缓存？")
+        assertTrue(back.back())
+        scene.preview(frames = 18)
+        scene.assertVisible("存储空间")
+    }
+
+    private suspend fun checkImageViewer(scene: ImageComposeScene, back: BackStack, db: DesktopLibrary) {
+        scene.click("星空与海 · 1")
+        scene.preview("tour-image", 27)
+        scene.click("跳过")
+        scene.preview("detail", 16)
+        db.save(db.preferences.value.copy(theme = "dark"))
+        scene.preview("detail-dark", 16)
+        db.save(db.preferences.value.copy(theme = "system"))
+        scene.preview()
+        assertTrue("illust" in db.preferences.value.seenTours)
+        scene.click("全屏")
+        scene.preview("viewer-hints", 22)
+        scene.assertVisible("看图手势提示")
+        scene.click("知道了")
+        scene.preview("viewer", 20)
+        assertTrue("viewer" in db.preferences.value.seenTours)
+        scene.assertVisible("1/2")
+        scene.click("更多")
+        scene.preview()
+        scene.assertVisible("1 / 2")
+        scene.click("放大")
+        scene.preview()
+        scene.assertVisible("125%")
+        scene.dragDown()
+        scene.preview(frames = 14)
+        scene.assertVisible("125%")
+        scene.click("适应窗口")
+        scene.preview()
+        scene.click("展开页码进度")
+        scene.preview("viewer-scrubber")
+        scene.click("收起页码进度")
+        scene.preview()
+        scene.click("更多")
+        scene.preview()
+        scene.click("下一页")
+        scene.preview(frames = 24)
+        scene.assertVisible("2/2")
+        scene.click("更多")
+        scene.preview()
+        scene.assertVisible("2 / 2")
+        scene.click("竖向翻页")
+        scene.preview("viewer-vertical", 16)
+        assertEquals(1, db.preferences.value.viewerOrientation)
+        scene.assertVisible("2/2")
+        scene.click("更多")
+        scene.preview()
+        scene.click("无缝竖向")
+        scene.preview("viewer-seamless", 18)
+        assertEquals(2, db.preferences.value.viewerOrientation)
+        scene.assertVisible("2/2")
+        scene.click("更多")
+        scene.preview()
+        scene.click("横向翻页")
+        scene.preview(frames = 15)
+        assertEquals(0, db.preferences.value.viewerOrientation)
+        scene.assertVisible("2/2")
+        scene.click("更多")
+        scene.preview()
+        scene.click("下一页")
+        scene.preview("viewer-next", 24)
+        scene.assertVisible("星空与海 · 2")
+        assertTrue(back.back())
+        scene.preview()
+        scene.click("全屏")
+        scene.preview(frames = 18)
+        scene.dragDown()
+        scene.preview("viewer-pull-dismiss", 22)
+        scene.assertVisible("全屏")
+        scene.click("评论")
+        scene.preview("comments")
+        scene.click("表情")
+        scene.preview("emoji")
+        scene.click("贴纸")
+        scene.preview("stickers")
+        assertTrue(back.back())
+        scene.preview()
+        assertTrue(back.back())
+        scene.preview()
+        assertTrue(back.back())
+        scene.preview()
+    }
+
+    private suspend fun checkReader(scene: ImageComposeScene, back: BackStack, db: DesktopLibrary) {
+        scene.click("作品")
+        scene.preview("manga")
+        scene.click("小说")
+        scene.preview("novels")
+        scene.click("沿岸故事")
+        scene.preview("series")
+        scene.assertVisible("灯塔、潮汐与沿海小镇。")
+        scene.click("下载")
+        scene.preview("series-export")
+        scene.click("自选")
+        scene.preview("series-partial")
+        scene.assertVisible("TXT")
+        scene.assertVisible("Markdown")
+        assertTrue(back.back())
+        scene.preview()
+        scene.assertVisible("灯塔、潮汐与沿海小镇。")
+        assertTrue(back.back())
+        scene.preview()
+        scene.assertVisible("推荐")
+        scene.click("海边的灯塔 · 1")
+        scene.preview("tour-novel", 27)
+        scene.click("跳过")
+        scene.preview("novel-detail", 12)
+        assertTrue("novel" in db.preferences.value.seenTours)
+        scene.click("开始阅读")
+        scene.preview("reader-hints", 20)
+        scene.assertVisible("阅读手势提示")
+        scene.click("知道了")
+        scene.preview("reader", 20)
+        assertTrue("reader" in db.preferences.value.seenTours)
+        scene.tap(640f, 400f)
+        scene.preview("reader-bars", 20)
+        scene.click("更多")
+        scene.preview()
+        scene.click("添加书签")
+        scene.preview()
+        assertNotNull(markers[1L])
+        scene.click("更多")
+        scene.preview()
+        scene.click("移除书签")
+        scene.preview()
+        assertTrue(markers.isEmpty())
+        scene.click("正文翻译")
+        scene.preview("reader-translation-consent")
+        assertTrue(translated.isEmpty())
+        scene.click("开启翻译")
+        scene.preview("reader-bilingual", 20)
+        scene.assertVisible("第 1 段样例译文")
+        scene.click("翻译下一段")
+        scene.preview()
+        scene.assertVisible("第 2 段样例译文")
+        scene.click("仅看译文")
+        scene.preview("reader-translated")
+        scene.assertVisible("双语对照")
+        scene.click("关闭翻译并返回原文")
+        scene.preview(frames = 18)
+        assertEquals(2, translated.size)
+        scene.tap(640f, 400f)
+        scene.preview(frames = 18)
+        scene.click("设置")
+        scene.preview("reader-settings", 18)
+        scene.assertVisible("阅读设置")
+        scene.assertVisible("17sp")
+        scene.click("增大字号")
+        scene.preview()
+        assertEquals(18, db.preferences.value.readerSize)
+        scene.assertVisible("18sp")
+        scene.click("排版")
+        scene.preview("reader-typesetting", 18)
+        scene.assertVisible("导入字体")
+        scene.click("粗体")
+        scene.preview()
+        assertEquals(700, db.preferences.value.readerWeight)
+        assertTrue(back.back())
+        scene.preview()
+        scene.click("目录")
+        scene.preview("contents", 16)
+        scene.assertVisible("海边的灯塔 · 2")
+        assertTrue(back.back())
+        scene.preview()
+        scene.click("进度")
+        scene.preview("reader-progress", 18)
+        scene.click("下一章")
+        scene.preview("reader-next", 15)
+        scene.assertVisible("海边的灯塔 · 2")
+        assertTrue(back.back())
+        scene.preview()
+        scene.assertVisible("关注")
+    }
+
+    private suspend fun checkAuthor(scene: ImageComposeScene, back: BackStack) {
+        scene.click("查看个人主页")
+        scene.preview("user", 16)
+        scene.assertVisible("@sora")
+        scene.assertVisible("星空与海 · 1")
+        scene.click("批量下载")
+        scene.preview("user-download", 18)
+        scene.assertVisible("最近 20")
+        assertTrue(back.back())
+        scene.preview()
+        scene.click("系列")
+        scene.preview("user-series", 25)
+        scene.assertVisible("沿岸故事")
+        scene.click("漫画系列")
+        scene.preview("user-manga-series")
+        scene.assertVisible("夏日旅途")
+        scene.click("夏日旅途")
+        scene.preview("manga-series")
+        scene.assertVisible("看见 灯塔，遇到夏天。")
+        scene.click("追更")
+        scene.preview()
+        scene.assertVisible("已追更")
+        assertTrue(back.back())
+        scene.preview()
+        scene.click("小说系列")
+        scene.preview()
+        scene.click("沿岸故事")
+        scene.preview("user-series-pane", 15)
+        scene.click("海边的灯塔 · 1")
+        scene.preview("user-chapter-pane", 15)
+        assertTrue(back.back())
+        scene.preview()
+        scene.assertVisible("海边的灯塔 · 2")
+        assertTrue(back.back())
+        scene.preview()
+        scene.click("相关")
+        scene.preview("user-related", 25)
+        scene.assertVisible("Hana")
+        assertTrue(back.back())
+        scene.preview()
+    }
+
+    private suspend fun checkNotifications(scene: ImageComposeScene, back: BackStack) {
+        scene.click("通知")
+        scene.preview("notifications")
+        scene.assertVisible("私信")
+        scene.click("最近的关注")
+        scene.preview("notification-group")
+        scene.click("Hana 关注了你")
+        scene.preview("notification-user")
+        scene.assertVisible("@hana")
+        repeat(3) {
+            assertTrue(back.back())
+            scene.preview()
+        }
+    }
+
+    private suspend fun checkWatchlistAndBlocked(scene: ImageComposeScene, back: BackStack, db: DesktopLibrary) {
+        scene.click("追更")
+        scene.preview("watchlist")
+        scene.assertVisible("沿岸故事")
+        scene.click("漫画")
+        scene.preview("watchlist-manga")
+        scene.click("取消追更")
+        scene.preview()
+        scene.click("撤销")
+        scene.preview()
+        scene.assertVisible("夏日旅途")
+        assertTrue(back.back())
+        scene.preview()
+        db.save(db.preferences.value.copy(mutedTags = listOf("雨天"), commentFilterRules = listOf("测试词")))
+        scene.click("屏蔽管理")
+        scene.preview("blocked")
+        scene.click("删除 雨天")
+        scene.preview()
+        assertTrue(db.preferences.value.mutedTags.isEmpty())
+        scene.click("撤销")
+        scene.preview()
+        assertEquals(listOf("雨天"), db.preferences.value.mutedTags)
+        assertTrue(back.back())
+        scene.preview()
+    }
+
+    private suspend fun checkFanbox(scene: ImageComposeScene, back: BackStack, site: FixtureFanboxSource) {
+        scene.click("FANBOX")
+        scene.preview("fanbox-login")
+        scene.assertVisible("需要登录 FANBOX")
+        site.active = true
+        scene.click("重试")
+        scene.preview("fanbox-posts")
+        scene.click("推荐创作者")
+        scene.preview("fanbox-creators", 20)
+        scene.assertVisible("记录旅途与生活")
+        scene.click("投稿")
+        scene.preview(frames = 20)
+        scene.click("小镇散步")
+        scene.preview("fanbox-article", 15)
+        scene.assertVisible("春日的小镇，美好而安静。")
+        scene.assertVisible("评论（2）")
+        scene.assertVisible("晚安！")
+        scene.click("夏日画集")
+        scene.preview("fanbox-plans")
+        scene.assertVisible("需赞助解锁")
+        scene.assertVisible("300 日元/月")
+        scene.click("给读者的信")
+        scene.preview("fanbox-web")
+        scene.assertVisible("无法加载正文，请在网页中查看")
+        repeat(2) {
+            assertTrue(back.back())
+            scene.preview()
+        }
+    }
+
+    private suspend fun checkComicAndMagazine(scene: ImageComposeScene, back: BackStack) {
+        scene.click("pixivision")
+        scene.preview("pixivision")
+        scene.assertVisible("星空特辑")
+        assertTrue(back.back())
+        scene.preview()
+        scene.click("pixiv COMIC")
+        scene.preview("comic-home")
+        scene.assertVisible("窗边的海 · 1")
+        scene.click("排行")
+        scene.preview("comic-weekly", 20)
+        scene.assertVisible("全部周榜作品")
+        scene.click("人气")
+        scene.preview()
+        scene.click("日常")
+        scene.preview("comic-ranking")
+        scene.click("日常热门作品")
+        scene.preview("comic-detail")
+        scene.click("正序")
+        scene.preview("comic-descending")
+        scene.assertVisible("倒序")
+        scene.click("第 6 话")
+        scene.preview()
+        scene.assertVisible("付费章节暂不支持在应用内阅读")
+        assertTrue(back.back())
+        scene.preview()
+        scene.click("搜索")
+        scene.preview("comic-search")
+        scene.fill("窗边")
+        scene.preview()
+        scene.click("搜索")
+        scene.preview("comic-results")
+        scene.assertVisible("查找 窗边")
+        repeat(2) {
+            assertTrue(back.back())
+            scene.preview()
+        }
+    }
+
+    private suspend fun checkPersonalLibrary(scene: ImageComposeScene, back: BackStack, db: DesktopLibrary) {
+        scene.click("我的收藏")
+        scene.preview("bookmarks")
+        scene.click("私密")
+        scene.preview()
+        scene.click("批量管理收藏")
+        scene.preview()
+        scene.click("星空与海 · 1")
+        scene.preview()
+        scene.click("批量编辑收藏")
+        scene.preview("bookmark-edit")
+        scene.assertVisible("#夜读")
+        assertTrue(back.back())
+        scene.preview()
+        assertTrue(back.back())
+        scene.preview()
+        assertTrue(back.back())
+        scene.preview()
+        db.remember(works.first())
+        db.remember(works.last(), later = true)
+        scene.click("浏览历史")
+        scene.preview("history")
+        scene.assertVisible("星空与海 · 1")
+        scene.click("清空")
+        scene.preview()
+        scene.assertVisible("暂无作品浏览记录")
+        scene.click("撤销")
+        scene.preview()
+        scene.assertVisible("星空与海 · 1")
+        assertTrue(back.back())
+        scene.preview()
+        scene.click("稍后再看")
+        scene.preview("read-later")
+        scene.assertVisible("星空与海 · 36")
+        assertTrue(back.back())
+        scene.preview()
+    }
+
+    private suspend fun ImageComposeScene.preview(name: String? = null, frames: Int = 10) {
+        repeat(frames) {
+            render(System.nanoTime()).close()
+            delay(32)
+        }
+        if (name == null) return
+        render(System.nanoTime()).use { image ->
+            requireNotNull(image.encodeToData()).use { data ->
+                assertTrue("Empty frame $name", data.size > 5000)
+                out.mkdirs()
+                File(out, "$name.png").writeBytes(data.bytes)
+                if (name in setOf("home", "home-dark", "setup-language", "setup-english", "setup-theme", "disclaimer", "login", "detail", "detail-dark")) {
+                    checkTabletGeometry(File(out, "$name.tsv"), semanticsOwners.first().unmergedRootSemanticsNode)
+                }
+            }
+        }
+    }
+
+    private suspend fun ImageComposeScene.dragDown(x: Float = 640f) {
+        sendPointerEvent(PointerEventType.Press, Offset(x, 250f), type = PointerType.Touch)
+        repeat(9) { index ->
+            sendPointerEvent(PointerEventType.Move, Offset(x, 280f + 30f * index), type = PointerType.Touch)
+            preview(frames = 1)
+        }
+        sendPointerEvent(PointerEventType.Release, Offset(x, 520f), type = PointerType.Touch)
+    }
+
+    private fun ImageComposeScene.tap(x: Float, y: Float) {
+        val point = Offset(x, y)
+        sendPointerEvent(PointerEventType.Press, point, type = PointerType.Mouse)
+        sendPointerEvent(PointerEventType.Release, point, type = PointerType.Mouse)
+    }
+
+    private fun ImageComposeScene.assertVisible(label: String) {
+        fun includes(node: SemanticsNode): Boolean = node.config.getOrNull(SemanticsProperties.Text).orEmpty()
+            .any { it.text == label } || node.children.any(::includes)
+        assertTrue("Not rendered: $label", semanticsOwners.any { includes(it.unmergedRootSemanticsNode) })
+    }
+
+    private fun ImageComposeScene.fill(value: String) {
+        fun input(node: SemanticsNode): Boolean {
+            val change = node.config.getOrNull(SemanticsActions.SetText)?.action
+            if (change != null) return change(androidx.compose.ui.text.AnnotatedString(value))
+            return node.children.any(::input)
+        }
+        assertTrue("No text field", semanticsOwners.any { input(it.unmergedRootSemanticsNode) })
+    }
+
+    private fun ImageComposeScene.click(label: String, minX: Float = 0f) {
+        val labels = mutableListOf<String>()
+        fun clickNode(node: SemanticsNode, fallback: (() -> Boolean)?): Boolean {
+            val action = node.config.getOrNull(SemanticsActions.OnClick)?.action ?: fallback
+            val titles = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            labels.addAll(titles)
+            if (label in titles && action != null && node.boundsInRoot.center.x >= minX) return action()
+            return node.children.any { clickNode(it, action) }
+        }
+        val found = semanticsOwners.any { clickNode(it.unmergedRootSemanticsNode, null) }
+        assertTrue("Missing $label in ${labels.take(60)}", found)
+    }
+}

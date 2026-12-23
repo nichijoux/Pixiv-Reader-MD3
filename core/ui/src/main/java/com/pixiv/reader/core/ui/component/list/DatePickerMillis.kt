@@ -11,3 +11,7 @@ fun parseDatePickerMillis(date: String): Long? = runCatching {
 
 fun formatDatePickerMillis(millis: Long): String =
     Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString()
+
+/** 按本地日期取昨天，再换成日期选择器规定的 UTC 零点。 */
+fun yesterdayPickerMillis(): Long =
+    LocalDate.now().minusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()

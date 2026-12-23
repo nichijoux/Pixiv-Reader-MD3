@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -46,7 +47,7 @@ private const val PillStateLayerAlpha = 0.12f
  */
 @Composable
 fun <T> PillSegmentedRow(
-    options: List<Pair<T, Int>>,
+    options: List<Pair<T, UiStringId>>,
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,

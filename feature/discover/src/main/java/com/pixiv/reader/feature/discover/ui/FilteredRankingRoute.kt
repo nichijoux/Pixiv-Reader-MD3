@@ -1,19 +1,13 @@
 package com.pixiv.reader.feature.discover.ui
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -22,16 +16,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
-import com.pixiv.reader.core.ui.component.card.IllustCard
+import com.pixiv.reader.core.ranking.ui.RANKING_GRID_MIN_COLUMN_WIDTH
+import com.pixiv.reader.core.ranking.ui.RankingDatePickerButton
+import com.pixiv.reader.core.ranking.ui.RankingIllustSkeleton
+import com.pixiv.reader.core.ranking.ui.RankingList
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
+import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
@@ -42,18 +39,10 @@ import com.pixiv.reader.core.ui.component.layout.AdaptiveContentTitle
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
-import com.pixiv.reader.core.ranking.ui.RANKING_GRID_MIN_COLUMN_WIDTH
-import com.pixiv.reader.core.ranking.ui.RankingDateChipRow
-import com.pixiv.reader.core.ranking.ui.RankingDatePickerButton
-import com.pixiv.reader.core.ranking.ui.RankingIllustSkeleton
-import com.pixiv.reader.core.ranking.ui.RankingList
-import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.AiRankingViewModel
 import com.pixiv.reader.feature.discover.state.FilteredRankingViewModel
 import com.pixiv.reader.feature.discover.state.PeriodRankingViewModel
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,7 +84,7 @@ private fun FilteredRankingScreen(
             filteredEmptyText = filteredEmptyText,
             skeleton = { RankingIllustSkeleton(gridMinColumnWidth = RANKING_GRID_MIN_COLUMN_WIDTH) },
             gridMinColumnWidth = RANKING_GRID_MIN_COLUMN_WIDTH,
-            listHeader = { EraHeader(selectedDate, eraChips, viewModel) },
+            listHeader = { EraHeader(selectedDate, eraChips, viewModel::selectDate) },
         ) { item, rank ->
             IllustCard(
                 rank = rank,
@@ -154,57 +143,6 @@ private fun FilteredRankingScreen(
                     ),
                 )
             },
-        )
-    }
-}
-
-@Composable
-private fun EraHeader(
-    selectedDate: String?,
-    eraChips: Boolean,
-    viewModel: FilteredRankingViewModel,
-) {
-    if (eraChips) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.md, vertical = Spacing.xs),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            listOf(
-                "2010" to "2010-12-31",
-                "2015" to "2015-12-31",
-                "2020" to "2020-12-31",
-                "2024" to "2024-12-31",
-            ).forEach { (label, date) ->
-                Surface(
-                    color = if (selectedDate == date) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    shape = AppShapes.pill,
-                    modifier = Modifier.clip(AppShapes.pill).clickable { viewModel.selectDate(date) },
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selectedDate == date) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                    )
-                }
-            }
-        }
-    }
-    selectedDate?.let { date ->
-        RankingDateChipRow(
-            date = date,
-            onSelectDate = viewModel::selectDate,
-            onClear = { viewModel.selectDate(null) },
         )
     }
 }

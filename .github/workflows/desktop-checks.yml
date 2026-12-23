@@ -1,0 +1,119 @@
+name: Desktop checks
+
+on:
+  pull_request:
+    paths:
+      - 'multiplatform/**'
+      - 'lib/pixivapi/**'
+      - 'core/**'
+      - 'feature/**'
+      - 'app/src/main/**'
+      - 'app/src/androidTest/**'
+      - 'CHANGELOG.md'
+      - 'changelogs/history.json'
+      - 'gradle/**'
+      - 'gradlew*'
+      - 'scripts/check_multiplatform_sources.py'
+      - 'docs/assets/favicon.svg'
+      - '.github/workflows/desktop-checks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Check translations, platform imports and fixtures
+        run: |
+          python3 -B scripts/check_multiplatform_sources.py
+          python3 -B -m unittest discover -s multiplatform/checks
+      - name: Compile shared libraries in isolation
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"
+          bash gradlew -p multiplatform -PandroidTarget=true -PverifyPortable=true \
+            checkModuleDependencies :sharedApp:assembleAndroidMain :core:design:testAndroidHostTest :core:domain:compileKotlinJs --console=plain
+
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      SKIKO_RENDER_API: SOFTWARE_FAST
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Verify JVM modules on Windows and run the bundled runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          .\gradlew.bat -p multiplatform checkModuleDependencies check :desktopApp:packagePortable :desktopApp:packageMsi :desktopApp:packageExe --console=plain
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $path = 'multiplatform/desktopApp/build/compose/binaries/main/app/PixivReader/PixivReader.exe'
+          $folder = Split-Path -Parent $path
+          & "$env:JAVA_HOME\bin\java.exe" -cp "multiplatform/desktopApp/build/classes/kotlin/test;$folder/app/*" com.pixiv.reader.desktop.WindowsHostCheck "$path"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:JAVA_HOME = $null
+          $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
+          $process = Start-Process -FilePath $path -ArgumentList '--smoke-test' -WindowStyle Hidden -PassThru
+          if (!$process.WaitForExit(60000) -or $process.ExitCode -ne 0) { throw 'Windows desktop smoke test failed' }
+      - name: Verify JVM modules and the installed Ubuntu package
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth fakeroot dbus-x11 gnome-keyring xdg-utils libsecret-tools gnome-menus hicolor-icon-theme fonts-noto-cjk
+          xvfb-run -a bash gradlew -p multiplatform checkModuleDependencies check :desktopApp:packagePortable :desktopApp:packageDeb --console=plain
+          sudo apt-get install -y ./multiplatform/desktopApp/build/compose/binaries/main/deb/*.deb
+          env -u JAVA_HOME PATH=/usr/bin:/bin timeout 60s xvfb-run -a /opt/pixiv-reader/bin/PixivReader --smoke-test
+          testdir="$(mktemp -d)"
+          tar -xzf multiplatform/desktopApp/build/compose/binaries/main/portable/*.tar.gz -C "$testdir"
+          env -u JAVA_HOME PATH=/usr/bin:/bin timeout 60s xvfb-run -a "$testdir/PixivReader/bin/PixivReader" --smoke-test
+      - name: Check Secret Service and GIO handoff on the temporary runner
+        if: runner.os == 'Linux'
+        run: |
+          export HOME=/tmp/pixiv-host-test
+          export XDG_DATA_HOME="$HOME/data" XDG_CONFIG_HOME="$HOME/config" XDG_RUNTIME_DIR="$HOME/run"
+          mkdir -p "$XDG_DATA_HOME/applications" "$XDG_CONFIG_HOME" "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          xvfb-run -a dbus-run-session -- bash -ec '
+            head -c 48 /dev/urandom | base64 | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            java -Duser.home="$HOME" -cp "multiplatform/desktopApp/build/classes/kotlin/test:/opt/pixiv-reader/lib/app/*" com.pixiv.reader.desktop.LinuxHostCheck
+          '
+          sudo dpkg --remove pixiv-reader
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: reports-${{ runner.os }}
+          path: |
+            multiplatform/**/build/reports/tests/
+            multiplatform/desktopApp/build/reports/previews/
+            lib/pixivapi/desktop/build/reports/tests/
+      - uses: actions/upload-artifact@v4
+        if: success() && github.event_name == 'workflow_dispatch'
+        with:
+          name: desktop-preview-${{ runner.os }}-x64
+          if-no-files-found: error
+          path: |
+            multiplatform/desktopApp/build/compose/binaries/main/msi/*.msi
+            multiplatform/desktopApp/build/compose/binaries/main/exe/*.exe
+            multiplatform/desktopApp/build/compose/binaries/main/deb/*.deb
+            multiplatform/desktopApp/build/compose/binaries/main/portable/*

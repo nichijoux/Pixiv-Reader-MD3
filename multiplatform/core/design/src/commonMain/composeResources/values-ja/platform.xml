@@ -1,0 +1,30 @@
+<resources>
+    <string name="disclaimer_service_saucenao">画像検索では、アップロードを確認すると選択した画像を SauceNAO に送信します。</string>
+    <string name="disclaimer_service_update">更新の確認時はブラウザーで GitHub のリリースページを開きます。</string>
+    <string name="fanbox_session_expired_hint">ウェブでログイン後、「フィルターとプライバシー」で FANBOX セッションを設定して再試行してください。</string>
+    <string name="me_about_description">オープンソースの Pixiv デスクトップクライアントです。イラストや小説の閲覧、ブックマーク、コメント、ダウンロード、オフライン閲覧に対応しています。データは pixiv 公式 API から取得し、学習と交流の用途に限ります。</string>
+    <string name="me_auto_wallpaper_desc">アプリの起動中、画面の向きに合う全年齢向けの壁紙を定期的に設定します</string>
+    <string name="me_auto_wallpaper_wifi_only">従量制課金のない接続でのみ自動更新</string>
+    <string name="me_auto_wallpaper_wifi_only_desc">接続の種類が不明な場合は自動更新を一時停止します</string>
+    <string name="me_cache_clear_message">このアカウントのプレビューとフィードのキャッシュを削除します。ダウンロード、履歴、読書進捗は残ります。元に戻せません。</string>
+    <string name="me_cache_limit_desc">上限に合わせて古いプレビューから自動で削除します</string>
+    <string name="me_export_dir">ダウンロード先</string>
+    <string name="me_illust_folder_by_author_desc">ダウンロード先に「作者名_ID」フォルダーを作成</string>
+    <string name="me_switch_hint">切り替えるとダウンロードが一時停止します。閲覧履歴とダウンロード記録はアカウントごとに保存されます。</string>
+    <string name="storage_cache">プレビューキャッシュ</string>
+    <string name="storage_clean">古いキャッシュを削除</string>
+    <string name="storage_confirm">30 日間使っていないプレビューを約 %1$s 削除します。ダウンロード済みのファイル、途中のデータ、読書進捗は残ります。</string>
+    <string name="storage_no_unused">30 日以上使用していないプレビューはありません</string>
+    <string name="storage_reclaimable_label">古いキャッシュ</string>
+    <string name="storage_scope">現在のアカウントのプレビュー、アプリデータ、登録済みのダウンロードを集計します</string>
+    <string name="tour_illust_viewer_desc">画像を開き、ホイールで拡大縮小、矢印キーでページ移動、Esc で戻ります。</string>
+    <string name="tour_illust_viewer_title">画像ビューアー</string>
+    <string name="tour_me_desc">アカウント、ブックマーク、ダウンロード、履歴、バックアップを管理し、FANBOX や pixiv COMIC を開けます。</string>
+    <string name="tour_me_tag_backup_widget">バックアップと壁紙</string>
+    <string name="tour_me_tag_translate_privacy">翻訳とプライバシー</string>
+    <string name="tour_novel_detail_export_desc">単話、シリーズ全体、選択した話を保存できます。オフライン形式ならダウンロード画面から直接読めます。</string>
+    <string name="tour_search_desc">作品や作者を検索したり、Pixiv のリンクを貼り付けたりできます。絞り込みと画像検索にも対応しています。</string>
+    <string name="viewer_hint_paging_options">右上のメニューでクリックによるページ送りを有効にするか、矢印キーでページを移動できます</string>
+    <string name="viewer_hint_seamless">縦にスクロールし、ピンチで全体を拡大縮小。右クリックでメニューを開きます</string>
+    <string name="viewer_hint_zoom_menu">ホイール、ピンチ、ダブルクリックで拡大縮小。クリックでツールバーを表示、右クリックでメニューを開きます</string>
+</resources>

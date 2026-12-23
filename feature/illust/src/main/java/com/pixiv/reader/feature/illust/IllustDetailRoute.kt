@@ -3,7 +3,6 @@ package com.pixiv.reader.feature.illust
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,22 +13,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.ModeComment
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsNone
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -44,61 +28,43 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import com.pixiv.reader.core.ui.R as CoreUiR
-import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
-import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
-import com.pixiv.reader.core.detail.state.IllustViewModel
 import com.pixiv.reader.core.common.ui.WindowSizeClass
+import com.pixiv.reader.core.detail.state.IllustViewModel
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
-import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
-import com.pixiv.reader.core.ui.component.feedback.ErrorBox
-import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
-import com.pixiv.reader.core.ui.component.feedback.NotificationHost
-import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
-import com.pixiv.reader.core.ui.component.feedback.appTourTarget
-import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
 import com.pixiv.reader.core.ui.component.detail.IllustDetailContent
 import com.pixiv.reader.core.ui.component.detail.IllustDetailSkeleton
 import com.pixiv.reader.core.ui.component.detail.IllustInfoSkeleton
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
-import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
 import com.pixiv.reader.core.ui.component.detail.illustCoverKey
 import com.pixiv.reader.core.ui.component.detail.rememberFavoriteBounceScale
 import com.pixiv.reader.core.ui.component.detail.rememberIllustDetailPagingState
+import com.pixiv.reader.core.ui.component.feedback.ErrorBox
+import com.pixiv.reader.core.ui.component.feedback.NotificationHost
+import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
+import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.layout.BottomBarPanelAction
 import com.pixiv.reader.core.ui.component.layout.BottomBarPanelState
-import com.pixiv.reader.core.ui.component.layout.DetailActionBottomBar
-import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
 import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
 import com.pixiv.reader.core.ui.component.layout.computeDetailActionBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.component.layout.rememberBottomBarAutoHideController
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
-import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.SettingAccentAmber
-import com.pixiv.reader.core.ui.theme.SettingAccentBlue
-import com.pixiv.reader.core.ui.theme.SettingAccentTeal
-import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.core.ui.theme.extendedColors
+import kotlinx.coroutines.launch
 
 @Composable
 fun IllustDetailRoute(
@@ -207,69 +173,20 @@ fun IllustDetailRoute(
             .focusRequester(focusRequester)
             .focusable(),
         topBar = {
-            BackTopAppBar(
-                title = stringResource(R.string.illust_title),
+            IllustTitleBar(
                 onBack = backOrClosePanel,
-                actions = {
-                    if (hasSwipeSession) {
-                        Text(
-                            text = "${illustPagerState.currentPage + 1} / ${sessionIds.size}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(end = Spacing.xs),
-                        )
-                    }
-                    Box {
-                        IconButton(
-                            onClick = {
-                                panelState.dismiss()
-                                menuExpanded = true
-                            },
-                            modifier = Modifier.appTourTarget(
-                                target = AppTourTarget.ILLUST_MORE_MENU,
-                                shape = RevealShape.Circle,
-                                padding = PaddingValues(4.dp),
-                            ),
-                        ) {
-                            Icon(
-                                Icons.Filled.MoreVert,
-                                contentDescription = stringResource(R.string.illust_cd_more)
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            // 全 App 统一浮层：高圆角 + 抬高一层容器色
-                            shape = AppShapes.large,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            IllustDownloadMenuItems(
-                                isAnimated = activeIllust?.isGif() == true,
-                                enabled = activeIllust != null,
-                                onDismiss = { menuExpanded = false },
-                                onDownload = viewModel::download,
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(if (isBookmarked) R.string.illust_menu_unbookmark else R.string.illust_menu_bookmark)) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = if (isBookmarked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = { menuExpanded = false; viewModel.toggleBookmark() },
-                            )
-                            IllustBookmarkSettingsMenuItem(
-                                enabled = activeIllust != null,
-                                onOpen = {
-                                    menuExpanded = false
-                                    viewModel.bookmarkEditor.open()
-                                },
-                            )
-                            ReverseSearchMenuItems(imageUrl = reverseImageUrl, onDismiss = { menuExpanded = false })
-                        }
-                    }
-                },
+                sessionIndex = illustPagerState.currentPage,
+                sessionSize = sessionIds.size,
+                panelState = panelState,
+                menuExpanded = menuExpanded,
+                onMenuChange = { menuExpanded = it },
+                loaded = activeIllust != null,
+                isAnimated = activeIllust?.isGif() == true,
+                isBookmarked = isBookmarked,
+                reverseImageUrl = reverseImageUrl,
+                onDownload = viewModel::download,
+                onToggleBookmark = viewModel::toggleBookmark,
+                onOpenBookmarkSettings = viewModel.bookmarkEditor::open,
             )
         },
         snackbarHost = { NotificationHost(notificationHostState) },
@@ -376,97 +293,28 @@ fun IllustDetailRoute(
 
             val actionIllust = activeIllust
             if (actionIllust != null) {
-                val favoriteTint = MaterialTheme.extendedColors.favorite
-                val actions = buildList {
-                    add(
-                        DetailBottomAction(
-                            icon = Icons.Filled.Fullscreen,
-                            label = stringResource(R.string.illust_action_fullscreen),
-                            accent = SettingAccentViolet,
-                            tourTarget = AppTourTarget.ILLUST_ACTION_FULLSCREEN,
-                            onClick = { onOpenViewer(actionIllust.id, if (actionIllust.isGif()) 0 else pagingState.currentPage) },
-                        ),
-                    )
-                    add(
-                        DetailBottomAction(
-                            icon = if (isBookmarked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            label = stringResource(
-                                when {
-                                    isBookmarked && isPrivateBookmark -> CoreUiR.string.bookmark_private_cd
-                                    isBookmarked -> R.string.illust_bookmarked
-                                    else -> R.string.illust_menu_bookmark
-                                },
-                            ),
-                            active = isBookmarked,
-                            enabled = !isBookmarking,
-                            accent = favoriteTint,
-                            activeIconTint = favoriteTint,
-                            iconModifier = Modifier.graphicsLayer {
-                                scaleX = favoriteScale
-                                scaleY = favoriteScale
-                            },
-                            tourTarget = AppTourTarget.ILLUST_ACTION_BOOKMARK,
-                            onLongClick = viewModel.bookmarkEditor::open,
-                            onClick = viewModel::toggleBookmark,
-                        ),
-                    )
-                    if (seriesId != null) {
-                        add(
-                            DetailBottomAction(
-                                icon = if (seriesWatchlistState.isOn) Icons.Filled.Notifications else Icons.Filled.NotificationsNone,
-                                label = stringResource(
-                                    if (seriesWatchlistState.isOn) R.string.illust_watchlisted else R.string.illust_watchlist,
-                                ),
-                                active = seriesWatchlistState.isOn,
-                                enabled = !seriesWatchlistState.inFlight,
-                                accent = SettingAccentAmber,
-                                onClick = viewModel::toggleSeriesWatchlist,
-                            ),
-                        )
-                    }
-                    add(
-                        DetailBottomAction(
-                            icon = Icons.Filled.Download,
-                            label = stringResource(R.string.illust_cd_download),
-                            accent = SettingAccentBlue,
-                            tourTarget = AppTourTarget.ILLUST_ACTION_DOWNLOAD,
-                            onClick = viewModel::download,
-                        ),
-                    )
-                    add(
-                        DetailBottomAction(
-                            icon = Icons.Filled.ModeComment,
-                            label = stringResource(R.string.illust_cd_comments),
-                            accent = SettingAccentTeal,
-                            onClick = { onOpenComments(actionIllust.id) },
-                        ),
-                    )
-                }
-                val tourVisible = LocalAppTourRevealState.current?.isVisible == true
-                val panelAction = if (tourVisible) null else BottomBarPanelAction(
-                    icon = Icons.Filled.MoreVert,
-                    labelRes = R.string.illust_quick_actions,
-                    enabled = autoHideController.isVisible && !illustPagerState.isScrollInProgress && !menuExpanded,
-                ) { enabled, dismiss ->
-                    IllustQuickActions(
-                        pageCount = activePages.size,
-                        currentPage = currentPage,
-                        isAnimated = actionIllust.isGif(),
-                        reverseImageUrl = reverseImageUrl,
-                        enabled = enabled,
-                        onSelectPage = pagingState::jumpToPage,
-                        onOpenBookmarkSettings = viewModel.bookmarkEditor::open,
-                        onDownload = viewModel::download,
-                        onDismiss = dismiss,
-                    )
-                }
-                DetailActionBottomBar(
-                    actions = actions,
-                    visible = autoHideController.isVisible || tourVisible,
-                    style = navBarStyle,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    panelAction = panelAction,
+                IllustActionBar(
+                    isBookmarked = isBookmarked,
+                    isBookmarking = isBookmarking,
+                    isPrivateBookmark = isPrivateBookmark,
+                    favoriteScale = favoriteScale,
+                    seriesId = seriesId,
+                    seriesWatchlistState = seriesWatchlistState,
+                    pageCount = activePages.size,
+                    currentPage = currentPage,
+                    isAnimated = actionIllust.isGif(),
+                    reverseImageUrl = reverseImageUrl,
                     panelState = panelState,
+                    visible = autoHideController.isVisible,
+                    quickActionsEnabled = !illustPagerState.isScrollInProgress && !menuExpanded,
+                    onSelectPage = pagingState::jumpToPage,
+                    onFullscreen = { onOpenViewer(actionIllust.id, if (actionIllust.isGif()) 0 else pagingState.currentPage) },
+                    onOpenBookmarkSettings = viewModel.bookmarkEditor::open,
+                    onToggleBookmark = viewModel::toggleBookmark,
+                    onToggleWatchlist = viewModel::toggleSeriesWatchlist,
+                    onDownload = viewModel::download,
+                    onOpenComments = { onOpenComments(actionIllust.id) },
+                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
         }

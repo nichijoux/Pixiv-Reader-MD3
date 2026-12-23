@@ -1,0 +1,33 @@
+plugins { alias(libs.plugins.kotlin.jvm) }
+
+val desktopLinks = tasks.register<Sync>("desktopLinks") {
+    from(rootProject.file("../core/common/src/main/java")) { include("**/PixivUrlParser.kt", "**/NovelCardData.kt") }
+    from(rootProject.file("../core/data/src/main/java")) { include("**/data/UserBlockActions.kt", "**/data/UserProfileMapper.kt",
+        "**/data/SeriesDetailCache.kt", "**/data/SeriesDetailLoader.kt") }
+    from(rootProject.file("../core/network/src/main/java")) { include("**/update/ReleaseHistory.kt", "**/download/CancellableCall.kt", "**/translate/TranslationJvm.kt", "**/translate/TextTranslator.kt",
+        "**/fanbox/FanboxDisplayMapper.kt", "**/fanbox/FanboxBodyParser.kt",
+        "**/model/ComicDisplayMapper.kt", "**/model/InboxMapper.kt", "**/novel/NovelMarkerLookup.kt", "**/session/NetworkSettings.kt", "**/session/WebSessionToken.kt", "**/search/SauceNaoParser.kt") }
+    from(rootProject.file("../feature/discover/src/main/java")) { include("**/state/SearchApi.kt") }
+    into(layout.buildDirectory.dir("generated/links"))
+}
+val parserTests = tasks.register<Sync>("parserTests") {
+    from(rootProject.file("../core/network/src/test/java")) { include("**/update/ReleaseHistoryTest.kt", "**/search/SauceNaoParserTest.kt", "**/fanbox/FanboxParsingTest.kt",
+        "**/translate/TextTranslatorTest.kt", "**/translate/TextTranslatorCancellationTest.kt") }
+    into(layout.buildDirectory.dir("generated/parserTests"))
+}
+kotlin {
+    jvmToolchain(21)
+    sourceSets.test { kotlin.srcDir(parserTests) }
+    sourceSets.main { kotlin.srcDir(desktopLinks) }
+}
+
+dependencies {
+    implementation(project(":core:domain"))
+    implementation(project(":lib:pixivapi"))
+    implementation(project(":core:novel"))
+    implementation(libs.jsoup)
+    compileOnly("androidx.annotation:annotation:1.9.1")
+    implementation("net.java.dev.jna:jna-platform:5.19.1")
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+}

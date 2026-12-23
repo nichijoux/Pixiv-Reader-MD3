@@ -1,18 +1,11 @@
 package com.pixiv.reader.feature.novel.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -35,6 +28,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.ExportState
+import com.pixiv.reader.core.common.format.formatCount
+import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.detail.state.NovelViewModel
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
@@ -226,104 +221,48 @@ internal fun NovelDetailContent(
     showBackButton: Boolean = true,
     bottomContentPadding: Dp = 0.dp,
 ) {
-    val isTablet = LocalConfiguration.current.screenWidthDp >= TABLET_WIDTH_DP
-    val useTabletLayout = isTablet && !forceSingleColumn
-    val hasTabletToc = useTabletLayout && seriesNovels.isNotEmpty()
-    // 平板全屏下 banner 高度恒定，与 seriesNovels 异步到达解耦，确保 hero 容器全程不重建、不跳高
-    val bannerHeight = if (useTabletLayout) NOVEL_BANNER_TABLET_HEIGHT else NOVEL_BANNER_HEIGHT
-    val tocMaxHeight = (LocalConfiguration.current.screenHeightDp * NOVEL_TOC_MAX_HEIGHT_FRACTION).dp
-    val seriesId = detail?.series?.id
-    val currentNovelId = detail?.id ?: novelIdForHero ?: 0L
-
-    Box(modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = bottomContentPadding),
-        ) {
-            item(key = "banner") {
-                NovelBanner(
-                    detail = detail,
-                    seed = seed,
-                    fallbackId = novelIdForHero,
-                    height = bannerHeight,
-                )
-            }
-            item(key = "info_actions") {
-                val infoSection: @Composable (Boolean) -> Unit = { expandableIntro ->
-                    if (detail == null) {
-                        NovelInfoSkeleton()
-                    } else {
-                        NovelHeader(
-                            detail,
-                            onOpenUser = onOpenUser,
-                            expandableIntro = expandableIntro,
-                            isAuthorFollowed = isAuthorFollowed,
-                            isAuthorFollowing = isAuthorFollowing,
-                            onToggleFollowAuthor = onToggleFollowAuthor,
-                            onOpenNovel = onOpenNovel,
-                            onSearchTag = onSearchTag,
-                        )
-                        NovelActions(
-                            exportState = exportState,
-                            onRead = { onOpenReader(detail.id) },
-                            progressPercentage = progressPercentage,
-                        )
-                    }
-                }
-                if (hasTabletToc) {
-                    // 正文避开左目录宽度
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = NOVEL_TOC_PANEL_WIDTH + Spacing.lg),
-                    ) {
-                        Column(Modifier.fillMaxWidth()) { infoSection(false) }
-                    }
-                } else {
-                    NovelCenteredBox {
-                        Column { infoSection(true) }
-                    }
-                }
-            }
-            // 手机/单栏模式系列目录：限高内部滚动，不随分册数量增高
-            if (!useTabletLayout && seriesNovels.isNotEmpty()) {
-                item(key = "series_toc") {
-                    NovelCenteredBox {
-                        NovelTocList(
-                            seriesNovels = seriesNovels,
-                            currentId = currentNovelId,
-                            seriesId = seriesId,
-                            onOpenNovel = onOpenNovel,
-                            onOpenSeries = onOpenSeries,
-                            maxHeight = tocMaxHeight,
-                        )
-                    }
-                }
-            }
+    val configuration = LocalConfiguration.current
+    val chapters = remember(seriesNovels, configuration.locales) {
+        seriesNovels.map { novel ->
+            NovelChapterInfo(
+                id = novel.id,
+                title = novel.title.orEmpty(),
+                words = formatCountForNovel(novel.text_length ?: 0),
+                favorites = formatCount((novel.total_bookmarks ?: 0).toLong()),
+            )
         }
-        // 平板有系列时左侧目录浮层：从 banner 底部开始固定，不随正文滚动
-        if (hasTabletToc) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(top = bannerHeight, start = Spacing.lg),
-            ) {
-                NovelTocList(
-                    seriesNovels = seriesNovels,
-                    currentId = currentNovelId,
-                    seriesId = seriesId,
-                    onOpenNovel = onOpenNovel,
-                    onOpenSeries = onOpenSeries,
-                    maxHeight = null,
-                    modifier = Modifier
-                        .width(NOVEL_TOC_PANEL_WIDTH)
-                        .fillMaxHeight(),
-                )
-            }
-        }
-        // 统一置于左上角（位于 banner 内不与下方左目录重叠），避免系列加载后返回钮左右跳位
-        if (showBackButton) {
-            FloatingBackButton(onBack = onBack, modifier = Modifier.align(Alignment.TopStart))
+    }
+    NovelDetailLayout(
+        useTabletLayout = configuration.screenWidthDp >= TABLET_WIDTH_DP && !forceSingleColumn,
+        tocMaxHeight = (configuration.screenHeightDp * NOVEL_TOC_MAX_HEIGHT_FRACTION).dp,
+        seriesNovels = chapters,
+        seriesId = detail?.series?.id,
+        currentNovelId = detail?.id ?: novelIdForHero ?: 0L,
+        onOpenSeries = onOpenSeries,
+        onOpenNovel = onOpenNovel,
+        onBack = onBack.takeIf { showBackButton },
+        modifier = modifier,
+        bottomContentPadding = bottomContentPadding,
+        banner = { height -> NovelBanner(detail, seed, novelIdForHero, height) },
+    ) { expandableIntro ->
+        if (detail == null) {
+            NovelInfoSkeleton()
+        } else {
+            NovelHeader(
+                detail,
+                onOpenUser = onOpenUser,
+                expandableIntro = expandableIntro,
+                isAuthorFollowed = isAuthorFollowed,
+                isAuthorFollowing = isAuthorFollowing,
+                onToggleFollowAuthor = onToggleFollowAuthor,
+                onOpenNovel = onOpenNovel,
+                onSearchTag = onSearchTag,
+            )
+            NovelActions(
+                exportStatus = (exportState as? ExportState.Running)?.status,
+                onRead = { onOpenReader(detail.id) },
+                progressPercentage = progressPercentage,
+            )
         }
     }
 }

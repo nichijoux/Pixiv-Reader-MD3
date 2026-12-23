@@ -11,12 +11,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Collections
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -68,25 +62,18 @@ import com.pixiv.reader.core.common.ui.useRail
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.SEARCH_BAR_HERO_KEY
 import com.pixiv.reader.core.ui.component.detail.searchBarHeroBounds
-import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
-import com.pixiv.reader.core.ui.component.layout.AdaptiveNavItem
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavScaffold
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
-import com.pixiv.reader.feature.onboarding.ui.AppTourHost
-import com.pixiv.reader.core.ui.theme.SettingAccentBlue
-import com.pixiv.reader.core.ui.theme.SettingAccentGreen
-import com.pixiv.reader.core.ui.theme.SettingAccentPink
-import com.pixiv.reader.core.ui.theme.SettingAccentTeal
-import com.pixiv.reader.core.ui.theme.SettingAccentViolet
+import com.pixiv.reader.core.ui.component.layout.mainNavigationItems
 import com.pixiv.reader.feature.discover.ui.DiscoverRoute
 import com.pixiv.reader.feature.follow.ui.FollowRoute
 import com.pixiv.reader.feature.home.HomeRoute
 import com.pixiv.reader.feature.manga.MangaRoute
 import com.pixiv.reader.feature.novel.ui.NovelRoute
+import com.pixiv.reader.feature.onboarding.ui.AppTourHost
 import com.pixiv.reader.feature.user.ui.MeRoute
 import com.pixiv.reader.feature.watchlist.WatchlistSegment
-
 
 /**
  * 随 MainShell 所在的顶层 backStackEntry 存活：隔离 5 个常驻 Tab 各自的 ViewModelStore
@@ -151,42 +138,12 @@ private class TabScopeOwner(
 }
 
 @Composable
-private fun rememberTabs(): List<AdaptiveNavItem> = listOf(
-    AdaptiveNavItem(
-        "home_tab",
-        stringResource(R.string.main_tab_home),
-        Icons.Filled.Home,
-        accent = SettingAccentBlue,
-        tourTarget = AppTourTarget.TAB_HOME,
-    ),
-    AdaptiveNavItem(
-        "manga_tab",
-        stringResource(R.string.main_tab_manga),
-        Icons.Filled.Collections,
-        accent = SettingAccentViolet,
-        tourTarget = AppTourTarget.TAB_MANGA,
-    ),
-    AdaptiveNavItem(
-        "novel_tab",
-        stringResource(R.string.main_tab_novel),
-        Icons.AutoMirrored.Filled.MenuBook,
-        accent = SettingAccentTeal,
-        tourTarget = AppTourTarget.TAB_NOVEL,
-    ),
-    AdaptiveNavItem(
-        "follow_tab",
-        stringResource(R.string.main_tab_follow),
-        Icons.Filled.Favorite,
-        accent = SettingAccentPink,
-        tourTarget = AppTourTarget.TAB_FOLLOW,
-    ),
-    AdaptiveNavItem(
-        "me_tab",
-        stringResource(R.string.main_tab_me),
-        Icons.Filled.Person,
-        accent = SettingAccentGreen,
-        tourTarget = AppTourTarget.TAB_ME,
-    ),
+private fun rememberTabs() = mainNavigationItems(
+    stringResource(R.string.main_tab_home),
+    stringResource(R.string.main_tab_manga),
+    stringResource(R.string.main_tab_novel),
+    stringResource(R.string.main_tab_follow),
+    stringResource(R.string.main_tab_me),
 )
 
 /** 跨 Tab 搜索载荷，由 DiscoverRoute 一次性消费。 */

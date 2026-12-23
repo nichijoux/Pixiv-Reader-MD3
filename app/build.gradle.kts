@@ -60,9 +60,12 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // CI tag 发布通过 -PversionName / -PversionCode 注入版本号；本地缺省沿用默认值
-        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
-        versionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
+        // 正式版使用标签发布流程的编码规则，预发布版仍由 CI 注入名称和版本码。
+        val stable = libs.versions.pixivReader.get()
+        val (major, minor, patch) = stable.split('.').map(String::toInt)
+        val stableCode = (major * 10000 + minor * 100 + patch) * 1000 + 999
+        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: stableCode
+        versionName = providers.gradleProperty("versionName").getOrElse(stable)
     }
 
     signingConfigs {

@@ -9,6 +9,7 @@ import com.pixiv.api.model.MetaPage
 import com.pixiv.api.model.MetaSinglePage
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.User
+import com.pixiv.reader.core.common.model.collectBatchPage
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
 import com.pixiv.reader.core.network.model.bestCoverUrl
@@ -77,7 +78,6 @@ object UserWorksPaginator {
         collectedInPhase = collectedInPhase,
         items = illusts,
         rawNextUrl = rawNextUrl,
-        seenKeys = seenKeys,
         visitedUrls = visitedUrls,
     ) { illust ->
         // 首期不含动图大批量导出
@@ -111,7 +111,6 @@ object UserWorksPaginator {
         collectedInPhase = collectedInPhase,
         items = novels,
         rawNextUrl = rawNextUrl,
-        seenKeys = seenKeys,
         visitedUrls = visitedUrls,
     ) { novel ->
         if (novel.id <= 0L || (spec.excludeR18 && isNovelR18(novel))) return@processPage null
@@ -136,26 +135,16 @@ object UserWorksPaginator {
         collectedInPhase: Int,
         items: List<T>,
         rawNextUrl: String?,
-        seenKeys: MutableSet<String>,
         visitedUrls: Set<String>,
         mapItem: (T) -> ScannedBatchItem?,
     ): ScanPageOutcome {
-        val remaining = remainingBudget(spec.maxPerCategory, collectedInPhase)
-        val accepted = mutableListOf<ScannedBatchItem>()
-        var collected = collectedInPhase
-        for (item in items) {
-            if (remaining != null && accepted.size >= remaining) break
-            val mapped = mapItem(item) ?: continue
-            accepted += mapped
-            collected++
+        val page = collectBatchPage(
+            spec.maxPerCategory, collectedInPhase, currentUrl, rawNextUrl, visitedUrls, items, mapItem,
+        )
+        if (page.nextUrl == null) {
+            return ScanPageOutcome(page.items, nextPhaseAfter(spec, currentPhase), nextUrl = null, nextCollectedInPhase = 0)
         }
-        val reachedLimit = spec.maxPerCategory > 0 && collected >= spec.maxPerCategory
-        val normalizedNext = rawNextUrl?.takeIf { it.isNotBlank() }
-        if (reachedLimit || normalizedNext == null) {
-            return ScanPageOutcome(accepted, nextPhaseAfter(spec, currentPhase), nextUrl = null, nextCollectedInPhase = 0)
-        }
-        val stalled = normalizedNext == currentUrl || normalizedNext in visitedUrls
-        return ScanPageOutcome(accepted, currentPhase, normalizedNext, collected, stalled = stalled)
+        return ScanPageOutcome(page.items, currentPhase, page.nextUrl, page.collected, stalled = page.stalled)
     }
 
     fun toEntities(
@@ -257,7 +246,4 @@ object UserWorksPaginator {
             is_bookmarked = obj.optBoolean("isBookmarked", false),
         )
     }.getOrNull()
-
-    private fun remainingBudget(maxPerCategory: Int, collectedInPhase: Int): Int? =
-        if (maxPerCategory > 0) (maxPerCategory - collectedInPhase).coerceAtLeast(0) else null
 }

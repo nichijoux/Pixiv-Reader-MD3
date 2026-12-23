@@ -219,8 +219,7 @@ fun ExpandablePanelTriggerButton(
                 val combined = pressScale * togglePulse.value
                 scaleX = combined
                 scaleY = combined
-            }
-            .semantics { this.contentDescription = contentDescription },
+            },
         shape = CircleShape,
         color = bgColor,
         shadowElevation = shadowElevation,
@@ -229,6 +228,7 @@ fun ExpandablePanelTriggerButton(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .semantics { this.contentDescription = contentDescription }
                 .clickable(
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,

@@ -1,34 +1,9 @@
 package com.pixiv.reader.core.network.fanbox
 
-import com.pixiv.api.model.FanboxBlockLink
-import com.pixiv.api.model.FanboxBlockStyle
 import com.pixiv.api.model.FanboxEmbed
 import com.pixiv.api.model.FanboxPost
 import com.pixiv.api.model.FanboxPostBody
 import org.jsoup.Jsoup
-
-sealed interface FanboxSection {
-
-    /** 段落文本，[links] 与 [boldSpans] 使用 UTF-16 下标区间。 */
-    data class Paragraph(
-        val text: String,
-        val links: List<FanboxBlockLink> = emptyList(),
-        val boldSpans: List<FanboxBlockStyle> = emptyList(),
-    ) : FanboxSection
-
-    data class Header(val text: String) : FanboxSection
-
-    data class Image(
-        val url: String?,
-        val thumbnailUrl: String?,
-        val width: Int,
-        val height: Int,
-    ) : FanboxSection
-
-    data class File(val name: String?, val size: Long, val url: String?) : FanboxSection
-
-    data class Embed(val label: String?, val url: String?) : FanboxSection
-}
 
 /** 解析 FANBOX 帖子正文为渲染段列表；无正文（未赞助受限帖或兜底缺 body）返回空列表。 */
 fun parseFanboxBody(post: FanboxPost?): List<FanboxSection> {
@@ -66,8 +41,8 @@ private fun parseArticleBody(body: FanboxPostBody, out: MutableList<FanboxSectio
         when (block.type) {
             BLOCK_TYPE_PARAGRAPH -> out += FanboxSection.Paragraph(
                 text = block.text.orEmpty(),
-                links = block.links.orEmpty(),
-                boldSpans = block.styles.orEmpty().filter { it.type == STYLE_BOLD },
+                links = block.links.orEmpty().map { FanboxSpan(it.offset, it.length, it.url) },
+                boldSpans = block.styles.orEmpty().filter { it.type == STYLE_BOLD }.map { FanboxSpan(it.offset, it.length) },
             )
             BLOCK_TYPE_HEADER -> out += FanboxSection.Header(block.text.orEmpty())
             BLOCK_TYPE_IMAGE -> imageMap[block.imageId]?.let { img ->

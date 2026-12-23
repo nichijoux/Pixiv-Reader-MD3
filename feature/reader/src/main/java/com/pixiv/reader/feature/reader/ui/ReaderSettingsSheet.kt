@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
+import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
@@ -76,10 +77,9 @@ import com.pixiv.reader.feature.reader.R
 import com.pixiv.reader.feature.reader.state.ReaderFontSizeRange
 import com.pixiv.reader.feature.reader.state.ReaderPrefsState
 import com.pixiv.reader.feature.reader.state.stepReaderFontSize
-import java.util.Locale
 import kotlin.math.roundToInt
 
-private enum class ReaderSettingsTab(@StringRes val labelRes: Int) {
+private enum class ReaderSettingsTab(@StringRes val labelRes: UiStringId) {
     APPEARANCE(R.string.reader_settings_tab_appearance),
     TYPOGRAPHY(R.string.reader_settings_section_typography),
 }
@@ -112,7 +112,7 @@ internal fun ReaderSettingsPanel(
     onDualPageModeChange: (ReaderDualPageMode) -> Unit,
     onBrightnessChange: (Float) -> Unit,
     onFollowSystemChange: (Boolean) -> Unit,
-    onVolumeKeyPagingChange: (Boolean) -> Unit,
+    onVolumeKeyPagingChange: ((Boolean) -> Unit)?,
     onResetTypography: () -> Unit,
     onImportFont: () -> Unit,
     onClearFont: () -> Unit,
@@ -212,7 +212,7 @@ private fun AppearanceTabContent(
     onThemeChange: (ReaderThemeMode) -> Unit,
     onFollowSystemChange: (Boolean) -> Unit,
     onPageModeChange: (ReaderPageMode) -> Unit,
-    onVolumeKeyPagingChange: (Boolean) -> Unit,
+    onVolumeKeyPagingChange: ((Boolean) -> Unit)?,
 ) {
     val haptic = rememberHapticCue()
     val isAutoBrightness = prefs.brightness >= 1f
@@ -357,7 +357,7 @@ private fun AppearanceTabContent(
                 labelRes = { mode -> READER_PAGE_MODE_NAME_RES[mode.ordinal] },
                 onSelect = onPageModeChange,
             )
-            if (prefs.pageMode != ReaderPageMode.SCROLL) {
+            if (prefs.pageMode != ReaderPageMode.SCROLL && onVolumeKeyPagingChange != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -522,7 +522,7 @@ private fun TypographyTabContent(
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             ReaderSliderCard(
                 title = stringResource(R.string.reader_settings_line_spacing),
-                valueText = String.format(Locale.US, "%.2fx", lineMultiplier),
+                valueText = fixedDigits(lineMultiplier, 100) + "x",
                 value = lineMultiplier,
                 valueRange = if (wideLineRange) 0.6f..2.6f else 1.2f..2.2f,
                 steps = if (wideLineRange) 39 else 19,
@@ -893,7 +893,7 @@ private fun <T> SettingSegmentedRow(
     options: List<T>,
     selected: T,
     enabled: (T) -> Boolean = { true },
-    labelRes: (T) -> Int,
+    labelRes: (T) -> UiStringId,
     onSelect: (T) -> Unit,
 ) {
     PillSegmentedRow(
@@ -916,10 +916,19 @@ private val FONT_WEIGHT_OPTIONS = listOf(
 )
 
 private fun roundStep(value: Float, step: Float): Float =
-    Math.round(value / step) * step
+    (value / step).roundToInt() * step
 
-private fun formatEm(value: Float): String =
-    if (value == 0f) "0" else String.format(Locale.US, "%+.3f", value).removeSuffix("0")
+private fun fixedDigits(value: Float, precision: Int): String {
+    val scaled = (value * precision).roundToInt()
+    val fraction = (scaled % precision).toString().padStart(precision.toString().length - 1, '0')
+    return "${scaled / precision}.$fraction"
+}
+
+private fun formatEm(value: Float): String {
+    if (value == 0f) return "0"
+    val sign = if (value > 0f) "+" else "-"
+    return sign + fixedDigits(kotlin.math.abs(value), 1000).removeSuffix("0")
+}
 
 private val CHINESE_CONVERT_OPTIONS = listOf(
     0 to R.string.reader_option_off,

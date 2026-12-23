@@ -19,19 +19,9 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,33 +36,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentTitle
-import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
-import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
+import com.pixiv.reader.core.comment.state.CommentListViewModel
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
+import com.pixiv.reader.core.detail.state.NovelViewModel
+import com.pixiv.reader.core.ranking.ui.RankingBanner
+import com.pixiv.reader.core.ui.component.card.SeriesCard
+import com.pixiv.reader.core.ui.component.card.toSeriesCardData
+import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
-import com.pixiv.reader.core.ui.component.feedback.appTourTarget
-import com.svenjacobs.reveal.RevealShape
+import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
+import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
+import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
+import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.core.ui.component.list.ScrollToTopEffect
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
-import com.pixiv.reader.core.ranking.ui.RankingBanner
-import com.pixiv.reader.core.ui.component.card.SeriesCard
-import com.pixiv.reader.core.ui.component.card.toSeriesCardData
-import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
-import com.pixiv.reader.core.comment.state.CommentListViewModel
-import com.pixiv.reader.core.detail.state.NovelViewModel
-import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
-import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
-import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.state.NovelFeedViewModel
 import com.pixiv.reader.feature.novel.state.NovelSeriesViewModel
@@ -166,39 +151,14 @@ fun NovelRoute(
             )
         },
         topBar = {
-            TopAppBar(
+            NovelTopBar(
+                onOpenDocument = {
+                    openDocument.launch(
+                        arrayOf("text/plain", "text/markdown", "text/x-markdown", "application/epub+zip", "application/octet-stream"),
+                    )
+                },
+                onOpenNovelRanking = onOpenNovelRanking,
                 modifier = Modifier.heroReturnChrome(),
-                title = {
-                    AdaptiveContentTitle(stringResource(R.string.novel_title))
-                },
-                actions = {
-                    IconButton(onClick = {
-                        openDocument.launch(
-                            arrayOf("text/plain", "text/markdown", "text/x-markdown", "application/epub+zip", "application/octet-stream"),
-                        )
-                    }) {
-                        Icon(
-                            Icons.Filled.FolderOpen,
-                            contentDescription = stringResource(R.string.novel_open_document),
-                        )
-                    }
-                    IconButton(
-                        onClick = onOpenNovelRanking,
-                        modifier = Modifier.appTourTarget(
-                            target = AppTourTarget.NOVEL_RANKING,
-                            shape = RevealShape.Circle,
-                            padding = PaddingValues(4.dp),
-                        ),
-                    ) {
-                        Icon(
-                            Icons.Filled.Leaderboard,
-                            contentDescription = stringResource(R.string.novel_cd_ranking),
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
             )
         },
         modifier = Modifier.fillMaxSize(),
@@ -217,11 +177,6 @@ fun NovelRoute(
             listContent = { listMax, detailPaneEnabled ->
                 AdaptiveContentBox(maxWidth = listMax) {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        val tabLabels = listOf(
-                            R.string.novel_tab_recommend,
-                            R.string.novel_tab_follow,
-                            R.string.novel_tab_watchlist,
-                        )
                         val openNovelInPaneOrRoute: (Long) -> Unit = { id ->
                             if (detailPaneEnabled) {
                                 closePane()
@@ -234,26 +189,11 @@ fun NovelRoute(
                                 selectedSeriesId = id
                             } else onOpenSeries(id)
                         }
-                        // 等宽铺满；选中态跟 Pager 落页，点击反向滚页
-                        PrimaryTabRow(
-                            modifier = Modifier
-                                .heroReturnChrome()
-                                .appTourTarget(
-                                    target = AppTourTarget.NOVEL_TABS,
-                                    shape = RevealShape.RoundRect(12.dp),
-                                    padding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                                ),
-                            selectedTabIndex = pagerState.currentPage.coerceIn(0, 2),
-                            containerColor = MaterialTheme.colorScheme.surface,
-                        ) {
-                            tabLabels.forEachIndexed { index, labelRes ->
-                                Tab(
-                                    selected = pagerState.currentPage == index,
-                                    onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                                    text = { Text(stringResource(labelRes)) },
-                                )
-                            }
-                        }
+                        NovelTabs(
+                            activePage = pagerState.currentPage,
+                            onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+                            modifier = Modifier.heroReturnChrome(),
+                        )
                         ContinueReadingSection(
                             entries = recentReading,
                             onOpenReader = { entry ->

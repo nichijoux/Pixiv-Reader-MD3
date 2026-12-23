@@ -1,0 +1,159 @@
+package com.pixiv.reader.shared
+
+import com.pixiv.reader.core.common.config.ContentFilterConfig
+import com.pixiv.reader.core.common.model.AuthorInfo
+import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.pixiv.reader.core.network.model.InboxItem
+import com.pixiv.reader.core.network.search.SauceNaoMatch
+import com.pixiv.reader.feature.discover.state.SearchFilters
+import com.pixiv.reader.feature.discover.state.SearchRequest
+
+enum class Kind { ILLUST, MANGA, UGOIRA, NOVEL, USER, SERIES, ARTICLE, COMIC, FANBOX }
+enum class Feed {
+    HOME, FOLLOWING, MANGA, NOVELS, NOVEL_FOLLOWING, FOLLOWING_USERS, ALL_FOLLOWING,
+    ILLUST_RANK, MANGA_RANK, NOVEL_RANK, USER_RANK, AI_RANK, ERA_RANK, WALLPAPER_RANK,
+    SEARCH, SEARCH_NOVELS, SEARCH_USERS,
+    BOOKMARKS, BOOKMARK_NOVELS, USER_WORKS, USER_NOVELS, RELATED_USERS, BOOKMARK_USERS, RELATED, SERIES, MANGA_SERIES,
+    USER_NOVEL_SERIES, USER_MANGA_SERIES, WATCH_NOVELS, WATCH_MANGA, HISTORY, LATER, NOTIFICATIONS, ARTICLES, COMIC, FANBOX
+}
+
+val rankingFeeds = setOf(Feed.ILLUST_RANK, Feed.MANGA_RANK, Feed.NOVEL_RANK,
+    Feed.AI_RANK, Feed.ERA_RANK, Feed.WALLPAPER_RANK)
+
+data class MutedHistory(val users: List<AuthorInfo?> = emptyList(), val tags: List<String> = emptyList())
+
+data class BookmarkDetails(val privateOnly: Boolean, val tags: List<String>)
+data class SearchGenreOption(val id: Int, val label: String?)
+data class SearchLangOption(val code: String?, val name: String?)
+
+data class Trend(val term: String, val label: String)
+data class SearchOptions(
+    val tools: List<String> = emptyList(),
+    val genres: List<SearchGenreOption> = emptyList(),
+    val languages: List<SearchLangOption> = emptyList(),
+)
+
+data class Query(
+    val feed: Feed,
+    val text: String = "",
+    val id: Long = 0,
+    val sort: String = "",
+    val target: String = "",
+    val startDate: String = "",
+    val minBookmarks: Int = 0,
+    val contentType: String = "",
+    val filters: SearchFilters? = null,
+    val request: SearchRequest? = null,
+    val privateOnly: Boolean = false,
+    val date: String = "",
+)
+
+data class Creator(
+    val id: Long,
+    val name: String,
+    val avatar: String? = null,
+    val followed: Boolean = false,
+    val about: String = "",
+)
+
+data class Work(
+    val id: Long,
+    val kind: Kind,
+    val title: String,
+    val creator: Creator,
+    val cover: String? = null,
+    val width: Int = 0,
+    val height: Int = 0,
+    val caption: String = "",
+    val tags: List<String> = emptyList(),
+    val date: String = "",
+    val pages: List<String> = emptyList(),
+    val originals: List<String> = emptyList(),
+    val pageCount: Int = 1,
+    val wordCount: Int = 0,
+    val favorites: Int = 0,
+    val views: Int = 0,
+    val bookmarked: Boolean = false,
+    val seriesId: Long? = null,
+    val seriesTitle: String? = null,
+    val novelSeries: Boolean = false,
+    val adult: Boolean = false,
+    val ai: Boolean = false,
+    val muted: Boolean = false,
+    val link: String? = null,
+    val notificationId: Long? = null,
+    val cardTags: List<String>? = null,
+    val cardCover: String? = null,
+    val language: String? = null,
+    val previews: List<Work>? = null,
+    val concluded: Boolean? = null,
+    val authorInfo: AuthorInfo? = null,
+    val captionHtml: String? = null,
+    val latestId: Long? = null,
+    val notice: InboxItem? = null,
+) {
+    val key: String get() = notificationId?.let { "notification:$it" }
+        ?: if (kind == Kind.SERIES && novelSeries) "novel-series:$id" else "$kind:$id"
+    val blockKey: String get() = (if (isNovel) "novel:" else "illust:") + id
+    val isNovel get() = kind == Kind.NOVEL
+    val isImage get() = kind == Kind.ILLUST || kind == Kind.MANGA || kind == Kind.UGOIRA
+    fun visible(filter: ContentFilterConfig) = !muted && filter.acceptsWork(adult, ai)
+}
+
+data class Page<T>(val items: List<T>, val cursor: String? = null, val watched: Boolean? = null, val series: Work? = null)
+data class Comment(val id: Long, val author: Creator, val text: String, val date: String, val replies: Boolean, val stamp: String?,
+    val replyTo: String? = null)
+data class Sticker(val id: Long, val url: String)
+data class Chapter(val id: Long, val title: String, val order: Int, val wordCount: Int = 0)
+data class AnimationFrame(val file: String, val durationMillis: Int)
+data class AnimationInfo(val zip: String, val frames: List<AnimationFrame>)
+class SearchImage(val name: String, val jpeg: ByteArray)
+data class SourceResults(val matches: List<SauceNaoMatch>, val remaining: Int?)
+class SourceSearchException(val status: Int) : Exception()
+
+interface Catalog {
+    suspend fun fetch(query: Query, cursor: String? = null): Page<Work>
+    suspend fun detail(work: Work): Work
+    val premium: Boolean
+    val translations: Translations
+    val comics: ComicSource
+    val fanbox: FanboxSource
+    suspend fun trending(): List<Trend>
+    suspend fun suggestions(word: String): List<String>
+    suspend fun searchOptions(): SearchOptions
+    suspend fun bookmarkDetails(work: Work): BookmarkDetails
+    suspend fun bookmarkTags(novel: Boolean, privateOnly: Boolean): List<String>
+    suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean = false, tags: List<String> = emptyList())
+    suspend fun follow(id: Long, value: Boolean, privateOnly: Boolean = false)
+    suspend fun mutedHistory(): MutedHistory
+    suspend fun isUserBlocked(id: Long): Boolean?
+    suspend fun changeUserBlock(id: Long, blocked: Boolean)
+    suspend fun fillSeries(
+        target: MutableStateFlow<Map<Long, SeriesDetailInfo>>,
+        ids: List<Long>,
+        novels: Boolean,
+    )
+    suspend fun watch(seriesId: Long, novel: Boolean, add: Boolean)
+    suspend fun marker(novelId: Long): Int?
+    suspend fun mark(novelId: Long, page: Int?)
+    suspend fun comments(work: Work, cursor: String? = null, parentId: Long? = null): Page<Comment>
+    suspend fun stickers(): List<Sticker>
+    suspend fun post(work: Work, text: String, parentId: Long?, stamp: Long? = null)
+    suspend fun deleteComment(commentId: Long, novel: Boolean)
+    suspend fun animation(id: Long): AnimationInfo
+    suspend fun sourceThumbnail(url: String): ByteArray
+    suspend fun findSources(image: SearchImage, key: String): SourceResults
+}
+
+sealed interface Destination {
+    data class Detail(val work: Work) : Destination
+    data class Listing(val query: Query) : Destination
+    data class Viewer(val work: Work, val page: Int = 0, val downloaded: Download? = null) : Destination
+    data class Reader(val id: Long, val source: String = "", val title: String = "", val toEnd: Boolean = false) : Destination
+    data object Downloads : Destination
+    data object ReverseSearch : Destination
+    data class Settings(val section: String = "") : Destination
+    data object AddAccount : Destination
+    data object Disclaimer : Destination
+}

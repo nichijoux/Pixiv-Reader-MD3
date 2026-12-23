@@ -1,49 +1,24 @@
 package com.pixiv.reader.feature.novel.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.model.toCardData
 import com.pixiv.reader.core.ui.component.card.NovelCard
-import com.pixiv.reader.core.ui.component.feedback.EmptyBox
-import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
-import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
-import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
-import com.pixiv.reader.core.ui.component.list.loadMoreFooter
-import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.Sizes
-import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.data.NovelExportFormat
 import com.pixiv.reader.feature.novel.state.NovelSeriesViewModel
 
@@ -113,199 +88,47 @@ internal fun NovelSeriesList(
     val authorFollowState by viewModel.authorFollowState.collectAsStateWithLifecycle()
     val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
     val exportState by viewModel.exportState.collectAsStateWithLifecycle()
-    val motionScheme = MaterialTheme.motionScheme
-
-    when {
-        pagedState.isLoading && items.isEmpty() && detail == null -> NovelSeriesSkeleton()
-        pagedState.error != null && items.isEmpty() && detail == null ->
-            ErrorBox(message = pagedState.error.orEmpty(), onRetry = viewModel::load)
-
-        items.isEmpty() && detail == null -> EmptyBox(stringResource(R.string.novel_not_found))
-        else -> LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-        ) {
-            if (detail != null) {
-                item(key = "header") {
-                    SeriesHeader(
-                        detail = detail!!,
-                        onOpenAuthor = onOpenUser,
-                        coverUrl = firstNovelCover,
-                        onOpenCover = { firstNovelCover?.let(onOpenCover) },
-                        isAuthorFollowed = authorFollowState.isOn,
-                        isAuthorFollowing = authorFollowState.inFlight,
-                        onToggleFollowAuthor = viewModel::toggleFollowAuthor,
-                        isWatchlisted = watchlistState.isOn,
-                        isWatchlisting = watchlistState.inFlight,
-                        onToggleWatchlist = viewModel::toggleWatchlist,
-                        downloading = exportState.isRunning,
-                        onDownload = {
-                            // 打开弹窗前先拉全量分册（供「选取部分」）
-                            viewModel.ensureAllChaptersLoaded()
-                            onDownloadClick()
-                        },
-                    )
-                }
-            }
-            item(key = "volumes_section") {
-                Text(
-                    text = stringResource(
-                        R.string.novel_series_volumes_section,
-                        items.size
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xsPlus),
+    NovelSeriesListLayout(
+        items = items,
+        key = { it.id },
+        isLoading = pagedState.isLoading,
+        isLoadingMore = pagedState.isLoadingMore,
+        hasMore = pagedState.hasMore,
+        error = pagedState.error,
+        onRetry = viewModel::load,
+        onLoadMore = viewModel::loadMore,
+        header = detail?.let { info ->
+            @Composable {
+                SeriesHeader(
+                    detail = info,
+                    onOpenAuthor = onOpenUser,
+                    coverUrl = firstNovelCover,
+                    onOpenCover = { firstNovelCover?.let(onOpenCover) },
+                    isAuthorFollowed = authorFollowState.isOn,
+                    isAuthorFollowing = authorFollowState.inFlight,
+                    onToggleFollowAuthor = viewModel::toggleFollowAuthor,
+                    isWatchlisted = watchlistState.isOn,
+                    isWatchlisting = watchlistState.inFlight,
+                    onToggleWatchlist = viewModel::toggleWatchlist,
+                    downloading = exportState.isRunning,
+                    onDownload = {
+                        // 打开弹窗前先拉全量分册（供「选取部分」）
+                        viewModel.ensureAllChaptersLoaded()
+                        onDownloadClick()
+                    },
                 )
             }
-            items(items, key = { it.id }) { novel ->
-                NovelCard(
-                    novel = novel.toCardData(),
-                    onClick = { onOpenNovel(novel.id) },
-                    onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
-                    onToggleFavorite = { fav -> viewModel.toggleNovelFavorite(novel.id, fav) },
-                    onTagClick = onSearchTag,
-                    // 全屏页回当前系列（popUpTo 语义由导航处理），pane 经宿主原地切换
-                    onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
-                    // 进场淡入 + 翻页追加时位置平滑过渡
-                    modifier = animateFeedItem(Modifier.padding(horizontal = Spacing.lg), motionScheme),
-                )
-            }
-            loadMoreFooter(
-                hasMore = pagedState.hasMore,
-                isLoadingMore = pagedState.isLoadingMore,
-                onLoadMore = viewModel::loadMore,
-                error = pagedState.error,
-            )
-            // 背景已延伸到导航栏，内容需避开手势条
-            item(key = "bottom_space") {
-                Spacer(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(24.dp)
-                        .navigationBarsPadding(),
-                )
-            }
-        }
-    }
-}
-
-/**
- * 系列页加载骨架：仿 [SeriesHeader] + 分册占位（复用 [NovelCardSkeleton]）。
- * 结构与真实页一致（LazyColumn + 同款间距），切到真实内容时不产生布局跳变。
- */
-@Composable
-internal fun NovelSeriesSkeleton(modifier: Modifier = Modifier) {
-    val color = skeletonPulseColor(label = "novelSeriesSkeleton")
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-    ) {
-        item(key = "skeleton_header") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Spacing.lg, vertical = Spacing.lg),
-            ) {
-                Row(verticalAlignment = Alignment.Top) {
-                    // 与 SeriesHeader 同规格（110 × 3:4）
-                    SkeletonBlock(
-                        modifier = Modifier
-                            .width(110.dp)
-                            .aspectRatio(3f / 4f)
-                            .clip(AppShapes.card),
-                        color = color,
-                    )
-                    Column(modifier = Modifier.padding(start = Spacing.lg).weight(1f)) {
-                        SkeletonBlock(
-                            modifier = Modifier.fillMaxWidth(0.9f).height(20.dp).clip(AppShapes.tiny),
-                            color = color,
-                        )
-                        SkeletonBlock(
-                            modifier = Modifier
-                                .padding(top = Spacing.sm)
-                                .fillMaxWidth(0.55f)
-                                .height(20.dp)
-                                .clip(AppShapes.tiny),
-                            color = color,
-                        )
-                        Row(
-                            modifier = Modifier.padding(top = Spacing.smPlus),
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        ) {
-                            repeat(2) {
-                                SkeletonBlock(
-                                    modifier = Modifier.width(64.dp).height(24.dp).clip(AppShapes.pill),
-                                    color = color,
-                                )
-                            }
-                        }
-                        SkeletonBlock(
-                            modifier = Modifier
-                                .padding(top = Spacing.smPlus)
-                                .width(96.dp)
-                                .height(12.dp)
-                                .clip(AppShapes.tiny),
-                            color = color,
-                        )
-                    }
-                }
-                SkeletonBlock(
-                    modifier = Modifier
-                        .padding(top = Spacing.mdPlus)
-                        .fillMaxWidth()
-                        .height(12.dp)
-                        .clip(AppShapes.tiny),
-                    color = color,
-                )
-                SkeletonBlock(
-                    modifier = Modifier
-                        .padding(top = Spacing.sm)
-                        .fillMaxWidth(0.7f)
-                        .height(12.dp)
-                        .clip(AppShapes.tiny),
-                    color = color,
-                )
-                Row(
-                    modifier = Modifier.padding(top = Spacing.mdPlus),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SkeletonBlock(
-                        modifier = Modifier.size(Sizes.s44).clip(AppShapes.circle),
-                        color = color,
-                    )
-                    SkeletonBlock(
-                        modifier = Modifier
-                            .padding(start = Spacing.md)
-                            .width(120.dp)
-                            .height(14.dp)
-                            .clip(AppShapes.tiny),
-                        color = color,
-                    )
-                    Box(Modifier.weight(1f))
-                    SkeletonBlock(
-                        modifier = Modifier.width(72.dp).height(28.dp).clip(AppShapes.pill),
-                        color = color,
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = Spacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                ) {
-                    repeat(2) {
-                        SkeletonBlock(
-                            modifier = Modifier.weight(1f).height(40.dp).clip(AppShapes.pill),
-                            color = color,
-                        )
-                    }
-                }
-            }
-        }
-        // 分册卡占位（与真实列表同款卡骨架）
-        items(count = 4) {
-            NovelCardSkeleton(color = color, modifier = Modifier.padding(horizontal = Spacing.lg))
-        }
+        },
+    ) { novel, modifier ->
+        NovelCard(
+            novel = novel.toCardData(),
+            onClick = { onOpenNovel(novel.id) },
+            onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
+            onToggleFavorite = { fav -> viewModel.toggleNovelFavorite(novel.id, fav) },
+            onTagClick = onSearchTag,
+            // 全屏页回当前系列（popUpTo 语义由导航处理），pane 经宿主原地切换
+            onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
+            modifier = modifier,
+        )
     }
 }

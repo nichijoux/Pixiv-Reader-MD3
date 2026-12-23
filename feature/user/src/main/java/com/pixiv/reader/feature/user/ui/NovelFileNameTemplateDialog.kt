@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.user.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.format.renderNovelFileName
+import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.PixivBottomSheet
 import com.pixiv.reader.core.ui.component.input.PixivSheetHeader
@@ -139,9 +139,9 @@ internal fun NovelFileNameTemplateDialog(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun FileNameTemplateSheet(
-    @StringRes titleRes: Int,
+    titleRes: UiStringId,
     icon: ImageVector,
-    @StringRes helpDescRes: Int,
+    helpDescRes: UiStringId,
     tokens: List<String>,
     onAppendToken: (String) -> Unit,
     onSave: () -> Unit,

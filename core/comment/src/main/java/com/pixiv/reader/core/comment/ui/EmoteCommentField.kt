@@ -27,6 +27,8 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import com.pixiv.reader.core.comment.data.EMOTE_SENTINEL
 import com.pixiv.reader.core.comment.data.EmoteSegment
+import com.pixiv.reader.core.comment.data.MENTION_TEXT_SCALE
+import com.pixiv.reader.core.comment.data.mentionLabel
 import com.pixiv.reader.core.comment.data.encodeEmoteDraft
 import com.pixiv.reader.core.comment.data.toDraftText
 
@@ -38,6 +40,9 @@ private const val EMOTE_SIZE_DP = 24f
  */
 class EmoteFieldHandle internal constructor() {
     internal var view: EditText? = null
+
+    internal fun focus() { view?.requestFocus() }
+    internal fun blur() { view?.clearFocus() }
 
     /** 程序化改写缓冲区时置 true，抑制 TextWatcher 回环上报。 */
     internal var applying = false
@@ -293,9 +298,6 @@ private class FixedSizeTransparentDrawable(private val sizePx: Int) : Drawable()
 /** 携带标签用于反向序列化。 */
 private class EmoteImageSpan(drawable: Drawable, val tag: String) : ImageSpan(drawable)
 
-/** 超出截断加省略号；序列化仍用全名，payload 不受影响。 */
-private const val CHIP_MAX_NAME_LENGTH = 10
-
 /**
  * 回复提及胶囊（`@昵称`）：[ReplacementSpan] 实时绘制圆角底 + 昵称，单占位字符、一次退格整体删除；
  * 通过撑高 FontMetrics 容纳胶囊背景。
@@ -308,11 +310,11 @@ private class ReplyChipSpan(
     private val density: Float,
 ) : ReplacementSpan() {
     // 仅用于绘制/测量的显示标签；name 保持全名供反向序列化
-    private val label = if (name.length > CHIP_MAX_NAME_LENGTH) name.take(CHIP_MAX_NAME_LENGTH) + "…" else name
+    private val label = mentionLabel(name)
 
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
         color = fgColor
-        textSize = editorTextSizePx * CHIP_TEXT_SCALE
+        textSize = editorTextSizePx * MENTION_TEXT_SCALE
     }
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bgColor }
     private val hPad = 6f * density
@@ -355,10 +357,6 @@ private class ReplyChipSpan(
     }
 
     private fun width(): Float = textPaint.measureText("@$label") + hPad * 2
-
-    private companion object {
-        const val CHIP_TEXT_SCALE = 0.82f
-    }
 }
 
 private class SwapDrawable(initial: Drawable) : Drawable() {

@@ -1,0 +1,119 @@
+package com.pixiv.reader.desktop.download
+
+import com.pixiv.reader.core.novel.codec.NovelDocumentCodec
+import com.pixiv.reader.core.novel.parser.EpubNovelParser
+import com.pixiv.reader.core.novel.parser.MarkdownNovelParser
+import com.pixiv.reader.shared.*
+import kotlinx.coroutines.runBlocking
+import org.apache.pdfbox.Loader
+import org.apache.pdfbox.text.PDFTextStripper
+import org.jcodec.api.awt.AWTFrameGrab
+import org.jcodec.common.io.NIOUtils
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import javax.imageio.ImageIO
+
+class FileFormatsTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private val media = object : MediaSource {
+        override suspend fun read(url: String, maxBytes: Int): ByteArray = error("Unexpected network")
+        override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) =
+            error("Unexpected network")
+    }
+
+    @Test fun documentRoundTrip() = runBlocking {
+        val work = Work(91, Kind.NOVEL, "小径", Creator(13, "Sora"))
+        val document = MarkdownNovelParser.parse("# 第一章\n\n清晨的森林很安静。\n\nA quiet path.")
+        val book = Book(work.title, work.creator.name, document)
+        for (format in listOf("txt", "md", "epub", "docx", "pixiv", "pdf")) {
+            val file = folder.newFile("test.$format")
+            file.outputStream().use { writeBook(work, book, format, it, media) }
+            val text = when (format) {
+                "pdf" -> Loader.loadPDF(file).use { PDFTextStripper().getText(it) }
+                "docx" -> ZipFile(file).use { archive ->
+                    archive.getInputStream(archive.getEntry("word/document.xml")).bufferedReader().use { it.readText() }
+                }
+                "pixiv" -> requireNotNull(NovelDocumentCodec.decode(file.readText())).fullText
+                "epub" -> requireNotNull(EpubNovelParser.parse(file)).fullText
+                else -> file.readText()
+            }
+            assertTrue(format, text.contains("清晨的森林很安静"))
+            assertTrue(format, text.contains("A quiet path."))
+        }
+    }
+
+    @Test fun orderedChaptersRoundTripInEveryFormat() = runBlocking {
+        val work = Work(55, Kind.NOVEL, "Series", Creator(3, "Studio"))
+        val chapters = listOf(
+            work.copy(id = 11, title = "One") to MarkdownNovelParser.parse("海边的灯塔"),
+            work.copy(id = 12, title = "Two") to MarkdownNovelParser.parse("森林的早晨"),
+        )
+        for (format in listOf("txt", "md", "epub", "docx", "pixiv", "pdf")) {
+            val file = folder.newFile("series.$format")
+            file.outputStream().use { writeChapters(work, chapters, work.title, format, it, media) }
+            val text = when (format) {
+                "pdf" -> Loader.loadPDF(file).use { PDFTextStripper().getText(it) }
+                "docx" -> ZipFile(file).use { archive ->
+                    archive.getInputStream(archive.getEntry("word/document.xml")).bufferedReader().use { it.readText() }
+                }
+                "pixiv" -> {
+                    val parsed = requireNotNull(NovelDocumentCodec.decode(file.readText()))
+                    val title = parsed.blocks.filterIsInstance<com.pixiv.reader.core.novel.model.NovelBlock.Heading>().last()
+                    assertEquals("Two", parsed.fullText.substring(title.startChar, title.endChar))
+                    parsed.fullText
+                }
+                "epub" -> requireNotNull(EpubNovelParser.parse(file)).fullText
+                else -> file.readText()
+            }
+            assertTrue(format, text.contains("海边的灯塔"))
+            assertTrue(format, text.indexOf("森林的早晨") > text.indexOf("海边的灯塔"))
+        }
+    }
+
+    private fun frame(rgb: Int): ByteArray {
+        val image = BufferedImage(64, 48, BufferedImage.TYPE_INT_RGB)
+        image.setRGB(0, 0, 64, 48, IntArray(64 * 48) { rgb }, 0, 64)
+        return ByteArrayOutputStream().use { ImageIO.write(image, "png", it); it.toByteArray() }
+    }
+
+    private fun archive(vararg entries: Pair<String, ByteArray>) = ByteArrayOutputStream().use { out ->
+        ZipOutputStream(out).use { zip -> entries.forEach { zip.writeEntry(it.first, it.second) } }
+        out.toByteArray()
+    }
+
+    @Test fun originalFrameOrderAndEncoders() = runBlocking {
+        val info = AnimationInfo("fixture", listOf(AnimationFrame("b.png", 90), AnimationFrame("a.png", 120)))
+        val first = frame(0x0000ff)
+        val second = frame(0x00ff00)
+        val sequence = AnimationArchive.decode(archive("a.png" to second, "b.png" to first), info)
+        assertArrayEquals(first, sequence.bytes(0))
+        assertEquals(120, sequence.duration(1))
+        val gif = folder.newFile("frames.gif")
+        sequence.writeGif(gif.toPath())
+        val reader = ImageIO.getImageReadersByFormatName("gif").next()
+        try {
+            ImageIO.createImageInputStream(gif).use { input ->
+                reader.input = input
+                assertEquals(2, reader.getNumImages(true))
+                assertEquals(0x0000ff, reader.read(0).getRGB(0, 0) and 0xffffff)
+            }
+        } finally { reader.dispose() }
+        val movie = folder.newFile("frames.mp4")
+        sequence.writeMp4(movie.toPath())
+        NIOUtils.readableChannel(movie).use { source ->
+            val grab = AWTFrameGrab.createAWTFrameGrab(source)
+            val sample = grab.frame
+            assertEquals(64, sample.width)
+            assertEquals(48, sample.height)
+        }
+        assertTrue(runCatching { AnimationArchive.decode(archive("../b.png" to first), info) }.isFailure)
+        assertTrue(runCatching { AnimationArchive.decode(archive("a.png" to first), info) }.isFailure)
+    }
+}

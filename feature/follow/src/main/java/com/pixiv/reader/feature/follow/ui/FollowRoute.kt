@@ -147,7 +147,10 @@ fun FollowRoute(
 
     Row(modifier = Modifier.fillMaxSize()) {
         FollowUserColumn(
-            users = users,
+            users = remember(users) { users.mapNotNull { it.user }.distinctBy { it.id } },
+            id = { it.id },
+            name = { it.name.orEmpty() },
+            avatar = { it.profile_image_urls?.best() },
             selectedUserId = selectedUserId,
             followRestrict = followRestrict,
             isLoadingUsers = usersLoading,

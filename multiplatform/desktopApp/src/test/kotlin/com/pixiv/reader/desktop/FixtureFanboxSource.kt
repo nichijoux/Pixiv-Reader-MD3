@@ -1,0 +1,35 @@
+package com.pixiv.reader.desktop
+
+import com.pixiv.reader.core.network.fanbox.*
+import com.pixiv.reader.shared.FanboxArticle
+import com.pixiv.reader.shared.FanboxSource
+import com.pixiv.reader.shared.Page
+
+/** 不依赖站点会话，验证空态、受限内容、正文和回复的分支。 */
+internal class FixtureFanboxSource : FanboxSource {
+    var active = false
+    private val artist = FanboxActor("125", "Hana", "fixture")
+    private val entry = FanboxPostPreview(
+        "701", "小镇散步", "hana", artist, "2026-08-03T09:30:00", 0,
+        false, false, "", "分享今天的速写", listOf("速写"), 19, 2,
+    )
+    private val restricted = entry.copy(id = "702", title = "夏日画集", isRestricted = true, feeRequired = 300)
+    private val unavailable = entry.copy(id = "703", title = "给读者的信")
+
+    override suspend fun posts(cursor: String?) = if (active) Page(listOf(entry, restricted, unavailable)) else null
+    override suspend fun creators() = listOf(
+        FanboxCreatorPreview("hana", artist, "记录旅途与生活", "插画", true, true, false, listOf("fixture")),
+    )
+    override suspend fun article(postId: String) = when (postId) {
+        restricted.id -> FanboxArticle(restricted, emptyList(), false)
+        unavailable.id -> FanboxArticle(unavailable, emptyList(), true)
+        else -> FanboxArticle(entry, listOf(
+            FanboxSection.Header("绘画日记"),
+            FanboxSection.Paragraph("春日的小镇，美好而安静。", boldSpans = listOf(FanboxSpan(0, 5))),
+        ), false)
+    }
+    override suspend fun plans(creator: String) = listOf(FanboxPlanPreview("月刊", "每月特辑", 300))
+    override suspend fun replies(postId: String): List<FanboxCommentPreview>? =
+        if (postId == restricted.id) null else listOf(FanboxCommentPreview(artist, "早安！", null,
+            listOf(FanboxCommentPreview(artist, "晚安！", null))))
+}

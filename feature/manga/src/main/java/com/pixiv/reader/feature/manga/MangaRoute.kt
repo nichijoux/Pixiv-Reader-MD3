@@ -1,67 +1,43 @@
 package com.pixiv.reader.feature.manga
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Collections
-import androidx.compose.material.icons.filled.GifBox
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Leaderboard
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.Illust
-import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
-import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
-import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
-import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
-import com.pixiv.reader.core.ui.component.feedback.ErrorBox
-import com.pixiv.reader.core.ui.component.feedback.appTourTarget
-import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.core.ranking.ui.RankingBanner
 import com.pixiv.reader.core.ranking.ui.RankingBannerSkeleton
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
+import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
-import com.pixiv.reader.core.ui.component.input.PillSelectButton
-import com.pixiv.reader.core.ui.component.input.PillSelectMenuItem
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
-import com.pixiv.reader.core.ui.theme.SettingAccentViolet
+import com.pixiv.reader.core.ui.state.PagedState
 
 /**
  * 漫画 Tab：左上角切换漫画 / 插画 / 动图三流，各自独立分页 + 下拉刷新。
@@ -87,87 +63,9 @@ fun MangaRoute(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            MangaTopBar(
+                tab, viewModel::selectTab, onOpenWatchlist, onOpenMangaRanking, onOpenIllustRanking,
                 modifier = Modifier.heroReturnChrome(),
-                title = {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Box(Modifier.widthIn(max = MAX_CONTENT_WIDTH_DP.dp)) {
-                            var menuExpanded by remember { mutableStateOf(false) }
-                            PillSelectButton(
-                                label = stringResource(tab.labelRes()),
-                                leadingIcon = tab.icon(),
-                                expanded = menuExpanded,
-                                onExpandedChange = { menuExpanded = it },
-                                modifier = Modifier.appTourTarget(
-                                    target = AppTourTarget.MANGA_TYPE_SWITCHER,
-                                    shape = RevealShape.RoundRect(20.dp),
-                                    padding = PaddingValues(4.dp),
-                                ),
-                                accent = SettingAccentViolet,
-                                contentDescription = stringResource(R.string.manga_cd_switch_type),
-                            ) { dismiss ->
-                                // 菜单固定按「插画 / 漫画 / 动图」展示（与默认选中的内容类型无关）
-                                MENU_ORDER.forEach { type ->
-                                    PillSelectMenuItem(
-                                        text = stringResource(type.labelRes()),
-                                        leadingIcon = type.icon(),
-                                        selected = tab == type,
-                                        accent = SettingAccentViolet,
-                                        onClick = {
-                                            viewModel.selectTab(type)
-                                            dismiss()
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                },
-                actions = {
-                    // 顶部奖杯入口跳对应榜单（动图段无榜单页）
-                    when (tab) {
-                        MangaContentType.MANGA -> Row(
-                            modifier = Modifier.appTourTarget(
-                                target = AppTourTarget.MANGA_RANKING,
-                                shape = RevealShape.RoundRect(16.dp),
-                                padding = PaddingValues(4.dp),
-                            ),
-                        ) {
-                            IconButton(onClick = onOpenWatchlist) {
-                                Icon(
-                                    Icons.Filled.NotificationsActive,
-                                    contentDescription = stringResource(R.string.manga_cd_watchlist),
-                                )
-                            }
-                            IconButton(onClick = onOpenMangaRanking) {
-                                Icon(
-                                    Icons.Filled.Leaderboard,
-                                    contentDescription = stringResource(R.string.manga_ranking_title),
-                                )
-                            }
-                        }
-                        MangaContentType.ILLUST -> IconButton(
-                            onClick = onOpenIllustRanking,
-                            modifier = Modifier.appTourTarget(
-                                target = AppTourTarget.MANGA_RANKING,
-                                shape = RevealShape.Circle,
-                                padding = PaddingValues(4.dp),
-                            ),
-                        ) {
-                            Icon(
-                                Icons.Filled.Leaderboard,
-                                contentDescription = stringResource(R.string.illust_ranking_title),
-                            )
-                        }
-                        MangaContentType.UGOIRA -> Unit
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
             )
         },
         modifier = Modifier.fillMaxSize(),
@@ -247,28 +145,6 @@ fun MangaRoute(
             },
         )
     }
-}
-
-/**
- * 菜单展示顺序与枚举声明顺序排耦：改菜单顺序不影响 `MangaContentType` 的既有语义。
- */
-private val MENU_ORDER = listOf(
-    MangaContentType.ILLUST,
-    MangaContentType.MANGA,
-    MangaContentType.UGOIRA,
-)
-
-@StringRes
-private fun MangaContentType.labelRes(): Int = when (this) {
-    MangaContentType.MANGA -> R.string.manga_content_manga
-    MangaContentType.ILLUST -> R.string.manga_content_illust
-    MangaContentType.UGOIRA -> R.string.manga_content_ugoira
-}
-
-private fun MangaContentType.icon(): ImageVector = when (this) {
-    MangaContentType.MANGA -> Icons.Filled.Collections
-    MangaContentType.ILLUST -> Icons.Filled.Image
-    MangaContentType.UGOIRA -> Icons.Filled.GifBox
 }
 
 /**

@@ -1,0 +1,151 @@
+package com.pixiv.reader.desktop
+
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.pixiv.reader.desktop.data.DesktopPreviews
+import com.pixiv.reader.shared.MediaSource
+import com.pixiv.reader.shared.DownloadPage
+import com.pixiv.reader.shared.Downloads
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
+import com.pixiv.reader.shared.design.ArtworkLoader
+import com.pixiv.reader.shared.design.Frames
+import com.pixiv.reader.shared.AnimationInfo
+import com.pixiv.reader.desktop.download.AnimationArchive
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Data
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.Surface
+import org.jetbrains.skia.svg.SVGDOM
+
+/** 解码缓存和下载并发按会话隔离，滚出视野后取消底层请求。 */
+internal class DesktopArtwork(
+    private val media: MediaSource,
+    private val downloads: Downloads? = null,
+    private val wallpaper: DesktopWallpaper? = null,
+    private val previews: DesktopPreviews? = null,
+) : ArtworkLoader {
+    override val canSetWallpaper get() = wallpaper != null
+
+    override suspend fun setWallpaper(url: String) {
+        checkNotNull(wallpaper).set(load(url))
+    }
+
+    private val cache = LinkedHashMap<String, ImageBitmap>(128, 0.75f, true)
+    private val locks = Array(128) { Mutex() }
+    private val permits = Semaphore(10)
+    private val maxBytes = (Runtime.getRuntime().maxMemory() / 6).coerceIn(32L shl 20, 192L shl 20)
+    private var used = 0L
+
+    override suspend fun animation(info: AnimationInfo): Frames = withContext(Dispatchers.Default) {
+        val archive = AnimationArchive.decode(media.read(info.zip, 96 * 1024 * 1024), info)
+        object : Frames {
+            override val count = archive.count
+            override fun duration(index: Int) = archive.duration(index)
+            override suspend fun frame(index: Int): ImageBitmap = withContext(Dispatchers.Default) {
+                val frame = Image.makeFromEncoded(archive.bytes(index))
+                require(frame.width.toLong() * frame.height <= 20_000_000L)
+                frame.toComposeImageBitmap()
+            }
+        }
+    }
+
+    override suspend fun fromBytes(bytes: ByteArray): ImageBitmap = withContext(Dispatchers.Default) {
+        val image = Image.makeFromEncoded(bytes)
+        if (image.width.toLong() * image.height > 20_000_000L) {
+            image.close()
+            error("Image too large")
+        }
+        image.toComposeImageBitmap()
+    }
+
+    override suspend fun load(url: String): ImageBitmap {
+        val generation = previews?.generation ?: 0L
+        return decode("remote:$generation:$url", remote = url, generation = generation) { media.read(url, IMAGE_LIMIT) }
+    }
+
+    // 只允许当前会话已完成的原图任务按页读取。网络 URL 和导入的历史记录不能作为本地路径。
+    override suspend fun load(page: DownloadPage): ImageBitmap = withContext(Dispatchers.IO) {
+        val item = requireNotNull(downloads).entries.value.first { it.key == page.key }
+        require(item.state == "done" && item.key.format == "original" && item.work.isImage)
+        val file = Path.of(item.files[page.index])
+        require(file.isAbsolute)
+        val attrs = Files.readAttributes(file, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        require(attrs.isRegularFile && attrs.size() in 1..IMAGE_LIMIT.toLong())
+        decode("file:${attrs.lastModifiedTime()}:${attrs.size()}:$file") {
+            Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS).use {
+                it.readNBytes(IMAGE_LIMIT + 1).also { bytes -> require(bytes.size <= IMAGE_LIMIT) }
+            }
+        }
+    }
+
+    private suspend fun bitmap(bytes: ByteArray): ImageBitmap = withContext(Dispatchers.Default) {
+        val image = Image.makeFromEncoded(bytes)
+        if (image.width.toLong() * image.height > 80_000_000L) {
+            image.close()
+            error("Image too large")
+        }
+        image.toComposeImageBitmap()
+    }
+
+    private suspend fun decode(
+        key: String,
+        remote: String? = null,
+        generation: Long = 0L,
+        read: suspend () -> ByteArray,
+    ): ImageBitmap =
+        locks[key.hashCode().and(127)].withLock {
+            synchronized(cache) { cache[key] } ?: permits.withPermit {
+                val saved = remote?.let { previews?.read(it) }
+                val cached = saved?.let {
+                    try {
+                        bitmap(it)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                val result = cached ?: run {
+                    val bytes = read()
+                    val decoded = bitmap(bytes)
+                    if (remote != null) previews?.write(remote, bytes, generation)
+                    decoded
+                }
+                synchronized(cache) {
+                    val size = result.width.toLong() * result.height * 4
+                    if (size <= maxBytes) {
+                        while (used + size > maxBytes && cache.isNotEmpty()) {
+                            val removed = cache.remove(cache.keys.first()) ?: break
+                            used -= removed.width.toLong() * removed.height * 4
+                        }
+                        cache[key] = result
+                        used += size
+                    }
+                }
+                result
+            }
+        }
+}
+
+private const val IMAGE_LIMIT = 64 * 1024 * 1024
+
+internal fun renderIcon(pixels: Int): Image {
+    val bytes = requireNotNull(DesktopArtwork::class.java.getResourceAsStream("/pixiv-reader.svg")).use { it.readBytes() }
+    return Surface.makeRasterN32Premul(pixels, pixels).use { surface ->
+        Data.makeFromBytes(bytes).use { data ->
+            SVGDOM(data).use { svg ->
+                svg.setContainerSize(pixels.toFloat(), pixels.toFloat())
+                svg.render(surface.canvas)
+            }
+        }
+        surface.makeImageSnapshot()
+    }
+}

@@ -1,26 +1,18 @@
 package com.pixiv.reader.feature.notification
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.pixiv.reader.core.network.model.toInboxItem
+import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.list.PagedFeed
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 
 /**
  * 通知分组子列表（/v1/notification/view-more）：子项均为普通通知行，同样按 target_url 跳转。
@@ -54,31 +46,12 @@ fun NotificationGroupRoute(
                 emptyText = stringResource(R.string.notification_empty),
                 onRetry = viewModel::load,
             ) { state ->
-                val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = navBarBottom),
-                ) {
-                    itemsIndexed(state.items, key = { _, item -> item.id }) { index, item ->
-                        NotificationRow(
-                            item = item,
-                            onClick = {
-                                openNotificationTarget(item, onOpenUser, onOpenIllust, onOpenNovel)
-                            },
-                        )
-                        if (index != state.items.lastIndex) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                modifier = Modifier.padding(start = 76.dp),
-                            )
-                        }
-                    }
-                    loadMoreFooter(
-                        hasMore = state.hasMore,
-                        isLoadingMore = state.isLoadingMore,
-                        onLoadMore = viewModel::loadMore,
-                        error = state.error,
-                    )
+                NotificationList(
+                    items = state.items.map { it.toInboxItem() }, inGroup = true,
+                    hasMore = state.hasMore, isLoadingMore = state.isLoadingMore,
+                    error = state.error, onLoadMore = viewModel::loadMore,
+                ) { item ->
+                    openNotificationLink(item.target, onOpenUser, onOpenIllust, onOpenNovel)
                 }
             }
         }

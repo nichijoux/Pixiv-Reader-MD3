@@ -15,8 +15,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-enum class MangaContentType { MANGA, ILLUST, UGOIRA }
-
 /**
  * 漫画 Tab ViewModel：漫画 / 插画 / 动图三流，各自独立 [PagedState]（切类型懒加载、数据驻留 VM）。
  * 动图流只能走搜索过滤（content_type=ugoira）：Pixiv 无动图推荐/排行接口。

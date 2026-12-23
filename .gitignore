@@ -43,6 +43,9 @@ Desktop.ini
 build-release.bat
 build-release.ps1
 design/
+# 跨平台组件及包名同为 design，源码与四语资源需要随工程分发。
+!multiplatform/core/design/
+!multiplatform/core/design/src/**/design/
 DESIGN.md
 .codegraph
 dist/

@@ -1,12 +1,5 @@
 package com.pixiv.reader.feature.discover.state
 
-import java.time.LocalDate
-
-internal enum class SearchMode {
-    POPULAR_PREVIEW,
-    PAGED,
-}
-
 internal enum class TabLoadPhase {
     IDLE,
     LOADING,
@@ -40,22 +33,6 @@ internal data class SearchPlan(
     val savedSnapshot: SavedSearch,
 )
 
-internal data class BodyRange(
-    val textMin: Int?,
-    val textMax: Int?,
-    val wordMin: Int?,
-    val wordMax: Int?,
-    val readMin: Int?,
-    val readMax: Int?,
-)
-
-internal data class ResRange(
-    val widthMin: Int?,
-    val widthMax: Int?,
-    val heightMin: Int?,
-    val heightMax: Int?,
-)
-
 // 插画接口不接受 text/keyword，小说接口不接受 title_and_caption，跨类型传参会 400
 internal val ILLUST_SEARCH_TARGETS = setOf(
     "partial_match_for_tags",
@@ -83,12 +60,12 @@ internal fun projectedSearchTarget(type: SearchType, searchTarget: String): Stri
 internal fun projectedSearchSort(type: SearchType, sort: String): String =
     if (type == SearchType.NOVEL && sort in ILLUST_ONLY_SORTS) "popular_desc" else sort
 
-internal fun resolveSearchPlan(
+internal fun buildSearchPlan(
     rawWord: String,
     type: SearchType,
     filters: SearchFilters,
     isPremium: Boolean,
-    today: LocalDate = LocalDate.now(),
+    dateRange: (String?) -> Pair<String?, String?>?,
 ): SearchPlan {
     val trimmed = rawWord.trim()
     if (type == SearchType.USER) {
@@ -176,7 +153,7 @@ internal fun resolveSearchPlan(
     val searchTarget = projectedTarget.takeUnless { it == "partial_match_for_tags" }
     // 服务端 search_ai_type 仅支持 0/1，「仅看 AI」需发 0 后在客户端按 ai_type==2 过滤
     val searchAiType = if (projectedFilters.aiType == AiFilter.HUMAN_ONLY) 1 else 0
-    val computed = durationRange(projectedFilters.durationBucket, today)
+    val computed = dateRange(projectedFilters.durationBucket)
     val startDate = computed?.first ?: projectedFilters.startDate
     val endDate = computed?.second ?: projectedFilters.endDate
 
@@ -206,43 +183,13 @@ internal fun resolveSearchPlan(
     )
 }
 
-internal fun SearchFilters.needsClientFilter(): Boolean =
-    aiType == AiFilter.AI_ONLY || r18Mode != R18Filter.ALL
-
-internal fun matchesClientFilter(aiType: Int, xRestrict: Int?, f: SearchFilters): Boolean =
-    (f.aiType != AiFilter.AI_ONLY || aiType == 2) && r18Accept(xRestrict, f.r18Mode)
-
-internal fun durationRange(bucket: String?, today: LocalDate = LocalDate.now()): Pair<String?, String?>? =
-    when (bucket) {
-        "Last24Hours" -> today.minusDays(1).toString() to today.toString()
-        "LastWeek" -> today.minusWeeks(1).toString() to today.toString()
-        "LastMonth" -> today.minusMonths(1).toString() to today.toString()
-        "LastHalfYear" -> today.minusMonths(6).toString() to today.toString()
-        "LastYear" -> today.minusYears(1).toString() to today.toString()
-        else -> null
-    }
-
-internal fun bodyRange(f: SearchFilters): BodyRange = when (f.bodyLengthUnit) {
-    0 -> BodyRange(f.bodyLengthMin, f.bodyLengthMax, null, null, null, null)
-    1 -> BodyRange(null, null, f.bodyLengthMin, f.bodyLengthMax, null, null)
-    2 -> BodyRange(null, null, null, null, f.bodyLengthMin, f.bodyLengthMax)
-    else -> BodyRange(null, null, null, null, null, null)
-}
-
-internal fun resolutionRange(bucket: String?): ResRange? = when (bucket) {
-    "Above3000" -> ResRange(3000, null, 3000, null)
-    "Between1000And2999" -> ResRange(1000, 2999, 1000, 2999)
-    "Below1000" -> ResRange(null, 999, null, 999)
-    else -> null
-}
-
-internal fun contentTypeQuery(value: String?): String? = when (value) {
-    null, "illust_and_manga_and_ugoira" -> null
-    else -> value
-}
-
-internal fun r18Accept(xRestrict: Int?, mode: R18Filter): Boolean = when (mode) {
-    R18Filter.SAFE_ONLY -> (xRestrict ?: 0) <= 0
-    R18Filter.R18_ONLY -> (xRestrict ?: 0) > 0
-    else -> true
-}
+internal fun SearchPlan.toRequest() = SearchRequest(
+    requestWord = requestWord,
+    mode = mode,
+    effectiveSort = effectiveSort,
+    searchTarget = searchTarget,
+    searchAiType = searchAiType,
+    startDate = startDate,
+    endDate = endDate,
+    effectiveFilters = effectiveFilters,
+)

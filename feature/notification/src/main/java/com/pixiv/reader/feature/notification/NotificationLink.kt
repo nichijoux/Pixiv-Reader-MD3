@@ -36,3 +36,18 @@ fun parseNotificationTarget(url: String?): NotificationTarget {
         else -> NotificationTarget.Unknown
     }
 }
+
+internal fun openNotificationLink(
+    url: String?,
+    onOpenUser: (Long) -> Unit,
+    onOpenIllust: (Long) -> Unit,
+    onOpenNovel: (Long) -> Unit,
+): Boolean {
+    val target = parseNotificationTarget(url)
+    return when (target) {
+        is NotificationTarget.User -> { onOpenUser(target.userId); true }
+        is NotificationTarget.Illust -> { onOpenIllust(target.illustId); true }
+        is NotificationTarget.Novel -> { onOpenNovel(target.novelId); true }
+        NotificationTarget.Unknown -> false
+    }
+}

@@ -1,0 +1,409 @@
+package com.pixiv.reader.desktop
+
+import com.pixiv.reader.core.common.model.AuthorInfo
+import com.pixiv.reader.core.common.model.BatchIssue
+import com.pixiv.reader.core.common.model.BatchStage
+import com.pixiv.reader.core.common.model.UserBatchOptions
+import com.pixiv.reader.desktop.data.DesktopLibrary
+import com.pixiv.reader.core.novel.parser.MarkdownNovelParser
+import com.pixiv.reader.desktop.download.DesktopQueue
+import com.pixiv.reader.desktop.network.DesktopNetwork
+import com.pixiv.reader.shared.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.nio.file.Files
+import java.nio.file.Path
+
+class DownloadQueueTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private class InterruptedImage : MediaSource {
+        var offset = -1L
+        val started = CompletableDeferred<Unit>()
+        var resume = false
+
+        override suspend fun read(url: String, maxBytes: Int) = error("Streaming only")
+
+        override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) {
+            this.offset = offset
+            val bytes = "12345678".toByteArray()
+            if (!resume) {
+                write(bytes, 3, 8, false)
+                started.complete(Unit)
+                awaitCancellation()
+            } else {
+                val tail = bytes.copyOfRange(offset.toInt(), bytes.size)
+                write(tail, tail.size, 8, offset > 0)
+            }
+        }
+    }
+
+    private val work = Work(41, Kind.ILLUST, "station", Creator(37, "artist"),
+        originals = listOf("https://i.pximg.net/station.jpg"))
+
+    @Test fun restartUsesRangeAndNeverOverwritesExistingFile() = runBlocking {
+        val root = folder.root.toPath()
+        val owner = 123L
+        val output = root.resolve("out")
+        val requests = InterruptedImage()
+        val client = DesktopNetwork(root) {}.connection.value
+        fun create(store: DesktopLibrary) =
+            DesktopQueue(store.owner, store, store, client.catalog, client.books, requests, output) { true }
+        DesktopLibrary(root, owner).use { store ->
+            store.save(Preferences(authorFolders = false))
+            val queue = create(store)
+            queue.start()
+            queue.enqueue(work, "original")
+            withTimeout(5_000) { requests.started.await() }
+            queue.stop()
+            assertEquals("running", store.queue().single().state)
+        }
+        DesktopLibrary(root, owner + 1).use { store ->
+            val other = create(store)
+            other.start()
+            assertTrue(other.entries.value.isEmpty())
+            other.stop()
+        }
+        val existing = output.resolve("station_41_p1.jpg")
+        Files.writeString(existing, "keep")
+        requests.resume = true
+        DesktopLibrary(root, owner).use { store ->
+            val queue = create(store)
+            queue.start()
+            val done = withTimeout(5_000) { queue.entries.first { it.singleOrNull()?.state == "done" }.single() }
+            assertEquals(3L, requests.offset)
+            assertEquals("keep", Files.readString(existing))
+            val file = Path.of(done.files.single())
+            assertEquals("12345678", Files.readString(file))
+            queue.forget(done.key)
+            assertTrue(Files.isRegularFile(file))
+            assertTrue(store.queue().isEmpty())
+            queue.stop()
+        }
+        client.close()
+    }
+
+    private val author = AuthorInfo(37, "artist", null, null, null)
+    private val options = UserBatchOptions(true, true, false, "EPUB", 2, true, true, true)
+
+    @Test fun authorBatchFiltersBeforeQuotaAndRestartsOnItsOwnAccount() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val requests = InterruptedImage()
+        val calls = mutableListOf<String>()
+        val catalog = object : Catalog by client.catalog {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                calls += query.contentType + (cursor ?: "")
+                return when {
+                    query.contentType == "manga" -> Page(listOf(work, work.copy(id = 12, kind = Kind.MANGA)))
+                    cursor == null -> Page(listOf(
+                        work.copy(id = 88, adult = true), work.copy(id = 89, kind = Kind.UGOIRA),
+                        work.copy(id = 90, creator = Creator(999, "other")), work, work,
+                    ), "2")
+                    else -> Page(listOf(work.copy(id = 48), work.copy(id = 49)), "3")
+                }
+            }
+        }
+        fun queue(store: DesktopLibrary, metered: Boolean = false) = DesktopQueue(
+            store.owner, store, store, catalog, client.books, requests, root, { !metered },
+        ) { true }
+        DesktopLibrary(root, 555L).use { db ->
+            val jobs = queue(db, true)
+            jobs.start()
+            jobs.startBatch(author, options)
+            jobs.startBatch(author, options)
+            withTimeout(5_000) { jobs.batches.first { it.single().status == BatchStage.WAITING_NETWORK } }
+            assertTrue(calls.isEmpty())
+            jobs.stop()
+        }
+        DesktopLibrary(root, 555L).use { db ->
+            val jobs = queue(db)
+            jobs.start()
+            withTimeout(5_000) { requests.started.await() }
+            jobs.stop()
+            assertEquals(listOf("illust", "illust2", "manga"), calls)
+            assertEquals(3, db.batches().single().progress.discoveredCount)
+        }
+        DesktopLibrary(root, 556L).use { db ->
+            val other = queue(db)
+            other.start()
+            assertTrue(other.batches.value.isEmpty())
+            assertTrue(other.entries.value.isEmpty())
+            other.stop()
+        }
+        requests.resume = true
+        DesktopLibrary(root, 555L).use { db ->
+            val jobs = queue(db)
+            jobs.start()
+            val done = withTimeout(5_000) { jobs.batches.first { it.single().status == BatchStage.DONE }.single() }
+            assertEquals(3, done.completedCount)
+            assertEquals(3, calls.size)
+            assertEquals(setOf(41L, 48L, 12L), jobs.entries.value.map { it.key.id }.toSet())
+            assertTrue(jobs.entries.value.all { Files.readString(Path.of(it.files.single())) == "12345678" })
+            jobs.dismissBatch(done.id)
+            assertTrue(db.batches().isEmpty())
+            jobs.startBatch(author, options)
+            val next = withTimeout(5_000) { jobs.batches.first { it.single().status == BatchStage.DONE }.single() }
+            assertEquals(3, next.skippedCount)
+            jobs.stop()
+        }
+        client.close()
+    }
+
+    @Test fun stalledAuthorScanCanRetryAndCancelWithoutPublishing() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val requests = InterruptedImage()
+        var stalled = true
+        val catalog = object : Catalog by client.catalog {
+            override suspend fun fetch(query: Query, cursor: String?) =
+                if (stalled) Page<Work>(emptyList(), "loop") else Page(listOf(work))
+        }
+        DesktopLibrary(root, 555L).use { db ->
+            val jobs = DesktopQueue(db.owner, db, db, catalog, client.books, requests, root, { true }) { true }
+            jobs.start()
+            jobs.startBatch(author, options)
+            val failed = withTimeout(5_000) { jobs.batches.first { it.single().status == BatchStage.FAILED }.single() }
+            assertEquals(BatchIssue.SCAN_STALLED, failed.lastErrorCode)
+            assertTrue(jobs.entries.value.isEmpty())
+            stalled = false
+            jobs.retryBatch(failed.id)
+            withTimeout(5_000) { requests.started.await() }
+            jobs.cancelBatch(failed.id)
+            assertEquals(BatchStage.CANCELLED, db.batches().single().progress.status)
+            assertEquals("cancelled", db.queue().single().state)
+            assertTrue(db.queue().single().files.isEmpty())
+            jobs.stop()
+        }
+        client.close()
+    }
+
+    @Test fun cancelIsDurableAndRetryResumes() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val requests = InterruptedImage()
+        DesktopLibrary(root, 555L).use { store ->
+            val jobs = DesktopQueue(store.owner, store, store, client.catalog, client.books, requests, root) { true }
+            jobs.start()
+            jobs.enqueue(work, "original")
+            withTimeout(5_000) { requests.started.await() }
+            val key = jobs.entries.value.single().key
+            jobs.cancel(key)
+            assertEquals("cancelled", store.queue().single().state)
+            requests.resume = true
+            jobs.retry(key)
+            withTimeout(5_000) { jobs.entries.first { it.singleOrNull()?.state == "done" } }
+            assertEquals(3L, requests.offset)
+            jobs.stop()
+        }
+        client.close()
+    }
+
+    @Test fun previewCacheReopensOfflineOnlyForTheSameAccountAndRecoversFromBadBytes() = runBlocking {
+        val root = folder.root.toPath()
+        val url = "https://i.pximg.net/c/360x360_70/img-master/img/2026/12/01/00/00/00/10_p0_square1200.jpg"
+        var requests = 0
+        val media = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int): ByteArray {
+                requests++
+                return renderIcon(32).use { image -> requireNotNull(image.encodeToData()).use { it.bytes } }
+            }
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) =
+                error("Unexpected download")
+        }
+        for (owner in listOf(1L, 1L, 2L)) DesktopLibrary(root, owner).use { db ->
+            assertEquals(32, DesktopArtwork(media, previews = db.previews).load(url).width)
+            assertEquals(owner.toInt(), requests)
+        }
+        DesktopLibrary(root, 1).use { db ->
+            db.previews.write(url, byteArrayOf(1), db.previews.generation)
+            val artwork = DesktopArtwork(media, previews = db.previews)
+            assertEquals(32, artwork.load(url).width)
+            assertEquals(3, requests)
+            db.clearCache()
+            assertEquals(32, artwork.load(url).width)
+            assertEquals(4, requests)
+        }
+    }
+
+    @Test fun downloadedPagesUseOnlyTheirAccountQueueWithoutNetworkFallback() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val media = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int) = error("Network disabled")
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) {
+                val pixels = if (url.endsWith("first.png")) 64 else 128
+                val bytes = renderIcon(pixels).use { image -> requireNotNull(image.encodeToData()).use { it.bytes } }
+                write(bytes, bytes.size, bytes.size.toLong(), false)
+            }
+        }
+        val book = work.copy(kind = Kind.MANGA, pageCount = 2,
+            originals = listOf("https://i.pximg.net/first.png", "https://i.pximg.net/second.png"))
+        val key = DownloadKey("illust", book.id, "original")
+        fun queue(db: DesktopLibrary) = DesktopQueue(db.owner, db, db, client.catalog, client.books, media, root) { true }
+        DesktopLibrary(root, 555).use { db ->
+            val jobs = queue(db)
+            jobs.start()
+            jobs.enqueue(book, "original")
+            val done = withTimeout(5_000) { jobs.entries.first { it.singleOrNull()?.state == "done" }.single() }
+            assertEquals(2, done.files.size)
+            db.savePosition(book.id, key.imageSource, 1, book.title)
+            jobs.stop()
+        }
+        val second = DownloadPage(key, 1)
+        DesktopLibrary(root, 555).use { db ->
+            val jobs = queue(db)
+            jobs.start()
+            val loader = DesktopArtwork(media, jobs)
+            assertEquals(1, db.position(book.id, key.imageSource))
+            assertEquals(64, loader.load(DownloadPage(key, 0)).width)
+            assertEquals(128, loader.load(second).width)
+            val local = jobs.entries.value.single().files.last()
+            assertTrue(runCatching { loader.load(local) }.isFailure)
+            assertTrue(runCatching { loader.load(DownloadPage(key, 2)) }.isFailure)
+            jobs.forget(key)
+            assertTrue(runCatching { loader.load(second) }.isFailure)
+            assertTrue(Files.isRegularFile(Path.of(local)))
+            jobs.stop()
+        }
+        DesktopLibrary(root, 666).use { db ->
+            val jobs = queue(db)
+            jobs.start()
+            assertTrue(runCatching { DesktopArtwork(media, jobs).load(second) }.isFailure)
+            assertEquals(0, db.position(book.id, key.imageSource))
+            jobs.stop()
+        }
+        client.close()
+    }
+
+    @Test fun singlePageAndFullDownloadHaveIndependentFilesAndProgress() = runBlocking {
+        val root = folder.root.toPath()
+        val other = Files.writeString(root.resolve(".pixiv-555-41-original-0.part"), "user-owned")
+        val client = DesktopNetwork(root) {}.connection.value
+        val both = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val entered = java.util.concurrent.atomic.AtomicInteger()
+        val requests = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int) = error("Streaming only")
+
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) {
+                assertEquals(0L, offset)
+                val id = entered.incrementAndGet()
+                val bytes = id.toString().repeat(4).toByteArray()
+                write(bytes, 2, 4, false)
+                if (id == 2) both.complete(Unit)
+                gate.await()
+                write(bytes, 2, 4, false)
+            }
+        }
+        DesktopLibrary(root, 555L).use { store ->
+            store.save(Preferences(authorFolders = false, fileTemplate = "NUL"))
+            val jobs = DesktopQueue(store.owner, store, store, client.catalog, client.books, requests, root) { true }
+            jobs.start()
+            jobs.enqueue(work, "original", "0")
+            jobs.enqueue(work, "original")
+            withTimeout(5_000) { both.await() }
+            val pending = jobs.entries.value
+            assertEquals(2, pending.mapNotNull { it.staging }.distinct().size)
+            assertTrue(pending.all { it.progress == 0.5f })
+            gate.complete(Unit)
+            val done = withTimeout(5_000) { jobs.entries.first { rows -> rows.all { it.state == "done" } } }
+            val files = done.map { Path.of(it.files.single()) }
+            assertEquals(setOf("1111", "2222"), files.map(Files::readString).toSet())
+            assertTrue(files.all { it.fileName.toString().startsWith("_NUL") })
+            assertEquals("user-owned", Files.readString(other))
+            assertTrue(pending.none { Files.exists(Path.of(it.staging!!)) })
+            jobs.stop()
+        }
+        client.close()
+    }
+
+    @Test fun forgetRemovesOnlyOwnedPartFiles() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val requests = InterruptedImage()
+        DesktopLibrary(root, 555L).use { store ->
+            val jobs = DesktopQueue(store.owner, store, store, client.catalog, client.books, requests, root) { true }
+            jobs.start()
+            jobs.enqueue(work, "original")
+            withTimeout(5_000) { requests.started.await() }
+            val running = jobs.entries.value.single()
+            val path = Path.of(running.staging!!)
+            val unrelated = Files.writeString(path.resolve("notes.txt"), "keep")
+            jobs.forget(running.key)
+            assertTrue(jobs.entries.value.isEmpty())
+            assertTrue(store.queue().isEmpty())
+            assertFalse(Files.exists(path.resolve("image-0.part")))
+            assertEquals("keep", Files.readString(unrelated))
+            jobs.stop()
+        }
+        client.close()
+    }
+
+    @Test fun seriesRestartsFromTheInterruptedChapterWithSeparateSelections() = runBlocking {
+        val root = folder.root.toPath()
+        val connection = DesktopNetwork(root) {}.connection.value
+        val seen = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        val part = CompletableDeferred<Unit>()
+        var online = false
+        val source = object : BookSource {
+            override suspend fun read(id: Long, source: String, conversion: Int): Book {
+                seen.add(id)
+                if (id == 202L && !online) {
+                    part.complete(Unit)
+                    awaitCancellation()
+                }
+                return Book("Chapter $id", "Studio", MarkdownNovelParser.parse("Body $id"))
+            }
+        }
+        val entry = work.copy(kind = Kind.NOVEL, seriesId = 99, seriesTitle = "Book")
+        val chapters = listOf(Chapter(202, "Chapter two", 2), Chapter(101, "Chapter one", 1))
+        fun queue(db: DesktopLibrary) =
+            DesktopQueue(db.owner, db, db, connection.catalog, source, connection.media, root) { true }
+        DesktopLibrary(root, 321).use { db ->
+            db.save(Preferences(seriesFileTemplate = "series-{series}-{id}"))
+            val jobs = queue(db)
+            jobs.start()
+            jobs.enqueueSeries(entry, "pixiv", chapters, true)
+            withTimeout(5000) { part.await() }
+            jobs.stop()
+            val saved = db.queue().single()
+            assertTrue(Files.size(Path.of(saved.staging!!).resolve("chapter-101.part")) > 0)
+            assertEquals(DownloadKey("series", 99, "pixiv"), saved.key)
+        }
+        online = true
+        DesktopLibrary(root, 321).use { db ->
+            val jobs = queue(db)
+            jobs.start()
+            val done = withTimeout(5000) { jobs.entries.first { it.singleOrNull()?.state == "done" }.single() }
+            assertEquals(listOf(101L, 202L, 202L), seen.toList())
+            assertEquals("series-Book-99.pixiv", Path.of(done.files.single()).fileName.toString())
+            val document = connection.books.read(99, done.files.single()).document
+            assertTrue(document.fullText.indexOf("Body 101") < document.fullText.indexOf("Body 202"))
+            jobs.enqueueSeries(entry, "pixiv", chapters.take(1), false)
+            jobs.enqueueSeries(entry, "pixiv", chapters.takeLast(1), false)
+            val results = withTimeout(5000) { jobs.entries.first { rows -> rows.size == 3 && rows.all { it.state == "done" } } }
+            assertEquals(setOf("", "chapters:101", "chapters:202"), results.map { it.key.scope }.toSet())
+            assertEquals(3, results.map { it.files.single() }.distinct().size)
+            jobs.stop()
+        }
+        connection.close()
+    }
+
+    @Test fun reopensLocalDocumentsAndRejectsUnsupportedFiles() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val books = client.books
+        val local = Files.writeString(root.resolve("story.md"), "# 第一章\n\n森林里的风。")
+        assertTrue(books.read(0L, local.toString()).document.fullText.contains("森林里的风"))
+        val text = Files.writeString(root.resolve("story.txt"), "春天到了。")
+        assertTrue(books.read(0L, text.toString()).document.fullText.contains("春天到了"))
+        val unknown = Files.writeString(root.resolve("book.exe"), "fixture")
+        assertTrue(runCatching { books.read(0L, unknown.toString()) }.isFailure)
+        client.close()
+    }
+}

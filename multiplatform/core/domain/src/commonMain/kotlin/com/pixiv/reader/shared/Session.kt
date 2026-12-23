@@ -1,0 +1,260 @@
+package com.pixiv.reader.shared
+
+import com.pixiv.reader.core.common.config.DetailImageQuality
+import com.pixiv.reader.core.common.config.IllustDisplayConfig
+import com.pixiv.reader.core.common.config.ThumbImageQuality
+import com.pixiv.reader.core.common.format.NovelFileNameTemplate
+import com.pixiv.reader.core.common.model.AuthorInfo
+import com.pixiv.reader.core.common.model.StorageUsage
+import com.pixiv.reader.core.common.model.BatchProgress
+import com.pixiv.reader.core.common.model.UserBatchOptions
+import com.pixiv.reader.core.network.session.NetworkProbeResult
+import com.pixiv.reader.core.network.update.ReleaseArchive
+import kotlinx.coroutines.flow.StateFlow
+
+data class Identity(val uid: Long, val name: String, val avatar: String? = null)
+data class SessionState(
+    val active: Identity? = null,
+    val accounts: List<Identity> = emptyList(),
+    val generation: Long = 0,
+    val persistent: Boolean = false,
+)
+
+interface FirstRunConsent {
+    val accepted: StateFlow<Boolean>
+    suspend fun accept()
+}
+
+enum class SignInProblem {
+    CALLBACK, NO_PENDING, BROWSER, REJECTED, DENIED, RATE_LIMIT, SERVER,
+    DNS, TLS, TIMEOUT, NETWORK, RESPONSE, SESSION, STORAGE,
+}
+
+class SignInFailure(val problem: SignInProblem) : Exception(problem.name)
+
+interface Accounts {
+    val state: StateFlow<SessionState>
+    suspend fun authorize(create: Boolean = false)
+    suspend fun loginWithToken(token: String)
+    suspend fun completeAuthorization(callback: String)
+    fun sourceKey(uid: Long): String
+    suspend fun saveSourceKey(uid: Long, value: String)
+    suspend fun setWebCookie(value: String, fanbox: Boolean)
+    suspend fun activate(uid: Long)
+    suspend fun logout()
+}
+
+data class Preferences(
+    val theme: String = "system",
+    val language: String = "system",
+    val colorful: Boolean = false,
+    val hideAdult: Boolean = true,
+    val hideAi: Boolean = false,
+    val columns: Int = 0,
+    val compact: Boolean = false,
+    val originalQuality: Boolean = false,
+    val privateFavorites: Boolean = false,
+    val mutedTags: List<String> = emptyList(),
+    val blockedUsers: List<Long> = emptyList(),
+    val spamFilter: Boolean = true,
+    val mirror: String = "",
+    val proxyHost: String = "",
+    val proxyPort: Int = 0,
+    val socks: Boolean = false,
+    val readerSize: Int = 17,
+    val readerTheme: Int = 1,
+    val readerMode: Int = 0,
+    val dualPage: Boolean = true,
+    val lineSpacing: Float = 0.45f,
+    val letterSpacing: Float = 0f,
+    val convert: Int = 0,
+    val fontFamily: String = "serif",
+    val scale: Float = 1f,
+    val outputFolder: String = "",
+    val authorFolders: Boolean = true,
+    val fileTemplate: String = "",
+    val novelFileTemplate: String = NovelFileNameTemplate.DEFAULT_SINGLE,
+    val seriesFileTemplate: String = NovelFileNameTemplate.DEFAULT_SERIES,
+    val imageCacheLimit: Int = 0,
+    val clipboardLinkPrompt: Boolean = false,
+    val autoWallpaper: Boolean = false,
+    val wallpaperSource: Int = 0,
+    val wallpaperInterval: Int = 2,
+    val wallpaperUnmetered: Boolean = true,
+    val lastWallpaperId: Long = 0L,
+    val lastWallpaperTime: Long = 0L,
+    val seenTours: Set<String> = emptySet(),
+    val blockedWorks: Set<String> = emptySet(),
+    val portraitColumns: Int? = null,
+    val bottomNavBarStyle: Int = 0,
+    val fontFollowsSystem: Boolean? = null,
+    val thumbQuality: Int = 0,
+    val originalWifiOnly: Boolean = false,
+    val doubleTapBookmark: Boolean = true,
+    val viewerOrientation: Int = 0,
+    val viewerTapPaging: Boolean = false,
+    val novelDefaultTab: Int = 0,
+    val novelDefaultLanguage: Int = 0,
+    val followSortMode: Int = 0,
+    val readerDualMode: Int? = null,
+    val readerWeight: Int = 400,
+    val readerIndent: Int = 2,
+    val paragraphSpacing: Float = 0.6f,
+    val readerBrightness: Float = 1f,
+    val readerManualBrightness: Float = 0.7f,
+    val readerFollowSystem: Boolean = false,
+    val commentFilterRules: List<String> = emptyList(),
+    val blockedNames: Map<Long, String> = emptyMap(),
+) {
+    fun withUserBlock(id: Long, name: String, enabled: Boolean) = copy(
+        blockedUsers = if (enabled) (blockedUsers + id).distinct() else blockedUsers - id,
+        blockedNames = if (enabled) blockedNames + (id to name.replace('\n', ' ').trim()) else blockedNames - id,
+    )
+
+    // 旧桌面版只有一个列数和一个字号倍率。未显式改过时沿用当时的显示效果。
+    val effectiveDualMode get() = readerDualMode ?: if (dualPage) 3 else 0
+    val effectivePortraitColumns get() = portraitColumns ?: columns
+    val useSystemFontScale get() = fontFollowsSystem ?: (scale == 1f)
+    val detailQuality get() = when {
+        originalQuality -> DetailImageQuality.ORIGINAL
+        originalWifiOnly -> DetailImageQuality.ORIGINAL_WIFI
+        else -> DetailImageQuality.LARGE
+    }
+
+    fun imageDisplay(unmetered: Boolean) = IllustDisplayConfig(
+        portraitColumns = effectivePortraitColumns,
+        landscapeColumns = columns,
+        compactCard = compact,
+        thumbQuality = ThumbImageQuality.from(thumbQuality),
+        detailQuality = detailQuality,
+        isUnmeteredNetwork = unmetered,
+        doubleTapBookmark = doubleTapBookmark,
+    )
+}
+
+data class ReadingPlace(
+    val novelId: Long,
+    val sourceKey: String,
+    val offset: Int,
+    val title: String,
+    val percentage: Int = 0,
+    val coverUrl: String? = null,
+    val seriesId: Long = 0,
+    val chapterOrder: Int = 0,
+)
+
+class RemovedCards(val count: Int, val restore: suspend () -> Unit)
+
+interface Library {
+    val preferences: StateFlow<Preferences>
+    val appearanceReady: StateFlow<Boolean>
+    suspend fun finishAppearance(theme: String?, language: String?)
+    val changed: StateFlow<Long>
+    suspend fun save(settings: Preferences)
+    suspend fun restore(query: Query): Page<Work>?
+    suspend fun snapshot(query: Query, content: Page<Work>)
+    suspend fun list(query: Query, cursor: String?): Page<Work>
+    suspend fun clearStored(query: Query): RemovedCards
+    suspend fun remember(work: Work, later: Boolean = false)
+    suspend fun forget(work: Work, later: Boolean = false)
+    suspend fun isLater(work: Work): Boolean
+    suspend fun markSearch(word: String)
+    suspend fun recentSearches(): List<String>
+    suspend fun removeSearch(word: String)
+    suspend fun clearSearches()
+    suspend fun savedSearches(): List<Query>
+    suspend fun setSearchSaved(query: Query, saved: Boolean)
+    fun savePosition(place: ReadingPlace)
+    fun savePosition(id: Long, source: String, position: Int, title: String) =
+        savePosition(ReadingPlace(id, source, position, title))
+    suspend fun recentReading(): List<ReadingPlace>
+    suspend fun readingPlace(id: Long, source: String): ReadingPlace?
+    suspend fun removePosition(id: Long, source: String)
+    suspend fun clearOnlinePositions()
+    suspend fun flushPositions()
+    suspend fun position(id: Long, source: String): Int = readingPlace(id, source)?.offset ?: 0
+    suspend fun clearHistory()
+    suspend fun previewBytes(): Long
+    suspend fun storageUsage(): StorageUsage
+    suspend fun clearCache()
+    suspend fun cleanUnused(): Long
+}
+
+data class DownloadKey(val type: String, val id: Long, val format: String, val scope: String = "") {
+    val imageSource: String get() = "image:$type:$format:$scope"
+}
+
+data class DownloadPage(val key: DownloadKey, val index: Int)
+data class Download(
+    val key: DownloadKey,
+    val work: Work,
+    val owner: Long,
+    val state: String,
+    val progress: Float,
+    val files: List<String> = emptyList(),
+    val staging: String? = null,
+    val chapters: List<Chapter>? = null,
+    val batchId: Long? = null,
+)
+
+/** 只在账号自己的队列中保存。扫描完整后再开始写文件，中断时不会把半份目录当作全部。 */
+data class AuthorBatch(
+    val owner: Long,
+    val options: UserBatchOptions,
+    val progress: BatchProgress,
+    val scanned: Boolean = false,
+    val remaining: List<Work> = emptyList(),
+    val failed: List<Work> = emptyList(),
+)
+
+interface QueueStore {
+    suspend fun batches(): List<AuthorBatch>
+    suspend fun putBatch(batch: AuthorBatch)
+    suspend fun removeBatch(id: Long)
+    suspend fun queue(): List<Download>
+    suspend fun put(download: Download)
+    suspend fun remove(key: DownloadKey)
+}
+
+interface Downloads {
+    val batches: StateFlow<List<BatchProgress>>
+    suspend fun startBatch(user: AuthorInfo, options: UserBatchOptions)
+    suspend fun cancelBatch(id: Long)
+    suspend fun retryBatch(id: Long)
+    suspend fun dismissBatch(id: Long)
+    val entries: StateFlow<List<Download>>
+    suspend fun enqueue(work: Work, format: String, scope: String = "")
+    suspend fun enqueueSeries(work: Work, format: String, chapters: List<Chapter>, complete: Boolean)
+    suspend fun retry(key: DownloadKey)
+    suspend fun cancel(key: DownloadKey)
+    suspend fun forget(key: DownloadKey)
+}
+
+interface PlatformActions {
+    val version: String get() = ""
+    suspend fun changelog(): ReleaseArchive
+    fun portraitDisplay(): Boolean
+    suspend fun isUnmetered(): Boolean = false
+    fun compareUserNames(a: String, b: String): Int = a.compareTo(b, ignoreCase = true)
+    fun count(value: Int): String
+    fun novelCount(value: Int): String = count(value)
+    fun fileSize(bytes: Long): String
+    fun validateNetwork(prefs: Preferences)
+    suspend fun probe(prefs: Preferences): List<NetworkProbeResult>
+    fun imageSearchLinks(url: String): Pair<String, String>
+    fun parseLink(text: String): com.pixiv.reader.core.common.parse.PixivLink?
+    fun dateRange(bucket: String?): Pair<String?, String?>?
+    fun resolveLink(text: String): Destination?
+    suspend fun enableProtocol(): Boolean
+    fun openLink(url: String)
+    fun openFile(path: String)
+    fun copy(text: String)
+    suspend fun clipboardLink(): com.pixiv.reader.core.common.parse.PixivLink?
+    val defaultOutput: String
+    suspend fun chooseFolder(): String?
+    suspend fun chooseDocument(): Destination.Reader?
+    suspend fun chooseImage(): SearchImage?
+    suspend fun exportLinks(text: String): Boolean
+    suspend fun exportBackup(): Boolean
+    suspend fun chooseBackup(): (suspend () -> Unit)?
+}

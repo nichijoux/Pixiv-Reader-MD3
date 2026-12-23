@@ -26,6 +26,7 @@ internal class ReaderLineEngine(
     internal val lineHeightPx: Int,
     private val imageHeightPx: Int,
     private val paragraphSpacingPx: Int,
+    fixedWidth: Boolean = false,
 ) {
     /** 与 ReaderImageBlock 说明文字区（内边距 + labelMedium）对齐的预留高度，漏算会把后续文字挤出页底。 */
     internal val imagePaddingPx = with(density) { 8.dp.roundToPx() }
@@ -43,7 +44,8 @@ internal class ReaderLineEngine(
     private val separator = continuation.copy(textAlign = TextAlign.Center)
     private val headingHeightPx = with(density) { headingStyle.lineHeight.roundToPx() }.coerceAtLeast(1)
     private val gap = PageElement.Gap(paragraphSpacingPx)
-    private val constraints = Constraints(maxWidth = contentWidthPx)
+    // Skia 对短段落先收缩宽度再加首行缩进，可能丢失缩进或额外换行。与渲染栏宽保持一致。
+    private val constraints = if (fixedWidth) Constraints.fixedWidth(contentWidthPx) else Constraints(maxWidth = contentWidthPx)
 
     fun buildElements(blocks: List<NovelBlock>, checkActive: () -> Unit): List<PageElement> {
         val elements = ArrayList<PageElement>(blocks.size)

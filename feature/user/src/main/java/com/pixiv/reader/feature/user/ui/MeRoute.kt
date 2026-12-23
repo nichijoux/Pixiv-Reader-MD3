@@ -1,29 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.TravelExplore
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -37,7 +14,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.network.fanbox.FanboxHeaderInterceptor
 import com.pixiv.reader.core.ui.component.card.ProfileHeaderData
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
@@ -46,20 +22,6 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.SettingsCardItem
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
-import com.pixiv.reader.core.ui.component.layout.SectionSpacer
-import com.pixiv.reader.core.ui.component.layout.SectionTitle
-import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
-import com.pixiv.reader.core.ui.component.list.ScrollToTopEffect
-import com.pixiv.reader.core.ui.theme.SettingAccentAmber
-import com.pixiv.reader.core.ui.theme.SettingAccentBlue
-import com.pixiv.reader.core.ui.theme.SettingAccentGreen
-import com.pixiv.reader.core.ui.theme.SettingAccentOrange
-import com.pixiv.reader.core.ui.theme.SettingAccentPink
-import com.pixiv.reader.core.ui.theme.SettingAccentTeal
-import com.pixiv.reader.core.ui.theme.SettingAccentViolet
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.state.MeViewModel
 
@@ -116,7 +78,6 @@ fun MeRoute(
 
     UiMessageEffect(viewModel.message, notificationHostState)
 
-    val isCompact = currentWindowSizeClass() == WindowSizeClass.Compact
     val exportDirName = rememberExportDirName(novelExportDir)
 
     val appearanceSummary = "${themeModeLabel(themeMode)} · ${appearanceLanguageLabel(appLanguage)}"
@@ -144,144 +105,59 @@ fun MeRoute(
     val storageSummary = "${stringResource(R.string.me_cache_size, cacheSize)} · $exportDirName"
     val aboutSummary = stringResource(R.string.me_settings_about_summary, viewModel.versionName)
 
-    Scaffold(
+    MeContent(
+        reselectKey = reselectKey,
+        onOpenHistory = onOpenHistory,
+        onOpenBookmarks = onOpenBookmarks,
+        onOpenWatchlist = onOpenWatchlist,
+        onOpenReadLater = onOpenReadLater,
+        onOpenPixivision = onOpenPixivision,
+        onOpenBlocked = onOpenBlocked,
+        onOpenDownloads = onOpenDownloads,
+        onOpenFanbox = {
+            if (viewModel.hasFanboxSession()) onOpenFanbox()
+            else onOpenFanboxWeb(FanboxHeaderInterceptor.FANBOX_LOGIN_URL, "FANBOX")
+        },
+        onOpenComic = onOpenComic,
+        onOpenTalk = { viewModel.openEcosystemPage("https://www.pixiv.net/message.php") },
+        account = {
+            MeAccountSection(
+                accounts = viewModel.otherAccounts.map { it.id to (it.name ?: it.account.orEmpty()) },
+                onSwitch = viewModel::switchAccount,
+                onAdd = onAddAccount,
+                profile = ProfileHeaderData(user),
+                onClickProfile = viewModel.ownUid?.let { uid -> { onOpenUser(uid) } },
+                onLogout = { showLogoutDialog = true },
+            )
+        },
+        settings = {
+            val settingsEntries = MeSettingsCategory.entries.map { category ->
+                SettingsCardItem(
+                    icon = category.icon,
+                    title = stringResource(category.titleRes),
+                    description = when (category) {
+                        MeSettingsCategory.APPEARANCE -> appearanceSummary
+                        MeSettingsCategory.BROWSE -> browseSummary
+                        MeSettingsCategory.TRANSLATION -> translationSummary
+                        MeSettingsCategory.NETWORK -> stringResource(R.string.network_summary)
+                        MeSettingsCategory.PRIVACY -> privacySummary
+                        MeSettingsCategory.DESKTOP_WALLPAPER -> desktopWallpaperSummary
+                        MeSettingsCategory.STORAGE -> storageSummary
+                        MeSettingsCategory.ABOUT -> aboutSummary
+                    },
+                    accent = category.accent,
+                    onClick = { onOpenSettings(category) },
+                )
+            }
+            MeItemGroup(settingsEntries)
+        },
         snackbarHost = {
             NotificationHost(
                 notificationHostState,
                 modifier = Modifier.navigationBarsPadding(),
             )
         },
-        containerColor = MaterialTheme.colorScheme.surface,
-        // 沉浸式底部：底部 inset 置 0（内容直通系统导航栏），顶部保留状态栏避让（本页无 TopAppBar）
-        contentWindowInsets = WindowInsets.statusBars,
-        modifier = Modifier.fillMaxSize(),
-    ) { padding ->
-        AdaptiveContentBox(
-            modifier = Modifier
-                .padding(padding)
-                .consumeWindowInsets(padding),
-        ) {
-            val listState = rememberLazyListState()
-            ScrollToTopEffect(reselectKey) { listState.animateScrollToItem(0) }
-            val fanboxTitle = "FANBOX"
-            val navBarBottomPadding = LocalNavBarBottomPadding.current
-            val systemNavBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = Spacing.lg,
-                    top = Spacing.lg,
-                    end = Spacing.lg,
-                    bottom = Spacing.lg + navBarBottomPadding + systemNavBottomPadding,
-                ),
-            ) {
-                // ── 账号信息 ──
-                item(key = "account") {
-                    SectionTitle(stringResource(R.string.me_section_account))
-                    MeAccountSection(
-                        accounts = viewModel.otherAccounts,
-                        onSwitch = viewModel::switchAccount,
-                        onAdd = onAddAccount,
-                        profile = ProfileHeaderData(user),
-                        onClickProfile = viewModel.ownUid?.let { uid -> { onOpenUser(uid) } },
-                        onLogout = { showLogoutDialog = true },
-                    )
-                }
-
-                // ── 用户内容管理（双列紧凑网格，大幅缩短纵向滚动距离） ──
-                item(key = "content") {
-                    SectionSpacer()
-                    SectionTitle(stringResource(R.string.user_label_content))
-                    val contentItems = listOf(
-                        SettingsCardItem(Icons.Filled.Favorite, stringResource(R.string.me_bookmarks_title), stringResource(R.string.me_bookmarks_desc), accent = SettingAccentPink, onClick = onOpenBookmarks),
-                        SettingsCardItem(Icons.Filled.History, stringResource(R.string.history_title), stringResource(R.string.me_history_desc), accent = SettingAccentBlue, onClick = onOpenHistory),
-                        SettingsCardItem(Icons.Filled.Schedule, stringResource(R.string.read_later_title), stringResource(R.string.me_read_later_desc), accent = SettingAccentOrange, onClick = onOpenReadLater),
-                        SettingsCardItem(Icons.Filled.Notifications, stringResource(R.string.me_watchlist_title), stringResource(R.string.me_watchlist_desc), accent = SettingAccentGreen, onClick = onOpenWatchlist),
-                        SettingsCardItem(Icons.Filled.Download, stringResource(R.string.downloads_title), stringResource(R.string.me_downloads_desc), accent = SettingAccentViolet, onClick = onOpenDownloads),
-                        SettingsCardItem(Icons.Filled.Block, stringResource(R.string.me_blocked_title), stringResource(R.string.me_blocked_desc), accent = SettingAccentTeal, onClick = onOpenBlocked),
-                    )
-                    MeQuickGrid(
-                        items = contentItems,
-                        columns = if (isCompact) 2 else 3,
-                    )
-                }
-
-                // ── pixiv 生态 ──
-                item(key = "ecosystem") {
-                    SectionSpacer()
-                    SectionTitle(stringResource(R.string.me_section_ecosystem))
-                    val ecoItems = listOf(
-                        SettingsCardItem(
-                            Icons.Filled.FavoriteBorder,
-                            fanboxTitle,
-                            stringResource(R.string.me_fanbox_desc),
-                            accent = SettingAccentAmber,
-                            // FANBOX 按登录态分流：已登录进原生首页，否则进 App 内可见 WebView 登录
-                            onClick = {
-                                if (viewModel.hasFanboxSession()) {
-                                    onOpenFanbox()
-                                } else {
-                                    onOpenFanboxWeb(FanboxHeaderInterceptor.FANBOX_LOGIN_URL, fanboxTitle)
-                                }
-                            },
-                        ),
-                        SettingsCardItem(
-                            Icons.Filled.AutoStories,
-                            "pixiv COMIC",
-                            stringResource(R.string.me_comic_desc),
-                            accent = SettingAccentOrange,
-                            onClick = onOpenComic,
-                        ),
-                        SettingsCardItem(
-                            Icons.Filled.Email,
-                            stringResource(R.string.me_talk_title),
-                            stringResource(R.string.me_talk_desc),
-                            accent = SettingAccentBlue,
-                            onClick = { viewModel.openEcosystemPage("https://www.pixiv.net/message.php") },
-                        ),
-                        SettingsCardItem(
-                            Icons.Filled.TravelExplore,
-                            "pixivision",
-                            stringResource(R.string.me_pixivision_desc),
-                            accent = SettingAccentTeal,
-                            onClick = onOpenPixivision,
-                        ),
-                    )
-                    MeQuickGrid(
-                        items = ecoItems,
-                        columns = 2,
-                    )
-                }
-
-                // ── 分类设置入口（按功能域拆入二级页面，行内直接呈现当前配置摘要） ──
-                item(key = "settings") {
-                    SectionSpacer()
-                    SectionTitle(stringResource(R.string.me_section_settings))
-                    val settingsEntries = MeSettingsCategory.entries.map { category ->
-                        SettingsCardItem(
-                            icon = category.icon,
-                            title = stringResource(category.titleRes),
-                            description = when (category) {
-                                MeSettingsCategory.APPEARANCE -> appearanceSummary
-                                MeSettingsCategory.BROWSE -> browseSummary
-                                MeSettingsCategory.TRANSLATION -> translationSummary
-                                MeSettingsCategory.NETWORK -> stringResource(R.string.network_summary)
-                                MeSettingsCategory.PRIVACY -> privacySummary
-                                MeSettingsCategory.DESKTOP_WALLPAPER -> desktopWallpaperSummary
-                                MeSettingsCategory.STORAGE -> storageSummary
-                                MeSettingsCategory.ABOUT -> aboutSummary
-                            },
-                            accent = category.accent,
-                            onClick = { onOpenSettings(category) },
-                        )
-                    }
-                    MeItemGroup(settingsEntries)
-                }
-            }
-        }
-    }
+    )
 
     if (showLogoutDialog) {
         ConfirmDialog(

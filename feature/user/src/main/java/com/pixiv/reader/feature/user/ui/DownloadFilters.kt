@@ -1,13 +1,13 @@
 package com.pixiv.reader.feature.user.ui
 
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
@@ -35,25 +35,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.pixiv.reader.feature.user.R
-import com.pixiv.reader.feature.user.data.matchesDownloadQuery
-import com.pixiv.reader.core.database.entity.DownloadEntryEntity
-import com.pixiv.reader.core.database.entity.DownloadStatus
+import com.pixiv.reader.core.ui.UiStringId
+import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
+import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.PillSelectButton
 import com.pixiv.reader.core.ui.component.input.PillSelectMenuItem
 import com.pixiv.reader.core.ui.component.input.PillSelectSectionHeader
 import com.pixiv.reader.core.ui.component.input.PixivTextField
-import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
-import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.resolveAccent
+import com.pixiv.reader.feature.user.R
 
-internal enum class DownloadQueueFilter(val labelRes: Int, val priority: Int?) {
+internal enum class DownloadQueueFilter(val labelRes: UiStringId, val priority: Int?) {
     ALL(R.string.user_label_all, null),
     ACTIVE(R.string.downloads_queue_active, 0),
     FAILED(R.string.downloads_status_failed, 1),
@@ -66,20 +64,6 @@ internal data class DownloadListFilter(
     val format: String?,
 ) {
     val active: Boolean get() = queue != DownloadQueueFilter.ALL || format != null || query.isNotEmpty()
-
-    fun select(entries: List<DownloadEntryEntity>): List<DownloadEntryEntity> {
-        if (!active) return entries
-        return entries.filter { entry ->
-            val matchesStatus = queue.priority == null || downloadQueuePriority(entry.status) == queue.priority
-            matchesStatus && (format == null || entry.format == format) && entry.matchesDownloadQuery(query)
-        }
-    }
-}
-
-internal fun downloadQueuePriority(status: String): Int = when (DownloadStatus.from(status)) {
-    DownloadStatus.PENDING, DownloadStatus.DOWNLOADING -> 0
-    DownloadStatus.FAILED -> 1
-    DownloadStatus.DONE -> 2
 }
 
 @Composable

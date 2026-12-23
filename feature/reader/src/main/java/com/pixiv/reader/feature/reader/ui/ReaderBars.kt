@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -84,6 +85,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
+import com.pixiv.reader.core.ui.R as UiR
+import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.pressScale
@@ -91,13 +94,12 @@ import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.component.layout.ExpandableBottomPanel
 import com.pixiv.reader.core.ui.component.layout.ExpandablePanelTriggerButton
 import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
-import com.pixiv.reader.core.ui.R as UiR
+import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.reader.R
 import com.pixiv.reader.feature.reader.state.ReaderMarkerLookupState
 import com.pixiv.reader.feature.reader.state.ReaderPanel
 import com.pixiv.reader.feature.reader.state.readerPanelAnchorPivotX
-import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.Spacing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -791,8 +793,8 @@ internal val READER_BAR_HEIGHT = 60.dp
 @Composable
 private fun ToggleMenuItem(
     active: Boolean,
-    @StringRes activeLabelRes: Int,
-    @StringRes inactiveLabelRes: Int,
+    @StringRes activeLabelRes: UiStringId,
+    @StringRes inactiveLabelRes: UiStringId,
     activeIcon: ImageVector,
     inactiveIcon: ImageVector,
     themeColors: ReaderThemeColors,
@@ -812,4 +814,37 @@ private fun ToggleMenuItem(
         ),
         onClick = onClick,
     )
+}
+
+@Composable
+internal fun BoxScope.ReaderStatusBar(title: String, pageInfo: Pair<Int, Int>, themeColors: ReaderThemeColors) {
+    // 底部信息条（常驻，工具栏弹出时被其覆盖）：左侧章节标题 + 右侧 第 x/y 页
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .height(READER_STATUS_BAR_HEIGHT)
+            .padding(horizontal = Spacing.lg),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                // 随当前阅读器主题文字色自适应，防止系统浅色时夜间/黑底阅读模式下文字隐形。
+                color = themeColors.text.copy(alpha = 0.6f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (pageInfo.second > 0) {
+                Text(
+                    text = "${pageInfo.first + 1} / ${pageInfo.second}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = themeColors.text.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(start = Spacing.md),
+                )
+            }
+        }
+    }
 }

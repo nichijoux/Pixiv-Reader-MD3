@@ -55,6 +55,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.ui.useRail
+import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
@@ -94,9 +95,9 @@ internal data class AppTourStep(
     val zone: TourAnchorZone,
     val icon: ImageVector,
     val accent: Color,
-    @param:StringRes val titleRes: Int,
-    @param:StringRes val descRes: Int,
-    val highlightRes: List<Int> = emptyList(),
+    @param:StringRes val titleRes: UiStringId,
+    @param:StringRes val descRes: UiStringId,
+    val highlightRes: List<UiStringId> = emptyList(),
     val requiredTab: String? = null,
 )
 

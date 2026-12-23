@@ -31,14 +31,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ranking.R
 import com.pixiv.reader.core.ui.R as UiR
-import com.pixiv.reader.core.ui.component.list.parseDatePickerMillis
 import com.pixiv.reader.core.ui.component.list.formatDatePickerMillis
+import com.pixiv.reader.core.ui.component.list.parseDatePickerMillis
+import com.pixiv.reader.core.ui.component.list.yesterdayPickerMillis
 import com.pixiv.reader.core.ui.theme.Spacing
-import java.time.LocalDate
-import java.time.ZoneOffset
 
 /** pixiv 榜单起点，更早日期接口返回空榜单。 */
-private val MIN_RANKING_DATE: LocalDate = LocalDate.of(2007, 9, 7)
+private const val MIN_RANKING_DATE = "2007-09-07"
 
 /**
  * TopAppBar 日期筛选入口：已选日期时图标着主色，提示当前处于历史榜单视图。
@@ -145,11 +144,11 @@ private fun RankingDatePickerDialog(
 ) {
     // DatePicker 的毫秒即 UTC 零点基准，区间边界按 UTC 零点算
     val minSelectableMillis = remember {
-        MIN_RANKING_DATE.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        requireNotNull(parseDatePickerMillis(MIN_RANKING_DATE))
     }
     // 日榜当天未生成，最新只能查昨日（同样按 UTC 零点算）
     val lastSelectableMillis = remember {
-        LocalDate.now().minusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        yesterdayPickerMillis()
     }
     // SelectableDates 固化为单例：月历每格都会调 isSelectableDate，退化为纯区间比较避免逐格分配对象
     val selectableDates = remember(minSelectableMillis, lastSelectableMillis) {

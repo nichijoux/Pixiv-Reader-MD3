@@ -10,6 +10,13 @@ package com.pixiv.reader.core.comment.data
 /** 表情/提及在编辑缓冲区中的占位字符（不可见对象替换符）。 */
 const val EMOTE_SENTINEL = '\uFFFC'
 
+internal const val MENTION_TEXT_SCALE = 0.82f
+private const val CHIP_MAX_NAME_LENGTH = 10
+
+/** 仅显示时截断，草稿和提交内容保留完整昵称。 */
+internal fun mentionLabel(name: String): String =
+    if (name.length > CHIP_MAX_NAME_LENGTH) name.take(CHIP_MAX_NAME_LENGTH) + "…" else name
+
 sealed interface EmoteSegment {
     data class Text(val value: String) : EmoteSegment
 

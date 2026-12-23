@@ -1,0 +1,119 @@
+package com.pixiv.reader.desktop
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Surface
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.model.NovelCardData
+import com.pixiv.reader.core.ui.component.actions.CardBlockGesture
+import com.pixiv.reader.core.ui.component.actions.CardMaskState
+import com.pixiv.reader.core.ui.component.card.*
+import com.pixiv.reader.core.ui.theme.PixivReaderTheme
+import java.io.File
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.swing.Swing
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 和 Android TabletCardUiTest 使用同一组无网络样例及 760 × 480 的有效内容区。 */
+@OptIn(ExperimentalComposeUiApi::class)
+class TabletCardRenderTest {
+    @Test fun lightCards() = cards(false)
+    @Test fun darkCards() = cards(true)
+
+    private fun cards(dark: Boolean) = runBlocking(Dispatchers.Swing) {
+        val tags = listOf("sky", "sea", "tree", "wind", "cloud", "sun")
+        val novel = NovelCardData(
+            id = 42L, title = "A voyage to the sea", coverUrl = null, authorId = 7L, authorName = "Bob",
+            authorAvatarUrl = null, publishDate = "2026-03-15", seriesTitle = "Voyages", seriesId = 43L,
+            favoriteCount = 235, wordCount = 1234, tags = tags,
+        )
+        val title = "Long illustration title on two lines"
+        var event = ""
+        val initial = Locale.getDefault()
+        Locale.setDefault(Locale.US)
+        val scene = ImageComposeScene(width = 760, height = 480, density = Density(1f)) {
+            ProvideTabletFonts() {
+                PixivReaderTheme(darkTheme = dark) {
+                    Surface(Modifier.size(760.dp, 480.dp)) {
+                        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            IllustCardLayout(
+                                title, null, 4f / 5, 150.dp, CardAuthor("Alice", null), tags,
+                                isAi = true, pageCount = 3, bookmarkCount = "731",
+                                block = CardBlockGesture(CardMaskState.NONE, { event = "illust" }, { event = "menu" }),
+                                bookmark = CardBookmark(true, { event = "heart" }, { event = "options" }),
+                                onOpenAuthor = { event = "author" }, onTagClick = { event = "illust:$it" },
+                                modifier = Modifier.width(196.dp),
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                repeat(2) { index ->
+                                    val select = index == 1
+                                    NovelCardLayout(
+                                        novel = if (select) novel.copy(id = 44L, title = "Selected", tags = emptyList()) else novel,
+                                        block = CardBlockGesture(CardMaskState.NONE, { event = "novel" }, null),
+                                        bookmark = CardBookmark(false, {}), favoriteCount = "235", wordCount = "1.2K",
+                                        onOpenAuthor = {}, onTagClick = { event = "novel:$it" },
+                                        onSeriesClick = { event = "series:$it" }, selectionMode = select, selected = select,
+                                        onToggleSelect = { event = "select" },
+                                    ) {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        try {
+            repeat(4) { scene.render().close() }
+            scene.render().use { image ->
+                requireNotNull(image.encodeToData()).use { data ->
+                    val folder = File("build/reports/previews").apply { mkdirs() }
+                    val name = if (dark) "cards-dark" else "cards-light"
+                    File(folder, "$name.png").writeBytes(data.bytes)
+                    checkTabletGeometry(File(folder, "$name.tsv"), scene.semanticsOwners.first().unmergedRootSemanticsNode)
+                }
+            }
+            val nodes = mutableListOf<SemanticsNode>()
+            fun visit(node: SemanticsNode) {
+                nodes.add(node)
+                node.children.forEach(::visit)
+            }
+            scene.semanticsOwners.forEach { visit(it.unmergedRootSemanticsNode) }
+            fun node(label: String) = nodes.first {
+                it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == label } ||
+                    label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            }
+            fun tap(label: String, expected: String, long: Boolean = false) {
+                val action = if (long) SemanticsActions.OnLongClick else SemanticsActions.OnClick
+                val click = generateSequence(node(label)) { it.parent }
+                    .mapNotNull { it.config.getOrNull(action)?.action }.first()
+                assertTrue(click())
+                assertEquals(expected, event)
+            }
+            val heart = node("Unfavorite").boundsInRoot
+            val count = node("731").boundsInRoot
+            assertTrue(heart.center.x > 150f && heart.center.y < 60f)
+            assertTrue(count.center.x > 150f && count.center.y > 210f)
+            assertTrue(node(title).boundsInRoot.height > 28f)
+            assertTrue(node("+3").boundsInRoot.top > node("Alice").boundsInRoot.bottom)
+            assertTrue(node("+1").boundsInRoot.left > 220f)
+            tap("Alice", "author")
+            tap("#cloud", "novel:cloud")
+            tap("Selected", "select")
+            tap(title, "illust")
+            tap(title, "menu", long = true)
+            tap("Unfavorite", "heart")
+            tap("Unfavorite", "options", long = true)
+        } finally {
+            scene.close()
+            Locale.setDefault(initial)
+        }
+    }
+}

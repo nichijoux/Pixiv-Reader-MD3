@@ -6,9 +6,7 @@ import com.google.gson.reflect.TypeToken
 import com.pixiv.api.Pageable
 import com.pixiv.api.model.AutocompleteTag
 import com.pixiv.api.model.Illust
-import com.pixiv.api.model.IllustResponse
 import com.pixiv.api.model.Novel
-import com.pixiv.api.model.NovelResponse
 import com.pixiv.api.model.SearchGenreOption
 import com.pixiv.api.model.SearchLangOption
 import com.pixiv.api.model.TrendingTag
@@ -425,13 +423,13 @@ class DiscoverViewModel @Inject constructor(
             SearchType.ILLUST -> launchSlot(
                 slot = illustSlot,
                 plan = plan,
-                fetch = { fetchIllustPage(plan) },
+                fetch = { pixivRepository.api.fetchIllustPage(plan.toRequest()) },
                 fetchNext = { url -> pixivRepository.api.getNextIllusts(url).filteredBy(plan.effectiveFilters) },
             )
             SearchType.NOVEL -> launchSlot(
                 slot = novelSlot,
                 plan = plan,
-                fetch = { fetchNovelPage(plan) },
+                fetch = { pixivRepository.api.fetchNovelPage(plan.toRequest()) },
                 fetchNext = { url -> pixivRepository.api.getNextNovels(url).filteredBy(plan.effectiveFilters) },
             )
             SearchType.USER -> launchSlot(
@@ -482,95 +480,6 @@ class DiscoverViewModel @Inject constructor(
         }
         throw e
     }
-
-    private suspend fun fetchIllustPage(plan: SearchPlan): IllustResponse {
-        val f = plan.effectiveFilters
-        if (plan.mode == SearchMode.POPULAR_PREVIEW) {
-            val resp = pixivRepository.api.popularPreview(
-                word = plan.requestWord,
-                searchTarget = plan.searchTarget,
-                startDate = plan.startDate,
-                endDate = plan.endDate,
-                bookmarkNumMin = f.bookmarkNumMin,
-                tool = f.tool,
-                lang = f.lang,
-                searchAiType = plan.searchAiType,
-                ratioPattern = f.ratioPattern,
-            )
-            return resp.copy(
-                illusts = resp.illusts.take(10)
-                    .filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) }
-                    .distinctBy { it.id },
-                next_url = null,
-            )
-        }
-        val res = resolutionRange(f.resolutionBucket)
-        val resp = pixivRepository.api.searchIllusts(
-            word = plan.requestWord,
-            sort = plan.effectiveSort,
-            searchTarget = plan.searchTarget,
-            startDate = plan.startDate,
-            endDate = plan.endDate,
-            bookmarkNumMin = f.bookmarkNumMin,
-            tool = f.tool,
-            lang = f.lang,
-            searchAiType = plan.searchAiType,
-            ratioPattern = f.ratioPattern,
-            contentType = f.contentType,
-            widthMin = res?.widthMin,
-            widthMax = res?.widthMax,
-            heightMin = res?.heightMin,
-            heightMax = res?.heightMax,
-        )
-        return resp.filteredBy(f)
-    }
-
-    private suspend fun fetchNovelPage(plan: SearchPlan): NovelResponse {
-        val f = plan.effectiveFilters
-        if (plan.mode == SearchMode.POPULAR_PREVIEW) {
-            val resp = pixivRepository.api.popularNovelPreview(
-                word = plan.requestWord,
-                searchTarget = plan.searchTarget,
-                startDate = plan.startDate,
-                endDate = plan.endDate,
-            )
-            return resp.copy(
-                novels = resp.novels.take(10)
-                    .filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) }
-                    .distinctBy { it.id },
-                next_url = null,
-            )
-        }
-        val body = bodyRange(f)
-        val resp = pixivRepository.api.searchNovels(
-            word = plan.requestWord,
-            sort = plan.effectiveSort,
-            searchTarget = plan.searchTarget,
-            startDate = plan.startDate,
-            endDate = plan.endDate,
-            bookmarkNumMin = f.bookmarkNumMin,
-            genre = f.genre,
-            lang = f.lang,
-            searchAiType = plan.searchAiType,
-            isOriginalOnly = f.isOriginalOnly,
-            isReplaceableOnly = f.isReplaceableOnly,
-            textLengthMin = body.textMin,
-            textLengthMax = body.textMax,
-            wordCountMin = body.wordMin,
-            wordCountMax = body.wordMax,
-            readingTimeMin = body.readMin,
-            readingTimeMax = body.readMax,
-        )
-        return resp.filteredBy(f)
-    }
-
-    private fun IllustResponse.filteredBy(f: SearchFilters): IllustResponse =
-        if (!f.needsClientFilter()) this
-        else copy(illusts = illusts.filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) })
-
-    private fun NovelResponse.filteredBy(f: SearchFilters): NovelResponse =
-        if (!f.needsClientFilter()) this
-        else copy(novels = novels.filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) })
 
     fun loadMore(resultType: SearchType) {
         val slot = slotFor(resultType)

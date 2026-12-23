@@ -1,0 +1,30 @@
+<resources>
+    <string name="disclaimer_service_saucenao">Image search sends your selected image to SauceNAO after you confirm the upload.</string>
+    <string name="disclaimer_service_update">Checking for updates opens the GitHub releases page in your browser.</string>
+    <string name="fanbox_session_expired_hint">After signing in online, set your FANBOX session in Filters &amp; Privacy, then retry.</string>
+    <string name="me_about_description">An open-source Pixiv desktop client for exploring illustrations and novels, bookmarking, commenting, downloading and reading offline. Data comes from the pixiv API for learning purposes only.</string>
+    <string name="me_auto_wallpaper_desc">Use all-ages pictures matching your display while the app is running.</string>
+    <string name="me_auto_wallpaper_wifi_only">Only on unmetered networks</string>
+    <string name="me_auto_wallpaper_wifi_only_desc">Pause automatic changes when the network type is unknown</string>
+    <string name="me_cache_clear_message">Clear cached previews and feed snapshots for this account? Downloads, history and reading progress are kept. This cannot be undone.</string>
+    <string name="me_cache_limit_desc">Older previews are removed automatically to stay within the limit.</string>
+    <string name="me_export_dir">Download folder</string>
+    <string name="me_illust_folder_by_author_desc">Create an Artist_ID subfolder in the download folder</string>
+    <string name="me_switch_hint">Switching pauses current downloads. History and download records are separate for each account.</string>
+    <string name="storage_cache">Cached previews</string>
+    <string name="storage_clean">Clear old cache</string>
+    <string name="storage_confirm">Remove about %1$s of previews unused for 30 days? Downloaded files, partial downloads and reading progress are kept.</string>
+    <string name="storage_no_unused">No previews unused for over 30 days</string>
+    <string name="storage_reclaimable_label">Old cache</string>
+    <string name="storage_scope">Includes cached previews, app data and registered downloads for this account.</string>
+    <string name="tour_illust_viewer_desc">Open the viewer from the image. Zoom with the wheel, change pages with arrow keys and press Esc to go back.</string>
+    <string name="tour_illust_viewer_title">Image viewer</string>
+    <string name="tour_me_desc">Switch accounts, manage bookmarks, downloads, history and backups, or open FANBOX and pixiv COMIC.</string>
+    <string name="tour_me_tag_backup_widget">Backup and wallpaper</string>
+    <string name="tour_me_tag_translate_privacy">Translation and privacy</string>
+    <string name="tour_novel_detail_export_desc">Save a single novel, a full series or selected chapters. Choose offline reading to open it from Downloads.</string>
+    <string name="tour_search_desc">Find works and artists or paste a Pixiv link. Apply filters or pick an image to find its source.</string>
+    <string name="viewer_hint_paging_options">Enable click paging in the top-right menu or use the arrow keys</string>
+    <string name="viewer_hint_seamless">Scroll vertically, pinch to zoom the canvas, right-click for the menu</string>
+    <string name="viewer_hint_zoom_menu">Zoom with the wheel, a pinch or double-click. Click for controls, right-click for the menu.</string>
+</resources>

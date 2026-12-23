@@ -16,22 +16,21 @@ import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.NovelDefaultTab
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
-import com.pixiv.reader.core.common.format.IllustFileNameTemplate
-import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.common.config.WidgetSource
+import com.pixiv.reader.core.common.format.IllustFileNameTemplate
+import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.download.DownloadStorage
 import com.pixiv.reader.core.download.DownloadUsage
-import com.pixiv.reader.core.network.feed.FeedSnapshotStore
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
-import com.pixiv.reader.core.ui.state.MessageViewModel
-import com.pixiv.reader.core.network.session.SessionRepository
-import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.reader.core.network.feed.FeedSnapshotStore
 import com.pixiv.reader.core.network.session.NetworkSettings
+import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.reader.core.network.session.SessionRepository
 import com.pixiv.reader.core.network.translate.LlmPreset
 import com.pixiv.reader.core.network.translate.TextTranslator
 import com.pixiv.reader.core.network.translate.TranslationSettings
@@ -40,10 +39,9 @@ import com.pixiv.reader.core.network.update.AppRelease
 import com.pixiv.reader.core.network.update.AppUpdateChecker
 import com.pixiv.reader.core.network.update.AppUpdateDownloader
 import com.pixiv.reader.core.network.update.AppUpdateVersion
-import com.pixiv.reader.core.network.update.ReleaseHistory
-import com.pixiv.reader.core.network.update.ReleaseNote
 import com.pixiv.reader.core.network.update.UpdateDownloadState
 import com.pixiv.reader.core.network.update.UpdateRateLimitedException
+import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.data.LocalDataBackupManager
 import com.pixiv.reader.feature.user.data.StorageUsage
@@ -53,7 +51,6 @@ import com.pixiv.reader.feature.user.data.measureStorage
 import com.pixiv.reader.feature.user.data.storageSize
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -513,20 +510,5 @@ class MeViewModel @Inject constructor(
                 _backupBusy.value = false
             }
         }
-    }
-}
-
-internal class OfflineChangelog(readAsset: (String) -> String) {
-    val entries: List<ReleaseNote>
-    val fallback: String
-
-    init {
-        fun read(name: String) = try {
-            readAsset(name)
-        } catch (_: IOException) {
-            ""
-        }
-        entries = ReleaseHistory.parse(read("history.json"))
-        fallback = if (entries.isEmpty()) read("CHANGELOG.md").trim() else ""
     }
 }

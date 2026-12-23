@@ -25,7 +25,7 @@ def check_sources():
         main = Path(module.replace(":", "/")) / "src/main"
         res = main / "res"
         default = resources(res / "values")
-        for lang in ("values-en", "values-zh-rTW"):
+        for lang in ("values-en", "values-zh-rTW", "values-ja"):
             translated = resources(res / lang)
             for kind, key in sorted(default ^ translated):
                 missing = "values" if (kind, key) in translated else lang

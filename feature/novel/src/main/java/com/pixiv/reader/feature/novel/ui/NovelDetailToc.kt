@@ -32,18 +32,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.pixiv.api.model.Novel
-import com.pixiv.reader.core.common.format.formatCount
-import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.ui.component.list.isolateVerticalNestedScroll
 import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.Sizes
+import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.novel.R
+
+internal data class NovelChapterInfo(val id: Long, val title: String, val words: String, val favorites: String)
 
 @Composable
 internal fun ChapterRow(
-    novel: Novel,
+    novel: NovelChapterInfo,
     index: Int,
     isCurrent: Boolean,
     onClick: () -> Unit,
@@ -78,7 +77,7 @@ internal fun ChapterRow(
                 .padding(start = Spacing.smPlus),
         ) {
             Text(
-                text = novel.title.orEmpty(),
+                text = novel.title,
                 style = if (isCurrent) novelTocRowStyle().copy(fontWeight = FontWeight.SemiBold) else novelTocRowStyle(),
                 color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -89,12 +88,12 @@ internal fun ChapterRow(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
                 Text(
-                    text = stringResource(R.string.novel_chapter_word, formatCountForNovel(novel.text_length ?: 0)),
+                    text = stringResource(R.string.novel_chapter_word, novel.words),
                     style = novelSmallLabelStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = stringResource(R.string.novel_chapter_bookmark, formatCount((novel.total_bookmarks ?: 0).toLong())),
+                    text = stringResource(R.string.novel_chapter_bookmark, novel.favorites),
                     style = novelSmallLabelStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -154,7 +153,7 @@ internal fun TocTitle(count: Int, modifier: Modifier = Modifier) {
  */
 @Composable
 internal fun NovelTocList(
-    seriesNovels: List<Novel>,
+    seriesNovels: List<NovelChapterInfo>,
     currentId: Long,
     seriesId: Long?,
     onOpenNovel: (Long) -> Unit,
@@ -215,7 +214,7 @@ internal fun NovelTocList(
 @Composable
 private fun TocRows(
     listState: LazyListState,
-    seriesNovels: List<Novel>,
+    seriesNovels: List<NovelChapterInfo>,
     currentId: Long,
     onOpenNovel: (Long) -> Unit,
     modifier: Modifier = Modifier,

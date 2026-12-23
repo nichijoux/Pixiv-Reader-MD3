@@ -15,7 +15,7 @@ import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -154,7 +154,7 @@ fun SelectionBatchBar(
                     }
                     if (onEditBookmarks != null) {
                         SelectionActionPill(
-                            icon = Icons.Filled.Label,
+                            icon = Icons.AutoMirrored.Filled.Label,
                             label = stringResource(R.string.select_mode_action_edit_tags),
                             accessibilityLabel = stringResource(R.string.select_mode_edit_bookmarks),
                             enabled = hasSelection,

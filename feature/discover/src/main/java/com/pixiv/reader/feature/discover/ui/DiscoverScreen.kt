@@ -144,7 +144,7 @@ fun DiscoverRoute(
                     onOpenSeries = onOpenSeries,
                 )
                 query.isNotBlank() -> SuggestionList(
-                    suggestions = suggestions,
+                    suggestions = suggestions.map { it.name },
                     parsedLink = parsedLink,
                     numericId = if (parsedLink == null) parseNumericId(query) else null,
                     onOpenLink = { openLinkOrSearch(query) },

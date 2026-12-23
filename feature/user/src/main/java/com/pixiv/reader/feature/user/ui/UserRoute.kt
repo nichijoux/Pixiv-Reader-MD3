@@ -1,22 +1,11 @@
 package com.pixiv.reader.feature.user.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PersonOff
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.PersonOff
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,16 +15,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
@@ -43,12 +24,6 @@ import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
 import com.pixiv.reader.core.detail.state.IllustViewModel
 import com.pixiv.reader.core.detail.state.NovelViewModel
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
-import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
-import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
-import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
-import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
@@ -56,11 +31,14 @@ import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
+import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
+import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.SegmentedPager
+import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.state.UserSection
 import com.pixiv.reader.feature.user.state.UserViewModel
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * 平板 Master-Detail：作品卡复用 core:ui [IllustDetailPane]，小说/系列 pane 经槽位由 app 组合根注入
@@ -162,73 +140,19 @@ fun UserRoute(
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
-    // ── 个人头部折叠（下滑收起简介 + 统计行；头像/关注/拉黑行与分区 Tab 常驻）──
-    // headerMaxPx：可折叠区自然总高（内容测量回写）；headerCollapsePx：已收起高度（0..headerMaxPx）
-    var headerMaxPx by remember { mutableStateOf(0) }
-    var headerCollapsePx by remember { mutableStateOf(0f) }
-    val headerNestedScroll = remember(headerMaxPx) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                // 上滑（dy < 0）：列表滚动前先把头部收完，消费对应位移
-                if (available.y < 0f && headerCollapsePx < headerMaxPx) {
-                    val previous = headerCollapsePx
-                    headerCollapsePx = (headerCollapsePx - available.y).coerceAtMost(headerMaxPx.toFloat())
-                    return Offset(0f, previous - headerCollapsePx)
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                // 下滑（dy > 0）：列表已滚到顶（内容未消费的位移）时先展开头部
-                if (available.y > 0f && headerCollapsePx > 0f) {
-                    val previous = headerCollapsePx
-                    headerCollapsePx = (headerCollapsePx - available.y).coerceAtLeast(0f)
-                    return Offset(0f, previous - headerCollapsePx)
-                }
-                return Offset.Zero
-            }
-        }
-    }
-
     Scaffold(
         topBar = {
-            BackTopAppBar(
+            UserPageTopBar(
                 title = user?.name ?: stringResource(R.string.user_title_default),
                 onBack = detailPaneBackAction(selectedPaneId, onBack),
-                modifier = Modifier.heroReturnChrome(),
-                singleLineOverflow = TextOverflow.Ellipsis,
-                actions = {
-                    val confirmedZeroWorks = profile?.let { p ->
-                        p.total_illusts == 0 && p.total_manga == 0 && p.total_novels == 0
-                    } == true
-                    if (user != null) {
-                        if (!viewModel.isSelf) {
-                            IconButton(onClick = viewModel::toggleLocalBlock) {
-                                Icon(
-                                    imageVector = if (isLocalBlocked) Icons.Filled.PersonOff else Icons.Outlined.PersonOff,
-                                    contentDescription = stringResource(
-                                        if (isLocalBlocked) R.string.cd_local_unblock_user
-                                        else R.string.cd_local_block_user,
-                                    ),
-                                    tint = if (isLocalBlocked) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { showBatchSheet = true },
-                            enabled = !confirmedZeroWorks,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Download,
-                                contentDescription = stringResource(R.string.batch_sheet_title),
-                            )
-                        }
-                    }
-                },
+                hasUser = user != null,
+                isSelf = viewModel.isSelf,
+                isLocalBlocked = isLocalBlocked,
+                confirmedZeroWorks = profile?.let { p ->
+                    p.total_illusts == 0 && p.total_manga == 0 && p.total_novels == 0
+                } == true,
+                onToggleLocalBlock = viewModel::toggleLocalBlock,
+                onDownload = { showBatchSheet = true },
             )
         },
         snackbarHost = {
@@ -253,51 +177,28 @@ fun UserRoute(
                             ErrorBox(message = stringResource(msg.res, *msg.args.toTypedArray()), onRetry = viewModel::load)
                         }
                         user == null -> EmptyBox(stringResource(R.string.user_not_found))
-                        else -> Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .nestedScroll(headerNestedScroll),
-                        ) {
+                        else -> {
                             val detail = checkNotNull(user)
-                            UserHeaderProfileRow(
-                                user = detail,
-                                isSelf = viewModel.isSelf,
-                                isFollowed = isFollowed,
-                                isFollowing = isFollowing,
-                                isBlocked = isBlocked,
-                                isBlocking = isBlocking,
-                                onToggleFollow = viewModel::toggleFollow,
-                                onFollowPrivately = { viewModel.toggleFollow(PixivConstants.RESTRICT_PRIVATE) },
-                                onToggleBlock = {
-                                    if (isBlocked) viewModel.toggleBlock() else showBlockConfirm = true
+                            UserSectionLayout(
+                                pagerState = pagerState,
+                                onSelect = viewModel::selectSection,
+                                profile = {
+                                    UserHeaderProfileRow(
+                                        user = detail,
+                                        isSelf = viewModel.isSelf,
+                                        isFollowed = isFollowed,
+                                        isFollowing = isFollowing,
+                                        isBlocked = isBlocked,
+                                        isBlocking = isBlocking,
+                                        onToggleFollow = viewModel::toggleFollow,
+                                        onFollowPrivately = { viewModel.toggleFollow(PixivConstants.RESTRICT_PRIVATE) },
+                                        onToggleBlock = {
+                                            if (isBlocked) viewModel.toggleBlock() else showBlockConfirm = true
+                                        },
+                                        onOpenAvatar = onOpenCover,
+                                    )
                                 },
-                                onOpenAvatar = onOpenCover,
-                            )
-                            // 显示高度 = 总高 - 已折叠，内容整体上移并裁剪（简介先收，统计行最后消失）
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clipToBounds()
-                                    .layout { measurable, constraints ->
-                                        // 内容按自然高度测量（放开 maxHeight），裁剪由本容器负责
-                                        val placeable = measurable.measure(
-                                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
-                                        )
-                                        val visible = if (headerMaxPx == 0) {
-                                            placeable.height
-                                        } else {
-                                            (headerMaxPx - headerCollapsePx.roundToInt()).coerceAtLeast(0)
-                                        }
-                                        layout(placeable.width, visible) {
-                                            placeable.place(0, -headerCollapsePx.roundToInt())
-                                        }
-                                    },
-                            ) {
-                                Box(
-                                    modifier = Modifier.onSizeChanged { size ->
-                                        if (size.height > 0) headerMaxPx = size.height
-                                    },
-                                ) {
+                                details = {
                                     UserHeaderDetails(
                                         user = detail,
                                         profile = profile,
@@ -307,80 +208,68 @@ fun UserRoute(
                                         onOpenUserBookmarks = onOpenUserBookmarks,
                                         onOpenUserFollowing = onOpenUserFollowing,
                                     )
+                                },
+                            ) { tab ->
+                                when (tab) {
+                                    UserSection.ILLUST, UserSection.MANGA -> SectionIllust(
+                                        paged = if (tab == UserSection.ILLUST) viewModel.illustPaged else viewModel.mangaPaged,
+                                        // 平板（pane 启用）→ 右栏详情；手机 → 全屏路由
+                                        onOpenIllust = { id ->
+                                            if (detailPaneEnabled) {
+                                                closePane()
+                                                selectedIllustId = id
+                                            } else onOpenIllust(id)
+                                        },
+                                        onOpenUser = onOpenUser,
+                                        onToggleFavorite = viewModel::toggleIllustFavorite,
+                                        onRetry = viewModel::load,
+                                        onLoadMore = viewModel::loadMore,
+                                    )
+                                    UserSection.NOVEL -> SectionNovel(
+                                        paged = viewModel.novelPaged,
+                                        onOpenNovel = { id ->
+                                            if (detailPaneEnabled) {
+                                                closePane()
+                                                selectedNovelId = id
+                                            } else onOpenNovel(id)
+                                        },
+                                        onOpenUser = onOpenUser,
+                                        onOpenSeries = { id ->
+                                            if (detailPaneEnabled) {
+                                                closePane()
+                                                selectedSeriesId = id
+                                            } else onOpenSeries(id)
+                                        },
+                                        onToggleFavorite = { id, fav -> viewModel.toggleNovelFavorite(id, fav) },
+                                        onTagClick = onNovelSearchTag ?: onSearchTag,
+                                        onRetry = viewModel::load,
+                                        onLoadMore = viewModel::loadMore,
+                                    )
+                                    UserSection.SERIES -> SectionSeries(
+                                        paged = viewModel.seriesPaged,
+                                        infos = seriesInfos,
+                                        mangaPaged = viewModel.mangaSeriesPaged,
+                                        onOpenSeries = { id ->
+                                            if (detailPaneEnabled) {
+                                                closePane()
+                                                selectedSeriesId = id
+                                            } else onOpenSeries(id)
+                                        },
+                                        onOpenMangaSeries = onOpenMangaSeries,
+                                        onRetry = viewModel::load,
+                                        onLoadMore = viewModel::loadMore,
+                                        onRetryManga = viewModel::retryMangaSeries,
+                                        onLoadMoreManga = viewModel::loadMoreMangaSeries,
+                                    )
+                                    UserSection.RELATED -> SectionRelatedUsers(
+                                        paged = viewModel.relatedUsersPaged,
+                                        onOpenUser = onOpenUser,
+                                        onToggleFollow = viewModel::toggleFollowRelatedUser,
+                                        onRetry = viewModel::retryRelatedUsers,
+                                        onLoadMore = viewModel::loadMore,
+                                    )
                                 }
                             }
-                            // 选中态跟 Pager 落页，点击反向滚页，落页同步分区（未加载则加载该段）
-                            SegmentedPager(
-                                tabs = sections,
-                                modifier = Modifier
-                                    .heroReturnChrome()
-                                    .background(MaterialTheme.colorScheme.surface),
-                                state = pagerState,
-                                onSelect = viewModel::selectSection,
-                                tabLabel = { it.labelRes },
-                                pagerModifier = Modifier.weight(1f),
-                                pageContent = { _, tab ->
-                                    when (tab) {
-                                        UserSection.ILLUST, UserSection.MANGA -> SectionIllust(
-                                            paged = if (tab == UserSection.ILLUST) viewModel.illustPaged else viewModel.mangaPaged,
-                                            // 平板（pane 启用）→ 右栏详情；手机 → 全屏路由
-                                            onOpenIllust = { id ->
-                                                if (detailPaneEnabled) {
-                                                    closePane()
-                                                    selectedIllustId = id
-                                                } else onOpenIllust(id)
-                                            },
-                                            onOpenUser = onOpenUser,
-                                            onToggleFavorite = viewModel::toggleIllustFavorite,
-                                            onRetry = viewModel::load,
-                                            onLoadMore = viewModel::loadMore,
-                                        )
-                                        UserSection.NOVEL -> SectionNovel(
-                                            paged = viewModel.novelPaged,
-                                            onOpenNovel = { id ->
-                                                if (detailPaneEnabled) {
-                                                    closePane()
-                                                    selectedNovelId = id
-                                                } else onOpenNovel(id)
-                                            },
-                                            onOpenUser = onOpenUser,
-                                            onOpenSeries = { id ->
-                                                if (detailPaneEnabled) {
-                                                    closePane()
-                                                    selectedSeriesId = id
-                                                } else onOpenSeries(id)
-                                            },
-                                            onToggleFavorite = { id, fav -> viewModel.toggleNovelFavorite(id, fav) },
-                                            onTagClick = onNovelSearchTag ?: onSearchTag,
-                                            onRetry = viewModel::load,
-                                            onLoadMore = viewModel::loadMore,
-                                        )
-                                        UserSection.SERIES -> SectionSeries(
-                                            paged = viewModel.seriesPaged,
-                                            infos = seriesInfos,
-                                            mangaPaged = viewModel.mangaSeriesPaged,
-                                            onOpenSeries = { id ->
-                                                if (detailPaneEnabled) {
-                                                    closePane()
-                                                    selectedSeriesId = id
-                                                } else onOpenSeries(id)
-                                            },
-                                            onOpenMangaSeries = onOpenMangaSeries,
-                                            onRetry = viewModel::load,
-                                            onLoadMore = viewModel::loadMore,
-                                            onRetryManga = viewModel::retryMangaSeries,
-                                            onLoadMoreManga = viewModel::loadMoreMangaSeries,
-                                        )
-                                        UserSection.RELATED -> SectionRelatedUsers(
-                                            paged = viewModel.relatedUsersPaged,
-                                            onOpenUser = onOpenUser,
-                                            onToggleFollow = viewModel::toggleFollowRelatedUser,
-                                            onRetry = viewModel::retryRelatedUsers,
-                                            onLoadMore = viewModel::loadMore,
-                                        )
-                                    }
-                                },
-                            )
                         }
                     }
                 }

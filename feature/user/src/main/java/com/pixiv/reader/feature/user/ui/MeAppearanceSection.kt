@@ -53,7 +53,7 @@ internal fun MeAppearanceSection(
     appLanguage: String,
     switchingLanguage: Boolean,
     onSetThemeMode: (ThemeMode) -> Unit,
-    onSetDynamicColor: (Boolean) -> Unit,
+    onSetDynamicColor: ((Boolean) -> Unit)?,
     onSetColorStyleEnabled: (Boolean) -> Unit,
     onSetBottomNavBarStyle: (BottomNavBarStyle) -> Unit,
     onSetFontScale: (Float) -> Unit,
@@ -63,12 +63,13 @@ internal fun MeAppearanceSection(
     onSetIllustCompactCard: (Boolean) -> Unit,
     onSetAppLanguage: (String, () -> Unit) -> Unit,
     onLanguageApplied: () -> Unit,
-    onOpenAppearanceSetup: () -> Unit = {},
+    onOpenAppearanceSetup: (() -> Unit)? = {},
+    migrateFontScale: Boolean = true,
 ) {
     val selectedFontScale = snapAppearanceFontScale(fontScale)
     // 将旧版滑块写入的档间值迁到最近的档位，使预览与实际字号一致。
     LaunchedEffect(fontScale, selectedFontScale, fontFollowsSystem) {
-        if (!fontFollowsSystem && fontScale != selectedFontScale) onSetFontScale(selectedFontScale)
+        if (migrateFontScale && !fontFollowsSystem && fontScale != selectedFontScale) onSetFontScale(selectedFontScale)
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -78,7 +79,7 @@ internal fun MeAppearanceSection(
             accent = SettingAccentViolet,
         )
         MeGroupCard {
-            MeRow(
+            if (onOpenAppearanceSetup != null) MeRow(
                 icon = Icons.Filled.Style,
                 title = stringResource(R.string.me_appearance_setup_wizard),
                 subtitle = stringResource(R.string.me_appearance_setup_wizard_desc),
@@ -99,7 +100,7 @@ internal fun MeAppearanceSection(
                 accent = SettingAccentViolet,
                 onSelect = onSetThemeMode,
             )
-            MeSwitchRow(
+            if (onSetDynamicColor != null) MeSwitchRow(
                 icon = Icons.Filled.AutoAwesome,
                 title = stringResource(R.string.me_dynamic_color),
                 subtitle = stringResource(R.string.me_dynamic_color_desc),
