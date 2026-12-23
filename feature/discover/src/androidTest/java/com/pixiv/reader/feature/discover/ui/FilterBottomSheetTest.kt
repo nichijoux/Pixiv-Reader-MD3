@@ -17,7 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
-import com.pixiv.api.model.SearchLangOption
+import com.pixiv.reader.shared.SearchLangOption
 import com.pixiv.reader.core.ui.R as UiR
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
 import com.pixiv.reader.feature.discover.R
@@ -79,7 +79,7 @@ class FilterBottomSheetTest {
         option(R.string.filter_popular).assertIsSelected()
         compose.onNodeWithContentDescription(compose.activity.getString(UiR.string.core_cd_back)).performClick()
         text(R.string.filter_match_exact).assertExists()
-        val type = compose.activity.getString(SearchType.ILLUST.labelRes)
+        val type = compose.activity.getString(R.string.search_type_illust)
         compose.onNodeWithText(compose.activity.getString(R.string.filter_active_summary, type, 1)).assertExists()
         text(R.string.filter_reset).performClick()
         text(R.string.filter_reset).assertIsNotEnabled()

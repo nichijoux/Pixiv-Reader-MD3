@@ -71,10 +71,15 @@ python3 -B scripts/check_multiplatform_sources.py
 python3 -B -m unittest discover -s multiplatform/checks
 bash gradlew -p multiplatform checkModuleDependencies check
 bash gradlew -p multiplatform -PandroidTarget=true -PverifyPortable=true \
-  :sharedApp:assembleAndroidMain :core:design:testAndroidHostTest :core:domain:compileKotlinJs
+  :core:models:compileCommonMainKotlinMetadata :core:labels:compileCommonMainKotlinMetadata \
+  :core:components:compileCommonMainKotlinMetadata :core:browseui:compileCommonMainKotlinMetadata \
+  :core:libraryui:compileCommonMainKotlinMetadata :core:readerui:compileCommonMainKotlinMetadata \
+  :sharedApp:assembleAndroidMain :core:models:testAndroidHostTest :core:components:testAndroidHostTest \
+  :core:browseui:testAndroidHostTest :core:libraryui:testAndroidHostTest :core:readerui:testAndroidHostTest \
+  :core:design:testAndroidHostTest :core:domain:compileKotlinJs
 ```
 
-最后一条命令需要 Android SDK Platform 37。它编译独立共享库并检查业务契约的非 JVM 兼容性。JS 目标仅用于编译检查。给 `:desktopApp:test` 加 `-PliveImage=true` 可额外访问 Pixiv 的公开默认头像。常规测试用固定数据，不使用真实用户账号，界面截图输出到 `multiplatform/desktopApp/build/reports/previews/`。
+最后一条命令需要 Android SDK Platform 37。它验证六个模块的共享元数据、独立工程的 Android 目标和宿主测试。JS 仅用于检查 `models` 和 `domain` 的可移植性，当前未生成浏览器应用。给 `:desktopApp:test` 加 `-PliveImage=true` 可额外访问 Pixiv 的公开默认头像。常规测试用固定数据，不使用真实用户账号，界面截图输出到 `multiplatform/desktopApp/build/reports/previews/`。
 
 运行已打包的启动器并附加 `--smoke-test` 会使用临时目录检查数据库初始化和窗口显示，随后退出。检查时可以移除子进程的 JAVA_HOME，并将其 PATH 限制到系统目录。Windows 的 `WindowsHostCheck` 使用临时配置验证凭据与跨进程回调，常规本地运行不会写协议注册表。Linux 的 `LinuxHostCheck` 仅适用于隔离的 HOME、桌面总线和密钥环。具体命令见 [桌面检查流程](../.github/workflows/desktop-checks.yml)。
 
@@ -82,7 +87,9 @@ bash gradlew -p multiplatform -PandroidTarget=true -PverifyPortable=true \
 
 ### 平板布局对照
 
-`TabletScreenUiTest` 在 Android 上调用原有页面，`WindowFlowTest` 在桌面上通过客户端路由进入相同场景。两端读取同一份离线样例和预览矢量图。使用 1280 × 800 的内容区检查首页、作品分栏、登录和首次使用流程，卡片用 760 × 480。对比时排除系统栏和窗口装饰，使用同一主题、语言、字号和逻辑宽度。不同平台的抗锯齿和系统控件仍可能不同。
+`TabletScreenUiTest` 在 Android 上调用实际页面，`WindowFlowTest` 在桌面上通过客户端路由进入相同场景。两端读取同一份离线样例和预览矢量图。使用 1280 × 800 的内容区检查首页、作品分栏、登录和首次使用流程，卡片用 760 × 480。先在同一平台比较改动前后的 PNG 和 TSV，再跨平台核对文字、换行和分栏。固定主题、语言、字号和逻辑宽度，排除系统栏与窗口装饰。按压动画和系统字体栅格化可能产生局部色差。
+
+Android 测试还会切换 390、599、600 和 840dp 宽度，检查底栏样式、侧栏、选中页和底部留白。桌面样例覆盖窄窗、多选、评论、翻译、下载、阅读和错误重试。`TabletCardUiTest` 与 `TabletCardRenderTest` 分别验证移动端和桌面端卡片。
 
 `TabletGeometry` 用 Android 16 平板模拟器的坐标检查宽度、首行基线、换行与简介缩进。需要重新核对时，用测试设备执行下面的命令，在应用测试进程退出前后均可从可调试应用的缓存读取 PNG 和 TSV。该用例只输出内置样例。
 
@@ -98,31 +105,81 @@ adb -e exec-out run-as com.pixiv.reader cat cache/home.png > tablet-home.png
 bash gradlew -p multiplatform :desktopApp:test --tests '*WindowFlowTest' --tests '*Tablet*Test'
 ```
 
-## 架构与后续平台
+## 三端共用的源码
+
+[Android 根工程](../settings.gradle.kts)和[独立跨平台工程](settings.gradle.kts)直接编译 `multiplatform/core` 下的六个模块。手机和宽窗布局都由同一套组件实现。图中实线指向界面依赖，虚线表示宿主调用的平台能力。
+
+```mermaid
+flowchart TB
+    subgraph Android["Android 专用"]
+        A["app 和各 feature<br/>Activity、导航、ViewModel"] --> U["core:ui<br/>图片与状态适配"]
+        U --> C["core:common"]
+        A -.-> N["Hilt、Room、MMKV、WorkManager<br/>WebView、系统栏、原生输入"]
+    end
+    subgraph Desktop["Windows 与 Linux 桌面宿主"]
+        D["desktopApp<br/>窗口与系统集成"] --> S["sharedApp 与各 feature<br/>返回栈、页面状态、快捷键"]
+        S --> T["core:design<br/>字体、图片和平台操作"]
+        T --> B["core:domain"]
+        D -.-> W["Windows 专用<br/>DPAPI、协议注册、MSI / EXE"]
+        D -.-> L["Linux 专用<br/>Secret Service、GIO、DEB"]
+    end
+    subgraph Shared["三端共用的 Compose Multiplatform 源码"]
+        P["core:browseui · 浏览与详情<br/>core:libraryui · 账号、设置与下载<br/>core:readerui · 阅读器"]
+        P --> K["core:components · 主题、导航、卡片、弹窗与交互"]
+        K --> M["core:models · 模型与规则"]
+        K --> R["core:labels · 四语资源"]
+    end
+    A --> P
+    S --> P
+    U --> K
+    T --> K
+    C --> M
+    B --> M
+```
+
+| 共享模块 | 主要内容 |
+| --- | --- |
+| [models](core/models/src/commonMain/kotlin) | 窗口分级、过滤与搜索条件、翻译配置、小说文档、卡片与下载模型。保留旧快照使用的包名和字段 |
+| [labels](core/labels/build.gradle.kts) | 读取四套 Android 字符串，生成 Compose 资源与 Android 原生资源 ID 的映射 |
+| [components](core/components/src/commonMain/kotlin) | 主题、动效、手机底栏、平板侧栏、列表与详情分栏、卡片、网格、分页、对话框、通知和通用手势 |
+| [browseui](core/browseui/src/commonMain/kotlin) | 首页、排行、搜索、关注、收藏、评论、用户资料、作品详情、系列、看图、FANBOX 与 COMIC 页面 |
+| [libraryui](core/libraryui/src/commonMain/kotlin) | 首次启动、声明、登录、外观引导、个人中心、设置、屏蔽、存储和下载界面 |
+| [readerui](core/readerui/src/commonMain/kotlin) | 章节布局、滚动、分页、仿真翻页、正文手势、目录、搜索、翻译、阅读位置和设置面板 |
+
+三个业务界面模块各自只依赖 `:core:components` 这一项目模块。通用组件只依赖 `:core:models` 和 `:core:labels`。两套构建都通过 `checkModuleDependencies` 检查依赖方向和循环。根工程将六个共享模块的产物写入 `build/android-<模块名>`，跨平台工程使用各模块自己的 `build/`。
+
+### 添加或修改界面
+
+1. 在对应模块的 `src/commonMain` 中实现布局、交互和可复用的界面状态。多个业务模块共用的控件放进 `components`。例如 `BookmarkPages` 管理收藏分页和多选工具栏，宿主负责查询数据与提交批量操作。
+2. 两端的路由把状态、回调和插槽交给同一份界面。Android 继续使用 Hilt、ViewModel、Coil、原生表情输入和 WebView。桌面端保留鼠标、键盘、窗口、文件选择和解码。Android 手机在 600dp 以下使用贴边或悬浮底栏，600dp 起显示侧栏，840dp 起进入宽屏分级。分栏还会检查当前内容的可用宽度。
+3. 需要平台实现时，在 `commonMain` 定义接口或 `expect`，由 [androidMain](core/components/src/androidMain/kotlin) 和 [desktopMain](core/components/src/desktopMain/kotlin) 实现。两端都能使用的 JVM 代码放在已接入的 `src/jvmShared`，例如日期转换、HTML 简介解析和常用搜索编解码。新增非 JVM 目标时需要为这些能力提供实现。
+4. 共享文案继续编辑原模块的 `values`、`values-en`、`values-zh-rTW`、`values-ja`。共享界面使用 `localizedString` 读取 `Res.string`。Android 通过当前组合树的资源读取局部语言，桌面引导的语言预览也只影响当前界面。运行[复验命令](#复验)和[离线样例](#平板布局对照)，对照文案与布局。
+
+## 桌面模块与后续平台
 
 | 模块 | 职责和移植边界 |
 | --- | --- |
 | `:core:domain` | 作品、查询、分页、会话和平台能力契约。只依赖可移植类型，复用 Android 原有过滤与文件名规则 |
-| `:core:novel` | 公用文档模型、文本解析和字符锚点。HTML、压缩包与 OpenCC 的 JVM 实现留在平台侧 |
-| `:core:design` | 平板主题、分栏、引导、通知、宿主字体与四语资源，复用原有 Compose 组件 |
+| `:core:novel` | 从 `:core:models` 复用文档模型，桌面 JVM 直接编译原 `core/novel` 的解析器与测试，使用同一套 OpenCC 词典 |
+| `:core:design` | 将桌面图片加载、字体、通知与反向搜图操作接入共享组件 |
 | `:feature:browse`、`:feature:library`、`:feature:reader` | 浏览交互、个人中心与设置、本地和在线阅读。功能模块互不依赖 |
 | `:sharedApp` | 标签页、返回栈、命令面板、跨页面跳转与详情槽位，接收宿主提供的 `AppServices` |
 | `:lib:pixivapi`、`:core:network` | 前者指向 [独立 JVM 适配目录](../lib/pixivapi/desktop)，复用原有 API、模型与拦截器。后者提供会话、站点、专用图片请求与平台凭据实现 |
 | `:core:data`、`:core:download` | JDBC 数据库、备份兼容、持久队列、媒体处理与文档导出，当前实现面向 JVM |
 | `:desktopApp` | 组合根、窗口、单实例、协议、文件选择、剪贴板、图像解码与安装包 |
 
-平板组件清单在 [tabletSources](build.gradle.kts) 中。各模块的 `tabletViews` 任务选取 Android 源文件，只映射宿主相关的导入。章节排版、主题和部分业务规则另由 `tabletReader`、`tabletTheme`、`sharedRules` 同步。新增页面时先把导航、网络和系统操作移到宿主适配层，通过状态和回调连接原组件。避免复制生成目录里的文件。
+三端直接编译共享 UI，构建时无需从 Android 提取页面或替换导入。桌面仍复用部分非界面源码与资源，包括链接和站点解析、备份快照、更新记录、测试样例、应用图标与外观预览图。调整这些内容时编辑原始文件，生成目录由 Gradle 管理。
 
-[tabletLabels](core/design/build.gradle.kts) 读取 app、core 和 feature 的简中、英文、繁中、日文 XML。只把桌面新增入口写进各语言的 `desktop.xml`，因系统能力而不同的提示放进 `platform.xml`。翻译缺失、重复的资源名、占位参数不一致以及未映射的平台导入由源码检查拦截。桌面端使用 Android 开源项目的 [Roboto](https://android.googlesource.com/platform/external/roboto-fonts/+/refs/heads/main/) 和 [Noto Sans CJK](https://android.googlesource.com/platform/external/noto-fonts/+/refs/heads/main/notosanscjk/) 字体，原始文件和许可见 [fonts](desktopApp/src/main/resources/fonts/NOTICE.txt)。
+[tabletLabels](core/labels/build.gradle.kts) 合并四种语言的源文案。仅桌面新增的入口写入 [desktopLabels](core/labels/src/desktopLabels) 各语言的 `desktop.xml`，确因平台不同的操作提示写入 `platform.xml`。源码检查覆盖缺失、重名、格式参数、平台依赖和重复界面源码。桌面端使用 Android 开源项目的 [Roboto](https://android.googlesource.com/platform/external/roboto-fonts/+/refs/heads/main/) 和 [Noto Sans CJK](https://android.googlesource.com/platform/external/noto-fonts/+/refs/heads/main/notosanscjk/) 字体，原始文件和许可见 [fonts](desktopApp/src/main/resources/fonts/NOTICE.txt)。
 
 添加平台时，先在 [独立构建](build.gradle.kts) 为共享模块增加目标，验证 `core:domain`、文本解析和公共 UI。随后由新宿主提供账号、存储、图片、下载、文件及系统集成，按账号代次创建和释放服务。其他 JVM 桌面系统可以先复用桌面模块，再适配钥匙串、协议、路径与打包。原生或浏览器目标需要另行实现依赖 JDBC、AAR、Swing 和文件系统的部分。公共页面不判断操作系统名称。
 
 ## Android 保护与放行
 
-根工程不引入桌面模块。原 `:app` 的依赖、入口、版本规则、签名、Room 迁移、MMKV、多账号逻辑和 WorkManager 路径保持独立。共用的令牌刷新、阅读进度计算和搜图解析在原包名下分文件维护。桌面构建选取这些源文件时不修改原文件。
+根工程仅为六个共享模块配置 Android 目标。原 `:app` 保留入口、版本规则、签名、Room 迁移、MMKV、多账号逻辑和 WorkManager 路径。`-PandroidTarget=true` 只用于独立跨平台工程验证，正常构建 APK 无需启用。
 
-- Android 验证仍在仓库根目录执行。运行 `python -B scripts/check_android_sources.py`、`python -B scripts/check_android_compat.py`、`gradlew checkModuleDependencies :app:compileDebugKotlin testDebugUnitTest lintDebug`。有两个 Release 构建的映射后再加 `--release` 检查 Worker 全名。
+- 在仓库根目录运行[Android 构建与测试](../README.md#构建)，包括源码检查、模块依赖、编译、Android 单测、共享模块宿主测试和 Lint。两次 Release 构建完成后，运行 `python -B scripts/check_android_compat.py --release`。该检查核对应用 ID、持久化 Worker 全名、常用搜索和翻译设置的类名、字段与枚举名，标签发布也会执行。
 - [Android 检查](../.github/workflows/android-checks.yml) 包含 16 KB 系统镜像上的数据库、阅读器、应用、发现页和个人页测试。覆盖演练和未签名 APK 校验只在手动启动时运行。升级脚本限于没有个人数据的全新 CI 模拟器。
 - 手动运行 [Desktop checks](../.github/workflows/desktop-checks.yml) 可下载桌面测试附件。推送[版本标签](../README.md#发布)时，[发布工作流](../.github/workflows/release-apk.yml) 会复用这些构建和启动检查，确认三端所有包齐全后再发布。
 - 标签构建用 `desktopVersion` 指定应用版本和便携包版本。Windows 安装器的内部版本 `windowsPackageVersion` 为 `X.Y.(Z × 300 + S)`，Alpha、Beta、RC 的 `S` 分别为 `N`、`100 + N`、`200 + N`，正式版为 `300`。DEB 内部将预发布分隔符 `-` 换为 `~`，保证同版本的预发布包排在正式版之前。Release 附件名保留标签中的版本号。
-- 桌面预览不触发 Android 切换。真实账号、设备性能、正式签名升级和预发布观察完成前，保留原生产入口以及所有旧实现。若未来决定接入共享首页，先在内部包单独选路，保留原数据仓库，确保只实例化一套写入逻辑，并准备同签名、更高版本号的恢复包。
+- 涉及账号、数据或后台任务的改动，单独验证原版写入、升级读取、恢复版回读。使用测试账号数据和隔离目录，保持每份数据只有一个写入入口。

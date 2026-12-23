@@ -8,9 +8,6 @@ import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.matchesNovel
 import com.pixiv.reader.core.ranking.ui.*
-import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentTitle
-import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.discover.state.AI_MODES
 import com.pixiv.reader.feature.discover.state.PERIOD_MODES
@@ -23,28 +20,25 @@ import com.pixiv.reader.feature.novel.ui.RankingLanguageMenu
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.LocalApp
 import com.pixiv.reader.shared.resources.*
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RankingTitle(state: BrowseState, back: () -> Unit) {
     val q = state.query
-    TopAppBar(
-        modifier = Modifier.heroReturnChrome(),
-        title = { AdaptiveContentTitle(stringResource(q.feed.label())) },
-        navigationIcon = { BackIconButton(onClick = back) },
-        actions = {
-            if (q.feed == Feed.NOVEL_RANK) {
-                val prefs by LocalApp.current.library.preferences.collectAsState()
-                RankingLanguageMenu(state.rankingLanguage ?: NovelLanguageFilter.from(prefs.novelDefaultLanguage)) {
-                    state.rankingLanguage = it
-                }
+    RankingTopBar(
+        title = stringResource(q.feed.label()),
+        onBack = back,
+        selectedDate = q.date.ifBlank { null },
+        onSelectDate = { state.choose(q.copy(date = it.orEmpty())) },
+    ) {
+        if (q.feed == Feed.NOVEL_RANK) {
+            val prefs by LocalApp.current.library.preferences.collectAsState()
+            RankingLanguageMenu(state.rankingLanguage ?: NovelLanguageFilter.from(prefs.novelDefaultLanguage)) {
+                state.rankingLanguage = it
             }
-            RankingDatePickerButton(q.date.ifBlank { null }, { state.choose(q.copy(date = it.orEmpty())) })
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-    )
+        }
+    }
 }
 
 @Composable

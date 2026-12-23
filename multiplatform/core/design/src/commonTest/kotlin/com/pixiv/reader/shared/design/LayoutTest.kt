@@ -29,18 +29,4 @@ class LayoutTest {
         assertFalse(ListDetailLayout(543.dp, selected, 240.dp).paneEnabled)
         assertFalse(ListDetailLayout(704.dp, null).showDetail)
     }
-
-    @Test fun innermostFirst() {
-        val stack = BackStack()
-        var seen = ""
-        val remove = stack.register { seen += "A"; true }
-        val pop = stack.register { seen += "B"; true }
-        stack.register { false }
-        assertTrue(stack.back())
-        pop()
-        assertTrue(stack.back())
-        remove()
-        assertFalse(stack.back())
-        assertEquals("BA", seen)
-    }
 }

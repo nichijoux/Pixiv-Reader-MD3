@@ -4,9 +4,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -19,9 +16,6 @@ import com.pixiv.reader.core.ui.component.card.ProfileHeaderData
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.input.ConfirmDialog
-import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
-import com.pixiv.reader.core.ui.component.input.SettingsCardItem
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.state.MeViewModel
 
@@ -62,7 +56,6 @@ fun MeRoute(
     val translationSettings by viewModel.translationSettings.collectAsStateWithLifecycle()
 
     val notificationHostState = rememberNotificationHostState()
-    var showLogoutDialog by remember { mutableStateOf(false) }
 
     // 从存储设置页清缓存返回后刷新摘要显示
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -120,36 +113,29 @@ fun MeRoute(
         },
         onOpenComic = onOpenComic,
         onOpenTalk = { viewModel.openEcosystemPage("https://www.pixiv.net/message.php") },
-        account = {
+        onLogout = onLogout,
+        account = { requestLogout ->
             MeAccountSection(
                 accounts = viewModel.otherAccounts.map { it.id to (it.name ?: it.account.orEmpty()) },
                 onSwitch = viewModel::switchAccount,
                 onAdd = onAddAccount,
                 profile = ProfileHeaderData(user),
                 onClickProfile = viewModel.ownUid?.let { uid -> { onOpenUser(uid) } },
-                onLogout = { showLogoutDialog = true },
+                onLogout = requestLogout,
             )
         },
-        settings = {
-            val settingsEntries = MeSettingsCategory.entries.map { category ->
-                SettingsCardItem(
-                    icon = category.icon,
-                    title = stringResource(category.titleRes),
-                    description = when (category) {
-                        MeSettingsCategory.APPEARANCE -> appearanceSummary
-                        MeSettingsCategory.BROWSE -> browseSummary
-                        MeSettingsCategory.TRANSLATION -> translationSummary
-                        MeSettingsCategory.NETWORK -> stringResource(R.string.network_summary)
-                        MeSettingsCategory.PRIVACY -> privacySummary
-                        MeSettingsCategory.DESKTOP_WALLPAPER -> desktopWallpaperSummary
-                        MeSettingsCategory.STORAGE -> storageSummary
-                        MeSettingsCategory.ABOUT -> aboutSummary
-                    },
-                    accent = category.accent,
-                    onClick = { onOpenSettings(category) },
-                )
+        onOpenSettings = onOpenSettings,
+        settingsSummary = { category ->
+            when (category) {
+                MeSettingsCategory.APPEARANCE -> appearanceSummary
+                MeSettingsCategory.BROWSE -> browseSummary
+                MeSettingsCategory.TRANSLATION -> translationSummary
+                MeSettingsCategory.NETWORK -> stringResource(R.string.network_summary)
+                MeSettingsCategory.PRIVACY -> privacySummary
+                MeSettingsCategory.DESKTOP_WALLPAPER -> desktopWallpaperSummary
+                MeSettingsCategory.STORAGE -> storageSummary
+                MeSettingsCategory.ABOUT -> aboutSummary
             }
-            MeItemGroup(settingsEntries)
         },
         snackbarHost = {
             NotificationHost(
@@ -158,18 +144,4 @@ fun MeRoute(
             )
         },
     )
-
-    if (showLogoutDialog) {
-        ConfirmDialog(
-            title = stringResource(R.string.me_logout_confirm_title),
-            message = stringResource(R.string.me_logout_confirm_message),
-            confirmText = stringResource(R.string.me_logout),
-            variant = ConfirmDialogVariant.WARNING,
-            onConfirm = {
-                onLogout()
-                showLogoutDialog = false
-            },
-            onDismiss = { showLogoutDialog = false },
-        )
-    }
 }

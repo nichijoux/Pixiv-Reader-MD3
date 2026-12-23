@@ -16,7 +16,7 @@ class CommentSortTest {
             comment(2, "2026-11-03T10:00:00+09:00"),
             comment(3, "2026-11-02T10:00:00+09:00"),
         )
-        val sorted = sortCommentsForDisplay(list, CommentSortOrder.NEWEST_FIRST)
+        val sorted = sortCommentsForDisplay(list, CommentSortOrder.NEWEST_FIRST, Comment::date)
         assertEquals(listOf(2L, 3L, 1L), sorted.map { it.id })
     }
 
@@ -27,7 +27,7 @@ class CommentSortTest {
             comment(2, "2026-11-03T10:00:00+09:00"),
             comment(3, "2026-11-02T10:00:00+09:00"),
         )
-        val sorted = sortCommentsForDisplay(list, CommentSortOrder.OLDEST_FIRST)
+        val sorted = sortCommentsForDisplay(list, CommentSortOrder.OLDEST_FIRST, Comment::date)
         assertEquals(listOf(1L, 3L, 2L), sorted.map { it.id })
     }
 
@@ -41,12 +41,12 @@ class CommentSortTest {
         // 降序：空串最小，排最后
         assertEquals(
             listOf(2L, 3L, 1L),
-            sortCommentsForDisplay(list, CommentSortOrder.NEWEST_FIRST).map { it.id },
+            sortCommentsForDisplay(list, CommentSortOrder.NEWEST_FIRST, Comment::date).map { it.id },
         )
         // 升序：空串最小，排最前
         assertEquals(
             listOf(1L, 3L, 2L),
-            sortCommentsForDisplay(list, CommentSortOrder.OLDEST_FIRST).map { it.id },
+            sortCommentsForDisplay(list, CommentSortOrder.OLDEST_FIRST, Comment::date).map { it.id },
         )
     }
 
@@ -54,11 +54,11 @@ class CommentSortTest {
     fun `空列表排序安全`() {
         assertEquals(
             emptyList<Comment>(),
-            sortCommentsForDisplay(emptyList(), CommentSortOrder.NEWEST_FIRST),
+            sortCommentsForDisplay(emptyList(), CommentSortOrder.NEWEST_FIRST, Comment::date),
         )
         assertEquals(
             emptyList<Comment>(),
-            sortCommentsForDisplay(emptyList(), CommentSortOrder.OLDEST_FIRST),
+            sortCommentsForDisplay(emptyList(), CommentSortOrder.OLDEST_FIRST, Comment::date),
         )
     }
 }

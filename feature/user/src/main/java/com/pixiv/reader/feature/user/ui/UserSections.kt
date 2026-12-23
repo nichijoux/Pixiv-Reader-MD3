@@ -1,17 +1,11 @@
 package com.pixiv.reader.feature.user.ui
 
-import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,10 +29,11 @@ import com.pixiv.reader.core.ui.component.card.toCreatorProfile
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.list.PagedFeed
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
-import com.pixiv.reader.core.ui.component.list.loadMoreFooter
+import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
+import com.pixiv.reader.shared.resources.*
 
 @Composable
 internal fun SectionIllust(
@@ -75,46 +70,6 @@ internal fun SectionIllust(
 }
 
 @Composable
-private fun <T> PagedUserColumn(
-    paged: PagedState<T>,
-    @StringRes emptyTextRes: Int,
-    onRetry: () -> Unit,
-    onLoadMore: () -> Unit,
-    itemKey: (Int, T) -> Any,
-    loadMoreKey: String = "load_more",
-    itemContent: @Composable LazyItemScope.(T) -> Unit,
-) {
-    PagedFeed(
-        paged = paged,
-        emptyText = stringResource(emptyTextRes),
-        onRetry = onRetry,
-    ) { state ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            // Scaffold 已不垫内容，尾部需自行避开系统导航栏
-            contentPadding = PaddingValues(
-                start = Spacing.lg,
-                end = Spacing.lg,
-                top = Spacing.xs,
-                bottom = Spacing.xl + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-            ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-        ) {
-            itemsIndexed(state.items, key = itemKey) { _, item ->
-                itemContent(item)
-            }
-            loadMoreFooter(
-                hasMore = state.hasMore,
-                isLoadingMore = state.isLoadingMore,
-                onLoadMore = onLoadMore,
-                error = state.error,
-                key = loadMoreKey,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun SectionNovel(
     paged: PagedState<Novel>,
     onOpenNovel: (Long) -> Unit,
@@ -127,8 +82,8 @@ internal fun SectionNovel(
 ) {
     val motionScheme = MaterialTheme.motionScheme
     PagedUserColumn(
-        paged = paged,
-        emptyTextRes = R.string.user_empty_novel,
+        paged = paged.collectAsPagedUiState(),
+        emptyTextRes = Res.string.user_empty_novel,
         onRetry = onRetry,
         onLoadMore = onLoadMore,
         itemKey = { _, novel -> novel.id },
@@ -145,7 +100,6 @@ internal fun SectionNovel(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SectionSeries(
     paged: PagedState<NovelSeriesItem>,
@@ -164,8 +118,8 @@ internal fun SectionSeries(
         UserSeriesChooser(mangaTab) { mangaTab = it }
         if (!mangaTab) {
             PagedUserColumn(
-                paged = paged,
-                emptyTextRes = R.string.user_empty_series,
+                paged = paged.collectAsPagedUiState(),
+                emptyTextRes = Res.string.user_empty_series,
                 onRetry = onRetry,
                 onLoadMore = onLoadMore,
                 itemKey = { _, series -> series.id },
@@ -190,8 +144,8 @@ internal fun SectionSeries(
             }
         } else {
             PagedUserColumn(
-                paged = mangaPaged,
-                emptyTextRes = R.string.user_empty_manga_series,
+                paged = mangaPaged.collectAsPagedUiState(),
+                emptyTextRes = Res.string.user_empty_manga_series,
                 onRetry = onRetryManga,
                 onLoadMore = onLoadMoreManga,
                 itemKey = { _, series -> series.id },
@@ -225,8 +179,8 @@ internal fun SectionRelatedUsers(
     onLoadMore: () -> Unit,
 ) {
     PagedUserColumn(
-        paged = paged,
-        emptyTextRes = R.string.user_empty_related,
+        paged = paged.collectAsPagedUiState(),
+        emptyTextRes = Res.string.user_empty_related,
         onRetry = onRetry,
         onLoadMore = onLoadMore,
         itemKey = { index, preview -> "related_user_${preview.user?.id}_$index" },
@@ -239,4 +193,3 @@ internal fun SectionRelatedUsers(
         )
     }
 }
-

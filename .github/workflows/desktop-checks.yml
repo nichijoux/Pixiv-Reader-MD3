@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - 'multiplatform/**'
+      - 'compose_stability.conf'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
       - 'lib/pixivapi/**'
       - 'core/**'
       - 'feature/**'
@@ -54,7 +57,11 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"
           bash gradlew -p multiplatform -PandroidTarget=true -PverifyPortable=true \
-            checkModuleDependencies :sharedApp:assembleAndroidMain :core:design:testAndroidHostTest :core:domain:compileKotlinJs --console=plain
+            checkModuleDependencies :core:components:compileCommonMainKotlinMetadata :core:models:compileCommonMainKotlinMetadata \
+            :core:labels:compileCommonMainKotlinMetadata :core:readerui:compileCommonMainKotlinMetadata :core:libraryui:compileCommonMainKotlinMetadata :core:browseui:compileCommonMainKotlinMetadata \
+            :sharedApp:assembleAndroidMain :core:models:testAndroidHostTest \
+            :core:readerui:testAndroidHostTest :core:libraryui:testAndroidHostTest :core:browseui:testAndroidHostTest \
+            :core:components:testAndroidHostTest :core:design:testAndroidHostTest :core:domain:compileKotlinJs --console=plain
 
   native:
     strategy:

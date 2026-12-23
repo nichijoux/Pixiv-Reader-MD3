@@ -1,0 +1,90 @@
+package com.pixiv.reader.core.ui.component.grid
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import com.pixiv.reader.core.ui.component.feedback.EmptyBox
+import com.pixiv.reader.core.ui.component.list.DEFAULT_GRID_PREFETCH_DISTANCE
+import com.pixiv.reader.core.ui.component.list.LazyStaggeredGridPrefetchEffect
+import com.pixiv.reader.core.ui.component.list.PagedUiState
+import com.pixiv.reader.core.ui.component.list.ScrollToTopEffect
+import com.pixiv.reader.core.ui.component.list.loadMoreFooter
+import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.shared.design.localizedString as stringResource
+import com.pixiv.reader.shared.resources.*
+
+/** 手机与平板共用滚动、预取和尾部重试。宿主只提供列表快照、稳定键和卡片。 */
+@Composable
+fun <T> PagedWaterfallGrid(
+    page: PagedUiState<T>,
+    key: (T) -> Any,
+    columns: StaggeredGridCells,
+    contentPadding: PaddingValues,
+    onLoadMore: () -> Unit,
+    modifier: Modifier = Modifier,
+    state: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
+    contentType: (T) -> Any? = { null },
+    verticalSpacing: Dp = Spacing.sm,
+    prefetchDistance: Int = DEFAULT_GRID_PREFETCH_DISTANCE,
+    scrollToTopKey: Int = 0,
+    pinchEnabled: Boolean = false,
+    filteredCount: Int = 0,
+    header: (@Composable () -> Unit)? = null,
+    itemContent: @Composable (T) -> Unit,
+) {
+    ScrollToTopEffect(scrollToTopKey) { state.animateScrollToItem(0) }
+    LazyStaggeredGridPrefetchEffect(
+        state = state,
+        itemCount = page.items.size,
+        hasMore = page.hasMore,
+        isLoadingMore = page.isLoadingMore,
+        error = page.error,
+        onLoadMore = onLoadMore,
+        headerCount = if (header != null) 1 else 0,
+        prefetchDistance = prefetchDistance,
+    )
+    LazyVerticalStaggeredGrid(
+        state = state,
+        columns = columns,
+        modifier = modifier.fillMaxSize().pinchToToggleCompactCard(pinchEnabled),
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalItemSpacing = verticalSpacing,
+    ) {
+        if (header != null) {
+            item(span = StaggeredGridItemSpan.FullLine, key = "grid_header", contentType = "header") {
+                header()
+            }
+        }
+        if (page.items.isEmpty() && filteredCount > 0 && !page.isLoadingMore) {
+            item(span = StaggeredGridItemSpan.FullLine, key = "filtered_empty", contentType = "empty") {
+                EmptyBox(
+                    text = stringResource(Res.string.content_filtered_empty),
+                    hint = stringResource(Res.string.content_filtered_count_hint, filteredCount),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = Spacing.xl),
+                )
+            }
+        }
+        items(page.items, key = key, contentType = contentType) { itemContent(it) }
+        loadMoreFooter(
+            hasMore = page.hasMore,
+            isLoadingMore = page.isLoadingMore,
+            onLoadMore = onLoadMore,
+            span = StaggeredGridItemSpan.FullLine,
+            error = page.error,
+        )
+    }
+}

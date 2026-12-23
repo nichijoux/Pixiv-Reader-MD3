@@ -6,7 +6,7 @@
 
 **[English](./README-en.md) | 简体中文**
 
-[Windows 与 Linux 桌面测试版](./multiplatform/README.md) 复用平板布局，可独立构建和运行，与 Android 一起发布到 GitHub Releases。下方功能表适用于 Android。
+Android、Windows 和 Linux 共用 Compose Multiplatform 界面。[桌面测试版](./multiplatform/README.md) 沿用 Android 平板布局，独立构建，与 APK 一起发布到 GitHub Releases。下方功能表适用于 Android。
 
 > 🌐 **在线发布页**：<https://nichijoux.github.io/Pixiv-Reader-MD3/> —— APK 下载、安装方法与多端界面预览。
 
@@ -43,7 +43,7 @@
 | 层 | 选型 |
 |---|---|
 | 语言 | Kotlin 2.4 |
-| UI | Jetpack Compose（Material 3 Expressive） |
+| UI | Jetpack Compose、Compose Multiplatform（Material 3 Expressive） |
 | 架构 | 单 Activity + Compose Navigation（类型安全路由），MVVM |
 | DI | Hilt |
 | 数据 | Room（v10）、DataStore（启动偏好与 JSON 备份快照）、MMKV（多账号会话） |
@@ -52,7 +52,9 @@
 | 解析 | jsoup、PDFBox（PDF 导出）、Kotlin 简繁转换（BYVoid/OpenCC 官方词典） |
 | 图片 / 交互 | Coil（自动 Referer 与镜像重写）、Telephoto（相册级缩放）、Reveal（实景聚光灯引导） |
 
-各 Feature 独立声明依赖，禁止相互引用。`core/data` 的业务仓库协调网络、Room 和缓存，`core/detail` 复用插画和小说详情状态，`core/download` 负责下载调度与账号归属保护，`core/novel` 承载小说解析与文档模型，`core/datastore` 管理偏好与备份快照。通用分页和消息状态位于 `core/ui/state`，评论和排行组件分别位于 `core/comment` 和 `core/ranking`；`app` 层装配类型安全导航、应用锁、桌面小组件与自动壁纸。
+各功能模块独立声明依赖，禁止相互引用。Android 的 `core/data`、`core/detail`、`core/download` 分别负责业务仓库、详情状态和下载调度，`core/novel` 负责文档解析，`core/datastore` 管理偏好与备份。`core/ui`、`core/comment` 和 `core/ranking` 把共享界面接到 Android 的状态、图片加载和原生输入。`app` 装配导航、应用锁、桌面小组件与自动壁纸。
+
+Android 和桌面工程直接编译同一套[六个共享模块](./multiplatform/README.md#三端共用的源码)。`models`、`labels` 提供模型与多语言文案，`components` 提供主题、自适应导航、卡片和弹窗。`browseui`、`libraryui`、`readerui` 分别承载浏览、个人中心与设置、阅读器等业务界面。Android 保留原有 Activity、ViewModel、账号、存储与后台任务。
 
 ## 构建
 
@@ -73,15 +75,19 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 # 单独构建 armeabi-v7a 的 Debug APK
 .\gradlew.bat :app:assembleDebug -Pv7aOnly=true --console=plain
 
-# 单测（改动涉及模块时）
-.\gradlew.bat testDebugUnitTest --console=plain
+# Android 单测及共享模块宿主测试
+.\gradlew.bat testDebugUnitTest :core:models:testAndroidHostTest :core:components:testAndroidHostTest `
+    :core:browseui:testAndroidHostTest :core:libraryui:testAndroidHostTest :core:readerui:testAndroidHostTest --console=plain
 
 # 源码检查和 Android Lint
-python scripts/check_android_sources.py
+python -B scripts/check_android_sources.py
+python -B scripts/check_android_compat.py
+python -B scripts/check_multiplatform_sources.py
 .\gradlew.bat lintDebug --continue --max-workers=3
 
-# Room 迁移与阅读器测试，需连接设备或启动模拟器
-.\gradlew.bat :core:database:connectedDebugAndroidTest :feature:reader:connectedDebugAndroidTest
+# 使用测试设备或模拟器验证界面、导航和 Room 迁移
+.\gradlew.bat :app:connectedDebugAndroidTest :core:database:connectedDebugAndroidTest `
+    :feature:discover:connectedDebugAndroidTest :feature:reader:connectedDebugAndroidTest :feature:user:connectedDebugAndroidTest
 ```
 
 `build-logic` 中的约定插件统一配置 Android 库、Compose、Hilt 和功能模块。拉取请求会运行质量检查，并校验 `core/database/schemas` 中的 Room 结构快照。

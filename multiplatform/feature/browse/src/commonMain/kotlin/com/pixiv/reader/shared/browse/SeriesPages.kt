@@ -1,24 +1,21 @@
 package com.pixiv.reader.shared.browse
 
-import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
-import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.ui.component.card.SeriesCardData
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
-import com.pixiv.reader.core.ui.component.list.PagedFeedLayout
+import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
+import com.pixiv.reader.core.ui.component.feedback.NotificationType
+import com.pixiv.reader.core.ui.component.layout.AdaptiveBackPage
 import com.pixiv.reader.feature.manga.MangaSeriesHeader
-import com.pixiv.reader.feature.watchlist.NovelWatchlistList
+import com.pixiv.reader.feature.manga.MangaSeriesScaffold
+import com.pixiv.reader.feature.novel.ui.NovelWatchlistFeed
 import com.pixiv.reader.feature.watchlist.WatchlistLayout
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.flow.MutableStateFlow
 
 @Composable
 internal fun enrichedSeries(items: List<Work>, novels: Boolean): List<Work> {
@@ -46,13 +43,8 @@ internal fun enrichedSeries(items: List<Work>, novels: Boolean): List<Work> {
 @Composable
 internal fun WatchlistScreen(state: BrowseState) {
     val app = LocalApp.current
-    Scaffold(
-        topBar = { BackTopAppBar(title = stringResource(Res.string.watchlist_title), onBack = app.back) },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { padding ->
-        AdaptiveContentBox(modifier = Modifier.padding(padding)) {
-            WatchlistContent(state, state.query, false)
-        }
+    AdaptiveBackPage(stringResource(Res.string.watchlist_title), app.back) {
+        WatchlistContent(state, state.query, false)
     }
 }
 
@@ -81,9 +73,18 @@ internal fun WatchlistContent(state: BrowseState, query: Query, inNovelTab: Bool
         }
     }
     if (inNovelTab) {
-        PagedFeedLayout(content, stringResource(Res.string.novel_watchlist_empty), page.retry) {
-            NovelWatchlistList(it, { series -> series.id }, card, app.actions::novelCount, page.more, open)
-        }
+        NovelWatchlistFeed(
+            page = content,
+            key = { it.id },
+            data = card,
+            formatCharacters = app.actions::novelCount,
+            isRefreshing = page.refreshing,
+            onRefresh = { if (!page.refreshing) state.results(query).refresh++ },
+            onRetry = page.retry,
+            onLoadMore = page.more,
+            onOpen = open,
+            onOpenAuthor = { if (it.creator.id > 0) app.openDetail(it.creator.id, Kind.USER) },
+        )
     } else {
         WatchlistLayout(
             manga = manga,
@@ -120,12 +121,8 @@ internal fun WatchlistContent(state: BrowseState, query: Query, inNovelTab: Bool
 @Composable
 internal fun MangaSeriesScreen(state: BrowseState) {
     val app = LocalApp.current
-    Scaffold(
-        topBar = { BackTopAppBar(title = stringResource(Res.string.manga_series_title), onBack = app.back) },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { padding ->
-        FeedList(state.query, state.results(state.query), null, { app.navigate(Destination.Detail(it)) },
-            Modifier.padding(padding))
+    MangaSeriesScaffold(onBack = app.back) { modifier ->
+        FeedList(state.query, state.results(state.query), null, { app.navigate(Destination.Detail(it)) }, modifier)
     }
 }
 

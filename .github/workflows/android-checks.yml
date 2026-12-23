@@ -40,7 +40,10 @@ jobs:
             python3 -B scripts/sync_opencc.py --check
           fi
       - name: Compile and test
-        run: bash gradlew checkModuleDependencies :app:compileDebugKotlin testDebugUnitTest --console=plain
+        run: |
+          bash gradlew checkModuleDependencies :app:compileDebugKotlin testDebugUnitTest \
+            :core:models:testAndroidHostTest :core:components:testAndroidHostTest \
+            :core:readerui:testAndroidHostTest :core:libraryui:testAndroidHostTest :core:browseui:testAndroidHostTest --console=plain
       - name: Check Room schemas
         run: |
           bash gradlew :core:database:kspDebugKotlin --rerun

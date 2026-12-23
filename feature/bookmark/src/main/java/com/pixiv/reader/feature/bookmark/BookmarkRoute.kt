@@ -1,35 +1,15 @@
 package com.pixiv.reader.feature.bookmark
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,21 +23,13 @@ import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
-import com.pixiv.reader.core.ui.component.input.ConfirmDialog
-import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
-import com.pixiv.reader.core.ui.component.layout.WorkDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
-import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.core.ui.component.list.PagedFeed
-import com.pixiv.reader.core.ui.component.list.animateFeedItem
-import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.ui.theme.Spacing
-import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BookmarkRoute(
     onBack: () -> Unit,
@@ -109,154 +81,104 @@ fun BookmarkRoute(
     LaunchedEffect(type, restrict, selectedTag) {
         if (selectionMode) exitSelection()
     }
-    BackHandler(enabled = selectionMode, onBack = ::exitSelection)
 
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
-    Scaffold(
-        topBar = {
-            BookmarkTopBar(
-                onBack = detailPaneBackAction(detail.selected) {
-                    if (selectionMode) exitSelection() else onBack()
-                },
-                hasVisible = visibleIds.isNotEmpty(),
-                selectionMode = selectionMode,
-                onToggle = {
-                    if (selectionMode) exitSelection() else {
-                        detail.close()
-                        selectionMode = true
-                    }
-                },
-            )
-        },
-        snackbarHost = {
-            NotificationHost(notificationHostState, modifier = Modifier.navigationBarsPadding())
-        },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        modifier = Modifier.fillMaxSize(),
-    ) { padding ->
-        WorkDetailOverlay(
-            state = detail,
-            onOpenIllust = onOpenIllust,
-            onOpenNovel = onOpenNovel,
-            detailPane = detailPane,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-        ) { openIllust, openNovel ->
-            Column(modifier = Modifier.fillMaxSize()) {
-                val scope = rememberCoroutineScope()
-                val pagerState = rememberPagerState(
-                    initialPage = BookmarkType.entries.indexOf(type).coerceAtLeast(0),
-                    pageCount = { BookmarkType.entries.size },
-                )
-                LaunchedEffect(pagerState.currentPage) {
-                    val page = pagerState.currentPage
-                    if (page in BookmarkType.entries.indices) {
-                        viewModel.selectType(BookmarkType.entries[page])
-                    }
-                }
-                val isSelecting = selectionMode
-                // 正常浏览为「一级分类分段 + 二级筛选条」；进入多选时原地切换为批量操作栏，避免四层顶栏堆叠与误切分页。
-                AnimatedContent(
-                    targetState = isSelecting,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "bookmarkHeaderMode",
-                ) { selecting ->
-                    if (selecting) {
-                        val activeSelected = selectedIds.intersect(visibleIds)
-                        val allSelected = visibleIds.isNotEmpty() && activeSelected.size == visibleIds.size
-                        SelectionBatchBar(
-                            selectedCount = activeSelected.size,
-                            allSelected = allSelected,
-                            onToggleSelectAll = {
-                                selectedIds = if (allSelected) emptySet() else visibleIds
-                            },
-                            onDownload = if (type == BookmarkType.ILLUST) {
-                                {
-                                    viewModel.downloadSelectedIllusts(activeSelected)
-                                    exitSelection()
-                                }
-                            } else {
-                                null
-                            },
-                            onEditBookmarks = {
-                                batchEditRestrict = restrict.apiValue
-                                batchEditTags = emptyList()
-                                batchExtraTags = emptyList()
-                                batchEditOpen = true
-                            },
-                            onRemoveBookmarks = {
-                                batchRemoveConfirm = true
-                            },
-                            onExit = ::exitSelection,
-                        )
+    BookmarkScreen(
+        detail = detail,
+        selecting = selectionMode,
+        hasVisible = visibleIds.isNotEmpty(),
+        onSelectionChange = { if (it) selectionMode = true else exitSelection() },
+        onBack = onBack,
+        onOpenIllust = onOpenIllust,
+        onOpenNovel = onOpenNovel,
+        notifications = { NotificationHost(notificationHostState, modifier = it) },
+        detailPane = detailPane,
+    ) { openIllust, openNovel ->
+        BookmarkPages(
+            type = type,
+            onSelectType = viewModel::selectType,
+            selecting = selectionMode,
+            restrict = restrict,
+            onSelectRestrict = viewModel::selectRestrict,
+            tags = remember(tags) { tags.map { it.name } },
+            selectedTag = selectedTag,
+            onSelectTag = viewModel::selectTag,
+            selectionBar = {
+                val activeSelected = selectedIds.intersect(visibleIds)
+                val allSelected = visibleIds.isNotEmpty() && activeSelected.size == visibleIds.size
+                SelectionBatchBar(
+                    selectedCount = activeSelected.size,
+                    allSelected = allSelected,
+                    onToggleSelectAll = {
+                        selectedIds = if (allSelected) emptySet() else visibleIds
+                    },
+                    onDownload = if (type == BookmarkType.ILLUST) {
+                        {
+                            viewModel.downloadSelectedIllusts(activeSelected)
+                            exitSelection()
+                        }
                     } else {
-                        BookmarkFilterHeader(
-                            selectedPage = pagerState.currentPage,
-                            onSelectPage = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-                            restrict = restrict,
-                            onSelectRestrict = viewModel::selectRestrict,
-                            tags = remember(tags) { tags.map { it.name } },
-                            selectedTag = selectedTag,
-                            onSelectTag = viewModel::selectTag,
-                        )
-                    }
-                }
-                HorizontalPager(
-                    state = pagerState,
-                    userScrollEnabled = !isSelecting,
-                    modifier = Modifier.weight(1f),
-                ) { page ->
-                    val tab = BookmarkType.entries[page]
-                    // 重试与触底分别绑定页面类型，预组合的相邻页不触发续页。
-                    when (tab) {
-                        BookmarkType.ILLUST -> BookmarkIllustList(
-                            paged = viewModel.illustPaged,
-                            selectedTag = selectedTag,
-                            onClearTag = { viewModel.selectTag(null) },
-                            onOpenIllust = openIllust,
-                            onOpenUser = onOpenUser,
-                            onToggleFavorite = viewModel::toggleIllustFavorite,
-                            onRetry = { viewModel.retry(tab) },
-                            onLoadMore = { viewModel.loadMore(tab) },
-                            isCurrentPage = tab == type,
-                            selectionMode = selectionMode && tab == type,
-                            selectedIds = selectedIds,
-                            onToggleSelect = { id ->
-                                selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
-                            },
-                        )
-                        BookmarkType.NOVEL -> BookmarkNovelList(
-                            paged = viewModel.novelPaged,
-                            selectedTag = selectedTag,
-                            onClearTag = { viewModel.selectTag(null) },
-                            onOpenNovel = openNovel,
-                            onOpenUser = onOpenUser,
-                            onOpenSeries = onOpenSeries,
-                            onToggleFavorite = viewModel::toggleNovelFavorite,
-                            onTagClick = onNovelSearchTag ?: onSearchTag,
-                            onRetry = { viewModel.retry(tab) },
-                            onLoadMore = { viewModel.loadMore(tab) },
-                            isCurrentPage = tab == type,
-                            selectionMode = selectionMode && tab == type,
-                            selectedIds = selectedIds,
-                            onToggleSelect = { id ->
-                                selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
-                            },
-                        )
-                    }
-                }
+                        null
+                    },
+                    onEditBookmarks = {
+                        batchEditRestrict = restrict.apiValue
+                        batchEditTags = emptyList()
+                        batchExtraTags = emptyList()
+                        batchEditOpen = true
+                    },
+                    onRemoveBookmarks = {
+                        batchRemoveConfirm = true
+                    },
+                    onExit = ::exitSelection,
+                )
+            },
+        ) { tab, current ->
+            // 重试与触底分别绑定页面类型，预组合的相邻页不触发续页。
+            when (tab) {
+                BookmarkType.ILLUST -> BookmarkIllustList(
+                    paged = viewModel.illustPaged,
+                    selectedTag = selectedTag,
+                    onClearTag = { viewModel.selectTag(null) },
+                    onOpenIllust = openIllust,
+                    onOpenUser = onOpenUser,
+                    onToggleFavorite = viewModel::toggleIllustFavorite,
+                    onRetry = { viewModel.retry(tab) },
+                    onLoadMore = { viewModel.loadMore(tab) },
+                    isCurrentPage = current,
+                    selectionMode = selectionMode && current,
+                    selectedIds = selectedIds,
+                    onToggleSelect = { id ->
+                        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                    },
+                )
+                BookmarkType.NOVEL -> BookmarkNovelList(
+                    paged = viewModel.novelPaged,
+                    selectedTag = selectedTag,
+                    onClearTag = { viewModel.selectTag(null) },
+                    onOpenNovel = openNovel,
+                    onOpenUser = onOpenUser,
+                    onOpenSeries = onOpenSeries,
+                    onToggleFavorite = viewModel::toggleNovelFavorite,
+                    onTagClick = onNovelSearchTag ?: onSearchTag,
+                    onRetry = { viewModel.retry(tab) },
+                    onLoadMore = { viewModel.loadMore(tab) },
+                    isCurrentPage = current,
+                    selectionMode = selectionMode && current,
+                    selectedIds = selectedIds,
+                    onToggleSelect = { id ->
+                        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                    },
+                )
             }
         }
     }
 
     val activeBatchTargets = selectedIds.intersect(visibleIds)
     if (batchRemoveConfirm) {
-        ConfirmDialog(
-            title = stringResource(R.string.bookmark_batch_remove_title),
-            message = stringResource(R.string.bookmark_batch_remove_message, activeBatchTargets.size),
-            confirmText = stringResource(R.string.bookmark_batch_remove_confirm),
-            variant = ConfirmDialogVariant.DANGER,
+        RemoveBookmarksDialog(
+            count = activeBatchTargets.size,
             onConfirm = {
                 batchRemoveConfirm = false
                 viewModel.batchUnbookmark(type, activeBatchTargets, ::exitSelection)
@@ -365,8 +287,6 @@ private fun BookmarkNovelList(
     selectedIds: Set<Long> = emptySet(),
     onToggleSelect: ((Long) -> Unit)? = null,
 ) {
-    // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
-    val motionScheme = MaterialTheme.motionScheme
     val contentFilter = LocalContentFilter.current
     PagedFeed(
         paged = paged,
@@ -380,57 +300,23 @@ private fun BookmarkNovelList(
         val visible = remember(state.items, contentFilter) {
             if (contentFilter.isActive) state.items.filter { contentFilter.accepts(it) } else state.items
         }
-        if (visible.isEmpty()) {
-            if (state.hasMore && isCurrentPage) {
-                com.pixiv.reader.core.ui.component.list.LoadMoreItem(
-                    isLoadingMore = state.isLoadingMore,
-                    onLoadMore = onLoadMore,
-                    error = state.error,
-                    itemCount = state.items.size,
-                    autoContinueWhenEmpty = true,
-                )
-            } else {
-                com.pixiv.reader.core.ui.component.feedback.EmptyBox(
-                    stringResource(com.pixiv.reader.core.ui.R.string.content_filtered_empty),
-                )
-            }
-            return@PagedFeed
-        }
-        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-        com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect(
-            state = listState,
-            itemCount = visible.size,
-            hasMore = isCurrentPage && state.hasMore,
-            isLoadingMore = state.isLoadingMore,
-            error = state.error,
+        BookmarkNovelItems(
+            state = state.copy(items = visible, hasMore = isCurrentPage && state.hasMore),
+            rawCount = state.items.size,
+            key = { it.id },
             onLoadMore = onLoadMore,
-        )
-        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl + navBarBottom),
-            verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-        ) {
-            items(visible, key = { it.id }) { novel ->
-                NovelCard(
-                    novel = novel.toCardData(),
-                    onClick = { onOpenNovel(novel.id) },
-                    onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
-                    onToggleFavorite = { fav -> onToggleFavorite(novel.id, fav) },
-                    onTagClick = onTagClick,
-                    onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
-                    modifier = animateFeedItem(Modifier, motionScheme),
-                    selectionMode = selectionMode,
-                    selected = novel.id in selectedIds,
-                    onToggleSelect = onToggleSelect?.let { toggle -> { toggle(novel.id) } },
-                )
-            }
-            loadMoreFooter(
-                hasMore = isCurrentPage && state.hasMore,
-                isLoadingMore = state.isLoadingMore,
-                onLoadMore = onLoadMore,
-                error = state.error,
+        ) { novel, modifier ->
+            NovelCard(
+                novel = novel.toCardData(),
+                onClick = { onOpenNovel(novel.id) },
+                onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
+                onToggleFavorite = { fav -> onToggleFavorite(novel.id, fav) },
+                onTagClick = onTagClick,
+                onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
+                modifier = modifier,
+                selectionMode = selectionMode,
+                selected = novel.id in selectedIds,
+                onToggleSelect = onToggleSelect?.let { toggle -> { toggle(novel.id) } },
             )
         }
     }

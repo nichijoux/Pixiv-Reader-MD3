@@ -2,15 +2,14 @@ package com.pixiv.reader.shared.browse
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.ui.WindowSizeClass
@@ -18,15 +17,16 @@ import com.pixiv.reader.core.database.entity.ExportFormat
 import com.pixiv.reader.core.ui.component.detail.*
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.ui.component.layout.*
+import com.pixiv.reader.core.ui.component.layout.DetailPageScaffold
 import com.pixiv.reader.core.ui.theme.*
 import com.pixiv.reader.feature.illust.IllustActionBar
 import com.pixiv.reader.feature.illust.IllustTitleBar
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
+import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun IllustrationDetail(
@@ -64,7 +64,6 @@ internal fun IllustrationDetail(
     val grid = rememberLazyStaggeredGridState()
     val panel = remember(work.key) { BottomBarPanelState() }
     val controller = rememberBottomBarAutoHideController()
-    val style = LocalBottomNavBarStyle.current
     val favoriteScale = rememberFavoriteBounceScale(work.id, work.bookmarked)
     var expanded by remember(work.key) { mutableStateOf(false) }
     val reverse = ViewerPage(work, pager.currentPage, count).image(false)
@@ -95,7 +94,7 @@ internal fun IllustrationDetail(
             app.message(Res.string.desktop_queue_added)
         }
     }
-    val body: @Composable () -> Unit = {
+    val body: @Composable (Dp) -> Unit = { detailPadding ->
         if (!loaded && !hasPager) IllustDetailSkeleton() else {
             IllustDetailGrid(
                 currentIllustId = work.id,
@@ -113,7 +112,7 @@ internal fun IllustrationDetail(
                 onLoadMoreRelated = { scope.launch { related.load(true) } },
                 onRetryRelated = { scope.launch { related.load(state.cursor != null) } },
                 gridState = grid,
-                bottomContentPadding = if (inline) 0.dp else Spacing.lg + computeDetailActionBarBottomPadding(style),
+                bottomContentPadding = detailPadding,
                 modifier = Modifier.fillMaxSize(),
                 pager = {
                     val display = LocalIllustDisplayConfig.current
@@ -125,36 +124,34 @@ internal fun IllustrationDetail(
                     val fallback = if (work.width > 0 && work.height > 0) work.width.toFloat() / work.height else 1.5f
                     IllustPagerFrame(
                         illustId = work.id,
-                        currentPage = index,
-                        pageCount = count,
+                        pager = pager,
                         effectiveRatio = ratio ?: fallback,
                         containerColor = if (ratio == null) MaterialTheme.colorScheme.surface else Color.Black,
                         placeholderOnly = !loaded,
-                        showLoading = false,
                         strings = strings,
                         onOpenViewer = openViewer,
                         onDoubleTapFavorite = if (display.doubleTapBookmark) ({
                             if (!work.bookmarked && !app.busy(work.key)) bookmark()
                         }) else null,
-                    ) {
-                        if (!loaded) {
+                        pagerModifier = Modifier.contextMenu(loaded && !animated) { menu.actions = work },
+                        placeholder = {
                             PixivImage(work.cover, Modifier.fillMaxSize(), work.title, ContentScale.Fit, transparent = true)
-                        } else if (animated) {
-                            AnimatedWork(work, playing = true, modifier = Modifier.fillMaxSize())
+                        },
+                    ) { page, _ ->
+                        if (animated) {
+                            AnimatedWork(work, playing = true, modifier = Modifier.fillMaxSize(), inViewer = false)
                         } else {
-                            HorizontalPager(pager, Modifier.fillMaxSize().contextMenu(loaded) { menu.actions = work }, beyondViewportPageCount = 1) { page ->
-                                val url = ViewerPage(work, page, count).image(original)
-                                val preview = page == 0 && url != work.cover && work.cover != null && url !in ratios
-                                Box(Modifier.fillMaxSize()) {
-                                    if (preview) PixivImage(work.cover, Modifier.fillMaxSize(), null, ContentScale.Fit, transparent = true)
-                                    PixivImage(
-                                        url, Modifier.fillMaxSize(), work.title, ContentScale.Fit,
-                                        showProgress = !preview, transparent = true,
-                                        onLoaded = { width, height ->
-                                            if (url != null && width > 0 && height > 0) ratios[url] = width.toFloat() / height
-                                        },
-                                    )
-                                }
+                            val url = ViewerPage(work, page, count).image(original)
+                            val preview = page == 0 && url != work.cover && work.cover != null && url !in ratios
+                            Box(Modifier.fillMaxSize()) {
+                                if (preview) PixivImage(work.cover, Modifier.fillMaxSize(), null, ContentScale.Fit, transparent = true)
+                                PixivImage(
+                                    url, Modifier.fillMaxSize(), work.title, ContentScale.Fit,
+                                    showProgress = !preview, transparent = true,
+                                    onLoaded = { width, height ->
+                                        if (url != null && width > 0 && height > 0) ratios[url] = width.toFloat() / height
+                                    },
+                                )
                             }
                         }
                     }
@@ -207,10 +204,11 @@ internal fun IllustrationDetail(
         }
     }
     if (inline) {
-        body()
+        body(0.dp)
         return
     }
-    Scaffold(
+    DetailPageScaffold(
+        connection = controller.connection,
         topBar = {
             IllustTitleBar(
                 onBack = back,
@@ -223,55 +221,52 @@ internal fun IllustrationDetail(
                 isAnimated = animated,
                 isBookmarked = work.bookmarked,
                 reverseImageUrl = reverse,
-                onDownload = ::download,
+                onDownload = { download(it.export) },
                 onToggleBookmark = bookmark,
                 onOpenBookmarkSettings = onBookmarkOptions,
             )
         },
-        contentWindowInsets = WindowInsets.statusBars,
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).nestedScroll(controller.connection)) {
-            AdaptiveContentBox { body() }
-            if (loaded) IllustActionBar(
-                isBookmarked = work.bookmarked,
-                isBookmarking = app.busy(work.key),
-                isPrivateBookmark = app.privateBookmark(work),
-                favoriteScale = favoriteScale,
-                seriesId = series,
-                seriesWatchlistState = watching,
-                pageCount = count,
-                currentPage = pager.currentPage,
-                isAnimated = animated,
-                reverseImageUrl = reverse,
-                panelState = panel,
-                visible = controller.isVisible,
-                quickActionsEnabled = !pager.isScrollInProgress && !expanded,
-                onSelectPage = { page ->
-                    pager.requestScrollToPage(page)
-                    grid.requestScrollToItem(0)
-                },
-                onFullscreen = { openViewer(pager.currentPage) },
-                onOpenBookmarkSettings = onBookmarkOptions,
-                onToggleBookmark = bookmark,
-                onToggleWatchlist = {
-                    if (series != null && !watching.inFlight) {
-                        val before = watching
-                        watching = if (before.isOn) ToggleUiState.TURNING_OFF else ToggleUiState.TURNING_ON
-                        app.runTask {
-                            try {
-                                app.catalog.watch(series, false, !before.isOn)
-                                watching = ToggleUiState.from(!before.isOn)
-                            } catch (error: Exception) {
-                                watching = before
-                                throw error
-                            }
+    ) { detailPadding ->
+        AdaptiveContentBox { body(detailPadding) }
+        if (loaded) IllustActionBar(
+            isBookmarked = work.bookmarked,
+            isBookmarking = app.busy(work.key),
+            isPrivateBookmark = app.privateBookmark(work),
+            favoriteScale = favoriteScale,
+            seriesId = series,
+            seriesWatchlistState = watching,
+            pageCount = count,
+            currentPage = pager.currentPage,
+            isAnimated = animated,
+            reverseImageUrl = reverse,
+            panelState = panel,
+            visible = controller.isVisible,
+            quickActionsEnabled = !pager.isScrollInProgress && !expanded,
+            onSelectPage = { page ->
+                pager.requestScrollToPage(page)
+                grid.requestScrollToItem(0)
+            },
+            onFullscreen = { openViewer(pager.currentPage) },
+            onOpenBookmarkSettings = onBookmarkOptions,
+            onToggleBookmark = bookmark,
+            onToggleWatchlist = {
+                if (series != null && !watching.inFlight) {
+                    val before = watching
+                    watching = if (before.isOn) ToggleUiState.TURNING_OFF else ToggleUiState.TURNING_ON
+                    app.runTask {
+                        try {
+                            app.catalog.watch(series, false, !before.isOn)
+                            watching = ToggleUiState.from(!before.isOn)
+                        } catch (error: Exception) {
+                            watching = before
+                            throw error
                         }
                     }
-                },
-                onDownload = ::download,
-                onOpenComments = onComments,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
+                }
+            },
+            onDownload = { download(it.export) },
+            onOpenComments = onComments,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 }

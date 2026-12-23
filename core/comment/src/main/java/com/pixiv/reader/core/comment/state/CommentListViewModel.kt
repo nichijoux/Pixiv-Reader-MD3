@@ -104,14 +104,14 @@ class CommentListViewModel @Inject constructor(
 
     val sortedComments: StateFlow<List<Comment>> =
         combine(filteredComments, _sortOrder, _showFilteredComments) { (all, visible), order, showAll ->
-            sortCommentsForDisplay(if (showAll) all else visible, order)
+            sortCommentsForDisplay(if (showAll) all else visible, order, Comment::date)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val filteredCount: StateFlow<Int> = filteredComments
         .map { (all, visible) -> all.size - visible.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    private val replyLoads = CommentReplies(viewModelScope)
+    private val replyLoads = CommentReplies<Comment>(viewModelScope)
     val replies: StateFlow<Map<Long, List<Comment>>> =
         combine(replyLoads.items, commentFilter, _showFilteredComments) { map, shouldFilter, showAll ->
             if (showAll) map else map.mapValues { (_, list) -> list.filterNot(shouldFilter) }

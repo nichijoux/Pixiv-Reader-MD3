@@ -1,25 +1,13 @@
 package com.pixiv.reader.feature.follow.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
-import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -31,26 +19,18 @@ import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
 import com.pixiv.reader.core.detail.state.IllustViewModel
 import com.pixiv.reader.core.detail.state.NovelViewModel
-import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
-import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.feature.follow.R
 import com.pixiv.reader.feature.follow.data.FollowType
 import com.pixiv.reader.feature.follow.state.FollowViewModel
-import kotlinx.coroutines.launch
-
-/** 顺序即 HorizontalPager 页序。 */
-private val TYPE_TABS = listOf(FollowType.ALL, FollowType.NOVEL, FollowType.ILLUST)
 
 /**
  * 手机/平板统一左右结构：左列用户侧栏固定，右列三段页签 + 详情 pane。
  * 小说/系列 pane 由 app 组合根经槽位注入。
  * 本页无 Scaffold/TopAppBar，pane 侧需自行 statusBarsPadding，才能与其它宿主「pane 从顶栏下方起步」对齐。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FollowRoute(
     reselectKey: Int = 0,
@@ -145,159 +125,111 @@ fun FollowRoute(
         FollowType.ILLUST to illustItems,
     )
 
-    Row(modifier = Modifier.fillMaxSize()) {
-        FollowUserColumn(
-            users = remember(users) { users.mapNotNull { it.user }.distinctBy { it.id } },
-            id = { it.id },
-            name = { it.name.orEmpty() },
-            avatar = { it.profile_image_urls?.best() },
-            selectedUserId = selectedUserId,
-            followRestrict = followRestrict,
-            isLoadingUsers = usersLoading,
-            windowClass = windowClass,
-            onSelectUser = viewModel::selectUser,
-            onToggleFollowRestrict = viewModel::toggleFollowRestrict,
-            onLoadMoreUsers = viewModel::loadMoreUsers,
-        )
-
-        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-            ListDetailOverlay(
-                selected = selectedNovelId ?: selectedIllustId ?: selectedSeriesId,
-                onClose = closePane,
-                // 返回键沿 pane 互跳链逐级回退，栈空才关闭
-                onBack = popPaneOrClose,
-                modifier = Modifier.fillMaxSize(),
-                // 保底 240dp = 瀑布流单列宽度下限，竖屏窄平板（内容区 ~716dp）仍可启用 pane
-                minListWidth = 240.dp,
-                listContent = { listMax, detailPaneEnabled ->
-                    // ListDetailOverlay 左移量按「内容居中」推算，需限宽居中才能让 pane 打开后紧邻用户列
-                    AdaptiveContentBox(maxWidth = listMax) {
-                        val pagerState = rememberPagerState(pageCount = { TYPE_TABS.size })
-                        val scope = rememberCoroutineScope()
-                        val selectedIndex = pagerState.currentPage.coerceIn(0, TYPE_TABS.lastIndex)
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.surface),
-                        ) {
-                            PrimaryTabRow(
-                                selectedTabIndex = selectedIndex,
-                                modifier = Modifier.statusBarsPadding().heroReturnChrome(),
-                                containerColor = MaterialTheme.colorScheme.surface,
-                            ) {
-                                TYPE_TABS.forEachIndexed { index, type ->
-                                    Tab(
-                                        selected = selectedIndex == index,
-                                        onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                                        text = {
-                                            Text(stringResource(type.labelRes()))
-                                        },
-                                    )
-                                }
-                            }
-                            PullToRefreshBox(
-                                isRefreshing = isRefreshing,
-                                onRefresh = viewModel::pullRefresh,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                HorizontalPager(
-                                    state = pagerState,
-                                    modifier = Modifier.fillMaxSize(),
-                                ) { page ->
-                                    val type = TYPE_TABS.getOrNull(page) ?: FollowType.ALL
-                                    val pageHeroEnabled = LocalHeroMorphEnabled.current && page == selectedIndex
-                                    CompositionLocalProvider(LocalHeroMorphEnabled provides pageHeroEnabled) {
-                                        FollowFeed(
-                                            items = itemsByType.getValue(type),
-                                            isLoading = isLoading,
-                                            isLoadingMore = isLoadingMore,
-                                            // 只让当前页的尾项触发其自身来源分页。
-                                            hasMore = page == selectedIndex && type in feedTypesWithMore,
-                                            hasError = feedError,
-                                            windowClass = windowClass,
-                                            scrollToTopKey = reselectKey,
-                                            onSearchTag = onSearchTag,
-                                            onLoadMore = { viewModel.loadMoreFeed(type) },
-                                            onRetry = viewModel::retry,
-                                            // 列表点击开启新的右栏导航链，手机直接打开全屏详情。
-                                            onOpenIllust = { id ->
-                                                if (detailPaneEnabled) {
-                                                    paneHistory = emptyList(); selectPane(illustId = id)
-                                                } else onOpenIllust(id)
-                                            },
-                                            onOpenNovel = { id ->
-                                                if (detailPaneEnabled) {
-                                                    paneHistory = emptyList(); selectPane(novelId = id)
-                                                } else onOpenNovel(id)
-                                            },
-                                            onOpenUser = onOpenUser,
-                                            onOpenSeries = { id ->
-                                                if (detailPaneEnabled) {
-                                                    paneHistory = emptyList(); selectPane(seriesId = id)
-                                                } else onOpenSeries(id)
-                                            },
-                                            onToggleIllustFavorite = viewModel::toggleIllustFavorite,
-                                            onToggleNovelFavorite = viewModel::toggleNovelFavorite,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                detailPane = {
-                    // 退场滑出期间保留最后一次选中项，防止关闭瞬间内容消失变透明
-                    var lastNovelId by remember { mutableStateOf(selectedNovelId) }
-                    var lastSeriesId by remember { mutableStateOf(selectedSeriesId) }
-                    var lastIllustId by remember { mutableStateOf(selectedIllustId) }
-                    if (selectedNovelId != null || selectedSeriesId != null || selectedIllustId != null) {
-                        lastNovelId = selectedNovelId
-                        lastSeriesId = selectedSeriesId
-                        lastIllustId = selectedIllustId
-                    }
-                    // pane 侧在此统一避让顶部 inset，与其它宿主行为对齐（避免悬浮关闭钮顶入状态栏）
-                    Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                        when {
-                            lastNovelId != null -> novelDetailPane(
-                                lastNovelId,
-                                novelDetailVm,
-                                commentVm,
-                                { id ->
-                                    pushPaneHistory()
-                                    selectPane(seriesId = id)
-                                },
-                            )
-                            lastSeriesId != null -> seriesDetailPane(
-                                lastSeriesId,
-                                { id ->
-                                    pushPaneHistory()
-                                    selectPane(novelId = id)
-                                },
-                                { id ->
-                                    pushPaneHistory()
-                                    selectPane(seriesId = id)
-                                },
-                            )
-                            lastIllustId != null -> IllustDetailWithCommentsPane(
-                                selectedId = lastIllustId,
-                                placeholder = stringResource(R.string.follow_detail_placeholder),
-                                onOpenUser = onOpenUser,
-                                onOpenViewer = onOpenViewer,
-                                detailVm = illustDetailVm,
-                                commentVm = commentVm,
-                            )
-                        }
-                    }
-                },
+    ListDetailScaffold(
+        selected = selectedNovelId ?: selectedIllustId ?: selectedSeriesId,
+        onClose = closePane,
+        onBack = popPaneOrClose,
+        // 预留瀑布流单列宽度，保证窄平板竖屏也可打开右栏。
+        minListWidth = 240.dp,
+        leading = {
+            FollowUserColumn(
+                users = remember(users) { users.mapNotNull { it.user }.distinctBy { it.id } },
+                id = { it.id },
+                name = { it.name.orEmpty() },
+                avatar = { it.profile_image_urls?.best() },
+                selectedUserId = selectedUserId,
+                followRestrict = followRestrict,
+                isLoadingUsers = usersLoading,
+                windowClass = windowClass,
+                onSelectUser = viewModel::selectUser,
+                onToggleFollowRestrict = viewModel::toggleFollowRestrict,
+                onLoadMoreUsers = viewModel::loadMoreUsers,
             )
-        }
-    }
-}
-
-@Composable
-private fun FollowType.labelRes(): Int = when (this) {
-    FollowType.ALL -> R.string.follow_tab_all
-    FollowType.NOVEL -> R.string.follow_tab_novel
-    FollowType.ILLUST -> R.string.follow_tab_illust
+        },
+        listContent = { detailPaneEnabled ->
+            val pager = rememberPagerState { FollowType.entries.size }
+            FollowPages(
+                state = pager,
+                isRefreshing = isRefreshing,
+                onRefresh = viewModel::pullRefresh,
+            ) { type, current ->
+                FollowFeed(
+                    items = itemsByType.getValue(type),
+                    isLoading = isLoading,
+                    isLoadingMore = isLoadingMore,
+                    // 只让当前页的尾项触发其自身来源分页。
+                    hasMore = current && type in feedTypesWithMore,
+                    hasError = feedError,
+                    windowClass = windowClass,
+                    scrollToTopKey = reselectKey,
+                    onSearchTag = onSearchTag,
+                    onLoadMore = { viewModel.loadMoreFeed(type) },
+                    onRetry = viewModel::retry,
+                    // 列表点击开启新的右栏导航链，手机直接打开全屏详情。
+                    onOpenIllust = { id ->
+                        if (detailPaneEnabled) {
+                            paneHistory = emptyList(); selectPane(illustId = id)
+                        } else onOpenIllust(id)
+                    },
+                    onOpenNovel = { id ->
+                        if (detailPaneEnabled) {
+                            paneHistory = emptyList(); selectPane(novelId = id)
+                        } else onOpenNovel(id)
+                    },
+                    onOpenUser = onOpenUser,
+                    onOpenSeries = { id ->
+                        if (detailPaneEnabled) {
+                            paneHistory = emptyList(); selectPane(seriesId = id)
+                        } else onOpenSeries(id)
+                    },
+                    onToggleIllustFavorite = viewModel::toggleIllustFavorite,
+                    onToggleNovelFavorite = viewModel::toggleNovelFavorite,
+                )
+            }
+        },
+        detailPane = {
+            // 退场滑出期间保留最后一次选中项，防止关闭瞬间内容消失变透明
+            var lastNovelId by remember { mutableStateOf(selectedNovelId) }
+            var lastSeriesId by remember { mutableStateOf(selectedSeriesId) }
+            var lastIllustId by remember { mutableStateOf(selectedIllustId) }
+            if (selectedNovelId != null || selectedSeriesId != null || selectedIllustId != null) {
+                lastNovelId = selectedNovelId
+                lastSeriesId = selectedSeriesId
+                lastIllustId = selectedIllustId
+            }
+            // pane 侧在此统一避让顶部 inset，与其它宿主行为对齐（避免悬浮关闭钮顶入状态栏）
+            Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+                when {
+                    lastNovelId != null -> novelDetailPane(
+                        lastNovelId,
+                        novelDetailVm,
+                        commentVm,
+                        { id ->
+                            pushPaneHistory()
+                            selectPane(seriesId = id)
+                        },
+                    )
+                    lastSeriesId != null -> seriesDetailPane(
+                        lastSeriesId,
+                        { id ->
+                            pushPaneHistory()
+                            selectPane(novelId = id)
+                        },
+                        { id ->
+                            pushPaneHistory()
+                            selectPane(seriesId = id)
+                        },
+                    )
+                    lastIllustId != null -> IllustDetailWithCommentsPane(
+                        selectedId = lastIllustId,
+                        placeholder = stringResource(R.string.follow_detail_placeholder),
+                        onOpenUser = onOpenUser,
+                        onOpenViewer = onOpenViewer,
+                        detailVm = illustDetailVm,
+                        commentVm = commentVm,
+                    )
+                }
+            }
+        },
+    )
 }

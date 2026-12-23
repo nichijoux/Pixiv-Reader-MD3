@@ -1,46 +1,38 @@
 package com.pixiv.reader.shared.browse
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.*
-import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
-import com.pixiv.reader.feature.follow.ui.FollowUserColumn
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.sortedUsers
+import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
+import com.pixiv.reader.feature.follow.data.FollowType
+import com.pixiv.reader.feature.follow.ui.FollowPages
+import com.pixiv.reader.feature.follow.ui.FollowUserColumn
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun ColumnScope.FollowingFeed(state: BrowseState, onOpen: (Work) -> Unit) {
     val id = state.author?.id ?: 0L
-    val tabs = listOf(
-        Feed.ALL_FOLLOWING to Res.string.follow_tab_all,
-        (if (id == 0L) Feed.NOVEL_FOLLOWING else Feed.USER_NOVELS) to Res.string.follow_tab_novel,
-        (if (id == 0L) Feed.FOLLOWING else Feed.USER_WORKS) to Res.string.follow_tab_illust,
-    )
-    val initial = tabs.indexOfFirst { it.first == state.query.feed }.coerceAtLeast(0)
-    val pager = rememberPagerState(initialPage = initial) { tabs.size }
-    val scope = rememberCoroutineScope()
+    fun feed(type: FollowType) = when (type) {
+        FollowType.ALL -> Feed.ALL_FOLLOWING
+        FollowType.NOVEL -> if (id == 0L) Feed.NOVEL_FOLLOWING else Feed.USER_NOVELS
+        FollowType.ILLUST -> if (id == 0L) Feed.FOLLOWING else Feed.USER_WORKS
+    }
+    val initial = FollowType.entries.indexOfFirst { feed(it) == state.query.feed }.coerceAtLeast(0)
+    val pager = rememberPagerState(initialPage = initial) { FollowType.entries.size }
     LaunchedEffect(id, pager.currentPage) {
-        state.choose(Query(tabs[pager.currentPage].first, id = id))
+        state.choose(Query(feed(FollowType.entries[pager.currentPage]), id = id))
     }
-    PrimaryTabRow(selectedTabIndex = pager.currentPage, containerColor = MaterialTheme.colorScheme.surface) {
-        tabs.forEachIndexed { page, (_, label) ->
-            Tab(selected = page == pager.currentPage, text = { Text(stringResource(label)) },
-                onClick = { scope.launch { pager.animateScrollToPage(page) } })
-        }
-    }
-    HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f)) { index ->
-        val query = Query(tabs[index].first, id = id)
+    FollowPages(pager, Modifier.weight(1f)) { type, current ->
+        val query = Query(feed(type), id = id)
         FeedList(query, state.results(query), state.selection, onOpen, Modifier.fillMaxSize(),
-            empty = Res.string.follow_empty, following = true)
+            empty = Res.string.follow_empty, following = true, currentPage = current)
     }
 }
 

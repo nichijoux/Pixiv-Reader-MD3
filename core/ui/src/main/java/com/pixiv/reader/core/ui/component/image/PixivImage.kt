@@ -1,21 +1,12 @@
 
 package com.pixiv.reader.core.ui.component.image
 
-import com.pixiv.reader.core.ui.theme.Sizes
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BrokenImage
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
@@ -89,41 +80,3 @@ fun PixivImage(
 }
 
 private const val LOG_TAG = "PixivImage"
-
-@Composable
-private fun PixivImageErrorContent(
-    placeholder: Color,
-) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(placeholder),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Filled.BrokenImage,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            modifier = Modifier.size(Sizes.s28),
-        )
-    }
-}
-
-@Composable
-private fun PixivImageLoadingContent(
-    placeholder: Color,
-) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(placeholder),
-    ) {
-        LinearWavyProgressIndicator(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth(),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
-        )
-    }
-}

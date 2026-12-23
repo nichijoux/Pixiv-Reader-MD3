@@ -1,38 +1,20 @@
 package com.pixiv.reader.feature.viewer
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
@@ -40,20 +22,13 @@ import coil.request.ImageRequest
 import coil.size.Dimension
 import coil.size.Size
 import com.pixiv.reader.core.network.model.IllustPageInfo
-import com.pixiv.reader.core.ui.R as CoreUiR
-import com.pixiv.reader.core.ui.component.image.ZoomableImage
+import com.pixiv.reader.core.ui.component.image.ViewerLoading
+import com.pixiv.reader.core.ui.component.image.ViewerRetry
 import com.pixiv.reader.core.ui.component.image.ZoomableVerticalCanvas
 import com.pixiv.reader.core.ui.component.image.resolveFallbackAspectRatio
 import com.pixiv.reader.core.ui.component.image.resolvePageAspectRatio
-import com.pixiv.reader.core.ui.theme.ImageScrim
-import com.pixiv.reader.core.ui.theme.Spacing
 
-/**
- * 作品无缝竖向查看器：
- * - 单图作品走居中 Fit 全屏 [ZoomableImage]；
- * - 多图作品复用 core:ui [ZoomableVerticalCanvas]，按每 P 真实宽高比 0 缝隙按宽铺满，
- *   并在切换原图时以已缓存预览图垫底，实现零黑屏原地变清晰。
- */
+/** 多图按实际宽高比无缝铺满，切换原图时保留缓存的预览图。 */
 @Composable
 internal fun SeamlessWebtoonViewer(
     illustKey: Long,
@@ -66,20 +41,6 @@ internal fun SeamlessWebtoonViewer(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (pages.size == 1) {
-        val page = pages.first()
-        ZoomableImage(
-            model = if (isOriginal) page.originalUrl ?: page.displayUrl else page.displayUrl,
-            placeholderModel = if (isOriginal) page.displayUrl else null,
-            contentDescription = null,
-            modifier = modifier.fillMaxSize(),
-            onClick = onToggleBars,
-            onZoomChanged = onZoomChanged,
-            onLongClick = onLongClick,
-        )
-        return
-    }
-
     val fallbackRatio = remember(pages) {
         val first = pages.firstOrNull()
         resolveFallbackAspectRatio(first?.width ?: 0, first?.height ?: 0)
@@ -155,75 +116,21 @@ private fun SeamlessPageItem(
             .fillMaxWidth()
             .aspectRatio(aspectRatio),
         loading = {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (hasPreviewFallback) {
-                    AsyncImage(
-                        model = placeholderModel,
-                        contentDescription = null,
-                        contentScale = ContentScale.FillWidth,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(ImageScrim)
-                            .padding(Spacing.sm),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = Color.White.copy(alpha = 0.9f),
-                            strokeWidth = 2.dp,
+            ViewerLoading(
+                pageNumber = index + 1,
+                preview = if (hasPreviewFallback) {
+                    {
+                        AsyncImage(
+                            model = placeholderModel,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillWidth,
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
-                } else {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(28.dp),
-                            color = Color.White.copy(alpha = 0.7f),
-                            strokeWidth = 2.5.dp,
-                        )
-                        Text(
-                            text = "${index + 1}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.5f),
-                        )
-                    }
-                }
-            }
+                } else null,
+            )
         },
-        error = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable { retryNonce++ },
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    modifier = Modifier.padding(Spacing.lg),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = stringResource(CoreUiR.string.retry),
-                        tint = Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(32.dp),
-                    )
-                    Text(
-                        text = stringResource(CoreUiR.string.detail_load_retry),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White.copy(alpha = 0.85f),
-                    )
-                }
-            }
-        },
+        error = { ViewerRetry(onRetry = { retryNonce++ }) },
         success = {
             SubcomposeAsyncImageContent(
                 modifier = Modifier.fillMaxSize(),

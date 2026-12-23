@@ -1,12 +1,6 @@
 package com.pixiv.reader.shared.browse
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -19,10 +13,9 @@ import com.pixiv.reader.feature.discover.ui.*
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
+import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.stringResource
 
 private val SearchType.feed get() = when (this) {
     SearchType.ILLUST -> Feed.SEARCH
@@ -213,7 +206,6 @@ private fun ColumnScope.SearchResults(
     val pager = key(q.text, filters) {
         rememberPagerState(initialPage = type.ordinal) { SearchType.entries.size }
     }
-    val scope = rememberCoroutineScope()
     var selecting by remember(q) { mutableStateOf(false) }
     val leave = { selecting = false }
     BackHandler(selecting, leave)
@@ -221,34 +213,39 @@ private fun ColumnScope.SearchResults(
         val feed = SearchType.entries[pager.settledPage].feed
         if (q.feed != feed) state.choose(q.copy(feed = feed))
     }
-    if (!selecting) {
-        SearchResultHeader(
-            currentTab = type,
-            onTab = { scope.launch { pager.animateScrollToPage(it.ordinal) } },
-            supportsSelection = account.active != null && type != SearchType.USER,
-            selectionMode = false,
-            hasVisible = state.results(q).hasVisible,
-            onSelect = { state.selection = null; selecting = true },
-            isSavedSearch = isSaved,
-            canSave = true,
-            onSave = toggleSave,
-        )
-        ActiveFilterChips(chips, { apply(it(filters)) }, { apply(SearchFilters()) })
-    }
-    AnimatedVisibility(
-        visible = !selecting && app.plan(q).mode == SearchMode.POPULAR_PREVIEW && !app.catalog.premium,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically(),
-    ) {
-        PopularPreviewStrip(onSwitchToLatest = { apply(filters.withSort("date_desc")) })
-    }
-    HorizontalPager(pager, Modifier.weight(1f), userScrollEnabled = !selecting) { index ->
-        val page = SearchType.entries[index]
+    val plan = app.plan(q)
+    val results = state.results(q)
+    val query = q.copy(request = plan.toRequest())
+    val selection = rememberWorkSelection(selecting, query, results)
+    SearchResultPages(
+        state = pager,
+        selecting = selecting,
+        showPopularPreview = plan.mode == SearchMode.POPULAR_PREVIEW && !app.catalog.premium && type != SearchType.USER,
+        onSwitchToLatest = { apply(filters.withSort("date_desc")) },
+        header = { select ->
+            SearchResultHeader(
+                currentTab = type,
+                onTab = select,
+                supportsSelection = account.active != null && type != SearchType.USER,
+                selectionMode = selecting,
+                hasVisible = results.hasVisible,
+                onSelect = { state.selection = null; selecting = true },
+                isSavedSearch = isSaved,
+                canSave = true,
+                onSave = toggleSave,
+            )
+        },
+        selectionBar = {
+            if (selection != null) BatchControls(query, selection, leave) { results.refresh++ }
+        },
+        filters = { ActiveFilterChips(chips, { apply(it(filters)) }, { apply(SearchFilters()) }) },
+    ) { page, current ->
         val raw = q.copy(feed = page.feed)
-        val request = app.plan(raw).toRequest()
         FeedList(
-            raw.copy(request = request), state.results(raw), state.selection, open,
-            exitSelection = leave.takeIf { selecting && page == type },
+            if (page == type) query else raw.copy(request = app.plan(raw).toRequest()),
+            state.results(raw), state.selection, open,
+            selection = selection.takeIf { current && page == type },
+            currentPage = current,
         )
     }
 }

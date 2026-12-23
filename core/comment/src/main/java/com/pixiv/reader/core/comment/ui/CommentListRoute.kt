@@ -1,21 +1,13 @@
 package com.pixiv.reader.core.comment.ui
 
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.reader.core.comment.R
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 
 /**
  * 全屏评论页（路由 `comments/{type}/{targetId}`）：回复后输入框预填 `@昵称 ` 胶囊（发 `parent_comment_id`），
@@ -43,22 +35,7 @@ fun CommentListRoute(
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
-    // 触底加载由 CommentListContent 内部的列表状态负责，本页不得重复触发（会双请求）
-    Scaffold(
-        topBar = {
-            BackTopAppBar(
-                title = stringResource(R.string.core_comment_title, comments.size),
-                onBack = onBack,
-                actions = { CommentSortButton(sortOrder = sortOrder, onToggle = viewModel::toggleSortOrder) },
-            )
-        },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { padding ->
-        // 沉浸式：列表铺满到屏幕底部，输入条作为 overlay 浮在列表上方
-        BoundCommentListContent(
-            viewModel = viewModel,
-            onOpenUser = onOpenUser,
-            modifier = Modifier.fillMaxSize().padding(padding),
-        )
+    CommentPage(sortOrder, viewModel::toggleSortOrder, onBack, count = comments.size) { modifier ->
+        BoundCommentListContent(viewModel = viewModel, onOpenUser = onOpenUser, modifier = modifier)
     }
 }

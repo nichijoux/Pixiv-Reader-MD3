@@ -7,6 +7,7 @@ ksp = "2.3.11"
 coreKtx = "1.19.0"
 activityCompose = "1.13.0"
 composeBom = "2026.08.00"
+composeMultiplatform = "1.12.2"
 # material3 单独跟 1.5.0-alpha 线：Material 3 Expressive 完整 API（motionScheme/LoadingIndicator/WavyProgress/FloatingToolbar 等）
 # 在 1.4.0 stable 中为 internal，仅 alpha 暴露；显式版本优先于 BOM 的 1.4.0
 material3 = "1.5.0-alpha27"
@@ -79,10 +80,9 @@ jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
 pdfbox = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfbox" }
 # SAF 目录访问（DocumentFile）
 androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
-# 交互式聚光灯引导（driver.js 风格，Compose Multiplatform / Maven Central，显式 Android 构件兼容国内镜像）
-reveal-common = { group = "com.svenjacobs.reveal", name = "reveal-common-android", version.ref = "reveal" }
-reveal-core = { group = "com.svenjacobs.reveal", name = "reveal-core-android", version.ref = "reveal" }
-reveal-shapes = { group = "com.svenjacobs.reveal", name = "reveal-shapes-android", version.ref = "reveal" }
+# 实景引导使用多平台入口，Gradle 为 Android 与桌面分别选择变体。
+reveal-core = { group = "com.svenjacobs.reveal", name = "reveal-core", version.ref = "reveal" }
+reveal-shapes = { group = "com.svenjacobs.reveal", name = "reveal-shapes", version.ref = "reveal" }
 
 # Network（pixiv API 依赖）
 retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofit" }
@@ -102,6 +102,9 @@ junit = { group = "junit", name = "junit", version.ref = "junit" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 
 [plugins]
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+android-multiplatform = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }

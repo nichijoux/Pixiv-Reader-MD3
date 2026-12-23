@@ -127,6 +127,7 @@ internal fun WorkCard(
     if (work.isImage) {
         val tags = remember(work.tags) { work.tags.map(String::trim).filter(String::isNotBlank) }
         IllustCardLayout(
+            resources = pixivCardResources,
             title = work.title,
             coverUrl = if (LocalIllustDisplayConfig.current.thumbQuality == ThumbImageQuality.LARGE)
                 work.pages.firstOrNull() ?: work.cover else work.cover,
@@ -164,6 +165,7 @@ internal fun WorkCard(
             )
         }
         NovelCardLayout(
+            resources = pixivCardResources,
             novel = novel,
             block = block,
             bookmark = bookmark,
@@ -215,6 +217,7 @@ internal fun RowCard(seed: Work, selected: Boolean, selecting: Boolean, open: (W
     }
     if (!selecting && work.kind == Kind.SERIES) {
         SeriesCardLayout(
+            resources = pixivCardResources,
             data = SeriesCardData(
                 title = work.title, caption = work.caption, coverUrl = work.cover,
                 partsCount = work.pageCount, totalChars = work.wordCount, isConcluded = work.concluded,

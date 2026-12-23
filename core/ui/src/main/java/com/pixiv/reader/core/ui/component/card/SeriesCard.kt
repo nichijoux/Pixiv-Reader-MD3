@@ -30,5 +30,12 @@ fun SeriesCard(
     onOpenAuthor: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    SeriesCardLayout(data, { formatCountForNovel(it) }, onClick, onOpenAuthor, modifier)
+    SeriesCardLayout(
+        data = data,
+        formatCharacters = { formatCountForNovel(it) },
+        onClick = onClick,
+        resources = pixivCardResources,
+        onOpenAuthor = onOpenAuthor,
+        modifier = modifier,
+    )
 }

@@ -9,22 +9,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,19 +17,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import com.pixiv.reader.core.network.fanbox.FanboxHeaderInterceptor
-import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
-import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
-import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
-import com.pixiv.reader.feature.fanbox.R
-import java.net.URI
 import org.json.JSONObject
+import java.net.URI
 
 private const val PIXIV_ACCOUNTS_HOST = "accounts.pixiv.net"
 private const val FANBOX_API_HOST = "api.fanbox.cc"
@@ -133,40 +111,17 @@ fun FanboxWebRoute(
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     var loadProgress by remember { mutableIntStateOf(0) }
-    val haptic = rememberHapticCue()
 
-    BackHandler(enabled = canGoBack) {
-        webView?.goBack()
-    }
-
-    Scaffold(
-        topBar = {
-            BackTopAppBar(
-                title = resolvedTitle,
-                onBack = onBack,
-                singleLineOverflow = TextOverflow.Ellipsis,
-                actions = {
-                    IconButton(onClick = {
-                        haptic(PixivHaptics.HapticCue.SELECT)
-                        webView?.reload()
-                    }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.fanbox_web_refresh))
-                    }
-                    if (initialUrl != null) {
-                        IconButton(onClick = {
-                            haptic(PixivHaptics.HapticCue.SELECT)
-                            openExternalWebUrl(context, url)
-                        }) {
-                            Icon(Icons.Filled.OpenInBrowser, contentDescription = stringResource(R.string.fanbox_web_open_external))
-                        }
-                    }
-                },
-            )
-        },
-        modifier = Modifier.fillMaxSize(),
-    ) { padding ->
+    FanboxBrowserLayout(
+        title = resolvedTitle,
+        progress = loadProgress,
+        canGoBack = canGoBack,
+        onHistoryBack = { webView?.goBack() },
+        onBack = onBack,
+        onReload = { webView?.reload() },
+        onExternal = if (initialUrl != null) ({ openExternalWebUrl(context, url) }) else null,
+    ) {
         if (url != null && allowed) {
-            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
@@ -287,21 +242,6 @@ fun FanboxWebRoute(
                     it.destroy()
                 },
             )
-            val motion = MaterialTheme.motionScheme
-            AnimatedVisibility(
-                visible = loadProgress in 1..99,
-                enter = fadeIn(motion.fastEffectsSpec()),
-                exit = fadeOut(motion.fastEffectsSpec()),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth(),
-            ) {
-                LinearProgressIndicator(
-                    progress = { (loadProgress / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            }
             // 随页面生命周期暂停/恢复 WebView，避免退到后台后继续计时或耗电。
             val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
             androidx.compose.runtime.DisposableEffect(lifecycleOwner) {

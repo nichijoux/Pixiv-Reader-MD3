@@ -13,6 +13,7 @@ internal class CatalogPage(
     val state: PagedUiState<Work>,
     val retry: () -> Unit,
     val more: () -> Unit,
+    val refreshing: Boolean,
 )
 
 @Composable
@@ -33,5 +34,8 @@ internal fun catalogPage(query: Query, results: Results): CatalogPage {
         items = feed.items, isLoading = !feed.loaded && !feed.error,
         isLoadingMore = feed.busy && feed.loaded, hasMore = feed.cursor != null, error = error,
     )
-    return CatalogPage(state, { scope.launch { controller.load() } }, { scope.launch { controller.load(true) } })
+    return CatalogPage(
+        state, { scope.launch { controller.load() } }, { scope.launch { controller.load(true) } },
+        refreshing = feed.busy && results.refresh != results.applied,
+    )
 }

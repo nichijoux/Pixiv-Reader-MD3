@@ -5,6 +5,7 @@ import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupDraft
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupMode
+import com.pixiv.reader.feature.onboarding.ui.DesktopAppearance
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupScreen
 import com.pixiv.reader.shared.Library
 import com.pixiv.reader.shared.Preferences
@@ -73,6 +74,7 @@ private fun AppearanceWizard(
         }
     }
     AppearanceSetupScreen(
+        host = DesktopAppearance,
         mode = mode,
         initialDraft = AppearanceSetupDraft(
             appLanguage = saved.language,

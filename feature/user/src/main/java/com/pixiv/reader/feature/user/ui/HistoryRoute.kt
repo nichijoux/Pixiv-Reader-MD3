@@ -1,20 +1,9 @@
 package com.pixiv.reader.feature.user.ui
 
 import android.content.Context
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,8 +25,6 @@ import com.pixiv.reader.core.ui.component.layout.WorkDetailState
 import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
-import com.pixiv.reader.core.ui.component.list.animateFeedItem
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.data.restoreIllust
 import com.pixiv.reader.feature.user.data.restoreNovelCardData
@@ -46,7 +33,6 @@ import com.pixiv.reader.feature.user.state.HistoryViewModel
 import com.pixiv.reader.feature.user.state.awaitRemovalOf
 import kotlinx.coroutines.flow.StateFlow
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryRoute(
     onBack: () -> Unit,
@@ -129,30 +115,6 @@ internal fun <T> rememberStoredWorkDetailState(page: StateFlow<List<T>>, targetI
         if (detail.selected == selected) detail.close()
     }
     return detail
-}
-
-@Composable
-internal fun <T> UserCardLazyColumn(
-    items: List<T>,
-    key: (T) -> Any,
-    itemContent: @Composable LazyItemScope.(item: T, modifier: Modifier) -> Unit,
-) {
-    val motionScheme: MotionScheme = MaterialTheme.motionScheme
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = Spacing.lg,
-            top = Spacing.lg,
-            end = Spacing.lg,
-            bottom = Spacing.lg + navBarBottom,
-        ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-    ) {
-        items(items, key = key) { item ->
-            itemContent(item, animateFeedItem(Modifier, motionScheme))
-        }
-    }
 }
 
 @Composable

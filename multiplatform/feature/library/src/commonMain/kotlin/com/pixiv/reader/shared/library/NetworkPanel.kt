@@ -1,10 +1,7 @@
 package com.pixiv.reader.shared.library
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.network.session.NetworkForm
@@ -12,6 +9,7 @@ import com.pixiv.reader.core.ui.theme.*
 import com.pixiv.reader.feature.user.ui.MeNetworkLayout
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
+import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -41,14 +39,13 @@ internal fun NetworkPanel(
     saved: Preferences,
     fromLogin: Boolean,
     onOffline: (() -> Unit)?,
-    padding: PaddingValues,
     draft: NetworkForm,
     edit: (NetworkForm) -> Unit,
 ) {
     val app = LocalApp.current
     var callback by remember { mutableStateOf(false) }
     if (callback) CallbackDialog { callback = false }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)) {
+    Column(Modifier.fillMaxWidth()) {
         if (fromLogin) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 TextButton(enabled = !app.signingIn, onClick = { callback = true }) {

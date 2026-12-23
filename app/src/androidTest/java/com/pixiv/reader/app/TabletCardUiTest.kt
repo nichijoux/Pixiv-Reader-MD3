@@ -30,8 +30,11 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Tag
 import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.model.NovelCardData
+import com.pixiv.reader.core.ui.R as UiR
 import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
+import com.pixiv.reader.core.ui.component.card.SeriesCard
+import com.pixiv.reader.core.ui.component.card.SeriesCardData
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,6 +48,27 @@ class TabletCardUiTest {
 
     @Test fun lightCards() = cards(false)
     @Test fun darkCards() = cards(true)
+
+    @Test fun seriesUsesLocalizedLabelsAndSeparateAuthorAction() {
+        val events = mutableListOf<String>()
+        val series = SeriesCardData("Voyages", partsCount = 3, totalChars = 123, isConcluded = true, authorName = "Alice")
+        compose.setContent {
+            PixivReaderTheme(dynamicColor = false) {
+                SeriesCard(series, onClick = { events += "series" }, onOpenAuthor = { events += "author" })
+            }
+        }
+        val context = compose.activity
+        for (text in listOf(
+            context.getString(UiR.string.series_parts, 3),
+            context.getString(UiR.string.series_chars, "123"),
+            context.getString(UiR.string.series_concluded),
+        )) {
+            compose.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
+        }
+        compose.onNodeWithText("Alice", useUnmergedTree = true).performClick()
+        compose.onNodeWithText(series.title, useUnmergedTree = true).performClick()
+        compose.runOnIdle { assertEquals(listOf("author", "series"), events) }
+    }
 
     private fun cards(dark: Boolean) {
         val tags = listOf("sky", "sea", "tree", "wind", "cloud", "sun")

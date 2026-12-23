@@ -1,7 +1,5 @@
 package com.pixiv.reader.core.ui.component.card
 
-import android.annotation.SuppressLint
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -9,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -39,7 +36,6 @@ import com.pixiv.reader.core.ui.theme.AppShapes
  * 可能裁剪中间，调用方应尽量提供宽高。[browseItems] 仅在点击进入详情时读取，沿用列表的内容筛选。
  */
 // scope 实际用到了（maxWidth 作为 ugoira 解码上限），IDE 误报"scope 未使用"
-@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 fun IllustCard(
     illust: Illust,
@@ -131,6 +127,7 @@ fun IllustCard(
     }
     val count = (illust.total_bookmarks ?: 0).toLong()
     IllustCardLayout(
+        resources = pixivCardResources,
         title = illust.title.orEmpty(),
         coverUrl = if (coverPreview == null) coverUrl else coverPreview(),
         aspectRatio = if (illust.width > 0 && illust.height > 0) illust.width.toFloat() / illust.height else null,
@@ -154,16 +151,13 @@ fun IllustCard(
         coverModifier = Modifier.heroBoundsModifier(illustCoverKey(illust.id), onlyWhenActive = true),
         download = download,
         animation = if (ugoiraLoader != null && illust.isGif()) {
-            {
-                BoxWithConstraints(modifier = Modifier.matchParentSize()) {
-                    val coverMaxSize = with(LocalDensity.current) { maxWidth.roundToPx() }
-                    UgoiraCardPlayer(
-                        loader = ugoiraLoader,
-                        illustId = illust.id,
-                        maxDecodeSize = coverMaxSize,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                }
+            { maxDecodeSize ->
+                UgoiraCardPlayer(
+                    loader = ugoiraLoader,
+                    illustId = illust.id,
+                    maxDecodeSize = maxDecodeSize,
+                    modifier = Modifier.matchParentSize(),
+                )
             }
         } else null,
     )

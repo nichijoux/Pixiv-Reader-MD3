@@ -3,17 +3,6 @@ package com.pixiv.reader.feature.user.ui
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -36,12 +24,10 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.UpdateReleaseDialog
-import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.state.MeViewModel
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MeSettingsRoute(
     category: MeSettingsCategory,
@@ -119,12 +105,7 @@ fun MeSettingsRoute(
     val networkDraft by viewModel.networkDraft.collectAsStateWithLifecycle()
     val translationDraft by viewModel.translationDraft.collectAsStateWithLifecycle()
     val translationValues = remember(translationSettings) { translationSettings.copy(llmPresets = emptyList()) }
-    var pendingExit by remember { mutableStateOf<(() -> Unit)?>(null) }
     val hasUnsavedDraft = networkDraft != null || translationDraft != null
-    fun requestExit(exit: () -> Unit) {
-        if (hasUnsavedDraft) pendingExit = exit else exit()
-    }
-    BackHandler(enabled = hasUnsavedDraft) { requestExit(onBack) }
 
     if (activeCategory == MeSettingsCategory.STORAGE) {
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStorage() }
@@ -132,206 +113,181 @@ fun MeSettingsRoute(
 
     UiMessageEffect(viewModel.message, notificationHostState)
 
-    Scaffold(
-        topBar = {
-            BackTopAppBar(
-                title = stringResource(activeCategory.titleRes),
-                onBack = { requestExit(onBack) },
+    SettingsPage(
+        activeCategory = activeCategory,
+        allowCategorySwitch = allowCategorySwitch,
+        onSelect = { selectedCategory = it },
+        hasUnsavedDraft = hasUnsavedDraft,
+        onBack = onBack,
+        notifications = { NotificationHost(notificationHostState, modifier = it) },
+    ) { paneCategory, requestExit ->
+        when (paneCategory) {
+            MeSettingsCategory.TRANSLATION -> MeTranslationSection(
+                settings = translationSettings,
+                draft = translationDraft ?: translationValues,
+                onDraftChange = viewModel::editTranslation,
+                onSave = { viewModel.saveTranslationSettings(it) },
+                onSavePreset = { viewModel.saveLlmPreset(it) },
+                onDeletePreset = { viewModel.deleteLlmPreset(it) },
+                onFetchModels = viewModel::fetchLlmModels,
+                onTest = viewModel::testTranslation,
             )
-        },
-        snackbarHost = {
-            NotificationHost(
-                notificationHostState,
-                modifier = Modifier.navigationBarsPadding(),
+            MeSettingsCategory.NETWORK -> MeNetworkSection(
+                initial = viewModel.networkSettings,
+                draft = networkDraft ?: viewModel.networkSettings,
+                onDraftChange = viewModel::editNetwork,
+                save = viewModel::saveNetwork,
             )
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentWindowInsets = WindowInsets.statusBars,
-        modifier = Modifier.fillMaxSize(),
-    ) { padding ->
-        SettingsPanes(
-            activeCategory = activeCategory,
-            allowCategorySwitch = allowCategorySwitch,
-            onSelect = { selectedCategory = it },
-            modifier = Modifier
-                .padding(padding)
-                .consumeWindowInsets(padding),
-        ) { paneCategory, contentPadding ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = contentPadding,
-            ) {
-                item(key = paneCategory.routeValue) {
-                    when (paneCategory) {
-                        MeSettingsCategory.TRANSLATION -> MeTranslationSection(
-                            settings = translationSettings,
-                            draft = translationDraft ?: translationValues,
-                            onDraftChange = viewModel::editTranslation,
-                            onSave = { viewModel.saveTranslationSettings(it) },
-                            onSavePreset = { viewModel.saveLlmPreset(it) },
-                            onDeletePreset = { viewModel.deleteLlmPreset(it) },
-                            onFetchModels = viewModel::fetchLlmModels,
-                            onTest = viewModel::testTranslation,
-                        )
-                        MeSettingsCategory.NETWORK -> MeNetworkSection(
-                            initial = viewModel.networkSettings,
-                            draft = networkDraft ?: viewModel.networkSettings,
-                            onDraftChange = viewModel::editNetwork,
-                            save = viewModel::saveNetwork,
-                        )
-                        MeSettingsCategory.APPEARANCE -> MeAppearanceSection(
-                            themeMode = themeMode,
-                            dynamicColor = dynamicColor,
-                            colorStyleEnabled = colorStyleEnabled,
-                            bottomNavBarStyle = bottomNavBarStyle,
-                            fontScale = fontScale,
-                            fontFollowsSystem = fontFollowsSystem,
-                            waterfallColumnsPortrait = waterfallColumnsPortrait,
-                            waterfallColumnsLandscape = waterfallColumnsLandscape,
-                            illustCompactCard = illustCompactCard,
-                            appLanguage = appLanguage,
-                            switchingLanguage = switchingLanguage,
-                            onSetThemeMode = viewModel::setThemeMode,
-                            onSetDynamicColor = viewModel::setDynamicColor,
-                            onSetColorStyleEnabled = viewModel::setColorStyleEnabled,
-                            onSetBottomNavBarStyle = viewModel::setBottomNavBarStyle,
-                            onSetFontScale = viewModel::setAppFontScale,
-                            onSetFontFollowsSystem = viewModel::setAppFontFollowsSystem,
-                            onSetWaterfallColumnsPortrait = viewModel::setWaterfallColumnsPortrait,
-                            onSetWaterfallColumnsLandscape = viewModel::setWaterfallColumnsLandscape,
-                            onSetIllustCompactCard = viewModel::setIllustCompactCard,
-                            onSetAppLanguage = { value, onDone ->
-                                switchingLanguage = true
-                                viewModel.setAppLanguage(value) { success ->
-                                    switchingLanguage = false
-                                    if (success) onDone()
-                                }
-                            },
-                            onLanguageApplied = { activity?.recreate() },
-                            onOpenAppearanceSetup = onOpenAppearanceSetup,
-                        )
-
-                        MeSettingsCategory.BROWSE -> MeBrowseSection(
-                            novelDefaultTab = novelDefaultTab,
-                            novelDefaultLanguage = novelDefaultLanguage,
-                            viewerOrientation = viewerOrientation,
-                            viewerVolumeKeyPaging = viewerVolumeKeyPaging,
-                            viewerTapPaging = viewerTapPaging,
-                            thumbImageQuality = thumbImageQuality,
-                            detailImageQuality = detailImageQuality,
-                            defaultBookmarkPrivate = defaultBookmarkPrivate,
-                            doubleTapBookmark = doubleTapBookmark,
-                            followSortMode = followSortMode,
-                            clipboardLinkPrompt = clipboardLinkPrompt,
-                            onSetNovelDefaultTab = viewModel::setNovelDefaultTab,
-                            onSetNovelDefaultLanguage = viewModel::setNovelDefaultLanguage,
-                            onSetViewerOrientation = viewModel::setViewerOrientation,
-                            onSetViewerVolumeKeyPaging = viewModel::setViewerVolumeKeyPaging,
-                            onSetViewerTapPaging = viewModel::setViewerTapPaging,
-                            onSetThumbImageQuality = viewModel::setThumbImageQuality,
-                            onSetDetailImageQuality = viewModel::setDetailImageQuality,
-                            onSetDefaultBookmarkPrivate = viewModel::setDefaultBookmarkPrivate,
-                            onSetDoubleTapBookmark = viewModel::setDoubleTapBookmark,
-                            onSetFollowSortMode = viewModel::setFollowSortMode,
-                            onSetClipboardLinkPrompt = viewModel::setClipboardLinkPrompt,
-                        )
-
-                        MeSettingsCategory.PRIVACY -> MePrivacySection(
-                            hideR18 = hideR18,
-                            hideAi = hideAi,
-                            appLockEnabled = appLockEnabled,
-                            privacyScreenEnabled = privacyScreenEnabled,
-                            onSetHideR18 = viewModel::setHideR18,
-                            onSetHideAi = viewModel::setHideAi,
-                            onSetAppLockEnabled = { enabled ->
-                                if (enabled && !DeviceAuthSupport.isAvailable(context)) {
-                                    scope.launch {
-                                        notificationHostState.show(appLockUnavailableMsg, NotificationType.Error)
-                                    }
-                                } else {
-                                    viewModel.setAppLockEnabled(enabled)
-                                }
-                            },
-                            onSetPrivacyScreenEnabled = viewModel::setPrivacyScreenEnabled,
-                            onOpenBlocked = onOpenBlocked,
-                        )
-
-                        MeSettingsCategory.DESKTOP_WALLPAPER -> MeDesktopWallpaperSection(
-                            widgetSource = widgetSource,
-                            widgetShowInfo = widgetShowInfo,
-                            autoWallpaperEnabled = autoWallpaperEnabled,
-                            autoWallpaperSource = autoWallpaperSource,
-                            autoWallpaperTarget = autoWallpaperTarget,
-                            autoWallpaperInterval = autoWallpaperInterval,
-                            autoWallpaperWifiOnly = autoWallpaperWifiOnly,
-                            onSetWidgetSource = viewModel::setWidgetSource,
-                            onSetWidgetShowInfo = viewModel::setWidgetShowInfo,
-                            onSetAutoWallpaperEnabled = viewModel::setAutoWallpaperEnabled,
-                            onSetAutoWallpaperSource = viewModel::setAutoWallpaperSource,
-                            onSetAutoWallpaperTarget = viewModel::setAutoWallpaperTarget,
-                            onSetAutoWallpaperInterval = viewModel::setAutoWallpaperInterval,
-                            onSetAutoWallpaperWifiOnly = viewModel::setAutoWallpaperWifiOnly,
-                            onApplyWallpaperNow = {
-                                onApplyWallpaperNow()
-                                viewModel.notifyAutoWallpaperTriggered()
-                            },
-                        )
-
-                        MeSettingsCategory.STORAGE -> MeSystemSection(
-                            novelExportDir = novelExportDir,
-                            storage = storage,
-                            storageRefreshing = storageRefreshing,
-                            cacheSize = cacheSize,
-                            imageCacheLimit = imageCacheLimit,
-                            illustFolderByAuthor = illustFolderByAuthor,
-                            illustFileNameTemplate = illustFileNameTemplate,
-                            novelFileNameTemplate = novelFileNameTemplate,
-                            onPickExportDir = { uri ->
-                                // 只有持久化权限授予成功才覆盖下载位置，失败保留原配置
-                                val granted = runCatching {
-                                    context.contentResolver.takePersistableUriPermission(
-                                        uri,
-                                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                                    )
-                                }.isSuccess
-                                if (granted) {
-                                    viewModel.setNovelExportDir(uri.toString())
-                                } else {
-                                    scope.launch {
-                                        notificationHostState.show(exportDirPermFailed, NotificationType.Error)
-                                    }
-                                }
-                            },
-                            onResetExportDir = viewModel::resetNovelExportDir,
-                            onSetIllustFolderByAuthor = viewModel::setIllustFolderByAuthor,
-                            onOpenIllustFileNameTemplate = { activeDialog = SettingsDialog.ILLUST_FILE_NAME_TEMPLATE },
-                            onOpenFileNameTemplate = { activeDialog = SettingsDialog.FILE_NAME_TEMPLATE },
-                            onRefreshStorage = viewModel::refreshStorage,
-                            onCleanUnused = viewModel::clearUnused,
-                            onSetImageCacheLimit = viewModel::setImageCacheLimit,
-                            onClearCache = viewModel::clearCache,
-                            backupBusy = backupBusy,
-                            onExportBackup = viewModel::exportBackup,
-                            onRequestImportBackup = { uri ->
-                                pendingImportBackupUri = uri
-                                activeDialog = SettingsDialog.IMPORT_BACKUP
-                            },
-                        )
-
-                        MeSettingsCategory.ABOUT -> MeAboutSection(
-                            versionName = viewModel.versionName,
-                            autoUpdate = autoUpdate,
-                            updateChannel = updateChannel,
-                            onSetAutoUpdate = viewModel::setAutoUpdate,
-                            onSetUpdateChannel = viewModel::setUpdateChannel,
-                            onReplayTour = { requestExit(onReplayTour) },
-                            onOpenChangelog = { showChangelog = true },
-                            onCheckUpdate = { viewModel.checkUpdate() },
-                            onOpenDisclaimer = onOpenDisclaimer,
-                        )
+            MeSettingsCategory.APPEARANCE -> MeAppearanceSection(
+                themeMode = themeMode,
+                dynamicColor = dynamicColor,
+                colorStyleEnabled = colorStyleEnabled,
+                bottomNavBarStyle = bottomNavBarStyle,
+                fontScale = fontScale,
+                fontFollowsSystem = fontFollowsSystem,
+                waterfallColumnsPortrait = waterfallColumnsPortrait,
+                waterfallColumnsLandscape = waterfallColumnsLandscape,
+                illustCompactCard = illustCompactCard,
+                appLanguage = appLanguage,
+                switchingLanguage = switchingLanguage,
+                onSetThemeMode = viewModel::setThemeMode,
+                onSetDynamicColor = viewModel::setDynamicColor,
+                onSetColorStyleEnabled = viewModel::setColorStyleEnabled,
+                onSetBottomNavBarStyle = viewModel::setBottomNavBarStyle,
+                onSetFontScale = viewModel::setAppFontScale,
+                onSetFontFollowsSystem = viewModel::setAppFontFollowsSystem,
+                onSetWaterfallColumnsPortrait = viewModel::setWaterfallColumnsPortrait,
+                onSetWaterfallColumnsLandscape = viewModel::setWaterfallColumnsLandscape,
+                onSetIllustCompactCard = viewModel::setIllustCompactCard,
+                onSetAppLanguage = { value, onDone ->
+                    switchingLanguage = true
+                    viewModel.setAppLanguage(value) { success ->
+                        switchingLanguage = false
+                        if (success) onDone()
                     }
-                }
-            }
+                },
+                onLanguageApplied = { activity?.recreate() },
+                onOpenAppearanceSetup = onOpenAppearanceSetup,
+            )
+
+            MeSettingsCategory.BROWSE -> MeBrowseSection(
+                novelDefaultTab = novelDefaultTab,
+                novelDefaultLanguage = novelDefaultLanguage,
+                viewerOrientation = viewerOrientation,
+                viewerVolumeKeyPaging = viewerVolumeKeyPaging,
+                viewerTapPaging = viewerTapPaging,
+                thumbImageQuality = thumbImageQuality,
+                detailImageQuality = detailImageQuality,
+                defaultBookmarkPrivate = defaultBookmarkPrivate,
+                doubleTapBookmark = doubleTapBookmark,
+                followSortMode = followSortMode,
+                clipboardLinkPrompt = clipboardLinkPrompt,
+                onSetNovelDefaultTab = viewModel::setNovelDefaultTab,
+                onSetNovelDefaultLanguage = viewModel::setNovelDefaultLanguage,
+                onSetViewerOrientation = viewModel::setViewerOrientation,
+                onSetViewerVolumeKeyPaging = viewModel::setViewerVolumeKeyPaging,
+                onSetViewerTapPaging = viewModel::setViewerTapPaging,
+                onSetThumbImageQuality = viewModel::setThumbImageQuality,
+                onSetDetailImageQuality = viewModel::setDetailImageQuality,
+                onSetDefaultBookmarkPrivate = viewModel::setDefaultBookmarkPrivate,
+                onSetDoubleTapBookmark = viewModel::setDoubleTapBookmark,
+                onSetFollowSortMode = viewModel::setFollowSortMode,
+                onSetClipboardLinkPrompt = viewModel::setClipboardLinkPrompt,
+            )
+
+            MeSettingsCategory.PRIVACY -> MePrivacySection(
+                hideR18 = hideR18,
+                hideAi = hideAi,
+                appLockEnabled = appLockEnabled,
+                privacyScreenEnabled = privacyScreenEnabled,
+                onSetHideR18 = viewModel::setHideR18,
+                onSetHideAi = viewModel::setHideAi,
+                onSetAppLockEnabled = { enabled ->
+                    if (enabled && !DeviceAuthSupport.isAvailable(context)) {
+                        scope.launch {
+                            notificationHostState.show(appLockUnavailableMsg, NotificationType.Error)
+                        }
+                    } else {
+                        viewModel.setAppLockEnabled(enabled)
+                    }
+                },
+                onSetPrivacyScreenEnabled = viewModel::setPrivacyScreenEnabled,
+                onOpenBlocked = onOpenBlocked,
+            )
+
+            MeSettingsCategory.DESKTOP_WALLPAPER -> MeDesktopWallpaperSection(
+                widgetSource = widgetSource,
+                widgetShowInfo = widgetShowInfo,
+                autoWallpaperEnabled = autoWallpaperEnabled,
+                autoWallpaperSource = autoWallpaperSource,
+                autoWallpaperTarget = autoWallpaperTarget,
+                autoWallpaperInterval = autoWallpaperInterval,
+                autoWallpaperWifiOnly = autoWallpaperWifiOnly,
+                onSetWidgetSource = viewModel::setWidgetSource,
+                onSetWidgetShowInfo = viewModel::setWidgetShowInfo,
+                onSetAutoWallpaperEnabled = viewModel::setAutoWallpaperEnabled,
+                onSetAutoWallpaperSource = viewModel::setAutoWallpaperSource,
+                onSetAutoWallpaperTarget = viewModel::setAutoWallpaperTarget,
+                onSetAutoWallpaperInterval = viewModel::setAutoWallpaperInterval,
+                onSetAutoWallpaperWifiOnly = viewModel::setAutoWallpaperWifiOnly,
+                onApplyWallpaperNow = {
+                    onApplyWallpaperNow()
+                    viewModel.notifyAutoWallpaperTriggered()
+                },
+            )
+
+            MeSettingsCategory.STORAGE -> MeSystemSection(
+                novelExportDir = novelExportDir,
+                storage = storage,
+                storageRefreshing = storageRefreshing,
+                cacheSize = cacheSize,
+                imageCacheLimit = imageCacheLimit,
+                illustFolderByAuthor = illustFolderByAuthor,
+                illustFileNameTemplate = illustFileNameTemplate,
+                novelFileNameTemplate = novelFileNameTemplate,
+                onPickExportDir = { uri ->
+                    // 只有持久化权限授予成功才覆盖下载位置，失败保留原配置
+                    val granted = runCatching {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                        )
+                    }.isSuccess
+                    if (granted) {
+                        viewModel.setNovelExportDir(uri.toString())
+                    } else {
+                        scope.launch {
+                            notificationHostState.show(exportDirPermFailed, NotificationType.Error)
+                        }
+                    }
+                },
+                onResetExportDir = viewModel::resetNovelExportDir,
+                onSetIllustFolderByAuthor = viewModel::setIllustFolderByAuthor,
+                onOpenIllustFileNameTemplate = { activeDialog = SettingsDialog.ILLUST_FILE_NAME_TEMPLATE },
+                onOpenFileNameTemplate = { activeDialog = SettingsDialog.FILE_NAME_TEMPLATE },
+                onRefreshStorage = viewModel::refreshStorage,
+                onCleanUnused = viewModel::clearUnused,
+                onSetImageCacheLimit = viewModel::setImageCacheLimit,
+                onClearCache = viewModel::clearCache,
+                backupBusy = backupBusy,
+                onExportBackup = viewModel::exportBackup,
+                onRequestImportBackup = { uri ->
+                    pendingImportBackupUri = uri
+                    activeDialog = SettingsDialog.IMPORT_BACKUP
+                },
+            )
+
+            MeSettingsCategory.ABOUT -> MeAboutSection(
+                versionName = viewModel.versionName,
+                autoUpdate = autoUpdate,
+                updateChannel = updateChannel,
+                onSetAutoUpdate = viewModel::setAutoUpdate,
+                onSetUpdateChannel = viewModel::setUpdateChannel,
+                onReplayTour = { requestExit(onReplayTour) },
+                onOpenChangelog = { showChangelog = true },
+                onCheckUpdate = { viewModel.checkUpdate() },
+                onOpenDisclaimer = onOpenDisclaimer,
+            )
         }
     }
 
@@ -381,20 +337,6 @@ fun MeSettingsRoute(
         )
 
         null -> Unit
-    }
-
-    pendingExit?.let { exit ->
-        ConfirmDialog(
-            title = stringResource(R.string.me_unsaved_discard_title),
-            message = stringResource(R.string.me_unsaved_discard_message),
-            confirmText = stringResource(R.string.me_unsaved_discard_action),
-            variant = ConfirmDialogVariant.DANGER,
-            onConfirm = {
-                pendingExit = null
-                exit()
-            },
-            onDismiss = { pendingExit = null },
-        )
     }
 
     if (showChangelog) {

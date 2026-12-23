@@ -5,8 +5,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.ui.theme.*
+import com.pixiv.reader.core.ui.component.image.PixivImageLoadingContent
+import com.pixiv.reader.core.ui.component.image.ViewerLoading
+import com.pixiv.reader.core.ui.component.image.ViewerRetry
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.Image
@@ -45,6 +46,7 @@ fun PixivImage(
     downloaded: DownloadPage? = null,
     onLoaded: ((Int, Int) -> Unit)? = null,
     transparent: Boolean = false,
+    pageNumber: Int? = null,
 ) {
     if (downloaded == null && url == null) {
         Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh))
@@ -74,10 +76,12 @@ fun PixivImage(
     Box(background, Alignment.Center) {
         when {
             result != null -> Image(result, contentDescription, Modifier.fillMaxSize(), contentScale = contentScale)
+            failed && transparent -> ViewerRetry(onRetry = { attempt++ })
             failed -> IconButton(onClick = { attempt++ }) {
                 Icon(Icons.Filled.Refresh, stringResource(Res.string.retry), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            showProgress -> CircularProgressIndicator(Modifier.size(Sizes.s28), strokeWidth = 2.dp)
+            showProgress && transparent -> ViewerLoading(pageNumber = pageNumber)
+            showProgress -> PixivImageLoadingContent(MaterialTheme.colorScheme.surfaceContainerHigh)
         }
     }
 }

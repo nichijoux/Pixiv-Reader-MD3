@@ -38,11 +38,24 @@ private const val EMOTE_SIZE_DP = 24f
 /**
  * 持有内部 [EditText] 引用，供表情面板在光标位置插入表情；经 remember 创建后传入 [EmoteCommentField]。
  */
-class EmoteFieldHandle internal constructor() {
+class EmoteFieldHandle internal constructor() : CommentEditor {
+    @Composable
+    override fun Field(
+        draft: String,
+        onDraftChange: (String) -> Unit,
+        hint: String,
+        modifier: Modifier,
+        mentionName: String?,
+        onFieldActivated: () -> Unit,
+        onSend: (() -> Unit)?,
+    ) {
+        EmoteCommentField(draft, onDraftChange, hint, modifier, this, mentionName, onFieldActivated, onSend)
+    }
+
     internal var view: EditText? = null
 
-    internal fun focus() { view?.requestFocus() }
-    internal fun blur() { view?.clearFocus() }
+    override fun focus() { view?.requestFocus() }
+    override fun blur() { view?.clearFocus() }
 
     /** 程序化改写缓冲区时置 true，抑制 TextWatcher 回环上报。 */
     internal var applying = false
@@ -52,7 +65,7 @@ class EmoteFieldHandle internal constructor() {
     /**
      * 视图未就绪或标签非法时返回 null；返回值为插入后的完整草稿（调用方转交 onDraftChange 同步外部状态）。
      */
-    fun insertEmote(tag: String): String? {
+    override fun insertEmote(tag: String): String? {
         val et = view ?: return null
         if (pixivEmojiUrl(tag) == null) return null
         val piece = SpannableStringBuilder().append(EMOTE_SENTINEL)

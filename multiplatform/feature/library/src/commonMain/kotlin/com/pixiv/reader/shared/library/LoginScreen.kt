@@ -13,7 +13,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.PixivTextField
-import com.pixiv.reader.feature.auth.LoginLayout
+import com.pixiv.reader.feature.auth.LoginForm
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -22,7 +22,7 @@ import org.jetbrains.compose.resources.stringResource
 fun LoginScreen(onNetwork: () -> Unit, onClose: (() -> Unit)? = null) {
     val app = LocalApp.current
     val session by app.accounts.state.collectAsState()
-    LoginLayout(
+    LoginForm(
         appIcon = tabletAppIcon(),
         isLoading = app.signingIn,
         errorText = app.signInError?.let { stringResource(it) },

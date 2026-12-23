@@ -91,6 +91,7 @@ jobs:
       - name: Verify and collect all three release APKs
         shell: bash
         run: |
+          python3 -B scripts/check_android_compat.py --release
           python3 -B scripts/collect_release_apks.py \
             "$VERSION_NAME" "$VERSION_CODE"
           zipalign=$(find "$ANDROID_HOME/build-tools" -name zipalign -type f | sort -V | tail -n 1)

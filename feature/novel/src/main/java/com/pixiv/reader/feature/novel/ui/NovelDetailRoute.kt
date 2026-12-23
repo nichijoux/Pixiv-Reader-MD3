@@ -1,13 +1,5 @@
 package com.pixiv.reader.feature.novel.ui
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,7 +10,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -41,10 +32,9 @@ import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
+import com.pixiv.reader.core.ui.component.layout.DetailPageScaffold
 import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
-import com.pixiv.reader.core.ui.component.layout.computeDetailActionBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.rememberBottomBarAutoHideController
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.novel.R
 
 /**
@@ -85,7 +75,6 @@ fun NovelDetailRoute(
     }
     var showDownloadDialog by rememberSaveable { mutableStateOf(false) }
     val navBarStyle = LocalBottomNavBarStyle.current
-    val bottomBarPadding = computeDetailActionBarBottomPadding(navBarStyle)
     val autoHideController = rememberBottomBarAutoHideController()
     LaunchedEffect(novelId, navBarStyle) {
         autoHideController.show()
@@ -101,91 +90,79 @@ fun NovelDetailRoute(
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        // 沉浸式：顶部保住 banner 贴顶，底部直通系统导航栏，由覆盖底栏与列表净空各自处理 inset
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    DetailPageScaffold(
+        connection = autoHideController.connection,
         snackbarHost = { NotificationHost(notificationHostState) },
-        modifier = Modifier.fillMaxSize(),
-    ) { padding ->
-        val navBarInsetBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val detailBottomPadding = Spacing.lg + bottomBarPadding + navBarInsetBottom
+    ) { detailBottomPadding ->
+        when {
+            error != null && novel == null -> ErrorBox(
+                message = stringResource(error.res, *error.args.toTypedArray()),
+                onRetry = viewModel::load,
+            )
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .nestedScroll(autoHideController.connection),
-        ) {
-            when {
-                error != null && novel == null -> ErrorBox(
-                    message = stringResource(error.res, *error.args.toTypedArray()),
-                    onRetry = viewModel::load,
-                )
+            novel == null && !isLoading -> EmptyBox(
+                stringResource(R.string.novel_not_found),
+            )
 
-                novel == null && !isLoading -> EmptyBox(
-                    stringResource(R.string.novel_not_found),
-                )
+            // 深链进入无 seed 且详情未到：banner 无法占位，用整页骨架兜底
+            novel == null && heroSeed == null -> NovelDetailSkeleton()
 
-                // 深链进入无 seed 且详情未到：banner 无法占位，用整页骨架兜底
-                novel == null && heroSeed == null -> NovelDetailSkeleton()
-
-                // hero 元素全程唯一：banner 常驻组合（数据未到时以 seed 封面占位），数据到达后同一容器
-                // 原地转真图；用 loading/content 互斥子树分别挂同 key 会让 SharedTransition 重播进入动画
-                else -> NovelDetailContent(
-                    detail = novel,
-                    seed = heroSeed,
-                    novelIdForHero = novelId.takeIf { it > 0L },
-                    progressPercentage = progress?.percentage,
-                    seriesNovels = seriesNovels,
-                    isAuthorFollowed = authorFollowState.isOn,
-                    isAuthorFollowing = authorFollowState.inFlight,
-                    exportState = exportState,
-                    onBack = onBack,
-                    onOpenNovel = onOpenNovel,
-                    onOpenReader = onOpenReader,
-                    onOpenUser = onOpenUser,
-                    onOpenSeries = onOpenSeries,
-                    onToggleFollowAuthor = viewModel::toggleFollowAuthor,
-                    onSearchTag = onSearchTag,
-                    bottomContentPadding = detailBottomPadding,
-                )
-            }
-
-            val actionNovel = novel
-            if (actionNovel != null) {
-                val tourVisible = LocalAppTourRevealState.current?.isVisible == true
-                NovelActionBar(
-                    novelId = actionNovel.id,
-                    seriesId = actionNovel.series?.id,
-                    privacy = bookmarkPrivacy,
-                    isBookmarking = bookmarkState.inFlight,
-                    isWatchlisted = watchlistState.isOn,
-                    isWatchlisting = watchlistState.inFlight,
-                    downloading = exportState.isRunning,
-                    onBookmark = viewModel::toggleBookmark,
-                    onBookmarkLongClick = viewModel.bookmarkEditor::open,
-                    onWatchlist = viewModel::toggleWatchlist,
-                    onDownload = { showDownloadDialog = true },
-                    onComments = { onOpenComments(actionNovel.id) },
-                    visible = autoHideController.isVisible || tourVisible,
-                    style = navBarStyle,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            }
+            // hero 元素全程唯一：banner 常驻组合（数据未到时以 seed 封面占位），数据到达后同一容器
+            // 原地转真图；用 loading/content 互斥子树分别挂同 key 会让 SharedTransition 重播进入动画
+            else -> NovelDetailContent(
+                detail = novel,
+                seed = heroSeed,
+                novelIdForHero = novelId.takeIf { it > 0L },
+                progressPercentage = progress?.percentage,
+                seriesNovels = seriesNovels,
+                isAuthorFollowed = authorFollowState.isOn,
+                isAuthorFollowing = authorFollowState.inFlight,
+                exportState = exportState,
+                onBack = onBack,
+                onOpenNovel = onOpenNovel,
+                onOpenReader = onOpenReader,
+                onOpenUser = onOpenUser,
+                onOpenSeries = onOpenSeries,
+                onToggleFollowAuthor = viewModel::toggleFollowAuthor,
+                onSearchTag = onSearchTag,
+                bottomContentPadding = detailBottomPadding,
+            )
         }
-        val dialogNovel = novel
-        NovelDetailDownloadSheet(
-            visible = showDownloadDialog && dialogNovel != null,
-            seriesId = dialogNovel?.series?.id,
-            onExport = { formatName, series ->
-                viewModel.export(formatName, series)
-                // 点击格式即入队，立即关弹窗并用 queued toast 反馈
-                showDownloadDialog = false
-            },
-            onDismiss = { showDownloadDialog = false },
-        )
+
+        val actionNovel = novel
+        if (actionNovel != null) {
+            val tourVisible = LocalAppTourRevealState.current?.isVisible == true
+            NovelActionBar(
+                novelId = actionNovel.id,
+                seriesId = actionNovel.series?.id,
+                privacy = bookmarkPrivacy,
+                isBookmarking = bookmarkState.inFlight,
+                isWatchlisted = watchlistState.isOn,
+                isWatchlisting = watchlistState.inFlight,
+                downloading = exportState.isRunning,
+                onBookmark = viewModel::toggleBookmark,
+                onBookmarkLongClick = viewModel.bookmarkEditor::open,
+                onWatchlist = viewModel::toggleWatchlist,
+                onDownload = { showDownloadDialog = true },
+                onComments = { onOpenComments(actionNovel.id) },
+                visible = autoHideController.isVisible || tourVisible,
+                style = navBarStyle,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
+
+    val dialogNovel = novel
+    NovelDetailDownloadSheet(
+        visible = showDownloadDialog && dialogNovel != null,
+        seriesId = dialogNovel?.series?.id,
+        onExport = { formatName, series ->
+            viewModel.export(formatName, series)
+            // 点击格式即入队，立即关弹窗并用 queued toast 反馈
+            showDownloadDialog = false
+        },
+        onDismiss = { showDownloadDialog = false },
+    )
 
     BookmarkEditSheet(
         editor = viewModel.bookmarkEditor,

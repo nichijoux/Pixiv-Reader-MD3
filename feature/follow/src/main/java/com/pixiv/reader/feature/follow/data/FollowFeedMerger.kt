@@ -4,15 +4,6 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 
 /**
- * 右列滑动 Tab 的类型段。
- */
-enum class FollowType {
-    ALL,
-    NOVEL,
-    ILLUST,
-}
-
-/**
  * 插画（含漫画）与小说统一抽象。两个关注接口各自按时间倒序返回，
  * 客户端合并为单一时间线（官方无混合 feed 接口）。
  */

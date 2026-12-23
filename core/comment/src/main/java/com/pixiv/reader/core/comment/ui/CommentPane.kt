@@ -1,8 +1,5 @@
 package com.pixiv.reader.core.comment.ui
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -34,9 +31,8 @@ fun CommentPane(
     val sortOrder by commentVm.sortOrder.collectAsStateWithLifecycle()
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(commentVm.message, notificationHostState)
-    Column(modifier = Modifier.fillMaxSize()) {
-        CommentPaneHeader(sortOrder, commentVm::toggleSortOrder, onBackToDetail)
-        BoundCommentListContent(viewModel = commentVm, onOpenUser = onOpenUser)
+    CommentPage(sortOrder, commentVm::toggleSortOrder, onBackToDetail) { modifier ->
+        BoundCommentListContent(viewModel = commentVm, onOpenUser = onOpenUser, modifier = modifier)
     }
 }
 
@@ -94,7 +90,7 @@ internal fun BoundCommentListContent(
     val translations by viewModel.translations.collectAsStateWithLifecycle()
     val translatingIds by viewModel.translatingIds.collectAsStateWithLifecycle()
 
-    CommentListContent(
+    AndroidCommentFields.CommentListContent(
         comments = comments,
         rawCommentCount = rawComments.size,
         isLoading = isLoading,

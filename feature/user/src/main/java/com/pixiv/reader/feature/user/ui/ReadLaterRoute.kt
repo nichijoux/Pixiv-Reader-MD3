@@ -7,7 +7,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -26,12 +25,14 @@ import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
 import com.pixiv.reader.feature.user.R
+import com.pixiv.reader.shared.resources.Res
+import com.pixiv.reader.shared.resources.user_label_novels
+import com.pixiv.reader.shared.resources.user_label_works
 import com.pixiv.reader.feature.user.data.USER_PAYLOAD_GSON
 import com.pixiv.reader.feature.user.data.restoreIllust
 import com.pixiv.reader.feature.user.data.restoreNovelCardData
 import com.pixiv.reader.feature.user.state.ReadLaterViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReadLaterRoute(
     onBack: () -> Unit,
@@ -72,7 +73,7 @@ fun ReadLaterRoute(
                     tabs = readLaterTabs,
                     state = pagerState,
                     onSelect = {},
-                    tabLabel = { if (it == "illust") R.string.user_label_works else R.string.user_label_novels },
+                    tabLabel = { if (it == "illust") Res.string.user_label_works else Res.string.user_label_novels },
                     pageContent = { page, type ->
                         val pageItems by viewModel.itemsFor(type).collectAsStateWithLifecycle()
                         when (page) {

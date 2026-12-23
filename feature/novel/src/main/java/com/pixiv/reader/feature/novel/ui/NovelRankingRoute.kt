@@ -1,41 +1,23 @@
 package com.pixiv.reader.feature.novel.ui
 
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.common.model.toCardData
 import com.pixiv.reader.core.detail.state.NovelViewModel
 import com.pixiv.reader.core.ranking.ui.RankingDateChipRow
-import com.pixiv.reader.core.ranking.ui.RankingDatePickerButton
 import com.pixiv.reader.core.ranking.ui.RankingList
+import com.pixiv.reader.core.ranking.ui.RankingScaffold
 import com.pixiv.reader.core.ui.component.card.NovelCard
-import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentTitle
-import com.pixiv.reader.core.ui.component.layout.BackIconButton
-import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
-import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.state.NovelRankingViewModel
@@ -47,7 +29,6 @@ import com.pixiv.reader.feature.novel.state.matchesLanguageFilter
  * 返回键三级导航）；小屏单栏点击直接全屏跳详情。
  * 各段 PagedState 独立缓存：切回已加载段不重复请求、无过渡动画；日期与语言筛选互不影响。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NovelRankingRoute(
     onBack: () -> Unit,
@@ -63,12 +44,31 @@ fun NovelRankingRoute(
     val languageFilter by viewModel.languageFilter.collectAsStateWithLifecycle()
     // 日期筛选状态：null = 最新榜
     val currentDate by viewModel.selectedDate.collectAsStateWithLifecycle()
-    var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
     // 同一 backstack entry 作用域：pane 内部按选中项 switchTo，详情/评论/下载弹窗均由 pane 自管
     val detailVm: NovelViewModel = hiltViewModel()
     val commentVm: CommentListViewModel = hiltViewModel()
 
-    val rankingList: @Composable ((Novel) -> Unit) -> Unit = { onItemClick ->
+    RankingScaffold(
+        title = stringResource(R.string.novel_ranking_title),
+        onBack = onBack,
+        selectedDate = currentDate,
+        onSelectDate = viewModel::selectDate,
+        onOpenWork = onOpenNovel,
+        notifications = { NotificationHost(notificationHostState, modifier = it) },
+        filters = { RankingLanguageMenu(languageFilter, viewModel::setLanguageFilter) },
+        detailPane = { selectedId ->
+            NovelDetailPane(
+                selectedId = selectedId,
+                placeholder = stringResource(R.string.novel_ranking_preview_placeholder),
+                onOpenReader = onOpenReader,
+                onOpenUser = onOpenUser,
+                onOpenSeries = onOpenSeries,
+                onSearchTag = onSearchTag,
+                commentVm = commentVm,
+                viewModel = detailVm,
+            )
+        },
+    ) { _, open ->
         RankingList(
             modes = viewModel.modes,
             onModeSelect = viewModel::onPageSelected,
@@ -96,7 +96,7 @@ fun NovelRankingRoute(
             NovelCard(
                 novel = item.toCardData(),
                 rank = rank,
-                onClick = { onItemClick(item) },
+                onClick = { open(item.id) },
                 onOpenAuthor = { item.user?.id?.let(onOpenUser) },
                 onToggleFavorite = { fav -> viewModel.toggleNovelFavorite(item.id, fav) },
                 onTagClick = onSearchTag,
@@ -104,55 +104,5 @@ fun NovelRankingRoute(
                 modifier = Modifier.padding(bottom = Spacing.smPlus),
             )
         }
-    }
-
-    Scaffold(
-        snackbarHost = {
-            NotificationHost(notificationHostState, modifier = Modifier.navigationBarsPadding())
-        },
-        topBar = {
-            TopAppBar(
-                modifier = Modifier.heroReturnChrome(),
-                title = {
-                    AdaptiveContentTitle(stringResource(R.string.novel_ranking_title))
-                },
-                navigationIcon = { BackIconButton(onClick = detailPaneBackAction(selectedId, onBack)) },
-                actions = {
-                    RankingLanguageMenu(languageFilter, viewModel::setLanguageFilter)
-                    RankingDatePickerButton(
-                        selectedDate = currentDate,
-                        onSelectDate = viewModel::selectDate,
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-            )
-        },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        modifier = Modifier.fillMaxSize(),
-    ) { padding ->
-        ListDetailOverlay(
-            selected = selectedId,
-            onClose = { selectedId = null },
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            listContent = { listMax, paneEnabled ->
-                AdaptiveContentBox(maxWidth = listMax) {
-                    rankingList { if (paneEnabled) selectedId = it.id else onOpenNovel(it.id) }
-                }
-            },
-            detailPane = {
-                NovelDetailPane(
-                    selectedId = selectedId,
-                    placeholder = stringResource(R.string.novel_ranking_preview_placeholder),
-                    onOpenReader = onOpenReader,
-                    onOpenUser = onOpenUser,
-                    onOpenSeries = onOpenSeries,
-                    onSearchTag = onSearchTag,
-                    commentVm = commentVm,
-                    viewModel = detailVm,
-                )
-            },
-        )
     }
 }

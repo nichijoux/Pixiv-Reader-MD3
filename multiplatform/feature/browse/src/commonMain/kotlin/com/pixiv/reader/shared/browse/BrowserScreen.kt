@@ -1,18 +1,16 @@
 package com.pixiv.reader.shared.browse
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
-import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.FeedPager
+import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.theme.*
 import com.pixiv.reader.feature.bookmark.BookmarkTopBar
@@ -25,11 +23,11 @@ import com.pixiv.reader.feature.novel.ui.NovelTabs
 import com.pixiv.reader.feature.novel.ui.NovelTopBar
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
+import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.resources.*
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.CancellationException
 
 internal fun Feed.label(): StringResource = when (this) {
     Feed.HOME -> Res.string.home_recommend
@@ -131,128 +129,116 @@ fun BrowserScreen(
             }
         }
     }
-    Scaffold(topBar = {
-        if (home) HomeTopBar(
-            activePage = homeFeeds.indexOf(q.feed).coerceAtLeast(0),
-            onOpenNotifications = { openList(Feed.NOTIFICATIONS) },
-        ) {
-            HomeSearchBar({ openList(Feed.SEARCH) }, Modifier.fillMaxWidth())
-        } else if (manga) MangaTopBar(
-            tab = when {
-                q.feed == Feed.MANGA -> MangaContentType.MANGA
-                q.contentType == "ugoira" -> MangaContentType.UGOIRA
-                else -> MangaContentType.ILLUST
-            },
-            onSelect = { tab ->
-                state.choose(when (tab) {
-                    MangaContentType.MANGA -> Query(Feed.MANGA)
-                    MangaContentType.ILLUST -> Query(Feed.HOME)
-                    MangaContentType.UGOIRA -> Query(Feed.HOME, contentType = "ugoira")
-                })
-            },
-            onOpenWatchlist = { openList(Feed.WATCH_MANGA) },
-            onOpenMangaRanking = { openList(Feed.MANGA_RANK) },
-            onOpenIllustRanking = { openList(Feed.ILLUST_RANK) },
-        ) else if (novel) NovelTopBar(
-            onOpenDocument = { app.runTask { app.actions.chooseDocument()?.let(app.navigate) } },
-            onOpenNovelRanking = { openList(Feed.NOVEL_RANK) },
-        ) else if (q.feed in rankingFeeds) {
-            RankingTitle(state, back)
-        } else if (q.feed in bookmarks) {
-            BookmarkTopBar(
-                onBack = if (selecting) leaveSelection else back,
-                hasVisible = canSelect && results.hasVisible,
-                selectionMode = selecting,
-                onToggle = {
-                    state.selection = null
-                    selecting = !selecting
+    ListDetailScaffold(
+        selected = state.selection,
+        onClose = { state.selection = null },
+        minListWidth = if (follow) 240.dp else 400.dp,
+        leading = { if (follow) FollowUsers(state) },
+        topBar = {
+            if (home) HomeTopBar(
+                activePage = homeFeeds.indexOf(q.feed).coerceAtLeast(0),
+                onOpenNotifications = { openList(Feed.NOTIFICATIONS) },
+            ) {
+                HomeSearchBar({ openList(Feed.SEARCH) }, Modifier.fillMaxWidth())
+            } else if (manga) MangaTopBar(
+                tab = when {
+                    q.feed == Feed.MANGA -> MangaContentType.MANGA
+                    q.contentType == "ugoira" -> MangaContentType.UGOIRA
+                    else -> MangaContentType.ILLUST
                 },
-            )
-        } else if (!follow && q.feed !in searchFeeds) TopAppBar(
-            navigationIcon = { if (rootTab == null) BackButton(if (selecting) leaveSelection else back) },
-            title = {
-                Text(
-                    stringResource(q.feed.label()), maxLines = 1, style = MaterialTheme.typography.titleLarge,
-                    overflow = TextOverflow.Ellipsis,
+                onSelect = { tab ->
+                    state.choose(when (tab) {
+                        MangaContentType.MANGA -> Query(Feed.MANGA)
+                        MangaContentType.ILLUST -> Query(Feed.HOME)
+                        MangaContentType.UGOIRA -> Query(Feed.HOME, contentType = "ugoira")
+                    })
+                },
+                onOpenWatchlist = { openList(Feed.WATCH_MANGA) },
+                onOpenMangaRanking = { openList(Feed.MANGA_RANK) },
+                onOpenIllustRanking = { openList(Feed.ILLUST_RANK) },
+            ) else if (novel) NovelTopBar(
+                onOpenDocument = { app.runTask { app.actions.chooseDocument()?.let(app.navigate) } },
+                onOpenNovelRanking = { openList(Feed.NOVEL_RANK) },
+            ) else if (q.feed in rankingFeeds) {
+                RankingTitle(state, back)
+            } else if (q.feed in bookmarks) {
+                BookmarkTopBar(
+                    onBack = if (selecting) leaveSelection else back,
+                    hasVisible = canSelect && results.hasVisible,
+                    selectionMode = selecting,
+                    onToggle = {
+                        state.selection = null
+                        selecting = !selecting
+                    },
                 )
-            },
-            actions = {
-                Action(Icons.Filled.Refresh, Res.string.desktop_refresh) { results.refresh++ }
-            },
-        )
-    }) { padding ->
-        Row(Modifier.padding(padding).fillMaxSize()) {
-            if (follow) FollowUsers(state)
-            ListDetailOverlay(
-                selected = state.selection,
-                onClose = { state.selection = null },
-                modifier = Modifier.weight(1f),
-                minListWidth = if (follow) 240.dp else 400.dp,
-                listContent = { width, pane ->
-                    val onOpen: (Work) -> Unit = { selection ->
-                        when (selection.kind) {
-                            Kind.USER -> app.navigate(Destination.Detail(selection))
-                            Kind.ARTICLE -> if (selection.link != null) app.runTask {
-                                app.actions.openLink(requireNotNull(selection.link))
-                            } else app.message(Res.string.desktop_open_locked)
-                            Kind.COMIC -> app.navigate(Destination.Listing(Query(Feed.COMIC, id = selection.id)))
-                            Kind.SERIES -> app.navigate(Destination.Listing(Query(
-                                if (selection.novelSeries) Feed.SERIES else Feed.MANGA_SERIES, id = selection.id)))
-                            else -> if (pane) state.selection = selection else app.navigate(Destination.Detail(selection))
-                        }
-                    }
-                    AdaptiveContentBox(maxWidth = width) {
-                        Column(Modifier.fillMaxSize()) {
-                            if (home || novel) {
-                                RootPager(state, novel, onOpen)
-                                return@Column
-                            }
-                            when {
-                                follow -> {
-                                    FollowingFeed(state, onOpen)
-                                    return@Column
-                                }
-                                q.feed in searchFeeds -> {
-                                    DiscoverPane(state, onOpen)
-                                    return@Column
-                                }
-                                q.feed in bookmarks -> {
-                                    BookmarkPager(state, onOpen, leaveSelection.takeIf { selecting }, canSelect)
-                                    return@Column
-                                }
-                                q.feed in rankingFeeds -> {
-                                    RankingPane(state, onOpen)
-                                    return@Column
-                                }
-                            }
-                            key(q) {
-                                val banner = when {
-                                    !manga || q.contentType == "ugoira" -> null
-                                    q.feed == Feed.MANGA -> Feed.MANGA_RANK
-                                    else -> Feed.ILLUST_RANK
-                                }
-                                val empty = when {
-                                    q.feed == Feed.USER_RANK -> Res.string.ranking_user_empty
-                                    !manga -> Res.string.home_empty
-                                    q.feed == Feed.MANGA -> Res.string.manga_empty
-                                    q.contentType == "ugoira" -> Res.string.manga_ugoira_empty
-                                    else -> Res.string.manga_illust_empty
-                                }
-                                FeedList(q, results, state.selection, onOpen, Modifier.weight(1f), banner, empty)
-                            }
-                        }
-                    }
+            } else if (!follow && q.feed !in searchFeeds) TopAppBar(
+                navigationIcon = { if (rootTab == null) BackButton(if (selecting) leaveSelection else back) },
+                title = {
+                    Text(
+                        stringResource(q.feed.label()), maxLines = 1, style = MaterialTheme.typography.titleLarge,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 },
-                detailPane = {
-                    state.selection?.let { work ->
-                        key(work.key) {
-                            WorkDetail(work, close = { state.selection = null }, onRelated = { state.selection = it })
-                        }
-                    }
+                actions = {
+                    Action(Icons.Filled.Refresh, Res.string.desktop_refresh) { results.refresh++ }
                 },
             )
-        }
-    }
+        },
+        listContent = { pane ->
+            val onOpen: (Work) -> Unit = { selection ->
+                when (selection.kind) {
+                    Kind.USER -> app.navigate(Destination.Detail(selection))
+                    Kind.ARTICLE -> if (selection.link != null) app.runTask {
+                        app.actions.openLink(requireNotNull(selection.link))
+                    } else app.message(Res.string.desktop_open_locked)
+                    Kind.COMIC -> app.navigate(Destination.Listing(Query(Feed.COMIC, id = selection.id)))
+                    Kind.SERIES -> app.navigate(Destination.Listing(Query(
+                        if (selection.novelSeries) Feed.SERIES else Feed.MANGA_SERIES, id = selection.id)))
+                    else -> if (pane) state.selection = selection else app.navigate(Destination.Detail(selection))
+                }
+            }
+            Column(Modifier.fillMaxSize()) {
+                if (home || novel) {
+                    RootPager(state, novel, onOpen)
+                    return@Column
+                }
+                when {
+                    follow -> {
+                        FollowingFeed(state, onOpen)
+                        return@Column
+                    }
+                    q.feed in searchFeeds -> {
+                        DiscoverPane(state, onOpen)
+                        return@Column
+                    }
+                    q.feed in bookmarks -> {
+                        BookmarkPager(state, onOpen, leaveSelection.takeIf { selecting }, canSelect)
+                        return@Column
+                    }
+                    q.feed in rankingFeeds -> {
+                        RankingPane(state, onOpen)
+                        return@Column
+                    }
+                }
+                key(q) {
+                    val banner = when {
+                        !manga || q.contentType == "ugoira" -> null
+                        q.feed == Feed.MANGA -> Feed.MANGA_RANK
+                        else -> Feed.ILLUST_RANK
+                    }
+                    val empty = if (q.feed == Feed.USER_RANK) Res.string.ranking_user_empty else Res.string.home_empty
+                    FeedList(q, results, state.selection, onOpen, Modifier.weight(1f), banner, empty)
+                }
+            }
+        },
+        detailPane = {
+            state.selection?.let { work ->
+                key(work.key) {
+                    WorkDetail(work, close = { state.selection = null }, onRelated = { state.selection = it })
+                }
+            }
+        },
+    )
 }
 
 private val homeFeeds = listOf(Feed.HOME, Feed.FOLLOWING)
@@ -266,29 +252,28 @@ private fun ColumnScope.RootPager(state: BrowseState, novel: Boolean, onOpen: (W
         else pages.indexOf(state.query.feed).coerceAtLeast(0)
     val pager = rememberPagerState(initialPage = initial.coerceIn(pages.indices)) { pages.size }
     SideEffect { if (novel) state.novelTabApplied = true }
-    val scope = rememberCoroutineScope()
-    val select: (Int) -> Unit = { index -> scope.launch { pager.animateScrollToPage(index) } }
     LaunchedEffect(pager.currentPage) {
         state.choose(Query(pages[pager.currentPage]))
     }
-    if (novel) {
-        NovelTabs(pager.currentPage, select)
-        ContinueReading()
-    } else {
-        HomeFeedChips(
-            activePage = pager.currentPage,
-            onSelect = select,
-            trendingTags = state.trending,
-            tagKey = { it.term },
-            tagLabel = { it.label },
-            onSearchTag = { app.navigate(Destination.Listing(Query(Feed.SEARCH, it))) },
-        )
-    }
-    HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f)) { page ->
+    FeedPager(pager, header = { select ->
+        if (novel) {
+            NovelTabs(pager.currentPage, select)
+            ContinueReading()
+        } else {
+            HomeFeedChips(
+                activePage = pager.currentPage,
+                onSelect = select,
+                trendingTags = state.trending,
+                tagKey = { it.term },
+                tagLabel = { it.label },
+                onSearchTag = { app.navigate(Destination.Listing(Query(Feed.SEARCH, it))) },
+            )
+        }
+    }) { page, current ->
         val query = Query(pages[page])
         if (query.feed == Feed.WATCH_NOVELS) {
             WatchlistContent(state, query, true)
-            return@HorizontalPager
+            return@FeedPager
         }
         val empty = when (query.feed) {
             Feed.NOVELS -> Res.string.novel_feed_empty
@@ -296,6 +281,6 @@ private fun ColumnScope.RootPager(state: BrowseState, novel: Boolean, onOpen: (W
             else -> Res.string.home_empty
         }
         FeedList(query, state.results(query), state.selection, onOpen, Modifier.fillMaxSize(),
-            banner = if (query.feed == Feed.NOVELS) Feed.NOVEL_RANK else null, empty = empty)
+            banner = if (query.feed == Feed.NOVELS) Feed.NOVEL_RANK else null, empty = empty, currentPage = current)
     }
 }

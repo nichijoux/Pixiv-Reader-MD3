@@ -1,16 +1,7 @@
 package com.pixiv.reader.feature.reader.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.IntOffset
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.feature.reader.state.ReaderMarkerLookupState
 import com.pixiv.reader.feature.reader.state.ReaderMarkerSync
@@ -63,13 +54,7 @@ internal fun BoxScope.ReaderHeader(
         }
         DisposableEffect(sync) { onDispose { sync.flush() } }
     }
-    val motion = MaterialTheme.motionScheme
-    AnimatedVisibility(
-        visible = visible,
-        enter = slideInVertically(motion.fastEffectsSpec<IntOffset>()) { -it } + fadeIn(motion.fastEffectsSpec()),
-        exit = slideOutVertically(motion.fastEffectsSpec<IntOffset>()) { -it } + fadeOut(motion.fastEffectsSpec()),
-        modifier = Modifier.align(Alignment.TopCenter),
-    ) {
+    ReaderBar(visible = visible, top = true) {
         ReaderTopBar(
             themeColors = colors,
             title = book.title,

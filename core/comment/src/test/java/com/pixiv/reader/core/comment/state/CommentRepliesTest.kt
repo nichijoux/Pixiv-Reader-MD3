@@ -15,7 +15,7 @@ import org.junit.Test
 class CommentRepliesTest {
     @Test
     fun `持续失败只自动请求一次且重复组合不能启动重试循环`() = runTest {
-        val replies = CommentReplies(this)
+        val replies = CommentReplies<Comment>(this)
         var calls = 0
         val fetch: suspend () -> List<Comment> = { calls++; error("failed") }
         replies.load(1L, fetch)
@@ -30,7 +30,7 @@ class CommentRepliesTest {
 
     @Test
     fun `明确重试仅增加一次请求且成功空结果也会缓存`() = runTest {
-        val replies = CommentReplies(this)
+        val replies = CommentReplies<Comment>(this)
         var calls = 0
         replies.load(1L) { calls++; error("failed") }
         runCurrent()
@@ -50,7 +50,7 @@ class CommentRepliesTest {
 
     @Test
     fun `同一父评论在途去重但其他父评论可以加载`() = runTest {
-        val replies = CommentReplies(this)
+        val replies = CommentReplies<Comment>(this)
         val pending = CompletableDeferred<List<Comment>>()
         var calls = 0
         replies.load(1L) { calls++; pending.await() }
@@ -69,7 +69,7 @@ class CommentRepliesTest {
 
     @Test
     fun `切换作品后旧失败不能污染新状态或清除新请求 loading`() = runTest {
-        val replies = CommentReplies(this)
+        val replies = CommentReplies<Comment>(this)
         val old = CompletableDeferred<List<Comment>>()
         val fresh = CompletableDeferred<List<Comment>>()
         replies.load(1L) { old.await() }
@@ -90,7 +90,7 @@ class CommentRepliesTest {
 
     @Test
     fun `重载同一父评论时旧成功结果不能回填或清除新 loading`() = runTest {
-        val replies = CommentReplies(this)
+        val replies = CommentReplies<Comment>(this)
         val old = CompletableDeferred<List<Comment>>()
         val fresh = CompletableDeferred<List<Comment>>()
         replies.load(1L) { old.await() }
@@ -110,7 +110,7 @@ class CommentRepliesTest {
 
     @Test
     fun `取消请求释放 loading 且不留下失败状态`() = runTest {
-        val replies = CommentReplies(this)
+        val replies = CommentReplies<Comment>(this)
         replies.load(1L) { throw CancellationException("cancelled") }
         runCurrent()
         assertTrue(replies.loading.value.isEmpty())

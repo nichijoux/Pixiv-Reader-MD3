@@ -26,6 +26,12 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // 部分仓库仅返回通用 POM。引导层必须按 Gradle 元数据解析 Android 和桌面变体。
+        mavenCentral {
+            name = "RevealMultiplatform"
+            metadataSources { gradleMetadata() }
+            content { includeGroup("com.svenjacobs.reveal") }
+        }
         mavenCentral()
         maven { url = uri("https://jitpack.io") }
     }
@@ -47,6 +53,10 @@ include(":core:download")
 include(":core:database")
 include(":core:datastore")
 include(":core:ui")
+listOf("models", "labels", "components", "readerui", "libraryui", "browseui").forEach { module ->
+    include(":core:$module")
+    project(":core:$module").projectDir = file("multiplatform/core/$module")
+}
 include(":core:novel")
 include(":core:comment")
 include(":core:ranking")

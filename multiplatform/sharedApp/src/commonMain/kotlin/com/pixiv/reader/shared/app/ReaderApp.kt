@@ -20,6 +20,8 @@ import com.pixiv.reader.core.ui.theme.*
 import com.pixiv.reader.feature.onboarding.ui.AppTourHost
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerMode
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerScreen
+import com.pixiv.reader.feature.onboarding.ui.StartupFlow
+import com.pixiv.reader.feature.onboarding.ui.StartupStage
 import com.pixiv.reader.feature.reader.ui.ReaderScreen
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.browse.BrowserScreen
@@ -77,35 +79,33 @@ fun ReaderApp(
         ) {
             Surface(Modifier.fillMaxSize()) {
                 val accepted by services.consent.accepted.collectAsState()
-                if (!accepted) {
-                    var saving by remember { mutableStateOf(false) }
-                    var failed by remember { mutableStateOf(false) }
-                    DisclaimerScreen(DisclaimerMode.REQUIRED,
-                        saving = saving,
-                        errorMessage = if (failed) stringResource(Res.string.disclaimer_save_failed) else null,
-                        onDecline = onDecline,
-                        onAccept = {
-                            if (!saving) {
-                                saving = true
-                                failed = false
-                                messages.launch {
-                                    try {
-                                        services.consent.accept()
-                                    } catch (e: CancellationException) { throw e } catch (_: Exception) {
-                                        failed = true
-                                    } finally { saving = false }
-                                }
-                            }
-                        },
-                    )
-                    return@Surface
-                }
                 val appearanceReady by services.library.appearanceReady.collectAsState()
-                if (!appearanceReady && session.active == null) {
-                    FirstAppearance(services.library, prefs)
-                    return@Surface
-                }
-                Box(Modifier.fillMaxSize()) {
+                StartupFlow(
+                    stage = StartupStage.from(accepted, appearanceReady || session.active != null),
+                    disclaimer = {
+                        var saving by remember { mutableStateOf(false) }
+                        var failed by remember { mutableStateOf(false) }
+                        DisclaimerScreen(DisclaimerMode.REQUIRED,
+                            saving = saving,
+                            errorMessage = if (failed) stringResource(Res.string.disclaimer_save_failed) else null,
+                            onDecline = onDecline,
+                            onAccept = {
+                                if (!saving) {
+                                    saving = true
+                                    failed = false
+                                    messages.launch {
+                                        try {
+                                            services.consent.accept()
+                                        } catch (e: CancellationException) { throw e } catch (_: Exception) {
+                                            failed = true
+                                        } finally { saving = false }
+                                    }
+                                }
+                            },
+                        )
+                    },
+                    appearance = { FirstAppearance(services.library, prefs) },
+                ) {
                     key(session.generation, services.library) {
                         val scope = rememberCoroutineScope()
                         val holder = rememberSaveableStateHolder()

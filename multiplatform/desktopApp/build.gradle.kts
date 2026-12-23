@@ -7,8 +7,6 @@ plugins {
 }
 
 val jvmHelpers = tasks.register<Sync>("jvmHelpers") {
-    from(rootProject.file("../core/common/src/main/java")) { include("**/parse/ImageReverseSearch.kt") }
-    from(rootProject.file("../feature/discover/src/main/java")) { include("**/state/SearchDates.kt") }
     from(rootProject.file("../feature/user/src/main/java")) { include("**/state/OfflineChangelog.kt") }
     into(layout.buildDirectory.dir("generated/jvmHelpers"))
 }
@@ -34,6 +32,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:${libs.versions.coroutines.get()}")
     testImplementation(libs.junit)
     testImplementation(project(":feature:library"))
+    testImplementation(project(":core:browseui"))
 }
 
 tasks.processResources {

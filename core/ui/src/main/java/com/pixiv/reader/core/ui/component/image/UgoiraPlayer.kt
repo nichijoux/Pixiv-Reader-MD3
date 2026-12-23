@@ -2,31 +2,25 @@ package com.pixiv.reader.core.ui.component.image
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.pixiv.reader.core.network.ugoira.UgoiraFrame
-import com.pixiv.reader.core.ui.R
 import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * ugoira 双缓冲逐帧播放（后台预解码下一帧，内存峰值 2 帧 Bitmap）；
@@ -66,19 +60,12 @@ fun UgoiraPlayer(
         }
     }
 
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        val current = bitmap
-        if (current != null) {
-            Image(
-                bitmap = current.asImageBitmap(),
-                contentDescription = stringResource(R.string.ugoira_cd),
-                modifier = Modifier.fillMaxSize(),
-                contentScale = contentScale,
-            )
-        } else {
-            loadingContent?.invoke()
-        }
-    }
+    UgoiraFrameContent(
+        bitmap = bitmap?.asImageBitmap(),
+        modifier = modifier,
+        contentScale = contentScale,
+        loadingContent = loadingContent,
+    )
 }
 
 private fun decodeSampled(file: File, maxSize: Int?): Bitmap? {

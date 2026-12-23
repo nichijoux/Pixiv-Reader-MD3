@@ -1,15 +1,9 @@
 package com.pixiv.reader.shared.browse
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.VerticalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -17,9 +11,7 @@ import androidx.compose.material.icons.filled.FitScreen
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.*
-import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -35,25 +27,30 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.ViewerOrientation
+import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
+import com.pixiv.reader.core.ui.component.image.UgoiraFrameContent
+import com.pixiv.reader.core.ui.component.image.UgoiraLoading
 import com.pixiv.reader.core.ui.component.image.ZoomableVerticalCanvas
 import com.pixiv.reader.core.ui.component.image.resolveFallbackAspectRatio
 import com.pixiv.reader.core.ui.component.image.resolvePageAspectRatio
-import com.pixiv.reader.core.ui.component.input.ConfirmDialog
-import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.theme.*
+import com.pixiv.reader.feature.viewer.GifExportSheet
 import com.pixiv.reader.feature.viewer.ViewerChrome
+import com.pixiv.reader.feature.viewer.ViewerFrame
 import com.pixiv.reader.feature.viewer.ViewerGestureHints
+import com.pixiv.reader.feature.viewer.ViewerPages
+import com.pixiv.reader.feature.viewer.WallpaperConfirmDialog
+import com.pixiv.reader.feature.viewer.rememberViewerPosition
 import com.pixiv.reader.feature.viewer.rememberViewerPull
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
-import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
+import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.resources.*
+import org.jetbrains.compose.resources.stringResource
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.stringResource
 
 internal data class ViewerPage(val work: Work, val page: Int, val size: Int) {
     fun image(original: Boolean) = work.originals.getOrNull(page)?.takeIf { original }
@@ -96,21 +93,9 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
         first + route.page.coerceIn(0, pages[first].size - 1)
     }
     val orientation = ViewerOrientation.from(prefs.viewerOrientation)
-    var position by rememberSaveable(route.work.key, start) { mutableIntStateOf(start) }
-    val pager = rememberPagerState(initialPage = position) { pages.size }
-    val strip = rememberLazyListState(initialFirstVisibleItemIndex = position)
-    val seamless = orientation == ViewerOrientation.SEAMLESS && pages.size > 1
-    var positionApplied by remember(seamless) { mutableStateOf(false) }
-    LaunchedEffect(seamless) {
-        val target = position.coerceIn(pages.indices)
-        if (seamless) strip.scrollToItem(target) else pager.scrollToPage(target)
-        positionApplied = true
-    }
-    val index = when {
-        !positionApplied -> position
-        seamless -> strip.firstVisibleItemIndex
-        else -> pager.currentPage
-    }.coerceIn(pages.indices)
+    val position = rememberViewerPosition(route.work.key, start, pages.size, orientation)
+    val seamless = position.seamless
+    val index = position.currentPage
     val visible = pages[index]
     val work = app.shown(visible.work)
     val preferOriginal = LocalIllustDisplayConfig.current.shouldUseOriginalDetail()
@@ -122,10 +107,9 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
     var menu by remember { mutableStateOf(false) }
     var bars by remember { mutableStateOf(true) }
     var scrubber by remember(work.key) { mutableStateOf(false) }
-    val settled = if (seamless) index else pager.settledPage
-    LaunchedEffect(positionApplied, settled) {
-        if (!positionApplied) return@LaunchedEffect
-        position = settled
+    val settled = position.settledPage
+    LaunchedEffect(settled) {
+        if (settled == null) return@LaunchedEffect
         val selected = pages.getOrNull(settled)?.work ?: return@LaunchedEffect
         if (offline != null) {
             app.library.savePosition(offline.key.id, offline.key.imageSource, settled, offline.work.title)
@@ -140,25 +124,12 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
     if (offline != null) DisposableEffect(offline.key) {
         onDispose { app.runTask { app.library.flushPositions() } }
     }
-    val scope = rememberCoroutineScope()
     var zoom by remember(index, orientation) { mutableFloatStateOf(1f) }
     var pan by remember(index, orientation) { mutableStateOf(Offset.Zero) }
     fun scale(next: Float) {
         zoom = next.coerceIn(1f, 8f)
         if (zoom == 1f) pan = Offset.Zero
     }
-    fun jump(target: Int, animate: Boolean) {
-        scope.launch {
-            val next = target.coerceIn(pages.indices)
-            when {
-                seamless && animate -> strip.animateScrollToItem(next)
-                seamless -> strip.scrollToItem(next)
-                animate -> pager.animateScrollToPage(next)
-                else -> pager.scrollToPage(next)
-            }
-        }
-    }
-    fun step(direction: Int) = jump(index + direction, true)
     fun showMenu() {
         scrubber = false
         bars = true
@@ -171,15 +142,22 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     BackHandler(menu || scrubber) { menu = false; scrubber = false }
-    if (download) DownloadDialog(work) { download = false }
+    if (download) {
+        fun enqueue(format: String) = app.runTask {
+            app.downloads.enqueue(work, format)
+            app.message(Res.string.desktop_queue_added)
+        }
+        GifExportSheet(
+            onDismiss = { download = false },
+            onExport = { enqueue(it.format.lowercase()) },
+            onOriginal = { enqueue("original") },
+        )
+    }
     if (edit) BookmarkDialog(work) { edit = false }
     val artwork = LocalArtwork.current
     var wallpaper by remember { mutableStateOf<String?>(null) }
     wallpaper?.let { url ->
-        ConfirmDialog(
-            title = stringResource(Res.string.viewer_wallpaper_confirm_title),
-            message = stringResource(Res.string.viewer_wallpaper_confirm_message),
-            confirmText = stringResource(Res.string.viewer_cd_set_wallpaper),
+        WallpaperConfirmDialog(
             onConfirm = {
                 wallpaper = null
                 app.runTask(Res.string.viewer_msg_wallpaper_failed_generic) {
@@ -188,7 +166,6 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
                 }
             },
             onDismiss = { wallpaper = null },
-            variant = ConfirmDialogVariant.NEUTRAL,
         )
     }
     val unobstructed = !menu && !edit && !download && wallpaper == null
@@ -197,21 +174,24 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             (animated || orientation == ViewerOrientation.HORIZONTAL || pages.size <= 1),
         app.back,
     )
-    Box(Modifier.fillMaxSize().focusRequester(focus).onPreviewKeyEvent {
+    val shortcuts = Modifier.focusRequester(focus).onPreviewKeyEvent {
         if (it.type != KeyEventType.KeyDown || menu || download || edit || wallpaper != null) return@onPreviewKeyEvent false
         when (it.key) {
-            Key.DirectionLeft, Key.DirectionUp, Key.PageUp -> step(-1)
-            Key.DirectionRight, Key.DirectionDown, Key.PageDown -> step(1)
+            Key.DirectionLeft, Key.DirectionUp, Key.PageUp -> position.step(-1)
+            Key.DirectionRight, Key.DirectionDown, Key.PageDown -> position.step(1)
             Key.Plus, Key.Equals -> if (!seamless) scale(zoom * 1.25f)
             Key.Minus -> if (!seamless) scale(zoom / 1.25f)
             Key.Zero -> if (!seamless) scale(1f)
-            Key.Spacebar -> if (animated) playing = !playing else step(1)
+            Key.Spacebar -> if (animated) playing = !playing else position.step(1)
             else -> return@onPreviewKeyEvent false
         }
         true
-    }.focusable().background(ViewerScrim.copy(alpha = pull.scrimAlpha))) {
-        Box(Modifier.fillMaxSize().then(pull.modifier)) {
-            if (seamless) {
+    }.focusable()
+    ViewerFrame(pull, shortcuts, content = {
+        ViewerPages(
+            position = position,
+            zoomed = zoom > 1f,
+            strip = { strip ->
                 val ratios = remember(pages) { mutableStateMapOf<Int, Float>() }
                 ZoomableVerticalCanvas(
                     contentKey = route.work.key,
@@ -230,76 +210,66 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
                             PixivImage(
                                 item.image(originals), canvas, item.work.title, ContentScale.Fit, showProgress = true,
                                 downloaded = offline?.let { DownloadPage(it.key, page) }, transparent = true,
+                                pageNumber = page + 1,
                                 onLoaded = { w, h -> ratios[page] = resolvePageAspectRatio(w, h, ratio) },
                             )
                         }
                     }
                 }
-            } else {
-                val render: @Composable (Int) -> Unit = { page ->
-                    val item = pages[page]
-                    val isCurrent = page == pager.currentPage
-                    Box(Modifier.fillMaxSize().clipToBounds().contextMenu(isCurrent, ::showMenu)
-                        .pointerInput(page) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    if (event.type != PointerEventType.Scroll) continue
-                                    val change = event.changes.firstOrNull() ?: continue
-                                    if (change.scrollDelta.y != 0f) {
-                                        scale(if (change.scrollDelta.y < 0f) zoom * 1.15f else zoom / 1.15f)
-                                        change.consume()
-                                    }
-                                }
+            },
+        ) { page, isCurrent ->
+            val item = pages[page]
+            Box(Modifier.fillMaxSize().clipToBounds().contextMenu(isCurrent, ::showMenu)
+                .pointerInput(page) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.type != PointerEventType.Scroll) continue
+                            val change = event.changes.firstOrNull() ?: continue
+                            if (change.scrollDelta.y != 0f) {
+                                scale(if (change.scrollDelta.y < 0f) zoom * 1.15f else zoom / 1.15f)
+                                change.consume()
                             }
-                        }.pointerInput(page, prefs.viewerTapPaging, pages.size, isCurrent) {
-                            detectTapGestures(
-                                onDoubleTap = { scale(if (zoom > 1f) 1f else 2f) },
-                                onLongPress = { showMenu() },
-                                onTap = { point ->
-                                    val edge = prefs.viewerTapPaging && zoom == 1f && visible.size > 1
-                                    when {
-                                        edge && point.x < size.width * 0.28f -> if (bars) toggleBars() else step(-1)
-                                        edge && point.x > size.width * 0.72f -> if (bars) toggleBars() else step(1)
-                                        else -> toggleBars()
-                                    }
-                                },
-                            )
-                        }.pointerInput(page, zoom > 1f) {
-                            if (zoom > 1f) detectTransformGestures { _, offset, factor, _ ->
-                                scale(zoom * factor)
-                                val x = size.width * (zoom - 1f) / 2
-                                val y = size.height * (zoom - 1f) / 2
-                                pan = Offset((pan.x + offset.x).coerceIn(-x, x), (pan.y + offset.y).coerceIn(-y, y))
-                            }
-                        }) {
-                        val canvas = Modifier.fillMaxSize().graphicsLayer {
-                            if (isCurrent) {
-                                scaleX = zoom
-                                scaleY = zoom
-                                translationX = pan.x
-                                translationY = pan.y
-                            }
-                        }
-                        if (offline == null && item.work.kind == Kind.UGOIRA && isCurrent) {
-                            AnimatedWork(item.work, playing, canvas)
-                        } else {
-                            PixivImage(
-                                item.image(originals), canvas, item.work.title, ContentScale.Fit, showProgress = true,
-                                downloaded = offline?.let { DownloadPage(it.key, page) }, transparent = true,
-                            )
                         }
                     }
+                }.pointerInput(page, position, prefs.viewerTapPaging, visible.size, isCurrent) {
+                    detectTapGestures(
+                        onDoubleTap = { scale(if (zoom > 1f) 1f else 2f) },
+                        onLongPress = { showMenu() },
+                        onTap = { point ->
+                            position.tap(
+                                point.x, size.width, prefs.viewerTapPaging && zoom == 1f && visible.size > 1,
+                                bars, ::toggleBars,
+                            )
+                        },
+                    )
+                }.pointerInput(page, zoom > 1f) {
+                    if (zoom > 1f) detectTransformGestures { _, offset, factor, _ ->
+                        scale(zoom * factor)
+                        val x = size.width * (zoom - 1f) / 2
+                        val y = size.height * (zoom - 1f) / 2
+                        pan = Offset((pan.x + offset.x).coerceIn(-x, x), (pan.y + offset.y).coerceIn(-y, y))
+                    }
+                }) {
+                val canvas = Modifier.fillMaxSize().graphicsLayer {
+                    if (isCurrent) {
+                        scaleX = zoom
+                        scaleY = zoom
+                        translationX = pan.x
+                        translationY = pan.y
+                    }
                 }
-                if (orientation == ViewerOrientation.VERTICAL) {
-                    VerticalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = zoom == 1f,
-                        beyondViewportPageCount = 1) { render(it) }
+                if (offline == null && item.work.kind == Kind.UGOIRA && isCurrent) {
+                    AnimatedWork(item.work, playing, canvas)
                 } else {
-                    HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = zoom == 1f,
-                        beyondViewportPageCount = 1) { render(it) }
+                    PixivImage(
+                        item.image(originals), canvas, item.work.title, ContentScale.Fit, showProgress = true,
+                        downloaded = offline?.let { DownloadPage(it.key, page) }, transparent = true,
+                    )
                 }
             }
         }
+    }) {
         val first = index - visible.page
         ViewerChrome(
             illustId = work.id,
@@ -330,7 +300,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             },
             onWallpaper = { wallpaper = visible.image(true) },
             onOriginal = { originals = !originals },
-            onJumpToPage = { jump(first + it, false) },
+            onJumpToPage = { position.jump(first + it) },
             onOrientation = { mode -> app.runTask { app.changePreferences { it.copy(viewerOrientation = mode.value) } } },
             onTapPaging = { tap -> app.runTask { app.changePreferences { it.copy(viewerTapPaging = tap) } } },
             onVolumeKeyPaging = null,
@@ -355,9 +325,9 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
                 if (pages.size > 1) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically) {
-                        Action(Icons.Filled.ChevronLeft, Res.string.desktop_newer, index > 0) { menu = false; step(-1) }
+                        Action(Icons.Filled.ChevronLeft, Res.string.desktop_newer, index > 0) { menu = false; position.step(-1) }
                         Text("${visible.page + 1} / ${visible.size}")
-                        Action(Icons.Filled.ChevronRight, Res.string.desktop_older, index < pages.lastIndex) { menu = false; step(1) }
+                        Action(Icons.Filled.ChevronRight, Res.string.desktop_older, index < pages.lastIndex) { menu = false; position.step(1) }
                     }
                 }
             },
@@ -383,16 +353,15 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
 }
 
 @Composable
-internal fun AnimatedWork(work: Work, playing: Boolean, modifier: Modifier) {
+internal fun AnimatedWork(work: Work, playing: Boolean, modifier: Modifier, inViewer: Boolean = true) {
     val app = LocalApp.current
     val loader = LocalArtwork.current
-    var frames by remember { mutableStateOf<Frames?>(null) }
-    var current by remember { mutableStateOf<ImageBitmap?>(null) }
-    var index by remember { mutableIntStateOf(0) }
-    var error by remember { mutableStateOf(false) }
-    var attempt by remember { mutableIntStateOf(0) }
+    var attempt by remember(work.id) { mutableIntStateOf(0) }
+    var frames by remember(work.id, loader, attempt) { mutableStateOf<Frames?>(null) }
+    var current by remember(work.id, loader, attempt) { mutableStateOf<ImageBitmap?>(null) }
+    var index by remember(work.id, loader, attempt) { mutableIntStateOf(0) }
+    var error by remember(work.id, loader, attempt) { mutableStateOf(false) }
     LaunchedEffect(work.id, loader, attempt) {
-        error = false
         try {
             frames = loader.animation(app.catalog.animation(work.id))
         } catch (e: CancellationException) { throw e } catch (_: Exception) { error = true }
@@ -408,10 +377,11 @@ internal fun AnimatedWork(work: Work, playing: Boolean, modifier: Modifier) {
             }
         } catch (e: CancellationException) { throw e } catch (_: Exception) { error = true }
     }
-    val image = current
-    when {
-        error -> Feedback(Res.string.viewer_msg_ugoira_load_failed, retry = { attempt++ })
-        image == null -> Feedback(Res.string.viewer_hint_ugoira, loading = true)
-        else -> Image(image, work.title, modifier, contentScale = ContentScale.Fit)
+    if (error) {
+        Feedback(Res.string.viewer_msg_ugoira_load_failed, retry = { attempt++ })
+    } else {
+        UgoiraFrameContent(current, modifier, ContentScale.Fit, contentDescription = work.title) {
+            if (inViewer) UgoiraLoading() else Feedback(Res.string.viewer_hint_ugoira, loading = true)
+        }
     }
 }

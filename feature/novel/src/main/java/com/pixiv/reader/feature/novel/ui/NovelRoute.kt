@@ -2,34 +2,16 @@ package com.pixiv.reader.feature.novel.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -38,37 +20,26 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
+import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.detail.state.NovelViewModel
 import com.pixiv.reader.core.ranking.ui.RankingBanner
-import com.pixiv.reader.core.ui.component.card.SeriesCard
 import com.pixiv.reader.core.ui.component.card.toSeriesCardData
-import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
-import com.pixiv.reader.core.ui.component.feedback.EmptyBox
-import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
-import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
-import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
-import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
-import com.pixiv.reader.core.ui.component.list.ScrollToTopEffect
+import com.pixiv.reader.core.ui.component.layout.FeedPager
+import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
-import com.pixiv.reader.core.ui.component.list.loadMoreFooter
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.state.NovelFeedViewModel
 import com.pixiv.reader.feature.novel.state.NovelSeriesViewModel
 import com.pixiv.reader.feature.novel.state.matchesLanguageFilter
-import kotlinx.coroutines.launch
 
 /**
  * 小说 Tab：推荐 / 关注 / 追更 三段页签 + 推荐页排行榜入口 banner。
  * 三流各自独立 PagedState（数据驻留 VM），关注/追更首次进入才加载；初始页由「我的-浏览设置-小说默认页」决定。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NovelRoute(
     reselectKey: Int = 0,
@@ -83,7 +54,6 @@ fun NovelRoute(
     onOpenCover: (String) -> Unit,
     viewModel: NovelFeedViewModel = hiltViewModel(),
 ) {
-    val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
     val recentReading by viewModel.recentReading.collectAsStateWithLifecycle()
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -141,7 +111,11 @@ fun NovelRoute(
         }
     }
 
-    Scaffold(
+    ListDetailScaffold(
+        selected = selectedNovelId ?: selectedSeriesId,
+        onClose = closePane,
+        // 返回键沿 pane 互跳链逐级回退，栈空才关闭
+        onBack = popPaneOrClose,
         snackbarHost = {
             // 沉浸式底部（contentWindowInsets=0）后 Scaffold 不再自动避开导航栏，通知条需自行避让；
             // 手机端导航栏 inset 已被壳层消费，此处补 0，无双重避让
@@ -161,131 +135,110 @@ fun NovelRoute(
                 modifier = Modifier.heroReturnChrome(),
             )
         },
-        modifier = Modifier.fillMaxSize(),
-        // 沉浸式底部：不再由 Scaffold 垫高内容（平板上系统导航栏区域留给列表直通）；
-        // 手机端底部导航栏由壳层 AdaptiveNavScaffold 的 bottomBar 承担
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { padding ->
-        // 平板 Master-Detail：主列表左移 + 右侧 pane（手机不启用，退化为主列表原样）
-        ListDetailOverlay(
-            selected = selectedNovelId ?: selectedSeriesId,
-            onClose = closePane,
-            // 返回键沿 pane 互跳链逐级回退，栈空才关闭
-            onBack = popPaneOrClose,
-            // 已应用 padding 需 consume，内部 navigationBarsPadding/imePadding 才能按剩余可见 inset 自适应
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            listContent = { listMax, detailPaneEnabled ->
-                AdaptiveContentBox(maxWidth = listMax) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        val openNovelInPaneOrRoute: (Long) -> Unit = { id ->
-                            if (detailPaneEnabled) {
-                                closePane()
-                                selectedNovelId = id
-                            } else onOpenNovel(id)
-                        }
-                        val openSeriesInPaneOrRoute: (Long) -> Unit = { id ->
-                            if (detailPaneEnabled) {
-                                closePane()
-                                selectedSeriesId = id
-                            } else onOpenSeries(id)
-                        }
-                        NovelTabs(
-                            activePage = pagerState.currentPage,
-                            onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-                            modifier = Modifier.heroReturnChrome(),
+        listContent = { detailPaneEnabled ->
+            Column(modifier = Modifier.fillMaxSize()) {
+                val openNovelInPaneOrRoute: (Long) -> Unit = { id ->
+                    if (detailPaneEnabled) {
+                        closePane()
+                        selectedNovelId = id
+                    } else onOpenNovel(id)
+                }
+                val openSeriesInPaneOrRoute: (Long) -> Unit = { id ->
+                    if (detailPaneEnabled) {
+                        closePane()
+                        selectedSeriesId = id
+                    } else onOpenSeries(id)
+                }
+                FeedPager(pagerState, header = { select ->
+                    NovelTabs(
+                        activePage = pagerState.currentPage,
+                        onSelect = select,
+                        modifier = Modifier.heroReturnChrome(),
+                    )
+                    ContinueReadingSection(
+                        entries = recentReading,
+                        onOpenReader = { entry ->
+                            if (entry.sourceKey.isEmpty()) onOpenReader(entry.novelId)
+                            else onResumeLocal(entry.novelId, entry.sourceKey)
+                        },
+                        onRemoveEntry = viewModel::removeContinueReading,
+                        onClearAll = viewModel::clearContinueReading,
+                    )
+                }) { page, _ ->
+                    when (page) {
+                        0, 1 -> NovelFeedTab(
+                            kind = if (page == 0) NovelFeedTabKind.RECOMMEND else NovelFeedTabKind.FOLLOW,
+                            scrollToTopKey = reselectKey,
+                            onOpenNovelRanking = onOpenNovelRanking,
+                            onOpenNovel = openNovelInPaneOrRoute,
+                            onOpenUser = onOpenUser,
+                            onSearchTag = onSearchTag,
+                            onOpenSeries = openSeriesInPaneOrRoute,
+                            onToggleFavorite = viewModel::toggleNovelFavorite,
+                            viewModel = viewModel,
                         )
-                        ContinueReadingSection(
-                            entries = recentReading,
-                            onOpenReader = { entry ->
-                                if (entry.sourceKey.isEmpty()) onOpenReader(entry.novelId)
-                                else onResumeLocal(entry.novelId, entry.sourceKey)
-                            },
-                            onRemoveEntry = viewModel::removeContinueReading,
-                            onClearAll = viewModel::clearContinueReading,
+                        else -> NovelWatchlistTab(
+                            scrollToTopKey = reselectKey,
+                            onOpenSeries = openSeriesInPaneOrRoute,
+                            onOpenUser = onOpenUser,
+                            viewModel = viewModel,
                         )
-                        HorizontalPager(
-                            state = pagerState,
-                            modifier = Modifier.weight(1f),
-                        ) { page ->
-                            val pageHeroEnabled = LocalHeroMorphEnabled.current && page == pagerState.currentPage
-                            CompositionLocalProvider(LocalHeroMorphEnabled provides pageHeroEnabled) {
-                                when (page) {
-                                    0, 1 -> NovelFeedTab(
-                                        kind = if (page == 0) NovelFeedTabKind.RECOMMEND else NovelFeedTabKind.FOLLOW,
-                                        scrollToTopKey = reselectKey,
-                                        onOpenNovelRanking = onOpenNovelRanking,
-                                        onOpenNovel = openNovelInPaneOrRoute,
-                                        onOpenUser = onOpenUser,
-                                        onSearchTag = onSearchTag,
-                                        onOpenSeries = openSeriesInPaneOrRoute,
-                                        onToggleFavorite = viewModel::toggleNovelFavorite,
-                                        viewModel = viewModel,
-                                    )
-                                    else -> NovelWatchlistTab(
-                                        scrollToTopKey = reselectKey,
-                                        onOpenSeries = openSeriesInPaneOrRoute,
-                                        onOpenUser = onOpenUser,
-                                        viewModel = viewModel,
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
-            },
-            detailPane = {
-                // 同一 backstack entry 作用域
-                val detailVm: NovelViewModel = hiltViewModel()
-                val commentVm: CommentListViewModel = hiltViewModel()
-                // 退场滑出期间保留最后一次选中项，防止关闭瞬间切到空白/占位页
-                var lastNovelId by remember { mutableStateOf(selectedNovelId) }
-                var lastSeriesId by remember { mutableStateOf(selectedSeriesId) }
-                if (selectedNovelId != null || selectedSeriesId != null) {
-                    lastNovelId = selectedNovelId
-                    lastSeriesId = selectedSeriesId
-                }
-                when {
-                    lastNovelId != null -> NovelDetailPane(
-                        selectedId = lastNovelId,
-                        placeholder = stringResource(R.string.novel_ranking_preview_placeholder),
-                        onOpenReader = onOpenReader,
-                        onOpenUser = onOpenUser,
-                        onSearchTag = onSearchTag,
-                        // 「查看完整系列」：pane 启用则压栈当前选中并切到系列 pane
+            }
+        },
+        detailPane = {
+            // 同一 backstack entry 作用域
+            val detailVm: NovelViewModel = hiltViewModel()
+            val commentVm: CommentListViewModel = hiltViewModel()
+            // 退场滑出期间保留最后一次选中项，防止关闭瞬间切到空白/占位页
+            var lastNovelId by remember { mutableStateOf(selectedNovelId) }
+            var lastSeriesId by remember { mutableStateOf(selectedSeriesId) }
+            if (selectedNovelId != null || selectedSeriesId != null) {
+                lastNovelId = selectedNovelId
+                lastSeriesId = selectedSeriesId
+            }
+            when {
+                lastNovelId != null -> NovelDetailPane(
+                    selectedId = lastNovelId,
+                    placeholder = stringResource(R.string.novel_ranking_preview_placeholder),
+                    onOpenReader = onOpenReader,
+                    onOpenUser = onOpenUser,
+                    onSearchTag = onSearchTag,
+                    // 「查看完整系列」：pane 启用则压栈当前选中并切到系列 pane
+                    onOpenSeries = { id ->
+                        pushPaneHistory()
+                        selectedNovelId = null
+                        selectedSeriesId = id
+                    },
+                    commentVm = commentVm,
+                    viewModel = detailVm,
+                )
+                else -> {
+                    // 与本模块 NovelSeriesPane 直连（无槽位），分册点击切回小说 pane
+                    val seriesVm: NovelSeriesViewModel = hiltViewModel()
+                    NovelSeriesPane(
+                        selectedId = lastSeriesId,
+                        placeholder = stringResource(R.string.novel_series_pane_placeholder),
+                        onOpenNovel = { id ->
+                            pushPaneHistory()
+                            selectedSeriesId = null
+                            selectedNovelId = id
+                        },
+                        // 分册卡系列标题：压栈后原地切换系列（返回键可回退）
                         onOpenSeries = { id ->
                             pushPaneHistory()
-                            selectedNovelId = null
                             selectedSeriesId = id
                         },
-                        commentVm = commentVm,
-                        viewModel = detailVm,
+                        onOpenUser = onOpenUser,
+                        onOpenCover = onOpenCover,
+                        onSearchTag = onSearchTag,
+                        viewModel = seriesVm,
                     )
-                    else -> {
-                        // 与本模块 NovelSeriesPane 直连（无槽位），分册点击切回小说 pane
-                        val seriesVm: NovelSeriesViewModel = hiltViewModel()
-                        NovelSeriesPane(
-                            selectedId = lastSeriesId,
-                            placeholder = stringResource(R.string.novel_series_pane_placeholder),
-                            onOpenNovel = { id ->
-                                pushPaneHistory()
-                                selectedSeriesId = null
-                                selectedNovelId = id
-                            },
-                            // 分册卡系列标题：压栈后原地切换系列（返回键可回退）
-                            onOpenSeries = { id ->
-                                pushPaneHistory()
-                                selectedSeriesId = id
-                            },
-                            onOpenUser = onOpenUser,
-                            onOpenCover = onOpenCover,
-                            onSearchTag = onSearchTag,
-                            viewModel = seriesVm,
-                        )
-                    }
                 }
-            },
-        )
-    }
+            }
+        },
+    )
 }
 
 private enum class NovelFeedTabKind { RECOMMEND, FOLLOW }
@@ -360,7 +313,6 @@ private fun NovelFeedTab(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NovelWatchlistTab(
     scrollToTopKey: Int = 0,
@@ -368,65 +320,19 @@ private fun NovelWatchlistTab(
     onOpenUser: (Long) -> Unit,
     viewModel: NovelFeedViewModel,
 ) {
-    val pagedState = viewModel.watchlist.collectAsPagedUiState()
-    val items = pagedState.items
     val isRefreshing by viewModel.isWatchlistRefreshing.collectAsStateWithLifecycle()
     val infos by viewModel.watchlistInfos.collectAsStateWithLifecycle()
-    val listState = rememberLazyListState()
-    RefreshHapticEffect(isRefreshing)
-    ScrollToTopEffect(scrollToTopKey) { listState.animateScrollToItem(0) }
-    LazyListPrefetchEffect(
-        state = listState,
-        itemCount = items.size,
-        hasMore = pagedState.hasMore,
-        isLoadingMore = pagedState.isLoadingMore,
-        error = pagedState.error,
-        onLoadMore = viewModel::loadMoreWatchlist,
-    )
-
-    PullToRefreshBox(
+    NovelWatchlistFeed(
+        page = viewModel.watchlist.collectAsPagedUiState(),
+        key = { it.id },
+        data = { it.toSeriesCardData(infos[it.id], stringResource(R.string.novel_watchlist_masked)) },
+        formatCharacters = { formatCountForNovel(it) },
         isRefreshing = isRefreshing,
         onRefresh = viewModel::pullRefreshWatchlist,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        when {
-            // 首载与下拉刷新（reset 会清空 items）共用骨架
-            (pagedState.isLoading || isRefreshing) && items.isEmpty() -> NovelFeedSkeleton(showBannerHeader = false)
-            pagedState.error != null && items.isEmpty() -> ErrorBox(
-                message = pagedState.error,
-                onRetry = viewModel::refreshWatchlist,
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-            )
-            items.isEmpty() -> EmptyBox(
-                stringResource(R.string.novel_watchlist_empty),
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-            )
-            else -> LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                // 沉浸式底部：尾部额外避开系统导航栏（手机端 inset 已被壳层消费，补 0）
-                contentPadding = PaddingValues(
-                    start = Spacing.lg,
-                    end = Spacing.lg,
-                    top = Spacing.lg,
-                    bottom = Spacing.lg + LocalNavBarBottomPadding.current + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-                ),
-                verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-            ) {
-                items(items, key = { it.id }) { series ->
-                    SeriesCard(
-                        data = series.toSeriesCardData(infos[series.id], stringResource(R.string.novel_watchlist_masked)),
-                        onClick = { onOpenSeries(series.id) },
-                        onOpenAuthor = { series.user?.id?.let(onOpenUser) },
-                    )
-                }
-                loadMoreFooter(
-                    hasMore = pagedState.hasMore,
-                    isLoadingMore = pagedState.isLoadingMore,
-                    onLoadMore = viewModel::loadMoreWatchlist,
-                    error = pagedState.error,
-                )
-            }
-        }
-    }
+        onRetry = viewModel::refreshWatchlist,
+        onLoadMore = viewModel::loadMoreWatchlist,
+        onOpen = { onOpenSeries(it.id) },
+        onOpenAuthor = { it.user?.id?.let(onOpenUser) },
+        scrollToTopKey = scrollToTopKey,
+    )
 }

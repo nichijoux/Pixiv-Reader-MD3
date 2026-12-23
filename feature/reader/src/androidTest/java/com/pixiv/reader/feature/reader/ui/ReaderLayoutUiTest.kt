@@ -14,13 +14,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.config.ReaderPageMode
+import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
-import com.pixiv.reader.feature.reader.state.rememberReaderTextStyle
+import com.pixiv.reader.feature.reader.state.ReaderPrefsState
 import com.pixiv.reader.feature.reader.state.indexForChar
+import com.pixiv.reader.feature.reader.state.rememberReaderTextStyle
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -30,6 +33,94 @@ import org.junit.Test
 
 class ReaderLayoutUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun sharedPaperRestoresTheSameAnchorAcrossModesAndReleasesTurnActions() {
+        val blocks = mutableListOf<NovelBlock>()
+        val text = buildString {
+            repeat(120) { index ->
+                val line = "第$index 段，切换阅读模式时继续从同一位置阅读。".repeat(3)
+                blocks.add(NovelBlock.Paragraph(line, length, length + line.length))
+                appendLine(line)
+            }
+        }
+        val doc = NovelDocument(blocks, text)
+        val paper = ReaderPaperState()
+        var anchor = doc.textLength / 2
+        var mode by mutableStateOf(ReaderPageMode.PAGINATE)
+        var columns by mutableStateOf(1)
+        var visible by mutableStateOf(true)
+        var jump by mutableStateOf<Int?>(null)
+        val positions = mutableListOf<Int>()
+        compose.setContent {
+            if (visible) {
+                Box(Modifier.size(340.dp, 460.dp)) {
+                    ReaderChapterPaper(
+                        state = paper,
+                        document = doc,
+                        layout = ReaderLayout(columns, 0.dp),
+                        prefs = ReaderPrefsState(pageMode = mode),
+                        themeColors = readerThemeColors(ReaderThemeMode.PAPER),
+                        fontFamily = FontFamily.SansSerif,
+                        restoreOffset = anchor,
+                        jumpToChar = jump,
+                        onJumpHandled = { jump = null },
+                        onPosition = { offset, _, _ ->
+                            positions.add(offset)
+                            anchor = offset
+                        },
+                        onOpenImage = {},
+                        barsVisible = false,
+                        onCloseBars = {},
+                        onToggleBars = {},
+                        onPrevChapterRequest = { error("不应跳到上一章") },
+                        onNextChapterRequest = { error("不应跳到下一章") },
+                        onFailure = { throw it },
+                    )
+                }
+            }
+        }
+
+        compose.waitUntil(15_000) { paper.pageInfo.second > 3 }
+        val firstPage = compose.runOnIdle {
+            assertTrue(positions.isEmpty())
+            paper.pageInfo.first.also { paper.nextPage() }
+        }
+        compose.waitUntil(5_000) { paper.pageInfo.first == firstPage + 1 }
+        val nextAnchor = compose.runOnIdle {
+            assertEquals(1, positions.size)
+            assertTrue(anchor > doc.textLength / 2)
+            columns = 2
+            mode = ReaderPageMode.SIMULATION
+            anchor
+        }
+        compose.waitForIdle()
+        compose.waitUntil(15_000) { paper.pageInfo.second > 3 }
+        compose.runOnIdle {
+            assertEquals(listOf(nextAnchor), positions)
+            val (page, count) = paper.pageInfo
+            assertTrue(paper.seekTarget((page + 0.5f) / count, doc.textLength) <= nextAnchor)
+            assertTrue(paper.seekTarget((page + 1.5f) / count, doc.textLength) > nextAnchor)
+            jump = 37
+        }
+        compose.waitUntil(5_000) { jump == null }
+        compose.runOnIdle {
+            assertEquals(listOf(nextAnchor, 37), positions)
+            mode = ReaderPageMode.SCROLL
+            columns = 1
+        }
+        compose.waitUntil(15_000) { paper.pageInfo == (0 to 1) }
+        compose.runOnIdle {
+            paper.nextPage()
+            assertEquals(doc.textLength / 2, paper.seekTarget(0.5f, doc.textLength))
+            visible = false
+        }
+        compose.runOnIdle {
+            paper.previousPage()
+            assertEquals(0 to 0, paper.pageInfo)
+            assertEquals(listOf(nextAnchor, 37), positions)
+        }
+    }
 
     @Test
     fun themeUsesSameLayoutAndReflowDoesNotWriteProgress() {

@@ -18,7 +18,7 @@ fun ComicWorkSummary.tile() = ComicTile(id, title, author, thumbnailImageUrl ?: 
 
 fun ComicWork.tile() = ComicTile(id, name, author, image?.thumbnail ?: coverUrl, storiesCount)
 
-private fun ComicEpisode.chapter() = ComicChapter(id, numberingTitle, subTitle, isReadable, viewerPath)
+fun ComicEpisode.chapter() = ComicChapter(id, numberingTitle, subTitle, isReadable, viewerPath)
 
 fun ComicEpisodeEntry.chapterEntry() = ComicChapterEntry(state, episode?.chapter())
 

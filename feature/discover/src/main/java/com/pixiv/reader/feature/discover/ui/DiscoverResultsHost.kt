@@ -1,41 +1,25 @@
 package com.pixiv.reader.feature.discover.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.selected
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
-import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
 import com.pixiv.reader.core.ui.component.layout.WorkDetailState
 import com.pixiv.reader.feature.discover.state.DiscoverViewModel
 import com.pixiv.reader.feature.discover.state.SavedSearch
 import com.pixiv.reader.feature.discover.state.SearchType
 import com.pixiv.reader.feature.discover.state.TabLoadPhase
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun SearchResultPager(
@@ -53,7 +37,6 @@ internal fun SearchResultPager(
         initialPage = searchType.ordinal,
         pageCount = { SearchType.entries.size },
     )
-    val scope = rememberCoroutineScope()
     val isPremium by viewModel.isPremium.collectAsStateWithLifecycle()
     val savedSearches by viewModel.savedSearches.collectAsStateWithLifecycle()
     val isSavedSearch = submittedSearch != null && submittedSearch in savedSearches
@@ -130,18 +113,35 @@ internal fun SearchResultPager(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heroReturnChrome()
-                .background(MaterialTheme.colorScheme.surface),
-        ) {
-            AnimatedContent(
-                targetState = isSelecting,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "searchHeaderMode",
-            ) { selecting ->
-                if (selecting && currentTab != null) {
+        val toggleSelect: (Long) -> Unit = { id ->
+            selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+        }
+        SearchResultPages(
+            state = pagerState,
+            selecting = isSelecting,
+            showPopularPreview = isCurrentPopularPreview && !isPremium && currentTab != SearchType.USER,
+            onSwitchToLatest = viewModel::switchToLatestSort,
+            header = { select ->
+                SearchResultHeader(
+                    currentTab = currentTab,
+                    onTab = { target ->
+                        viewModel.prefetchTab(target)
+                        select(target)
+                    },
+                    supportsSelection = supportsSelection,
+                    selectionMode = selectionMode,
+                    hasVisible = visibleIds.isNotEmpty(),
+                    onSelect = {
+                        detail.close()
+                        selectionMode = true
+                    },
+                    isSavedSearch = isSavedSearch,
+                    canSave = submittedSearch != null,
+                    onSave = { submittedSearch?.let { viewModel.setSearchSaved(it, !isSavedSearch) } },
+                )
+            },
+            selectionBar = {
+                if (currentTab != null) {
                     val activeSelected = selectedIds.intersect(visibleIds)
                     val allSelected = visibleIds.isNotEmpty() && activeSelected.size == visibleIds.size
                     SelectionBatchBar(
@@ -164,47 +164,11 @@ internal fun SearchResultPager(
                         },
                         onExit = ::exitSelection,
                     )
-                } else {
-                    SearchResultHeader(
-                        currentTab = currentTab,
-                        onTab = { target ->
-                            viewModel.prefetchTab(target)
-                            scope.launch { pagerState.animateScrollToPage(target.ordinal) }
-                        },
-                        supportsSelection = supportsSelection,
-                        selectionMode = selectionMode,
-                        hasVisible = visibleIds.isNotEmpty(),
-                        onSelect = {
-                            detail.close()
-                            selectionMode = true
-                        },
-                        isSavedSearch = isSavedSearch,
-                        canSave = submittedSearch != null,
-                        onSave = { submittedSearch?.let { viewModel.setSearchSaved(it, !isSavedSearch) } },
-                    )
                 }
-            }
-            if (!isSelecting) {
-                ActiveFilterChipsRow(viewModel = viewModel)
-            }
-            AnimatedVisibility(
-                visible = !isSelecting && isCurrentPopularPreview && !isPremium && currentTab != SearchType.USER,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
-                PopularPreviewStrip(onSwitchToLatest = viewModel::switchToLatestSort)
-            }
-        }
-        val toggleSelect: (Long) -> Unit = { id ->
-            selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
-        }
-        HorizontalPager(
-            state = pagerState,
-            userScrollEnabled = !isSelecting,
-            modifier = Modifier.weight(1f),
-        ) { page ->
-            val pageType = SearchType.entries.getOrNull(page)
-            val pageSelecting = isSelecting && pageType == currentTab
+            },
+            filters = { ActiveFilterChipsRow(viewModel = viewModel) },
+        ) { pageType, current ->
+            val pageSelecting = isSelecting && current && pageType == currentTab
             when (pageType) {
                 SearchType.ILLUST -> IllustSearchResults(
                     viewModel = viewModel,
@@ -226,7 +190,6 @@ internal fun SearchResultPager(
                 )
 
                 SearchType.USER -> UserSearchResults(viewModel, onOpenUser)
-                null -> {}
             }
         }
     }

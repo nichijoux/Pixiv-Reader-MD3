@@ -1,12 +1,7 @@
 package com.pixiv.reader.feature.user.ui
 
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,7 +10,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,9 +25,7 @@ import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
-import com.pixiv.reader.core.ui.component.layout.SegmentedPager
+import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.state.UserSection
@@ -140,7 +132,10 @@ fun UserRoute(
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
-    Scaffold(
+    ListDetailScaffold(
+        selected = selectedPaneId,
+        onClose = closePane,
+        onBack = popPaneOrClose,
         topBar = {
             UserPageTopBar(
                 title = user?.name ?: stringResource(R.string.user_title_default),
@@ -159,170 +154,157 @@ fun UserRoute(
             // 沉浸式底部：Scaffold 已不垫内容，通知条需自行避开系统导航栏（不会双重避让）
             NotificationHost(notificationHostState, modifier = Modifier.navigationBarsPadding())
         },
-        modifier = Modifier.fillMaxSize(),
-        // 沉浸式底部：系统导航栏区域留给列表/详情直通，由列表尾部 contentPadding 与 pane 内部 inset 自行避让
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { padding ->
-        ListDetailOverlay(
-            selected = selectedPaneId,
-            onClose = closePane,
-            onBack = popPaneOrClose,
-            // 消费已应用的 padding，pane 内 navigationBarsPadding 按剩余可见 inset 自适应
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            listContent = { listMax, detailPaneEnabled ->
-                AdaptiveContentBox(maxWidth = listMax) {
-                    when {
-                        isLoading && user == null -> UserProfileSkeleton()
-                        error != null && user == null -> error!!.let { msg ->
-                            ErrorBox(message = stringResource(msg.res, *msg.args.toTypedArray()), onRetry = viewModel::load)
-                        }
-                        user == null -> EmptyBox(stringResource(R.string.user_not_found))
-                        else -> {
-                            val detail = checkNotNull(user)
-                            UserSectionLayout(
-                                pagerState = pagerState,
-                                onSelect = viewModel::selectSection,
-                                profile = {
-                                    UserHeaderProfileRow(
-                                        user = detail,
-                                        isSelf = viewModel.isSelf,
-                                        isFollowed = isFollowed,
-                                        isFollowing = isFollowing,
-                                        isBlocked = isBlocked,
-                                        isBlocking = isBlocking,
-                                        onToggleFollow = viewModel::toggleFollow,
-                                        onFollowPrivately = { viewModel.toggleFollow(PixivConstants.RESTRICT_PRIVATE) },
-                                        onToggleBlock = {
-                                            if (isBlocked) viewModel.toggleBlock() else showBlockConfirm = true
-                                        },
-                                        onOpenAvatar = onOpenCover,
-                                    )
+        listContent = { detailPaneEnabled ->
+            when {
+                isLoading && user == null -> UserProfileSkeleton()
+                error != null && user == null -> error!!.let { msg ->
+                    ErrorBox(message = stringResource(msg.res, *msg.args.toTypedArray()), onRetry = viewModel::load)
+                }
+                user == null -> EmptyBox(stringResource(R.string.user_not_found))
+                else -> {
+                    val detail = checkNotNull(user)
+                    UserSectionLayout(
+                        pagerState = pagerState,
+                        onSelect = viewModel::selectSection,
+                        profile = {
+                            UserHeaderProfileRow(
+                                user = detail,
+                                isSelf = viewModel.isSelf,
+                                isFollowed = isFollowed,
+                                isFollowing = isFollowing,
+                                isBlocked = isBlocked,
+                                isBlocking = isBlocking,
+                                onToggleFollow = viewModel::toggleFollow,
+                                onFollowPrivately = { viewModel.toggleFollow(PixivConstants.RESTRICT_PRIVATE) },
+                                onToggleBlock = {
+                                    if (isBlocked) viewModel.toggleBlock() else showBlockConfirm = true
                                 },
-                                details = {
-                                    UserHeaderDetails(
-                                        user = detail,
-                                        profile = profile,
-                                        onScrollToSection = { sec ->
-                                            scope.launch { pagerState.animateScrollToPage(sections.indexOf(sec)) }
-                                        },
-                                        onOpenUserBookmarks = onOpenUserBookmarks,
-                                        onOpenUserFollowing = onOpenUserFollowing,
-                                    )
+                                onOpenAvatar = onOpenCover,
+                            )
+                        },
+                        details = {
+                            UserHeaderDetails(
+                                user = detail,
+                                profile = profile,
+                                onScrollToSection = { sec ->
+                                    scope.launch { pagerState.animateScrollToPage(sections.indexOf(sec)) }
                                 },
-                            ) { tab ->
-                                when (tab) {
-                                    UserSection.ILLUST, UserSection.MANGA -> SectionIllust(
-                                        paged = if (tab == UserSection.ILLUST) viewModel.illustPaged else viewModel.mangaPaged,
-                                        // 平板（pane 启用）→ 右栏详情；手机 → 全屏路由
-                                        onOpenIllust = { id ->
-                                            if (detailPaneEnabled) {
-                                                closePane()
-                                                selectedIllustId = id
-                                            } else onOpenIllust(id)
-                                        },
-                                        onOpenUser = onOpenUser,
-                                        onToggleFavorite = viewModel::toggleIllustFavorite,
-                                        onRetry = viewModel::load,
-                                        onLoadMore = viewModel::loadMore,
-                                    )
-                                    UserSection.NOVEL -> SectionNovel(
-                                        paged = viewModel.novelPaged,
-                                        onOpenNovel = { id ->
-                                            if (detailPaneEnabled) {
-                                                closePane()
-                                                selectedNovelId = id
-                                            } else onOpenNovel(id)
-                                        },
-                                        onOpenUser = onOpenUser,
-                                        onOpenSeries = { id ->
-                                            if (detailPaneEnabled) {
-                                                closePane()
-                                                selectedSeriesId = id
-                                            } else onOpenSeries(id)
-                                        },
-                                        onToggleFavorite = { id, fav -> viewModel.toggleNovelFavorite(id, fav) },
-                                        onTagClick = onNovelSearchTag ?: onSearchTag,
-                                        onRetry = viewModel::load,
-                                        onLoadMore = viewModel::loadMore,
-                                    )
-                                    UserSection.SERIES -> SectionSeries(
-                                        paged = viewModel.seriesPaged,
-                                        infos = seriesInfos,
-                                        mangaPaged = viewModel.mangaSeriesPaged,
-                                        onOpenSeries = { id ->
-                                            if (detailPaneEnabled) {
-                                                closePane()
-                                                selectedSeriesId = id
-                                            } else onOpenSeries(id)
-                                        },
-                                        onOpenMangaSeries = onOpenMangaSeries,
-                                        onRetry = viewModel::load,
-                                        onLoadMore = viewModel::loadMore,
-                                        onRetryManga = viewModel::retryMangaSeries,
-                                        onLoadMoreManga = viewModel::loadMoreMangaSeries,
-                                    )
-                                    UserSection.RELATED -> SectionRelatedUsers(
-                                        paged = viewModel.relatedUsersPaged,
-                                        onOpenUser = onOpenUser,
-                                        onToggleFollow = viewModel::toggleFollowRelatedUser,
-                                        onRetry = viewModel::retryRelatedUsers,
-                                        onLoadMore = viewModel::loadMore,
-                                    )
-                                }
-                            }
+                                onOpenUserBookmarks = onOpenUserBookmarks,
+                                onOpenUserFollowing = onOpenUserFollowing,
+                            )
+                        },
+                    ) { tab ->
+                        when (tab) {
+                            UserSection.ILLUST, UserSection.MANGA -> SectionIllust(
+                                paged = if (tab == UserSection.ILLUST) viewModel.illustPaged else viewModel.mangaPaged,
+                                // 平板（pane 启用）→ 右栏详情；手机 → 全屏路由
+                                onOpenIllust = { id ->
+                                    if (detailPaneEnabled) {
+                                        closePane()
+                                        selectedIllustId = id
+                                    } else onOpenIllust(id)
+                                },
+                                onOpenUser = onOpenUser,
+                                onToggleFavorite = viewModel::toggleIllustFavorite,
+                                onRetry = viewModel::load,
+                                onLoadMore = viewModel::loadMore,
+                            )
+                            UserSection.NOVEL -> SectionNovel(
+                                paged = viewModel.novelPaged,
+                                onOpenNovel = { id ->
+                                    if (detailPaneEnabled) {
+                                        closePane()
+                                        selectedNovelId = id
+                                    } else onOpenNovel(id)
+                                },
+                                onOpenUser = onOpenUser,
+                                onOpenSeries = { id ->
+                                    if (detailPaneEnabled) {
+                                        closePane()
+                                        selectedSeriesId = id
+                                    } else onOpenSeries(id)
+                                },
+                                onToggleFavorite = { id, fav -> viewModel.toggleNovelFavorite(id, fav) },
+                                onTagClick = onNovelSearchTag ?: onSearchTag,
+                                onRetry = viewModel::load,
+                                onLoadMore = viewModel::loadMore,
+                            )
+                            UserSection.SERIES -> SectionSeries(
+                                paged = viewModel.seriesPaged,
+                                infos = seriesInfos,
+                                mangaPaged = viewModel.mangaSeriesPaged,
+                                onOpenSeries = { id ->
+                                    if (detailPaneEnabled) {
+                                        closePane()
+                                        selectedSeriesId = id
+                                    } else onOpenSeries(id)
+                                },
+                                onOpenMangaSeries = onOpenMangaSeries,
+                                onRetry = viewModel::load,
+                                onLoadMore = viewModel::loadMore,
+                                onRetryManga = viewModel::retryMangaSeries,
+                                onLoadMoreManga = viewModel::loadMoreMangaSeries,
+                            )
+                            UserSection.RELATED -> SectionRelatedUsers(
+                                paged = viewModel.relatedUsersPaged,
+                                onOpenUser = onOpenUser,
+                                onToggleFollow = viewModel::toggleFollowRelatedUser,
+                                onRetry = viewModel::retryRelatedUsers,
+                                onLoadMore = viewModel::loadMore,
+                            )
                         }
                     }
                 }
-            },
-            detailPane = {
-                // pane 作用域 ViewModel（本 backstack entry 级，与首页/关注页 pane 同款）
-                val illustDetailVm: IllustViewModel = hiltViewModel()
-                val novelDetailVm: NovelViewModel = hiltViewModel()
-                val commentVm: CommentListViewModel = hiltViewModel()
-                // 退场滑出期间保留最后一次选中项，防止关闭瞬间内容消失变透明
-                var lastNovelId by remember { mutableStateOf(selectedNovelId) }
-                var lastSeriesId by remember { mutableStateOf(selectedSeriesId) }
-                var lastIllustId by remember { mutableStateOf(selectedIllustId) }
-                if (selectedNovelId != null || selectedSeriesId != null || selectedIllustId != null) {
-                    lastNovelId = selectedNovelId
-                    lastSeriesId = selectedSeriesId
-                    lastIllustId = selectedIllustId
-                }
-                when {
-                    lastNovelId != null -> novelDetailPane(
-                        lastNovelId,
-                        novelDetailVm,
-                        commentVm,
-                        { id ->
-                            pushPaneHistory()
-                            selectedNovelId = null
-                            selectedSeriesId = id
-                        },
-                    )
-                    lastSeriesId != null -> seriesDetailPane(
-                        lastSeriesId,
-                        { id ->
-                            pushPaneHistory()
-                            selectedSeriesId = null
-                            selectedNovelId = id
-                        },
-                        { id ->
-                            pushPaneHistory()
-                            selectedSeriesId = id
-                        },
-                    )
-                    lastIllustId != null -> IllustDetailWithCommentsPane(
-                        selectedId = lastIllustId,
-                        placeholder = stringResource(R.string.user_pane_placeholder),
-                        onOpenUser = onOpenUser,
-                        onOpenViewer = onOpenViewer,
-                        detailVm = illustDetailVm,
-                        commentVm = commentVm,
-                    )
-                }
-            },
-        )
-    }
+            }
+        },
+        detailPane = {
+            // pane 作用域 ViewModel（本 backstack entry 级，与首页/关注页 pane 同款）
+            val illustDetailVm: IllustViewModel = hiltViewModel()
+            val novelDetailVm: NovelViewModel = hiltViewModel()
+            val commentVm: CommentListViewModel = hiltViewModel()
+            // 退场滑出期间保留最后一次选中项，防止关闭瞬间内容消失变透明
+            var lastNovelId by remember { mutableStateOf(selectedNovelId) }
+            var lastSeriesId by remember { mutableStateOf(selectedSeriesId) }
+            var lastIllustId by remember { mutableStateOf(selectedIllustId) }
+            if (selectedNovelId != null || selectedSeriesId != null || selectedIllustId != null) {
+                lastNovelId = selectedNovelId
+                lastSeriesId = selectedSeriesId
+                lastIllustId = selectedIllustId
+            }
+            when {
+                lastNovelId != null -> novelDetailPane(
+                    lastNovelId,
+                    novelDetailVm,
+                    commentVm,
+                    { id ->
+                        pushPaneHistory()
+                        selectedNovelId = null
+                        selectedSeriesId = id
+                    },
+                )
+                lastSeriesId != null -> seriesDetailPane(
+                    lastSeriesId,
+                    { id ->
+                        pushPaneHistory()
+                        selectedSeriesId = null
+                        selectedNovelId = id
+                    },
+                    { id ->
+                        pushPaneHistory()
+                        selectedSeriesId = id
+                    },
+                )
+                lastIllustId != null -> IllustDetailWithCommentsPane(
+                    selectedId = lastIllustId,
+                    placeholder = stringResource(R.string.user_pane_placeholder),
+                    onOpenUser = onOpenUser,
+                    onOpenViewer = onOpenViewer,
+                    detailVm = illustDetailVm,
+                    commentVm = commentVm,
+                )
+            }
+        },
+    )
 
     if (showBlockConfirm) {
         val targetName = user?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.user_title_default)

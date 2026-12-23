@@ -1,0 +1,23 @@
+package com.pixiv.reader.core.ui.component.grid
+
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.Dp
+import com.pixiv.reader.core.common.config.IllustDisplayConfig
+
+val LocalIllustDisplayConfig = compositionLocalOf { IllustDisplayConfig() }
+val LocalOnCompactCardChange = staticCompositionLocalOf<((Boolean) -> Unit)?> { null }
+
+@Composable
+internal expect fun isGridLandscape(): Boolean
+
+@Composable
+fun rememberWaterfallGridCells(defaultMinColumnWidth: Dp): StaggeredGridCells {
+    val fixed = LocalIllustDisplayConfig.current.resolvedColumns(isGridLandscape())
+    return remember(fixed, defaultMinColumnWidth) {
+        if (fixed == null) StaggeredGridCells.Adaptive(defaultMinColumnWidth) else StaggeredGridCells.Fixed(fixed)
+    }
+}

@@ -1,0 +1,10 @@
+import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+
+extensions.configure<KotlinMultiplatformExtension> {
+    sourceSets.matching { it.name == "desktopMain" || it.name == "androidMain" }.configureEach {
+        kotlin.srcDir("src/jvmShared/kotlin")
+    }
+    sourceSets.commonMain.dependencies {
+        api("org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}")
+    }
+}

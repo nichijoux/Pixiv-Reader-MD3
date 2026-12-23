@@ -6,7 +6,7 @@
 
 **English | [简体中文](./README.md)**
 
-The [Windows and Linux desktop preview](./multiplatform/README.md) uses the tablet layout and builds independently. Desktop packages ship alongside Android on GitHub Releases. The feature list below applies to Android.
+Android, Windows and Linux use the same Compose Multiplatform screens. The [desktop preview](./multiplatform/README.md) follows the Android tablet layout. Desktop packages build independently and ship alongside the APKs on GitHub Releases. The feature list below applies to Android.
 
 > 🌐 **Release site**: <https://nichijoux.github.io/Pixiv-Reader-MD3/> — APK downloads, setup guide and phone/tablet screenshots.
 
@@ -43,7 +43,7 @@ The [Windows and Linux desktop preview](./multiplatform/README.md) uses the tabl
 | Layer | Choice |
 |---|---|
 | Language | Kotlin 2.4 |
-| UI | Jetpack Compose (Material 3 Expressive) |
+| UI | Jetpack Compose and Compose Multiplatform (Material 3 Expressive) |
 | Architecture | Single Activity + Compose Navigation (type-safe routes), MVVM |
 | DI | Hilt |
 | Data | Room (v10), DataStore (startup prefs & JSON backup snapshot), MMKV (multi-account sessions) |
@@ -52,7 +52,9 @@ The [Windows and Linux desktop preview](./multiplatform/README.md) uses the tabl
 | Parsing | jsoup, PDFBox (PDF export), Kotlin Chinese script conversion with official BYVoid/OpenCC dictionaries |
 | Images / Interaction | Coil (automatic Referer & mirror rewrite), Telephoto (gallery-grade zoom), Reveal (spotlight tour) |
 
-Features declare their dependencies directly and cannot depend on each other. Repositories in `core/data` coordinate network requests, Room and caches. `core/detail` shares illustration and novel detail state across screens, `core/download` schedules downloads with account-switch guards, `core/novel` handles novel parsing and document models, and `core/datastore` manages preferences and backup snapshots. Shared paging and message state live in `core/ui/state`, with comments and rankings in `core/comment` and `core/ranking`; the `app` module wires type-safe navigation, App Lock, home-screen widgets, and auto-wallpaper.
+Features declare their dependencies directly and cannot depend on one another. The Android modules `core/data`, `core/detail` and `core/download` manage repositories, detail state and downloads. `core/novel` parses documents. `core/datastore` manages preferences and backup snapshots. `core/ui`, `core/comment` and `core/ranking` connect the shared UI to Android state, image loading and native input. The `app` module owns navigation, App Lock, widgets and wallpaper scheduling.
+
+The Android and desktop builds compile [six shared modules](./multiplatform/README.md#三端共用的源码) directly. `models` and `labels` supply data and localized strings. `components` contains the theme, adaptive navigation, cards and dialogs. `browseui`, `libraryui` and `readerui` contain screens for browsing, account management, settings, downloads and reading. Android retains its activity, ViewModels, accounts, storage and background work.
 
 ## Build
 
@@ -73,15 +75,19 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 # Build the armeabi-v7a Debug APK separately
 .\gradlew.bat :app:assembleDebug -Pv7aOnly=true --console=plain
 
-# Unit tests (for touched modules)
-.\gradlew.bat testDebugUnitTest --console=plain
+# Android unit tests and shared module host tests
+.\gradlew.bat testDebugUnitTest :core:models:testAndroidHostTest :core:components:testAndroidHostTest `
+    :core:browseui:testAndroidHostTest :core:libraryui:testAndroidHostTest :core:readerui:testAndroidHostTest --console=plain
 
 # Source checks and Android Lint
-python scripts/check_android_sources.py
+python -B scripts/check_android_sources.py
+python -B scripts/check_android_compat.py
+python -B scripts/check_multiplatform_sources.py
 .\gradlew.bat lintDebug --continue --max-workers=3
 
-# Room migration and reader tests on a connected device or emulator
-.\gradlew.bat :core:database:connectedDebugAndroidTest :feature:reader:connectedDebugAndroidTest
+# UI, navigation and Room migration tests on a dedicated test device or emulator
+.\gradlew.bat :app:connectedDebugAndroidTest :core:database:connectedDebugAndroidTest `
+    :feature:discover:connectedDebugAndroidTest :feature:reader:connectedDebugAndroidTest :feature:user:connectedDebugAndroidTest
 ```
 
 The convention plugins in `build-logic` configure Android libraries, Compose, Hilt and feature modules. Pull requests run these checks and verify the exported Room schemas in `core/database/schemas`.

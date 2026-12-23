@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from check_multiplatform_sources import LANGUAGES, check_kotlin, check_resources, check_tablet_sources, signature, tablet_labels
+from check_multiplatform_sources import LANGUAGES, check_kotlin, check_resources, check_shared_ui, check_ui_build, signature, tablet_labels
 
 
 class SharedChecksTest(unittest.TestCase):
@@ -64,30 +64,76 @@ class SharedChecksTest(unittest.TestCase):
     def test_tablet_source_imports_resource_aliases_and_renames(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            base = root / "core/ui/src/main/java"
+            base = root / "multiplatform/core/components/src/commonMain/kotlin"
             base.mkdir(parents=True)
             view = base / "Card.kt"
             view.write_text("import androidx.compose.ui.res.stringResource\n"
                             "import android.app.Activity\n"
                             "val title = stringResource(UiR.string.card)\n", "utf8")
-            config = ('val tabletSources = mapOf(\n'
-                      '    "core/ui" to listOf("Card", "Card", "Missing"),\n'
-                      ')\n"import androidx.compose.ui.res.stringResource" -> "import replacement"\n')
             errors = []
-            self.assertEqual([view], check_tablet_sources(root, config, set(), errors))
+            self.assertEqual([view], check_shared_ui(root, set(), errors, ("components", "missing")))
             self.assertEqual(4, len(errors))
-            for reason in ("unmapped tablet import android.app.Activity", "missing tablet string card",
-                           "duplicate tablet source Card.kt", "expected one Missing.kt"):
+            for reason in ("platform dependency import android.app.Activity", "missing tablet string card",
+                           "platform dependency import androidx.compose.ui.res", "missing shared UI sources"):
                 self.assertTrue(any(reason in error for error in errors), reason)
-            view.write_text("val title = stringResource(UiR.string.card)\n", "utf8")
-            config = config.replace('"Card", "Card", "Missing"', '"Card"')
+            view.write_text("package example\nval title = stringResource(Res.string.card)\n", "utf8")
             errors = []
-            self.assertEqual([view], check_tablet_sources(root, config, {"card"}, errors))
+            self.assertEqual([view], check_shared_ui(root, {"card"}, errors, ("components",)))
             self.assertEqual([], errors)
             (base / "second").mkdir()
-            (base / "second/Card.kt").touch()
-            self.assertFalse(check_tablet_sources(root, config, {"card"}, errors))
-            self.assertIn("expected one Card.kt, found 2", errors[0])
+            (base / "second/Card.kt").write_text("package example", "utf8")
+            android = root / "core/ui/src/main/java"
+            android.mkdir(parents=True)
+            (android / "Card.kt").write_text("package example", "utf8")
+            self.assertEqual([view], check_shared_ui(root, {"card"}, errors, ("components",)))
+            self.assertEqual(2, len(errors))
+            self.assertIn("duplicate shared source Card.kt", errors[0])
+            self.assertIn("Android shadows shared source", errors[1])
+
+    def test_shared_views_must_respect_local_language_overrides(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            base = root / "multiplatform/core/components/src/commonMain/kotlin"
+            base.mkdir(parents=True)
+            view = base / "Card.kt"
+            for symbol in ("stringResource as message", "getString", "*"):
+                with self.subTest(symbol=symbol):
+                    view.write_text("import org.jetbrains.compose.resources." + symbol, "utf8")
+                    errors = []
+                    check_shared_ui(root, set(), errors, ("components",))
+                    self.assertEqual(1, len(errors))
+                    self.assertIn("use localizedString", errors[0])
+            view.write_text("import com.pixiv.reader.shared.design.localizedString as stringResource", "utf8")
+            errors = []
+            check_shared_ui(root, set(), errors, ("components",))
+            self.assertFalse(errors)
+
+    def test_ui_cannot_reintroduce_filtered_android_sources(self):
+        for config in ('val tabletSources = mapOf()', 'tasks.register<Sync>("tabletViews")',
+                       'kotlin.srcDir(tabletReader)', 'from("../app/src/main/java")',
+                       'from("../../feature/search/src/main/kotlin")'):
+            with self.subTest(config=config):
+                errors = []
+                check_ui_build(config, errors)
+                self.assertEqual(1, len(errors))
+        errors = []
+        check_ui_build('api(project(":core:components"))', errors)
+        self.assertEqual([], errors)
+
+    def test_android_bindings_stay_out_of_common_components(self):
+        for symbol in ("androidx.compose.ui.res.stringResource", "androidx.compose.ui.platform.LocalView",
+                       "androidx.compose.ui.platform.LocalConfiguration", "com.pixiv.reader.core.ui.R as UiR"):
+            with self.subTest(symbol=symbol):
+                errors = []
+                source = "import " + symbol
+                check_kotlin(Path("src/androidMain/Bindings.kt"), source, errors)
+                self.assertFalse(errors)
+                check_kotlin(Path("src/commonMain/Card.kt"), source, errors)
+                self.assertEqual(1, len(errors))
+        errors = []
+        check_kotlin(Path("src/commonMain/Card.kt"), "import org.jetbrains.compose.resources.stringResource\n"
+                     "import com.pixiv.reader.shared.resources.Res as R", errors)
+        self.assertFalse(errors)
 
     def test_platform_types_and_renamed_viewmodels(self):
         errors = []

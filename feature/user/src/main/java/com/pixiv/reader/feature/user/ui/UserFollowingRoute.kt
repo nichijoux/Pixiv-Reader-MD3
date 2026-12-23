@@ -5,7 +5,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
 import com.pixiv.reader.core.ui.component.card.toCreatorProfile
 import com.pixiv.reader.core.ui.component.list.CreatorColumn
-import com.pixiv.reader.feature.user.R
+import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.feature.user.state.UserFollowingViewModel
 
 @Composable
@@ -15,8 +15,8 @@ fun UserFollowingRoute(
     viewModel: UserFollowingViewModel = hiltViewModel(),
 ) {
     UserRestrictedListScaffold(
-        titleRes = R.string.user_following_title,
-        emptyTextRes = R.string.user_following_empty,
+        titleRes = Res.string.user_following_title,
+        emptyTextRes = Res.string.user_following_empty,
         onBack = onBack,
         viewModel = viewModel,
     ) { state, navBarBottom ->

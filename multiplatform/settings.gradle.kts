@@ -28,7 +28,8 @@ dependencyResolutionManagement {
 }
 rootProject.name = "PixivReaderMultiplatform"
 
-include(":core:domain", ":core:design", ":core:novel")
+include(":core:models", ":core:labels", ":core:domain", ":core:components", ":core:design", ":core:novel")
+include(":core:readerui", ":core:libraryui", ":core:browseui")
 include(":feature:browse", ":feature:reader", ":feature:library")
 include(":sharedApp", ":desktopApp")
 include(":lib:pixivapi", ":core:network", ":core:data", ":core:download")

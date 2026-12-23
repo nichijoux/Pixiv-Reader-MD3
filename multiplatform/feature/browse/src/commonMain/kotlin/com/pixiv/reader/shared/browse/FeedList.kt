@@ -19,18 +19,19 @@ import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.grid.*
-import com.pixiv.reader.core.ui.component.list.*
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
+import com.pixiv.reader.core.ui.component.list.*
 import com.pixiv.reader.core.ui.theme.*
+import com.pixiv.reader.feature.manga.MangaContentType
 import com.pixiv.reader.feature.manga.MangaSeriesHeaderSkeleton
 import com.pixiv.reader.feature.novel.ui.NovelFeedSkeleton
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun rememberFeedController(query: Query, prefs: Preferences, results: Results): FeedController {
@@ -57,8 +58,9 @@ internal fun FeedList(
     modifier: Modifier = Modifier,
     banner: Feed? = null,
     empty: StringResource = Res.string.home_empty,
-    exitSelection: (() -> Unit)? = null,
+    selection: WorkSelection? = null,
     following: Boolean = false,
+    currentPage: Boolean = true,
 ) {
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
@@ -80,9 +82,7 @@ internal fun FeedList(
     val items = if (query.feed == Feed.USER_NOVEL_SERIES) enrichedSeries(state.items, true) else state.items
     val series = state.series.takeIf { query.feed == Feed.MANGA_SERIES }
     LaunchedEffect(results, items.isNotEmpty()) { results.hasVisible = items.isNotEmpty() }
-    val selection = remember(query, controller, exitSelection != null) { WorkSelection() }
-    val selecting = exitSelection != null
-    if (exitSelection != null) BatchControls(query, selection, items, exitSelection) { results.refresh++ }
+    val selecting = selection != null
     val menu = remember(query) { WorkMenu() }
     WorkMenuHost(menu)
     val images = when (query.feed) {
@@ -98,12 +98,69 @@ internal fun FeedList(
     val more = { scope.launch { controller.load(true) }; Unit }
     val refresh: () -> Unit = { if (!state.busy) results.refresh++ }
     val error = if (state.error) stringResource(Res.string.load_more_failed_retry) else null
-    LazyStaggeredGridPrefetchEffect(
-        grid, items.size, state.cursor != null, state.busy, error, more,
-        headerCount = if (banner == null && series == null) 0 else 1,
-        prefetchDistance = if (images || following) 8 else 5,
-    )
     val refreshing = state.busy && results.applied != results.refresh
+    val renderGrid: @Composable ((@Composable () -> Unit)?) -> Unit = { header ->
+        val cells = when {
+            following -> if (compact) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(240.dp)
+            images -> rememberWaterfallGridCells(160.dp)
+            else -> StaggeredGridCells.Fixed(1)
+        }
+        val edge = if (compact) Spacing.smPlus else Spacing.md
+        val bottom = LocalNavBarBottomPadding.current
+        val padding = when {
+            query.feed == Feed.USER_WORKS || query.feed == Feed.BOOKMARKS && query.id > 0 ->
+                PaddingValues(Spacing.md, Spacing.xs, Spacing.md, Spacing.xl + bottom)
+            query.feed in listOf(Feed.USER_NOVELS, Feed.USER_NOVEL_SERIES, Feed.USER_MANGA_SERIES, Feed.RELATED_USERS) ->
+                PaddingValues(Spacing.lg, Spacing.xs, Spacing.lg, Spacing.xl + bottom)
+            query.feed == Feed.USER_RANK -> PaddingValues(Spacing.lg, Spacing.sm, Spacing.lg, Spacing.lg + bottom)
+            following -> PaddingValues(edge, edge, edge, Spacing.lg + bottom)
+            images -> PaddingValues(Spacing.md, Spacing.sm, Spacing.md, Spacing.xl + bottom)
+            else -> PaddingValues(Spacing.lg, Spacing.lg, Spacing.lg, Spacing.lg + bottom)
+        }
+        PagedWaterfallGrid(
+            page = PagedUiState(items, !state.loaded, state.busy, currentPage && state.cursor != null, error),
+            key = { it.key },
+            contentType = { it.kind },
+            columns = cells,
+            state = grid,
+            contentPadding = padding,
+            verticalSpacing = if (following && compact || !following && !images) Spacing.smPlus else Spacing.sm,
+            pinchEnabled = images && !following && !selecting,
+            prefetchDistance = if (following && compact || !following && !images) 5 else 8,
+            header = header,
+            onLoadMore = more,
+        ) { work ->
+            val highlighted = if (selection != null) work.key in selection.keys else selected?.key == work.key
+            val click = if (selection != null) selection::toggle else open
+            if (work.isImage || work.isNovel) {
+                WorkCard(work, menu, prefs.compact, work.blockKey in prefs.blockedWorks, highlighted,
+                    selecting, null, following, click)
+            } else {
+                RowCard(work, highlighted, selecting, click)
+            }
+        }
+    }
+    if (!following && (query.feed == Feed.HOME || query.feed == Feed.FOLLOWING || query.feed == Feed.MANGA)) {
+        val mangaTab = when {
+            query.feed == Feed.MANGA -> MangaContentType.MANGA
+            query.contentType == "ugoira" -> MangaContentType.UGOIRA
+            banner == Feed.ILLUST_RANK -> MangaContentType.ILLUST
+            else -> null
+        }
+        IllustrationFeed(
+            loading = state.busy || !state.loaded && !state.error,
+            hasContent = items.isNotEmpty() || state.loaded && !state.busy && state.cursor != null,
+            error = error,
+            isRefreshing = refreshing,
+            onRefresh = refresh,
+            onRetry = reload,
+            modifier = modifier,
+            mangaTab = mangaTab,
+            onOpenRanking = banner?.let { feed -> { app.navigate(Destination.Listing(Query(feed))) } },
+            content = renderGrid,
+        )
+        return
+    }
     RefreshHapticEffect(refreshing)
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = refresh, modifier = modifier.fillMaxSize()) {
         if (items.isEmpty() && series == null && (state.busy || !state.loaded || state.cursor == null)) {
@@ -128,44 +185,11 @@ internal fun FeedList(
             }
             return@PullToRefreshBox
         }
-        val cells = when {
-            following -> if (compact) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(240.dp)
-            images -> rememberWaterfallGridCells(160.dp)
-            else -> StaggeredGridCells.Fixed(1)
-        }
-        val edge = if (compact) Spacing.smPlus else Spacing.md
-        val bottom = LocalNavBarBottomPadding.current
-        val padding = when {
-            query.feed == Feed.USER_WORKS || query.feed == Feed.BOOKMARKS && query.id > 0 ->
-                PaddingValues(Spacing.md, Spacing.xs, Spacing.md, Spacing.xl + bottom)
-            query.feed in listOf(Feed.USER_NOVELS, Feed.USER_NOVEL_SERIES, Feed.USER_MANGA_SERIES, Feed.RELATED_USERS) ->
-                PaddingValues(Spacing.lg, Spacing.xs, Spacing.lg, Spacing.xl + bottom)
-            query.feed == Feed.USER_RANK -> PaddingValues(Spacing.lg, Spacing.sm, Spacing.lg, Spacing.lg + bottom)
-            following -> PaddingValues(edge, edge, edge, Spacing.lg + bottom)
-            images -> PaddingValues(Spacing.md, Spacing.sm, Spacing.md, Spacing.xl + bottom)
-            else -> PaddingValues(Spacing.lg, Spacing.lg, Spacing.lg, Spacing.lg + bottom)
-        }
-        LazyVerticalStaggeredGrid(
-            columns = cells, state = grid,
-            modifier = Modifier.fillMaxSize().waterfallGestures(images && !following && !selecting),
-            contentPadding = padding,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            verticalItemSpacing = if (following && compact || !following && !images) Spacing.smPlus else Spacing.sm,
-        ) {
-            if (series != null) item(key = "series", span = StaggeredGridItemSpan.FullLine) { MangaHeader(series, items.firstOrNull()) }
-            if (banner != null) item(key = "ranking", span = StaggeredGridItemSpan.FullLine) { RankBanner(banner) }
-            itemsIndexed(items, key = { _, work -> work.key }, contentType = { _, work -> work.kind }) { _, work ->
-                val highlighted = if (selecting) work.key in selection.keys else selected?.key == work.key
-                val click = if (selecting) selection::toggle else open
-                if (work.isImage || work.isNovel) {
-                    WorkCard(work, menu, prefs.compact, work.blockKey in prefs.blockedWorks, highlighted,
-                        selecting, null, following, click)
-                } else {
-                    RowCard(work, highlighted, selecting, click)
-                }
-            }
-            loadMoreFooter(state.cursor != null, state.busy, more, StaggeredGridItemSpan.FullLine, error)
-        }
+        renderGrid(when {
+            series != null -> ({ MangaHeader(series, items.firstOrNull()) })
+            banner != null -> ({ RankBanner(banner) })
+            else -> null
+        })
     }
 }
 

@@ -21,5 +21,6 @@ extensions.configure<KotlinMultiplatformExtension> {
     sourceSets.commonMain.dependencies {
         implementation(project(":core:domain"))
         implementation(project(":core:design"))
+        implementation(project(":core:libraryui"))
     }
 }

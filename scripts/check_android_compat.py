@@ -1,4 +1,4 @@
-"""核验 v0.9.0 已持久化的标识。只读，不需要设备、网络或签名文件。"""
+"""核验持久化的 Worker 标识和共享模型的字段。只读，不需要设备、网络或签名文件。"""
 import argparse
 import json
 from pathlib import Path
@@ -14,18 +14,61 @@ WORKERS = (
     "com.pixiv.reader.core.network.illust.IllustDownloadWorker",
     "com.pixiv.reader.feature.novel.data.NovelExportWorker",
 )
+# 迁移前由 @Keep 保护。Gson 读取已保存的搜索和翻译设置时，字段与枚举名仍是原始键。
+SEARCH = "com.pixiv.reader.feature.discover.state."
+TRANSLATE = "com.pixiv.reader.core.network.translate."
+MODEL_FIELDS = {
+    SEARCH + "SearchType": "ILLUST NOVEL USER",
+    SEARCH + "AiFilter": "ALL HUMAN_ONLY AI_ONLY",
+    SEARCH + "R18Filter": "ALL SAFE_ONLY R18_ONLY",
+    SEARCH + "SavedSearch": "keyword type filters",
+    SEARCH + "SearchFilters": (
+        "sort searchTarget bookmarkNumMin keywordUsersBucket tool genre lang durationBucket startDate endDate "
+        "aiType r18Mode ratioPattern resolutionBucket contentType bodyLengthUnit bodyLengthMin bodyLengthMax "
+        "isOriginalOnly isReplaceableOnly"
+    ),
+    TRANSLATE + "LlmPreset": "name baseUrl apiKey model systemPrompt",
+    TRANSLATE + "TranslationSettings": (
+        "provider targetLanguage libreEndpoint libreApiKey llmBaseUrl llmApiKey llmModel llmSystemPrompt llmPresets"
+    ),
+}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 
-def check_mapping(path):
+def check_mapping(path, models=None):
+    models = models or {}
+    required = (*WORKERS, *models)
     found = set()
+    errors = []
+    current = None
     with path.open(encoding="utf8") as lines:
         for line in lines:
             if line.startswith("com.pixiv.reader."):
                 original, _, target = line.strip().partition(" -> ")
-                if original in WORKERS and target == original + ":":
+                if original in required and target == original + ":":
                     found.add(original)
-    return [f"{path}: changed or removed {worker}" for worker in WORKERS if worker not in found]
+                current = original if original in models else None
+            elif current and not line.startswith("#"):
+                if not line[0].isspace():
+                    current = None
+                elif "(" not in line and " -> " in line:
+                    member, target = line.strip().split(" -> ", 1)
+                    name = member.split()[-1]
+                    if name in models[current].split() and target != name:
+                        errors.append(f"{path}: renamed {current}.{name} to {target}")
+    errors.extend(f"{path}: changed or removed {name}" for name in required if name not in found)
+    return errors
+
+
+def check_model_seeds(path, models=MODEL_FIELDS):
+    # mapping.txt 会省略未改名的字段，另查 R8 实际命中的保留清单。
+    missing = {(model, field) for model, fields in models.items() for field in fields.split()}
+    with path.open(encoding="utf8") as lines:
+        for line in lines:
+            owner, _, member = line.partition(": ")
+            if owner in models and member and "(" not in member:
+                missing.discard((owner, member.split()[-1]))
+    return [f"{path}: missing keep rule for {owner}.{field}" for owner, field in sorted(missing)]
 
 
 def check(root=ROOT, release=False):
@@ -56,7 +99,9 @@ def check(root=ROOT, release=False):
             metadata = json.loads((folder / "outputs/apk/release/output-metadata.json").read_text("utf8"))
             if metadata.get("applicationId") != "com.pixiv.reader":
                 errors.append(f"{folder}: unexpected applicationId")
-            errors += check_mapping(folder / "outputs/mapping/release/mapping.txt")
+            output = folder / "outputs/mapping/release"
+            errors += check_mapping(output / "mapping.txt", MODEL_FIELDS)
+            errors += check_model_seeds(output / "seeds.txt")
     return errors
 
 

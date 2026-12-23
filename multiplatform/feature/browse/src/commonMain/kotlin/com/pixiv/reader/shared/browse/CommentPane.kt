@@ -2,21 +2,19 @@ package com.pixiv.reader.shared.browse
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.comment.state.CommentReplies
 import com.pixiv.reader.core.comment.state.CommentSortOrder
 import com.pixiv.reader.core.comment.state.sortCommentsForDisplay
 import com.pixiv.reader.core.comment.ui.CommentListContent
-import com.pixiv.reader.core.comment.ui.CommentPaneHeader
-import com.pixiv.reader.core.comment.ui.CommentSortButton
+import com.pixiv.reader.core.comment.ui.CommentPage
+import com.pixiv.reader.core.comment.ui.DesktopCommentFields
 import com.pixiv.reader.core.common.filter.CommentSpamFilter
-import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
+import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun CommentPane(work: Work, inline: Boolean, onClose: () -> Unit) = key(work.key) {
@@ -29,7 +27,7 @@ internal fun CommentPane(work: Work, inline: Boolean, onClose: () -> Unit) = key
         CommentSpamFilter.compile(prefs.spamFilter, prefs.commentFilterRules)
     }
     val scope = rememberCoroutineScope()
-    val replies = remember { CommentReplies(scope) }
+    val replies = remember { CommentReplies<Comment>(scope) }
     val rows by replies.items.collectAsState()
     val loading by replies.loading.collectAsState()
     val failed by replies.failed.collectAsState()
@@ -107,18 +105,13 @@ internal fun CommentPane(work: Work, inline: Boolean, onClose: () -> Unit) = key
     val allowed = remember(thread, blocked) { thread.filter(::visible) }
     val clean = remember(allowed, mask, uid) { allowed.filterNot(::spam) }
     val comments = remember(allowed, clean, sort, showHidden) {
-        sortCommentsForDisplay(if (showHidden) allowed else clean, sort)
+        sortCommentsForDisplay(if (showHidden) allowed else clean, sort, Comment::date)
     }
     val nested = remember(rows, blocked, showHidden, mask, uid) {
         rows.mapValues { (_, list) -> list.filter { visible(it) && (showHidden || !spam(it)) } }
     }
-    Column(Modifier.fillMaxSize()) {
-        if (inline) CommentPaneHeader(sort, toggle, onClose) else BackTopAppBar(
-            title = stringResource(Res.string.core_comment_title, comments.size),
-            onBack = onClose,
-            actions = { CommentSortButton(sort, toggle) },
-        )
-        CommentListContent(
+    CommentPage(sort, toggle, onClose, count = comments.size.takeUnless { inline }) { modifier ->
+        DesktopCommentFields.CommentListContent(
             comments = comments,
             rawCommentCount = if (cursor != null) thread.size else allowed.size,
             isLoading = busy,
@@ -171,7 +164,7 @@ internal fun CommentPane(work: Work, inline: Boolean, onClose: () -> Unit) = key
             showFilteredComments = showHidden,
             onToggleShowFiltered = { showHidden = !showHidden },
             readOnly = readOnly,
-            modifier = Modifier.weight(1f),
+            modifier = modifier,
         )
     }
 }

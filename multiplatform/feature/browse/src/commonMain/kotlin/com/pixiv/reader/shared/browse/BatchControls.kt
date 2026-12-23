@@ -2,9 +2,7 @@ package com.pixiv.reader.shared.browse
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditorLayout
@@ -12,16 +10,26 @@ import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
 import com.pixiv.reader.core.ui.theme.*
+import com.pixiv.reader.feature.bookmark.RemoveBookmarksDialog
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
+import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.resources.*
+import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.stringResource
 
-internal class WorkSelection {
+@Composable
+internal fun rememberWorkSelection(enabled: Boolean, query: Query, results: Results): WorkSelection? {
+    if (!enabled) return null
+    val prefs by LocalApp.current.library.preferences.collectAsState()
+    val controller = rememberFeedController(query, prefs, results)
+    return remember(controller) { WorkSelection(controller) }
+}
+
+internal class WorkSelection(val controller: FeedController) {
     val keys = mutableStateMapOf<String, Boolean>()
     var running by mutableStateOf(false)
 
@@ -37,7 +45,6 @@ private enum class Operation { ADD, EDIT, REMOVE, DOWNLOAD }
 internal fun BatchControls(
     query: Query,
     selection: WorkSelection,
-    items: List<Work>,
     leave: () -> Unit,
     refresh: () -> Unit,
 ) {
@@ -45,6 +52,8 @@ internal fun BatchControls(
     val scope = rememberCoroutineScope()
     val library by app.library.preferences.collectAsState()
     val saved = query.feed == Feed.BOOKMARKS || query.feed == Feed.BOOKMARK_NOVELS
+    val feed by selection.controller.state.collectAsState()
+    val items = feed.items
     val selected = items.filter { it.key in selection.keys }
     val all = items.isNotEmpty() && selected.size == items.size
     var operation by remember { mutableStateOf<Operation?>(null) }
@@ -130,11 +139,10 @@ internal fun BatchControls(
                 warningHint = if (action == Operation.EDIT) stringResource(Res.string.bookmark_batch_overwrite_hint) else null,
             )
         } else if (action == Operation.REMOVE) {
-            ConfirmDialog(
-                title = stringResource(Res.string.bookmark_batch_remove_title),
-                message = stringResource(Res.string.bookmark_batch_remove_message, selected.size),
-                confirmText = stringResource(Res.string.common_confirm),
-                onDismiss = { operation = null }, onConfirm = { confirm(action) },
+            RemoveBookmarksDialog(
+                count = selected.size,
+                onDismiss = { operation = null },
+                onConfirm = { confirm(action) },
             )
         } else {
             ConfirmDialog(

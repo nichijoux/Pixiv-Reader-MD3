@@ -1,6 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
-import androidx.annotation.StringRes
+import com.pixiv.reader.core.ui.UiStringId
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import com.pixiv.reader.shared.design.localizedString as stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,7 +16,7 @@ import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.list.PagedFeed
 import com.pixiv.reader.core.ui.component.list.PagedUiState
 import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.feature.user.R
+import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.feature.user.state.UserBookmarksViewModel
 import com.pixiv.reader.feature.user.state.UserRestrictedPagedViewModel
 
@@ -28,8 +28,8 @@ fun UserBookmarksRoute(
     viewModel: UserBookmarksViewModel = hiltViewModel(),
 ) {
     UserRestrictedListScaffold(
-        titleRes = R.string.user_bookmarks_title,
-        emptyTextRes = R.string.user_bookmarks_empty,
+        titleRes = Res.string.user_bookmarks_title,
+        emptyTextRes = Res.string.user_bookmarks_empty,
         onBack = onBack,
         viewModel = viewModel,
     ) { state, navBarBottom ->
@@ -48,8 +48,8 @@ fun UserBookmarksRoute(
 
 @Composable
 internal fun <T> UserRestrictedListScaffold(
-    @StringRes titleRes: Int,
-    @StringRes emptyTextRes: Int,
+    titleRes: UiStringId,
+    emptyTextRes: UiStringId,
     onBack: () -> Unit,
     viewModel: UserRestrictedPagedViewModel<T>,
     content: @Composable (state: PagedUiState<T>, navBarBottom: Dp) -> Unit,

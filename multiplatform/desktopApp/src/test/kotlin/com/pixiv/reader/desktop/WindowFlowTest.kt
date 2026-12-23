@@ -4,6 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
@@ -17,13 +19,25 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.app.TabletSceneData
+import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.model.AuthorCounts
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.BatchProgress
 import com.pixiv.reader.core.common.model.BatchStage
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.common.model.UserBatchOptions
+import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.network.model.InboxItem
+import com.pixiv.reader.core.network.update.AppRelease
+import com.pixiv.reader.core.ui.component.auth.AppLockScreen
+import com.pixiv.reader.core.ui.component.input.UpdatePrompt
+import com.pixiv.reader.core.ui.component.input.UpdateReleaseContent
+import com.pixiv.reader.core.ui.theme.PixivReaderTheme
+import com.pixiv.reader.feature.comic.ui.ComicReaderLayout
+import com.pixiv.reader.feature.comic.ui.ComicReaderPage
+import com.pixiv.reader.feature.comic.ui.ComicReaderPager
+import com.pixiv.reader.feature.viewer.GifExportSheet
+import com.pixiv.reader.feature.viewer.WallpaperConfirmDialog
 import com.pixiv.reader.core.network.search.SauceNaoMatch
 import com.pixiv.reader.core.network.translate.TranslationSettings
 import com.pixiv.reader.core.novel.parser.MarkdownNovelParser
@@ -77,6 +91,74 @@ class WindowFlowTest {
             scene.render().toComposeImageBitmap()
         } finally {
             scene.close()
+        }
+    }
+
+    @Test fun sharedDialogsAndComicRetry() = runBlocking(Dispatchers.Swing) {
+        val initial = Locale.getDefault()
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        val step = mutableIntStateOf(0)
+        val back = BackStack()
+        val exported = mutableListOf<UgoiraExportFormat>()
+        val scene = ImageComposeScene(
+            width = TabletSceneData.WIDTH, height = TabletSceneData.HEIGHT, density = Density(1f),
+            coroutineContext = Dispatchers.Swing,
+        ) {
+            ProvideTabletFonts {
+                PixivReaderTheme(darkTheme = false) {
+                    CompositionLocalProvider(LocalBackStack provides back) {
+                        when (step.intValue) {
+                            0 -> AppLockScreen(null, 0) { step.intValue = 1 }
+                            1 -> GifExportSheet(
+                                onDismiss = { step.intValue = 2 },
+                                onExport = { exported += it },
+                                onOriginal = { error("Wrong format") },
+                            )
+                            2 -> WallpaperConfirmDialog(onConfirm = { step.intValue = 3 }, onDismiss = {})
+                            3 -> UpdateReleaseContent(
+                                release = AppRelease("v2", "v2", "本地测试", ""),
+                                currentVersion = "v1", history = null, title = "版本更新", dismissText = "稍后",
+                                state = UpdatePrompt.Downloading(50, 100, 0.5f),
+                                formatSize = { "$it B" }, onCancelDownload = { step.intValue = 4 },
+                                onStartDownload = { error("Unexpected download") },
+                                onOpenBrowser = { error("Unexpected link") }, onDismiss = {},
+                            )
+                            else -> ComicReaderLayout(LoadState.Content(7L), onRetry = {}) { episode ->
+                                ComicReaderPager(
+                                    episodeId = episode, workTitle = "漫画", title = "第一话", pageCount = 1,
+                                    nextEpisode = null, onBack = {}, onOpenNext = { error("No next episode") },
+                                ) {
+                                    ComicReaderPage(
+                                        page = if (step.intValue == 4) LoadState.Error() else LoadState.Content("已重试"),
+                                        width = 4, height = 2, onRetry = { step.intValue = 5 },
+                                    ) { Text(it) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        try {
+            scene.preview("app-lock")
+            scene.click("立即解锁")
+            scene.preview("animation-export", frames = 18)
+            scene.assertVisible("下载原图")
+            scene.click("MP4 视频")
+            assertEquals(listOf(UgoiraExportFormat.MP4), exported)
+            scene.preview("wallpaper-confirm")
+            scene.click("设为壁纸")
+            scene.preview("update-prompt")
+            scene.assertVisible("正在下载：50 B / 100 B (50%)")
+            scene.click("取消下载")
+            scene.preview("comic-page-error")
+            scene.click("重试")
+            scene.preview()
+            scene.assertVisible("已重试")
+            assertFalse("Dialog still handles back", back.back())
+        } finally {
+            scene.close()
+            Locale.setDefault(initial)
         }
     }
 

@@ -3,12 +3,11 @@ package com.pixiv.reader.core.ui.component.detail
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.ui.component.actions.CardBlockRules
 
-/** 详情页横滑切图会话快照：携带去重后的作品 ID 列表与各作品封面种子。 */
-data class IllustBrowseSession(
-    val illustIds: List<Long>,
-    val initialIndex: Int,
-    val seeds: Map<Long, HeroSeed>,
-)
+fun Illust.previewHeroSeed(): HeroSeed? {
+    val cover = image_urls?.large ?: image_urls?.medium ?: image_urls?.square_medium ?: return null
+    val ratio = if (width > 0 && height > 0) width.toFloat() / height.toFloat() else null
+    return HeroSeed(coverUrl = cover, aspectRatio = ratio)
+}
 
 /**
  * 进程级一次性横滑上下文暂存（仅主线程使用）。
@@ -53,16 +52,7 @@ object IllustBrowseSessionStore {
         val ids = window.map { it.id }
         val seeds = HashMap<Long, HeroSeed>(window.size)
         for (illust in window) {
-            val coverUrl = illust.image_urls?.large
-                ?: illust.image_urls?.medium
-                ?: illust.image_urls?.square_medium
-                ?: continue
-            val ratio = if (illust.width > 0 && illust.height > 0) {
-                illust.width.toFloat() / illust.height.toFloat()
-            } else {
-                null
-            }
-            seeds[illust.id] = HeroSeed(coverUrl = coverUrl, aspectRatio = ratio)
+            seeds[illust.id] = illust.previewHeroSeed() ?: continue
         }
         pendingTargetId = clickedId
         pendingSession = IllustBrowseSession(

@@ -11,8 +11,17 @@
 # 一旦混淆重命名，反序列化拿到全 null（Gson UnsafeAllocator 兜底还会直接 NPE）。
 -keep class com.pixiv.api.model.** { *; }
 
-# core:common 卡片快照数据：历史/稍后再看/下载 payloadJson 的小说卡（NovelCardData）
+# core:models 与 core:common 共用该包名，保留历史、稍后再看及下载快照的 Gson 字段。
 -keep class com.pixiv.reader.core.common.model.** { *; }
+
+# 原 Android @Keep 模型已共享给桌面，旧版常用搜索和翻译配置仍依赖完整类名和字段。
+-keep class com.pixiv.reader.feature.discover.state.SearchType { *; }
+-keep class com.pixiv.reader.feature.discover.state.SavedSearch { *; }
+-keep class com.pixiv.reader.feature.discover.state.SearchFilters { *; }
+-keep class com.pixiv.reader.feature.discover.state.AiFilter { *; }
+-keep class com.pixiv.reader.feature.discover.state.R18Filter { *; }
+-keep class com.pixiv.reader.core.network.translate.LlmPreset { *; }
+-keep class com.pixiv.reader.core.network.translate.TranslationSettings { *; }
 
 -keep class com.pixiv.reader.core.datastore.PreferencesBackupSnapshot { *; }
 -keep class com.pixiv.reader.feature.user.data.LocalBackupDocument { *; }

@@ -45,6 +45,7 @@ import androidx.navigation.navDeepLink
 import com.pixiv.reader.app.wallpaper.AutoWallpaperScheduler
 import com.pixiv.reader.core.common.model.TagType
 import com.pixiv.reader.core.ui.component.detail.LocalNavAnimatedVisibilityScope
+import com.pixiv.reader.core.ui.component.image.ZoomableImage
 import com.pixiv.reader.core.ui.component.layout.FullscreenImageRoute
 import com.pixiv.reader.core.ui.theme.pixivHeroNavEnter
 import com.pixiv.reader.core.ui.theme.pixivHeroNavExit
@@ -73,9 +74,12 @@ import com.pixiv.reader.feature.notification.NotificationRoute
 import com.pixiv.reader.feature.novel.ui.NovelDetailRoute
 import com.pixiv.reader.feature.novel.ui.NovelRankingRoute
 import com.pixiv.reader.feature.novel.ui.NovelSeriesRoute
-import com.pixiv.reader.feature.onboarding.R as OnboardingR
+import com.pixiv.reader.core.ui.UiStringId
+import com.pixiv.reader.shared.resources.Res
+import com.pixiv.reader.shared.resources.appearance_setup_save_failed
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupDraft
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupMode
+import com.pixiv.reader.feature.onboarding.ui.AndroidAppearance
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupScreen
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerMode
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerScreen
@@ -258,7 +262,9 @@ fun PixivNavGraph(
                 url = backStackEntry.arguments?.getString("url"),
                 title = backStackEntry.arguments?.getString("title").orEmpty(),
                 onBack = navigator::back,
-            )
+            ) { url, title, modifier ->
+                ZoomableImage(model = url, contentDescription = title, modifier = modifier)
+            }
         }
         heroComposable<NovelDestination>(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://novel/{novelId}" }),
@@ -561,9 +567,10 @@ fun PixivNavGraph(
             val scope = rememberCoroutineScope()
             val activity = LocalActivity.current
             var saving by remember { mutableStateOf(false) }
-            var errorMessageRes by remember { mutableStateOf<Int?>(null) }
+            var errorMessageRes by remember { mutableStateOf<UiStringId?>(null) }
             val config = LocalConfiguration.current
             AppearanceSetupScreen(
+                host = AndroidAppearance,
                 mode = AppearanceSetupMode.SETTINGS,
                 homeContentWidthPx = homeContentWidth.value?.takeIf { it.first == config }?.second ?: 0,
                 initialDraft = appearanceDraft,
@@ -585,7 +592,7 @@ fun PixivNavGraph(
                             throw e
                         } catch (_: Throwable) {
                             saving = false
-                            errorMessageRes = OnboardingR.string.appearance_setup_save_failed
+                            errorMessageRes = Res.string.appearance_setup_save_failed
                         }
                     }
                 },

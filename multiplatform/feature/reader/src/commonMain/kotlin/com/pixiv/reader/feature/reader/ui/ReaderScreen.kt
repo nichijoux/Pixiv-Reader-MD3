@@ -1,31 +1,21 @@
 package com.pixiv.reader.feature.reader.ui
 
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.novel.model.NovelBlock
-import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.theme.*
 import com.pixiv.reader.feature.reader.data.NovelTextSearch
 import com.pixiv.reader.feature.reader.data.translateReaderChunks
@@ -34,7 +24,6 @@ import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
 import kotlinx.coroutines.*
-import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun ReaderScreen(route: Destination.Reader, source: BookSource, fonts: ReaderFonts?, sessionScope: CoroutineScope) {
@@ -118,7 +107,6 @@ private fun ReaderPaper(
     val theme = readerThemeColors(effective)
     var bars by remember { mutableStateOf(false) }
     var watched by remember(book.seriesId) { mutableStateOf<Boolean?>(null) }
-    var spreadsForSeek by remember(book.document) { mutableStateOf(emptyList<ReaderSpread>()) }
     val document = book.document
     val translator = app.catalog.translations
     val translateScope = rememberCoroutineScope()
@@ -141,14 +129,13 @@ private fun ReaderPaper(
     DisposableEffect(translationSession) { onDispose { translationSession.stop() } }
     var panel by remember { mutableStateOf<ReaderPanel?>(null) }
     var jump by remember { mutableStateOf<Int?>(null) }
-    var pageInfo by remember { mutableStateOf(0 to 0) }
     var series by remember(book.seriesId) { mutableStateOf(emptyList<ReaderTocItem>()) }
     var loading by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     var matches by remember { mutableStateOf(emptyList<Int>()) }
     var match by remember { mutableIntStateOf(-1) }
     var searching by remember { mutableStateOf(false) }
-    val controls = remember { TurnActions() }
+    val paper = remember(document) { ReaderPaperState() }
     val progress = remember(document) { ReaderProgress().apply { update(document, anchor, anchor == document.textLength) } }
     val focus = remember { FocusRequester() }
     val scrolling = prefs.pageMode == ReaderPageMode.SCROLL
@@ -164,8 +151,8 @@ private fun ReaderPaper(
     }
     fun turn(direction: Int) {
         if (scrolling) {
-            jump = (anchor + direction * controls.step).coerceIn(0, document.textLength)
-        } else if (direction < 0) controls.prev() else controls.next()
+            jump = (anchor + direction * paper.scrollStep).coerceIn(0, document.textLength)
+        } else if (direction < 0) paper.previousPage() else paper.nextPage()
     }
     val openImage: (String) -> Unit = { url ->
         app.navigate(Destination.Viewer(Work(0, Kind.ILLUST, book.title, Creator(0, book.author), url, pages = listOf(url))))
@@ -244,65 +231,40 @@ private fun ReaderPaper(
                     }
                 }
                 val closeBars = { bars = false; panel = null }
-                val taps = if (prefs.pageMode == ReaderPageMode.SIMULATION) Modifier else Modifier.tapZones(
-                    isBarsVisible = { controlsVisible },
-                    onToggleBars = toggleBars,
-                    onCloseBars = closeBars,
-                    onPrevPage = { if (!scrolling) turn(-1) },
-                    onNextPage = { if (!scrolling) turn(1) },
-                )
-                BoxWithConstraints(Modifier.widthIn(max = layout.maxPaperWidth).fillMaxSize().align(Alignment.Center).then(gestures.modifier).then(taps)) {
-                    val width = LocalDensity.current.readerTextWidth(constraints.maxWidth, layout.columns)
-                    val height = (maxHeight - PAGE_V_PADDING * 2 - READER_STATUS_BAR_HEIGHT).coerceAtLeast(1.dp)
-                    val family = if (prefs.fontFamily == "custom" && font != null) rememberReaderFontFamily("custom", font)
-                        else LocalCjkFallback.current ?: rememberReaderFontFamily(prefs.fontFamily)
-                    val style = rememberReaderTextStyle(prefs.fontSize, prefs.lineHeight, family, prefs.fontWeight,
-                        prefs.paragraphIndent, prefs.letterSpacing)
-                    val chapter = rememberChapterLayout(document, anchor, style, prefs.paragraphSpacing,
-                        width, height, layout.columns, scrolling, fixedWidth = true,
-                        onFailure = { app.message(Res.string.reader_error_load_failed) })
-                    if (chapter == null) {
-                        CircularProgressIndicator(Modifier.align(Alignment.Center), color = theme.secondary)
-                    } else {
-                        val spreads = chapter.spreads
-                        SideEffect { spreadsForSeek = if (chapter.complete) spreads else emptyList() }
-                        val pending = jump.takeIf { chapter.complete }
-                        val report: (Int, Int) -> Unit = { i, n -> pageInfo = if (chapter.complete) i to n else 0 to 0 }
-                        val changed: (Int, Int) -> Unit = { index, offset ->
-                            if (progress.update(document, offset, chapter.complete && index == spreads.lastIndex)) {
-                                savePosition(progress.restoreOffset, progress.percentage.value, currentIndex + 1)
-                            }
-                        }
-                        if (scrolling) {
-                            SideEffect { controls.step = (maxOf(1, constraints.maxHeight / 38) *
-                                maxOf(1, constraints.maxWidth / 20)).coerceAtLeast(32) }
-                            ScrollReaderContent(chapter.items, chapter.complete, constraints.maxHeight, anchor,
-                                pending, { offset, end, scroll ->
-                                    if (progress.update(document, offset, end, scroll)) savePosition(progress.restoreOffset, progress.percentage.value, currentIndex + 1)
-                                },
-                                report, openImage, { jump = null }, Modifier.fillMaxSize().padding(bottom = READER_STATUS_BAR_HEIGHT))
-                        } else if (prefs.pageMode == ReaderPageMode.SIMULATION) {
-                            SimulationPageContent(spreads = spreads, columns = layout.columns, pageHeight = height,
-                                backgroundColor = theme.background, restoreCharOffset = anchor, jumpToChar = pending,
-                                onPageChange = changed, onPageInfo = report, onOpenImage = openImage,
-                                barsVisible = controlsVisible, onCloseBars = closeBars, onToggleBars = toggleBars,
-                                onPrevChapterRequest = { openChapter(currentIndex - 1, toEnd = true) },
-                                onNextChapterRequest = { openChapter(currentIndex + 1) }, onJumpHandled = { jump = null },
-                                onBindTurnActions = { prev, next -> controls.prev = prev; controls.next = next },
-                                modifier = Modifier.fillMaxSize())
-                        } else if (spreads.isNotEmpty()) {
-                            val pager = rememberPagerState(initialPage = spreads.indexForChar(anchor)) { spreads.size }
-                            val scope = rememberCoroutineScope()
-                            SideEffect {
-                                controls.prev = { scope.launch { pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0)) } }
-                                controls.next = { scope.launch { pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(spreads.lastIndex)) } }
-                            }
-                            PagerReaderContent(pager, spreads, height, restoreCharOffset = anchor, onPageChange = changed,
-                                onPageInfo = report, jumpToChar = pending, onOpenImage = openImage,
-                                onJumpHandled = { jump = null }, modifier = Modifier.fillMaxSize())
-                        } else EmptyBox(stringResource(Res.string.reader_empty_content), Modifier.fillMaxSize())
-                    }
+                val family = if (prefs.fontFamily == "custom" && font != null) {
+                    rememberReaderFontFamily("custom", font)
+                } else {
+                    LocalCjkFallback.current ?: rememberReaderFontFamily(prefs.fontFamily)
                 }
+                ReaderChapterPaper(
+                    state = paper,
+                    document = document,
+                    layout = layout,
+                    prefs = prefs,
+                    themeColors = theme,
+                    fontFamily = family,
+                    restoreOffset = anchor,
+                    jumpToChar = jump,
+                    onJumpHandled = { jump = null },
+                    onPosition = { offset, end, scroll ->
+                        if (progress.update(document, offset, end, scroll)) {
+                            savePosition(progress.restoreOffset, progress.percentage.value, currentIndex + 1)
+                        }
+                    },
+                    onOpenImage = openImage,
+                    barsVisible = controlsVisible,
+                    onCloseBars = closeBars,
+                    onToggleBars = toggleBars,
+                    onPrevChapterRequest = {
+                        if (prefs.pageMode == ReaderPageMode.SIMULATION) openChapter(currentIndex - 1, toEnd = true)
+                    },
+                    onNextChapterRequest = {
+                        if (prefs.pageMode == ReaderPageMode.SIMULATION) openChapter(currentIndex + 1)
+                    },
+                    onFailure = { app.message(Res.string.reader_error_load_failed) },
+                    modifier = gestures.modifier.tapZones(prefs.pageMode, paper, controlsVisible, toggleBars, closeBars),
+                    fixedWidth = true,
+                )
                 ReaderHeader(
                     route, book, anchor, theme, controlsVisible, watched, onWatch = {
                         val id = book.seriesId
@@ -327,7 +289,7 @@ private fun ReaderPaper(
                     },
                     sessionScope = sessionScope,
                 )
-                ReaderStatusBar(book.title, pageInfo, theme)
+                ReaderStatusBar(book.title, paper.pageInfo, theme)
                 ReaderTranslationLayer(
                     translation, theme, prefs.fontSize, visible = panel == null, controlsVisible = controlsVisible,
                     onMove = translationSession::move,
@@ -335,29 +297,19 @@ private fun ReaderPaper(
                     onClose = translationSession::stop,
                 )
                 val percentage by progress.percentage.collectAsState()
-                val paged = !scrolling && pageInfo.second > 0
-                val motion = MaterialTheme.motionScheme
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = controlsVisible,
-                    enter = slideInVertically(motion.fastEffectsSpec<IntOffset>()) { it } + fadeIn(motion.fastEffectsSpec()),
-                    exit = slideOutVertically(motion.fastEffectsSpec<IntOffset>()) { it } + fadeOut(motion.fastEffectsSpec()),
-                    modifier = Modifier.align(Alignment.BottomCenter).imePadding(),
-                ) {
+                ReaderBar(visible = controlsVisible, top = false) {
                     ReaderBottomToolBar(
                         themeColors = theme,
-                        progressFraction = if (paged) (pageInfo.first + 0.5f) / pageInfo.second else percentage / 100f,
-                        progressLabel = if (paged) "${pageInfo.first + 1} / ${pageInfo.second}" else "$percentage%",
+                        paper = paper,
+                        pageMode = prefs.pageMode,
+                        percentage = percentage,
+                        documentLength = document.textLength,
                         activePanel = panel.takeUnless { layout.tocDocked },
                         onTogglePanel = { requested ->
                             if (panel == ReaderPanel.SEARCH) text = ""
                             panel = panel.toggle(requested)
                         },
-                        onSeekFinished = { fraction ->
-                            jump = if (paged && spreadsForSeek.isNotEmpty()) {
-                                val target = (fraction * spreadsForSeek.size).toInt().coerceIn(spreadsForSeek.indices)
-                                spreadsForSeek[target].startChar
-                            } else (fraction * document.textLength).toInt().coerceIn(0, document.textLength)
-                        },
+                        onJump = { jump = it },
                         canPrevChapter = currentIndex > 0,
                         canNextChapter = (series.isEmpty() || currentIndex >= 0) && currentIndex < toc.lastIndex,
                         onPrevChapter = { openChapter(currentIndex - 1) },
@@ -399,12 +351,6 @@ private fun ReaderPaper(
             onDismiss = { consent = null },
         )
     }
-}
-
-private class TurnActions {
-    var prev: () -> Unit = {}
-    var next: () -> Unit = {}
-    var step: Int = 1
 }
 
 internal fun Preferences.readerPreferences() = ReaderPrefsState(

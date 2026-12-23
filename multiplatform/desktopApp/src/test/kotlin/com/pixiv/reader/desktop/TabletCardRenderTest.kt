@@ -46,6 +46,7 @@ class TabletCardRenderTest {
                         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             IllustCardLayout(
                                 title, null, 4f / 5, 150.dp, CardAuthor("Alice", null), tags,
+                                resources = pixivCardResources,
                                 isAi = true, pageCount = 3, bookmarkCount = "731",
                                 block = CardBlockGesture(CardMaskState.NONE, { event = "illust" }, { event = "menu" }),
                                 bookmark = CardBookmark(true, { event = "heart" }, { event = "options" }),
@@ -56,6 +57,7 @@ class TabletCardRenderTest {
                                 repeat(2) { index ->
                                     val select = index == 1
                                     NovelCardLayout(
+                                        resources = pixivCardResources,
                                         novel = if (select) novel.copy(id = 44L, title = "Selected", tags = emptyList()) else novel,
                                         block = CardBlockGesture(CardMaskState.NONE, { event = "novel" }, null),
                                         bookmark = CardBookmark(false, {}), favoriteCount = "235", wordCount = "1.2K",

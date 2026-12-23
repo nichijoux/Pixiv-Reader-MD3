@@ -3,6 +3,8 @@ package com.pixiv.reader.core.ranking.state
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.Pageable
 import com.pixiv.reader.core.ui.state.PagedState
+import com.pixiv.reader.shared.resources.Res
+import com.pixiv.reader.shared.resources.artwork_ranking_day
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -27,7 +29,7 @@ class RankingPagedViewModelTest {
         override val nextPageUrl: String? = null,
     ) : Pageable<String>
 
-    private class TestViewModel : RankingPagedViewModel<String>(listOf(RankingModeInfo(0, "day"))) {
+    private class TestViewModel : RankingPagedViewModel<String>(listOf(RankingModeInfo(Res.string.artwork_ranking_day, "day"))) {
         override suspend fun loadInitialFor(paged: PagedState<String>, mode: String, date: String?) {
             val key = "$mode:${date ?: "latest"}"
             paged.loadInitial(

@@ -24,8 +24,6 @@ val rankingFeeds = setOf(Feed.ILLUST_RANK, Feed.MANGA_RANK, Feed.NOVEL_RANK,
 data class MutedHistory(val users: List<AuthorInfo?> = emptyList(), val tags: List<String> = emptyList())
 
 data class BookmarkDetails(val privateOnly: Boolean, val tags: List<String>)
-data class SearchGenreOption(val id: Int, val label: String?)
-data class SearchLangOption(val code: String?, val name: String?)
 
 data class Trend(val term: String, val label: String)
 data class SearchOptions(

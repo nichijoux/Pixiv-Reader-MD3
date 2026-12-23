@@ -81,6 +81,7 @@ fun NovelCard(
 
     val actions = LocalCardActionsHost.current
     NovelCardLayout(
+        resources = pixivCardResources,
         novel = novel,
         block = block,
         bookmark = CardBookmark(

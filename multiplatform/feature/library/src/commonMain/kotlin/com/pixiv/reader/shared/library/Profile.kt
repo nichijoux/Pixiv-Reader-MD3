@@ -4,8 +4,6 @@ import androidx.compose.material3.*
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.ui.component.card.ProfileHeaderData
-import com.pixiv.reader.core.ui.component.input.ConfirmDialog
-import com.pixiv.reader.core.ui.component.input.SettingsCardItem
 import com.pixiv.reader.feature.user.ui.*
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
@@ -16,12 +14,7 @@ import org.jetbrains.compose.resources.stringResource
 fun Profile(reselectKey: Int = 0) {
     val app = LocalApp.current
     val session by app.accounts.state.collectAsState()
-    var logout by remember { mutableStateOf(false) }
-    if (logout) ConfirmDialog(
-        title = stringResource(Res.string.me_logout_confirm_title),
-        message = stringResource(Res.string.me_logout_confirm_message), confirmText = stringResource(Res.string.me_logout),
-        onDismiss = { logout = false }, onConfirm = { logout = false; app.runTask { app.accounts.logout() } },
-    )
+    val prefs by app.library.preferences.collectAsState()
     val user = session.active
     MeContent(
         reselectKey = reselectKey,
@@ -35,7 +28,8 @@ fun Profile(reselectKey: Int = 0) {
         onOpenFanbox = { app.navigate(Destination.Listing(Query(Feed.FANBOX))) },
         onOpenComic = { app.navigate(Destination.Listing(Query(Feed.COMIC))) },
         onOpenTalk = { app.runTask { app.actions.openLink("https://www.pixiv.net/message.php") } },
-        account = {
+        onLogout = { app.runTask { app.accounts.logout() } },
+        account = { requestLogout ->
             if (user == null) {
                 Button(onClick = { app.navigate(Destination.AddAccount) }) {
                     Text(stringResource(Res.string.auth_login_button))
@@ -50,23 +44,14 @@ fun Profile(reselectKey: Int = 0) {
                         app.navigate(Destination.Detail(Work(user.uid, Kind.USER, user.name,
                             Creator(user.uid, user.name, user.avatar), user.avatar)))
                     },
-                    onLogout = { logout = true },
+                    onLogout = requestLogout,
                 )
                 if (!session.persistent) Text(stringResource(Res.string.desktop_memory),
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
-        settings = {
-            val prefs by app.library.preferences.collectAsState()
-            MeItemGroup(desktopCategories.map { category ->
-                SettingsCardItem(
-                    icon = category.icon,
-                    title = stringResource(category.titleRes),
-                    description = categorySummary(category, prefs),
-                    accent = category.accent,
-                    onClick = { app.navigate(Destination.Settings(category.routeValue)) },
-                )
-            })
-        },
+        categories = desktopCategories,
+        onOpenSettings = { app.navigate(Destination.Settings(it.routeValue)) },
+        settingsSummary = { categorySummary(it, prefs) },
     )
 }

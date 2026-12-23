@@ -7,8 +7,8 @@ import com.pixiv.api.Pageable
 import com.pixiv.api.model.AutocompleteTag
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
-import com.pixiv.api.model.SearchGenreOption
-import com.pixiv.api.model.SearchLangOption
+import com.pixiv.reader.shared.SearchGenreOption
+import com.pixiv.reader.shared.SearchLangOption
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.MessageType
@@ -349,8 +349,8 @@ class DiscoverViewModel @Inject constructor(
             runCatching { pixivRepository.api.searchOptions(word = "") }
                 .onSuccess { resp ->
                     _toolOptions.value = resp.illust?.tool?.options.orEmpty()
-                    _genreOptions.value = resp.novel?.genre?.options.orEmpty()
-                    _langOptions.value = resp.novel?.lang?.options.orEmpty()
+                    _genreOptions.value = resp.novel?.genre?.options.orEmpty().map { SearchGenreOption(it.id, it.label) }
+                    _langOptions.value = resp.novel?.lang?.options.orEmpty().map { SearchLangOption(it.code, it.name) }
                 }
         }
     }

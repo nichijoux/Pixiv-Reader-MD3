@@ -1,18 +1,10 @@
 package com.pixiv.reader.app.navigation
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -27,14 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -64,6 +50,8 @@ import com.pixiv.reader.core.ui.component.detail.SEARCH_BAR_HERO_KEY
 import com.pixiv.reader.core.ui.component.detail.searchBarHeroBounds
 import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavScaffold
+import com.pixiv.reader.core.ui.component.layout.DiscoverOverlay
+import com.pixiv.reader.core.ui.component.layout.KeepAliveTabContainer
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.component.layout.mainNavigationItems
 import com.pixiv.reader.feature.discover.ui.DiscoverRoute
@@ -252,7 +240,6 @@ internal fun MainShell(
         navigateToTab("home_tab")
     }
 
-    val motionScheme = MaterialTheme.motionScheme
     val tabOrder = remember(tabs) {
         tabs.mapIndexed { index, item -> item.route to index }.toMap()
     }
@@ -291,8 +278,9 @@ internal fun MainShell(
                 visitedTabs = visitedTabs,
                 activeTab = activeTab,
                 tabOrder = tabOrder,
-                isShellActive = !discoverOpen,
-                tabStoreVm = tabStoreVm,
+                tabHost = { route, current, content ->
+                    TabScopedHost(route, current && !discoverOpen, tabStoreVm, content)
+                },
                 modifier = Modifier.fillMaxSize(),
             ) { route ->
                 when (route) {
@@ -385,172 +373,37 @@ internal fun MainShell(
                 }
             }
 
-            // 发现/搜索页叠加在常驻主壳上方：打开与退出均不销毁底部 5 个 Tab；
-            // 从首页搜索栏进入时容器走纯淡入淡出，把空间轨迹完全让给搜索栏 sharedBounds
-            AnimatedVisibility(
-                visibleState = discoverVisibility,
-                enter = if (searchHeroEnabled) {
-                    fadeIn(motionScheme.defaultEffectsSpec())
-                } else {
-                    slideInVertically(motionScheme.defaultEffectsSpec<IntOffset>()) { it / 24 } +
-                        fadeIn(motionScheme.defaultEffectsSpec())
-                },
-                exit = if (searchHeroEnabled) {
-                    fadeOut(motionScheme.fastEffectsSpec())
-                } else {
-                    slideOutVertically(motionScheme.fastEffectsSpec<IntOffset>()) { it / 24 } +
-                        fadeOut(motionScheme.fastEffectsSpec())
-                },
-            ) {
+            DiscoverOverlay(discoverVisibility, searchHeroEnabled) {
                 TabScopedHost(
                     route = "discover_tab",
                     isActive = discoverOpen,
                     tabStoreVm = tabStoreVm,
                 ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            // 拦截空白处点击避免穿透到下方常驻主 Tab
-                            .pointerInput(Unit) {},
-                    ) {
-                        DiscoverRoute(
-                            detailPane = { target, searchTag -> WorkDetailPaneSlot(target, navigator, searchTag) },
-                            onOpenIllust = navigator::openIllust,
-                            onOpenNovel = navigator::openNovel,
-                            onOpenUser = navigator::openUser,
-                            onOpenSeries = navigator::openSeries,
-                            onOpenMangaSeries = navigator::openMangaSeries,
-                            onOpenPixivision = { navigator.open(ROUTE_PIXIVISION) },
-                            onOpenUserRanking = { navigator.open(ROUTE_USER_RANKING) },
-                            onOpenAiRanking = { navigator.open(ROUTE_AI_RANKING) },
-                            onOpenEraRanking = { navigator.open(ROUTE_ERA_RANKING) },
-                            onOpenWallpaperRanking = { navigator.open(ROUTE_WALLPAPER_RANKING) },
-                            onOpenReverseSearch = { navigator.openReverseSearch() },
-                            initialQuery = activeSearch?.query,
-                            initialTagType = activeSearch?.tagType,
-                            modifier = Modifier.searchBarHeroBounds(
-                                key = SEARCH_BAR_HERO_KEY,
-                                animatedVisibilityScope = this@AnimatedVisibility,
-                                enabled = searchHeroEnabled,
-                            ),
-                        )
-                    }
+                    DiscoverRoute(
+                        detailPane = { target, searchTag -> WorkDetailPaneSlot(target, navigator, searchTag) },
+                        onOpenIllust = navigator::openIllust,
+                        onOpenNovel = navigator::openNovel,
+                        onOpenUser = navigator::openUser,
+                        onOpenSeries = navigator::openSeries,
+                        onOpenMangaSeries = navigator::openMangaSeries,
+                        onOpenPixivision = { navigator.open(ROUTE_PIXIVISION) },
+                        onOpenUserRanking = { navigator.open(ROUTE_USER_RANKING) },
+                        onOpenAiRanking = { navigator.open(ROUTE_AI_RANKING) },
+                        onOpenEraRanking = { navigator.open(ROUTE_ERA_RANKING) },
+                        onOpenWallpaperRanking = { navigator.open(ROUTE_WALLPAPER_RANKING) },
+                        onOpenReverseSearch = { navigator.openReverseSearch() },
+                        initialQuery = activeSearch?.query,
+                        initialTagType = activeSearch?.tagType,
+                        modifier = Modifier.searchBarHeroBounds(
+                            key = SEARCH_BAR_HERO_KEY,
+                            animatedVisibilityScope = this@DiscoverOverlay,
+                            enabled = searchHeroEnabled,
+                        ),
+                    )
                 }
             }
         }
     }
-    }
-}
-
-/**
- * 5 个主 Tab 懒加载保活容器：
- * - 通过自定义 Layout 仅测量并放置当前页与正在退场的上一页，隐藏页跳过 measure/place（零绘制、零触控泄漏）；
- * - 切 Tab 过渡仅在绘制阶段读 graphicsLayer，全程零重组、零子树销毁，与底栏滑块同向微移。
- */
-@Composable
-private fun KeepAliveTabContainer(
-    visitedTabs: List<String>,
-    activeTab: String,
-    tabOrder: Map<String, Int>,
-    isShellActive: Boolean,
-    tabStoreVm: MainShellTabStoreViewModel,
-    modifier: Modifier = Modifier,
-    tabContent: @Composable (route: String) -> Unit,
-) {
-    val motionScheme = MaterialTheme.motionScheme
-    var lastActiveTab by remember { mutableStateOf(activeTab) }
-    var outgoingTab by remember { mutableStateOf<String?>(null) }
-    var slideDirection by remember { mutableIntStateOf(1) }
-    // 代数锁：切 Tab 当帧同步推进 transitionGeneration，确保首帧绘制直接读 p=0f，
-    // 消除「第 1 帧新页满不透明闪现 → 第 2 帧 LaunchedEffect 拉回 0 再滑入」的抖动。
-    var transitionGeneration by remember { mutableIntStateOf(0) }
-    var animatingGeneration by remember { mutableIntStateOf(0) }
-    val progress = remember { Animatable(1f) }
-
-    if (activeTab != lastActiveTab) {
-        val from = lastActiveTab
-        val fromIdx = tabOrder[from] ?: 0
-        val toIdx = tabOrder[activeTab] ?: 0
-        slideDirection = if (toIdx >= fromIdx) 1 else -1
-        outgoingTab = from
-        lastActiveTab = activeTab
-        transitionGeneration++
-    }
-
-    LaunchedEffect(transitionGeneration) {
-        if (transitionGeneration == 0) return@LaunchedEffect
-        progress.snapTo(0f)
-        animatingGeneration = transitionGeneration
-        progress.animateTo(
-            targetValue = 1f,
-            animationSpec = motionScheme.defaultEffectsSpec(),
-        )
-        outgoingTab = null
-    }
-
-    Layout(
-        modifier = modifier,
-        content = {
-            visitedTabs.forEach { route ->
-                key(route) {
-                    val isCurrent = route == activeTab
-                    TabScopedHost(
-                        route = route,
-                        isActive = isShellActive && isCurrent,
-                        tabStoreVm = tabStoreVm,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .layoutId(route)
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    // outgoingTab / progress 仅在绘制期读取，动画起止零触发子树重组
-                                    val outgoing = outgoingTab
-                                    val p = if (animatingGeneration == transitionGeneration) {
-                                        progress.value
-                                    } else {
-                                        0f
-                                    }
-                                    when {
-                                        isCurrent && outgoing != null -> {
-                                            translationX = size.width * 0.04f * slideDirection * (1f - p)
-                                            alpha = p.coerceIn(0f, 1f)
-                                        }
-
-                                        outgoing == route -> {
-                                            translationX = -size.width * 0.03f * slideDirection * p
-                                            alpha = (1f - p).coerceIn(0f, 1f)
-                                        }
-
-                                        else -> {
-                                            translationX = 0f
-                                            alpha = 1f
-                                        }
-                                    }
-                                },
-                        ) {
-                            tabContent(route)
-                        }
-                    }
-                }
-            }
-        },
-    ) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val height = constraints.maxHeight
-        val childConstraints = Constraints.fixed(width, height)
-        val activePlaceable = measurables
-            .firstOrNull { it.layoutId == activeTab }
-            ?.measure(childConstraints)
-        val outgoingRoute = outgoingTab?.takeIf { it != activeTab }
-        val outgoingPlaceable = outgoingRoute?.let { out ->
-            measurables.firstOrNull { it.layoutId == out }?.measure(childConstraints)
-        }
-        layout(width, height) {
-            outgoingPlaceable?.placeRelative(0, 0, zIndex = 0f)
-            activePlaceable?.placeRelative(0, 0, zIndex = 1f)
-        }
     }
 }
 
