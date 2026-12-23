@@ -1,77 +1,62 @@
-name: Release APK
+name: Release Android, Windows and Linux
 
-# 推送正式版或 alpha/beta/rc 预发布 tag 时构建 APK，按 tag 类型发布 Release
 on:
   push:
     tags:
       - 'v*'
 
-# 创建/更新 GitHub Release 需要写入权限
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
+  prepare:
+    if: github.event.deleted == false
     runs-on: ubuntu-latest
+    outputs:
+      versionName: ${{ steps.version.outputs.versionName }}
+      versionCode: ${{ steps.version.outputs.versionCode }}
+      windowsVersion: ${{ steps.version.outputs.windowsVersion }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Check tag, release history and packaging scripts
+        id: version
+        run: |
+          python3 -B scripts/release_assets.py version "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          python3 -B scripts/archive_changelog.py "$GITHUB_REF_NAME" --check
+          python3 -B -m unittest discover -s scripts -p 'test_*.py'
 
-      # 项目按 AGENTS.md 约定使用 JDK 21
+  desktop:
+    needs: prepare
+    uses: ./.github/workflows/desktop-checks.yml
+    with:
+      release_version: ${{ needs.prepare.outputs.versionName }}
+      windows_version: ${{ needs.prepare.outputs.windowsVersion }}
+
+  android:
+    needs: prepare
+    runs-on: ubuntu-latest
+    env:
+      VERSION_NAME: ${{ needs.prepare.outputs.versionName }}
+      VERSION_CODE: ${{ needs.prepare.outputs.versionCode }}
+    steps:
+      - uses: actions/checkout@v4
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
-      # 缓存 Gradle 依赖与 wrapper 分发
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Derive version from tag
-        id: version
-        shell: bash
-        run: |
-          TAG_PATTERN='^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)(-(alpha|beta|rc)\.([1-9][0-9]?))?$'
-          if [[ ! "$GITHUB_REF_NAME" =~ $TAG_PATTERN ]]; then
-            echo "::error::tag 格式须为 vX.Y.Z 或 vX.Y.Z-alpha.N / -beta.N / -rc.N（X 为 0–999，Y/Z 为 0–99，N 为 1–99）"
-            exit 1
-          fi
-
-          MAJOR="${BASH_REMATCH[1]}"
-          MINOR="${BASH_REMATCH[2]}"
-          PATCH="${BASH_REMATCH[3]}"
-          CHANNEL="${BASH_REMATCH[5]}"
-          NUMBER="${BASH_REMATCH[6]}"
-          PRERELEASE=true
-          case "$CHANNEL" in
-            alpha) SUFFIX="$NUMBER" ;;
-            beta) SUFFIX=$((100 + NUMBER)) ;;
-            rc) SUFFIX=$((200 + NUMBER)) ;;
-            "") SUFFIX=999; PRERELEASE=false ;;
-          esac
-          # 为同一版本预留递增序号，确保 alpha < beta < rc < 正式版，可依次覆盖安装。
-          CODE=$(( (MAJOR * 10000 + MINOR * 100 + PATCH) * 1000 + SUFFIX ))
-          if (( CODE > 2100000000 )); then
-            echo "::error::versionCode 超出 Android 上限：$CODE"
-            exit 1
-          fi
-          echo "versionName=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          echo "versionCode=$CODE" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
-
-      - name: Validate release history and prepare notes
-        shell: bash
-        run: |
-          python3 -B scripts/archive_changelog.py "$GITHUB_REF_NAME" --check
-          python3 -B -m unittest discover -s scripts -p 'test_*.py'
-          {
-            cat CHANGELOG.md
-            printf '\n\n[跨版本升级？选择起始版本查看更新历史](%s/%s/blob/%s/changelogs/README.md)\n' \
-              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
-          } > "$RUNNER_TEMP/release-notes.md"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK platform
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"'
 
       # 配置 Release 签名（需在仓库 Secrets 提供 KEYSTORE_BASE64 等；未配置则产出未签名 APK）
       # secrets 不可用于 if 条件（Unrecognized named-value），故在 run 脚本内判空
@@ -97,8 +82,8 @@ jobs:
           chmod +x gradlew
           args=(
             :app:assembleRelease --console=plain --no-daemon
-            -PversionName="${{ steps.version.outputs.versionName }}"
-            -PversionCode="${{ steps.version.outputs.versionCode }}"
+            -PversionName="$VERSION_NAME"
+            -PversionCode="$VERSION_CODE"
           )
           ./gradlew "${args[@]}" -Pv7aOnly=false
           ./gradlew "${args[@]}" -Pv7aOnly=true
@@ -107,24 +92,68 @@ jobs:
         shell: bash
         run: |
           python3 -B scripts/collect_release_apks.py \
-            "${{ steps.version.outputs.versionName }}" "${{ steps.version.outputs.versionCode }}"
+            "$VERSION_NAME" "$VERSION_CODE"
           zipalign=$(find "$ANDROID_HOME/build-tools" -name zipalign -type f | sort -V | tail -n 1)
           for apk in build/release-apks/*.apk; do
             "$zipalign" -c -P 16 4 "$apk"
           done
 
-      - name: Create GitHub Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: build/release-apks/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+          overwrite: true
+
+  publish:
+    needs: [prepare, android, desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: build/release-input
+      - name: Verify all packages and prepare release notes
+        shell: bash
+        run: |
+          python3 -B scripts/release_assets.py collect "$GITHUB_REF_NAME"
+          (cd build/release-assets && sha256sum * > SHA256SUMS.txt)
+          {
+            cat CHANGELOG.md
+            printf '\n\n[跨版本升级？选择起始版本查看更新历史](%s/%s/blob/%s/changelogs/README.md)\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
+          } > "$RUNNER_TEMP/release-notes.md"
+
+      # 预发布版也先上传到草稿，确保上传中断时不会公开不完整的版本。
+      - name: Upload packages to the release draft
+        id: draft
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            build/release-apks/PixivReader-${{ steps.version.outputs.versionName }}-arm64-v8a.apk
-            build/release-apks/PixivReader-${{ steps.version.outputs.versionName }}-x86_64.apk
-            build/release-apks/PixivReader-${{ steps.version.outputs.versionName }}-armeabi-v7a.apk
-            changelogs/history.json
+          draft: true
+          files: build/release-assets/*
           fail_on_unmatched_files: true
-          name: v${{ steps.version.outputs.versionName }}
+          name: ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
-          prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
-          make_latest: ${{ steps.version.outputs.prerelease == 'true' && 'false' || 'true' }}
+          prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
           generate_release_notes: false
           body_path: ${{ runner.temp }}/release-notes.md
+
+      - name: Check uploaded names and sizes before publishing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+          MAKE_LATEST: ${{ needs.prepare.outputs.prerelease == 'true' && 'false' || 'true' }}
+        run: |
+          cd build/release-assets
+          endpoint="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          uploaded=$(gh api "$endpoint" --jq '.assets[] | select(.state == "uploaded") | "\(.size) \(.name)"')
+          diff -u <(stat -c '%s %n' * | sort) <(sort <<< "$uploaded")
+          gh api --method PATCH "$endpoint" -F draft=false -f make_latest="$MAKE_LATEST" --jq .html_url

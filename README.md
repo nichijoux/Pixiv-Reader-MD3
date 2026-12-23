@@ -6,7 +6,7 @@
 
 **[English](./README-en.md) | 简体中文**
 
-[Windows 与 Linux 桌面测试版](./multiplatform/README.md) 复用平板布局，可独立构建和运行。下方功能表与 APK 发布说明适用于 Android。
+[Windows 与 Linux 桌面测试版](./multiplatform/README.md) 复用平板布局，可独立构建和运行，与 Android 一起发布到 GitHub Releases。下方功能表适用于 Android。
 
 > 🌐 **在线发布页**：<https://nichijoux.github.io/Pixiv-Reader-MD3/> —— APK 下载、安装方法与多端界面预览。
 
@@ -88,7 +88,13 @@ python scripts/check_android_sources.py
 
 ## 发布
 
-推送以下版本 tag 时，GitHub Actions 会自动构建并发布：
+推送下列版本标签后，[发布工作流](.github/workflows/release-apk.yml) 会并行构建 Android、Windows 和 Linux。三端检查全部通过后，同一个 GitHub Release 会提供 8 个包、更新历史 `history.json` 和校验清单 `SHA256SUMS.txt`。普通分支推送和手动桌面检查不会发布版本。
+
+| 平台 | 下载文件 |
+|---|---|
+| Android | `arm64-v8a`、`armeabi-v7a`、`x86_64` 三种 APK，按设备架构选择 |
+| Windows x64 | EXE 或 MSI 安装包，另有 ZIP 便携包 |
+| Linux x64 | DEB 安装包或 TAR.GZ 便携包，已在 Ubuntu 24.04 验证 |
 
 | tag 示例 | 发布类型 |
 |---|---|

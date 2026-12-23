@@ -16,13 +16,23 @@ on:
       - 'scripts/check_multiplatform_sources.py'
       - 'docs/assets/favicon.svg'
       - '.github/workflows/desktop-checks.yml'
+      - '.github/workflows/release-apk.yml'
+      - 'scripts/release_assets.py'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_version:
+        type: string
+        required: true
+      windows_version:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.event.pull_request.number || github.ref }}
+  group: desktop-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -62,6 +72,15 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Set desktop versions from release tag
+        if: inputs.release_version != ''
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          WINDOWS_VERSION: ${{ inputs.windows_version }}
+        run: |
+          echo "ORG_GRADLE_PROJECT_desktopVersion=$RELEASE_VERSION" >> "$GITHUB_ENV"
+          echo "ORG_GRADLE_PROJECT_windowsPackageVersion=$WINDOWS_VERSION" >> "$GITHUB_ENV"
       - name: Verify JVM modules on Windows and run the bundled runtime
         if: runner.os == 'Windows'
         shell: pwsh
@@ -108,9 +127,12 @@ jobs:
             multiplatform/desktopApp/build/reports/previews/
             lib/pixivapi/desktop/build/reports/tests/
       - uses: actions/upload-artifact@v4
-        if: success() && github.event_name == 'workflow_dispatch'
+        if: success() && (github.event_name == 'workflow_dispatch' || inputs.release_version != '')
         with:
-          name: desktop-preview-${{ runner.os }}-x64
+          name: ${{ inputs.release_version && 'release' || 'desktop-preview' }}-${{ runner.os }}-x64
+          compression-level: 0
+          retention-days: ${{ inputs.release_version && 3 || 0 }}
+          overwrite: true
           if-no-files-found: error
           path: |
             multiplatform/desktopApp/build/compose/binaries/main/msi/*.msi

@@ -1,6 +1,6 @@
 # PixivReader 桌面测试版
 
-目标平台为 Windows x64 和 Ubuntu 24.04 LTS x86-64。桌面端使用同一套 Compose 界面，沿用已有的平板主题、卡片、导航栏、分栏、阅读器和四种语言。Android 应用仍由仓库根工程单独构建和发布。
+目标平台为 Windows x64 和 Ubuntu 24.04 LTS x86-64。桌面端使用同一套 Compose 界面，沿用已有的平板主题、卡片、导航栏、分栏、阅读器和四种语言。Android 应用仍由仓库根工程单独构建，三端安装包在同一个 GitHub Release 发布。
 
 ## 先运行
 
@@ -17,7 +17,7 @@
 
 **登录** 建议先把程序放到固定路径，再从登录页的“网络设置”中选择“允许浏览器返回应用”。Windows 写当前用户的 `pixiv://` 协议命令，Linux 通过 `xdg-mime` 设置用户级处理程序。检测到其他处理程序时会拒绝覆盖。选择登录后在系统浏览器完成 Pixiv 授权。浏览器没有唤回应用时，可以回到同一客户端的“网络设置”选择“粘贴登录回调链接”。同一次请求只接受一次回调，十分钟后需重新发起。请勿把回调、令牌或 Cookie 发给他人或附在问题报告中。
 
-**试用状态** 当前包供本地验证，未做正式代码签名，也未在发布渠道分发。Windows、Linux 和 Android 共用 1.0.0 版本号。Windows 桌面端已通过 Edge 实测登录和首页推荐。Linux 的真实账号授权、令牌到期后的刷新和真实账号写入操作仍待单独验收。
+**试用状态** 桌面包未做正式代码签名。Windows、Linux 和 Android 应用显示相同的标签版本。Windows 桌面端已通过 Edge 实测登录和首页推荐。Linux 的真实账号授权、令牌到期后的刷新和真实账号写入操作仍待单独验收。
 
 ## 交互
 
@@ -123,5 +123,6 @@ bash gradlew -p multiplatform :desktopApp:test --tests '*WindowFlowTest' --tests
 
 - Android 验证仍在仓库根目录执行。运行 `python -B scripts/check_android_sources.py`、`python -B scripts/check_android_compat.py`、`gradlew checkModuleDependencies :app:compileDebugKotlin testDebugUnitTest lintDebug`。有两个 Release 构建的映射后再加 `--release` 检查 Worker 全名。
 - [Android 检查](../.github/workflows/android-checks.yml) 包含 16 KB 系统镜像上的数据库、阅读器、应用、发现页和个人页测试。覆盖演练和未签名 APK 校验只在手动启动时运行。升级脚本限于没有个人数据的全新 CI 模拟器。
-- 桌面构建使用独立的 [Desktop checks](../.github/workflows/desktop-checks.yml)。手动运行时可下载桌面测试附件，无需创建 Android 发布标签。
+- 手动运行 [Desktop checks](../.github/workflows/desktop-checks.yml) 可下载桌面测试附件。推送[版本标签](../README.md#发布)时，[发布工作流](../.github/workflows/release-apk.yml) 会复用这些构建和启动检查，确认三端所有包齐全后再发布。
+- 标签构建用 `desktopVersion` 指定应用版本和便携包版本。Windows 安装器的内部版本 `windowsPackageVersion` 为 `X.Y.(Z × 300 + S)`，Alpha、Beta、RC 的 `S` 分别为 `N`、`100 + N`、`200 + N`，正式版为 `300`。DEB 内部将预发布分隔符 `-` 换为 `~`，保证同版本的预发布包排在正式版之前。Release 附件名保留标签中的版本号。
 - 桌面预览不触发 Android 切换。真实账号、设备性能、正式签名升级和预发布观察完成前，保留原生产入口以及所有旧实现。若未来决定接入共享首页，先在内部包单独选路，保留原数据仓库，确保只实例化一套写入逻辑，并准备同签名、更高版本号的恢复包。

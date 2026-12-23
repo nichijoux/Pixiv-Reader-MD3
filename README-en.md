@@ -6,7 +6,7 @@
 
 **English | [简体中文](./README.md)**
 
-The [Windows and Linux desktop preview](./multiplatform/README.md) uses the tablet layout and builds independently. The feature list and APK release instructions below apply to Android.
+The [Windows and Linux desktop preview](./multiplatform/README.md) uses the tablet layout and builds independently. Desktop packages ship alongside Android on GitHub Releases. The feature list below applies to Android.
 
 > 🌐 **Release site**: <https://nichijoux.github.io/Pixiv-Reader-MD3/> — APK downloads, setup guide and phone/tablet screenshots.
 
@@ -88,7 +88,13 @@ The convention plugins in `build-logic` configure Android libraries, Compose, Hi
 
 ## Releases
 
-Pushing one of these version tags triggers GitHub Actions to build and publish APKs:
+Pushing a version tag from the table below starts the [release workflow](.github/workflows/release-apk.yml). Android, Windows and Linux build in parallel. Once all checks pass, one GitHub Release includes eight packages, the release history (`history.json`) and checksums (`SHA256SUMS.txt`). Branch pushes and manual desktop checks do not publish releases.
+
+| Platform | Downloads |
+|---|---|
+| Android | APKs for `arm64-v8a`, `armeabi-v7a` and `x86_64` |
+| Windows x64 | EXE and MSI installers, portable ZIP |
+| Linux x64 | DEB installer and portable TAR.GZ, tested on Ubuntu 24.04 |
 
 | Example tag | Release type |
 |---|---|

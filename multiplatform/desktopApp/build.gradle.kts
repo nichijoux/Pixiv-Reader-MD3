@@ -72,7 +72,8 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "PixivReader"
-            packageVersion = desktopVersion.get()
+            // Compose 在所有宿主上都检查 Windows 的三段数字版本。
+            packageVersion = providers.gradleProperty("windowsPackageVersion").getOrElse(desktopVersion.get())
             description = "Pixiv Reader"
             vendor = "Pixiv Reader"
             modules("java.sql", "java.net.http", "jdk.crypto.ec", "jdk.unsupported", "java.naming", "java.management", "java.xml", "jdk.charsets")
@@ -84,6 +85,8 @@ compose.desktop {
                 upgradeUuid = "2386eed2-ee82-4190-8b32-adfdf99c1f94"
             }
             linux {
+                // Debian 将 ~ 后缀排在同版本正式版之前。
+                packageVersion = desktopVersion.get().replace('-', '~')
                 iconFile.set(iconFolder.map { it.file("pixiv.png") })
                 debMaintainer = "Pixiv Reader"
                 packageName = "pixiv-reader"
