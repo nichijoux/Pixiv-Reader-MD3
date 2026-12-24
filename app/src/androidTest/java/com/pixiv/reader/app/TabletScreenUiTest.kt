@@ -661,16 +661,33 @@ class TabletScreenUiTest {
 
     @Test fun login() {
         var networkOpened = false
+        var width by mutableIntStateOf(TabletSceneData.WIDTH)
         screen {
-            LoginScreen(
-                onNetwork = { networkOpened = true }, onClose = null, savedAccounts = emptyList(),
-                onSwitch = {}, onToken = {}, uiState = AuthUiState.Idle, onLogin = {}, onRegister = {}, onDismissError = {},
-            )
+            Box(Modifier.wrapContentSize().width(width.dp)) {
+                LoginScreen(
+                    onNetwork = { networkOpened = true }, onClose = null, savedAccounts = emptyList(),
+                    onSwitch = {}, onToken = {}, uiState = AuthUiState.Idle, onLogin = {}, onRegister = {}, onDismissError = {},
+                )
+            }
         }
-        compose.onNodeWithText("登录 Pixiv").assertIsDisplayed()
+        val tablet = compose.onNodeWithTag("tablet").fetchSemanticsNode().boundsInRoot
+        val scale = tablet.width / TabletSceneData.WIDTH
+        fun checkButtons(expectedWidth: Int) {
+            for (label in listOf("登录 Pixiv", "注册临时账号")) {
+                val bounds = compose.onNodeWithText(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                assertEquals(label, expectedWidth * scale, bounds.width, 2f)
+                assertEquals(label, 52 * scale, bounds.height, 1f)
+                assertEquals(label, tablet.center.x, bounds.center.x, 1f)
+            }
+        }
+        checkButtons(372)
         capture("login")
         compose.onNodeWithText("网络设置").performClick()
-        compose.runOnIdle { assertTrue(networkOpened) }
+        compose.runOnIdle {
+            assertTrue(networkOpened)
+            width = 390
+        }
+        checkButtons(342)
     }
 
     @Test fun loginPreservesAccountActionsAndBlocksResubmission() {

@@ -99,8 +99,8 @@ fun LoginLayout(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 420.dp)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = Spacing.xl, vertical = Spacing.xl),
                 horizontalAlignment = Alignment.CenterHorizontally,

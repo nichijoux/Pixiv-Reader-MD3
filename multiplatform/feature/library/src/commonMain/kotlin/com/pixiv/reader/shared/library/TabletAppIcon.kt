@@ -8,7 +8,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.painter.Painter
 import com.pixiv.reader.feature.onboarding.images.Res
 import com.pixiv.reader.feature.onboarding.images.ic_launcher_background
@@ -26,7 +26,8 @@ internal fun tabletAppIcon(): Painter {
             override fun DrawScope.onDraw() {
                 val mask = Path().apply { addOval(Rect(Offset.Zero, size)) }
                 clipPath(mask) {
-                    scale(108f / 72f) {
+                    // 按实际需要的像素绘制两层，避免放大已栅格化的小图。
+                    inset(horizontal = -size.width / 4f, vertical = -size.height / 4f) {
                         with(background) { draw(size) }
                         with(foreground) { draw(size) }
                     }

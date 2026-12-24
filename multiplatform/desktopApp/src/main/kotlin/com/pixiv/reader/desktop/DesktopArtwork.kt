@@ -137,8 +137,12 @@ internal class DesktopArtwork(
 
 private const val IMAGE_LIMIT = 64 * 1024 * 1024
 
+internal val desktopIconSizes = listOf(16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
+
 internal fun renderIcon(pixels: Int): Image {
-    val bytes = requireNotNull(DesktopArtwork::class.java.getResourceAsStream("/pixiv-reader.svg")).use { it.readBytes() }
+    // 小尺寸原稿加宽了书页，避免标题栏缩放后书脊与字母粘连。
+    val resource = if (pixels <= 24) "/pixiv-reader-small.svg" else "/pixiv-reader.svg"
+    val bytes = requireNotNull(DesktopArtwork::class.java.getResourceAsStream(resource)).use { it.readBytes() }
     return Surface.makeRasterN32Premul(pixels, pixels).use { surface ->
         Data.makeFromBytes(bytes).use { data ->
             SVGDOM(data).use { svg ->

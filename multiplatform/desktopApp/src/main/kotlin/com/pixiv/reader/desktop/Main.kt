@@ -9,7 +9,7 @@ import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
@@ -97,9 +97,8 @@ private fun launchReader(argument: String, root: Path, smoke: Boolean) {
             application(exitProcessOnExit = false) {
                 val windowState = rememberWindowState(width = 1280.dp, height = 800.dp)
                 val back = remember { BackStack() }
-                val icon = remember { BitmapPainter(renderIcon(128).toComposeImageBitmap()) }
                 Window(
-                    onCloseRequest = ::exitApplication, state = windowState, title = "Pixiv Reader", icon = icon,
+                    onCloseRequest = ::exitApplication, state = windowState, title = "Pixiv Reader",
                     onPreviewKeyEvent = { key ->
                         if (key.type != KeyEventType.KeyDown) false else when {
                             key.key == Key.Escape || key.isAltPressed && key.key == Key.DirectionLeft -> back.back()
@@ -112,6 +111,9 @@ private fun launchReader(argument: String, root: Path, smoke: Boolean) {
                 ) {
                     LaunchedEffect(window) {
                         window.minimumSize = Dimension(400, 420)
+                        window.iconImages = desktopIconSizes.map { pixels ->
+                            renderIcon(pixels).use { it.toComposeImageBitmap().toAwtImage() }
+                        }
                         for (event in activate) {
                             window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
                             window.toFront()

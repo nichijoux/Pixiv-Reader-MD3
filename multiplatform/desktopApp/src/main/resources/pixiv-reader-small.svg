@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="blue" x1="32" y1="0" x2="72" y2="100" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#27C9FF"/>
+      <stop offset="0.5" stop-color="#077CFA"/>
+      <stop offset="1" stop-color="#2942E6"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="18" y1="50" x2="51" y2="79" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D2FAFF"/>
+      <stop offset="1" stop-color="#6AD1FF"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="31" x2="0" y2="42" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFF186"/>
+      <stop offset="1" stop-color="#FFBF3B"/>
+    </linearGradient>
+  </defs>
+  <rect width="100" height="100" rx="24" fill="url(#blue)"/>
+  <path fill="#FFFFFF" d="M25 44V34Q25 15.625 43.75 15.625H55C68 15.625 77 22.5 77 34Q77 46 62.5 50Q56.25 52 50 57V45C56.25 42 64 41 64 34Q64 27 55 27H43.75Q37.5 27 37.5 34V49Z"/>
+  <circle fill="url(#sun)" cx="47.8" cy="36.5" r="6"/>
+  <path fill="url(#fold)" d="M12.5 53Q12.5 49 18.75 50C32 51 43 57 50 68.75L51 85L50 86C37.5 75 30 71 18.75 69.5Q12.5 69 12.5 65Z"/>
+  <path fill="#FFFFFF" d="M50 68.75C57 57 68 51 81.25 50Q87.5 49 87.5 53V65Q87.5 69 81.25 69.5C70 71 62.5 75 50 86C45.5 81 45 76 50 68.75Z"/>
+</svg>
