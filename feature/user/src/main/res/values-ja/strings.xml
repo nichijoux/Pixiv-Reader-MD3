@@ -105,8 +105,8 @@
     <string name="me_color_style">カラースタイル</string>
     <string name="me_color_style_desc">アイコンと空状態をカラフルに装飾します。オフにすると単色になります</string>
     <string name="me_nav_bar_style">ナビゲーションバーのスタイル</string>
-    <string name="me_nav_bar_style_desc">スマートフォンのみ有効です</string>
-    <string name="me_nav_bar_style_docked">短いドッキングバー</string>
+    <string name="me_nav_bar_style_desc">幅の広い画面では左側、狭い画面では下部に表示します。</string>
+    <string name="me_nav_bar_style_docked">固定バー</string>
     <string name="me_nav_bar_style_floating">フローティングカプセル</string>
     <string name="me_font_scale">文字サイズの拡大縮小</string>
     <string name="me_font_scale_desc">文字の大きさを調整します</string>

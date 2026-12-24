@@ -4,14 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.ModeComment
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -20,11 +15,11 @@ import androidx.compose.material3.MaterialTheme
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.shared.design.ReverseSearchMenu as ReverseSearchMenuItems
+import com.pixiv.reader.core.ui.component.detail.illustDetailActions
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
@@ -32,15 +27,9 @@ import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.BottomBarPanelAction
 import com.pixiv.reader.core.ui.component.layout.BottomBarPanelState
 import com.pixiv.reader.core.ui.component.layout.DetailActionBottomBar
-import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
 import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
 import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.SettingAccentAmber
-import com.pixiv.reader.core.ui.theme.SettingAccentBlue
-import com.pixiv.reader.core.ui.theme.SettingAccentTeal
-import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.core.ui.theme.extendedColors
 import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
@@ -151,72 +140,19 @@ fun IllustActionBar(
     onOpenComments: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val favoriteTint = MaterialTheme.extendedColors.favorite
-    val actions = buildList {
-        add(
-            DetailBottomAction(
-                icon = Icons.Filled.Fullscreen,
-                label = stringResource(Res.string.illust_action_fullscreen),
-                accent = SettingAccentViolet,
-                tourTarget = AppTourTarget.ILLUST_ACTION_FULLSCREEN,
-                onClick = onFullscreen,
-            ),
-        )
-        add(
-            DetailBottomAction(
-                icon = if (isBookmarked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                label = stringResource(
-                    when {
-                        isBookmarked && isPrivateBookmark -> Res.string.bookmark_private_cd
-                        isBookmarked -> Res.string.illust_bookmarked
-                        else -> Res.string.illust_menu_bookmark
-                    },
-                ),
-                active = isBookmarked,
-                enabled = !isBookmarking,
-                accent = favoriteTint,
-                activeIconTint = favoriteTint,
-                iconModifier = Modifier.graphicsLayer {
-                    scaleX = favoriteScale
-                    scaleY = favoriteScale
-                },
-                tourTarget = AppTourTarget.ILLUST_ACTION_BOOKMARK,
-                onLongClick = onOpenBookmarkSettings,
-                onClick = onToggleBookmark,
-            ),
-        )
-        if (seriesId != null) {
-            add(
-                DetailBottomAction(
-                    icon = if (seriesWatchlistState.isOn) Icons.Filled.Notifications else Icons.Filled.NotificationsNone,
-                    label = stringResource(
-                        if (seriesWatchlistState.isOn) Res.string.illust_watchlisted else Res.string.illust_watchlist,
-                    ),
-                    active = seriesWatchlistState.isOn,
-                    enabled = !seriesWatchlistState.inFlight,
-                    accent = SettingAccentAmber,
-                    onClick = onToggleWatchlist,
-                ),
-            )
-        }
-        add(
-            DetailBottomAction(
-                icon = Icons.Filled.Download,
-                label = stringResource(Res.string.illust_cd_download),
-                accent = SettingAccentBlue,
-                tourTarget = AppTourTarget.ILLUST_ACTION_DOWNLOAD,
-                onClick = { onDownload(UgoiraExportFormat.MP4) },
-            ),
-        )
-        add(
-            DetailBottomAction(
-                icon = Icons.Filled.ModeComment,
-                label = stringResource(Res.string.illust_cd_comments),
-                accent = SettingAccentTeal,
-                onClick = onOpenComments,
-            ),
-        )
-    }
+    val actions = illustDetailActions(
+        isBookmarked = isBookmarked,
+        isBookmarking = isBookmarking,
+        isPrivateBookmark = isPrivateBookmark,
+        favoriteScale = favoriteScale,
+        seriesWatchlistState = seriesWatchlistState,
+        onToggleWatchlist = if (seriesId != null) onToggleWatchlist else null,
+        onToggleBookmark = onToggleBookmark,
+        onBookmarkLongClick = onOpenBookmarkSettings,
+        onFullscreen = onFullscreen,
+        onDownload = { onDownload(UgoiraExportFormat.MP4) },
+        onOpenComments = onOpenComments,
+    )
     val tourVisible = LocalAppTourRevealState.current?.isVisible == true
     val panelAction = if (tourVisible) null else BottomBarPanelAction(
         icon = Icons.Filled.MoreVert,

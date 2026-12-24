@@ -27,6 +27,7 @@ import com.pixiv.reader.core.ui.component.card.SeriesCard
 import com.pixiv.reader.core.ui.component.card.SeriesCardData
 import com.pixiv.reader.core.ui.component.card.toCreatorProfile
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
+import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.list.PagedFeed
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
@@ -61,7 +62,8 @@ internal fun SectionIllust(
                 start = Spacing.md,
                 end = Spacing.md,
                 top = Spacing.xs,
-                bottom = Spacing.xl + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                bottom = Spacing.xl + LocalNavBarBottomPadding.current +
+                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             ),
             onToggleFavorite = onToggleFavorite,
             onOpenUser = onOpenUser,

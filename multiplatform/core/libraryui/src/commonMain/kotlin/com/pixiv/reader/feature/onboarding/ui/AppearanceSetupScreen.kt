@@ -44,7 +44,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
@@ -53,9 +52,7 @@ import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Dock
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Visibility
@@ -84,6 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -117,13 +115,15 @@ import com.pixiv.reader.core.ui.component.layout.AdaptiveBottomBar
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavItem
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
+import com.pixiv.reader.core.ui.component.layout.CollapsedRailWidth
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
+import com.pixiv.reader.core.ui.component.layout.TabletNavigationRail
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.component.layout.detailListWidth
+import com.pixiv.reader.core.ui.component.layout.rememberMainNavigationItems
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.LocalColorStyleEnabled
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
-import com.pixiv.reader.core.ui.theme.SettingAccentGreen
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
@@ -152,7 +152,6 @@ enum class AppearanceSetupStep {
 // 首次启动仅保留语言与主题两步核心决策以降低冷启动阻力，其余视觉微调留在设置页完整向导中。
 internal fun appearanceSetupSteps(
     showDynamicColor: Boolean,
-    showBottomBar: Boolean,
     mode: AppearanceSetupMode = AppearanceSetupMode.SETTINGS,
 ): List<AppearanceSetupStep> = buildList {
     add(AppearanceSetupStep.LANGUAGE)
@@ -160,7 +159,7 @@ internal fun appearanceSetupSteps(
     if (mode == AppearanceSetupMode.STARTUP) return@buildList
     if (showDynamicColor) add(AppearanceSetupStep.DYNAMIC_COLOR)
     add(AppearanceSetupStep.COLOR_STYLE)
-    if (showBottomBar) add(AppearanceSetupStep.BOTTOM_NAV_BAR)
+    add(AppearanceSetupStep.BOTTOM_NAV_BAR)
     add(AppearanceSetupStep.CARD_STYLE)
     add(AppearanceSetupStep.WATERFALL_COLUMNS)
 }
@@ -175,7 +174,7 @@ internal fun resolveAutoWaterfallColumns(
 ): Int = with(density) {
     val contentWidth = when {
         homeContentWidthPx > 0 -> homeContentWidthPx.toDp()
-        classifyWindowWidth(screenWidthDp).useRail() -> screenWidthDp.dp - 96.dp
+        classifyWindowWidth(screenWidthDp).useRail() -> screenWidthDp.dp - CollapsedRailWidth
         else -> screenWidthDp.dp
     }
     val available = (detailListWidth(contentWidth).roundToPx() - (Spacing.md * 2).roundToPx()).coerceAtLeast(0)
@@ -297,14 +296,9 @@ fun AppearanceSetupScreen(
         ThemeMode.DARK -> true
         else -> systemDark
     }
-    val showBottomBarOption = !currentWindowSizeClass().useRail()
     val showDynamicColorOption = host.window().dynamicColor
-    val steps = remember(showDynamicColorOption, showBottomBarOption, mode) {
-        appearanceSetupSteps(
-            showDynamicColor = showDynamicColorOption,
-            showBottomBar = showBottomBarOption,
-            mode = mode,
-        )
+    val steps = remember(showDynamicColorOption, mode) {
+        appearanceSetupSteps(showDynamicColorOption, mode)
     }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { steps.size })
     val scope = rememberCoroutineScope()
@@ -356,7 +350,7 @@ fun AppearanceSetupScreen(
                 val themeSampleIllust = rememberThemeSampleIllust()
                 val cardSampleIllust = rememberCardSampleIllust()
                 val waterfallSamples = rememberWaterfallSampleIllusts()
-                val previewNavItems = rememberPreviewNavItems()
+                val previewNavItems = rememberMainNavigationItems()
 
                 Scaffold(
                     modifier = modifier.fillMaxSize(),
@@ -585,7 +579,7 @@ fun AppearanceSetupScreen(
                                         onSelectColorStyle = { enabled -> updateDraft { it.copy(colorStyleEnabled = enabled) } },
                                     )
 
-                                    AppearanceSetupStep.BOTTOM_NAV_BAR -> BottomNavBarStepPage(
+                                    AppearanceSetupStep.BOTTOM_NAV_BAR -> NavigationStyleStepPage(
                                         selectedStyle = draft.bottomNavBarStyle,
                                         navItems = previewNavItems,
                                         onSelectStyle = { style -> updateDraft { it.copy(bottomNavBarStyle = style) } },
@@ -771,51 +765,69 @@ private fun LanguageStepPage(
                     .clearAndSetSemantics {},
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = Spacing.md, end = Spacing.md, top = Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                ) {
-                    SectionTitle(
-                        text = stringResource(Res.string.appearance_setup_sample_stats_header),
-                        icon = Icons.Filled.Translate,
-                        accent = SettingAccentTeal,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        FollowPillButton(
-                            isFollowed = false,
-                            onClick = {},
-                            compact = true,
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
-                            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        ) {
-                            TagChip(
-                                text = "#${stringResource(Res.string.appearance_setup_sample_tag_scenery)}",
-                                onClick = null,
-                                compact = true,
-                            )
-                            TagChip(
-                                text = "#${stringResource(Res.string.appearance_setup_sample_tag_illust)}",
-                                onClick = null,
-                                compact = true,
+                val rail = currentWindowSizeClass().useRail()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (rail) {
+                        // 语言样例只取两个页签，给下方的语言选项留出空间。完整导航在样式步骤展示。
+                        Box(Modifier.height(148.dp).focusProperties { canFocus = false }) {
+                            TabletNavigationRail(
+                                items = navItems.take(2),
+                                selectedRoute = navItems.first().route,
+                                onSelect = {},
+                                style = bottomNavBarStyle,
+                                preview = true,
                             )
                         }
                     }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.md)
+                            .padding(top = Spacing.md, bottom = if (rail) Spacing.md else 0.dp),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
+                        SectionTitle(
+                            text = stringResource(Res.string.appearance_setup_sample_stats_header),
+                            icon = Icons.Filled.Translate,
+                            accent = SettingAccentTeal,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FollowPillButton(
+                                isFollowed = false,
+                                onClick = {},
+                                compact = true,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            ) {
+                                TagChip(
+                                    text = "#${stringResource(Res.string.appearance_setup_sample_tag_scenery)}",
+                                    onClick = null,
+                                    compact = true,
+                                )
+                                TagChip(
+                                    text = "#${stringResource(Res.string.appearance_setup_sample_tag_illust)}",
+                                    onClick = null,
+                                    compact = true,
+                                )
+                            }
+                        }
+                    }
                 }
-                AdaptiveBottomBar(
-                    items = navItems,
-                    selectedRoute = PREVIEW_TAB_HOME,
-                    onSelect = {},
-                    style = bottomNavBarStyle,
-                    applyWindowInsets = false,
-                )
+                if (!rail) {
+                    AdaptiveBottomBar(
+                        items = navItems,
+                        selectedRoute = navItems.first().route,
+                        onSelect = {},
+                        style = bottomNavBarStyle,
+                        applyWindowInsets = false,
+                    )
+                }
             }
             Box(
                 modifier = Modifier
@@ -999,48 +1011,55 @@ private fun ColorStyleStepPage(
 }
 
 @Composable
-private fun BottomNavBarStepPage(
+private fun NavigationStyleStepPage(
     selectedStyle: BottomNavBarStyle,
     navItems: List<AdaptiveNavItem>,
     onSelectStyle: (BottomNavBarStyle) -> Unit,
 ) {
+    val rail = currentWindowSizeClass().useRail()
     WizardStepHeader(
         icon = Icons.Filled.Dock,
         accent = SettingAccentOrange,
-        title = stringResource(Res.string.appearance_setup_nav_bar_title),
-        subtitle = stringResource(Res.string.appearance_setup_nav_bar_subtitle),
+        title = stringResource(if (rail) Res.string.me_nav_bar_style else Res.string.appearance_setup_nav_bar_title),
+        subtitle = stringResource(
+            if (rail) Res.string.appearance_setup_rail_subtitle else Res.string.appearance_setup_nav_bar_subtitle,
+        ),
     )
-    Column(
-        modifier = Modifier.selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        StyleComparisonCard(
-            title = stringResource(Res.string.appearance_setup_nav_docked),
-            subtitle = stringResource(Res.string.appearance_setup_nav_docked_desc),
-            selected = selectedStyle == BottomNavBarStyle.DOCKED,
-            onSelect = { onSelectStyle(BottomNavBarStyle.DOCKED) },
-            modifier = Modifier.fillMaxWidth(),
-            previewModifier = Modifier.height(92.dp),
-            previewContentAlignment = Alignment.BottomCenter,
-        ) {
-            RealBottomNavPreview(
-                items = navItems,
-                style = BottomNavBarStyle.DOCKED,
-            )
+    val choices: @Composable (Modifier) -> Unit = { modifier ->
+        BottomNavBarStyle.entries.forEach { style ->
+            val docked = style == BottomNavBarStyle.DOCKED
+            val description = when {
+                rail && docked -> Res.string.appearance_setup_rail_docked_desc
+                rail -> Res.string.appearance_setup_rail_floating_desc
+                docked -> Res.string.appearance_setup_nav_docked_desc
+                else -> Res.string.appearance_setup_nav_floating_desc
+            }
+            StyleComparisonCard(
+                title = stringResource(
+                    if (docked) Res.string.me_nav_bar_style_docked else Res.string.me_nav_bar_style_floating,
+                ),
+                subtitle = stringResource(description),
+                selected = selectedStyle == style,
+                onSelect = { onSelectStyle(style) },
+                modifier = modifier,
+                previewModifier = Modifier.height(if (rail) 352.dp else 92.dp).focusProperties { canFocus = false },
+                previewContentAlignment = if (rail) Alignment.Center else Alignment.BottomCenter,
+            ) {
+                if (rail) {
+                    TabletNavigationRail(navItems, navItems.first().route, {}, style, preview = true)
+                } else {
+                    AdaptiveBottomBar(navItems, navItems.first().route, {}, style, applyWindowInsets = false)
+                }
+            }
         }
-        StyleComparisonCard(
-            title = stringResource(Res.string.appearance_setup_nav_floating),
-            subtitle = stringResource(Res.string.appearance_setup_nav_floating_desc),
-            selected = selectedStyle == BottomNavBarStyle.FLOATING_CAPSULE,
-            onSelect = { onSelectStyle(BottomNavBarStyle.FLOATING_CAPSULE) },
-            modifier = Modifier.fillMaxWidth(),
-            previewModifier = Modifier.height(92.dp),
-            previewContentAlignment = Alignment.BottomCenter,
-        ) {
-            RealBottomNavPreview(
-                items = navItems,
-                style = BottomNavBarStyle.FLOATING_CAPSULE,
-            )
+    }
+    if (rail) {
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            choices(Modifier.weight(1f))
+        }
+    } else {
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            choices(Modifier.fillMaxWidth())
         }
     }
 }
@@ -1599,21 +1618,6 @@ private fun RealColorStylePreview() {
 }
 
 @Composable
-private fun BoxScope.RealBottomNavPreview(
-    items: List<AdaptiveNavItem>,
-    style: BottomNavBarStyle,
-) {
-    AdaptiveBottomBar(
-        items = items,
-        selectedRoute = PREVIEW_TAB_HOME,
-        onSelect = {},
-        style = style,
-        applyWindowInsets = false,
-        modifier = Modifier.align(Alignment.BottomCenter),
-    )
-}
-
-@Composable
 private fun RealIllustCardPreview(
     illust: AppearanceSample,
     compact: Boolean,
@@ -1629,29 +1633,5 @@ private fun RealIllustCardPreview(
         ) {
             AppearanceCard(illust)
         }
-    }
-}
-
-private const val PREVIEW_TAB_HOME = "preview_home"
-private const val PREVIEW_TAB_WORKS = "preview_works"
-private const val PREVIEW_TAB_NOVEL = "preview_novel"
-private const val PREVIEW_TAB_FOLLOW = "preview_follow"
-private const val PREVIEW_TAB_ME = "preview_me"
-
-@Composable
-private fun rememberPreviewNavItems(): List<AdaptiveNavItem> {
-    val home = stringResource(Res.string.appearance_setup_tab_home)
-    val works = stringResource(Res.string.appearance_setup_tab_works)
-    val novel = stringResource(Res.string.appearance_setup_tab_novel)
-    val follow = stringResource(Res.string.appearance_setup_tab_follow)
-    val me = stringResource(Res.string.appearance_setup_tab_me)
-    return remember(home, works, novel, follow, me) {
-        listOf(
-            AdaptiveNavItem(PREVIEW_TAB_HOME, home, Icons.Filled.Home, accent = SettingAccentBlue),
-            AdaptiveNavItem(PREVIEW_TAB_WORKS, works, Icons.Filled.Collections, accent = SettingAccentViolet),
-            AdaptiveNavItem(PREVIEW_TAB_NOVEL, novel, Icons.AutoMirrored.Filled.MenuBook, accent = SettingAccentTeal),
-            AdaptiveNavItem(PREVIEW_TAB_FOLLOW, follow, Icons.Filled.Favorite, accent = SettingAccentPink),
-            AdaptiveNavItem(PREVIEW_TAB_ME, me, Icons.Filled.Person, accent = SettingAccentGreen),
-        )
     }
 }

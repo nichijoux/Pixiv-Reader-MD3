@@ -189,9 +189,6 @@ fun NovelDetailPane(
                                 },
                                 visible = autoHideController.isVisible,
                                 style = navBarStyle,
-                                // pane 操作条不自行避让导航栏：底边需与左栏列表底边一致直通屏幕底，
-                                // 导航栏避让由沉浸式页面整体方案处理
-                                navigationBarInset = false,
                                 modifier = Modifier.align(Alignment.BottomCenter),
                             )
                         }

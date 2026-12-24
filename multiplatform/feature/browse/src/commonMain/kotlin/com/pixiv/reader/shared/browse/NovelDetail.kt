@@ -65,6 +65,7 @@ internal fun NovelDetail(
     WorkMenuHost(menu)
     val controller = rememberBottomBarAutoHideController()
     val style = LocalBottomNavBarStyle.current
+    LaunchedEffect(work.key, style) { controller.show() }
     val downloads by app.downloads.entries.collectAsState()
     val inProgress = downloads.any { it.work.key == work.key && (it.state == "queued" || it.state == "running") }
     val openSeries: (Long) -> Unit = { id ->
@@ -86,7 +87,8 @@ internal fun NovelDetail(
             },
             onBack = onClose.takeIf { onRelated == null },
             listState = list,
-            bottomContentPadding = Spacing.lg + computeDetailActionBarBottomPadding(style),
+            bottomContentPadding = Spacing.lg + computeDetailActionBarBottomPadding(style) +
+                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             banner = { height ->
                 NovelBannerLayout(height, Modifier.contextMenu(loaded) { menu.actions = work }) {
                     val preview = seedCover?.takeIf { !loaded || it != work.cover }
@@ -158,7 +160,6 @@ internal fun NovelDetail(
             onComments = onComments,
             visible = controller.isVisible,
             style = style,
-            navigationBarInset = false,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }

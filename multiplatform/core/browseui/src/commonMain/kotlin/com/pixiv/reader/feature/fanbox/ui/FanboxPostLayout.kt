@@ -19,12 +19,15 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.ModeComment
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,7 +39,9 @@ import androidx.compose.material3.Surface
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,8 +67,14 @@ import com.pixiv.reader.shared.design.ArtworkImage as PixivImage
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
+import com.pixiv.reader.core.ui.component.layout.DetailActionOverlay
+import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
+import com.pixiv.reader.core.ui.component.layout.floatingDetailActionsEnabled
 import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
+import com.pixiv.reader.core.ui.theme.SettingAccentTeal
+import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.fanbox.state.FanboxCommentsState
@@ -71,6 +82,7 @@ import com.pixiv.reader.feature.fanbox.state.FanboxPlansState
 import com.pixiv.reader.feature.fanbox.state.FanboxPostState
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
+import kotlinx.coroutines.launch
 
 @Composable
 fun FanboxPostLayout(
@@ -78,6 +90,7 @@ fun FanboxPostLayout(
     postUrl: String,
     onBack: () -> Unit,
     onOpenWeb: (String, String) -> Unit,
+    postLoaded: Boolean,
     content: @Composable (Modifier) -> Unit,
 ) {
     Scaffold(
@@ -87,11 +100,13 @@ fun FanboxPostLayout(
                 onBack = onBack,
                 singleLineOverflow = TextOverflow.Ellipsis,
                 actions = {
-                    IconButton(onClick = { onOpenWeb(postUrl, title) }) {
-                        Icon(
-                            Icons.Filled.OpenInBrowser,
-                            contentDescription = stringResource(Res.string.fanbox_open_in_web),
-                        )
+                    if (!postLoaded || !floatingDetailActionsEnabled) {
+                        IconButton(onClick = { onOpenWeb(postUrl, title) }) {
+                            Icon(
+                                Icons.Filled.OpenInBrowser,
+                                contentDescription = stringResource(Res.string.fanbox_open_in_web),
+                            )
+                        }
                     }
                 },
             )
@@ -124,49 +139,92 @@ fun FanboxPostContent(
         when (postState) {
             FanboxPostState.Loading -> LoadingBox()
             is FanboxPostState.Error -> ErrorBox(message = postState.message, onRetry = onRetry)
-            is FanboxPostState.Loaded -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    bottom = Spacing.xl + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-                ),
-            ) {
+            is FanboxPostState.Loaded -> key(postUrl) {
                 val post = postState.post
                 val postTitle = post.title.orEmpty().ifEmpty { fallbackTitle }
-                item(key = "header") { PostHeader(post = post, onOpenWeb = onOpenWeb) }
-                item(key = "body_notice") {
-                    BodyNotice(
-                        postState = postState,
-                        onOpenWeb = { onOpenWeb(postUrl, postTitle) },
-                    )
+                val openPost = { onOpenWeb(postUrl, postTitle) }
+                val openAuthor: (() -> Unit)? = post.creatorId?.takeIf { it.isNotBlank() }?.let { id ->
+                    { onOpenWeb("${FANBOX_WEB_URL}@$id", post.user?.name.orEmpty()) }
                 }
-
-                postState.sections.forEachIndexed { index, section ->
-                    item(key = "section_$index") {
-                        SectionContent(
-                            section = section, formatBytes = formatBytes,
-                            onOpenImage = onOpenImage,
-                            openLink = openLink,
-                            onOpenPostWeb = { onOpenWeb(postUrl, postTitle) },
+                val listState = rememberLazyListState()
+                val scope = rememberCoroutineScope()
+                val actions = buildList {
+                    if (openAuthor != null) {
+                        add(
+                            DetailBottomAction(
+                                icon = Icons.Filled.Person,
+                                label = stringResource(Res.string.reverse_search_open_author),
+                                accent = SettingAccentBlue,
+                                onClick = openAuthor,
+                            ),
                         )
                     }
-                }
-
-                if (post.isRestricted && !post.creatorId.isNullOrBlank()) {
-                    item(key = "plans") {
-                        PlansSection(
-                            state = plansState,
-                            plansUrl = "${FANBOX_WEB_URL}@${post.creatorId.orEmpty()}/plans",
-                            creatorName = post.user?.name.orEmpty(),
-                            onRetry = onRetryPlans,
-                            onOpenWeb = onOpenWeb,
-                        )
-                    }
-                }
-                item(key = "comments") {
-                    CommentsSection(
-                        state = commentsState,
-                        onRetry = onRetryComments,
+                    add(
+                        DetailBottomAction(
+                            icon = Icons.Filled.ModeComment,
+                            label = stringResource(Res.string.detail_comments),
+                            accent = SettingAccentTeal,
+                            onClick = {
+                                // 评论区始终是最后一项，正文分段和赞助方案数量可变。
+                                val target = listState.layoutInfo.totalItemsCount - 1
+                                if (target >= 0) scope.launch { listState.animateScrollToItem(target) }
+                            },
+                        ),
                     )
+                    add(
+                        DetailBottomAction(
+                            icon = Icons.Filled.OpenInBrowser,
+                            label = stringResource(Res.string.fanbox_open_in_web),
+                            accent = SettingAccentViolet,
+                            onClick = openPost,
+                        ),
+                    )
+                }
+                DetailActionOverlay(actions) { bottom ->
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            bottom = Spacing.xl + bottom + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                        ),
+                    ) {
+                        item(key = "header") { PostHeader(post, openAuthor) }
+                        item(key = "body_notice") {
+                            BodyNotice(
+                                postState = postState,
+                                onOpenWeb = openPost,
+                            )
+                        }
+
+                        postState.sections.forEachIndexed { index, section ->
+                            item(key = "section_$index") {
+                                SectionContent(
+                                    section = section, formatBytes = formatBytes,
+                                    onOpenImage = onOpenImage,
+                                    openLink = openLink,
+                                    onOpenPostWeb = openPost,
+                                )
+                            }
+                        }
+
+                        if (post.isRestricted && !post.creatorId.isNullOrBlank()) {
+                            item(key = "plans") {
+                                PlansSection(
+                                    state = plansState,
+                                    plansUrl = "${FANBOX_WEB_URL}@${post.creatorId.orEmpty()}/plans",
+                                    creatorName = post.user?.name.orEmpty(),
+                                    onRetry = onRetryPlans,
+                                    onOpenWeb = onOpenWeb,
+                                )
+                            }
+                        }
+                        item(key = "comments") {
+                            CommentsSection(
+                                state = commentsState,
+                                onRetry = onRetryComments,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -174,7 +232,7 @@ fun FanboxPostContent(
 }
 
 @Composable
-private fun PostHeader(post: FanboxPostPreview, onOpenWeb: (String, String) -> Unit) {
+private fun PostHeader(post: FanboxPostPreview, openAuthor: (() -> Unit)?) {
     val fallbackTitle = stringResource(Res.string.fanbox_post_title)
     Column(modifier = Modifier.fillMaxWidth()) {
         if (post.coverUrl.isNotEmpty()) {
@@ -199,7 +257,7 @@ private fun PostHeader(post: FanboxPostPreview, onOpenWeb: (String, String) -> U
                 )
             }
             val haptic = rememberHapticCue()
-            val canOpenAuthor = !post.creatorId.isNullOrBlank()
+            val canOpenAuthor = openAuthor != null
             val authorInteraction = remember { MutableInteractionSource() }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -213,9 +271,7 @@ private fun PostHeader(post: FanboxPostPreview, onOpenWeb: (String, String) -> U
                         enabled = canOpenAuthor,
                     ) {
                         haptic(PixivHaptics.HapticCue.SELECT)
-                        post.creatorId?.let { id ->
-                            onOpenWeb("${FANBOX_WEB_URL}@$id", post.user?.name.orEmpty())
-                        }
+                        openAuthor?.invoke()
                     }
                     .padding(vertical = Spacing.sm),
             ) {
@@ -283,14 +339,16 @@ private fun BodyNotice(
                         .padding(start = Spacing.sm)
                         .weight(1f),
                 )
-                TextButton(
-                    onClick = {
-                        haptic(PixivHaptics.HapticCue.SELECT)
-                        onOpenWeb()
-                    },
-                    shape = AppShapes.pill,
-                ) {
-                    Text(stringResource(Res.string.fanbox_open_in_web))
+                if (!floatingDetailActionsEnabled) {
+                    TextButton(
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onOpenWeb()
+                        },
+                        shape = AppShapes.pill,
+                    ) {
+                        Text(stringResource(Res.string.fanbox_open_in_web))
+                    }
                 }
             }
         }

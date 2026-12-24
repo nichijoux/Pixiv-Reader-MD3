@@ -114,8 +114,8 @@
     <string name="me_color_style">彩色风格</string>
     <string name="me_color_style_desc">图标与空态多彩点缀，关闭则单色</string>
     <string name="me_nav_bar_style">导航栏样式</string>
-    <string name="me_nav_bar_style_desc">仅手机端生效</string>
-    <string name="me_nav_bar_style_docked">贴边短栏</string>
+    <string name="me_nav_bar_style_desc">宽屏使用左侧导航，窄屏使用底部导航</string>
+    <string name="me_nav_bar_style_docked">贴边栏</string>
     <string name="me_nav_bar_style_floating">悬浮胶囊</string>
     <string name="me_font_scale">字号缩放</string>
     <string name="me_font_scale_desc">调整文字大小</string>

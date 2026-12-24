@@ -152,5 +152,7 @@ internal fun FanboxPostPage(id: String, inline: Boolean, onBack: () -> Unit) {
             modifier = modifier,
         )
     }
-    if (inline) content(Modifier) else FanboxPostLayout(title, url, onBack, open, content)
+    if (inline) content(Modifier) else FanboxPostLayout(
+        title, url, onBack, open, postLoaded = permitted && post != null, content = content,
+    )
 }

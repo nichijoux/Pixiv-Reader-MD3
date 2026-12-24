@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.app.TabletSceneData
 import com.pixiv.reader.core.common.LoadState
+import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.model.AuthorCounts
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.BatchProgress
@@ -245,6 +246,8 @@ class WindowFlowTest {
                 work.copy(title = name, creator = Creator(work.id, name, "fixture"),
                     authorInfo = AuthorInfo(work.id, name, name.lowercase(), "fixture",
                     "画画，也写故事。", AuthorCounts(36, 12, 3, 64, 50)))
+            } else if (work.isImage && work.id == works.first().id && work.title.isBlank()) {
+                works.first().copy(seriesId = 11, seriesTitle = "夏日旅途", favorites = 126, views = 5480)
             } else if (work.isNovel && work.title.isBlank())
                 fetch(Query(Feed.SERIES), null).items.first { it.id == work.id }.copy(
                     caption = "潮水在傍晚退去，灯塔在远处亮起。\n\n" + "海岸线一直延伸到山脚。".repeat(45),
@@ -390,7 +393,11 @@ class WindowFlowTest {
             assertTrue("main" in db.preferences.value.seenTours)
             db.save(db.preferences.value.copy(theme = "dark"))
             scene.preview("home-dark")
-            db.save(db.preferences.value.copy(theme = "system"))
+            db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.FLOATING_CAPSULE.value))
+            scene.preview("home-rail-dark", 20)
+            db.save(db.preferences.value.copy(theme = "light"))
+            scene.preview("home-rail", 20)
+            db.save(db.preferences.value.copy(theme = "system", bottomNavBarStyle = BottomNavBarStyle.DOCKED.value))
             scene.preview()
             events.send("palette")
             scene.preview("commands", 16)
@@ -411,13 +418,21 @@ class WindowFlowTest {
             scene.preview("novel-wide", 15)
             scene.assertVisible("2.4万")
             scene.assertVisible("继续阅读 · 39%")
+            db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.FLOATING_CAPSULE.value))
+            scene.preview("novel-wide-actions", 18)
+            scene.assertBottomActions("收藏", "追更", "下载", "评论")
+            scene.assertVisible("继续阅读 · 39%")
+            db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.DOCKED.value))
+            scene.preview()
             assertTrue(back.back())
             scene.preview()
             scene.click("关注")
             scene.preview("following")
             scene.click("我的")
             scene.preview("profile")
-            checkProfileSettings(scene, back) { windowWidth.intValue = it }
+            checkProfileSettings(scene, back, db) { windowWidth.intValue = it }
+            db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.FLOATING_CAPSULE.value))
+            scene.preview()
             checkAuthor(scene, back)
             checkWatchlistAndBlocked(scene, back, db)
             checkComicAndMagazine(scene, back)
@@ -444,6 +459,7 @@ class WindowFlowTest {
             scene.preview(frames = 18)
             scene.click("星空与海 · 1")
             scene.preview("offline-viewer")
+            scene.assertBottomActions("在线详情")
             scene.assertVisible("1/2")
             scene.click("更多")
             scene.preview()
@@ -472,6 +488,7 @@ class WindowFlowTest {
             scene.preview()
             assertTrue(back.back())
             scene.preview()
+            db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.DOCKED.value))
             events.send("settings")
             scene.preview("settings")
             scene.assertVisible("主题与色彩")
@@ -581,7 +598,21 @@ class WindowFlowTest {
             scene.click("上传并搜索")
             scene.preview("reverse-search")
             scene.click("打开插画 #1")
+            scene.preview("illust-wide", 16)
+            db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.FLOATING_CAPSULE.value))
+            scene.preview("illust-wide-actions", 16)
+            scene.assertVisible("星空与海 · 1")
+            scene.assertBottomActions("全屏", "收藏", "追更", "下载", "评论")
+            windowWidth.intValue = 360
+            scene.preview("illust-compact-actions", 18)
+            scene.assertBottomActions("全屏", "收藏", "追更", "下载", "评论")
+            scene.click("展开快捷操作")
+            scene.preview("illust-quick-actions", 20)
+            scene.assertVisible("收藏设置")
+            assertTrue(back.back())
+            windowWidth.intValue = TabletSceneData.WIDTH
             scene.preview()
+            scene.assertVisible("作品详情")
             scene.click("评论")
             scene.preview("comments")
             scene.assertVisible("晚安。")
@@ -633,19 +664,46 @@ class WindowFlowTest {
         scene.preview("setup-full")
         scene.click("English")
         scene.preview()
+        repeat(3) {
+            scene.click("Next")
+            scene.preview(frames = 36)
+        }
+        scene.assertVisible("Navigation bar")
+        scene.assertVisible("Floating pill")
+        scene.assertVisible("Following")
+        scene.click("Floating pill, Drag vertically to switch tabs")
+        scene.preview("wizard-navigation-english", 18)
+        repeat(3) {
+            assertTrue(back.back())
+            scene.preview(frames = 36)
+        }
+        scene.assertVisible("Choose app language")
         assertTrue(back.back())
         scene.preview()
         assertEquals("zh", db.preferences.value.language)
+        assertEquals(BottomNavBarStyle.DOCKED.value, db.preferences.value.bottomNavBarStyle)
         scene.click("外观风格向导")
         scene.preview()
-        for ((step, label) in listOf("theme" to "主题模式", "color" to "色彩风格", "cards" to "作品卡片样式", "columns" to "瀑布流列数")) {
+        for ((step, label) in listOf(
+            "theme" to "主题模式", "color" to "色彩风格", "navigation" to "导航栏样式",
+            "cards" to "作品卡片样式", "columns" to "瀑布流列数",
+        )) {
             scene.click("下一步")
             scene.preview("wizard-$step", 40)
             scene.assertVisible(label)
+            if (step == "navigation") {
+                scene.click("悬浮胶囊, 上下滑动胶囊切换页面")
+                scene.preview("wizard-navigation-floating", 20)
+                assertEquals(BottomNavBarStyle.DOCKED.value, db.preferences.value.bottomNavBarStyle)
+            }
         }
         scene.click("保存更改")
         scene.preview(frames = 18)
         scene.assertVisible("主题与色彩")
+        assertEquals(BottomNavBarStyle.FLOATING_CAPSULE.value, db.preferences.value.bottomNavBarStyle)
+        scene.click("贴边栏")
+        scene.preview()
+        assertEquals(BottomNavBarStyle.DOCKED.value, db.preferences.value.bottomNavBarStyle)
     }
 
     private suspend fun checkDesktopOptions(scene: ImageComposeScene, back: BackStack, db: DesktopLibrary) {
@@ -722,13 +780,20 @@ class WindowFlowTest {
         scene.preview("detail", 16)
         db.save(db.preferences.value.copy(theme = "dark"))
         scene.preview("detail-dark", 16)
-        db.save(db.preferences.value.copy(theme = "system"))
-        scene.preview()
+        db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.FLOATING_CAPSULE.value))
+        scene.preview("detail-actions-dark", 20)
+        scene.assertBottomActions("全屏", "收藏", "下载", "评论", pane = true)
+        db.save(db.preferences.value.copy(theme = "light"))
+        scene.preview("detail-actions", 20)
+        scene.assertBottomActions("全屏", "收藏", "下载", "评论", pane = true)
         assertTrue("illust" in db.preferences.value.seenTours)
         scene.click("全屏")
         scene.preview("viewer-hints", 22)
         scene.assertVisible("看图手势提示")
         scene.click("知道了")
+        scene.preview("viewer-actions", 20)
+        scene.assertVisible("1/2")
+        db.save(db.preferences.value.copy(theme = "system", bottomNavBarStyle = BottomNavBarStyle.DOCKED.value))
         scene.preview("viewer", 20)
         assertTrue("viewer" in db.preferences.value.seenTours)
         scene.assertVisible("1/2")
@@ -742,6 +807,8 @@ class WindowFlowTest {
         scene.preview(frames = 14)
         scene.assertVisible("125%")
         scene.click("适应窗口")
+        scene.preview()
+        db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.FLOATING_CAPSULE.value))
         scene.preview()
         scene.click("展开页码进度")
         scene.preview("viewer-scrubber")
@@ -784,6 +851,8 @@ class WindowFlowTest {
         scene.preview("viewer-pull-dismiss", 22)
         scene.assertVisible("全屏")
         scene.click("评论")
+        scene.preview("comments-actions")
+        scene.assertVisible("晚安。")
         scene.preview("comments")
         scene.click("表情")
         scene.preview("emoji")
@@ -804,6 +873,7 @@ class WindowFlowTest {
         scene.preview("novels")
         scene.click("沿岸故事")
         scene.preview("series")
+        scene.assertBottomActions("追更", "下载")
         scene.assertVisible("灯塔、潮汐与沿海小镇。")
         scene.click("下载")
         scene.preview("series-export")
@@ -821,6 +891,7 @@ class WindowFlowTest {
         scene.preview("tour-novel", 27)
         scene.click("跳过")
         scene.preview("novel-detail", 12)
+        scene.assertBottomActions("收藏", "追更", "下载", "评论", pane = true)
         assertTrue("novel" in db.preferences.value.seenTours)
         scene.click("开始阅读")
         scene.preview("reader-hints", 20)
@@ -829,6 +900,8 @@ class WindowFlowTest {
         scene.preview("reader", 20)
         assertTrue("reader" in db.preferences.value.seenTours)
         scene.tap(640f, 400f)
+        scene.preview("reader-actions", 20)
+        db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.DOCKED.value))
         scene.preview("reader-bars", 20)
         scene.click("更多")
         scene.preview()
@@ -888,7 +961,12 @@ class WindowFlowTest {
         scene.assertVisible("关注")
     }
 
-    private suspend fun checkProfileSettings(scene: ImageComposeScene, back: BackStack, resize: (Int) -> Unit) {
+    private suspend fun checkProfileSettings(
+        scene: ImageComposeScene,
+        back: BackStack,
+        db: DesktopLibrary,
+        resize: (Int) -> Unit,
+    ) {
         scene.assertVisible("账号与内容")
         scene.assertVisible("下载管理")
         scene.assertVisible("关于与更新")
@@ -897,6 +975,18 @@ class WindowFlowTest {
         scene.assertVisible("主题与色彩")
         scene.assertVisible("账号与内容")
         scene.assertVisible("首页")
+        scene.click("悬浮胶囊")
+        scene.preview("profile-rail", 20)
+        assertEquals(BottomNavBarStyle.FLOATING_CAPSULE.value, db.preferences.value.bottomNavBarStyle)
+        scene.click("展开或收起导航栏")
+        scene.preview("profile-rail-expanded", 24)
+        scene.assertVisible("主题与色彩")
+        scene.click("展开或收起导航栏")
+        scene.preview(frames = 24)
+        scene.click("贴边栏")
+        scene.preview()
+        assertEquals(BottomNavBarStyle.DOCKED.value, db.preferences.value.bottomNavBarStyle)
+        scene.assertVisible("主题与色彩")
         scene.click("浏览与阅读")
         scene.preview("profile-browse", 16)
         scene.assertVisible("竖向翻页")
@@ -934,6 +1024,7 @@ class WindowFlowTest {
     private suspend fun checkAuthor(scene: ImageComposeScene, back: BackStack) {
         scene.click("查看个人主页")
         scene.preview("user", 16)
+        scene.assertBottomActions("用户的收藏", "用户的关注", "批量下载")
         scene.assertVisible("@sora")
         scene.assertVisible("星空与海 · 1")
         scene.click("批量下载")
@@ -949,6 +1040,7 @@ class WindowFlowTest {
         scene.assertVisible("夏日旅途")
         scene.click("夏日旅途")
         scene.preview("manga-series")
+        scene.assertBottomActions("追更", "查看画师")
         scene.assertVisible("看见 灯塔，遇到夏天。")
         scene.click("追更")
         scene.preview()
@@ -959,8 +1051,10 @@ class WindowFlowTest {
         scene.preview()
         scene.click("沿岸故事")
         scene.preview("user-series-pane", 15)
+        scene.assertBottomActions("追更", "下载", pane = true)
         scene.click("海边的灯塔 · 1")
         scene.preview("user-chapter-pane", 15)
+        scene.assertBottomActions("收藏", "追更", "下载", "评论", pane = true)
         assertTrue(back.back())
         scene.preview()
         scene.assertVisible("海边的灯塔 · 2")
@@ -1030,9 +1124,13 @@ class WindowFlowTest {
         scene.preview("fanbox-article", 15)
         scene.assertVisible("春日的小镇，美好而安静。")
         scene.assertVisible("评论（2）")
+        scene.assertBottomActions("查看画师", "评论", "网页打开", pane = true)
+        scene.click("评论")
+        scene.preview("fanbox-comments", 20)
         scene.assertVisible("晚安！")
         scene.click("夏日画集")
         scene.preview("fanbox-plans")
+        scene.assertBottomActions("查看画师", "评论", "网页打开", pane = true)
         scene.assertVisible("需赞助解锁")
         scene.assertVisible("300 日元/月")
         scene.click("给读者的信")
@@ -1062,8 +1160,10 @@ class WindowFlowTest {
         scene.preview("comic-ranking")
         scene.click("日常热门作品")
         scene.preview("comic-detail")
+        scene.assertBottomActions("章节", "正序")
         scene.click("正序")
         scene.preview("comic-descending")
+        scene.assertBottomActions("章节", "倒序")
         scene.assertVisible("倒序")
         scene.click("第 6 话")
         scene.preview()
@@ -1152,6 +1252,34 @@ class WindowFlowTest {
         val point = Offset(x, y)
         sendPointerEvent(PointerEventType.Press, point, type = PointerType.Mouse)
         sendPointerEvent(PointerEventType.Release, point, type = PointerType.Mouse)
+    }
+
+    private fun ImageComposeScene.assertBottomActions(vararg labels: String, pane: Boolean = false) {
+        val positions = mutableMapOf<String, Offset>()
+        fun visit(node: SemanticsNode, button: Boolean = false) {
+            val center = node.boundsInRoot.center
+            // 收藏统计和操作栏可能同时出现在窗口底部，只对真正的按钮校验顺序和几何。
+            val inButton = button || (node.config.getOrNull(SemanticsProperties.Role) == Role.Button &&
+                node.config.getOrNull(SemanticsActions.OnClick)?.action != null)
+            if (inButton && center.y in (TabletSceneData.HEIGHT - 76f)..(TabletSceneData.HEIGHT - 12f)) {
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().forEach { label ->
+                    if (label.text in labels) {
+                        assertNull("重复的底栏操作 ${label.text}", positions.put(label.text, center))
+                    }
+                }
+            }
+            node.children.forEach { visit(it, inButton) }
+        }
+        semanticsOwners.forEach { visit(it.unmergedRootSemanticsNode) }
+        val row = labels.map {
+            assertTrue("底部缺少 $it，实际为 $positions", it in positions)
+            positions.getValue(it)
+        }
+        if (pane) assertTrue("操作越过详情栏 $positions", row.first().x > TabletSceneData.WIDTH * 0.6f)
+        row.zipWithNext().forEach { (a, b) ->
+            assertTrue("操作顺序错误 $positions", a.x < b.x)
+            assertEquals(a.y, b.y, 1f)
+        }
     }
 
     private fun ImageComposeScene.assertVisible(label: String) {

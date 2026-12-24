@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -32,6 +28,7 @@ import com.pixiv.reader.core.ui.component.card.StatusPill
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.shared.design.ArtworkImage as PixivImage
 import com.pixiv.reader.core.ui.component.input.FollowPillButton
+import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -52,11 +49,6 @@ fun NovelSeriesHeaderLayout(
     isAuthorFollowed: Boolean = false,
     isAuthorFollowing: Boolean = false,
     onToggleFollowAuthor: () -> Unit = {},
-    isWatchlisted: Boolean = false,
-    isWatchlisting: Boolean = false,
-    onToggleWatchlist: () -> Unit = {},
-    downloading: Boolean = false,
-    onDownload: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(
@@ -158,37 +150,32 @@ fun NovelSeriesHeaderLayout(
                 )
             }
         }
-        // 操作行：追更 + 下载（整系列 / 选取部分由弹窗决定）
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = Spacing.md),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    }
+}
+
+@Composable
+internal fun NovelSeriesButtons(watch: DetailBottomAction, download: DetailBottomAction) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg).padding(bottom = Spacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        FilledTonalButton(
+            onClick = watch.onClick,
+            enabled = watch.enabled,
+            modifier = Modifier.weight(1f),
         ) {
-            FilledTonalButton(
-                onClick = onToggleWatchlist,
-                enabled = !isWatchlisting,
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(
-                    imageVector = if (isWatchlisted) Icons.Filled.Notifications else Icons.Filled.NotificationsNone,
-                    contentDescription = null,
-                    modifier = Modifier.size(Sizes.s18),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(if (isWatchlisted) Res.string.novel_watchlisted else Res.string.novel_watch))
-            }
-            Button(
-                onClick = onDownload,
-                enabled = !downloading,
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Download,
-                    contentDescription = null,
-                    modifier = Modifier.size(Sizes.s18),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(Res.string.novel_download))
-            }
+            Icon(watch.icon, contentDescription = null, modifier = Modifier.size(Sizes.s18))
+            Spacer(Modifier.width(Spacing.sm))
+            Text(watch.label)
+        }
+        Button(
+            onClick = download.onClick,
+            enabled = download.enabled,
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(download.icon, contentDescription = null, modifier = Modifier.size(Sizes.s18))
+            Spacer(Modifier.width(Spacing.sm))
+            Text(download.label)
         }
     }
 }

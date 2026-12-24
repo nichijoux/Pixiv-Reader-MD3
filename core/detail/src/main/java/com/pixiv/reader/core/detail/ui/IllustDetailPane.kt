@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pixiv.api.PixivConstants
 import com.pixiv.reader.core.detail.state.IllustViewModel
 import com.pixiv.reader.core.network.ugoira.UgoiraState
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
@@ -83,6 +84,8 @@ fun IllustDetailPane(
     val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
     val isBookmarked = bookmarkState.isOn
     val isBookmarking = bookmarkState.inFlight
+    val committedRestrict by viewModel.bookmarkEditor.committedRestrict.collectAsStateWithLifecycle()
+    val seriesWatchlistState by viewModel.seriesWatchlistState.collectAsStateWithLifecycle()
     val editorSaving by viewModel.isEditorSaving.collectAsStateWithLifecycle()
     val authorFollowState by viewModel.authorFollowState.collectAsStateWithLifecycle()
     val isAuthorFollowed = authorFollowState.isOn
@@ -133,7 +136,6 @@ fun IllustDetailPane(
                         ugoiraState = matchedUgoira,
                         relatedItems = matchedRelated,
                         strings = strings,
-                        onPageChange = {},
                         onOpenViewer = { page -> onOpenViewer(targetId, page) },
                         onOpenUser = onOpenUser,
                         onOpenIllust = { nextId ->
@@ -146,6 +148,9 @@ fun IllustDetailPane(
                         onToggleFollowAuthor = viewModel::toggleFollowAuthor,
                         isBookmarked = isBookmarked,
                         isBookmarking = isBookmarking,
+                        isPrivateBookmark = committedRestrict == PixivConstants.RESTRICT_PRIVATE,
+                        seriesWatchlistState = seriesWatchlistState,
+                        onToggleWatchlist = viewModel::toggleSeriesWatchlist,
                         onToggleBookmark = viewModel::toggleBookmark,
                         onBookmarkLongClick = viewModel.bookmarkEditor::open,
                         onDownload = viewModel::download,

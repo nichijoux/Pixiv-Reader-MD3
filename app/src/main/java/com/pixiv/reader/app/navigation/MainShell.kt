@@ -20,7 +20,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -42,7 +41,6 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.compose.LocalSavedStateRegistryOwner
-import com.pixiv.reader.app.R
 import com.pixiv.reader.core.common.model.TagType
 import com.pixiv.reader.core.common.ui.useRail
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
@@ -53,7 +51,7 @@ import com.pixiv.reader.core.ui.component.layout.AdaptiveNavScaffold
 import com.pixiv.reader.core.ui.component.layout.DiscoverOverlay
 import com.pixiv.reader.core.ui.component.layout.KeepAliveTabContainer
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
-import com.pixiv.reader.core.ui.component.layout.mainNavigationItems
+import com.pixiv.reader.core.ui.component.layout.rememberMainNavigationItems
 import com.pixiv.reader.feature.discover.ui.DiscoverRoute
 import com.pixiv.reader.feature.follow.ui.FollowRoute
 import com.pixiv.reader.feature.home.HomeRoute
@@ -125,15 +123,6 @@ private class TabScopeOwner(
     }
 }
 
-@Composable
-private fun rememberTabs() = mainNavigationItems(
-    stringResource(R.string.main_tab_home),
-    stringResource(R.string.main_tab_manga),
-    stringResource(R.string.main_tab_novel),
-    stringResource(R.string.main_tab_follow),
-    stringResource(R.string.main_tab_me),
-)
-
 /** 跨 Tab 搜索载荷，由 DiscoverRoute 一次性消费。 */
 data class SearchLaunch(val query: String, val tagType: TagType = TagType.ILLUST)
 
@@ -151,7 +140,7 @@ internal fun MainShell(
     initialSearchTagType: TagType? = null,
     onContentWidthChanged: (Int) -> Unit = {},
 ) {
-    val tabs = rememberTabs()
+    val tabs = rememberMainNavigationItems()
     val useRail = currentWindowSizeClass().useRail()
     val hasInitialSearch = initialSearch != null
     var activeTab by rememberSaveable { mutableStateOf("home_tab") }

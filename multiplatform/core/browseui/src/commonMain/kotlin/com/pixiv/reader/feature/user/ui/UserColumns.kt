@@ -15,6 +15,7 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.ui.UiStringId
+import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.list.PagedFeedLayout
 import com.pixiv.reader.core.ui.component.list.PagedUiState
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
@@ -44,7 +45,8 @@ fun <T> PagedUserColumn(
                 start = Spacing.lg,
                 end = Spacing.lg,
                 top = Spacing.xs,
-                bottom = Spacing.xl + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                bottom = Spacing.xl + LocalNavBarBottomPadding.current +
+                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
         ) {

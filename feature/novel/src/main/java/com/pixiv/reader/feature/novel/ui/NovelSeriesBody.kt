@@ -97,6 +97,15 @@ internal fun NovelSeriesList(
         error = pagedState.error,
         onRetry = viewModel::load,
         onLoadMore = viewModel::loadMore,
+        isWatchlisted = watchlistState.isOn,
+        isWatchlisting = watchlistState.inFlight,
+        onToggleWatchlist = viewModel::toggleWatchlist,
+        downloading = exportState.isRunning,
+        onDownload = {
+            // 打开弹窗前先拉全量分册（供「选取部分」）
+            viewModel.ensureAllChaptersLoaded()
+            onDownloadClick()
+        },
         header = detail?.let { info ->
             @Composable {
                 SeriesHeader(
@@ -107,15 +116,6 @@ internal fun NovelSeriesList(
                     isAuthorFollowed = authorFollowState.isOn,
                     isAuthorFollowing = authorFollowState.inFlight,
                     onToggleFollowAuthor = viewModel::toggleFollowAuthor,
-                    isWatchlisted = watchlistState.isOn,
-                    isWatchlisting = watchlistState.inFlight,
-                    onToggleWatchlist = viewModel::toggleWatchlist,
-                    downloading = exportState.isRunning,
-                    onDownload = {
-                        // 打开弹窗前先拉全量分册（供「选取部分」）
-                        viewModel.ensureAllChaptersLoaded()
-                        onDownloadClick()
-                    },
                 )
             }
         },

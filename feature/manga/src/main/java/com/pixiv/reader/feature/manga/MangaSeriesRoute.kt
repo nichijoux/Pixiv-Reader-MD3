@@ -48,32 +48,32 @@ fun MangaSeriesRoute(
                 modifier = modifier,
             )
 
-            else -> IllustWaterfallGrid(
-                illusts = items,
-                onItemClick = onOpenIllust,
-                onLoadMore = viewModel::loadMore,
-                hasMore = hasMore,
-                isLoadingMore = isLoadingMore,
-                error = error,
-                modifier = modifier,
+            else -> MangaSeriesLayout(
+                coverUrl = items.firstOrNull()?.image_urls?.let { it.medium ?: it.square_medium },
+                title = detail?.title.orEmpty(),
+                caption = detail?.caption,
+                authorId = detail?.user?.id ?: items.firstOrNull()?.user?.id,
+                authorName = detail?.user?.name.orEmpty(),
+                authorAvatarUrl = detail?.user?.profile_image_urls?.best(),
+                chapters = detail?.series_work_count ?: 0,
+                isWatchlisted = watchlistState.isOn,
+                isWatchlisting = watchlistState.inFlight,
+                onToggleWatchlist = viewModel::toggleWatchlist,
+                onOpenIllust = onOpenIllust,
                 onOpenUser = onOpenUser,
-                header = {
-                    MangaSeriesHeader(
-                        coverUrl = items.firstOrNull()?.image_urls?.let { it.medium ?: it.square_medium },
-                        title = detail?.title.orEmpty(),
-                        caption = detail?.caption,
-                        authorId = detail?.user?.id ?: items.firstOrNull()?.user?.id,
-                        authorName = detail?.user?.name.orEmpty(),
-                        authorAvatarUrl = detail?.user?.profile_image_urls?.best(),
-                        chapters = detail?.series_work_count ?: 0,
-                        isWatchlisted = watchlistState.isOn,
-                        isWatchlisting = watchlistState.inFlight,
-                        onToggleWatchlist = viewModel::toggleWatchlist,
-                        onOpenIllust = onOpenIllust,
-                        onOpenUser = onOpenUser,
-                    )
-                },
-            )
+                modifier = modifier,
+            ) { header ->
+                IllustWaterfallGrid(
+                    illusts = items,
+                    onItemClick = onOpenIllust,
+                    onLoadMore = viewModel::loadMore,
+                    hasMore = hasMore,
+                    isLoadingMore = isLoadingMore,
+                    error = error,
+                    onOpenUser = onOpenUser,
+                    header = header,
+                )
+            }
         }
     }
 }

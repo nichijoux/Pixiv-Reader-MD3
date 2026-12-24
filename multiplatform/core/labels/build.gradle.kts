@@ -169,7 +169,9 @@ val previewStrings = tasks.register("previewStrings") {
                 for (index in 0 until nodes.length) {
                     val node = nodes.item(index)
                     val name = node.attributes.getNamedItem("name").nodeValue
-                    if (name.startsWith("appearance_setup_") || name in common) put(name, node.textContent)
+                    if (name.startsWith("appearance_setup_") || name.startsWith("main_tab_") ||
+                        name.startsWith("me_nav_bar_style") || name in common
+                    ) put(name, node.textContent)
                 }
             }
         }

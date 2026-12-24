@@ -24,7 +24,7 @@
     <string name="tour_home_nav_tag_scrub">按住底栏横滑</string>
 
     <string name="tour_rail_toggle_title">侧边导航与双栏预览</string>
-    <string name="tour_rail_toggle_desc">点击此处展开或收起侧栏标签，再点当前页签回到顶部；平板点击作品可在右侧双栏直接预览详情与评论。</string>
+    <string name="tour_rail_toggle_desc">点击这里展开或收起侧栏。再次点击当前页签回到顶部。使用悬浮胶囊时，上下滑动即可切换页面。</string>
     <string name="tour_rail_tag_toggle">可折叠侧栏</string>
     <string name="tour_rail_tag_dual">双栏详情预览</string>
     <string name="tour_rail_tag_comment">内嵌评论栏</string>
@@ -123,9 +123,7 @@
     <string name="appearance_setup_color_accent">彩色点缀</string>
     <string name="appearance_setup_color_accent_desc">按功能分区展示多彩图标</string>
     <string name="appearance_setup_nav_bar_title">底部导航栏样式</string>
-    <string name="appearance_setup_nav_docked">贴边栏</string>
     <string name="appearance_setup_nav_docked_desc">经典贴底全宽导航栏</string>
-    <string name="appearance_setup_nav_floating">悬浮胶囊</string>
     <string name="appearance_setup_nav_floating_desc">轻盈悬浮，更大视觉留白</string>
     <string name="appearance_setup_card_title">作品卡片样式</string>
     <string name="appearance_setup_card_full">完整信息</string>
@@ -145,6 +143,9 @@
     <string name="appearance_setup_dynamic_subtitle">选择经典 Pixiv 蓝，或跟随壁纸生成主题色。</string>
     <string name="appearance_setup_color_style_subtitle">统一单色主题，或按分区显示彩色点缀。</string>
     <string name="appearance_setup_nav_bar_subtitle">选择贴边栏或悬浮胶囊，均支持横滑切页。</string>
+    <string name="appearance_setup_rail_subtitle">收起侧栏时显示所选样式，点击菜单按钮可展开侧栏。</string>
+    <string name="appearance_setup_rail_docked_desc">导航项沿左侧排列</string>
+    <string name="appearance_setup_rail_floating_desc">上下滑动胶囊切换页面</string>
     <string name="appearance_setup_card_subtitle">选择完整信息或纯图紧凑卡片，列表内可双指捏合切换。</string>
 
     <string name="appearance_setup_columns_title">瀑布流列数</string>
@@ -168,9 +169,4 @@
     <string name="appearance_setup_sample_stats_header">作品数据</string>
     <string name="appearance_setup_sample_stat_likes">收藏</string>
     <string name="appearance_setup_sample_stat_views">浏览</string>
-    <string name="appearance_setup_tab_home">首页</string>
-    <string name="appearance_setup_tab_works">作品</string>
-    <string name="appearance_setup_tab_novel">小说</string>
-    <string name="appearance_setup_tab_follow">关注</string>
-    <string name="appearance_setup_tab_me">我的</string>
 </resources>

@@ -24,7 +24,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -42,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,8 +69,12 @@ import com.pixiv.reader.shared.design.ArtworkImage as PixivImage
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
+import com.pixiv.reader.core.ui.component.layout.DetailActionOverlay
+import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
+import com.pixiv.reader.core.ui.component.layout.floatingDetailActionsEnabled
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
 import com.pixiv.reader.core.ui.theme.Sizes
@@ -76,6 +83,7 @@ import com.pixiv.reader.core.ui.theme.resolveAccent
 import com.pixiv.reader.feature.comic.state.ComicChaptersPage
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
+import kotlinx.coroutines.launch
 
 /** 免费章节点进阅读器，付费章节只提示锁定（服务端 sales_type 决定）。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -140,111 +148,147 @@ private fun ComicWorkDetailContent(
     val motionScheme = MaterialTheme.motionScheme
     val haptic = rememberHapticCue()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = Spacing.lg,
-            top = Spacing.lg,
-            end = Spacing.lg,
-            bottom = Spacing.lg + navBarBottom,
-        ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        item(key = "comic_work_header") { ComicWorkHeader(data, formatLikes) }
-        if (data.tags.isNotEmpty() || data.categories.isNotEmpty()) {
-            item(key = "comic_work_tags") { ComicTagRow(data, parseColor) }
-        }
-        if (!cleanComicDescription(data.description).isNullOrEmpty()) {
-            item(key = "comic_work_desc") { ComicDescription(data) }
-        }
-        data.firstEpisode?.takeIf { it.id > 0L && it.isReadable }?.let { first ->
-            item(key = "comic_work_read_first") {
-                val readInteraction = remember { MutableInteractionSource() }
-                Button(
-                    onClick = {
-                        haptic(PixivHaptics.HapticCue.SELECT)
-                        onOpenReader(first.id)
-                    },
-                    interactionSource = readInteraction,
-                    shape = AppShapes.pill,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pressScale(readInteraction),
-                ) {
-                    Text(stringResource(Res.string.comic_work_read_first))
+    val readFirst = data.firstEpisode?.takeIf { it.id > 0L && it.isReadable }?.let { first ->
+        DetailBottomAction(
+            icon = Icons.AutoMirrored.Filled.MenuBook,
+            label = stringResource(Res.string.comic_work_read_first),
+            accent = SettingAccentBlue,
+            onClick = {
+                haptic(PixivHaptics.HapticCue.SELECT)
+                onOpenReader(first.id)
+            },
+        )
+    }
+    val order = DetailBottomAction(
+        icon = if (episodes.ascending) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
+        label = stringResource(if (episodes.ascending) Res.string.comic_work_order_asc else Res.string.comic_work_order_desc),
+        enabled = episodes.loadState !is LoadState.Loading,
+        accent = SettingAccentTeal,
+        onClick = {
+            haptic(PixivHaptics.HapticCue.SELECT)
+            onToggleOrder()
+        },
+    )
+    val floating = floatingDetailActionsEnabled
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val showTags = data.tags.isNotEmpty() || data.categories.isNotEmpty()
+    val showDescription = remember(data.description) { !cleanComicDescription(data.description).isNullOrEmpty() }
+    val chapters = DetailBottomAction(
+        icon = Icons.AutoMirrored.Filled.List,
+        label = stringResource(Res.string.comic_work_episodes),
+        onClick = {
+            val header = 1 + (if (showTags) 1 else 0) + (if (showDescription) 1 else 0)
+            scope.launch { listState.animateScrollToItem(header) }
+        },
+    )
+    DetailActionOverlay(listOfNotNull(readFirst, chapters, order)) { bottom ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = Spacing.lg,
+                top = Spacing.lg,
+                end = Spacing.lg,
+                bottom = Spacing.lg + bottom + navBarBottom,
+            ),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) {
+            item(key = "comic_work_header") { ComicWorkHeader(data, formatLikes) }
+            if (showTags) {
+                item(key = "comic_work_tags") { ComicTagRow(data, parseColor) }
+            }
+            if (showDescription) {
+                item(key = "comic_work_desc") { ComicDescription(data) }
+            }
+            if (!floating && readFirst != null) {
+                item(key = "comic_work_read_first") {
+                    val readInteraction = remember { MutableInteractionSource() }
+                    Button(
+                        onClick = readFirst.onClick,
+                        interactionSource = readInteraction,
+                        shape = AppShapes.pill,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pressScale(readInteraction),
+                    ) {
+                        Text(readFirst.label)
+                    }
                 }
             }
-        }
-        item(key = "comic_work_episodes_header") {
-            val orderInteraction = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(Res.string.comic_work_episodes),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                Surface(
-                    onClick = {
-                        haptic(PixivHaptics.HapticCue.SELECT)
-                        onToggleOrder()
-                    },
-                    enabled = episodes.loadState !is LoadState.Loading,
-                    interactionSource = orderInteraction,
-                    shape = AppShapes.pill,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.pressScale(orderInteraction),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = Spacing.smPlus, vertical = Spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    ) {
-                        Icon(
-                            imageVector = if (episodes.ascending) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
-                            contentDescription = stringResource(Res.string.comic_work_order_cd),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(Sizes.s16),
-                        )
-                        Text(
-                            text = stringResource(
-                                if (episodes.ascending) Res.string.comic_work_order_asc else Res.string.comic_work_order_desc,
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            item(key = "comic_work_episodes_header") {
+                ComicEpisodeHeader(if (floating) null else order)
+            }
+            when (val epState = episodes.loadState) {
+                LoadState.Loading ->
+                    item(key = "comic_work_episodes_loading") { LoadingBox() }
+                is LoadState.Error ->
+                    item(key = "comic_work_episodes_error") {
+                        ErrorBox(message = epState.message, onRetry = onRetry)
+                    }
+                is LoadState.Content -> if (epState.data.isEmpty()) {
+                    item(key = "comic_work_episodes_empty") {
+                        EmptyBox(text = stringResource(Res.string.comic_empty_episodes))
+                    }
+                } else {
+                    // 稳定 key 保证正序/倒序切换时 animateFeedItem 平滑重排生效
+                    itemsIndexed(
+                        items = epState.data,
+                        key = { index, entry -> entry.episode?.id?.takeIf { it > 0L } ?: "locked-$index" },
+                    ) { _, entry ->
+                        ComicEpisodeRow(
+                            entry = entry,
+                            onOpenReader = onOpenReader,
+                            onLocked = {
+                                haptic(PixivHaptics.HapticCue.REJECT)
+                                onLocked(lockedToast)
+                            },
+                            modifier = animateFeedItem(Modifier, motionScheme),
                         )
                     }
                 }
             }
         }
-        when (val epState = episodes.loadState) {
-            LoadState.Loading ->
-                item(key = "comic_work_episodes_loading") { LoadingBox() }
-            is LoadState.Error ->
-                item(key = "comic_work_episodes_error") {
-                    ErrorBox(message = epState.message, onRetry = onRetry)
-                }
-            is LoadState.Content -> if (epState.data.isEmpty()) {
-                item(key = "comic_work_episodes_empty") {
-                    EmptyBox(text = stringResource(Res.string.comic_empty_episodes))
-                }
-            } else {
-                // 稳定 key 保证正序/倒序切换时 animateFeedItem 平滑重排生效
-                itemsIndexed(
-                    items = epState.data,
-                    key = { index, entry -> entry.episode?.id?.takeIf { it > 0L } ?: "locked-$index" },
-                ) { _, entry ->
-                    ComicEpisodeRow(
-                        entry = entry,
-                        onOpenReader = onOpenReader,
-                        onLocked = {
-                            haptic(PixivHaptics.HapticCue.REJECT)
-                            onLocked(lockedToast)
-                        },
-                        modifier = animateFeedItem(Modifier, motionScheme),
+    }
+}
+
+@Composable
+private fun ComicEpisodeHeader(order: DetailBottomAction?) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(Res.string.comic_work_episodes),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        if (order != null) {
+            val orderInteraction = remember { MutableInteractionSource() }
+            Surface(
+                onClick = order.onClick,
+                enabled = order.enabled,
+                interactionSource = orderInteraction,
+                shape = AppShapes.pill,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.pressScale(orderInteraction),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = Spacing.smPlus, vertical = Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                ) {
+                    Icon(
+                        imageVector = order.icon,
+                        contentDescription = stringResource(Res.string.comic_work_order_cd),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(Sizes.s16),
+                    )
+                    Text(
+                        text = order.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

@@ -42,7 +42,7 @@ import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.ui.useRail
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 
-/** 手机端底栏样式，由 MainActivity 依 `UserPreferences.bottomNavBarStyle` 注入。 */
+/** 主导航与操作栏共用的样式偏好。宽屏主导航在侧栏内切换样式。 */
 val LocalBottomNavBarStyle = staticCompositionLocalOf { BottomNavBarStyle.DOCKED }
 
 internal fun computeNavBarBottomPadding(
@@ -147,7 +147,7 @@ fun AdaptiveNavScaffold(
     val panelState = rememberBottomBarPanelState(selectedRoute, panelAvailable)
     val floatingHeightPx = bottomBarHeightPx(FloatingNavBarHeight + FloatingNavBottomMargin)
 
-    LaunchedEffect(selectedRoute, showBottomBar, navBarStyle, keepBottomBarVisible) {
+    LaunchedEffect(selectedRoute, showBottomBar, navBarStyle, keepBottomBarVisible, useRail) {
         autoHideController.show()
     }
 
@@ -173,7 +173,7 @@ fun AdaptiveNavScaffold(
                     enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
                     exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(),
                 ) {
-                    TabletNavigationRail(items, selectedRoute, onSelect)
+                    TabletNavigationRail(items, selectedRoute, onSelect, style = navBarStyle)
                 }
                 Box(
                     modifier = Modifier

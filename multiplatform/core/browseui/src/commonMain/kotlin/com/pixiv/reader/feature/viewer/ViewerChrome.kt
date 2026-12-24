@@ -6,18 +6,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -25,7 +20,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
@@ -33,7 +27,6 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ViewStream
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,18 +41,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.PillSelectSectionHeader
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
-import com.pixiv.reader.core.ui.component.layout.ExpandableBottomPanel
-import com.pixiv.reader.core.ui.component.layout.ExpandablePanelTriggerButton
+import com.pixiv.reader.core.ui.component.layout.ImageActionBar
+import com.pixiv.reader.core.ui.component.layout.OfflineImageActions
 import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.resources.*
@@ -96,6 +86,7 @@ fun BoxScope.ViewerChrome(
     onVolumeKeyPaging: ((Boolean) -> Unit)?,
     remoteActions: Boolean = true,
     canWallpaper: Boolean = true,
+    onOpenOnline: (() -> Unit)? = null,
     preview: @Composable (Int) -> Unit,
     menuExtras: @Composable () -> Unit,
 ) {
@@ -316,112 +307,41 @@ fun BoxScope.ViewerChrome(
         exit = slideOutVertically(motion.fastEffectsSpec<IntOffset>()) { it } + fadeOut(motion.fastEffectsSpec()),
         modifier = Modifier.align(Alignment.BottomCenter),
     ) {
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.BottomCenter,
+        val buttons: (@Composable () -> Unit)? = when {
+            onOpenOnline != null -> ({ OfflineImageActions(currentIndex + 1, pageCount, onOpenOnline) })
+            remoteActions || canWallpaper -> ({
+                ViewerActions(
+                    illustId = illustId,
+                    isBookmarked = isBookmarked,
+                    isGif = isGif,
+                    isOriginal = isOriginal,
+                    onBookmark = onBookmark,
+                    remoteActions = remoteActions,
+                    canWallpaper = canWallpaper,
+                    onDownload = onDownloadCurrent,
+                    onWallpaper = onWallpaper,
+                    onOriginal = onOriginal,
+                )
+            })
+            else -> null
+        }
+        ImageActionBar(
+            pageIndicator = "${currentIndex + 1}/${pageCount}",
+            showProgress = hasMultiPage,
+            expanded = scrubberExpanded,
+            progressDescription = stringResource(
+                if (scrubberExpanded) Res.string.viewer_cd_scrubber_collapse else Res.string.viewer_cd_scrubber_expand,
+            ),
+            onToggleProgress = onToggleScrubber,
+            actions = buttons,
         ) {
-            // 固定高度渐变垫底，避免展开进度面板或拖动缩略图预览时背景遮罩高度突变
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
-                        ),
-                    )
-                    .navigationBarsPadding()
-                    .height(116.dp),
+            ViewerPageScrubber(
+                currentIndex = currentIndex,
+                pageCount = pageCount,
+                onJumpToPage = onJumpToPage,
+                preview = preview,
+                modifier = Modifier.fillMaxWidth(),
             )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = Spacing.lg)
-                    .padding(bottom = Spacing.md),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (hasMultiPage) {
-                    ExpandableBottomPanel(
-                        expanded = scrubberExpanded,
-                        anchorPivotX = 0.88f,
-                        modifier = Modifier
-                            .widthIn(max = 312.dp)
-                            .fillMaxWidth(),
-                    ) {
-                        ViewerPageScrubber(
-                            currentIndex = currentIndex,
-                            pageCount = pageCount,
-                            onJumpToPage = onJumpToPage,
-                            preview = preview,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = Spacing.smPlus),
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.padding(top = Spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-                ) {
-                    ViewerActionBar(
-                        illustId = illustId,
-                        isBookmarked = isBookmarked,
-                        isGif = isGif,
-                        isOriginal = isOriginal,
-                        onBookmark = onBookmark,
-                        remoteActions = remoteActions,
-                        canWallpaper = canWallpaper,
-                        onDownload = onDownloadCurrent,
-                        onWallpaper = onWallpaper,
-                        onOriginal = onOriginal,
-                    )
-                    if (hasMultiPage) {
-                        ExpandablePanelTriggerButton(
-                            expanded = scrubberExpanded,
-                            onClick = { onToggleScrubber() },
-                            contentDescription = stringResource(
-                                if (scrubberExpanded) {
-                                    Res.string.viewer_cd_scrubber_collapse
-                                } else {
-                                    Res.string.viewer_cd_scrubber_expand
-                                },
-                            ),
-                            containerColor = ImageScrim,
-                            expandedContainerColor = Color(0xD92C2C32),
-                            contentColor = Color.White,
-                            borderColor = Color.White.copy(alpha = 0.14f),
-                            expandedBorderColor = Color.White.copy(alpha = 0.28f),
-                            size = FloatingToolbarDefaults.ContainerSize,
-                            shadowElevation = 0.dp,
-                            collapsedContent = {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.LinearScale,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    Text(
-                                        text = "${currentIndex + 1}/${pageCount}",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            fontFeatureSettings = "tnum",
-                                        ),
-                                        color = Color.White.copy(alpha = 0.85f),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                            },
-                        )
-                    }
-                }
-            }
         }
     }
 }

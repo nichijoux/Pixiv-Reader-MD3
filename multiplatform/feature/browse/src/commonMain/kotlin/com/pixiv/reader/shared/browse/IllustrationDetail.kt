@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.database.entity.ExportFormat
@@ -63,14 +62,14 @@ internal fun IllustrationDetail(
     val compact = currentWindowSizeClass() == WindowSizeClass.Compact
     val grid = rememberLazyStaggeredGridState()
     val panel = remember(work.key) { BottomBarPanelState() }
-    val controller = rememberBottomBarAutoHideController()
     val favoriteScale = rememberFavoriteBounceScale(work.id, work.bookmarked)
     var expanded by remember(work.key) { mutableStateOf(false) }
     val reverse = ViewerPage(work, pager.currentPage, count).image(false)
     val series = work.seriesId?.takeIf { it > 0 }
     var watching by remember(series) { mutableStateOf(ToggleUiState.OFF) }
-    LaunchedEffect(series, inline) {
-        if (series == null || inline) return@LaunchedEffect
+    val showSeriesAction = !inline || floatingDetailActionsEnabled
+    LaunchedEffect(series, showSeriesAction) {
+        if (series == null || !showSeriesAction) return@LaunchedEffect
         try {
             val page = app.catalog.fetch(Query(Feed.MANGA_SERIES, id = series))
             if (watching == ToggleUiState.OFF) watching = ToggleUiState.from(page.watched == true)
@@ -94,6 +93,37 @@ internal fun IllustrationDetail(
             app.message(Res.string.desktop_queue_added)
         }
     }
+    val toggleWatchlist: () -> Unit = {
+        if (series != null && !watching.inFlight) {
+            val before = watching
+            watching = if (before.isOn) ToggleUiState.TURNING_OFF else ToggleUiState.TURNING_ON
+            app.runTask {
+                try {
+                    app.catalog.watch(series, false, !before.isOn)
+                    watching = ToggleUiState.from(!before.isOn)
+                } catch (error: Exception) {
+                    watching = before
+                    throw error
+                }
+            }
+        }
+    }
+    val paneActions = if (inline && loaded) {
+        illustDetailActions(
+            isBookmarked = work.bookmarked,
+            isBookmarking = app.busy(work.key),
+            isPrivateBookmark = app.privateBookmark(work),
+            favoriteScale = favoriteScale,
+            seriesWatchlistState = watching,
+            onToggleWatchlist = if (series != null) toggleWatchlist else null,
+            onToggleBookmark = bookmark,
+            onBookmarkLongClick = onBookmarkOptions,
+            onFullscreen = { openViewer(pager.currentPage) },
+            onDownload = { download(ExportFormat.MP4) },
+            onOpenComments = onComments,
+            paneStrings = strings,
+        )
+    } else emptyList()
     val body: @Composable (Dp) -> Unit = { detailPadding ->
         if (!loaded && !hasPager) IllustDetailSkeleton() else {
             IllustDetailGrid(
@@ -173,20 +203,13 @@ internal fun IllustrationDetail(
                             strings = strings,
                             onOpenUser = { app.navigate(Destination.Detail(Work(it, Kind.USER, author.name, author, author.avatar))) },
                             onSearchTag = { app.navigate(Destination.Listing(Query(Feed.SEARCH, it))) },
-                            onOpenViewer = openViewer,
                             isAuthorFollowed = author.followed,
                             isAuthorFollowing = author.id <= 0 || author.id == account.active?.uid || app.busy("follow:${author.id}"),
                             onToggleFollowAuthor = { app.follow(author) },
-                            isBookmarked = work.bookmarked,
-                            isBookmarking = app.busy(work.key),
-                            onToggleBookmark = bookmark,
-                            onBookmarkLongClick = onBookmarkOptions,
-                            onDownload = { download(ExportFormat.MP4) },
-                            onOpenComments = onComments,
+                            paneActions = paneActions,
                             onOpenBookmarkUsers = if (work.favorites > 0) ({
                                 app.navigate(Destination.Listing(Query(Feed.BOOKMARK_USERS, id = work.id)))
                             }) else null,
-                            showActionRow = onRelated != null,
                         ) {
                             WorkCaption(work, expandable = inline || compact)
                             if (inline) work.seriesId?.let { SeriesLink(work, it) }
@@ -204,9 +227,11 @@ internal fun IllustrationDetail(
         }
     }
     if (inline) {
-        body(0.dp)
+        DetailActionOverlay(paneActions, content = body)
         return
     }
+    val controller = rememberBottomBarAutoHideController()
+    LaunchedEffect(work.key, LocalBottomNavBarStyle.current) { controller.show() }
     DetailPageScaffold(
         connection = controller.connection,
         topBar = {
@@ -249,21 +274,7 @@ internal fun IllustrationDetail(
             onFullscreen = { openViewer(pager.currentPage) },
             onOpenBookmarkSettings = onBookmarkOptions,
             onToggleBookmark = bookmark,
-            onToggleWatchlist = {
-                if (series != null && !watching.inFlight) {
-                    val before = watching
-                    watching = if (before.isOn) ToggleUiState.TURNING_OFF else ToggleUiState.TURNING_ON
-                    app.runTask {
-                        try {
-                            app.catalog.watch(series, false, !before.isOn)
-                            watching = ToggleUiState.from(!before.isOn)
-                        } catch (error: Exception) {
-                            watching = before
-                            throw error
-                        }
-                    }
-                }
-            },
+            onToggleWatchlist = toggleWatchlist,
             onDownload = { download(it.export) },
             onOpenComments = onComments,
             modifier = Modifier.align(Alignment.BottomCenter),

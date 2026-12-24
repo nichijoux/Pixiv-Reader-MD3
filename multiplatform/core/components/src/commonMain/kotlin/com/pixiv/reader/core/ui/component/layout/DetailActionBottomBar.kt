@@ -17,6 +17,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -38,14 +39,17 @@ import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -56,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
+import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.LocalColorStyleEnabled
@@ -84,6 +89,36 @@ fun computeDetailActionBarBottomPadding(style: BottomNavBarStyle): Dp = when (st
     BottomNavBarStyle.FLOATING_CAPSULE -> FloatingNavBarHeight + FloatingNavBottomMargin
 }
 
+val floatingDetailActionsEnabled: Boolean
+    @Composable get() = LocalBottomNavBarStyle.current == BottomNavBarStyle.FLOATING_CAPSULE
+
+/** 贴边样式保留原位操作。悬浮时只监听所在栏的滚动，列表另行处理系统栏。 */
+@Composable
+fun DetailActionOverlay(
+    actions: List<DetailBottomAction>,
+    modifier: Modifier = Modifier,
+    scrollKey: Any? = null,
+    content: @Composable (bottomPadding: Dp) -> Unit,
+) {
+    val controller = if (floatingDetailActionsEnabled && actions.isNotEmpty()) {
+        key(scrollKey) { rememberBottomBarAutoHideController() }
+    } else null
+    Box(
+        modifier.fillMaxSize().then(
+            if (controller != null) Modifier.nestedScroll(controller.connection) else Modifier,
+        ),
+    ) {
+        content(if (controller != null) computeDetailActionBarBottomPadding(LocalBottomNavBarStyle.current) else 0.dp)
+        if (controller != null) {
+            DetailActionBottomBar(
+                actions = actions,
+                visible = controller.isVisible || LocalAppTourRevealState.current?.isVisible == true,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+    }
+}
+
 /**
  * 详情页统一底部操作栏（插画详情 / 小说详情 / 详情 pane 共用）：
  * 跟随 [LocalBottomNavBarStyle] 在贴边栏与悬浮胶囊间切换，并支持配合 [BottomBarAutoHideController] 滚动自动显隐。
@@ -94,7 +129,6 @@ fun DetailActionBottomBar(
     modifier: Modifier = Modifier,
     visible: Boolean = true,
     style: BottomNavBarStyle = LocalBottomNavBarStyle.current,
-    navigationBarInset: Boolean = true,
     panelAction: BottomBarPanelAction? = null,
     panelState: BottomBarPanelState = remember { BottomBarPanelState() },
 ) {
@@ -120,7 +154,7 @@ fun DetailActionBottomBar(
         },
         label = "detailActionBarStyleSwitch",
     ) { currentStyle ->
-        val hideDistance = bottomBarHeightPx(computeDetailActionBarBottomPadding(currentStyle), navigationBarInset)
+        val hideDistance = bottomBarHeightPx(computeDetailActionBarBottomPadding(currentStyle))
         val animatedModifier = Modifier.graphicsLayer {
             val rawTranslationY = hideDistance * hiddenFraction
             // 贴边栏钳制下限 0，避免回弹时底缘短暂悬空露缝。
@@ -132,11 +166,7 @@ fun DetailActionBottomBar(
             alpha = (1f - hiddenFraction).coerceIn(0f, 1f)
         }
 
-        val navInsetModifier = if (navigationBarInset) {
-            Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
-        } else {
-            Modifier
-        }
+        val navInsetModifier = Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
         val panelEnabled = currentStyle == style && panelAvailable
         when (currentStyle) {
             BottomNavBarStyle.DOCKED -> {
@@ -167,18 +197,42 @@ fun DetailActionBottomBar(
                     DockedDetailActionBar(dockedActions, navInsetModifier)
                 }
             }
-            BottomNavBarStyle.FLOATING_CAPSULE -> FloatingBottomBar(
-                action = panelAction,
-                panelState = panelState,
-                enabled = panelEnabled,
-                modifier = animatedModifier,
-                navInsetModifier = navInsetModifier,
+            BottomNavBarStyle.FLOATING_CAPSULE -> BoxWithConstraints(
+                modifier = animatedModifier.fillMaxWidth(),
+                contentAlignment = Alignment.BottomCenter,
             ) {
-                DetailActionItemsRow(
-                    actions = actions,
-                    floating = true,
-                    modifier = Modifier.fillMaxSize().padding(FloatingNavInnerPadding),
-                )
+                val barWidth = if (panelAction == null) {
+                    minOf(FloatingNavMaxWidth, 120.dp * actions.size)
+                } else FloatingNavMaxWidth
+                // 仅在胶囊占满内容栏时淡出底下的文字，避免宽屏左侧目录也被蒙住。
+                if (maxWidth <= barWidth + FloatingNavHorizontalMargin * 2) {
+                    val surface = MaterialTheme.colorScheme.surface
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to surface.copy(alpha = 0f),
+                                    0.48f to surface.copy(alpha = 0.74f),
+                                    1f to surface.copy(alpha = 0.94f),
+                                ),
+                            )
+                            .then(navInsetModifier)
+                            .height(computeDetailActionBarBottomPadding(currentStyle) + Spacing.xl),
+                    )
+                }
+                FloatingBottomBar(
+                    action = panelAction,
+                    panelState = panelState,
+                    enabled = panelEnabled,
+                    navInsetModifier = navInsetModifier,
+                    maxWidth = barWidth,
+                ) {
+                    DetailActionItemsRow(
+                        actions = actions,
+                        floating = true,
+                        modifier = Modifier.fillMaxSize().padding(FloatingNavInnerPadding),
+                    )
+                }
             }
         }
     }

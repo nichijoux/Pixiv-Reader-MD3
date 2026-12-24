@@ -185,11 +185,11 @@ internal fun FeedList(
             }
             return@PullToRefreshBox
         }
-        renderGrid(when {
-            series != null -> ({ MangaHeader(series, items.firstOrNull()) })
-            banner != null -> ({ RankBanner(banner) })
-            else -> null
-        })
+        if (series != null) {
+            MangaSeriesContent(series, items.firstOrNull(), renderGrid)
+        } else {
+            renderGrid(if (banner != null) ({ RankBanner(banner) }) else null)
+        }
     }
 }
 

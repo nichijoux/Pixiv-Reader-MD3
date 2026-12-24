@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material3.MaterialTheme
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.Composable
@@ -27,9 +31,14 @@ import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
+import com.pixiv.reader.core.ui.component.layout.DetailActionOverlay
+import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
+import com.pixiv.reader.core.ui.component.layout.floatingDetailActionsEnabled
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
 import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentAmber
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.resources.*
@@ -45,6 +54,11 @@ fun <T> NovelSeriesListLayout(
     error: String?,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
+    isWatchlisted: Boolean,
+    isWatchlisting: Boolean,
+    onToggleWatchlist: () -> Unit,
+    downloading: Boolean,
+    onDownload: () -> Unit,
     header: (@Composable () -> Unit)?,
     content: @Composable (T, Modifier) -> Unit,
 ) {
@@ -56,39 +70,58 @@ fun <T> NovelSeriesListLayout(
             ErrorBox(message = error.orEmpty(), onRetry = onRetry)
 
         items.isEmpty() && header == null -> EmptyBox(stringResource(Res.string.novel_not_found))
-        else -> LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-        ) {
-            if (header != null) item(key = "header") { header() }
-            item(key = "volumes_section") {
-                Text(
-                    text = stringResource(
-                        Res.string.novel_series_volumes_section,
-                        items.size
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xsPlus),
-                )
-            }
-            items(items, key = key) { novel ->
-                content(novel, animateFeedItem(Modifier.padding(horizontal = Spacing.lg), motionScheme))
-            }
-            loadMoreFooter(
-                hasMore = hasMore,
-                isLoadingMore = isLoadingMore,
-                onLoadMore = onLoadMore,
-                error = error,
+        else -> {
+            val watch = DetailBottomAction(
+                icon = if (isWatchlisted) Icons.Filled.Notifications else Icons.Filled.NotificationsNone,
+                label = stringResource(if (isWatchlisted) Res.string.novel_watchlisted else Res.string.novel_watch),
+                active = isWatchlisted,
+                enabled = !isWatchlisting,
+                accent = SettingAccentAmber,
+                onClick = onToggleWatchlist,
             )
-            // 背景已延伸到导航栏，内容需避开手势条
-            item(key = "bottom_space") {
-                Spacer(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(24.dp)
-                        .navigationBarsPadding(),
-                )
+            val download = DetailBottomAction(
+                icon = Icons.Filled.Download,
+                label = stringResource(Res.string.novel_download),
+                enabled = !downloading,
+                accent = SettingAccentBlue,
+                onClick = onDownload,
+            )
+            val actions = if (header != null) listOf(watch, download) else emptyList()
+            DetailActionOverlay(actions) { bottom ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
+                ) {
+                    if (header != null) item(key = "header") {
+                        Column {
+                            header()
+                            if (!floatingDetailActionsEnabled) NovelSeriesButtons(watch, download)
+                        }
+                    }
+                    item(key = "volumes_section") {
+                        Text(
+                            text = stringResource(
+                                Res.string.novel_series_volumes_section,
+                                items.size
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xsPlus),
+                        )
+                    }
+                    items(items, key = key) { novel ->
+                        content(novel, animateFeedItem(Modifier.padding(horizontal = Spacing.lg), motionScheme))
+                    }
+                    loadMoreFooter(
+                        hasMore = hasMore,
+                        isLoadingMore = isLoadingMore,
+                        onLoadMore = onLoadMore,
+                        error = error,
+                    )
+                    item(key = "bottom_space") {
+                        Spacer(Modifier.navigationBarsPadding().height(Spacing.xl + bottom))
+                    }
+                }
             }
         }
     }

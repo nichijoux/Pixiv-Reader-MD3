@@ -23,7 +23,7 @@
     <string name="tour_home_nav_tag_scrub">Scrub bottom bar</string>
 
     <string name="tour_rail_toggle_title">Side Rail &amp; Dual-Pane</string>
-    <string name="tour_rail_toggle_desc">Tap here to expand or collapse rail labels, and tap an active tab to scroll to top. On tablets, tapping a card opens details and comments side by side.</string>
+    <string name="tour_rail_toggle_desc">Expand or collapse the rail here. Select the active tab again to scroll to the top. Drag up or down on the floating pill to switch tabs.</string>
     <string name="tour_rail_tag_toggle">Collapsible rail</string>
     <string name="tour_rail_tag_dual">Side-by-side detail</string>
     <string name="tour_rail_tag_comment">Inline comments</string>
@@ -122,9 +122,7 @@
     <string name="appearance_setup_color_accent">Color accents</string>
     <string name="appearance_setup_color_accent_desc">Distinct colors by section</string>
     <string name="appearance_setup_nav_bar_title">Bottom navigation style</string>
-    <string name="appearance_setup_nav_docked">Docked</string>
     <string name="appearance_setup_nav_docked_desc">Full-width edge-to-edge bar</string>
-    <string name="appearance_setup_nav_floating">Floating</string>
     <string name="appearance_setup_nav_floating_desc">Pill capsule with airy margin</string>
     <string name="appearance_setup_card_title">Artwork card style</string>
     <string name="appearance_setup_card_full">Full info</string>
@@ -144,6 +142,9 @@
     <string name="appearance_setup_dynamic_subtitle">Use classic Pixiv blue or adapt colors to your wallpaper.</string>
     <string name="appearance_setup_color_style_subtitle">Keep accents monochrome or color-code sections.</string>
     <string name="appearance_setup_nav_bar_subtitle">Choose a docked bar or floating pill; both support horizontal scrub.</string>
+    <string name="appearance_setup_rail_subtitle">Choose the collapsed style. Use the menu button to expand the rail.</string>
+    <string name="appearance_setup_rail_docked_desc">Tabs along the left edge</string>
+    <string name="appearance_setup_rail_floating_desc">Drag vertically to switch tabs</string>
     <string name="appearance_setup_card_subtitle">Choose full info or image-only cards. Pinch grids anytime to switch.</string>
 
     <string name="appearance_setup_columns_title">Waterfall grid columns</string>
@@ -167,9 +168,4 @@
     <string name="appearance_setup_sample_stats_header">Artwork stats</string>
     <string name="appearance_setup_sample_stat_likes">Likes</string>
     <string name="appearance_setup_sample_stat_views">Views</string>
-    <string name="appearance_setup_tab_home">Home</string>
-    <string name="appearance_setup_tab_works">Artworks</string>
-    <string name="appearance_setup_tab_novel">Novels</string>
-    <string name="appearance_setup_tab_follow">Following</string>
-    <string name="appearance_setup_tab_me">Me</string>
 </resources>

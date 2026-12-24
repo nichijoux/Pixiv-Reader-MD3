@@ -2,7 +2,9 @@ package com.pixiv.reader.app
 
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,26 +22,32 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -48,14 +56,20 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.ImageUrls
 import com.pixiv.api.model.Tag
 import com.pixiv.api.model.User
+import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.ViewerOrientation
+import com.pixiv.reader.core.common.model.ComicChapter
+import com.pixiv.reader.core.common.model.ComicChapterEntry
+import com.pixiv.reader.core.common.model.ComicDetails
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.translate.TranslationSettings
 import com.pixiv.reader.core.network.ugoira.UgoiraState
 import com.pixiv.reader.core.ui.R as UiR
 import com.pixiv.reader.core.ui.component.detail.IllustDetailContent
+import com.pixiv.reader.core.ui.component.detail.IllustDetailPagingState
+import com.pixiv.reader.core.ui.component.detail.rememberIllustDetailPagingState
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.input.VolumeKeyDispatcher
@@ -64,8 +78,10 @@ import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavScaffold
 import com.pixiv.reader.core.ui.component.layout.KeepAliveTabContainer
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.mainNavigationItems
+import com.pixiv.reader.core.ui.component.layout.rememberMainNavigationItems
 import com.pixiv.reader.core.ui.component.list.FilteredAutoLoadMoreEffect
 import com.pixiv.reader.core.ui.component.text.CaptionTranslation
 import com.pixiv.reader.core.ui.component.text.LocalTextTranslator
@@ -76,9 +92,12 @@ import com.pixiv.reader.feature.auth.R as AuthR
 import com.pixiv.reader.feature.bookmark.BookmarkPages
 import com.pixiv.reader.feature.bookmark.BookmarkRestrict
 import com.pixiv.reader.feature.bookmark.BookmarkType
+import com.pixiv.reader.feature.comic.state.ComicChaptersPage
+import com.pixiv.reader.feature.comic.ui.ComicWorkLayout
 import com.pixiv.reader.feature.home.HomeFeedChips
 import com.pixiv.reader.feature.home.HomeSearchBar
 import com.pixiv.reader.feature.home.HomeTopBar
+import com.pixiv.reader.feature.novel.ui.NovelSeriesListLayout
 import com.pixiv.reader.feature.onboarding.R as OnboardingR
 import com.pixiv.reader.feature.onboarding.ui.AndroidAppearance
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupDraft
@@ -90,9 +109,12 @@ import com.pixiv.reader.feature.user.ui.MeContent
 import com.pixiv.reader.feature.user.ui.MeSettingsCategory
 import com.pixiv.reader.feature.user.ui.SettingsPage
 import com.pixiv.reader.feature.viewer.R as ViewerR
+import com.pixiv.reader.feature.viewer.ViewerChrome
+import com.pixiv.reader.feature.viewer.ViewerFrame
 import com.pixiv.reader.feature.viewer.ViewerPages
 import com.pixiv.reader.feature.viewer.ViewerPosition
 import com.pixiv.reader.feature.viewer.rememberViewerPosition
+import com.pixiv.reader.feature.viewer.rememberViewerPull
 import com.pixiv.reader.shared.design.localizedString
 import com.pixiv.reader.shared.resources.Res
 import com.pixiv.reader.shared.resources.update_downloading_progress
@@ -221,7 +243,21 @@ class TabletScreenUiTest {
             style = BottomNavBarStyle.FLOATING_CAPSULE
         }
         verifyTabs(true, 76, "小说")
+        val first = compose.onNodeWithText("首页")
+        val last = compose.onNodeWithText("我的")
+        val dx = last.fetchSemanticsNode().boundsInRoot.center.x - first.fetchSemanticsNode().boundsInRoot.center.x
+        first.performTouchInput { swipe(center, center + Offset(dx, 0f), 560) }
+        verifyTabs(true, 76, "我的")
+        last.performTouchInput { swipe(center, center - Offset(dx, 0f), 560) }
+        verifyTabs(true, 76, "首页")
+        compose.onNodeWithText("小说").performClick()
         compose.runOnIdle { width = 600 }
+        verifyTabs(false, 0, "小说")
+        val contentStart = compose.onNodeWithText("novel_tab").fetchSemanticsNode().boundsInRoot.left
+        compose.runOnIdle { style = BottomNavBarStyle.DOCKED }
+        verifyTabs(false, 0, "小说")
+        assertEquals(contentStart, compose.onNodeWithText("novel_tab").fetchSemanticsNode().boundsInRoot.left, 1f)
+        compose.runOnIdle { style = BottomNavBarStyle.FLOATING_CAPSULE }
         verifyTabs(false, 0, "小说")
         compose.onNodeWithText("关注").performClick()
         compose.onNodeWithText("follow_tab").assertIsDisplayed()
@@ -235,8 +271,54 @@ class TabletScreenUiTest {
         compose.runOnIdle { assertEquals(0.dp, bottom) }
     }
 
+    @Test fun floatingRailScrubsVerticallyWithoutAccidentalReselectAndSurvivesExpansion() {
+        val items = mainNavigationItems("首页", "作品", "小说", "关注", "我的")
+        val selections = mutableListOf<String>()
+        var selected by mutableStateOf("home_tab")
+        var height by mutableIntStateOf(800)
+        screen {
+            Box(Modifier.wrapContentSize().size(840.dp, height.dp).testTag("rail-screen")) {
+                AdaptiveNavScaffold(
+                    items, selected, { selected = it; selections.add(it) },
+                    navBarStyle = BottomNavBarStyle.FLOATING_CAPSULE,
+                ) { Text(selected) }
+            }
+        }
+        val first = compose.onNodeWithText("首页")
+        val last = compose.onNodeWithText("我的")
+        val menu = compose.onNodeWithContentDescription("展开或收起导航栏")
+        val top = first.fetchSemanticsNode().boundsInRoot.center
+        val bottom = last.fetchSemanticsNode().boundsInRoot.center
+        val bounds = compose.onNodeWithTag("rail-screen").fetchSemanticsNode().boundsInRoot
+        assertEquals(bounds.center.y, (top.y + bottom.y) / 2, 1f)
+        assertEquals(bounds.left + bounds.width * 48f / 840f, top.x, 1f)
+        first.performTouchInput { swipe(center, center + Offset(0f, bottom.y - top.y), 560) }
+        last.assertIsSelected()
+        last.performTouchInput { swipe(center, center + Offset(100f, 0f), 200) }
+        compose.runOnIdle { assertEquals(listOf("me_tab"), selections) }
+        last.performClick()
+        compose.runOnIdle { assertEquals(listOf("me_tab", "me_tab"), selections) }
+        val start = compose.onNodeWithText("me_tab").fetchSemanticsNode().boundsInRoot.left
+        menu.performClick()
+        compose.waitForIdle()
+        last.assertIsSelected()
+        assertTrue(compose.onNodeWithText("me_tab").fetchSemanticsNode().boundsInRoot.left > start)
+        menu.performClick()
+        compose.waitForIdle()
+        assertEquals(start, compose.onNodeWithText("me_tab").fetchSemanticsNode().boundsInRoot.left, 1f)
+        compose.runOnIdle { height = 360 }
+        menu.assertIsDisplayed()
+        last.assertIsDisplayed().assertIsSelected()
+        assertTrue(menu.fetchSemanticsNode().boundsInRoot.bottom <= first.fetchSemanticsNode().boundsInRoot.top)
+        val shortBounds = compose.onNodeWithTag("rail-screen").fetchSemanticsNode().boundsInRoot
+        val lastBounds = last.fetchSemanticsNode().boundsInRoot
+        assertTrue(lastBounds.bottom <= shortBounds.bottom)
+        assertEquals(shortBounds.center.y, (first.fetchSemanticsNode().boundsInRoot.top + lastBounds.bottom) / 2, 1f)
+    }
+
     @Test fun profileStartsSplitAndKeepsTheSelectedPaneWhenResized() {
         var width by mutableIntStateOf(1280)
+        var style by mutableStateOf(BottomNavBarStyle.DOCKED)
         var opened: MeSettingsCategory? = null
         var dirty by mutableStateOf(false)
         screen {
@@ -245,6 +327,7 @@ class TabletScreenUiTest {
                 Box(Modifier.wrapContentSize().size(width.dp, 780.dp)) {
                     AdaptiveNavScaffold(
                         mainNavigationItems("首页", "作品", "小说", "关注", "我的"), "me_tab", {},
+                        navBarStyle = style,
                     ) {
                         MeContent(
                             reselectKey = 0,
@@ -277,6 +360,10 @@ class TabletScreenUiTest {
         compose.onNodeWithText("外观与显示").performClick()
         verifySplit("外观与显示", "detail · appearance")
         compose.runOnIdle { width = 600 }
+        verifySplit("外观与显示", "detail · appearance")
+        compose.runOnIdle { style = BottomNavBarStyle.FLOATING_CAPSULE }
+        verifySplit("外观与显示", "detail · appearance")
+        capture("profile-rail-600")
         compose.onNodeWithText("网络").performClick()
         verifySplit("网络", "detail · network")
         compose.runOnIdle { width = 390 }
@@ -325,6 +412,133 @@ class TabletScreenUiTest {
         compose.onNodeWithText("novels · -1").assertIsDisplayed()
         compose.runOnIdle { active.value = "home" }
         compose.onNodeWithText("home · 1").assertIsDisplayed()
+    }
+
+    @Test fun seriesActionsHideOnScrollReserveSpaceAndRespectPendingOperations() {
+        var pending by mutableStateOf(true)
+        var watchCount = 0
+        var downloadCount = 0
+        screen {
+            CompositionLocalProvider(LocalBottomNavBarStyle provides BottomNavBarStyle.FLOATING_CAPSULE) {
+                Box(Modifier.wrapContentSize().width(360.dp).fillMaxHeight()) {
+                    NovelSeriesListLayout(
+                        items = (1..30).toList(), key = { it.toLong() },
+                        isLoading = false, isLoadingMore = false, hasMore = false, error = null,
+                        onRetry = {}, onLoadMore = {},
+                        isWatchlisted = false, isWatchlisting = pending, onToggleWatchlist = { watchCount++ },
+                        downloading = pending, onDownload = { downloadCount++ }, header = { Text("沿岸故事") },
+                    ) { item, modifier ->
+                        Text("分册 $item", modifier.height(72.dp))
+                    }
+                }
+            }
+        }
+        val watch = compose.onNodeWithText("追更")
+        val download = compose.onNodeWithText("下载")
+        watch.assertIsNotEnabled()
+        download.assertIsNotEnabled()
+        compose.runOnIdle { pending = false }
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performTouchInput { swipe(center, center - Offset(0f, 180f), 540) }
+        watch.assertIsNotDisplayed()
+        list.performTouchInput { swipe(center, center + Offset(0f, 260f), 540) }
+        watch.assertIsDisplayed().performClick()
+        download.assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(1, watchCount)
+            assertEquals(1, downloadCount)
+        }
+        val barTop = watch.fetchSemanticsNode().boundsInRoot.top
+        list.performScrollToNode(hasText("分册 30"))
+        val last = compose.onNodeWithText("分册 30").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("末卷应能滚到操作栏上方", last.bottom <= barTop)
+    }
+
+    @Test fun comicActionsOnlyOpenReadableFirstChapterAndKeepOrderingAvailable() {
+        var readable by mutableStateOf(false)
+        var ascending by mutableStateOf(true)
+        val opened = mutableListOf<Long>()
+        screen {
+            CompositionLocalProvider(LocalBottomNavBarStyle provides BottomNavBarStyle.FLOATING_CAPSULE) {
+                val first = ComicChapter(42L, "第 1 话", null, readable, null)
+                val details = ComicDetails(
+                    7L, "窗边的海", "星野", null, 1, 64, emptyList(), emptyList(), "与邻居一起种下的花。", first,
+                )
+                ComicWorkLayout(
+                    onBack = {}, onOpenReader = { opened += it }, work = LoadState.Content(details),
+                    episodes = ComicChaptersPage(ascending, LoadState.Content(listOf(ComicChapterEntry("readable", first)))),
+                    retry = {}, toggleOrder = { ascending = !ascending },
+                    formatLikes = Int::toString, parseColor = { null }, onLocked = {},
+                )
+            }
+        }
+        compose.onNodeWithText("从第 1 话开始").assertDoesNotExist()
+        compose.onNodeWithText("第 1 话").performClick()
+        compose.runOnIdle {
+            assertTrue(opened.isEmpty())
+            readable = true
+        }
+        capture("comic-actions")
+        compose.onNodeWithText("从第 1 话开始").assertIsDisplayed().performClick()
+        compose.onNodeWithText("正序").performClick()
+        compose.onNodeWithText("倒序").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf(42L), opened) }
+    }
+
+    @Test fun viewerActionsStayReachableWithProgressOpenAcrossWidths() {
+        var width by mutableIntStateOf(TabletSceneData.WIDTH)
+        var style by mutableStateOf(BottomNavBarStyle.FLOATING_CAPSULE)
+        var expanded by mutableStateOf(false)
+        var downloads = 0
+        screen {
+            CompositionLocalProvider(LocalBottomNavBarStyle provides style) {
+                Box(Modifier.wrapContentSize().width(width.dp).fillMaxHeight()) {
+                    val cover = painterResource(OnboardingR.drawable.preview_illust_dawn)
+                    ViewerFrame(
+                        pull = rememberViewerPull(false) {},
+                        modifier = Modifier.testTag("viewer"),
+                        content = { Image(cover, null, Modifier.fillMaxSize()) },
+                    ) {
+                        ViewerChrome(
+                            illustId = 1L, title = "星空与海 · 1", currentIndex = 0, pageCount = 2,
+                            showBars = true, menuExpanded = false, scrubberExpanded = expanded,
+                            isBookmarked = false, isOriginal = false, isGif = false,
+                            orientation = ViewerOrientation.HORIZONTAL, tapPaging = false, volumeKeyPaging = false,
+                            onBack = {}, onOpenMenu = {}, onDismissMenu = {}, onToggleScrubber = { expanded = !expanded },
+                            onBookmark = {}, onEditBookmark = {}, onDownloadCurrent = { downloads++ },
+                            onWallpaper = {}, onOriginal = {}, onJumpToPage = {}, onOrientation = {},
+                            onTapPaging = {}, onVolumeKeyPaging = null,
+                            preview = { Image(cover, null, Modifier.fillMaxSize()) }, menuExtras = {},
+                        )
+                    }
+                }
+            }
+        }
+        fun verifyRow() {
+            val bounds = compose.onNodeWithTag("viewer").fetchSemanticsNode().boundsInRoot
+            val buttons = listOf("收藏", "下载原图", "设为壁纸", "查看原图", if (expanded) "收起页码进度" else "展开页码进度")
+                .map { compose.onNodeWithContentDescription(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
+            assertTrue(buttons.first().left >= bounds.left && buttons.last().right <= bounds.right)
+            buttons.zipWithNext().forEach { (a, b) ->
+                assertTrue(a.right <= b.left)
+                assertEquals(a.center.y, b.center.y, 1f)
+            }
+        }
+        verifyRow()
+        capture("viewer-actions")
+        compose.onNodeWithContentDescription("展开页码进度").performClick()
+        verifyRow()
+        capture("viewer-actions-progress")
+        compose.runOnIdle { width = 320 }
+        verifyRow()
+        compose.onNodeWithContentDescription("下载原图").performClick()
+        compose.runOnIdle {
+            assertEquals(1, downloads)
+            style = BottomNavBarStyle.DOCKED
+        }
+        verifyRow()
+        compose.onNodeWithContentDescription("收起页码进度").performClick()
+        compose.runOnIdle { assertFalse(expanded) }
     }
 
     @Test fun viewerRestoresDeferredPageAndUsesTheCenterOfTheStrip() {
@@ -502,6 +716,29 @@ class TabletScreenUiTest {
         capture("setup-theme")
     }
 
+    @Test fun tabletWizardPreviewsBothRailsAndAppliesOnlyWhenSaved() {
+        var saved: AppearanceSetupDraft? = null
+        screen {
+            AppearanceSetupScreen(
+                AppearanceSetupMode.SETTINGS, AndroidAppearance,
+                AppearanceSetupDraft(appLanguage = "zh", dynamicColor = false), { saved = it },
+            )
+        }
+        repeat(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 4 else 3) {
+            compose.onNodeWithText("下一步").performClick()
+            compose.waitForIdle()
+        }
+        compose.onNodeWithText("导航栏样式").assertIsDisplayed()
+        val docked = compose.onNodeWithContentDescription("贴边栏, 导航项沿左侧排列").assertIsSelected()
+        val floating = compose.onNodeWithContentDescription("悬浮胶囊, 上下滑动胶囊切换页面")
+        assertTrue(docked.fetchSemanticsNode().boundsInRoot.right <= floating.fetchSemanticsNode().boundsInRoot.left)
+        floating.performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals(null, saved) }
+        capture("wizard-navigation-floating")
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle { assertEquals(BottomNavBarStyle.FLOATING_CAPSULE, saved?.bottomNavBarStyle) }
+    }
+
     @Test fun homeFiltersAndTrendingTagsStayAlignedWhenSwitchingFeeds() {
         var page by mutableIntStateOf(0)
         var query = ""
@@ -543,13 +780,14 @@ class TabletScreenUiTest {
         )
         var selected by mutableLongStateOf(0L)
         var route = ""
+        var style by mutableStateOf(BottomNavBarStyle.DOCKED)
+        lateinit var paging: IllustDetailPagingState
+        var viewerPage = -1
+        var bookmarkEdits = 0
+        var comments = 0
         screen(dark) {
-            val items = mainNavigationItems(
-                stringResource(R.string.main_tab_home), stringResource(R.string.main_tab_manga),
-                stringResource(R.string.main_tab_novel), stringResource(R.string.main_tab_follow),
-                stringResource(R.string.main_tab_me),
-            )
-            AdaptiveNavScaffold(items, "home_tab", { route = it }) {
+            val items = rememberMainNavigationItems()
+            AdaptiveNavScaffold(items, "home_tab", { route = it }, navBarStyle = style) {
                 Scaffold(
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     topBar = { HomeTopBar(0, {}) { HomeSearchBar({}, Modifier.fillMaxWidth()) } },
@@ -572,13 +810,19 @@ class TabletScreenUiTest {
                         val pages = works.take(2).map {
                             IllustPageInfo(it.image_urls?.large, it.image_urls?.large, it.width, it.height)
                         }
-                        CompositionLocalProvider(LocalTextTranslator provides translation) {
+                        val state = rememberIllustDetailPagingState(pages.size)
+                        SideEffect { paging = state }
+                        CompositionLocalProvider(
+                            LocalTextTranslator provides translation,
+                            LocalBottomNavBarStyle provides style,
+                        ) {
                             IllustDetailContent(
                                 illust = current, pages = pages, ugoiraState = UgoiraState.Idle, relatedItems = works.drop(1),
-                                onOpenViewer = {}, onOpenUser = {}, onOpenIllust = {}, onSearchTag = {},
+                                pagingState = state,
+                                onOpenViewer = { viewerPage = it }, onOpenUser = {}, onOpenIllust = {}, onSearchTag = {},
                                 isAuthorFollowed = false, isAuthorFollowing = true, onToggleFollowAuthor = {},
-                                isBookmarked = false, isBookmarking = false, onToggleBookmark = {},
-                                onBookmarkLongClick = {}, onDownload = {}, onOpenComments = {},
+                                isBookmarked = false, isBookmarking = false, onToggleBookmark = { error("长按误触收藏") },
+                                onBookmarkLongClick = { bookmarkEdits++ }, onDownload = {}, onOpenComments = { comments++ },
                             )
                         }
                     }
@@ -588,11 +832,45 @@ class TabletScreenUiTest {
         compose.onNodeWithText(data.entries.first().title, useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("夏日").assertIsDisplayed()
         capture(if (dark) "home-dark" else "home")
+        val firstCard = compose.onNodeWithText(data.entries.first().title, useUnmergedTree = true)
+        val cardStart = firstCard.fetchSemanticsNode().boundsInRoot.left
+        compose.runOnIdle { style = BottomNavBarStyle.FLOATING_CAPSULE }
+        compose.onNodeWithText("首页").assertIsSelected()
+        assertEquals(cardStart, firstCard.fetchSemanticsNode().boundsInRoot.left, 1f)
+        capture(if (dark) "home-rail-dark" else "home-rail")
+        compose.runOnIdle { style = BottomNavBarStyle.DOCKED }
         compose.onNodeWithText(data.entries.first().title, useUnmergedTree = true).performClick()
         compose.onNodeWithText("全屏").assertIsDisplayed()
         compose.onNodeWithText("翻译").assertIsDisplayed()
         compose.onNodeWithText(data.CAPTION, substring = true, useUnmergedTree = true).assertIsDisplayed()
         capture(if (dark) "detail-dark" else "detail")
+        val docked = compose.onNodeWithText("评论").fetchSemanticsNode().boundsInRoot
+        compose.runOnIdle { style = BottomNavBarStyle.FLOATING_CAPSULE }
+        val tablet = compose.onNodeWithTag("tablet").fetchSemanticsNode().boundsInRoot
+        val fullscreen = compose.onNodeWithText("全屏").assertIsDisplayed()
+        val first = fullscreen.fetchSemanticsNode().boundsInRoot
+        val last = compose.onNodeWithText("评论").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(first.left > tablet.left + tablet.width * 0.65f && last.right < tablet.right)
+        assertTrue(last.top > docked.bottom && last.bottom < tablet.bottom)
+        assertEquals(first.center.y, last.center.y, 1f)
+        capture(if (dark) "detail-actions-dark" else "detail-actions")
+        compose.onNode(hasText("收藏") and hasClickAction()).performTouchInput { longClick() }
+        compose.runOnIdle {
+            assertEquals(1, bookmarkEdits)
+            paging.jumpToPage(1)
+        }
+        fullscreen.performClick()
+        compose.onNodeWithText("评论").performClick()
+        compose.runOnIdle {
+            assertEquals(1, viewerPage)
+            assertEquals(1, comments)
+            style = BottomNavBarStyle.DOCKED
+        }
+        compose.runOnIdle {
+            assertEquals(1, paging.currentPage)
+            paging.jumpToPage(0)
+        }
+        assertEquals(docked.top, compose.onNodeWithText("评论").fetchSemanticsNode().boundsInRoot.top, 1f)
         compose.onNodeWithText("小说").performClick()
         compose.runOnIdle {
             assertEquals(1L, selected)

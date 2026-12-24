@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,28 +17,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -61,13 +50,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.model.ComicChapter
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
@@ -79,8 +64,10 @@ import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyPagingEnabled
 import com.pixiv.reader.core.ui.component.input.VolumeKeyPaging
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
-import com.pixiv.reader.core.ui.component.layout.ExpandableBottomPanel
-import com.pixiv.reader.core.ui.component.layout.ExpandablePanelTriggerButton
+import com.pixiv.reader.core.ui.component.layout.ImageActionBar
+import com.pixiv.reader.core.ui.component.layout.ImagePageSlider
+import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
+import com.pixiv.reader.core.ui.component.layout.computeDetailActionBarBottomPadding
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -89,7 +76,6 @@ import com.pixiv.reader.shared.design.BackHandler
 import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 @Composable
@@ -234,7 +220,6 @@ fun ComicReaderPager(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ComicReaderBottomBar(
     currentPage: Int,
@@ -245,111 +230,39 @@ private fun ComicReaderBottomBar(
     nextEpisode: ComicChapter?,
     onOpenNext: (Long) -> Unit,
 ) {
-    val outline = Color.White.copy(alpha = 0.14f)
     val pageIndicator = stringResource(Res.string.comic_reader_page_indicator, currentPage + 1, pageCount)
     val haptic = rememberHapticCue()
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))))
-                .navigationBarsPadding()
-                .height(116.dp),
-        )
-        Column(
-            modifier = Modifier.navigationBarsPadding().padding(horizontal = Spacing.lg).padding(bottom = Spacing.md),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (pageCount > 1) {
-                ExpandableBottomPanel(
-                    expanded = expanded,
-                    modifier = Modifier.widthIn(max = 240.dp).fillMaxWidth().padding(bottom = Spacing.smPlus),
-                    anchorPivotX = 0.76f,
+    val buttons: (@Composable () -> Unit)? = if (nextEpisode?.isReadable == true || pageCount == 1) {
+        {
+            if (nextEpisode?.isReadable == true) {
+                IconButton(
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onOpenNext(nextEpisode.id)
+                    },
                 ) {
-                    Surface(shape = AppShapes.large, color = ImageScrim, contentColor = Color.White) {
-                        Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs)) {
-                            Text(pageIndicator, style = MaterialTheme.typography.labelLarge)
-                            val label = stringResource(Res.string.comic_reader_progress)
-                            Slider(
-                                value = currentPage.toFloat(),
-                                onValueChange = {
-                                    val target = it.roundToInt()
-                                    if (target != currentPage) haptic(PixivHaptics.HapticCue.SELECT)
-                                    onJump(target)
-                                },
-                                valueRange = 0f..(pageCount - 1).toFloat(),
-                                steps = pageCount - 2,
-                                enabled = expanded,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = Color.White,
-                                    activeTrackColor = Color.White,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.28f),
-                                ),
-                                modifier = Modifier.semantics { contentDescription = label },
-                            )
-                        }
-                    }
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, stringResource(Res.string.comic_reader_next))
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-            ) {
-                if (nextEpisode?.isReadable == true) {
-                    HorizontalFloatingToolbar(
-                        expanded = true,
-                        modifier = Modifier.border(0.5.dp, outline, AppShapes.pill),
-                        colors = FloatingToolbarDefaults.standardFloatingToolbarColors().copy(
-                            toolbarContainerColor = ImageScrim,
-                            toolbarContentColor = Color.White,
-                        ),
-                    ) {
-                        IconButton(
-                            onClick = {
-                                haptic(PixivHaptics.HapticCue.SELECT)
-                                onOpenNext(nextEpisode.id)
-                            },
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, stringResource(Res.string.comic_reader_next))
-                        }
-                    }
-                }
-                if (pageCount > 1) {
-                    ExpandablePanelTriggerButton(
-                        expanded = expanded,
-                        onClick = {
-                            haptic(PixivHaptics.HapticCue.SELECT)
-                            onToggleProgress()
-                        },
-                        contentDescription = stringResource(
-                            if (expanded) Res.string.comic_reader_progress_collapse else Res.string.comic_reader_progress_expand,
-                            pageIndicator,
-                        ),
-                        containerColor = ImageScrim,
-                        expandedContainerColor = Color(0xD92C2C32),
-                        contentColor = Color.White,
-                        borderColor = outline,
-                        expandedBorderColor = Color.White.copy(alpha = 0.28f),
-                        size = FloatingToolbarDefaults.ContainerSize,
-                        shadowElevation = 0.dp,
-                        collapsedContent = {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Filled.LinearScale, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                                Text(
-                                    pageIndicator,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        },
-                    )
-                } else if (pageCount == 1) {
-                    Text(pageIndicator, style = MaterialTheme.typography.labelLarge, color = Color.White)
-                }
+            if (pageCount == 1) {
+                Text(pageIndicator, style = MaterialTheme.typography.labelLarge, color = Color.White)
             }
         }
+    } else null
+    ImageActionBar(
+        pageIndicator = pageIndicator,
+        showProgress = pageCount > 1,
+        expanded = expanded,
+        progressDescription = stringResource(
+            if (expanded) Res.string.comic_reader_progress_collapse else Res.string.comic_reader_progress_expand,
+            pageIndicator,
+        ),
+        onToggleProgress = onToggleProgress,
+        actions = buttons,
+    ) {
+        ImagePageSlider(
+            currentPage, pageCount, pageIndicator, stringResource(Res.string.comic_reader_progress), expanded, onJump,
+        )
     }
 }
 
@@ -413,7 +326,7 @@ private fun ComicReaderEndSection(
             .fillMaxWidth()
             .heightIn(min = minHeight)
             .navigationBarsPadding()
-            .padding(top = Spacing.xl, bottom = 88.dp),
+            .padding(top = Spacing.xl, bottom = computeDetailActionBarBottomPadding(LocalBottomNavBarStyle.current) + Spacing.md),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {

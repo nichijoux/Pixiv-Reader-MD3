@@ -29,8 +29,6 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.FilledIconToggleButton
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -235,8 +233,7 @@ internal fun ViewerPageScrubber(
 }
 
 @Composable
-internal fun ViewerActionBar(
-    modifier: Modifier = Modifier,
+internal fun ViewerActions(
     illustId: Long,
     isBookmarked: Boolean,
     isGif: Boolean,
@@ -250,69 +247,58 @@ internal fun ViewerActionBar(
 ) {
     val favoriteScale = rememberFavoriteBounceScale(illustId, isBookmarked)
     val haptic = rememberHapticCue()
-    HorizontalFloatingToolbar(
-        expanded = true,
-        // 纯黑背景图上给悬浮胶囊补极淡白描边，避免边界融进背景
-        modifier = modifier.border(0.5.dp, Color.White.copy(alpha = 0.14f), AppShapes.pill),
-        colors = FloatingToolbarDefaults.standardFloatingToolbarColors().copy(
-            // 黑底浏览场景：统一 ImageScrim（70% 黑）+ 白色/遮罩红内容
-            toolbarContainerColor = ImageScrim,
-            toolbarContentColor = Color.White,
+    if (remoteActions) IconButton(onClick = {
+        haptic(PixivHaptics.HapticCue.SELECT)
+        onBookmark()
+    }) {
+        Icon(
+            imageVector = if (isBookmarked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            contentDescription = stringResource(if (isBookmarked) Res.string.viewer_menu_unbookmark else Res.string.viewer_menu_bookmark),
+            tint = if (isBookmarked) MaterialTheme.extendedColors.favoriteOnScrim else Color.White,
+            modifier = Modifier.graphicsLayer {
+                scaleX = favoriteScale
+                scaleY = favoriteScale
+            },
+        )
+    }
+    if (remoteActions) IconButton(onClick = {
+        haptic(PixivHaptics.HapticCue.SELECT)
+        onDownload()
+    }) {
+        Icon(
+            imageVector = Icons.Filled.Download,
+            contentDescription = stringResource(Res.string.viewer_menu_download_original),
+        )
+    }
+    IconButton(onClick = {
+        haptic(PixivHaptics.HapticCue.SELECT)
+        onWallpaper()
+    }, enabled = !isGif && canWallpaper) {
+        Icon(
+            imageVector = Icons.Filled.Wallpaper,
+            contentDescription = stringResource(Res.string.viewer_cd_set_wallpaper),
+        )
+    }
+    // 深底黑胶囊内显式配置配色，防止浅色系统下未选中态出现突兀浅灰块
+    if (remoteActions) FilledIconToggleButton(
+        checked = isOriginal,
+        onCheckedChange = {
+            haptic(PixivHaptics.HapticCue.TOGGLE)
+            onOriginal()
+        },
+        enabled = !isGif,
+        colors = IconButtonDefaults.filledIconToggleButtonColors(
+            containerColor = Color.White.copy(alpha = 0.12f),
+            contentColor = Color.White,
+            checkedContainerColor = MaterialTheme.colorScheme.primary,
+            checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = Color.White.copy(alpha = 0.35f),
         ),
     ) {
-        if (remoteActions) IconButton(onClick = {
-            haptic(PixivHaptics.HapticCue.SELECT)
-            onBookmark()
-        }) {
-            Icon(
-                imageVector = if (isBookmarked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                contentDescription = stringResource(if (isBookmarked) Res.string.viewer_menu_unbookmark else Res.string.viewer_menu_bookmark),
-                tint = if (isBookmarked) MaterialTheme.extendedColors.favoriteOnScrim else Color.White,
-                modifier = Modifier.graphicsLayer {
-                    scaleX = favoriteScale
-                    scaleY = favoriteScale
-                },
-            )
-        }
-        if (remoteActions) IconButton(onClick = {
-            haptic(PixivHaptics.HapticCue.SELECT)
-            onDownload()
-        }) {
-            Icon(
-                imageVector = Icons.Filled.Download,
-                contentDescription = stringResource(Res.string.viewer_menu_download_original),
-            )
-        }
-        IconButton(onClick = {
-            haptic(PixivHaptics.HapticCue.SELECT)
-            onWallpaper()
-        }, enabled = !isGif && canWallpaper) {
-            Icon(
-                imageVector = Icons.Filled.Wallpaper,
-                contentDescription = stringResource(Res.string.viewer_cd_set_wallpaper),
-            )
-        }
-        // 深底黑胶囊内显式配置配色，防止浅色系统下未选中态出现突兀浅灰块
-        if (remoteActions) FilledIconToggleButton(
-            checked = isOriginal,
-            onCheckedChange = {
-                haptic(PixivHaptics.HapticCue.TOGGLE)
-                onOriginal()
-            },
-            enabled = !isGif,
-            colors = IconButtonDefaults.filledIconToggleButtonColors(
-                containerColor = Color.White.copy(alpha = 0.12f),
-                contentColor = Color.White,
-                checkedContainerColor = MaterialTheme.colorScheme.primary,
-                checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-                disabledContainerColor = Color.Transparent,
-                disabledContentColor = Color.White.copy(alpha = 0.35f),
-            ),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.HighQuality,
-                contentDescription = stringResource(Res.string.viewer_cd_view_original),
-            )
-        }
+        Icon(
+            imageVector = Icons.Filled.HighQuality,
+            contentDescription = stringResource(Res.string.viewer_cd_view_original),
+        )
     }
 }

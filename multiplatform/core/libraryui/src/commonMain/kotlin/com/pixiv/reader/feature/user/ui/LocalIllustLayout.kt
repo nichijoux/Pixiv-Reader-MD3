@@ -2,11 +2,9 @@ package com.pixiv.reader.feature.user.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -28,9 +26,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
+import com.pixiv.reader.core.ui.component.layout.ImageActionBar
+import com.pixiv.reader.core.ui.component.layout.ImagePageSlider
+import com.pixiv.reader.core.ui.component.layout.OfflineImageActions
 import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.ViewerScrim
+import com.pixiv.reader.shared.design.BackHandler
 import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
@@ -64,6 +66,8 @@ fun <T> LocalIllustLayout(
             else -> key(pages) {
                 val pager = rememberPagerState(initialPage = initialIndex) { pages.size }
                 var zoomedPage by remember { mutableStateOf<Int?>(null) }
+                var progressExpanded by remember { mutableStateOf(false) }
+                BackHandler(enabled = progressExpanded) { progressExpanded = false }
                 val save by rememberUpdatedState(onPageSettled)
                 LaunchedEffect(pager) {
                     snapshotFlow { pager.settledPage }.drop(1).collect { save(it) }
@@ -79,22 +83,33 @@ fun <T> LocalIllustLayout(
                     image(page, description, { zoomed ->
                         if (zoomed) zoomedPage = index
                         else if (index == zoomedPage) zoomedPage = null
-                    }) { showBars = !showBars }
+                    }) {
+                        progressExpanded = false
+                        showBars = !showBars
+                    }
                 }
                 if (showBars) {
-                    Column(
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                            .background(ImageScrim).navigationBarsPadding().padding(Spacing.sm),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    val page = pageNumber(pages[pager.currentPage])
+                    ImageActionBar(
+                        pageIndicator = "$page/$total",
+                        showProgress = pages.size > 1,
+                        expanded = progressExpanded,
+                        progressDescription = stringResource(
+                            if (progressExpanded) Res.string.viewer_cd_scrubber_collapse else Res.string.viewer_cd_scrubber_expand,
+                        ),
+                        onToggleProgress = { progressExpanded = !progressExpanded },
+                        actions = { OfflineImageActions(page, total, onOpenOnline, partialNotice) },
+                        modifier = Modifier.align(Alignment.BottomCenter),
                     ) {
-                        Text(
-                            text = stringResource(Res.string.offline_image_page, pageNumber(pages[pager.currentPage]), total),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                        // 部分下载的页码不连续，滑块按本地文件下标跳转。
+                        ImagePageSlider(
+                            currentPage = pager.currentPage,
+                            pageCount = pages.size,
+                            pageIndicator = stringResource(Res.string.offline_image_page, page, total),
+                            label = stringResource(Res.string.comic_reader_progress),
+                            enabled = progressExpanded,
+                            onJump = { pager.requestScrollToPage(it) },
                         )
-                        if (partialNotice != null) {
-                            Text(partialNotice, style = MaterialTheme.typography.bodySmall, color = Color.White)
-                        }
                     }
                 }
             }
@@ -114,8 +129,10 @@ fun <T> LocalIllustLayout(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                TextButton(onClick = onOpenOnline) {
-                    Text(stringResource(Res.string.offline_image_online_detail), color = Color.White)
+                if (pages.isNullOrEmpty()) {
+                    TextButton(onClick = onOpenOnline) {
+                        Text(stringResource(Res.string.offline_image_online_detail), color = Color.White)
+                    }
                 }
             }
         }

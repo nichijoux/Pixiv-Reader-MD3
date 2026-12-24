@@ -125,7 +125,6 @@ fun MeAppearanceSection(
             accent = SettingAccentTeal,
         )
         MeGroupCard {
-            // 仅手机端生效（平板为左侧栏）
             val navBarStyles = listOf(
                 BottomNavBarStyle.DOCKED to Res.string.me_nav_bar_style_docked,
                 BottomNavBarStyle.FLOATING_CAPSULE to Res.string.me_nav_bar_style_floating,

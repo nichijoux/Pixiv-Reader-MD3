@@ -5,28 +5,169 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.config.BottomNavBarStyle
+import com.pixiv.reader.core.ui.component.layout.AdaptiveNavScaffold
+import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
+import com.pixiv.reader.core.ui.component.layout.mainNavigationItems
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
 import com.pixiv.reader.shared.design.BackStack
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.shared.design.LocalBackStack
 import com.pixiv.reader.shared.design.TabletScaffold
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.swing.Swing
 
 @OptIn(ExperimentalComposeUiApi::class)
 class TabletRenderTest {
+    private fun ImageComposeScene.tabs(): List<SemanticsNode> = buildList {
+        fun collect(node: SemanticsNode) {
+            if (node.config.getOrNull(SemanticsProperties.Role) == Role.Tab) add(node)
+            node.children.forEach(::collect)
+        }
+        semanticsOwners.forEach { collect(it.unmergedRootSemanticsNode) }
+    }
+
+    @Test fun floatingNavigationRespectsBreakpointsAndShortWindows() = runBlocking(Dispatchers.Swing) {
+        val items = mainNavigationItems("Home", "Artworks", "Novels", "Following", "Me")
+        for ((width, height) in listOf(390 to 800, 599 to 440, 600 to 360, 839 to 420, 840 to 800, 1280 to 800)) {
+            var padding = 0.dp
+            val scene = ImageComposeScene(width, height, Density(1f, 1.3f)) {
+                ProvideTabletFonts {
+                    PixivReaderTheme(darkTheme = width >= 840) {
+                        AdaptiveNavScaffold(items, "novel_tab", {}, navBarStyle = BottomNavBarStyle.FLOATING_CAPSULE) {
+                            val bottom = LocalNavBarBottomPadding.current
+                            SideEffect { padding = bottom }
+                        }
+                    }
+                }
+            }
+            try {
+                repeat(4) { scene.render().close() }
+                val tabs = scene.tabs()
+                assertEquals(items.size, tabs.size)
+                assertEquals(listOf(2), tabs.indices.filter { tabs[it].config.getOrNull(SemanticsProperties.Selected) == true })
+                val bounds = tabs.map { it.boundsInRoot }
+                assertTrue("$width × $height $bounds", bounds.all { it.width >= 48 && it.height >= 48 })
+                if (width < 600) {
+                    assertEquals(76.dp, padding)
+                    assertTrue(bounds.zipWithNext().all { (a, b) -> a.right <= b.left })
+                } else {
+                    assertEquals(0.dp, padding)
+                    assertTrue(bounds.zipWithNext().all { (a, b) -> a.bottom <= b.top })
+                    assertTrue(bounds.all { it.center.x == 48f && it.top >= 56f && it.bottom <= height })
+                    assertEquals(height / 2f, (bounds.first().top + bounds.last().bottom) / 2, 1f)
+                }
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
+    @Test fun shortWindowKeepsTheMenuAndLastTabReachableWhenExpanded() = runBlocking(Dispatchers.Swing) {
+        val items = mainNavigationItems("首页", "作品", "小说", "关注", "我的")
+        val scene = ImageComposeScene(840, 360, Density(1f), coroutineContext = Dispatchers.Swing) {
+            PixivReaderTheme {
+                AdaptiveNavScaffold(items, "me_tab", {}, navBarStyle = BottomNavBarStyle.FLOATING_CAPSULE) {}
+            }
+        }
+        suspend fun toggle() {
+            val menu = Offset(48f, 32f)
+            scene.sendPointerEvent(PointerEventType.Press, menu, type = PointerType.Mouse)
+            scene.sendPointerEvent(PointerEventType.Release, menu, type = PointerType.Mouse)
+            repeat(32) {
+                scene.render(System.nanoTime()).close()
+                delay(16)
+            }
+        }
+        try {
+            repeat(3) { scene.render(System.nanoTime()).close() }
+            val initial = scene.tabs().last().boundsInRoot
+            toggle()
+            val expanded = scene.tabs()
+            assertEquals(items.size, expanded.size)
+            val last = expanded.last().boundsInRoot
+            assertTrue("展开后应显示完整的最后一项 $last", last.width > initial.width && last.height >= 48f)
+            assertEquals(true, expanded.last().config[SemanticsProperties.Selected])
+            toggle()
+            assertEquals(initial, scene.tabs().last().boundsInRoot)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun floatingRailAcceptsMouseAndKeyboardWithoutDuplicateNavigation() = runBlocking(Dispatchers.Swing) {
+        val items = mainNavigationItems("首页", "作品", "小说", "关注", "我的")
+        val selections = mutableListOf<String>()
+        val selected = mutableStateOf("home_tab")
+        val scene = ImageComposeScene(840, 600, Density(1f)) {
+            PixivReaderTheme {
+                AdaptiveNavScaffold(
+                    items, selected.value, { selected.value = it; selections.add(it) },
+                    navBarStyle = BottomNavBarStyle.FLOATING_CAPSULE,
+                ) {}
+            }
+        }
+        // 离屏场景没有原生窗口，按键只在测试内构造。
+        @OptIn(InternalComposeUiApi::class)
+        fun key(key: Key) {
+            scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
+            scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+            scene.render().close()
+        }
+        try {
+            repeat(3) { scene.render().close() }
+            val target = scene.tabs()[2].boundsInRoot.center
+            scene.sendPointerEvent(PointerEventType.Move, target, type = PointerType.Mouse)
+            scene.render().close()
+            assertTrue(selections.isEmpty())
+            scene.sendPointerEvent(PointerEventType.Press, target, type = PointerType.Mouse)
+            scene.sendPointerEvent(PointerEventType.Release, target, type = PointerType.Mouse)
+            scene.render().close()
+            assertEquals(listOf("novel_tab"), selections)
+            scene.sendPointerEvent(PointerEventType.Press, target, type = PointerType.Mouse)
+            val outside = target + Offset(80f, 0f)
+            scene.sendPointerEvent(PointerEventType.Move, outside, type = PointerType.Mouse)
+            scene.sendPointerEvent(PointerEventType.Release, outside, type = PointerType.Mouse)
+            assertEquals(1, selections.size)
+            assertTrue(scene.tabs()[2].config[SemanticsActions.RequestFocus].action!!.invoke())
+            scene.render().close()
+            key(Key.DirectionDown)
+            assertEquals(1, selections.size)
+            key(Key.Enter)
+            key(Key.DirectionUp)
+            key(Key.Spacebar)
+            assertEquals(listOf("novel_tab", "follow_tab", "novel_tab"), selections)
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test fun navigationUsesTheSelectedLocale() = runBlocking(Dispatchers.Swing) {
         val initial = Locale.getDefault()
         try {

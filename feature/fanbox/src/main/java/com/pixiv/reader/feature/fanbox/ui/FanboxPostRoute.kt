@@ -33,7 +33,7 @@ fun FanboxPostRoute(
 
     fun openLink(url: String) = openFanboxLink(context, url, title, onOpenWeb)
 
-    FanboxPostLayout(title, postUrl, onBack, onOpenWeb) { modifier ->
+    FanboxPostLayout(title, postUrl, onBack, onOpenWeb, postLoaded = postState.postOrNull != null) { modifier ->
         FanboxPostContent(
             postState = postState,
             plansState = plansState,

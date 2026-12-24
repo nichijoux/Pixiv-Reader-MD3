@@ -20,11 +20,6 @@ internal fun SeriesHeader(
     isAuthorFollowed: Boolean = false,
     isAuthorFollowing: Boolean = false,
     onToggleFollowAuthor: () -> Unit = {},
-    isWatchlisted: Boolean = false,
-    isWatchlisting: Boolean = false,
-    onToggleWatchlist: () -> Unit = {},
-    downloading: Boolean = false,
-    onDownload: () -> Unit = {},
 ) {
     NovelSeriesHeaderLayout(
         title = detail.title,
@@ -38,11 +33,6 @@ internal fun SeriesHeader(
         isAuthorFollowed = isAuthorFollowed,
         isAuthorFollowing = isAuthorFollowing,
         onToggleFollowAuthor = onToggleFollowAuthor,
-        isWatchlisted = isWatchlisted,
-        isWatchlisting = isWatchlisting,
-        onToggleWatchlist = onToggleWatchlist,
-        downloading = downloading,
-        onDownload = onDownload,
         caption = {
             val caption = detail.caption?.takeIf { it.isNotBlank() }
                 ?: detail.display_text?.takeIf { it.isNotBlank() }

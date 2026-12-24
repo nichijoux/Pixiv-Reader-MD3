@@ -56,6 +56,24 @@ internal fun NovelSeriesScreen(state: BrowseState, onOpenChapter: ((Work) -> Uni
                 error = if (page.error) stringResource(Res.string.load_more_failed_retry) else null,
                 onRetry = { scope.launch { controller.load() } },
                 onLoadMore = { scope.launch { controller.load(true) } },
+                isWatchlisted = watched,
+                isWatchlisting = saving,
+                onToggleWatchlist = {
+                    if (series != null && !saving) {
+                        saving = true
+                        app.runTask {
+                            try {
+                                app.catalog.watch(series.id, true, !watched)
+                                watched = !watched
+                                app.update(series.copy(bookmarked = watched))
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    }
+                },
+                downloading = first == null,
+                onDownload = { download = first?.copy(seriesId = q.id, seriesTitle = title) },
                 header = if (series == null) null else {
                     {
                         val creator = series.creator
@@ -79,24 +97,6 @@ internal fun NovelSeriesScreen(state: BrowseState, onOpenChapter: ((Work) -> Uni
                             isAuthorFollowed = creator.followed,
                             isAuthorFollowing = app.busy("follow:${creator.id}"),
                             onToggleFollowAuthor = { app.follow(creator) },
-                            isWatchlisted = watched,
-                            isWatchlisting = saving,
-                            onToggleWatchlist = {
-                                if (!saving) {
-                                    saving = true
-                                    app.runTask {
-                                        try {
-                                            app.catalog.watch(series.id, true, !watched)
-                                            watched = !watched
-                                            app.update(series.copy(bookmarked = watched))
-                                        } finally {
-                                            saving = false
-                                        }
-                                    }
-                                }
-                            },
-                            downloading = first == null,
-                            onDownload = { download = first?.copy(seriesId = q.id, seriesTitle = title) },
                         )
                     }
                 },

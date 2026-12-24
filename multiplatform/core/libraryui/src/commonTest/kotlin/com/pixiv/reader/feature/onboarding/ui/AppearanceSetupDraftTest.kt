@@ -32,7 +32,6 @@ class AppearanceSetupDraftTest {
             waterfallColumnsPortrait = 3,
         )
         assertTrue(edited.hasChangesComparedTo(initial))
-        // 未触碰的隐藏字段（如平板下隐藏的底栏样式与横屏列数）保持原值不被重置
         assertEquals(BottomNavBarStyle.DOCKED, edited.bottomNavBarStyle)
         assertEquals(0, edited.waterfallColumnsLandscape)
 
@@ -47,8 +46,8 @@ class AppearanceSetupDraftTest {
     }
 
     @Test
-    fun `分步向导恒以语言开场并按设备能力裁剪动态色与底栏步骤`() {
-        val phoneModern = appearanceSetupSteps(showDynamicColor = true, showBottomBar = true)
+    fun `完整向导保留导航样式并仅按设备能力裁剪动态色步骤`() {
+        val modern = appearanceSetupSteps(showDynamicColor = true)
         assertEquals(
             listOf(
                 AppearanceSetupStep.LANGUAGE,
@@ -59,24 +58,19 @@ class AppearanceSetupDraftTest {
                 AppearanceSetupStep.CARD_STYLE,
                 AppearanceSetupStep.WATERFALL_COLUMNS,
             ),
-            phoneModern,
+            modern,
         )
 
-        val tabletModern = appearanceSetupSteps(showDynamicColor = true, showBottomBar = false)
-        assertEquals(AppearanceSetupStep.LANGUAGE, tabletModern.first())
-        assertFalse(AppearanceSetupStep.BOTTOM_NAV_BAR in tabletModern)
-        assertEquals(6, tabletModern.size)
-
-        val tabletLegacy = appearanceSetupSteps(showDynamicColor = false, showBottomBar = false)
-        assertEquals(AppearanceSetupStep.LANGUAGE, tabletLegacy.first())
-        assertEquals(AppearanceSetupStep.WATERFALL_COLUMNS, tabletLegacy.last())
-        assertFalse(AppearanceSetupStep.DYNAMIC_COLOR in tabletLegacy)
-        assertFalse(AppearanceSetupStep.BOTTOM_NAV_BAR in tabletLegacy)
-        assertEquals(5, tabletLegacy.size)
+        val withoutDynamicColor = appearanceSetupSteps(showDynamicColor = false)
+        assertEquals(modern - AppearanceSetupStep.DYNAMIC_COLOR, withoutDynamicColor)
+        assertEquals(AppearanceSetupStep.LANGUAGE, withoutDynamicColor.first())
+        assertEquals(AppearanceSetupStep.WATERFALL_COLUMNS, withoutDynamicColor.last())
+        assertFalse(AppearanceSetupStep.DYNAMIC_COLOR in withoutDynamicColor)
+        assertEquals(AppearanceSetupStep.BOTTOM_NAV_BAR, withoutDynamicColor[3])
+        assertEquals(6, withoutDynamicColor.size)
 
         val startup = appearanceSetupSteps(
             showDynamicColor = true,
-            showBottomBar = true,
             mode = AppearanceSetupMode.STARTUP,
         )
         assertEquals(
@@ -86,11 +80,10 @@ class AppearanceSetupDraftTest {
     }
 
     @Test
-    fun `旋转或折叠增删步骤时页码按步骤身份精确重映射`() {
-        val phoneSteps = appearanceSetupSteps(showDynamicColor = true, showBottomBar = true)
-        val tabletSteps = appearanceSetupSteps(showDynamicColor = true, showBottomBar = false)
+    fun `旧版平板步骤与完整向导按步骤身份重映射`() {
+        val phoneSteps = appearanceSetupSteps(showDynamicColor = true)
+        val tabletSteps = phoneSteps - AppearanceSetupStep.BOTTOM_NAV_BAR
 
-        // 原在 CARD_STYLE（手机下标 5），切平板移除底栏步骤后应映射到平板下标 4（仍是 CARD_STYLE）
         val cardIndexOnTablet = remapStepIndex(
             previousStep = AppearanceSetupStep.CARD_STYLE,
             newSteps = tabletSteps,
@@ -98,7 +91,6 @@ class AppearanceSetupDraftTest {
         )
         assertEquals(AppearanceSetupStep.CARD_STYLE, tabletSteps[cardIndexOnTablet])
 
-        // 原在 BOTTOM_NAV_BAR（手机下标 4），切平板被移除后应顺延到紧邻的 CARD_STYLE
         val removedStepMapped = remapStepIndex(
             previousStep = AppearanceSetupStep.BOTTOM_NAV_BAR,
             newSteps = tabletSteps,
@@ -106,13 +98,15 @@ class AppearanceSetupDraftTest {
         )
         assertEquals(AppearanceSetupStep.CARD_STYLE, tabletSteps[removedStepMapped])
 
-        // 从平板切回手机时，WATERFALL_COLUMNS 从下标 5 映射回下标 6
         val waterfallOnPhone = remapStepIndex(
             previousStep = AppearanceSetupStep.WATERFALL_COLUMNS,
             newSteps = phoneSteps,
             fallbackIndex = 5,
         )
         assertEquals(AppearanceSetupStep.WATERFALL_COLUMNS, phoneSteps[waterfallOnPhone])
+        assertEquals(4, remapStepIndex(AppearanceSetupStep.BOTTOM_NAV_BAR, phoneSteps, 4))
+        assertEquals(3, remapStepIndex(AppearanceSetupStep.BOTTOM_NAV_BAR, appearanceSetupSteps(false), 4))
+        assertEquals(2, remapStepIndex(AppearanceSetupStep.DYNAMIC_COLOR, appearanceSetupSteps(false), 2))
     }
 
     @Test

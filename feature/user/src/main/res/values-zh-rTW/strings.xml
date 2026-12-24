@@ -114,8 +114,8 @@
     <string name="me_color_style">彩色風格</string>
     <string name="me_color_style_desc">圖示與空狀態多彩點綴，關閉則單色</string>
     <string name="me_nav_bar_style">導覽列樣式</string>
-    <string name="me_nav_bar_style_desc">僅手機端生效</string>
-    <string name="me_nav_bar_style_docked">貼邊短列</string>
+    <string name="me_nav_bar_style_desc">寬螢幕使用左側導覽，窄螢幕使用底部導覽</string>
+    <string name="me_nav_bar_style_docked">貼邊列</string>
     <string name="me_nav_bar_style_floating">懸浮膠囊</string>
     <string name="me_language">語言</string>
     <string name="me_language_chinese">簡體中文</string>

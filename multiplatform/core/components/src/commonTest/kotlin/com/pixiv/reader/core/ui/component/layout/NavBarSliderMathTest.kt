@@ -10,11 +10,11 @@ class NavBarSliderMathTest {
 
     @Test
     fun `navBarPointerToIndex 将每项中点精确映射到整数索引`() {
-        assertEquals(0f, navBarPointerToIndex(xPx = 50f, itemWidthPx = 100f), 1e-4f)
-        assertEquals(1f, navBarPointerToIndex(xPx = 150f, itemWidthPx = 100f), 1e-4f)
-        assertEquals(2.5f, navBarPointerToIndex(xPx = 300f, itemWidthPx = 100f), 1e-4f)
-        assertEquals(-0.5f, navBarPointerToIndex(xPx = 0f, itemWidthPx = 100f), 1e-4f)
-        assertEquals(0f, navBarPointerToIndex(xPx = 50f, itemWidthPx = 0f), 1e-4f)
+        assertEquals(0f, navBarPointerToIndex(positionPx = 50f, itemSizePx = 100f), 1e-4f)
+        assertEquals(1f, navBarPointerToIndex(positionPx = 150f, itemSizePx = 100f), 1e-4f)
+        assertEquals(2.5f, navBarPointerToIndex(positionPx = 300f, itemSizePx = 100f), 1e-4f)
+        assertEquals(-0.5f, navBarPointerToIndex(positionPx = 0f, itemSizePx = 100f), 1e-4f)
+        assertEquals(0f, navBarPointerToIndex(positionPx = 50f, itemSizePx = 0f), 1e-4f)
     }
 
     @Test

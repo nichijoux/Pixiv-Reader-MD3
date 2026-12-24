@@ -14,10 +14,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,8 +36,14 @@ import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
+import com.pixiv.reader.core.ui.component.layout.DetailActionOverlay
+import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
+import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
+import com.pixiv.reader.core.ui.component.layout.floatingDetailActionsEnabled
 import com.pixiv.reader.core.ui.component.text.HtmlCaptionText
 import com.pixiv.reader.core.ui.theme.AppShapes
+import com.pixiv.reader.core.ui.theme.SettingAccentAmber
+import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.design.ArtworkImage as PixivImage
@@ -40,11 +51,8 @@ import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
 
-/**
- * 系列头部：首话封面（无则书本图标）+ 标题/作者/话数/追更 + 简介。
- */
 @Composable
-fun MangaSeriesHeader(
+fun MangaSeriesLayout(
     coverUrl: String?,
     title: String,
     caption: String?,
@@ -55,6 +63,54 @@ fun MangaSeriesHeader(
     isWatchlisted: Boolean,
     isWatchlisting: Boolean,
     onToggleWatchlist: () -> Unit,
+    onOpenIllust: (Long) -> Unit,
+    onOpenUser: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (header: @Composable () -> Unit) -> Unit,
+) {
+    val watch = DetailBottomAction(
+        icon = if (isWatchlisted) Icons.Filled.Notifications else Icons.Filled.NotificationsNone,
+        label = stringResource(if (isWatchlisted) Res.string.manga_series_watchlisted else Res.string.manga_series_watchlist),
+        active = isWatchlisted,
+        enabled = !isWatchlisting,
+        accent = SettingAccentAmber,
+        onClick = onToggleWatchlist,
+    )
+    val actions = buildList {
+        add(watch)
+        if (authorId != null && authorId > 0L) {
+            add(
+                DetailBottomAction(
+                    icon = Icons.Filled.Person,
+                    label = stringResource(Res.string.reverse_search_open_author),
+                    accent = SettingAccentBlue,
+                    onClick = { onOpenUser(authorId) },
+                ),
+            )
+        }
+    }
+    DetailActionOverlay(actions, modifier) { bottom ->
+        CompositionLocalProvider(LocalNavBarBottomPadding provides LocalNavBarBottomPadding.current + bottom) {
+            content {
+                MangaSeriesHeader(
+                    coverUrl, title, caption, authorId, authorName, authorAvatarUrl, chapters,
+                    watch, onOpenIllust, onOpenUser,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MangaSeriesHeader(
+    coverUrl: String?,
+    title: String,
+    caption: String?,
+    authorId: Long?,
+    authorName: String,
+    authorAvatarUrl: String?,
+    chapters: Int,
+    watch: DetailBottomAction,
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
 ) {
@@ -122,17 +178,14 @@ fun MangaSeriesHeader(
                     verticalPadding = 5.dp,
                     modifier = Modifier.padding(top = Spacing.sm),
                 )
-                FilledTonalButton(
-                    onClick = onToggleWatchlist,
-                    enabled = !isWatchlisting,
-                    modifier = Modifier.padding(top = Spacing.sm),
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (isWatchlisted) Res.string.manga_series_watchlisted
-                            else Res.string.manga_series_watchlist
-                        ),
-                    )
+                if (!floatingDetailActionsEnabled) {
+                    FilledTonalButton(
+                        onClick = watch.onClick,
+                        enabled = watch.enabled,
+                        modifier = Modifier.padding(top = Spacing.sm),
+                    ) {
+                        Text(watch.label)
+                    }
                 }
             }
         }

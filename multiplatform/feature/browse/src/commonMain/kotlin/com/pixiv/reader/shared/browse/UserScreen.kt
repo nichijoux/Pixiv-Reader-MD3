@@ -64,6 +64,17 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
     }
     val pager = rememberPagerState(pageCount = { UserSection.entries.size })
     val scope = rememberCoroutineScope()
+    val confirmedZeroWorks = user?.counts?.let { it.illustrations == 0 && it.manga == 0 && it.novels == 0 } == true
+    val openBatch = { showBatch = true }
+    val openBookmarks = { app.navigate(Destination.Listing(Query(Feed.BOOKMARKS, id = id))) }
+    val openFollowing = { app.navigate(Destination.Listing(Query(Feed.FOLLOWING_USERS, id = id))) }
+    val actions = userDetailActions(
+        detailOpen = selected != null,
+        confirmedZeroWorks = confirmedZeroWorks,
+        onOpenBookmarks = openBookmarks,
+        onOpenFollowing = openFollowing,
+        onDownload = openBatch,
+    )
     Scaffold(
         topBar = {
             UserPageTopBar(
@@ -72,7 +83,7 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
                 hasUser = user != null,
                 isSelf = self,
                 isLocalBlocked = localBlocked,
-                confirmedZeroWorks = user?.counts?.let { it.illustrations == 0 && it.manga == 0 && it.novels == 0 } == true,
+                confirmedZeroWorks = confirmedZeroWorks,
                 onToggleLocalBlock = {
                     app.runTask {
                         app.changePreferences { settings ->
@@ -80,7 +91,7 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
                         }
                     }
                 },
-                onDownload = { showBatch = true },
+                onDownload = openBatch.takeIf { actions.isEmpty() },
             )
         },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -97,6 +108,7 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
                         user == null -> UserProfileSkeleton()
                         else -> UserSectionLayout(
                             pagerState = pager,
+                            actions = actions,
                             onSelect = { state.choose(it.query(id)) },
                             profile = {
                                 UserProfileRow(
@@ -113,8 +125,8 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
                                 UserProfileDetails(
                                     user = user, formatCount = { app.actions.count(it.toInt()) },
                                     onScrollToSection = { scope.launch { pager.animateScrollToPage(it.ordinal) } },
-                                    onOpenUserBookmarks = { app.navigate(Destination.Listing(Query(Feed.BOOKMARKS, id = id))) },
-                                    onOpenUserFollowing = { app.navigate(Destination.Listing(Query(Feed.FOLLOWING_USERS, id = id))) },
+                                    onOpenUserBookmarks = openBookmarks,
+                                    onOpenUserFollowing = openFollowing,
                                 )
                             },
                         ) { section ->

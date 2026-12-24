@@ -47,7 +47,6 @@ fun NovelActionBar(
     onComments: () -> Unit,
     visible: Boolean = true,
     style: BottomNavBarStyle = LocalBottomNavBarStyle.current,
-    navigationBarInset: Boolean = true,
     modifier: Modifier = Modifier,
     onDownloadLongClick: (() -> Unit)? = null,
 ) {
@@ -116,7 +115,6 @@ fun NovelActionBar(
         actions = actions,
         visible = visible,
         style = style,
-        navigationBarInset = navigationBarInset,
         modifier = modifier,
     )
 }

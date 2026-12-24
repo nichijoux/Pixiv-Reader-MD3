@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.format.formatCount
+import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
 import com.pixiv.reader.core.ui.component.text.CaptionLayout
 import com.pixiv.reader.core.ui.component.text.CaptionTranslateBlock
 
@@ -16,18 +17,11 @@ fun IllustInfoSection(
     strings: IllustDetailStrings,
     onOpenUser: (Long) -> Unit,
     onSearchTag: (String) -> Unit,
-    onOpenViewer: (Int) -> Unit,
     isAuthorFollowed: Boolean,
     isAuthorFollowing: Boolean,
     onToggleFollowAuthor: () -> Unit,
-    isBookmarked: Boolean,
-    isBookmarking: Boolean,
-    onToggleBookmark: () -> Unit,
-    onBookmarkLongClick: (() -> Unit)? = null,
-    onDownload: () -> Unit,
-    onOpenComments: () -> Unit,
+    paneActions: List<DetailBottomAction>,
     expandableIntro: Boolean,
-    showActionRow: Boolean = true,
     onOpenIllust: (Long) -> Unit = {},
     onOpenNovel: (Long) -> Unit = {},
     onOpenBookmarkUsers: (() -> Unit)? = null,
@@ -51,17 +45,10 @@ fun IllustInfoSection(
         strings = strings,
         onOpenUser = onOpenUser,
         onSearchTag = onSearchTag,
-        onOpenViewer = onOpenViewer,
         isAuthorFollowed = isAuthorFollowed,
         isAuthorFollowing = isAuthorFollowing,
         onToggleFollowAuthor = onToggleFollowAuthor,
-        isBookmarked = isBookmarked,
-        isBookmarking = isBookmarking,
-        onToggleBookmark = onToggleBookmark,
-        onBookmarkLongClick = onBookmarkLongClick,
-        onDownload = onDownload,
-        onOpenComments = onOpenComments,
-        showActionRow = showActionRow,
+        paneActions = paneActions,
         onOpenBookmarkUsers = onOpenBookmarkUsers?.takeIf { (illust.total_bookmarks ?: 0) > 0 },
     ) {
         val caption = illust.caption

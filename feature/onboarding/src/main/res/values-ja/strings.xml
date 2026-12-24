@@ -19,7 +19,7 @@
     <string name="tour_home_nav_tag_top">再タップで先頭へ</string>
     <string name="tour_home_nav_tag_scrub">下部バーを横スワイプ</string>
     <string name="tour_rail_toggle_title">サイドナビと2カラムプレビュー</string>
-    <string name="tour_rail_toggle_desc">ここをタップしてサイドバーのタグを開閉し、現在のタブをもう一度タップで先頭へ。タブレットでは作品をタップすると右側の2カラムで詳細とコメントをプレビューできます。</string>
+    <string name="tour_rail_toggle_desc">ここでサイドバーを開閉します。選択中のタブをもう一度押すと先頭に戻ります。フローティングカプセルでは上下にスワイプしてタブを切り替えられます。</string>
     <string name="tour_rail_tag_toggle">折りたたみサイドバー</string>
     <string name="tour_rail_tag_dual">2カラム詳細プレビュー</string>
     <string name="tour_rail_tag_comment">埋め込みコメント欄</string>
@@ -107,9 +107,7 @@
     <string name="appearance_setup_color_accent">カラーアクセント</string>
     <string name="appearance_setup_color_accent_desc">機能ごとに多彩なアイコンを表示</string>
     <string name="appearance_setup_nav_bar_title">ボトムナビゲーションバーのスタイル</string>
-    <string name="appearance_setup_nav_docked">ドッキングバー</string>
     <string name="appearance_setup_nav_docked_desc">定番の画面下部全幅ナビゲーションバー</string>
-    <string name="appearance_setup_nav_floating">フローティングカプセル</string>
     <string name="appearance_setup_nav_floating_desc">軽やかに浮かび、余白をより広く確保</string>
     <string name="appearance_setup_card_title">作品カードのスタイル</string>
     <string name="appearance_setup_card_full">フル情報</string>
@@ -127,6 +125,9 @@
     <string name="appearance_setup_dynamic_subtitle">Pixivブルーまたは壁紙連動のテーマ色を選べます。</string>
     <string name="appearance_setup_color_style_subtitle">統一モノクロまたはセクション別のカラーアクセントを選べます。</string>
     <string name="appearance_setup_nav_bar_subtitle">ドッキングバーとフローティングカプセルを選択できます。</string>
+    <string name="appearance_setup_rail_subtitle">折りたたみ時のスタイルを選びます。メニューボタンでサイドバーを開けます。</string>
+    <string name="appearance_setup_rail_docked_desc">左端にタブを表示</string>
+    <string name="appearance_setup_rail_floating_desc">上下にスワイプしてタブを切り替え</string>
     <string name="appearance_setup_card_subtitle">情報付きと画像のみのカードを選択。一覧でピンチ切替も可能です。</string>
     <string name="appearance_setup_columns_title">ウォーターフォールの列数</string>
     <string name="appearance_setup_columns_subtitle_portrait">縦画面の列数を切り替えて作品密度をリアルタイムに比較できます。横画面の列数は設定で個別に調整できます。</string>
@@ -148,9 +149,4 @@
     <string name="appearance_setup_sample_stats_header">作品データ</string>
     <string name="appearance_setup_sample_stat_likes">ブックマーク</string>
     <string name="appearance_setup_sample_stat_views">閲覧</string>
-    <string name="appearance_setup_tab_home">ホーム</string>
-    <string name="appearance_setup_tab_works">作品</string>
-    <string name="appearance_setup_tab_novel">小説</string>
-    <string name="appearance_setup_tab_follow">フォロー</string>
-    <string name="appearance_setup_tab_me">マイページ</string>
 </resources>

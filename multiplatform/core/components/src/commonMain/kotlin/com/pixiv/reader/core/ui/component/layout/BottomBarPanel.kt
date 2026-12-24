@@ -57,9 +57,9 @@ internal fun rememberBottomBarPanelState(context: Any?, available: Boolean): Bot
 }
 
 @Composable
-internal fun bottomBarHeightPx(height: Dp, navigationBarInset: Boolean = true): Float {
+internal fun bottomBarHeightPx(height: Dp): Float {
     val density = LocalDensity.current
-    val bottomInset = if (navigationBarInset) NavigationBarDefaults.windowInsets.getBottom(density) else 0
+    val bottomInset = NavigationBarDefaults.windowInsets.getBottom(density)
     return with(density) { height.toPx() } + bottomInset
 }
 
@@ -94,12 +94,26 @@ internal fun BottomBarPanelOverlay(
 }
 
 @Composable
+internal fun FloatingBarSurface(modifier: Modifier, content: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = AppShapes.pill,
+        color = scheme.surfaceContainerHigh,
+        shadowElevation = 6.dp,
+        border = BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
+        content = content,
+    )
+}
+
+@Composable
 internal fun FloatingBottomBar(
     action: BottomBarPanelAction?,
     panelState: BottomBarPanelState,
     enabled: Boolean,
     modifier: Modifier = Modifier,
     navInsetModifier: Modifier = Modifier,
+    maxWidth: Dp = FloatingNavMaxWidth,
     barContent: @Composable () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -112,7 +126,7 @@ internal fun FloatingBottomBar(
             .padding(bottom = FloatingNavBottomMargin),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Box(Modifier.widthIn(max = FloatingNavMaxWidth).fillMaxWidth()) {
+        Box(Modifier.widthIn(max = maxWidth).fillMaxWidth()) {
             if (action != null) {
                 BottomBarPanelOverlay(
                     action = action,
@@ -128,15 +142,7 @@ internal fun FloatingBottomBar(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    modifier = Modifier.weight(1f).height(FloatingNavBarHeight),
-                    shape = AppShapes.pill,
-                    color = scheme.surfaceContainerHigh,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(0.5.dp, outline),
-                ) {
-                    barContent()
-                }
+                FloatingBarSurface(Modifier.weight(1f).height(FloatingNavBarHeight), barContent)
                 if (action != null) {
                     val label = stringResource(action.labelRes)
                     ExpandablePanelTriggerButton(

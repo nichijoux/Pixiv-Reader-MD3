@@ -18,8 +18,14 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -48,17 +54,29 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
@@ -66,6 +84,7 @@ import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.svenjacobs.reveal.RevealShape
+import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.LocalColorStyleEnabled
 import com.pixiv.reader.core.ui.theme.resolveAccent
 import kotlin.math.abs
@@ -122,8 +141,8 @@ private const val NAV_BAR_FLING_VELOCITY_THRESHOLD = 1.8f
 private const val NAV_BAR_MAX_FLING_VELOCITY = 12f
 private const val NAV_BAR_GRAB_RADIUS = 0.6f
 
-internal fun navBarPointerToIndex(xPx: Float, itemWidthPx: Float): Float =
-    if (itemWidthPx <= 0f) 0f else (xPx / itemWidthPx) - 0.5f
+internal fun navBarPointerToIndex(positionPx: Float, itemSizePx: Float): Float =
+    if (itemSizePx <= 0f) 0f else (positionPx / itemSizePx) - 0.5f
 
 internal fun applyNavBarRubberBand(
     rawIndex: Float,
@@ -260,7 +279,8 @@ private fun rememberNavBarScrubModifier(
     sliderState: NavBarSliderState,
     items: List<AdaptiveNavItem>,
     selectedIndex: Int,
-    itemWidthPx: Float,
+    vertical: Boolean,
+    scrubEnabled: Boolean,
     spatialSpec: AnimationSpec<Float>,
     onSelect: (String) -> Unit,
     haptic: (PixivHaptics.HapticCue) -> Unit,
@@ -268,19 +288,23 @@ private fun rememberNavBarScrubModifier(
     val scope = rememberCoroutineScope()
     val currentItems by rememberUpdatedState(items)
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
-    val currentItemWidthPx by rememberUpdatedState(itemWidthPx)
+    val canScrub by rememberUpdatedState(scrubEnabled)
     val currentSpatialSpec by rememberUpdatedState(spatialSpec)
     val currentOnSelect by rememberUpdatedState(onSelect)
     val currentHaptic by rememberUpdatedState(haptic)
 
-    // 统一在容器层分流点按与横向拖拽：避免子项 clickable 在横滑后仍收到未消费 Up 误触发回顶
-    return Modifier.pointerInput(sliderState) {
+    // 点按与拖拽由同一手势处理，避免拖动结束时子项收到抬起事件而误触发回顶。
+    return Modifier.pointerInput(sliderState, vertical) {
+        fun Offset.mainAxis() = if (vertical) y else x
+        fun Offset.crossAxis() = if (vertical) x else y
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            val widthPx = currentItemWidthPx
+            if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
             val navItems = currentItems
             val count = navItems.size
-            if (widthPx <= 0f || count == 0) return@awaitEachGesture
+            if (count == 0) return@awaitEachGesture
+            val itemSizePx = (if (vertical) size.height else size.width).toFloat() / count
+            if (itemSizePx <= 0f) return@awaitEachGesture
 
             val touchSlop = viewConfiguration.touchSlop
             val velocityTracker = VelocityTracker()
@@ -288,8 +312,7 @@ private fun rememberNavBarScrubModifier(
 
             var dragged = false
             var cancelled = false
-            var totalDx = 0f
-            var totalDy = 0f
+            var travel = Offset.Zero
             var grabOffset = 0f
             var latestPos = sliderState.position.value
             var lastUpPos = down.position
@@ -297,7 +320,7 @@ private fun rememberNavBarScrubModifier(
             while (true) {
                 val event = awaitPointerEvent()
                 val change = event.changes.firstOrNull { it.id == down.id }
-                if (change == null || change.isConsumed) {
+                if (change == null || change.isConsumed || currentItems.size != count) {
                     cancelled = true
                     break
                 }
@@ -306,15 +329,15 @@ private fun rememberNavBarScrubModifier(
                     if (dragged) change.consume()
                     break
                 }
-                val delta = change.positionChange()
-                totalDx += delta.x
-                totalDy += delta.y
+                travel += change.positionChange()
                 velocityTracker.addPointerInputChange(change)
 
                 if (!dragged) {
-                    if (count > 1 && abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy)) {
+                    val main = abs(travel.mainAxis())
+                    val cross = abs(travel.crossAxis())
+                    if (count > 1 && canScrub && main > touchSlop && main > cross) {
                         dragged = true
-                        val downIndex = navBarPointerToIndex(down.position.x, widthPx)
+                        val downIndex = navBarPointerToIndex(down.position.mainAxis(), itemSizePx)
                         val currentPos = sliderState.position.value
                         // 落在滑块附近保留锚点实现零跳变抓拖，落在其他项直接跟指滑动
                         grabOffset = if (abs(downIndex - currentPos) <= NAV_BAR_GRAB_RADIUS) {
@@ -324,20 +347,15 @@ private fun rememberNavBarScrubModifier(
                         }
                         sliderState.lastHapticIndex = currentSelectedIndex.coerceIn(0, count - 1)
                         sliderState.isDragging = true
-                        latestPos = applyNavBarRubberBand(
-                            rawIndex = navBarPointerToIndex(change.position.x, widthPx) + grabOffset,
-                            maxIndex = count - 1,
-                        )
-                        sliderState.snapTo(scope, latestPos)
-                        change.consume()
-                    } else if (abs(totalDy) > touchSlop) {
+                    } else if (cross > touchSlop || main > touchSlop) {
                         cancelled = true
                         break
                     }
-                } else {
+                }
+                if (dragged) {
                     change.consume()
                     latestPos = applyNavBarRubberBand(
-                        rawIndex = navBarPointerToIndex(change.position.x, widthPx) + grabOffset,
+                        rawIndex = navBarPointerToIndex(change.position.mainAxis(), itemSizePx) + grabOffset,
                         maxIndex = count - 1,
                     )
                     sliderState.snapTo(scope, latestPos)
@@ -350,7 +368,8 @@ private fun rememberNavBarScrubModifier(
                     val fallback = currentSelectedIndex.coerceIn(0, count - 1).toFloat()
                     sliderState.animateTo(scope, fallback, currentSpatialSpec)
                 } else {
-                    val rawVelocity = velocityTracker.calculateVelocity().x / widthPx
+                    val velocity = velocityTracker.calculateVelocity()
+                    val rawVelocity = (if (vertical) velocity.y else velocity.x) / itemSizePx
                     val targetIndex = resolveNavBarSnapIndex(
                         currentIndex = latestPos,
                         velocityItemsPerSec = rawVelocity,
@@ -380,7 +399,7 @@ private fun rememberNavBarScrubModifier(
                 val insideBar = lastUpPos.x in 0f..size.width.toFloat() &&
                     lastUpPos.y in 0f..size.height.toFloat()
                 if (insideBar) {
-                    val tappedIndex = (lastUpPos.x / widthPx).toInt().coerceIn(0, count - 1)
+                    val tappedIndex = (lastUpPos.mainAxis() / itemSizePx).toInt().coerceIn(0, count - 1)
                     // 重复点当前页签只做回顶，不响触觉
                     if (tappedIndex != currentSelectedIndex) {
                         currentHaptic(PixivHaptics.HapticCue.SELECT)
@@ -531,7 +550,10 @@ internal fun NavBarSliderTrack(
     haptic: (PixivHaptics.HapticCue) -> Unit,
     floating: Boolean,
     modifier: Modifier = Modifier,
+    vertical: Boolean = false,
+    scrubEnabled: Boolean = true,
 ) {
+    if (items.isEmpty()) return
     val colorScheme = MaterialTheme.colorScheme
     val colorStyle = LocalColorStyleEnabled.current
     val selectedIndex = items.indexOfFirst { it.route == selectedRoute }
@@ -553,10 +575,11 @@ internal fun NavBarSliderTrack(
     val indicatorColors = rememberNavIndicatorColors(items, colorStyle)
 
     BoxWithConstraints(modifier = modifier) {
-        val itemWidth = maxWidth / items.size
-        val itemWidthPx = with(density) { itemWidth.toPx() }
+        val itemWidth = if (vertical) maxWidth else maxWidth / items.size
+        val itemHeight = if (vertical) maxHeight / items.size else maxHeight
+        val itemSizePx = with(density) { (if (vertical) itemHeight else itemWidth).toPx() }
         val indicatorWidth = if (floating) itemWidth else NavIndicatorWidth
-        val indicatorHeight = if (floating) maxHeight else NavIndicatorHeight
+        val indicatorHeight = if (floating) itemHeight else NavIndicatorHeight
         val baseOffsetPx = if (floating) 0f else with(density) { ((itemWidth - indicatorWidth) / 2).toPx() }
         val dragScaleX = if (floating) 0.05f else 0.08f
         val dragScaleY = if (floating) 0.03f else 0.06f
@@ -564,7 +587,8 @@ internal fun NavBarSliderTrack(
             sliderState = sliderState,
             items = items,
             selectedIndex = selectedIndex,
-            itemWidthPx = itemWidthPx,
+            vertical = vertical,
+            scrubEnabled = scrubEnabled,
             spatialSpec = spatialSpec,
             onSelect = onSelect,
             haptic = haptic,
@@ -577,23 +601,29 @@ internal fun NavBarSliderTrack(
                         .then(if (floating) Modifier else Modifier.padding(top = NavIndicatorTopPadding))
                         .size(width = indicatorWidth, height = indicatorHeight)
                         .graphicsLayer {
-                            translationX = baseOffsetPx + sliderState.position.value * itemWidthPx
+                            val offset = sliderState.position.value * itemSizePx
+                            translationX = if (vertical) 0f else baseOffsetPx + offset
+                            translationY = if (vertical) offset else 0f
                             val scaleProgress = dragScaleProgress.value
-                            scaleX = 1f + dragScaleX * scaleProgress
-                            scaleY = 1f + dragScaleY * scaleProgress
+                            scaleX = 1f + (if (vertical) dragScaleY else dragScaleX) * scaleProgress
+                            scaleY = 1f + (if (vertical) dragScaleX else dragScaleY) * scaleProgress
                         }
                         .drawBehind {
                             val color = interpolateNavIndicatorColor(sliderState.position.value, indicatorColors)
-                            val radius = size.height / 2f
+                            val radius = size.minDimension / 2f
                             drawRoundRect(color = color, cornerRadius = CornerRadius(radius, radius))
                         },
                 )
             }
 
-            Row(modifier = if (floating) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
+            val tabs: @Composable (Modifier) -> Unit = { itemModifier ->
                 items.forEachIndexed { index, item ->
                     val semanticSelected = item.route == selectedRoute
                     val visualSelected = index == highlightedIndex
+                    val activate = {
+                        if (!semanticSelected) haptic(PixivHaptics.HapticCue.SELECT)
+                        onSelect(item.route)
+                    }
                     val selectedIconTint: Color
                     val selectedLabelTint: Color
                     if (colorStyle) {
@@ -615,16 +645,14 @@ internal fun NavBarSliderTrack(
                         )
                     } ?: Modifier
                     Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(if (floating) Modifier.fillMaxHeight() else Modifier.height(NavBarHeight))
+                        modifier = itemModifier
                             .then(tourModifier)
+                            .then(if (vertical) railTabInput(activate) else Modifier)
                             .semantics(mergeDescendants = true) {
                                 selected = semanticSelected
                                 role = Role.Tab
                                 onClick {
-                                    if (!semanticSelected) haptic(PixivHaptics.HapticCue.SELECT)
-                                    onSelect(item.route)
+                                    activate()
                                     true
                                 }
                             }
@@ -652,8 +680,47 @@ internal fun NavBarSliderTrack(
                     }
                 }
             }
+            if (vertical) {
+                Column(Modifier.fillMaxSize()) {
+                    tabs(Modifier.weight(1f).fillMaxWidth())
+                }
+            } else {
+                Row(if (floating) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
+                    tabs(Modifier.weight(1f).then(if (floating) Modifier.fillMaxHeight() else Modifier.height(NavBarHeight)))
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun railTabInput(activate: () -> Unit): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val focused by source.collectIsFocusedAsState()
+    val focus = LocalFocusManager.current
+    val scheme = MaterialTheme.colorScheme
+    return Modifier
+        .pointerHoverIcon(PointerIcon.Hand)
+        .hoverable(source)
+        .onKeyEvent { event ->
+            when (event.key) {
+                Key.DirectionUp, Key.DirectionDown -> {
+                    if (event.type == KeyEventType.KeyDown) {
+                        focus.moveFocus(if (event.key == Key.DirectionUp) FocusDirection.Up else FocusDirection.Down)
+                    }
+                    true
+                }
+                Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.DirectionCenter -> {
+                    if (event.type == KeyEventType.KeyUp) activate()
+                    true
+                }
+                else -> false
+            }
+        }
+        .focusable(interactionSource = source)
+        .then(if (hovered) Modifier.background(scheme.onSurface.copy(alpha = 0.08f), AppShapes.pill) else Modifier)
+        .then(if (focused) Modifier.border(2.dp, scheme.primary, AppShapes.pill) else Modifier)
 }
 
 internal val FloatingNavBarHeight = 64.dp

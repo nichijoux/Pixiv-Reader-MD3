@@ -114,7 +114,7 @@
     <string name="me_color_style">Colorful style</string>
     <string name="me_color_style_desc">Multi-color icons &amp; empty states; off for monochrome</string>
     <string name="me_nav_bar_style">Navigation bar</string>
-    <string name="me_nav_bar_style_desc">Phones only</string>
+    <string name="me_nav_bar_style_desc">Navigation appears on the left in wide windows and at the bottom in narrow ones.</string>
     <string name="me_nav_bar_style_docked">Docked</string>
     <string name="me_nav_bar_style_floating">Floating pill</string>
     <string name="me_font_scale">Font size</string>

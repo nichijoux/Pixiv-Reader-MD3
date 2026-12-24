@@ -14,6 +14,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.ModeComment
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -26,12 +28,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.ui.component.card.StatMetricItem
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.input.FollowPillButton
 import com.pixiv.reader.core.ui.component.input.VerticalActionButton
+import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
+import com.pixiv.reader.core.ui.component.layout.floatingDetailActionsEnabled
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -41,6 +46,8 @@ import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.extendedColors
+import com.pixiv.reader.shared.design.localizedString as stringResource
+import com.pixiv.reader.shared.resources.*
 
 @Composable
 fun IllustInfoLayout(
@@ -56,17 +63,10 @@ fun IllustInfoLayout(
     strings: IllustDetailStrings,
     onOpenUser: (Long) -> Unit,
     onSearchTag: (String) -> Unit,
-    onOpenViewer: (Int) -> Unit,
     isAuthorFollowed: Boolean,
     isAuthorFollowing: Boolean,
     onToggleFollowAuthor: () -> Unit,
-    isBookmarked: Boolean,
-    isBookmarking: Boolean,
-    onToggleBookmark: () -> Unit,
-    onBookmarkLongClick: (() -> Unit)? = null,
-    onDownload: () -> Unit,
-    onOpenComments: () -> Unit,
-    showActionRow: Boolean = true,
+    paneActions: List<DetailBottomAction>,
     onOpenBookmarkUsers: (() -> Unit)? = null,
     caption: @Composable () -> Unit,
 ) {
@@ -137,18 +137,27 @@ fun IllustInfoLayout(
             )
         }
         DetailTags(illustId, allTags, strings.collapse, onSearchTag, Modifier.padding(top = Spacing.mdPlus))
-        if (showActionRow) {
-            ActionButtonsRow(
-                illustId = illustId,
-                isBookmarked = isBookmarked,
-                isBookmarking = isBookmarking,
-                onToggleBookmark = onToggleBookmark,
-                onBookmarkLongClick = onBookmarkLongClick,
-                onOpenViewer = { onOpenViewer(0) },
-                onDownload = onDownload,
-                onOpenComments = onOpenComments,
-                strings = strings,
-            )
+        if (!floatingDetailActionsEnabled && paneActions.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = Spacing.lg),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
+            ) {
+                paneActions.forEach { action ->
+                    val target = action.tourTarget?.let { Modifier.appTourTarget(it) } ?: Modifier
+                    VerticalActionButton(
+                        icon = action.icon,
+                        label = action.label,
+                        active = action.active,
+                        enabled = action.enabled,
+                        onClick = action.onClick,
+                        onLongClick = action.onLongClick,
+                        modifier = Modifier.weight(1f),
+                        activeIconTint = action.activeIconTint,
+                        accent = action.accent,
+                        iconModifier = target.then(action.iconModifier),
+                    )
+                }
+            }
         }
         caption()
     }
@@ -156,67 +165,82 @@ fun IllustInfoLayout(
 }
 
 @Composable
-private fun ActionButtonsRow(
-    illustId: Long,
+fun illustDetailActions(
     isBookmarked: Boolean,
     isBookmarking: Boolean,
+    isPrivateBookmark: Boolean,
+    favoriteScale: Float,
+    seriesWatchlistState: ToggleUiState,
+    onToggleWatchlist: (() -> Unit)?,
     onToggleBookmark: () -> Unit,
-    onBookmarkLongClick: (() -> Unit)? = null,
-    onOpenViewer: () -> Unit,
+    onBookmarkLongClick: (() -> Unit)?,
+    onFullscreen: () -> Unit,
     onDownload: () -> Unit,
     onOpenComments: () -> Unit,
-    strings: IllustDetailStrings,
-) {
-    val favoriteBounceScale = rememberFavoriteBounceScale(illustId, isBookmarked)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = Spacing.lg),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-    ) {
-        VerticalActionButton(
-            icon = if (isBookmarked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-            label = if (isBookmarked) strings.bookmarked else strings.bookmark,
-            active = isBookmarked,
-            enabled = !isBookmarking,
-            onClick = onToggleBookmark,
-            onLongClick = onBookmarkLongClick,
-            modifier = Modifier.weight(1f),
-            activeIconTint = MaterialTheme.extendedColors.favorite,
-            accent = MaterialTheme.extendedColors.favorite,
-            iconModifier = Modifier.appTourTarget(AppTourTarget.ILLUST_ACTION_BOOKMARK).graphicsLayer {
-                scaleX = favoriteBounceScale
-                scaleY = favoriteBounceScale
-            },
+    paneStrings: IllustDetailStrings? = null,
+): List<DetailBottomAction> {
+    val inline = paneStrings != null && !floatingDetailActionsEnabled
+    val favorite = MaterialTheme.extendedColors.favorite
+    val bookmark = DetailBottomAction(
+        icon = if (isBookmarked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+        label = when {
+            isBookmarked && isPrivateBookmark -> stringResource(Res.string.bookmark_private_cd)
+            isBookmarked -> paneStrings?.bookmarked ?: stringResource(Res.string.illust_bookmarked)
+            else -> paneStrings?.bookmark ?: stringResource(Res.string.illust_menu_bookmark)
+        },
+        active = isBookmarked,
+        enabled = !isBookmarking,
+        accent = favorite,
+        activeIconTint = favorite,
+        iconModifier = Modifier.graphicsLayer {
+            scaleX = favoriteScale
+            scaleY = favoriteScale
+        },
+        tourTarget = AppTourTarget.ILLUST_ACTION_BOOKMARK,
+        onLongClick = onBookmarkLongClick,
+        onClick = onToggleBookmark,
+    )
+    val fullscreen = DetailBottomAction(
+        icon = Icons.Filled.Fullscreen,
+        label = paneStrings?.fullscreen ?: stringResource(Res.string.illust_action_fullscreen),
+        accent = SettingAccentViolet,
+        tourTarget = AppTourTarget.ILLUST_ACTION_FULLSCREEN,
+        onClick = onFullscreen,
+    )
+    return buildList {
+        if (inline) add(bookmark)
+        add(fullscreen)
+        if (!inline) add(bookmark)
+        if (!inline && onToggleWatchlist != null) {
+            add(
+                DetailBottomAction(
+                    icon = if (seriesWatchlistState.isOn) Icons.Filled.Notifications else Icons.Filled.NotificationsNone,
+                    label = stringResource(
+                        if (seriesWatchlistState.isOn) Res.string.illust_watchlisted else Res.string.illust_watchlist,
+                    ),
+                    active = seriesWatchlistState.isOn,
+                    enabled = !seriesWatchlistState.inFlight,
+                    accent = SettingAccentAmber,
+                    onClick = onToggleWatchlist,
+                ),
+            )
+        }
+        add(
+            DetailBottomAction(
+                icon = Icons.Filled.Download,
+                label = paneStrings?.download ?: stringResource(Res.string.illust_cd_download),
+                accent = SettingAccentBlue,
+                tourTarget = AppTourTarget.ILLUST_ACTION_DOWNLOAD,
+                onClick = onDownload,
+            ),
         )
-        VerticalActionButton(
-            icon = Icons.Filled.Fullscreen,
-            iconModifier = Modifier.appTourTarget(AppTourTarget.ILLUST_ACTION_FULLSCREEN),
-            label = strings.fullscreen,
-            active = false,
-            enabled = true,
-            onClick = onOpenViewer,
-            modifier = Modifier.weight(1f),
-            accent = SettingAccentViolet,
-        )
-        VerticalActionButton(
-            icon = Icons.Filled.Download,
-            iconModifier = Modifier.appTourTarget(AppTourTarget.ILLUST_ACTION_DOWNLOAD),
-            label = strings.download,
-            active = false,
-            enabled = true,
-            onClick = onDownload,
-            modifier = Modifier.weight(1f),
-            accent = SettingAccentBlue,
-        )
-        VerticalActionButton(
-            icon = Icons.Filled.ModeComment,
-            label = strings.comments,
-            active = false,
-            enabled = true,
-            onClick = onOpenComments,
-            modifier = Modifier.weight(1f),
-            accent = SettingAccentTeal,
+        add(
+            DetailBottomAction(
+                icon = Icons.Filled.ModeComment,
+                label = paneStrings?.comments ?: stringResource(Res.string.illust_cd_comments),
+                accent = SettingAccentTeal,
+                onClick = onOpenComments,
+            ),
         )
     }
 }

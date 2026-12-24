@@ -216,8 +216,7 @@ fun IllustDetailRoute(
                         onDownload = viewModel::download,
                         onOpenComments = { onOpenComments(activeIllust?.id ?: routeIllustId) },
                         expandableIntro = !twoPane,
-                        // 详情页操作走底部覆盖栏，标签下不再重复
-                        showActionRow = false,
+                        showPaneActions = false,
                         modifier = Modifier.fillMaxSize(),
                         seed = pageSeed,
                         heroIllustId = routeIllustId.takeIf { it > 0L },

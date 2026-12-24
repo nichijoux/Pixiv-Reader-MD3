@@ -306,6 +306,9 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             onVolumeKeyPaging = null,
             remoteActions = offline == null && work.isImage && work.id > 0,
             canWallpaper = offline == null && artwork.canSetWallpaper && visible.image(true) != null,
+            onOpenOnline = if (offline != null && work.isImage && work.id > 0) ({
+                app.navigate(Destination.Detail(work))
+            }) else null,
             preview = { page ->
                 PixivImage(pages[first + page].image(false), Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
                     downloaded = offline?.let { DownloadPage(it.key, first + page) })

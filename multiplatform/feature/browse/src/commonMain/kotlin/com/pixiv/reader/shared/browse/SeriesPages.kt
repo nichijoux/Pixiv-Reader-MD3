@@ -7,7 +7,7 @@ import com.pixiv.reader.core.ui.component.card.SeriesCardData
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.core.ui.component.layout.AdaptiveBackPage
-import com.pixiv.reader.feature.manga.MangaSeriesHeader
+import com.pixiv.reader.feature.manga.MangaSeriesLayout
 import com.pixiv.reader.feature.manga.MangaSeriesScaffold
 import com.pixiv.reader.feature.novel.ui.NovelWatchlistFeed
 import com.pixiv.reader.feature.watchlist.WatchlistLayout
@@ -127,11 +127,15 @@ internal fun MangaSeriesScreen(state: BrowseState) {
 }
 
 @Composable
-internal fun MangaHeader(series: Work, first: Work?) {
+internal fun MangaSeriesContent(
+    series: Work,
+    first: Work?,
+    grid: @Composable (header: @Composable () -> Unit) -> Unit,
+) {
     val app = LocalApp.current
     var watched by remember(series.id, series.bookmarked) { mutableStateOf(series.bookmarked) }
     var busy by remember(series.id) { mutableStateOf(false) }
-    MangaSeriesHeader(
+    MangaSeriesLayout(
         coverUrl = first?.cover, title = series.title, caption = series.captionHtml ?: series.caption,
         authorId = series.creator.id.takeIf { it > 0 } ?: first?.creator?.id,
         authorName = series.creator.name, authorAvatarUrl = series.creator.avatar,
@@ -152,5 +156,6 @@ internal fun MangaHeader(series: Work, first: Work?) {
         },
         onOpenIllust = { app.openDetail(it, Kind.ILLUST) },
         onOpenUser = { app.openDetail(it, Kind.USER) },
+        content = grid,
     )
 }

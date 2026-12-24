@@ -132,6 +132,17 @@ fun UserRoute(
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
+    val confirmedZeroWorks = profile?.let { p ->
+        p.total_illusts == 0 && p.total_manga == 0 && p.total_novels == 0
+    } == true
+    val openBatch = { showBatchSheet = true }
+    val actions = userDetailActions(
+        detailOpen = selectedPaneId != null,
+        confirmedZeroWorks = confirmedZeroWorks,
+        onOpenBookmarks = onOpenUserBookmarks,
+        onOpenFollowing = onOpenUserFollowing,
+        onDownload = openBatch,
+    )
     ListDetailScaffold(
         selected = selectedPaneId,
         onClose = closePane,
@@ -143,11 +154,9 @@ fun UserRoute(
                 hasUser = user != null,
                 isSelf = viewModel.isSelf,
                 isLocalBlocked = isLocalBlocked,
-                confirmedZeroWorks = profile?.let { p ->
-                    p.total_illusts == 0 && p.total_manga == 0 && p.total_novels == 0
-                } == true,
+                confirmedZeroWorks = confirmedZeroWorks,
                 onToggleLocalBlock = viewModel::toggleLocalBlock,
-                onDownload = { showBatchSheet = true },
+                onDownload = openBatch.takeIf { actions.isEmpty() },
             )
         },
         snackbarHost = {
@@ -165,6 +174,7 @@ fun UserRoute(
                     val detail = checkNotNull(user)
                     UserSectionLayout(
                         pagerState = pagerState,
+                        actions = actions,
                         onSelect = viewModel::selectSection,
                         profile = {
                             UserHeaderProfileRow(
