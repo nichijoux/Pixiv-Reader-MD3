@@ -19,6 +19,7 @@ import com.pixiv.reader.shared.design.LocalTabletFonts
 import com.pixiv.reader.shared.design.TabletFonts
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.FontMgr
+import org.tukaani.xz.SingleXZInputStream
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -31,9 +32,15 @@ internal object TabletTypefaces {
     )
 
     private val collection by lazy {
-        val bytes = checkNotNull(javaClass.getResourceAsStream("/fonts/NotoSansCJK-wght-400-900.otf.ttc"))
-            .use { it.readBytes() }
-        Data.makeFromBytes(bytes)
+        val resource = checkNotNull(javaClass.getResourceAsStream("/fonts/NotoSansCJK-wght-400-900.otf.ttc.xz"))
+        resource.use {
+            SingleXZInputStream(it.buffered()).use { input ->
+                // 一次分配，避免解码时反复扩容和复制整个字体集。
+                val bytes = ByteArray(32_355_424)
+                check(input.readNBytes(bytes, 0, bytes.size) == bytes.size && input.read() == -1)
+                Data.makeFromBytes(bytes)
+            }
+        }
     }
     private val faces = ConcurrentHashMap<Int, org.jetbrains.skia.Typeface>()
     private val families = ConcurrentHashMap<Pair<Int, Int>, FontFamily>()
@@ -69,7 +76,7 @@ internal fun ProvideTabletFonts(locale: Locale = Locale.getDefault(), content: @
         TabletFonts(locale.toLanguageTag(), TabletTypefaces.latin, TabletTypefaces.rasterization, TabletTypefaces::cjk)
     }
     val readerFallback = remember(fonts) {
-        if (java.awt.Font("Dialog", java.awt.Font.PLAIN, 14).canDisplayUpTo("中文あいう") < 0) null
+        if (java.awt.Font("Dialog", java.awt.Font.PLAIN, 14).canDisplayUpTo("简体龙繁體龍臺灣漢字あア「。」髙吉𠮷") < 0) null
         else fonts.cjk(fonts.language, FontWeight.Normal)
     }
     CompositionLocalProvider(LocalTabletFonts provides fonts, LocalCjkFallback provides readerFallback, content = content)

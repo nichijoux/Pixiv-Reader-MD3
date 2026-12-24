@@ -45,19 +45,26 @@ val LocalTabletFonts = staticCompositionLocalOf<TabletFonts?> { null }
 private fun Char.eastAsian() = this in '\u2e80'..'\u31ff' || this in '\u3400'..'\u9fff' ||
     this in '\uac00'..'\ud7a3' || this in '\uf900'..'\ufaff' || this in '\uff01'..'\uffef'
 
-private fun AnnotatedString.withCjk(family: FontFamily): AnnotatedString = buildAnnotatedString {
+// 扩展 B 及后续汉字和兼容补充区使用代理对，样式边界必须落在完整码点之间。
+private fun String.cjkLength(index: Int): Int = when {
+    this[index].eastAsian() -> 1
+    this[index] !in '\uD840'..'\uD88F' || getOrNull(index + 1)?.isLowSurrogate() != true -> 0
+    else -> 2
+}
+
+internal fun AnnotatedString.withCjk(family: FontFamily): AnnotatedString = buildAnnotatedString {
     val source = this@withCjk
     append(source)
     val span = SpanStyle(fontFamily = family)
     var index = 0
     while (index < source.length) {
-        if (!source[index].eastAsian()) {
-            index++
-            continue
+        val start = index
+        while (index < source.length) {
+            val next = source.text.cjkLength(index)
+            if (next == 0) break
+            index += next
         }
-        val start = index++
-        while (index < source.length && source[index].eastAsian()) index++
-        addStyle(span, start, index)
+        if (index > start) addStyle(span, start, index) else index++
     }
 }
 
@@ -144,7 +151,7 @@ fun TabletText(
     val size = if (fontSize.isSpecified) fontSize else style.fontSize
     val weight = fontWeight ?: style.fontWeight ?: FontWeight.Normal
     val language = LocalPreviewLanguage.current ?: fonts?.language
-    val cjk = useTablet && remember(text.text) { text.text.any { it.eastAsian() } }
+    val cjk = useTablet && remember(text.text) { text.text.indices.any { text.text.cjkLength(it) > 0 } }
     val value = if (cjk && language != null) {
         remember(text, fonts, language, weight) { text.withCjk(fonts.cjk(language, weight)) }
     } else text

@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -92,6 +93,9 @@ private fun launchReader(argument: String, root: Path, smoke: Boolean) {
         val systemLocale = Locale.getDefault()
         val messages = events.receiveAsFlow()
         val jobs = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val fonts = jobs.async(Dispatchers.Default) {
+            TabletTypefaces.cjk(systemLocale.toLanguageTag(), FontWeight.Normal)
+        }
         var startupVerified = !smoke
         try {
             application(exitProcessOnExit = false) {
@@ -129,7 +133,13 @@ private fun launchReader(argument: String, root: Path, smoke: Boolean) {
                     val auth by network.state.collectAsState()
                     val navigation = remember(auth.generation) { ReaderNavigation(auth.active != null) }
                     val ready = state as? DesktopSession.Status.Ready
-                    if (ready != null && ready.generation == auth.generation) {
+                    val fontsReady by produceState(false) {
+                        fonts.await()
+                        value = true
+                    }
+                    if (!fontsReady) {
+                        Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+                    } else if (ready != null && ready.generation == auth.generation) {
                         val services = ready.services
                         val prefs by services.library.preferences.collectAsState()
                         val language = prefs.language
@@ -152,7 +162,7 @@ private fun launchReader(argument: String, root: Path, smoke: Boolean) {
                             }
                         }
                     }
-                    if (smoke) LaunchedEffect(state) {
+                    if (smoke && fontsReady) LaunchedEffect(state) {
                         if (state is DesktopSession.Status.Ready) {
                             delay(1800)
                             check(window.isShowing && window.width > 0 && window.height > 0)

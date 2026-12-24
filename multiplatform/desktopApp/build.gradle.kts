@@ -1,3 +1,4 @@
+import java.util.zip.ZipFile
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
@@ -22,6 +23,7 @@ kotlin {
     sourceSets.main { kotlin.srcDir(jvmHelpers) }
     sourceSets.test { kotlin.srcDir(tabletSamples) }
 }
+val fontTools = sourceSets.create("fontTools")
 dependencies {
     implementation(project(":sharedApp"))
     implementation(project(":core:design"))
@@ -31,13 +33,31 @@ dependencies {
     implementation(project(":core:download"))
     implementation(compose.desktop.currentOs)
     implementation("net.java.dev.jna:jna-platform:5.19.1")
+    val xz = "org.tukaani:xz:1.10"
+    implementation(xz)
+    add(fontTools.implementationConfigurationName, xz)
+    // 模块的 Compose 编译插件也会检查工具源集，压缩时无需加载 Compose。
+    add(fontTools.compileOnlyConfigurationName, "org.jetbrains.compose.runtime:runtime:${libs.versions.composeMultiplatform.get()}")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:${libs.versions.coroutines.get()}")
     testImplementation(libs.junit)
     testImplementation(project(":feature:library"))
     testImplementation(project(":core:browseui"))
 }
 
+val cjkFile = "fonts/NotoSansCJK-wght-400-900.otf.ttc"
+val compressedFonts = layout.buildDirectory.dir("generated/compressedFonts")
+val compressFonts = tasks.register<JavaExec>("compressFonts") {
+    val source = file("src/main/resources/$cjkFile")
+    val target = compressedFonts.get().file("$cjkFile.xz").asFile
+    inputs.file(source)
+    outputs.file(target)
+    classpath = fontTools.runtimeClasspath
+    mainClass.set("com.pixiv.reader.desktop.CompressFonts")
+    args(source, target)
+}
+sourceSets.main { resources.exclude(cjkFile) }
 tasks.processResources {
+    from(compressFonts) { into("fonts") }
     from(rootProject.files("../changelogs/history.json", "../CHANGELOG.md")) { into("release") }
     from(rootProject.file("../docs/assets/favicon.svg")) { rename { "pixiv-reader.svg" } }
 }
@@ -112,6 +132,54 @@ val linuxGnu = desktopOS.startsWith("Linux") && File(System.getProperty("java.ho
     it.isFile && "LIBC=\"gnu\"" in it.readLines()
 }
 if (desktopArch == "x64" && (desktopOS.startsWith("Windows") || linuxGnu)) {
+    // Compose 每次调用 jpackage 前都会清空资源目录，也没有暴露 dpkg 的环境变量。
+    // 复用便携版的完整镜像，仅接管安装器生成，保留插件配置的输出、版本和 WiX 工具链。
+    val image = layout.buildDirectory.dir("compose/binaries/main/app/PixivReader")
+    val installers = if (linuxGnu) setOf("packageDeb") else setOf("packageExe", "packageMsi")
+    val tools = objects.newInstance<InstallerTools>()
+    distributionTasks.matching { it.name in installers }.configureEach {
+        dependsOn("createDistributable")
+        inputs.dir(image)
+        val type = name.removePrefix("package").lowercase()
+        val jdk = File(javaHome.get())
+        val module = jdk.resolve("jmods/jdk.jpackage.jmod")
+        if (!linuxGnu) inputs.file(module)
+        actions.clear()
+        doLast {
+            val output = destinationDir.get().asFile
+            output.mkdirs()
+            val resources = temporaryDir.resolve("resources")
+            if (!linuxGnu) {
+                val template = ZipFile(module).use { zip ->
+                    val entry = zip.getEntry("classes/jdk/jpackage/internal/resources/main.wxs")
+                    zip.getInputStream(entry).bufferedReader().use { it.readText() }
+                }
+                val media = "Cabinet=\"Data.cab\" EmbedCab=\"yes\""
+                check(media in template) { "当前 JDK 的 WiX 模板不兼容，请检查 main.wxs" }
+                resources.mkdirs()
+                resources.resolve("main.wxs").writeText(template.replace(media, "$media CompressionLevel=\"high\""))
+            }
+            tools.operations.exec {
+                executable = jdk.resolve(if (linuxGnu) "bin/jpackage" else "bin/jpackage.exe").absolutePath
+                args("--type", type, "--app-image", image.get().asFile, "--dest", output,
+                    "--name", packageName.get(), "--app-version", packageVersion.get(),
+                    "--description", packageDescription.get(), "--vendor", packageVendor.get(),
+                    "--icon", iconFile.get().asFile)
+                if (linuxGnu) {
+                    environment("DPKG_DEB_COMPRESSOR_TYPE", "xz")
+                    environment("DPKG_DEB_COMPRESSOR_LEVEL", "6")
+                    args("--linux-shortcut", "--linux-package-name", linuxPackageName.get(),
+                        "--linux-deb-maintainer", linuxDebMaintainer.get(), "--linux-menu-group", linuxMenuGroup.get())
+                } else {
+                    environment("PATH", wixToolsetDir.get().asFile.absolutePath + File.pathSeparator + System.getenv("PATH"))
+                    args("--resource-dir", resources, "--win-dir-chooser", "--win-per-user-install",
+                        "--win-shortcut", "--win-menu", "--win-menu-group", winMenuGroup.get(),
+                        "--win-upgrade-uuid", winUpgradeUuid.get())
+                }
+            }
+        }
+    }
+
     val runtime = configurations.runtimeClasspath.get()
     val modules = listOf("material-icons-core-desktop", "material-icons-extended-desktop", "sqlite-jdbc", "jna")
     val libraries = modules.map { module ->
@@ -145,6 +213,10 @@ if (desktopArch == "x64" && (desktopOS.startsWith("Windows") || linuxGnu)) {
             }
         }
     }
+}
+
+interface InstallerTools {
+    @get:Inject val operations: ExecOperations
 }
 
 // 使用安装包相同的应用镜像，保留 Linux 启动器和内置运行时辅助程序的执行位。

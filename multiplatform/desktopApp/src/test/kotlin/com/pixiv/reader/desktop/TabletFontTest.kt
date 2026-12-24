@@ -1,6 +1,8 @@
 package com.pixiv.reader.desktop
 
 import com.pixiv.reader.desktop.data.DesktopLibrary
+import androidx.compose.ui.text.font.FontWeight
+import org.tukaani.xz.SingleXZInputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.coroutines.runBlocking
@@ -11,6 +13,19 @@ import org.junit.rules.TemporaryFolder
 
 class TabletFontTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test fun offlineCollectionPreservesOriginalAndRegionalWeights() {
+        val path = "fonts/NotoSansCJK-wght-400-900.otf.ttc"
+        assertNull(javaClass.getResource("/$path"))
+        val compressed = checkNotNull(javaClass.getResourceAsStream("/$path.xz"))
+        SingleXZInputStream(compressed.buffered()).use {
+            assertArrayEquals(Files.readAllBytes(Path.of("src/main/resources/$path")), it.readBytes())
+        }
+        val families = listOf("zh-CN", "zh-TW", "ja").flatMap { language ->
+            (400..900 step 100).map { TabletTypefaces.cjk(language, FontWeight(it)) }
+        }
+        assertEquals(18, families.distinct().size)
+    }
 
     @Test fun invalidFontDoesNotReplaceImportAndFontRemainsLocal() = runBlocking {
         val root = folder.root.toPath()
