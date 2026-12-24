@@ -1,4 +1,6 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -61,9 +63,6 @@ val distributionIcon = tasks.register<JavaExec>("distributionIcon") {
     outputs.dir(iconFolder)
 }
 
-tasks.matching { it.name in setOf("createDistributable", "packageMsi", "packageExe", "packageDeb", "packageRpm") }
-    .configureEach { dependsOn(distributionIcon) }
-
 compose.desktop {
     application {
         mainClass = "com.pixiv.reader.desktop.MainKt"
@@ -96,13 +95,59 @@ compose.desktop {
     }
 }
 
-// 使用安装包相同的应用镜像，保留 Linux 启动器和内置运行时辅助程序的执行位。
 val desktopOS = System.getProperty("os.name")
 val desktopArch = when (val arch = System.getProperty("os.arch")) {
     "amd64", "x86_64" -> "x64"
     "aarch64" -> "arm64"
     else -> arch
 }
+
+val distributionTasks = tasks.withType<AbstractJPackageTask>().matching {
+    it.name in setOf("createDistributable", "packageMsi", "packageExe", "packageDeb", "packageRpm")
+}
+distributionTasks.configureEach { dependsOn(distributionIcon) }
+
+// Linux 的 SQLite 分 glibc 和 musl。无法确认运行时时保留原始依赖。
+val linuxGnu = desktopOS.startsWith("Linux") && File(System.getProperty("java.home"), "release").let {
+    it.isFile && "LIBC=\"gnu\"" in it.readLines()
+}
+if (desktopArch == "x64" && (desktopOS.startsWith("Windows") || linuxGnu)) {
+    val runtime = configurations.runtimeClasspath.get()
+    val modules = listOf("material-icons-core-desktop", "material-icons-extended-desktop", "sqlite-jdbc", "jna")
+    val libraries = modules.map { module ->
+        runtime.incoming.artifactView {
+            componentFilter { it is ModuleComponentIdentifier && it.module == module }
+        }.files
+    }
+    val originals = files(libraries)
+    val otherJars = files(tasks.jar, runtime).filter { it.extension == "jar" } - originals
+    val output = layout.buildDirectory.dir("distributionLibraries")
+    val distributionLibraries = tasks.register<JavaExec>("distributionLibraries") {
+        classpath = sourceSets["test"].runtimeClasspath
+        mainClass.set("com.pixiv.reader.desktop.DistributionLibraries")
+        inputs.files(otherJars, originals).withPathSensitivity(PathSensitivity.NAME_ONLY)
+        inputs.property("os", desktopOS)
+        inputs.property("arch", desktopArch)
+        outputs.files(libraries.map { library -> output.map { it.file(library.singleFile.name) } })
+        args(output.get().asFile, if (linuxGnu) "linux" else "windows")
+        argumentProviders.add(CommandLineArgumentProvider {
+            libraries.map { it.singleFile.absolutePath } + otherJars.asPath
+        })
+    }
+    // Compose 在项目求值后追加默认依赖。待它完成，再替换各 jpackage 任务中用于计算文件名的原件。
+    afterEvaluate {
+        distributionTasks.configureEach {
+            val unmodified = objects.fileCollection().from(files.from.toList()) - originals
+            files.setFrom(unmodified, distributionLibraries)
+            val packageJars = files
+            doFirst {
+                check(packageJars.files.intersect(originals.files).isEmpty()) { "打包输入仍包含裁剪前的依赖" }
+            }
+        }
+    }
+}
+
+// 使用安装包相同的应用镜像，保留 Linux 启动器和内置运行时辅助程序的执行位。
 fun AbstractArchiveTask.portable(platform: String) {
     group = "distribution"
     dependsOn("createDistributable")
