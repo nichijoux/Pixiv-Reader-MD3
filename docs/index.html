@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title data-i18n="meta.title">PixivReader — 非官方 Pixiv 安卓客户端 · APK 下载</title>
-  <meta name="description" content="PixivReader：Material 3 设计的非官方 Pixiv 安卓客户端。插画、漫画、小说一站式阅读，支持排行榜、离线下载、平板自适应。免费开源（GPL-2.0），APK 约 10 MB。">
+  <title data-i18n="meta.title">PixivReader — Pixiv 插画、漫画与小说阅读器</title>
+  <meta name="description" content="PixivReader 是开源的非官方 Pixiv 客户端，支持插画、漫画和小说。查看 Android、Windows 和 Linux 界面、安装包与使用指南。">
   <meta name="theme-color" content="#000000">
   <script>
     /* 首帧前确定主题（深色 / 亮色 / 跟随系统），避免亮色用户看到深色闪烁。
@@ -17,14 +17,11 @@
       var dark = pref === 'dark' || (pref === 'system' &&
         window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      /* 标记 JS 可用：滚动渐显（.reveal）只在有 JS 时隐藏元素，
-         保证禁用脚本时内容完整可见（渐进增强）。 */
-      document.documentElement.classList.add('js');
     })();
   </script>
   <meta property="og:type" content="website">
-  <meta property="og:title" content="PixivReader — 非官方 Pixiv 安卓客户端">
-  <meta property="og:description" content="插画、漫画、小说一站式阅读。Material 3 设计，免费开源（GPL-2.0），APK 约 10 MB。">
+  <meta property="og:title" content="PixivReader — 非官方 Pixiv 客户端 · Android / Windows / Linux">
+  <meta property="og:description" content="插画、漫画、小说一站式阅读。Material 3 设计，免费开源（GPL-2.0），支持 Android、Windows 和 Linux。">
   <meta property="og:url" content="https://nichijoux.github.io/Pixiv-Reader-MD3/">
   <meta property="og:image" content="https://nichijoux.github.io/Pixiv-Reader-MD3/assets/og-cover.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -39,536 +36,197 @@
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="#top" aria-label="PixivReader">
-        <!-- 品牌图标：与 APK 启动图标同源（渐变蓝 + 白 P + 书页） -->
-        <svg class="brand-mark" viewBox="0 0 108 108" width="28" height="28" aria-hidden="true">
-          <defs>
-            <linearGradient id="nb-bg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
-              <stop offset="0" stop-color="#39A9FF"/><stop offset="0.5" stop-color="#1685F5"/><stop offset="1" stop-color="#075EEA"/>
-            </linearGradient>
-            <linearGradient id="nb-pl" x1="120" y1="670" x2="120" y2="970" gradientUnits="userSpaceOnUse">
-              <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCEEFF"/>
-            </linearGradient>
-            <linearGradient id="nb-pr" x1="512" y1="850" x2="512" y2="970" gradientUnits="userSpaceOnUse">
-              <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCEEFF"/>
-            </linearGradient>
-          </defs>
-          <rect width="108" height="108" rx="18" fill="url(#nb-bg)"/>
-          <g transform="scale(0.10546875)">
-            <g transform="translate(512 512) scale(0.66) translate(-512 -512)">
-              <path d="M810,180 L828,225 L873,243 L828,261 L810,306 L792,261 L747,243 L792,225 Z" fill="#FFFFFF" fill-opacity="0.9"/>
-              <path d="M220,470 L232,500 L262,512 L232,524 L220,554 L208,524 L178,512 L208,500 Z" fill="#FFFFFF" fill-opacity="0.8"/>
-              <path d="M370,260 V650 M370,270 C370,270 520,190 680,280 C790,345 750,510 620,535 C530,550 450,520 370,480"
-                    fill="none" stroke="#FFFFFF" stroke-width="55" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M512,835 m-360,0 a360,55 0 1,0 720,0 a360,55 0 1,0 -720,0" fill="#004FC7" fill-opacity="0.35"/>
-              <path d="M120,670 C260,660 390,720 512,850 V970 C390,850 250,820 120,830 Z" fill="url(#nb-pl)"/>
-              <path d="M512,850 C650,720 780,660 904,670 V830 C780,820 640,850 512,970 Z" fill="url(#nb-pr)"/>
-              <path d="M512,850 C480,820 470,820 430,800 C460,860 480,900 512,970 C544,900 564,860 594,800 C554,820 544,820 512,850 Z" fill="#E8F4FF"/>
-              <path d="M620,840 C700,760 770,720 860,710 C790,760 720,820 650,900 Z" fill="#FFFFFF" fill-opacity="0.85"/>
-              <path d="M110,680 C260,660 390,720 470,800" fill="none" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round" stroke-opacity="0.45"/>
-              <path d="M914,680 C760,660 630,720 550,800" fill="none" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round" stroke-opacity="0.45"/>
-            </g>
-          </g>
-        </svg>
+        <img class="brand-mark" src="assets/favicon.svg" width="32" height="32" alt="">
         <span class="brand-name">PixivReader</span>
       </a>
 
       <nav class="nav-links" id="nav-links" aria-label="页面导航" data-i18n-aria="nav.pageAria">
-        <a href="#features" data-i18n="nav.features">功能</a>
-        <a href="#screens" data-i18n="nav.ui">界面</a>
-        <a href="#download" data-i18n="nav.download">下载</a>
-        <a href="#install" data-i18n="nav.install">安装</a>
-        <a href="#faq" data-i18n="nav.faq">常见问题</a>
+        <a href="#screens" data-i18n="nav.ui">手机界面</a>
+        <a href="#features" data-i18n="nav.features">平板与桌面</a>
+        <a href="#changelog" data-i18n="log.kicker">更新内容</a>
       </nav>
 
       <div class="nav-actions">
-        <button class="theme-btn" id="theme-btn" type="button" aria-label="主题">
-          <!-- 跟随系统 -->
-          <svg data-icon="system" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-          <!-- 亮色 -->
-          <svg data-icon="light" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.9 4.9 1.4 1.4"/><path d="m17.7 17.7 1.4 1.4"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.3 17.7-1.4 1.4"/><path d="m19.1 4.9-1.4 1.4"/></svg>
-          <!-- 深色 -->
-          <svg data-icon="dark" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" hidden><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-        </button>
-        <button class="lang-btn" id="lang-btn" type="button" data-i18n-aria="nav.langAria" aria-label="切换到 English">EN</button>
-        <a class="gh-btn" href="https://github.com/nichijoux/Pixiv-Reader-MD3" target="_blank" rel="noopener"
+        <div class="theme-picker" role="group" aria-label="主题" data-i18n-aria="theme">
+          <button type="button" data-mode="system" aria-pressed="true" aria-label="跟随系统" data-i18n-aria="theme.system" data-tip>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </button>
+          <button type="button" data-mode="light" aria-pressed="false" aria-label="浅色" data-i18n-aria="theme.light" data-tip>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.9 4.9 1.4 1.4"/><path d="m17.7 17.7 1.4 1.4"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.3 17.7-1.4 1.4"/><path d="m19.1 4.9-1.4 1.4"/></svg>
+          </button>
+          <button type="button" data-mode="dark" aria-pressed="false" aria-label="深色" data-i18n-aria="theme.dark" data-tip>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </button>
+        </div>
+        <button class="lang-btn" id="lang-btn" data-tip type="button" data-i18n-aria="nav.langAria" aria-label="切换到 English">EN</button>
+        <a data-tip class="gh-btn" href="https://github.com/nichijoux/Pixiv-Reader-MD3" target="_blank" rel="noopener"
            data-i18n-aria="nav.github" aria-label="在 GitHub 查看源码">
           <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" fill="currentColor">
             <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
           </svg>
         </a>
+        <a class="get" href="#download" data-i18n="nav.download">下载</a>
         <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links"
-                data-i18n-aria="nav.menu" aria-label="打开菜单">
+                data-i18n-aria="nav.menu" aria-label="导航菜单">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <path d="M4 7h16M4 12h16M4 17h16"/>
+            <path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/>
           </svg>
         </button>
       </div>
     </div>
   </header>
 
-  <main id="main">
-    <!-- ═══════════════ Hero ═══════════════ -->
-    <section class="hero" id="top">
-      <div class="hero-glow" aria-hidden="true"></div>
-      <div class="container hero-inner">
-        <div class="hero-copy">
-          <p class="chip chip-release reveal">
-            <span class="chip-dot" aria-hidden="true"></span>
-            <span data-release="version">最新版</span><span aria-hidden="true"> · </span><span>Android 8.0+</span><span aria-hidden="true"> · </span><span data-release="size">约 10 MB</span>
+  <main id="main" tabindex="-1">
+    <div id="top"></div>
+    <section id="screens" class="showcase" tabindex="-1" aria-labelledby="product-name">
+      <div class="container spread">
+        <div class="intro">
+          <h1 id="product-name">PixivReader</h1>
+          <p data-i18n="intro">非官方 Pixiv 客户端，支持插画、漫画和小说</p>
+        </div>
+        <div class="deck">
+          <a draggable="false" href="assets/screens/phone-discover.png" data-position="-2" tabindex="-1"><img src="assets/screens/phone-discover.webp" alt="发现" data-i18n-alt="scene.discover" draggable="false"></a>
+          <a draggable="false" href="assets/screens/phone-home.png" data-position="-1" tabindex="-1"><img src="assets/screens/phone-home.webp" alt="首页" data-i18n-alt="scene.home" draggable="false"></a>
+          <a draggable="false" href="assets/screens/phone-illust.png" data-position="0"><img src="assets/screens/phone-illust.webp" alt="插画" data-i18n-alt="scene.illust" draggable="false"></a>
+          <a draggable="false" href="assets/screens/phone-reader.png" data-position="1" tabindex="-1"><img src="assets/screens/phone-reader.webp" alt="小说" data-i18n-alt="scene.reader" draggable="false"></a>
+          <a draggable="false" href="assets/screens/phone-ranking.png" data-position="2" tabindex="-1"><img src="assets/screens/phone-ranking.webp" alt="漫画" data-i18n-alt="scene.ranking" draggable="false"></a>
+        </div>
+        <div class="controls">
+          <div class="choices" role="group" aria-label="手机界面" data-i18n-aria="nav.ui">
+            <button type="button" aria-describedby="caption.discover" data-tip data-scene="discover" aria-pressed="false" data-i18n="scene.discover">发现</button>
+            <button type="button" aria-describedby="caption.home" data-tip data-scene="home" aria-pressed="false" data-i18n="scene.home">首页</button>
+            <button type="button" aria-describedby="caption.illust" data-tip data-scene="illust" aria-pressed="true" data-i18n="scene.illust">插画</button>
+            <button type="button" aria-describedby="caption.reader" data-tip data-scene="reader" aria-pressed="false" data-i18n="scene.reader">小说</button>
+            <button type="button" aria-describedby="caption.ranking" data-tip data-scene="ranking" aria-pressed="false" data-i18n="scene.ranking">漫画</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features" tabindex="-1" aria-labelledby="wide-title">
+      <div class="container wide-layout">
+        <div class="wide-guide">
+          <div class="wide-heading">
+            <h2 class="section-title" id="wide-title" data-i18n="nav.features">平板与桌面</h2>
+            <button class="hint" type="button" data-i18n-aria="help" aria-label="说明" aria-describedby="source" data-tip>i</button>
+          </div>
+          <nav class="wide-list" aria-labelledby="wide-title"></nav>
+        </div>
+        <div class="platforms">
+          <figure id="artwork" tabindex="-1">
+            <figcaption class="legend"><strong data-i18n="wide.0">双栏看图</strong><span>Android</span></figcaption>
+            <div class="frames">
+              <a href="assets/screens/android-detail-actions.png" draggable="false"><img src="assets/screens/android-detail-actions.png" alt="作品详情" data-i18n-alt="shot.android-detail-actions" width="1280" height="800" decoding="async" draggable="false"></a>
+              <a href="assets/screens/android-detail-actions-dark.png" draggable="false" inert><img src="assets/screens/android-detail-actions-dark.png" alt="深色模式" data-i18n-alt="shot.android-detail-actions-dark" width="1280" height="800" decoding="async" loading="lazy" draggable="false"></a>
+              <a href="assets/screens/android-viewer-actions.png" draggable="false" inert><img src="assets/screens/android-viewer-actions.png" alt="全屏看图" data-i18n-alt="shot.android-viewer-actions" width="1280" height="800" decoding="async" loading="lazy" draggable="false"></a>
+            </div>
+          </figure>
+          <figure id="windows" tabindex="-1">
+            <figcaption class="legend"><strong data-i18n="wide.1">发现与收藏</strong><span>Windows</span></figcaption>
+            <div class="frames">
+              <a href="assets/screens/windows-home-rail.png" draggable="false"><img src="assets/screens/windows-home-rail.png" alt="首页推荐" data-i18n-alt="shot.windows-home-rail" width="1280" height="800" decoding="async" loading="lazy" draggable="false"></a>
+              <a href="assets/screens/windows-search-filter.png" draggable="false" inert><img src="assets/screens/windows-search-filter.png" alt="搜索筛选" data-i18n-alt="shot.windows-search-filter" width="1280" height="800" decoding="async" loading="lazy" draggable="false"></a>
+              <a href="assets/screens/windows-bookmarks.png" draggable="false" inert><img src="assets/screens/windows-bookmarks.png" alt="收藏夹" data-i18n-alt="shot.windows-bookmarks" width="1280" height="800" decoding="async" loading="lazy" draggable="false"></a>
+              <a href="assets/screens/windows-commands.png" draggable="false" inert><img src="assets/screens/windows-commands.png" alt="命令面板" data-i18n-alt="shot.windows-commands" width="1280" height="800" decoding="async" loading="lazy" draggable="false"></a>
+            </div>
+          </figure>
+          <figure id="tablet" tabindex="-1">
+            <figcaption class="legend"><strong data-i18n="wide.2">小说与漫画</strong><span>Android · Windows</span></figcaption>
+            <div class="frames">
+              <a href="assets/screens/tablet-novel.png" draggable="false"><img src="assets/screens/tablet-novel.webp" alt="Android · 小说详情" data-i18n-alt="shot.tablet-novel" width="1280" height="800" decoding="async" loading="lazy" draggable="false"></a>
+              <a href="assets/screens/windows-novel-detail.png" draggable="false" inert><img src="assets/screens/windows-novel-detail.png" alt="Windows · 双栏选书" data-i18n-alt="shot.windows-novel-detail" width="1280" height="800" decoding="async" loading="lazy" draggable="false"></a>
+              <a href="assets/screens/windows-novel-wide.png" draggable="false" inert><img src="assets/screens/windows-novel-wide.png" alt="Windows · 章节列表" data-i18n-alt="shot.windows-novel-wide" width="1280" height="800" decoding="async" loading="lazy" draggable="false"></a>
+              <a href="assets/screens/windows-manga-series.png" draggable="false" inert><img src="assets/screens/windows-manga-series.png" alt="Windows · 漫画系列" data-i18n-alt="shot.windows-manga-series" width="1280" height="800" decoding="async" loading="lazy" draggable="false"></a>
+            </div>
+          </figure>
+          <figure id="linux" tabindex="-1">
+            <figcaption class="legend"><strong data-i18n="wide.3">沉浸阅读</strong><span>Linux</span></figcaption>
+            <div class="frames">
+              <a href="assets/screens/linux-reader-settings.png" draggable="false"><img src="assets/screens/linux-reader-settings.png" alt="主题与字号" data-i18n-alt="shot.linux-reader-settings" width="1280" height="800" decoding="async" loading="lazy" draggable="false"></a>
+              <a href="assets/screens/linux-contents.png" draggable="false" inert><img src="assets/screens/linux-contents.png" alt="章节目录" data-i18n-alt="shot.linux-contents" width="1280" height="800" decoding="async" loading="lazy" draggable="false"></a>
+              <a href="assets/screens/linux-reader-typesetting.png" draggable="false" inert><img src="assets/screens/linux-reader-typesetting.png" alt="页面排版" data-i18n-alt="shot.linux-reader-typesetting" width="1280" height="800" decoding="async" loading="lazy" draggable="false"></a>
+              <a href="assets/screens/linux-reader-progress.png" draggable="false" inert><img src="assets/screens/linux-reader-progress.png" alt="阅读进度" data-i18n-alt="shot.linux-reader-progress" width="1280" height="800" decoding="async" loading="lazy" draggable="false"></a>
+            </div>
+          </figure>
+        </div>
+      </div>
+    </section>
+    <dialog id="viewer" aria-labelledby="viewer-title">
+      <div class="viewer-bar">
+        <button type="button" aria-label="上一张" data-i18n-aria="previous" data-step="-1">‹</button>
+        <span id="viewer-title" aria-live="polite"></span>
+        <button type="button" aria-label="下一张" data-i18n-aria="next" data-step="1">›</button>
+        <form method="dialog"><button aria-label="关闭" data-i18n-aria="close">×</button></form>
+      </div>
+      <img id="viewer-image" alt="">
+    </dialog>
+
+    <section class="section" id="download" tabindex="-1" aria-labelledby="download-title">
+      <div class="container">
+        <div class="dl-head">
+          <img src="assets/favicon.svg" alt="" width="76" height="76">
+          <h2 id="download-title" class="section-title" data-i18n="dl.title">下载 PixivReader</h2>
+          <p class="dl-ver">
+            <strong data-release="version">v1.0.0</strong>
+            <span data-release="date"></span>
+            <a href="https://github.com/nichijoux/Pixiv-Reader-MD3/releases" target="_blank" rel="noopener" data-i18n="dl.all">历史版本</a>
           </p>
-          <h1 class="hero-title reveal">PixivReader</h1>
-          <p class="hero-sub reveal" data-i18n-html="hero.subtitle">非官方 Pixiv 安卓客户端<br>Material 3 设计 · 开源免费</p>
-          <p class="hero-desc reveal" data-i18n="hero.desc">插画、漫画、小说一站式阅读：瀑布流浏览、排行榜、离线下载、平板自适应，全部开源实现。</p>
-          <div class="hero-cta reveal">
-            <a class="btn btn-primary" href="https://github.com/nichijoux/Pixiv-Reader-MD3/releases/latest" data-release-link="arm64">
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-              </svg>
-              <span data-i18n="hero.cta.download">下载最新版 APK</span>
-            </a>
-            <a class="btn btn-ghost" href="https://github.com/nichijoux/Pixiv-Reader-MD3" target="_blank" rel="noopener">
-              <span data-i18n="hero.cta.source">查看源码</span>
-            </a>
+        </div>
+        <div class="download-shell" id="install">
+          <div class="platform-tabs" role="tablist" aria-label="选择平台" data-i18n-aria="dl.platform">
+            <button type="button" role="tab" id="os-android" aria-controls="panel-android" aria-selected="true" tabindex="0">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5.1 3.2a.7.7 0 0 1 1 .25l1.85 3.2a11.7 11.7 0 0 1 8.1 0l1.85-3.2a.7.7 0 1 1 1.2.7L17.36 7.2C20.79 9 23 12.47 23 17H1c0-4.53 2.21-8 5.64-9.8L4.85 4.15a.7.7 0 0 1 .25-.95ZM7 12.6a1.1 1.1 0 1 0 2.2 0 1.1 1.1 0 1 0-2.2 0Zm8 0a1.1 1.1 0 1 0 2.2 0 1.1 1.1 0 1 0-2.2 0Z"/></svg>Android
+            </button>
+            <button type="button" role="tab" id="os-windows" aria-controls="panel-windows" aria-selected="false" tabindex="-1">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></svg>Windows
+            </button>
+            <button type="button" role="tab" id="os-linux" aria-controls="panel-linux" aria-selected="false" tabindex="-1">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M7 19c-1.7-2-.1-4.6 1-6m8 0c1.3 2.1 2.4 4 1 6M4.8 16C5 12.3 8 10.6 8 7V5a4 4 0 1 1 8 0v2c0 3.6 3 5.3 3.2 9M9 20.6c1.8.6 4.2.6 6 0M4 16.5 2 20l5 2 2-2-3-4Zm16 0 2 3.5-5 2-2-2 3-4ZM10 8l2-1 2 1-2 1.3Z"/><path d="M10.6 5.5v.25m2.8-.25v.25"/></g></svg>Linux
+            </button>
           </div>
-          <ul class="hero-meta reveal" aria-label="Highlights">
-            <li data-i18n="hero.meta.license">GPL-2.0 开源</li>
-            <li data-i18n="hero.meta.noad">无广告 · 无内购</li>
-            <li data-i18n="hero.meta.local">数据仅存本地</li>
-          </ul>
-        </div>
-
-        <!-- 设备模型：平板 + 手机（截图放入 assets/screens/ 后自动替换占位画面） -->
-        <div class="hero-devices reveal" aria-hidden="false">
-          <div class="device device-tablet hero-back">
-            <div class="device-screen ratio-tablet" data-slot="tablet-novel" data-dim="1280×800">
-              <div class="ghost ghost-tablet" aria-hidden="true">
-                <div class="gt-rail"><i></i><i></i><i class="on"></i><i></i><i></i></div>
-                <div class="gt-body">
-                  <div class="gt-bar"></div>
-                  <div class="gt-split">
-                    <div class="gt-list">
-                      <i class="gt h46 hue1"></i><i class="gt h30 hue2"></i><i class="gt h40 hue3"></i>
-                    </div>
-                    <div class="gt-detail">
-                      <i class="gt-hero hue4"></i>
-                      <span class="gt-line w70"></span><span class="gt-line w50"></span>
-                      <span class="gt-bub"></span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <img class="slot-img" src="assets/screens/tablet-novel.webp" alt="" width="1280" height="800" fetchpriority="high" decoding="async" hidden>
+          <section class="platform-panel" role="tabpanel" id="panel-android" aria-labelledby="os-android">
+            <div class="package-info">
+              <h3>Android <small>8.0+</small> <button class="hint" type="button" aria-label="说明" data-i18n-aria="help" aria-describedby="help.android" data-tip>i</button><span class="tip" role="tooltip" id="help.android" data-i18n="help.android" hidden>大多数手机和平板选 arm64-v8a。旧款 32 位 ARM 设备选 armeabi-v7a，部分模拟器选 x86_64。</span></h3>
+              <div class="packages"></div>
+              <noscript><a href="https://github.com/nichijoux/Pixiv-Reader-MD3/releases/latest">GitHub Releases</a></noscript>
             </div>
-            <span class="device-label" data-i18n="hero.tablet.label">平板</span>
-          </div>
-          <div class="device device-phone hero-phone">
-            <div class="device-screen ratio-phone" data-slot="phone-home" data-dim="720×1600">
-              <div class="ghost ghost-phone" aria-hidden="true">
-                <div class="gt-bar"></div>
-                <div class="gt-masonry">
-                  <div class="gcol"><i class="gt h56 hue1"></i><i class="gt h34 hue3"></i><i class="gt h44 hue5"></i></div>
-                  <div class="gcol"><i class="gt h38 hue2"></i><i class="gt h52 hue4"></i><i class="gt h30 hue6"></i></div>
-                </div>
-                <div class="gt-nav"><i></i><i></i><i class="on"></i><i></i><i></i></div>
-              </div>
-              <img class="slot-img" src="assets/screens/phone-home.webp" alt="" width="720" height="1600" fetchpriority="high" decoding="async" hidden>
-            </div>
-            <span class="device-label" data-i18n="hero.phone.label">手机</span>
-          </div>
-          <!-- 浮动特性徽章：桌面端在设备边框外侧补两条卖点，窄屏隐藏 -->
-          <span class="hero-chip hero-chip-tablet" aria-hidden="true" data-i18n="hero.chip.split">目录 + 正文 双栏</span>
-          <span class="hero-chip hero-chip-phone" aria-hidden="true" data-i18n="hero.chip.m3">Material 3 瀑布流</span>
-        </div>
-      </div>
-
-      <!-- 信任条 -->
-      <div class="container">
-        <ul class="trust">
-          <li>
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-3.5 8-10V5l-8-3-8 3v7c0 6.5 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-            <span data-i18n="trust.1">开源可审计（GPL-2.0）</span>
-          </li>
-          <li>
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>
-            <span data-i18n="trust.2">无广告 · 无内购</span>
-          </li>
-          <li>
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-            <span data-i18n="trust.3">数据仅存本机</span>
-          </li>
-          <li>
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>
-            <span data-i18n="trust.4">直连 pixiv 官方 API</span>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- ═══════════════ 功能特性（Bento） ═══════════════ -->
-    <section class="section" id="features">
-      <div class="container">
-        <p class="kicker reveal" data-i18n="feat.kicker">功能特性</p>
-        <h2 class="section-title reveal" data-i18n="feat.title">一个客户端，覆盖阅读全流程</h2>
-        <p class="section-desc reveal" data-i18n="feat.desc">插画 · 漫画 · 小说 · 下载 · 互动，核心能力全部开源实现。</p>
-
-        <div class="bento">
-          <article class="card card-wide">
-            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg></span>
-            <h3 data-i18n="feat.1.t">插画与漫画</h3>
-            <p data-i18n="feat.1.d">Material 3 瀑布流浏览，详情大图无损缩放；ugoira 动图在线播放，可导出 MP4 视频或 ZIP 帧包。</p>
-          </article>
-          <article class="card card-wide">
-            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.7V17c0 .6-.5 1-1 1.2-1.2.6-2 2-2 3.8"/><path d="M14 14.7V17c0 .6.5 1 1 1.2 1.2.6 2 2 2 3.8"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span>
-            <h3 data-i18n="feat.2.t">榜单齐全</h3>
-            <p data-i18n="feat.2.d">日 / 周 / 月 / 男性向 / 女性向 / 新人 / R-18，滑动切段、触底加载；另有画师榜、AI 榜、年代榜、壁纸榜。</p>
-          </article>
-          <article class="card">
-            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
-            <h3 data-i18n="feat.3.t">小说阅读</h3>
-            <p data-i18n="feat.3.d">在线阅读与进度记忆，仿真/滑动翻页、四套主题与简繁转换；支持导入本地 TXT / EPUB / Markdown，导出 TXT / EPUB / Markdown / PDF / DOCX。</p>
-          </article>
-          <article class="card">
-            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/></svg></span>
-            <h3 data-i18n="feat.4.t">发现生态</h3>
-            <p data-i18n="feat.4.d">插画/小说/用户检索、SauceNAO 以图搜源与 pixivision 特辑；原生浏览 FANBOX 与 pixiv COMIC，私信跳转浏览器。</p>
-          </article>
-          <article class="card">
-            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg></span>
-            <h3 data-i18n="feat.5.t">追更管理</h3>
-            <p data-i18n="feat.5.d">小说 / 漫画系列追更，系列详情页，分段管理与行内取消。</p>
-          </article>
-          <article class="card">
-            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>
-            <h3 data-i18n="feat.6.t">评论互动</h3>
-            <p data-i18n="feat.6.d">文字评论、文字表情与官方贴纸，支持垃圾评论与自定义正则过滤，可删除自己的评论。</p>
-          </article>
-          <article class="card">
-            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.7 9.7 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
-            <h3 data-i18n="feat.7.t">过滤 · 隐私 · 备份</h3>
-            <p data-i18n="feat.7.d">安全模式、AI 过滤、稍后再看与屏蔽管理；支持生物识别应用锁、后台防截屏与本地 JSON 备份恢复。</p>
-          </article>
-          <article class="card">
-            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
-            <h3 data-i18n="feat.8.t">离线下载</h3>
-            <p data-i18n="feat.8.d">WorkManager 后台与批量下载，支持自定义命名模板、按画师分目录、Android 16 实况胶囊进度与失败重试。</p>
-          </article>
-          <article class="card">
-            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span>
-            <h3 data-i18n="feat.9.t">收藏与关注</h3>
-            <p data-i18n="feat.9.d">支持默认私密收藏、长按红心编辑标签与可见性，关注列表支持长按私密关注。</p>
-          </article>
-          <article class="card">
-            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1a1.6 1.6 0 0 1 1.7-1.7h2c3 0 5.5-2.5 5.5-5.5C22 6 17.5 2 12 2z"/></svg></span>
-            <h3 data-i18n="feat.10.t">个性与桌面</h3>
-            <p data-i18n="feat.10.d">深色模式 + 动态取色 + 彩色风格、瀑布流列数与画质设置、简/繁/英切换，以及桌面小组件与定时自动换壁纸。</p>
-          </article>
-          <article class="card">
-            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
-            <h3 data-i18n="feat.11.t">多账号与网络</h3>
-            <p data-i18n="feat.11.d">支持多账号一键切换、Refresh Token 登录、手动代理与图床镜像，首页快照秒开并支持应用内更新检查。</p>
-          </article>
-          <article class="card">
-            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.3 9 5.1"/><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></span>
-            <h3 data-i18n="feat.12.t">体积小巧</h3>
-            <p data-i18n="feat.12.d">Release 经 R8 混淆压缩，单 ABI 瘦身包约 10 MB。</p>
-          </article>
-        </div>
-
-        <!-- 折叠控制：默认只展示前 6 项，点击展开其余功能 -->
-        <div class="bento-actions">
-          <button class="btn btn-ghost feat-toggle" id="feat-toggle" type="button" aria-expanded="false">
-            <span class="feat-more" data-i18n="feat.more">展开全部功能</span>
-            <span class="feat-less" data-i18n="feat.less" hidden>收起</span>
-            <svg class="feat-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- ═══════════════ 界面预览 · 多端适配 ═══════════════ -->
-    <section class="section section-alt" id="screens">
-      <div class="container">
-        <p class="kicker reveal" data-i18n="ui.kicker">界面预览</p>
-        <h2 class="section-title reveal" data-i18n="ui.title">手机与平板，同一套 Material 3</h2>
-        <p class="section-desc reveal" data-i18n="ui.desc">界面随窗口宽度自适应：手机用底部导航，平板切换为侧边栏，宽屏下小说与排行榜自动展开「目录 + 详情」双栏。</p>
-
-        <div class="ui-tabs reveal" role="tablist" aria-label="Screen">
-          <button class="ui-tab is-active" id="tab-phone" role="tab" aria-selected="true" aria-controls="panel-phone" type="button" data-i18n="ui.tab.phone">首页</button>
-          <button class="ui-tab" id="tab-ranking" role="tab" aria-selected="false" aria-controls="panel-ranking" type="button" data-i18n="ui.tab.ranking">排行榜</button>
-          <button class="ui-tab" id="tab-discover" role="tab" aria-selected="false" aria-controls="panel-discover" type="button" data-i18n="ui.tab.discover">发现</button>
-          <button class="ui-tab" id="tab-illust" role="tab" aria-selected="false" aria-controls="panel-illust" type="button" data-i18n="ui.tab.illust">插画</button>
-          <button class="ui-tab" id="tab-reader" role="tab" aria-selected="false" aria-controls="panel-reader" type="button" data-i18n="ui.tab.reader">阅读器</button>
-          <button class="ui-tab" id="tab-tablet" role="tab" aria-selected="false" aria-controls="panel-tablet" type="button" data-i18n="ui.tab.tablet">平板</button>
-        </div>
-
-        <!-- 手机面板 -->
-        <div class="ui-panel is-active" id="panel-phone" role="tabpanel" aria-labelledby="tab-phone">
-          <div class="ui-stage">
-            <div class="device device-phone ui-device">
-              <div class="device-screen ratio-phone" data-slot="phone-home" data-dim="720×1600">
-                <div class="ghost ghost-phone" aria-hidden="true">
-                  <div class="gt-bar"></div>
-                  <div class="gt-masonry">
-                    <div class="gcol"><i class="gt h56 hue1"></i><i class="gt h34 hue3"></i><i class="gt h44 hue5"></i></div>
-                    <div class="gcol"><i class="gt h38 hue2"></i><i class="gt h52 hue4"></i><i class="gt h30 hue6"></i></div>
-                  </div>
-                  <div class="gt-nav"><i></i><i></i><i class="on"></i><i></i><i></i></div>
-                </div>
-                <img class="slot-img" src="assets/screens/phone-home.webp" alt="" width="720" height="1600" decoding="async" hidden>
-                <span class="slot-hint"><strong data-i18n="ui.slot.hint">截图待补充</strong><code>assets/screens/phone-home.png</code><span><span data-i18n="ui.slot.file">期望尺寸</span> 720×1600</span></span>
-              </div>
-            </div>
-            <ol class="ui-notes">
-              <li><span class="note-num">1</span><span data-i18n="ui.an.p1">底部导航 5 个 Tab：首页 / 作品 / 小说 / 关注 / 我的</span></li>
-              <li><span class="note-num">2</span><span data-i18n="ui.an.p2">瀑布流按原图比例显示，不裁剪</span></li>
-              <li><span class="note-num">3</span><span data-i18n="ui.an.p3">全屏查看器支持捏合缩放与逐帧动图播放</span></li>
+            <ol class="steps">
+              <li><strong data-i18n="android.0">选择 APK</strong><span data-i18n="android.0.detail">按设备架构下载安装包。</span></li>
+              <li><strong data-i18n="android.1">允许安装</strong><span data-i18n="android.1.detail">按系统提示授予安装权限。</span></li>
+              <li><strong data-i18n="android.2">打开应用</strong><span data-i18n="android.2.detail">在 pixiv 官方页面完成授权。</span></li>
             </ol>
-          </div>
-        </div>
-
-        <!-- 排行榜面板 -->
-        <div class="ui-panel" id="panel-ranking" role="tabpanel" aria-labelledby="tab-ranking" hidden>
-          <div class="ui-stage">
-            <div class="device device-phone ui-device">
-              <div class="device-screen ratio-phone" data-slot="phone-ranking" data-dim="720×1600">
-                <div class="ghost ghost-phone" aria-hidden="true">
-                  <div class="gt-bar"></div>
-                  <div class="gt-masonry">
-                    <div class="gcol"><i class="gt h46 hue3"></i><i class="gt h34 hue1"></i><i class="gt h44 hue5"></i></div>
-                    <div class="gcol"><i class="gt h38 hue2"></i><i class="gt h52 hue4"></i><i class="gt h30 hue6"></i></div>
-                  </div>
-                  <div class="gt-nav"><i></i><i></i><i class="on"></i><i></i><i></i></div>
-                </div>
-                <img class="slot-img" src="assets/screens/phone-ranking.webp" alt="" width="720" height="1600" decoding="async" hidden>
-                <span class="slot-hint"><strong data-i18n="ui.slot.hint">截图待补充</strong><code>assets/screens/phone-ranking.png</code><span><span data-i18n="ui.slot.file">期望尺寸</span> 720×1600</span></span>
-              </div>
+          </section>
+          <section class="platform-panel" role="tabpanel" id="panel-windows" aria-labelledby="os-windows" hidden>
+            <div class="package-info">
+              <h3>Windows <small>x64</small> <button class="hint" type="button" aria-label="说明" data-i18n-aria="help" aria-describedby="help.windows" data-tip>i</button><span class="tip" role="tooltip" id="help.windows" data-i18n="help.windows" hidden>EXE 和 MSI 是安装程序，任选一种。便携版请完整解压，保留 app 和 runtime 文件夹。</span></h3>
+              <div class="packages"></div>
+              <p class="signing" data-i18n="dl.unsigned">桌面测试版尚未签名</p>
+              <a class="guide" href="https://github.com/nichijoux/Pixiv-Reader-MD3/tree/main/multiplatform" data-i18n="dl.guide">安装与构建指南</a>
             </div>
-            <ol class="ui-notes">
-              <li><span class="note-num">1</span><span data-i18n="ui.an.r1">日 / 周 / 月 / 新人 / R18 分段滑动切换，各段独立分页</span></li>
-              <li><span class="note-num">2</span><span data-i18n="ui.an.r2">名次徽标金 / 橙 / 灰区分前三名</span></li>
-              <li><span class="note-num">3</span><span data-i18n="ui.an.r3">≥704dp 宽屏自动展开「列表 + 详情 / 评论」双栏</span></li>
+            <ol class="steps">
+              <li><strong data-i18n="windows.0">选择版本</strong><span data-i18n="windows.0.detail">EXE、MSI 或便携 ZIP。</span></li>
+              <li><strong data-i18n="windows.1">安装或解压</strong><span data-i18n="windows.1.detail">运行安装程序，或完整解压 ZIP。</span></li>
+              <li><strong data-i18n="windows.2">启动 PixivReader</strong><span data-i18n="windows.2.detail">从开始菜单或解压目录打开。</span></li>
             </ol>
-          </div>
-        </div>
-
-        <!-- 发现面板 -->
-        <div class="ui-panel" id="panel-discover" role="tabpanel" aria-labelledby="tab-discover" hidden>
-          <div class="ui-stage">
-            <div class="device device-phone ui-device">
-              <div class="device-screen ratio-phone" data-slot="phone-discover" data-dim="720×1600">
-                <div class="ghost ghost-phone" aria-hidden="true">
-                  <div class="gt-bar"></div>
-                  <div class="gt-masonry">
-                    <div class="gcol"><i class="gt h56 hue1"></i><i class="gt h34 hue3"></i><i class="gt h44 hue5"></i></div>
-                    <div class="gcol"><i class="gt h38 hue2"></i><i class="gt h52 hue4"></i><i class="gt h30 hue6"></i></div>
-                  </div>
-                  <div class="gt-nav"><i></i><i></i><i class="on"></i><i></i><i></i></div>
-                </div>
-                <img class="slot-img" src="assets/screens/phone-discover.webp" alt="" width="720" height="1600" decoding="async" hidden>
-                <span class="slot-hint"><strong data-i18n="ui.slot.hint">截图待补充</strong><code>assets/screens/phone-discover.png</code><span><span data-i18n="ui.slot.file">期望尺寸</span> 720×1600</span></span>
-              </div>
+          </section>
+          <section class="platform-panel" role="tabpanel" id="panel-linux" aria-labelledby="os-linux" hidden>
+            <div class="package-info">
+              <h3>Linux <small>x64</small> <button class="hint" type="button" aria-label="说明" data-i18n-aria="help" aria-describedby="help.linux" data-tip>i</button><span class="tip" role="tooltip" id="help.linux" data-i18n="help.linux" hidden>已在 Ubuntu 24.04 x64 测试。其他发行版可尝试便携包，解压后保留 lib 目录和文件执行权限。</span></h3>
+              <div class="packages"></div>
+              <p class="signing" data-i18n="dl.unsigned">桌面测试版尚未签名</p>
+              <a class="guide" href="https://github.com/nichijoux/Pixiv-Reader-MD3/tree/main/multiplatform" data-i18n="dl.guide">安装与构建指南</a>
             </div>
-            <ol class="ui-notes">
-              <li><span class="note-num">1</span><span data-i18n="ui.an.d1">插画、小说、用户检索，支持热门标签与 SauceNAO 以图搜源</span></li>
-              <li><span class="note-num">2</span><span data-i18n="ui.an.d2">pixivision 特辑与各类精选榜单在线浏览</span></li>
-              <li><span class="note-num">3</span><span data-i18n="ui.an.d3">原生浏览 FANBOX 与 pixiv COMIC，私信跳转系统浏览器</span></li>
+            <ol class="steps">
+              <li><strong data-i18n="linux.0">选择版本</strong><span data-i18n="linux.0.detail">Ubuntu 24.04 优先选 DEB。</span></li>
+              <li><strong data-i18n="linux.1">安装或解压</strong><span data-i18n="linux.1.detail">用软件安装器打开 DEB，或解压 TAR.GZ。</span></li>
+              <li><strong data-i18n="linux.2">启动 PixivReader</strong><span data-i18n="linux.2.detail">从应用菜单或 bin 目录启动。</span></li>
             </ol>
-          </div>
+          </section>
         </div>
-
-        <!-- 插画面板 -->
-        <div class="ui-panel" id="panel-illust" role="tabpanel" aria-labelledby="tab-illust" hidden>
-          <div class="ui-stage">
-            <div class="device device-phone ui-device">
-              <div class="device-screen ratio-phone" data-slot="phone-illust" data-dim="720×1600">
-                <div class="ghost ghost-phone" aria-hidden="true">
-                  <div class="gt-bar"></div>
-                  <div class="gt-masonry">
-                    <div class="gcol"><i class="gt h56 hue1"></i><i class="gt h34 hue3"></i><i class="gt h44 hue5"></i></div>
-                    <div class="gcol"><i class="gt h38 hue2"></i><i class="gt h52 hue4"></i><i class="gt h30 hue6"></i></div>
-                  </div>
-                  <div class="gt-nav"><i></i><i></i><i class="on"></i><i></i><i></i></div>
-                </div>
-                <img class="slot-img" src="assets/screens/phone-illust.webp" alt="" width="720" height="1600" decoding="async" hidden>
-                <span class="slot-hint"><strong data-i18n="ui.slot.hint">截图待补充</strong><code>assets/screens/phone-illust.png</code><span><span data-i18n="ui.slot.file">期望尺寸</span> 720×1600</span></span>
-              </div>
-            </div>
-            <ol class="ui-notes">
-              <li><span class="note-num">1</span><span data-i18n="ui.an.i1">大图无损查看，捏合缩放与双击放大</span></li>
-              <li><span class="note-num">2</span><span data-i18n="ui.an.i2">相关作品横向推荐，同系列一键续看</span></li>
-              <li><span class="note-num">3</span><span data-i18n="ui.an.i3">评论支持文字、文字表情与官方贴纸</span></li>
-            </ol>
-          </div>
-        </div>
-
-        <!-- 阅读器面板 -->
-        <div class="ui-panel" id="panel-reader" role="tabpanel" aria-labelledby="tab-reader" hidden>
-          <div class="ui-stage">
-            <div class="device device-phone ui-device">
-              <div class="device-screen ratio-phone" data-slot="phone-reader" data-dim="720×1600">
-                <div class="ghost ghost-phone" aria-hidden="true">
-                  <div class="gt-bar"></div>
-                  <div class="gt-masonry">
-                    <div class="gcol"><i class="gt h56 hue1"></i><i class="gt h34 hue3"></i><i class="gt h44 hue5"></i></div>
-                    <div class="gcol"><i class="gt h38 hue2"></i><i class="gt h52 hue4"></i><i class="gt h30 hue6"></i></div>
-                  </div>
-                  <div class="gt-nav"><i></i><i></i><i class="on"></i><i></i><i></i></div>
-                </div>
-                <img class="slot-img" src="assets/screens/phone-reader.webp" alt="" width="720" height="1600" decoding="async" hidden>
-                <span class="slot-hint"><strong data-i18n="ui.slot.hint">截图待补充</strong><code>assets/screens/phone-reader.png</code><span><span data-i18n="ui.slot.file">期望尺寸</span> 720×1600</span></span>
-              </div>
-            </div>
-            <ol class="ui-notes">
-              <li><span class="note-num">1</span><span data-i18n="ui.an.rd1">四套阅读主题，正文排版沉浸舒适</span></li>
-              <li><span class="note-num">2</span><span data-i18n="ui.an.rd2">章节与行级进度自动记忆，重开即续读</span></li>
-              <li><span class="note-num">3</span><span data-i18n="ui.an.rd3">系列目录快切章节，支持导出 TXT / EPUB / Markdown / PDF / DOCX</span></li>
-            </ol>
-          </div>
-        </div>
-
-        <!-- 平板面板 -->
-        <div class="ui-panel" id="panel-tablet" role="tabpanel" aria-labelledby="tab-tablet" hidden>
-          <div class="ui-stage">
-            <div class="device device-tablet ui-device">
-              <div class="device-screen ratio-tablet" data-slot="tablet-novel" data-dim="1280×800">
-                <div class="ghost ghost-tablet" aria-hidden="true">
-                  <div class="gt-rail"><i></i><i></i><i class="on"></i><i></i><i></i></div>
-                  <div class="gt-body">
-                    <div class="gt-bar"></div>
-                    <div class="gt-split">
-                      <div class="gt-list">
-                        <i class="gt h46 hue1"></i><i class="gt h30 hue2"></i><i class="gt h40 hue3"></i><i class="gt h36 hue5"></i>
-                      </div>
-                      <div class="gt-detail">
-                        <i class="gt-hero hue4"></i>
-                        <span class="gt-line w70"></span><span class="gt-line w50"></span>
-                        <span class="gt-bub"></span><span class="gt-bub gt-bub-me"></span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <img class="slot-img" src="assets/screens/tablet-novel.webp" alt="" width="1280" height="800" decoding="async" hidden>
-                <span class="slot-hint"><strong data-i18n="ui.slot.hint">截图待补充</strong><code>assets/screens/tablet-novel.png</code><span><span data-i18n="ui.slot.file">期望尺寸</span> 1280×800</span></span>
-              </div>
-            </div>
-            <ol class="ui-notes">
-              <li><span class="note-num">1</span><span data-i18n="ui.an.t1">≥600dp：左侧 84dp NavigationRail 取代底部导航</span></li>
-              <li><span class="note-num">2</span><span data-i18n="ui.an.t2">≥704dp：小说 / 排行榜展开「目录 + 详情」双栏</span></li>
-              <li><span class="note-num">3</span><span data-i18n="ui.an.t3">正文限宽 760dp 居中，大屏不拉伸</span></li>
-            </ol>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ═══════════════ 下载 ═══════════════ -->
-    <section class="section" id="download">
-      <div class="container container-narrow">
-        <p class="kicker reveal" data-i18n="dl.kicker">下载</p>
-        <h2 class="section-title reveal" data-i18n="dl.title">获取最新版 APK</h2>
-        <p class="section-desc reveal" data-i18n="dl.desc">安装包按 CPU 架构拆分以减小体积。不确定就选 arm64-v8a，绝大多数手机都是它。</p>
-
-        <div class="dl-card reveal">
-          <div class="dl-head">
-            <div>
-              <p class="dl-ver"><span class="dl-ver-label" data-i18n="dl.ver.label">最新版本</span><strong data-release="version">最新版</strong></p>
-              <p class="dl-date"><span data-i18n="dl.date.label">发布于</span> <span data-release="date">—</span></p>
-            </div>
-            <a class="btn btn-ghost btn-sm" href="https://github.com/nichijoux/Pixiv-Reader-MD3/releases" target="_blank" rel="noopener" data-i18n="dl.all">查看全部历史版本</a>
-          </div>
-
-          <div class="dl-grid">
-            <div class="dl-item">
-              <div class="dl-item-head">
-                <span class="dl-abi">arm64-v8a</span>
-                <span class="dl-badge" data-i18n="dl.badge.rec">推荐</span>
-              </div>
-              <p class="dl-item-desc" data-i18n="dl.abi.arm64.desc">2016 年后的绝大多数手机与平板</p>
-              <a class="btn btn-primary btn-block" href="https://github.com/nichijoux/Pixiv-Reader-MD3/releases/latest" data-release-link="arm64">
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                <span data-i18n="dl.cta">下载 APK</span>
-              </a>
-              <p class="dl-size"><span data-i18n="dl.size">大小</span> · <span data-release="size-arm64">见 Release</span></p>
-            </div>
-
-            <div class="dl-item">
-              <div class="dl-item-head">
-                <span class="dl-abi">armeabi-v7a</span>
-              </div>
-              <p class="dl-item-desc" data-i18n="dl.abi.v7a.desc">旧设备 · 32 位 ARM</p>
-              <a class="btn btn-outline btn-block" href="https://github.com/nichijoux/Pixiv-Reader-MD3/releases/latest" data-release-link="v7a">
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                <span data-i18n="dl.cta">下载 APK</span>
-              </a>
-              <p class="dl-size"><span data-i18n="dl.size">大小</span> · <span data-release="size-v7a">见 Release</span></p>
-            </div>
-          </div>
-
-          <details class="dl-which">
-            <summary data-i18n="dl.which.t">该选哪个？</summary>
-            <p data-i18n="dl.which.d">打开系统设置 → 关于手机，查看处理器信息：64 位（绝大多数机型）选 arm64-v8a；只能看到 32 位字样的老机器选 armeabi-v7a。架构不匹配时系统会提示「应用未安装」。</p>
-          </details>
-        </div>
-      </div>
-    </section>
-
-    <!-- ═══════════════ 安装方法 ═══════════════ -->
-    <section class="section section-alt" id="install">
-      <div class="container">
-        <p class="kicker reveal" data-i18n="install.kicker">使用方法</p>
-        <h2 class="section-title reveal" data-i18n="install.title">四步开始使用</h2>
-        <p class="section-desc reveal" data-i18n="install.desc">全程约两分钟，无需任何额外配置。</p>
-
-        <ol class="steps">
-          <li class="step reveal">
-            <span class="step-num" aria-hidden="true">1</span>
-            <div>
-              <h3 data-i18n="install.1.t">下载 APK</h3>
-              <p data-i18n="install.1.d">从上方选择对应架构的安装包，或到 GitHub Releases 页面下载。</p>
-            </div>
-          </li>
-          <li class="step reveal">
-            <span class="step-num" aria-hidden="true">2</span>
-            <div>
-              <h3 data-i18n="install.2.t">允许安装未知应用</h3>
-              <p data-i18n="install.2.d">Android 8+ 首次安装会提示，需在系统设置中允许你的浏览器或文件管理器「安装未知应用」，属正常系统提示。</p>
-            </div>
-          </li>
-          <li class="step reveal">
-            <span class="step-num" aria-hidden="true">3</span>
-            <div>
-              <h3 data-i18n="install.3.t">安装并打开</h3>
-              <p data-i18n="install.3.d">点击下载的 APK 完成安装。覆盖安装会保留历史、下载与阅读进度。</p>
-            </div>
-          </li>
-          <li class="step reveal">
-            <span class="step-num" aria-hidden="true">4</span>
-            <div>
-              <h3 data-i18n="install.4.t">登录 pixiv 账号</h3>
-              <p data-i18n="install.4.d">首次启动引导登录，走 pixiv 官方 OAuth 授权，密码只在 pixiv 官方页面输入，本应用不经手。</p>
-            </div>
-          </li>
-        </ol>
-
-        <div class="notes-grid">
-          <div class="note-card reveal">
-            <h4 data-i18n="install.note1.t">数据保存在哪？</h4>
-            <p data-i18n="install.note1.d">浏览历史、搜索记录、下载与阅读进度只存在本机数据库中，支持在「下载与存储」导出本地 JSON 备份。</p>
-          </div>
-          <div class="note-card reveal">
-            <h4 data-i18n="install.note2.t">如何更新？</h4>
-            <p data-i18n="install.note2.d">在「我的 → 关于与更新」可检查更新并切换正式版/预发布版通道，也可下载新 APK 覆盖安装。</p>
-          </div>
-          <div class="note-card reveal">
-            <h4 data-i18n="install.note3.t">系统要求</h4>
-            <p data-i18n="install.note3.d">Android 8.0（API 26）及以上；arm64-v8a / armeabi-v7a / x86_64 设备；需能访问 pixiv 的网络环境。</p>
-          </div>
-        </div>
-
         <details class="build">
-          <summary>
+          <summary aria-describedby="build-req" data-tip>
             <span data-i18n="build.t">从源码构建</span>
-            <span class="build-req" data-i18n="build.d">需要 JDK 21 与 Android SDK（compileSdk 37）</span>
+            <span class="tip" role="tooltip" id="build-req" data-i18n="build.d" hidden>需要 JDK 21 和 Android SDK（compileSdk 37）</span>
           </summary>
           <pre><code>git clone https://github.com/nichijoux/Pixiv-Reader-MD3.git
 cd Pixiv-Reader-MD3
@@ -584,58 +242,47 @@ cd Pixiv-Reader-MD3
       </div>
     </section>
 
-    <!-- ═══════════════ 常见问题 ═══════════════ -->
-    <section class="section" id="faq">
-      <div class="container container-narrow">
-        <p class="kicker reveal" data-i18n="faq.kicker">常见问题</p>
-        <h2 class="section-title reveal" data-i18n="faq.title">你可能想问</h2>
-
-        <div class="faq-list">
-          <details class="faq">
-            <summary data-i18n="faq.1.q">需要 pixiv 账号吗？</summary>
-            <p data-i18n="faq.1.a">需要。首次启动会引导登录，走 pixiv 官方 OAuth 授权（PKCE），密码只在 pixiv 官方页面输入，本应用不经手、不存储。</p>
-          </details>
-          <details class="faq">
-            <summary data-i18n="faq.2.q">使用第三方客户端会不会封号？</summary>
-            <p data-i18n="faq.2.a">本应用为非官方客户端，使用第三方客户端访问 pixiv 存在理论上的账号风险，请自行评估后使用。项目仅供学习交流，作者不对账号问题负责。</p>
-          </details>
-          <details class="faq">
-            <summary data-i18n="faq.3.q">我的数据安全吗？存在哪里？</summary>
-            <p data-i18n="faq.3.a">浏览历史、搜索记录、下载与阅读进度全部只存在本机 Room 数据库中，应用不上传、不收集任何数据，也没有任何统计 SDK。</p>
-          </details>
-          <details class="faq">
-            <summary data-i18n="faq.4.q">有哪些架构的 APK？</summary>
-            <p data-i18n="faq.4.a">Release 按 ABI 拆分以减小体积，提供 arm64-v8a（现代手机与平板）、armeabi-v7a（32 位老机型）与 x86_64（模拟器与 ChromeOS，可在 GitHub Releases 下载）三个安装包。</p>
-          </details>
-          <details class="faq">
-            <summary data-i18n="faq.5.q">安装时提示「未知来源」怎么办？</summary>
-            <p data-i18n="faq.5.a">Android 8.0 起系统要求逐应用授权：在弹出的设置页中，允许你用来下载 APK 的浏览器或文件管理器「安装未知应用」，返回后重新安装即可。</p>
-          </details>
-          <details class="faq">
-            <summary data-i18n="faq.6.q">怎么更新到新版本？</summary>
-            <p data-i18n="faq.6.a">在「我的 → 关于与更新 → 检查更新」可读取 GitHub Releases 并支持切换正式版或预发布版通道，应用内即可下载安装；也可以直接到本页下载新 APK 覆盖安装，本地数据全部保留。</p>
-          </details>
-          <details class="faq">
-            <summary data-i18n="faq.7.q">支持平板吗？</summary>
-            <p data-i18n="faq.7.a">支持。窗口宽度 ≥600dp 自动切换为左侧导航栏，≥704dp 排行榜展开「列表 + 详情 / 评论」双栏，正文限宽 760dp 居中，横竖屏均可。</p>
-          </details>
-          <details class="faq">
-            <summary data-i18n="faq.8.q">和 Pixiv-Shaft 是什么关系？</summary>
-            <p data-i18n="faq.8.a">没有从属关系。PixivReader 是独立项目，API 层参考并借鉴了开源项目 Pixiv-Shaft 与 pixiv-api-kotlin，均遵循 GPL-2.0，已在页脚致谢。</p>
-          </details>
+    <section class="section" id="changelog" tabindex="-1" aria-labelledby="log-title">
+      <div class="container">
+        <div class="log-title">
+          <h2 id="log-title" data-i18n="log.kicker">更新内容</h2>
+          <span data-release="notes-version">v1.0.0</span>
+          <a class="log-more" href="https://github.com/nichijoux/Pixiv-Reader-MD3/releases/tag/v1.0.0" data-i18n="log.all">完整日志</a>
+        </div>
+        <div class="log-card" data-release="changelog">
+          <ul class="highlights">
+            <li><strong data-i18n="notes.desktop">桌面阅读</strong><span data-i18n="notes.desktop.text">新增 Windows 和 Linux 客户端，按 Ctrl+O 即可打开本地文档。</span></li>
+            <li><strong data-i18n="notes.layout">大屏布局</strong><span data-i18n="notes.layout.text">平板和桌面支持悬浮侧栏，打开「我的」即可分栏查看设置。</span></li>
+            <li><strong data-i18n="notes.reader">小说阅读</strong><span data-i18n="notes.reader.text">调整字号或窗口宽度后，页码随排版更新，阅读位置保持不变。</span></li>
+          </ul>
+          <div id="release-body" hidden></div>
         </div>
       </div>
     </section>
 
-    <!-- ═══════════════ 更新内容 ═══════════════ -->
-    <section class="section section-alt" id="changelog">
-      <div class="container container-narrow">
-        <p class="kicker reveal" data-i18n="log.kicker">更新内容</p>
-        <h2 class="section-title reveal"><span data-i18n="log.prefix">v</span><span data-release="version-num">?</span><span data-i18n="log.title"> 更新了什么</span></h2>
-        <div class="log-card reveal" data-release="changelog" aria-live="polite">
-          <p class="log-loading" data-i18n="log.loading">正在加载更新说明…</p>
+    <section id="faq" tabindex="-1" aria-labelledby="faq-title">
+      <div class="container">
+        <h2 id="faq-title" data-i18n="faq.kicker">常见问题</h2>
+        <div class="faq-list">
+          <button type="button" data-i18n="faq.offline.q" aria-controls="answer-offline" aria-expanded="false">离线阅读</button>
+          <button type="button" data-i18n="faq.1.q" aria-controls="answer-1" aria-expanded="false">账号登录</button>
+          <button type="button" data-i18n="faq.2.q" aria-controls="answer-2" aria-expanded="false">账号风险</button>
+          <button type="button" data-i18n="faq.3.q" aria-controls="answer-3" aria-expanded="false">阅读进度</button>
+          <button type="button" data-i18n="faq.4.q" aria-controls="answer-4" aria-expanded="false">APK 架构</button>
+          <button type="button" data-i18n="faq.5.q" aria-controls="answer-5" aria-expanded="false">安装权限</button>
+          <button type="button" data-i18n="faq.6.q" aria-controls="answer-6" aria-expanded="false">版本更新</button>
+          <button type="button" data-i18n="faq.7.q" aria-controls="answer-7" aria-expanded="false">平板适配</button>
+          <button type="button" data-i18n="faq.8.q" aria-controls="answer-8" aria-expanded="false">项目关系</button>
+          <p id="answer-offline" hidden data-i18n="faq.offline.a">在「下载」里打开已保存的作品，也可以导入本地 TXT、EPUB 和 Markdown 文件。</p>
+          <p id="answer-1" hidden data-i18n="faq.1.a">在线浏览需在 pixiv 官方页面授权。桌面端可从「网络设置」进入离线模式，打开本地文档。</p>
+          <p id="answer-2" hidden data-i18n="faq.2.a">PixivReader 是非官方客户端，使用第三方客户端存在账号风险，请在登录前自行评估。</p>
+          <p id="answer-3" hidden data-i18n="faq.3.a">进度保存在当前设备。同一本小说的在线版和下载版分别记录阅读位置。</p>
+          <p id="answer-4" hidden data-i18n="faq.4.a">多数手机和平板选 arm64-v8a，32 位 ARM 设备选 armeabi-v7a。模拟器或 ChromeOS 设备可按处理器选择 x86_64。</p>
+          <p id="answer-5" hidden data-i18n="faq.5.a">Android 8.0 起系统要求逐应用授权：在弹出的设置页中，允许你用来下载 APK 的浏览器或文件管理器「安装未知应用」，返回后重新安装即可。</p>
+          <p id="answer-6" hidden data-i18n="faq.6.a">在「我的 → 关于与更新」检查新版本，可选择正式版或预发布版。Android 也可下载 APK 覆盖安装。</p>
+          <p id="answer-7" hidden data-i18n="faq.7.a">宽屏下导航移到左侧，作品列表和详情可以并排查看。</p>
+          <p id="answer-8" hidden data-i18n="faq.8.a">没有从属关系。PixivReader 是独立项目，API 层参考并借鉴了开源项目 Pixiv-Shaft 与 pixiv-api-kotlin，均遵循 GPL-2.0，已在页脚致谢。</p>
         </div>
-        <p class="log-more"><a href="https://github.com/nichijoux/Pixiv-Reader-MD3/releases" target="_blank" rel="noopener" data-i18n="log.all">在 GitHub 查看完整更新日志 →</a></p>
       </div>
     </section>
 
@@ -645,7 +292,7 @@ cd Pixiv-Reader-MD3
         <div class="footer-col footer-brand">
           <p class="brand-name">PixivReader</p>
           <p data-i18n="foot.license">基于 GPL-2.0 许可开源</p>
-          <p class="footer-dim" data-i18n="foot.built">使用原生 HTML / CSS / JS 构建 · 无跟踪</p>
+          <a href="https://github.com/nichijoux/Pixiv-Reader-MD3" data-i18n="nav.github" target="_blank" rel="noopener">在 GitHub 查看源码</a>
         </div>
         <div class="footer-col">
           <h5 data-i18n="foot.disclaimer.t">免责声明</h5>
@@ -663,6 +310,15 @@ cd Pixiv-Reader-MD3
     </footer>
   </main>
 
+  <div class="hints">
+    <span class="tip" role="tooltip" id="caption.discover" data-i18n="caption.discover" hidden>按标签找作品，或用图片查找出处。</span>
+    <span class="tip" role="tooltip" id="caption.home" data-i18n="caption.home" hidden>按原图比例浏览推荐作品。</span>
+    <span class="tip" role="tooltip" id="caption.illust" data-i18n="caption.illust" hidden>全屏看图，支持双指缩放。</span>
+    <span class="tip" role="tooltip" id="caption.reader" data-i18n="caption.reader" hidden>调整字号和行距，从上次读到的位置继续。</span>
+    <span class="tip" role="tooltip" id="caption.ranking" data-i18n="caption.ranking" hidden>切换日榜、周榜和月榜，发现热门漫画。</span>
+    <span class="tip" role="tooltip" id="source" data-i18n="source" hidden>平板与桌面截图使用示例数据。</span>
+    <span class="tip" id="label-tip" role="tooltip" hidden></span>
+  </div>
   <script src="assets/app.js" defer></script>
 </body>
 </html>

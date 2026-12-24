@@ -1,18 +1,41 @@
 # PixivReader
 
 <p align="center">
-  <em>非官方 Pixiv 安卓客户端</em>
+  <strong>Android · Windows · Linux</strong><br>
+  用 Material 3 浏览 Pixiv 插画、漫画与小说
 </p>
 
 **[English](./README-en.md) | 简体中文**
 
-Android、Windows 和 Linux 共用 Compose Multiplatform 界面。[桌面测试版](./multiplatform/README.md) 沿用 Android 平板布局，独立构建，与 APK 一起发布到 GitHub Releases。下方功能表适用于 Android。
+**[下载 Android APK](https://github.com/nichijoux/Pixiv-Reader-MD3/releases/latest) · [查看全部发行包](https://github.com/nichijoux/Pixiv-Reader-MD3/releases) · [桌面版安装与构建](./multiplatform/README.md) · [在线预览](https://nichijoux.github.io/Pixiv-Reader-MD3/)**
 
-> 🌐 **在线发布页**：<https://nichijoux.github.io/Pixiv-Reader-MD3/> —— APK 下载、安装方法与多端界面预览。
+在手机上从排行榜找到喜欢的画师，把漫画下载到本地，或从上次读到的段落继续看小说。平板和桌面共用 Compose 宽屏布局，打开作品时可以把列表留在左侧。
+
+| 平台 | 选择安装包 | 使用提示 |
+| --- | --- | --- |
+| Android 8.0+ | 大多数手机和平板选文件名以 `-arm64-v8a.apk` 结尾的安装包 | 支持后台下载、系统分享和桌面小组件 |
+| Windows x64 测试版 | EXE、MSI 或便携 ZIP | 完整解压 ZIP 后运行 `PixivReader.exe` |
+| Linux x64 测试版 | Ubuntu 24.04 选 DEB，便携版选 TAR.GZ | 在图形会话中启动，保留执行权限 |
+
+桌面包尚未正式签名，部分版本仅提供 APK。桌面端可在登录页选择「网络设置 → 离线使用」，按 **Ctrl+O** 打开本地 EPUB、TXT 或 Markdown。Linux 的真实账号登录与写入仍待验证。
 
 > ⚠️ 本项目为**非官方**第三方客户端，与 Pixiv Inc. 无关。所有插画、漫画、小说作品版权归原作者或 Pixiv 所有。使用本应用产生的账号风险（如 Pixiv 对第三方客户端的风控、OAuth 登录限制等）由使用者自行承担，请遵守 Pixiv 服务条款。
 
 ## 界面预览
+
+以下三张 1280 × 800 原图来自项目的 Compose 自动化测试，使用离线示例数据。点击图片可查看原尺寸。
+
+**Android 16 平板 · 左侧浏览作品，右侧查看详情和悬浮操作栏**
+
+[![Android 16 平板双栏详情](docs/assets/screens/android-detail-actions.png)](docs/assets/screens/android-detail-actions.png)
+
+| Windows · 侧栏导航与首页推荐 | Linux · 阅读器设置 |
+| --- | --- |
+| [![Windows 首页](docs/assets/screens/windows-home-rail.png)](docs/assets/screens/windows-home-rail.png) | [![Linux 阅读器](docs/assets/screens/linux-reader-settings.png)](docs/assets/screens/linux-reader-settings.png) |
+
+[TabletScreenUiTest](app/src/androidTest/java/com/pixiv/reader/app/TabletScreenUiTest.kt) 在 Android 16 模拟器捕获平板节点。[WindowFlowTest](multiplatform/desktopApp/src/test/kotlin/com/pixiv/reader/desktop/WindowFlowTest.kt) 分别在 Windows 和 WSL Ubuntu 使用 ImageComposeScene 离屏渲染，Linux 使用 Skiko 软件渲染。
+
+### Android 手机
 
 <p align="center">
   <img src="docs/assets/screens/phone-home.png" width="180" alt="首页推荐流">
@@ -20,10 +43,11 @@ Android、Windows 和 Linux 共用 Compose Multiplatform 界面。[桌面测试�
   <img src="docs/assets/screens/phone-discover.png" width="180" alt="发现页">
   <img src="docs/assets/screens/phone-illust.png" width="180" alt="插画详情页">
   <img src="docs/assets/screens/phone-reader.png" width="180" alt="小说阅读器">
-  <img src="docs/assets/screens/tablet-novel.png" width="400" alt="平板端小说详情双栏">
 </p>
 
 ## 功能
+
+以下介绍 Android 版。桌面测试版的快捷键、支持范围和已知限制见[桌面说明](./multiplatform/README.md)。
 
 - **插画 / 漫画**：瀑布流浏览（支持竖屏/横屏自定义列数与纯图紧凑卡片）、分级缩略图与原图画质设置、作品详情（Hero 封面过渡、列表内左右横滑切图、收藏用户列表与底部「二段上滑」原比例相关作品瀑布流）、全屏查看器（捏合缩放、单指下拉关闭、音量键翻页、页码缩略图预览）、ugoira 动态插画播放与导出（**MP4 视频 / ZIP 帧包**）、漫画系列详情、画师主页相似画师推荐、排行榜（日 / 周 / 月 / 男性向 / 女性向 / 新人 / R-18 滑动切段 + 触底分页）。
 - **小说**：在线阅读（进度记忆、仿真/滑动/滚动翻页、四套独立配色、双页布局、简繁转换与首页「继续阅读」）、小说默认显示语言筛选（全部 / 仅中文 / 仅日语）、小说排行榜、从小说页打开本地 **TXT / EPUB / Markdown**，重选同一文件可续读；已下载小说也可从「继续阅读」离线打开、阅读器正文可按段翻译并切换双语对照或纯译文（确认后使用已选翻译服务，不改变原文进度）、导出（**TXT / EPUB / Markdown / PDF / DOCX**）。

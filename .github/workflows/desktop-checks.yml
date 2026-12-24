@@ -55,7 +55,7 @@ jobs:
           python3 -B -m unittest discover -s multiplatform/checks
       - name: Compile shared libraries in isolation
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0"
           bash gradlew -p multiplatform -PandroidTarget=true -PverifyPortable=true \
             checkModuleDependencies :core:components:compileCommonMainKotlinMetadata :core:models:compileCommonMainKotlinMetadata \
             :core:labels:compileCommonMainKotlinMetadata :core:readerui:compileCommonMainKotlinMetadata :core:libraryui:compileCommonMainKotlinMetadata :core:browseui:compileCommonMainKotlinMetadata \

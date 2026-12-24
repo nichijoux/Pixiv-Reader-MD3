@@ -56,7 +56,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android SDK platform
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0"'
 
       # 配置 Release 签名（需在仓库 Secrets 提供 KEYSTORE_BASE64 等；未配置则产出未签名 APK）
       # secrets 不可用于 if 条件（Unrecognized named-value），故在 run 脚本内判空
