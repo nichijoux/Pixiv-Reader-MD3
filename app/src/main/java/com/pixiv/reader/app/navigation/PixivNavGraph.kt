@@ -191,6 +191,14 @@ fun PixivNavGraph(
     // transition lambda 非组合上下文，须在组合期提前捕获 motionScheme
     val motionScheme = MaterialTheme.motionScheme
     val navigator = androidx.compose.runtime.remember(navController) { AppNavigator(navController) }
+    val settingsContext = LocalContext.current
+    fun replayTour() {
+        onResetDetailTours()
+        tourReplayKey++
+    }
+    fun applyWallpaperNow() {
+        AutoWallpaperScheduler.runNow(settingsContext)
+    }
     val loggedIn by rememberUpdatedState(activeUid > 0L)
     val homeContentWidth = remember { mutableStateOf<Pair<Configuration, Int>?>(null) }
     // 插画/小说详情自带封面 sharedBounds hero，走无位移容器淡入微缩，避免与全局侧滑打架
@@ -234,6 +242,8 @@ fun PixivNavGraph(
             MainShell(
                 navigator = navigator,
                 onLogout = onLogout,
+                onReplayTour = ::replayTour,
+                onApplyWallpaperNow = ::applyWallpaperNow,
                 tourReplayKey = tourReplayKey,
                 onboardingComplete = onboardingComplete,
                 onCompleteOnboarding = onCompleteOnboarding,
@@ -552,7 +562,6 @@ fun PixivNavGraph(
             route = ROUTE_SETTINGS,
             arguments = listOf(navArgument("category") { type = NavType.StringType }),
         ) { backStackEntry ->
-            val settingsContext = LocalContext.current
             // 登录/添加账号页只允许调网络，不显示通往其他设置的侧栏。
             val fromMain = rememberSaveable {
                 navController.previousBackStackEntry?.destination?.route == MAIN_ROUTE_PATTERN
@@ -562,11 +571,10 @@ fun PixivNavGraph(
                 allowCategorySwitch = loggedIn && fromMain,
                 onBack = navigator::back,
                 onReplayTour = {
-                    onResetDetailTours()
-                    tourReplayKey++
+                    replayTour()
                     navigator.back()
                 },
-                onApplyWallpaperNow = { AutoWallpaperScheduler.runNow(settingsContext) },
+                onApplyWallpaperNow = ::applyWallpaperNow,
                 onOpenBlocked = { navigator.open(ROUTE_BLOCKED) },
                 onOpenDisclaimer = { navigator.open(ROUTE_DISCLAIMER) },
                 onOpenAppearanceSetup = { navigator.open(ROUTE_APPEARANCE_SETUP) },

@@ -142,6 +142,8 @@ data class SearchLaunch(val query: String, val tagType: TagType = TagType.ILLUST
 internal fun MainShell(
     navigator: AppNavigator,
     onLogout: () -> Unit,
+    onReplayTour: () -> Unit,
+    onApplyWallpaperNow: () -> Unit,
     tourReplayKey: Int = 0,
     onboardingComplete: Boolean = true,
     onCompleteOnboarding: () -> Unit = {},
@@ -369,6 +371,10 @@ internal fun MainShell(
                         onOpenFanboxWeb = navigator::openFanboxWeb,
                         onOpenComic = { navigator.open(ROUTE_COMIC_HOME) },
                         onOpenSettings = navigator::openSettings,
+                        onReplayTour = onReplayTour,
+                        onApplyWallpaperNow = onApplyWallpaperNow,
+                        onOpenDisclaimer = { navigator.open(ROUTE_DISCLAIMER) },
+                        onOpenAppearanceSetup = { navigator.open(ROUTE_APPEARANCE_SETUP) },
                     )
                 }
             }

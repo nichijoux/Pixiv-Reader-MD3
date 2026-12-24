@@ -2,14 +2,12 @@ package com.pixiv.reader.feature.user.ui
 
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.network.fanbox.FanboxHeaderInterceptor
 import com.pixiv.reader.core.ui.component.card.ProfileHeaderData
@@ -34,69 +32,17 @@ fun MeRoute(
     onOpenFanbox: () -> Unit,
     onOpenFanboxWeb: (String, String) -> Unit,
     onOpenComic: () -> Unit,
+    onReplayTour: () -> Unit,
+    onApplyWallpaperNow: () -> Unit,
+    onOpenDisclaimer: () -> Unit,
+    onOpenAppearanceSetup: () -> Unit,
     onOpenSettings: (MeSettingsCategory) -> Unit = {},
-    // 主壳「再次点击当前 Tab」回顶信号（计数 key，变化即滚回顶部）
     reselectKey: Int = 0,
     viewModel: MeViewModel = hiltViewModel(),
 ) {
     val user by viewModel.user.collectAsStateWithLifecycle()
-    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
-    val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
-    val viewerOrientation by viewModel.viewerOrientation.collectAsStateWithLifecycle()
-    val followSortMode by viewModel.followSortMode.collectAsStateWithLifecycle()
-    val hideR18 by viewModel.hideR18.collectAsStateWithLifecycle()
-    val hideAi by viewModel.hideAi.collectAsStateWithLifecycle()
-    val appLockEnabled by viewModel.appLockEnabled.collectAsStateWithLifecycle()
-    val privacyScreenEnabled by viewModel.privacyScreenEnabled.collectAsStateWithLifecycle()
-    val widgetSource by viewModel.widgetSource.collectAsStateWithLifecycle()
-    val autoWallpaperEnabled by viewModel.autoWallpaperEnabled.collectAsStateWithLifecycle()
-    val autoWallpaperInterval by viewModel.autoWallpaperInterval.collectAsStateWithLifecycle()
-    val cacheSize by viewModel.cacheSize.collectAsStateWithLifecycle()
-    val novelExportDir by viewModel.novelExportDir.collectAsStateWithLifecycle()
-    val translationSettings by viewModel.translationSettings.collectAsStateWithLifecycle()
-
     val notificationHostState = rememberNotificationHostState()
-
-    // 从存储设置页清缓存返回后刷新摘要显示
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshCacheSize()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
     UiMessageEffect(viewModel.message, notificationHostState)
-
-    val exportDirName = rememberExportDirName(novelExportDir)
-
-    val appearanceSummary = "${themeModeLabel(themeMode)} · ${appearanceLanguageLabel(appLanguage)}"
-    val browseSummary = "${viewerOrientationLabel(viewerOrientation)} · ${followSortModeLabel(followSortMode)}"
-    val translationSummary = translationSettingsSummary(translationSettings)
-    val privacySummary = buildList {
-        if (hideR18) add(stringResource(R.string.me_settings_filter_r18_short))
-        if (hideAi) add(stringResource(R.string.me_settings_filter_ai_short))
-        if (appLockEnabled) add(stringResource(R.string.me_app_lock_title))
-        if (privacyScreenEnabled) add(stringResource(R.string.me_privacy_screen_title))
-    }.ifEmpty {
-        listOf(stringResource(R.string.me_settings_privacy_summary_none))
-    }.joinToString(" · ")
-    val desktopWallpaperSummary = if (autoWallpaperEnabled) {
-        stringResource(
-            R.string.me_settings_desktop_summary_wallpaper_on,
-            autoWallpaperIntervalLabel(autoWallpaperInterval),
-        )
-    } else {
-        stringResource(
-            R.string.me_settings_desktop_summary_widget,
-            widgetSourceLabel(widgetSource),
-        )
-    }
-    val storageSummary = "${stringResource(R.string.me_cache_size, cacheSize)} · $exportDirName"
-    val aboutSummary = stringResource(R.string.me_settings_about_summary, viewModel.versionName)
 
     MeContent(
         reselectKey = reselectKey,
@@ -125,18 +71,23 @@ fun MeRoute(
             )
         },
         onOpenSettings = onOpenSettings,
-        settingsSummary = { category ->
-            when (category) {
-                MeSettingsCategory.APPEARANCE -> appearanceSummary
-                MeSettingsCategory.BROWSE -> browseSummary
-                MeSettingsCategory.TRANSLATION -> translationSummary
-                MeSettingsCategory.NETWORK -> stringResource(R.string.network_summary)
-                MeSettingsCategory.PRIVACY -> privacySummary
-                MeSettingsCategory.DESKTOP_WALLPAPER -> desktopWallpaperSummary
-                MeSettingsCategory.STORAGE -> storageSummary
-                MeSettingsCategory.ABOUT -> aboutSummary
-            }
+        settingsPane = { category, close ->
+            MeSettingsRoute(
+                category = category,
+                embedded = true,
+                viewModel = viewModel,
+                onBack = close,
+                onReplayTour = {
+                    close()
+                    onReplayTour()
+                },
+                onApplyWallpaperNow = onApplyWallpaperNow,
+                onOpenBlocked = onOpenBlocked,
+                onOpenDisclaimer = onOpenDisclaimer,
+                onOpenAppearanceSetup = onOpenAppearanceSetup,
+            )
         },
+        settingsSummary = { viewModel.settingsSummary(it) },
         snackbarHost = {
             NotificationHost(
                 notificationHostState,
@@ -144,4 +95,50 @@ fun MeRoute(
             )
         },
     )
+}
+
+// 仅手机列表展示摘要，宽屏分类栏无需为此订阅所有偏好或扫描缓存。
+@Composable
+private fun MeViewModel.settingsSummary(category: MeSettingsCategory): String = when (category) {
+    MeSettingsCategory.APPEARANCE -> {
+        val mode by themeMode.collectAsStateWithLifecycle()
+        val language by appLanguage.collectAsStateWithLifecycle()
+        "${themeModeLabel(mode)} · ${appearanceLanguageLabel(language)}"
+    }
+    MeSettingsCategory.BROWSE -> {
+        val orientation by viewerOrientation.collectAsStateWithLifecycle()
+        val sort by followSortMode.collectAsStateWithLifecycle()
+        "${viewerOrientationLabel(orientation)} · ${followSortModeLabel(sort)}"
+    }
+    MeSettingsCategory.TRANSLATION -> translationSettingsSummary(translationSettings.collectAsStateWithLifecycle().value)
+    MeSettingsCategory.NETWORK -> stringResource(R.string.network_summary)
+    MeSettingsCategory.PRIVACY -> {
+        val r18 by hideR18.collectAsStateWithLifecycle()
+        val ai by hideAi.collectAsStateWithLifecycle()
+        val lock by appLockEnabled.collectAsStateWithLifecycle()
+        val privacy by privacyScreenEnabled.collectAsStateWithLifecycle()
+        buildList {
+            if (r18) add(stringResource(R.string.me_settings_filter_r18_short))
+            if (ai) add(stringResource(R.string.me_settings_filter_ai_short))
+            if (lock) add(stringResource(R.string.me_app_lock_title))
+            if (privacy) add(stringResource(R.string.me_privacy_screen_title))
+        }.joinToString(" · ").ifBlank { stringResource(R.string.me_settings_privacy_summary_none) }
+    }
+    MeSettingsCategory.DESKTOP_WALLPAPER -> {
+        val enabled by autoWallpaperEnabled.collectAsStateWithLifecycle()
+        if (enabled) {
+            val interval by autoWallpaperInterval.collectAsStateWithLifecycle()
+            stringResource(R.string.me_settings_desktop_summary_wallpaper_on, autoWallpaperIntervalLabel(interval))
+        } else {
+            val source by widgetSource.collectAsStateWithLifecycle()
+            stringResource(R.string.me_settings_desktop_summary_widget, widgetSourceLabel(source))
+        }
+    }
+    MeSettingsCategory.STORAGE -> {
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshCacheSize() }
+        val size by cacheSize.collectAsStateWithLifecycle()
+        val directory by novelExportDir.collectAsStateWithLifecycle()
+        "${stringResource(R.string.me_cache_size, size)} · ${rememberExportDirName(directory)}"
+    }
+    MeSettingsCategory.ABOUT -> stringResource(R.string.me_settings_about_summary, versionName)
 }

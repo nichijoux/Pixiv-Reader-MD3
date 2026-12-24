@@ -38,6 +38,7 @@
     <string name="me_talk_desc">Chat with creators and my pixiv friends</string>
     <string name="me_pixivision_desc">Official features and events</string>
     <string name="me_section_settings">Settings</string>
+    <string name="me_settings_overview">Account &amp; Content</string>
     <string name="me_settings_appearance_title">Appearance &amp; Display</string>
     <string name="me_settings_browse_title">Browsing &amp; Reading</string>
     <string name="me_settings_privacy_title">Filters &amp; Privacy</string>

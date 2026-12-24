@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
@@ -64,7 +66,9 @@ import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
+import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
+import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -112,34 +116,38 @@ fun SettingsPage(
     allowCategorySwitch: Boolean,
     onSelect: (MeSettingsCategory) -> Unit,
     hasUnsavedDraft: Boolean,
+    onDiscardDrafts: () -> Unit,
     onBack: () -> Unit,
     categories: List<MeSettingsCategory> = MeSettingsCategory.entries,
     notifications: @Composable (Modifier) -> Unit = {},
+    embedded: Boolean = false,
     content: @Composable (category: MeSettingsCategory, requestExit: (() -> Unit) -> Unit) -> Unit,
 ) {
     var pendingExit by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun requestExit(exit: () -> Unit) {
         if (hasUnsavedDraft) pendingExit = exit else exit()
     }
-    BackHandler(enabled = hasUnsavedDraft) { requestExit(onBack) }
-    Scaffold(
-        topBar = {
-            BackTopAppBar(title = stringResource(activeCategory.titleRes), onBack = { requestExit(onBack) })
-        },
-        snackbarHost = { notifications(Modifier.navigationBarsPadding()) },
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentWindowInsets = WindowInsets.statusBars,
-        modifier = Modifier.fillMaxSize(),
-    ) { padding ->
-        SettingsPanes(
-            activeCategory = activeCategory,
-            allowCategorySwitch = allowCategorySwitch,
-            onSelect = onSelect,
-            categories = categories,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-        ) { category, contentPadding ->
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-                item(key = category.routeValue) { content(category, ::requestExit) }
+    BackHandler(enabled = embedded || hasUnsavedDraft) { requestExit(onBack) }
+    if (embedded) {
+        SettingsDetail(activeCategory) { content(it, ::requestExit) }
+    } else {
+        Scaffold(
+            topBar = {
+                BackTopAppBar(title = stringResource(activeCategory.titleRes), onBack = { requestExit(onBack) })
+            },
+            snackbarHost = { notifications(Modifier.navigationBarsPadding()) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentWindowInsets = WindowInsets.statusBars,
+            modifier = Modifier.fillMaxSize(),
+        ) { padding ->
+            SettingsPanes(
+                activeCategory = activeCategory,
+                allowCategorySwitch = allowCategorySwitch,
+                onSelect = onSelect,
+                categories = categories,
+                modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            ) { _, _ ->
+                SettingsDetail(activeCategory) { content(it, ::requestExit) }
             }
         }
     }
@@ -151,6 +159,7 @@ fun SettingsPage(
             variant = ConfirmDialogVariant.DANGER,
             onConfirm = {
                 pendingExit = null
+                onDiscardDrafts()
                 exit()
             },
             onDismiss = { pendingExit = null },
@@ -159,72 +168,121 @@ fun SettingsPage(
 }
 
 @Composable
-private fun SettingsPanes(
-    activeCategory: MeSettingsCategory,
+internal fun SettingsPanes(
+    activeCategory: MeSettingsCategory?,
     allowCategorySwitch: Boolean,
     onSelect: (MeSettingsCategory) -> Unit,
     modifier: Modifier,
     categories: List<MeSettingsCategory>,
-    detail: @Composable (MeSettingsCategory, PaddingValues) -> Unit,
+    onOverview: (() -> Unit)? = null,
+    detail: @Composable (twoPane: Boolean, detailWidth: Dp) -> Unit,
 ) {
-    val detailStates = rememberSaveableStateHolder()
-    val contentPadding = PaddingValues(
-        start = Spacing.lg,
-        top = Spacing.md,
-        end = Spacing.lg,
-        bottom = Spacing.xl + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-    )
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         contentAlignment = Alignment.TopCenter,
     ) {
-        val categoryWidth = settingsCategoryPaneWidth(maxWidth, allowCategorySwitch)
+        // 主导航已占用部分宽度。中等窗口收紧分类栏，让右侧仍能容纳手机宽度的设置表单。
+        val categoryWidth = when {
+            onOverview == null -> settingsCategoryPaneWidth(maxWidth, allowCategorySwitch)
+            !allowCategorySwitch || currentWindowSizeClass() == WindowSizeClass.Compact || maxWidth < 500.dp -> 0.dp
+            else -> (maxWidth * 0.32f).coerceIn(192.dp, 320.dp)
+        }
+        val twoPane = categoryWidth > 0.dp
+        val detailWidth = (maxWidth - categoryWidth).coerceAtMost(MAX_CONTENT_WIDTH_DP.dp)
+        val firstIndex = (categories.indexOf(activeCategory) + if (onOverview == null) 0 else 1).coerceAtLeast(0)
+        val categoryList = rememberLazyListState(initialFirstVisibleItemIndex = firstIndex)
         Row(Modifier.widthIn(max = MAX_CONTENT_WIDTH_DP.dp + categoryWidth).fillMaxSize()) {
-            if (categoryWidth > 0.dp) {
+            if (twoPane) {
+                val inset = if (categoryWidth < 240.dp) Spacing.sm else Spacing.lg
                 LazyColumn(
-                    state = rememberLazyListState(initialFirstVisibleItemIndex = categories.indexOf(activeCategory).coerceAtLeast(0)),
+                    state = categoryList,
                     modifier = Modifier.width(categoryWidth).fillMaxHeight().selectableGroup(),
-                    contentPadding = contentPadding,
+                    contentPadding = settingsPadding(inset),
                 ) {
                     item { SectionTitle(stringResource(Res.string.me_section_settings)) }
+                    if (onOverview != null) {
+                        item(key = "overview") {
+                            SettingsTab(
+                                icon = Icons.Filled.Person,
+                                title = stringResource(Res.string.me_settings_overview),
+                                accent = SettingAccentBlue,
+                                active = activeCategory == null,
+                                onClick = onOverview,
+                            )
+                        }
+                    }
                     items(categories, key = { it.routeValue }) { entry ->
-                        val isActive = entry == activeCategory
-                        val rowBg by animateColorAsState(
-                            targetValue = if (isActive) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                            label = "settingsCategoryBg",
-                        )
-                        MeRow(
+                        SettingsTab(
                             icon = entry.icon,
                             title = stringResource(entry.titleRes),
                             accent = entry.accent,
-                            modifier = Modifier
-                                .clip(AppShapes.large)
-                                .background(rowBg)
-                                .semantics {
-                                    selected = isActive
-                                    role = Role.Tab
-                                },
+                            active = entry == activeCategory,
                             onClick = { onSelect(entry) },
                         )
                     }
                 }
                 VerticalDivider()
             }
-            val motionScheme = MaterialTheme.motionScheme
-            AnimatedContent(
-                targetState = activeCategory,
-                transitionSpec = {
-                    fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
-                },
-                label = "settingsDetailSwitch",
-                modifier = Modifier.weight(1f),
-            ) { category ->
-                detailStates.SaveableStateProvider(category.routeValue) {
-                    detail(category, contentPadding)
-                }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                detail(twoPane, detailWidth)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsTab(
+    icon: ImageVector,
+    title: String,
+    accent: Color,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    val rowBg by animateColorAsState(
+        targetValue = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "settingsCategoryBg",
+    )
+    MeRow(
+        icon = icon,
+        title = title,
+        accent = accent,
+        modifier = Modifier.clip(AppShapes.large).background(rowBg).semantics {
+            selected = active
+            role = Role.Tab
+        },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun settingsPadding(horizontal: Dp) = PaddingValues(
+    start = horizontal,
+    top = Spacing.md,
+    end = horizontal,
+    bottom = Spacing.xl + LocalNavBarBottomPadding.current +
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+)
+
+@Composable
+private fun SettingsDetail(
+    activeCategory: MeSettingsCategory,
+    content: @Composable (MeSettingsCategory) -> Unit,
+) {
+    val detailStates = rememberSaveableStateHolder()
+    val motionScheme = MaterialTheme.motionScheme
+    AnimatedContent(
+        targetState = activeCategory,
+        transitionSpec = {
+            fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
+        },
+        label = "settingsDetailSwitch",
+    ) { category ->
+        detailStates.SaveableStateProvider(category.routeValue) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = settingsPadding(Spacing.lg)) {
+                item(key = category.routeValue) { content(category) }
             }
         }
     }

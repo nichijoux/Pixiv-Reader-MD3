@@ -92,7 +92,7 @@ class MeViewModel @Inject constructor(
     val otherAccounts = sessionRepository.otherAccounts()
     fun switchAccount(uid: Long) = sessionRepository.switchAccount(uid)
 
-    // 草稿随设置页的返回栈项保留，切换分类、打开子页或切换语言不丢失，也不把密钥写进 SavedState。
+    // 草稿随设置页或「我的」标签保留，不把密钥写进 SavedState。
     private val _networkDraft = MutableStateFlow<NetworkSettings?>(null)
     internal val networkDraft = _networkDraft.asStateFlow()
     val networkSettings get() = repository.settings
@@ -106,6 +106,11 @@ class MeViewModel @Inject constructor(
 
     private val _translationDraft = MutableStateFlow<TranslationSettings?>(null)
     internal val translationDraft = _translationDraft.asStateFlow()
+    internal fun discardSettingsDrafts() {
+        _networkDraft.value = null
+        _translationDraft.value = null
+    }
+
     val translationSettings: StateFlow<TranslationSettings> = textTranslator.settings
     internal fun editTranslation(value: TranslationSettings) {
         _translationDraft.value = value.takeUnless { it == translationSettings.value.copy(llmPresets = emptyList()) }

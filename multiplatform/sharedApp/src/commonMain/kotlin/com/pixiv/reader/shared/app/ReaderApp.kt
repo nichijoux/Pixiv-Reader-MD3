@@ -109,6 +109,7 @@ fun ReaderApp(
                     key(session.generation, services.library) {
                         val scope = rememberCoroutineScope()
                         val holder = rememberSaveableStateHolder()
+                        val profileDrafts = remember { SettingsDrafts() }
                         val nav = navigation ?: remember { ReaderNavigation(session.active != null) }
                         val back: () -> Unit = { nav.pop()?.let { holder.removeState(it) } }
                         val app = remember(services, nav) {
@@ -174,7 +175,7 @@ fun ReaderApp(
                                         }) {
                                             holder.SaveableStateProvider(nav.tab) {
                                                 val listing = nav.tabs[nav.tab]
-                                                if (listing == null) Profile(nav.profileReselect)
+                                                if (listing == null) Profile(nav.profileReselect, profileDrafts)
                                                 else BrowserScreen(listing, nav.tab)
                                             }
                                         }

@@ -7,6 +7,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.config.*
+import com.pixiv.reader.core.network.session.NetworkForm
+import com.pixiv.reader.core.network.translate.TranslationSettings
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.PixivTextField
@@ -17,12 +19,25 @@ import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 
+// 离开「我的」时桌面端会卸载标签页，含凭据的草稿只保留在当前会话内存中。
+class SettingsDrafts {
+    internal var network by mutableStateOf<NetworkForm?>(null)
+    internal var translation by mutableStateOf<TranslationSettings?>(null)
+
+    internal fun clear() {
+        network = null
+        translation = null
+    }
+}
+
 @Composable
 fun SettingsScreen(
     initial: String,
     allowSwitch: Boolean,
     fromLogin: Boolean = false,
     onOffline: (() -> Unit)? = null,
+    onClosePane: (() -> Unit)? = null,
+    drafts: SettingsDrafts = remember { SettingsDrafts() },
 ) {
     val app = LocalApp.current
     val saved by app.library.preferences.collectAsState()
@@ -48,35 +63,38 @@ fun SettingsScreen(
         return
     }
     val initialNetwork = saved.networkForm()
-    var networkDraft by remember(initialNetwork) { mutableStateOf(initialNetwork) }
+    val networkDraft = drafts.network ?: initialNetwork
     val translations = app.catalog.translations
     val translationSettings by translations.settings.collectAsState()
     val values = remember(translationSettings) { translationSettings.copy(llmPresets = emptyList()) }
-    var translationDraft by remember(values) { mutableStateOf(values) }
-    var appearanceWizard by remember { mutableStateOf(false) }
+    val translationDraft = drafts.translation ?: values
+    var appearanceWizard by remember(initial) { mutableStateOf(false) }
     if (appearanceWizard) {
         AppearancePreferences(saved, onExit = { appearanceWizard = false })
         return
     }
     val unsaved = networkDraft != initialNetwork || translationDraft != values
     var selected by rememberSaveable(initial) { mutableStateOf(initial) }
-    val active = desktopCategories.firstOrNull { it.routeValue == selected } ?: MeSettingsCategory.APPEARANCE
+    val active = MeSettingsCategory.parse(if (allowSwitch) selected else initial)
+    val exit = onClosePane ?: app.back
     SettingsPage(
         activeCategory = active,
         allowCategorySwitch = allowSwitch,
         onSelect = { selected = it.routeValue },
         hasUnsavedDraft = unsaved,
-        onBack = app.back,
+        onDiscardDrafts = drafts::clear,
+        onBack = exit,
+        embedded = onClosePane != null,
         categories = desktopCategories,
     ) { category, requestExit ->
         when (category) {
             MeSettingsCategory.TRANSLATION -> MeTranslationSection(
                 settings = translationSettings,
                 draft = translationDraft,
-                onDraftChange = { translationDraft = it },
+                onDraftChange = { draft -> drafts.translation = draft.takeUnless { it == values } },
                 onSave = { value ->
                     translations.save(value)
-                    translationDraft = translations.settings.value.copy(llmPresets = emptyList())
+                    drafts.translation = null
                 },
                 onSavePreset = translations::savePreset,
                 onDeletePreset = translations::deletePreset,
@@ -174,7 +192,7 @@ fun SettingsScreen(
                     onReplayTour = if (account.active == null) null else ({
                         requestExit {
                             save { it.copy(seenTours = emptySet()) }
-                            app.back()
+                            exit()
                         }
                     }),
                     onOpenChangelog = { showChangelog = true },
@@ -185,7 +203,9 @@ fun SettingsScreen(
             }
             MeSettingsCategory.DESKTOP_WALLPAPER -> WallpaperPreferences(saved)
             MeSettingsCategory.STORAGE -> StoragePanel(saved)
-            MeSettingsCategory.NETWORK -> NetworkPanel(saved, fromLogin, onOffline, networkDraft) { networkDraft = it }
+            MeSettingsCategory.NETWORK -> NetworkPanel(saved, fromLogin, onOffline, networkDraft) { draft ->
+                drafts.network = draft.takeUnless { it == app.library.preferences.value.networkForm() }
+            }
         }
     }
 }

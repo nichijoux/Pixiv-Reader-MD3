@@ -30,6 +30,7 @@
     <string name="me_talk_desc">フォロー中のクリエイターや親しいユーザーとやり取り</string>
     <string name="me_pixivision_desc">公式特集と企画</string>
     <string name="me_section_settings">設定</string>
+    <string name="me_settings_overview">アカウントとコンテンツ</string>
     <string name="me_settings_appearance_title">外観と表示</string>
     <string name="me_settings_browse_title">閲覧と読書</string>
     <string name="me_settings_privacy_title">フィルターとプライバシー</string>

@@ -11,7 +11,7 @@ import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-fun Profile(reselectKey: Int = 0) {
+fun Profile(reselectKey: Int, drafts: SettingsDrafts) {
     val app = LocalApp.current
     val session by app.accounts.state.collectAsState()
     val prefs by app.library.preferences.collectAsState()
@@ -53,5 +53,13 @@ fun Profile(reselectKey: Int = 0) {
         categories = desktopCategories,
         onOpenSettings = { app.navigate(Destination.Settings(it.routeValue)) },
         settingsSummary = { categorySummary(it, prefs) },
+        settingsPane = { category, close ->
+            SettingsScreen(
+                initial = category.routeValue,
+                allowSwitch = false,
+                onClosePane = close,
+                drafts = drafts,
+            )
+        },
     )
 }

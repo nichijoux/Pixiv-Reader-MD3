@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -27,17 +28,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.pixiv.reader.core.common.ui.WindowSizeClass
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.SettingsCardItem
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
+import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.SectionSpacer
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
-import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
+import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.component.list.ScrollToTopEffect
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -67,11 +70,20 @@ fun MeContent(
     account: @Composable (requestLogout: () -> Unit) -> Unit,
     onOpenSettings: (MeSettingsCategory) -> Unit,
     settingsSummary: @Composable (MeSettingsCategory) -> String,
+    settingsPane: @Composable (MeSettingsCategory, onClose: () -> Unit) -> Unit,
     categories: List<MeSettingsCategory> = MeSettingsCategory.entries,
     snackbarHost: @Composable () -> Unit = {},
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
-    val isCompact = currentWindowSizeClass() == WindowSizeClass.Compact
+    var selectedRoute by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected = categories.firstOrNull { it.routeValue == selectedRoute }
+    val closePane = { selectedRoute = null }
+    // 分类栏和系统返回走同一个退出流程，避免跳过网络、翻译草稿的放弃确认。
+    val openOverview = detailPaneBackAction(selected, closePane)
+    val listState = rememberLazyListState()
+    ScrollToTopEffect(reselectKey) {
+        if (selected != null) openOverview() else listState.animateScrollToItem(0)
+    }
     Scaffold(
         snackbarHost = snackbarHost,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -79,14 +91,31 @@ fun MeContent(
         contentWindowInsets = WindowInsets.statusBars,
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
-        AdaptiveContentBox(
+        SettingsPanes(
+            activeCategory = selected,
+            categories = categories,
+            allowCategorySwitch = true,
+            onSelect = { selectedRoute = it.routeValue },
+            onOverview = openOverview,
             modifier = Modifier
                 .padding(padding)
                 .consumeWindowInsets(padding),
-        ) {
-            val listState = rememberLazyListState()
-            ScrollToTopEffect(reselectKey) { listState.animateScrollToItem(0) }
+        ) { twoPane, detailWidth ->
+            if (selected != null) {
+                Column(Modifier.fillMaxSize()) {
+                    if (!twoPane) {
+                        BackTopAppBar(title = stringResource(selected.titleRes), onBack = openOverview)
+                    }
+                    settingsPane(selected, closePane)
+                }
+                return@SettingsPanes
+            }
             val fanboxTitle = "FANBOX"
+            // 手机保留双列。双栏中按右侧实际宽度分列，避免窄平板上的入口标题被图标挤掉。
+            val tileWidth = 156.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val columns = if (twoPane) {
+                ((detailWidth - Spacing.lg * 2 + Spacing.sm) / (tileWidth + Spacing.sm)).toInt().coerceIn(1, 3)
+            } else 2
             val navBarBottomPadding = LocalNavBarBottomPadding.current
             val systemNavBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -95,7 +124,7 @@ fun MeContent(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = Spacing.lg,
-                    top = Spacing.lg,
+                    top = if (twoPane) Spacing.md else Spacing.lg,
                     end = Spacing.lg,
                     bottom = Spacing.lg + navBarBottomPadding + systemNavBottomPadding,
                 ),
@@ -106,7 +135,6 @@ fun MeContent(
                     account { showLogoutDialog = true }
                 }
 
-                // ── 用户内容管理（双列紧凑网格，大幅缩短纵向滚动距离） ──
                 item(key = "content") {
                     SectionSpacer()
                     SectionTitle(stringResource(Res.string.user_label_content))
@@ -118,10 +146,7 @@ fun MeContent(
                         SettingsCardItem(Icons.Filled.Download, stringResource(Res.string.downloads_title), stringResource(Res.string.me_downloads_desc), accent = SettingAccentViolet, onClick = onOpenDownloads),
                         SettingsCardItem(Icons.Filled.Block, stringResource(Res.string.me_blocked_title), stringResource(Res.string.me_blocked_desc), accent = SettingAccentTeal, onClick = onOpenBlocked),
                     )
-                    MeQuickGrid(
-                        items = contentItems,
-                        columns = if (isCompact) 2 else 3,
-                    )
+                    MeQuickGrid(items = contentItems, columns = columns)
                 }
 
                 // ── pixiv 生态 ──
@@ -158,13 +183,10 @@ fun MeContent(
                             onClick = onOpenPixivision,
                         ),
                     )
-                    MeQuickGrid(
-                        items = ecoItems,
-                        columns = 2,
-                    )
+                    MeQuickGrid(items = ecoItems, columns = columns.coerceAtMost(2))
                 }
 
-                // ── 分类设置入口（按功能域拆入二级页面，行内直接呈现当前配置摘要） ──
+                if (twoPane) return@LazyColumn
                 item(key = "settings") {
                     SectionSpacer()
                     SectionTitle(stringResource(Res.string.me_section_settings))

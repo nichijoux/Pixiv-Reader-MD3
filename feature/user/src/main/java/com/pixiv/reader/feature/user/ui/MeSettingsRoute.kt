@@ -38,6 +38,7 @@ fun MeSettingsRoute(
     onOpenDisclaimer: () -> Unit = {},
     onOpenAppearanceSetup: () -> Unit = {},
     allowCategorySwitch: Boolean = false,
+    embedded: Boolean = false,
     viewModel: MeViewModel = hiltViewModel(),
 ) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -111,7 +112,8 @@ fun MeSettingsRoute(
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStorage() }
     }
 
-    UiMessageEffect(viewModel.message, notificationHostState)
+    // 嵌入「我的」时共用同一个 ViewModel，消息由外层统一收集。
+    if (!embedded) UiMessageEffect(viewModel.message, notificationHostState)
 
     SettingsPage(
         activeCategory = activeCategory,
@@ -119,6 +121,8 @@ fun MeSettingsRoute(
         onSelect = { selectedCategory = it },
         hasUnsavedDraft = hasUnsavedDraft,
         onBack = onBack,
+        embedded = embedded,
+        onDiscardDrafts = viewModel::discardSettingsDrafts,
         notifications = { NotificationHost(notificationHostState, modifier = it) },
     ) { paneCategory, requestExit ->
         when (paneCategory) {

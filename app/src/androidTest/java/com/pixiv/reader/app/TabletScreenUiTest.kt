@@ -31,11 +31,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.Density
@@ -83,6 +86,9 @@ import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupMode
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupScreen
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerMode
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerScreen
+import com.pixiv.reader.feature.user.ui.MeContent
+import com.pixiv.reader.feature.user.ui.MeSettingsCategory
+import com.pixiv.reader.feature.user.ui.SettingsPage
 import com.pixiv.reader.feature.viewer.R as ViewerR
 import com.pixiv.reader.feature.viewer.ViewerPages
 import com.pixiv.reader.feature.viewer.ViewerPosition
@@ -227,6 +233,71 @@ class TabletScreenUiTest {
         compose.onNodeWithText("关注").assertDoesNotExist()
         compose.onNodeWithText("follow_tab").assertIsDisplayed()
         compose.runOnIdle { assertEquals(0.dp, bottom) }
+    }
+
+    @Test fun profileStartsSplitAndKeepsTheSelectedPaneWhenResized() {
+        var width by mutableIntStateOf(1280)
+        var opened: MeSettingsCategory? = null
+        var dirty by mutableStateOf(false)
+        screen {
+            val configuration = Configuration(LocalConfiguration.current).apply { screenWidthDp = width }
+            CompositionLocalProvider(LocalConfiguration provides configuration) {
+                Box(Modifier.wrapContentSize().size(width.dp, 780.dp)) {
+                    AdaptiveNavScaffold(
+                        mainNavigationItems("首页", "作品", "小说", "关注", "我的"), "me_tab", {},
+                    ) {
+                        MeContent(
+                            reselectKey = 0,
+                            onOpenHistory = {}, onOpenBookmarks = {}, onOpenWatchlist = {}, onOpenReadLater = {},
+                            onOpenPixivision = {}, onOpenBlocked = {}, onOpenDownloads = {}, onOpenFanbox = {},
+                            onOpenComic = {}, onOpenTalk = {}, onLogout = {}, account = { Text("Sora") },
+                            onOpenSettings = { opened = it },
+                            settingsSummary = { it.routeValue },
+                            settingsPane = { category, close ->
+                                SettingsPage(
+                                    activeCategory = category, allowCategorySwitch = false, onSelect = {},
+                                    hasUnsavedDraft = dirty, onDiscardDrafts = { dirty = false },
+                                    onBack = close, embedded = true,
+                                ) { current, _ -> Text("detail · ${current.routeValue}") }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        fun verifySplit(left: String, right: String) {
+            val tab = compose.onNodeWithText(left).assertIsDisplayed().assertIsSelected().fetchSemanticsNode()
+            val detail = compose.onNodeWithText(right).assertIsDisplayed().fetchSemanticsNode()
+            assertTrue(tab.boundsInRoot.right <= detail.boundsInRoot.left)
+            compose.runOnIdle { assertEquals(null, opened) }
+        }
+
+        verifySplit("账号与内容", "我的收藏")
+        compose.onNodeWithText("外观与显示").performClick()
+        verifySplit("外观与显示", "detail · appearance")
+        compose.runOnIdle { width = 600 }
+        compose.onNodeWithText("网络").performClick()
+        verifySplit("网络", "detail · network")
+        compose.runOnIdle { width = 390 }
+        compose.onNodeWithText("账号与内容").assertDoesNotExist()
+        compose.onNodeWithText("detail · network").assertIsDisplayed()
+        compose.runOnIdle {
+            width = 840
+            dirty = true
+        }
+        verifySplit("网络", "detail · network")
+        compose.onNodeWithText("账号与内容").performClick()
+        compose.onNodeWithText("放弃修改").performClick()
+        verifySplit("账号与内容", "我的收藏")
+        compose.runOnIdle { width = 599 }
+        compose.onNodeWithText("账号与内容").assertDoesNotExist()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("外观与显示"))
+        compose.onNodeWithText("外观与显示").performClick()
+        compose.runOnIdle {
+            assertFalse(dirty)
+            assertEquals(MeSettingsCategory.APPEARANCE, opened)
+        }
     }
 
     @Test fun tabRetainsStateAndOnlyTheVisiblePageHandlesVolumeKeys() {
