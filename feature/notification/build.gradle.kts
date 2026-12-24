@@ -10,6 +10,4 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(project(":core:browseui"))
     implementation(project(":core:network"))
-
-    testImplementation(libs.junit)
 }

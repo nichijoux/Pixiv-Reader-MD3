@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.pixiv.api.model.NotificationItem
 import com.pixiv.reader.core.network.model.toInboxItem
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
@@ -54,10 +53,3 @@ fun NotificationRoute(
         }
     }
 }
-
-internal fun openNotificationTarget(
-    item: NotificationItem,
-    onOpenUser: (Long) -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenNovel: (Long) -> Unit,
-): Boolean = openNotificationLink(item.target_url, onOpenUser, onOpenIllust, onOpenNovel)
