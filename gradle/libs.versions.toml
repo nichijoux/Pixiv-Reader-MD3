@@ -1,6 +1,6 @@
 [versions]
 # 三端本地构建共用的正式版本号，发布工作流可按标签覆盖。
-pixivReader = "1.0.0"
+pixivReader = "1.0.1"
 agp = "9.3.0"
 kotlin = "2.4.10"
 ksp = "2.3.11"

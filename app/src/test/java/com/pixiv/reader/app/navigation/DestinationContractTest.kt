@@ -2,9 +2,29 @@ package com.pixiv.reader.app.navigation
 
 import kotlinx.serialization.KSerializer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DestinationContractTest {
+    @Test
+    fun signedOutRestorationKeepsOnlyLoginAndItsNetworkSettings() {
+        assertFalse(shouldResetNavigation(0L, 0L, ROUTE_AUTH, null, null))
+        assertFalse(shouldResetNavigation(0L, 0L, ROUTE_SETTINGS, ROUTE_AUTH, "network"))
+        assertTrue(shouldResetNavigation(0L, 0L, ROUTE_SETTINGS, ROUTE_AUTH, "privacy"))
+        assertTrue(shouldResetNavigation(0L, 0L, ROUTE_SETTINGS, ROUTE_AUTH, null))
+        assertTrue(shouldResetNavigation(0L, 0L, ROUTE_SETTINGS, ROUTE_ADD_ACCOUNT, "network"))
+        assertTrue(shouldResetNavigation(0L, 0L, ROUTE_DOWNLOADS, ROUTE_AUTH, null))
+    }
+
+    @Test
+    fun loginLogoutAndAccountSwitchDiscardThePreviousStack() {
+        assertTrue(shouldResetNavigation(0L, 7L, ROUTE_SETTINGS, ROUTE_AUTH, "network"))
+        assertTrue(shouldResetNavigation(7L, 0L, ROUTE_SETTINGS, ROUTE_AUTH, "network"))
+        assertTrue(shouldResetNavigation(7L, 9L, ROUTE_DOWNLOADS, ROUTE_MAIN, null))
+        assertFalse(shouldResetNavigation(7L, 7L, ROUTE_DOWNLOADS, ROUTE_MAIN, null))
+    }
+
     @Test
     fun detailAndProfilePathsKeepTheirSavedStateKeys() {
         checkRoute(IllustDestination.serializer(), "illust", "illustId")

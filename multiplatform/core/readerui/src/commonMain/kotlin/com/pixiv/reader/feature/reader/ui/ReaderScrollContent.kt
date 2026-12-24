@@ -90,7 +90,8 @@ fun ScrollReaderContent(
         }
     }
 
-    LaunchedEffect(complete) { onPageInfo(0, 1) }
+    // 重排会重新绑定纸面并清空页码，即使章节的加载状态没变也要重新上报。
+    LaunchedEffect(complete, items) { onPageInfo(0, 1) }
 
     LazyColumn(
         state = listState,

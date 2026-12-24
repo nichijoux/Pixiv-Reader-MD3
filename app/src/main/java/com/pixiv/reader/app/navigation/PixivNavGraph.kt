@@ -137,6 +137,21 @@ const val ROUTE_SETTINGS = "settings/{category}"
 const val ROUTE_DISCLAIMER = "disclaimer"
 const val ROUTE_APPEARANCE_SETUP = "appearance_setup"
 
+internal fun shouldResetNavigation(
+    previousUid: Long,
+    activeUid: Long,
+    route: String?,
+    previousRoute: String?,
+    settingsCategory: String?,
+): Boolean {
+    if (activeUid > 0L) return previousUid != activeUid || route == ROUTE_AUTH
+    if (route == ROUTE_AUTH) return false
+    // 未登录时只恢复从登录页打开的网络设置，登出后不能沿用旧账号的返回栈。
+    val loginNetwork = previousUid == activeUid && route == ROUTE_SETTINGS &&
+        previousRoute == ROUTE_AUTH && settingsCategory == MeSettingsCategory.NETWORK.routeValue
+    return !loginNetwork
+}
+
 /**
  * 应用根导航：除 main 外全部全屏隐藏底栏；内层 Tab 须经 MainShell 回调上抛至顶层路由。
  * 深链 scheme 为 `pixiv://`（illust/novel/reader/user/downloads）；OAuth 回调 `pixiv://account/login` 由 MainActivity 拦截。
@@ -602,11 +617,14 @@ fun PixivNavGraph(
 
     LaunchedEffect(navController, activeUid, pendingDeepLink) {
         // 引导完成/登录/登出时替换整栈；已登录的内容页保留当前栈
-        val route = navController.currentDestination?.route
-        val replaceRoot = when (rootRoute) {
-            ROUTE_MAIN -> route == ROUTE_AUTH || previousUid != activeUid
-            else -> route != rootRoute
-        }
+        val entry = navController.currentBackStackEntry
+        val replaceRoot = shouldResetNavigation(
+            previousUid = previousUid,
+            activeUid = activeUid,
+            route = entry?.destination?.route,
+            previousRoute = navController.previousBackStackEntry?.destination?.route,
+            settingsCategory = entry?.arguments?.getString("category"),
+        )
         previousUid = activeUid
         if (replaceRoot) {
             navController.navigate(rootRoute) {
