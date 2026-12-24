@@ -431,6 +431,25 @@ class TabletScreenUiTest {
         capture("setup-theme")
     }
 
+    @Test fun homeFiltersAndTrendingTagsStayAlignedWhenSwitchingFeeds() {
+        var page by mutableIntStateOf(0)
+        var query = ""
+        screen {
+            Box(Modifier.wrapContentSize().width(390.dp)) {
+                HomeFeedChips(page, { page = it }, TabletSceneData.topics, { it }, { it }, { query = it })
+            }
+        }
+
+        fun centerY(label: String) = compose.onNodeWithText(label, useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
+
+        assertEquals(centerY("蓝色"), centerY("为你推荐"), 1f)
+        compose.onNodeWithText("关注").performClick().assertIsSelected()
+        assertEquals(centerY("蓝色"), centerY("关注"), 1f)
+        compose.onNodeWithText("蓝色").performClick()
+        compose.runOnIdle { assertEquals("蓝色", query) }
+    }
+
     @Test fun lightHome() = home(false)
     @Test fun darkHome() = home(true)
 

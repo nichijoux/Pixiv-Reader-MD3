@@ -21,6 +21,8 @@ internal fun checkTabletGeometry(file: File, root: SemanticsNode) {
     when (file.nameWithoutExtension) {
         "home", "home-dark" -> {
             expect("首页", 36, 187, 24)
+            expect("为你推荐", 336, 98, 56)
+            expect("关注", 424, 98, 28)
             expect("蓝色", 488, 98, 28)
             expect("星空与海 · 1", 332, 279, 74)
             expect("星空与海 · 9", 332, 729, 74)

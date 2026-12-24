@@ -140,6 +140,7 @@ fun <T> HomeFeedChips(
                 padding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
             ),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
         contentPadding = PaddingValues(horizontal = Spacing.mdPlus, vertical = Spacing.xs),
     ) {
         items(2, key = { if (it == 0) "RECOMMEND" else "FOLLOW" }) { index ->
