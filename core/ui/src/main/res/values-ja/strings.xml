@@ -84,7 +84,10 @@
     <string name="translate_hide">訳文を非表示</string>
     <string name="translate_loading">翻訳中…</string>
     <string name="translate_result_label">訳文</string>
-    <string name="translate_open_browser">翻訳に失敗しました。ブラウザで開く</string>
+    <string name="translate_caption_consent">この紹介文を %1$s に送信して%2$sに翻訳します。料金が発生する場合があります。</string>
+    <string name="translate_empty_response">翻訳結果が空でした。もう一度お試しください。</string>
+    <string name="translate_bad_settings">翻訳サービスの URL とモデルの設定を確認してください。</string>
+    <string name="translate_open_browser">ブラウザで Google 翻訳を開く</string>
     <string name="detail_load_retry">読み込みに失敗しました。再試行</string>
     <string name="detail_action_fullscreen">全画面</string>
     <string name="detail_stat_view">閲覧</string>

@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.ui.component.text
 
+import androidx.compose.runtime.key
+import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +22,7 @@ import com.pixiv.reader.core.ui.theme.Spacing
 /** 插画、小说详情共用简介的排版、截断和翻译操作位置。 */
 @Composable
 fun CaptionLayout(
+    workKey: String,
     caption: String,
     expandableIntro: Boolean,
     style: TextStyle,
@@ -29,15 +32,16 @@ fun CaptionLayout(
     onOpenNovel: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
     onOpenUrl: ((String) -> Unit)? = null,
-    actions: @Composable (CaptionExpandToggle?, Modifier) -> Unit,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var truncated by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable(workKey, caption) { mutableStateOf(false) }
+    var truncated by remember(workKey, caption) { mutableStateOf(false) }
     val clamped = expandableIntro && !expanded
-    HtmlCaptionText(
-        html = caption,
-        style = style.copy(textIndent = TextIndent(firstLine = 2.em)),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    val annotated = rememberCaptionHtml(
+        caption, MaterialTheme.colorScheme.primary, onOpenIllust, onOpenNovel, onOpenUser, onOpenUrl,
+    )
+    Text(
+        text = annotated,
+        style = style.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, textIndent = TextIndent(firstLine = 2.em)),
         maxLines = if (clamped) 6 else Int.MAX_VALUE,
         overflow = if (clamped) TextOverflow.Ellipsis else TextOverflow.Clip,
         modifier = Modifier
@@ -47,13 +51,11 @@ fun CaptionLayout(
             // 仅截断态检测溢出（展开后 maxLines 为无限，hasVisualOverflow 恒为 false）
             if (clamped) truncated = layout.hasVisualOverflow
         },
-        onOpenIllust = onOpenIllust,
-        onOpenNovel = onOpenNovel,
-        onOpenUser = onOpenUser,
-        onOpenUrl = onOpenUrl,
     )
     val toggle = if (expandableIntro && (truncated || expanded)) {
         CaptionExpandToggle(expanded, expandLabel, collapseLabel) { expanded = !expanded }
     } else null
-    actions(toggle, Modifier.padding(top = Spacing.smPlus))
+    key(workKey, caption) {
+        CaptionTranslateBlock(annotated.text.trim(), Modifier.padding(top = Spacing.smPlus), toggle)
+    }
 }

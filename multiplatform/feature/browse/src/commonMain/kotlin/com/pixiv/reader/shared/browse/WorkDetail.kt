@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.input.CompactFilterChip
 import com.pixiv.reader.core.ui.component.layout.DetailCommentsTransition
 import com.pixiv.reader.core.ui.component.text.CaptionLayout
-import com.pixiv.reader.core.ui.component.text.CaptionTranslateBlock
 import com.pixiv.reader.core.ui.theme.*
 import com.pixiv.reader.feature.novel.ui.novelIntroStyle
 import com.pixiv.reader.feature.onboarding.ui.IllustDetailTourHost
@@ -241,7 +240,7 @@ internal fun WorkCaption(work: Work, expandable: Boolean) {
     if (caption.isBlank()) return
     val app = LocalApp.current
     CaptionLayout(
-        caption, expandable,
+        work.key, caption, expandable,
         style = if (work.isNovel) novelIntroStyle() else MaterialTheme.typography.bodyMedium,
         expandLabel = stringResource(if (work.isNovel) Res.string.novel_intro_expand else Res.string.detail_expand),
         collapseLabel = stringResource(if (work.isNovel) Res.string.novel_intro_collapse else Res.string.detail_collapse),
@@ -251,7 +250,5 @@ internal fun WorkCaption(work: Work, expandable: Boolean) {
         onOpenUrl = { url ->
             app.actions.resolveLink(url)?.let(app.navigate) ?: app.runTask { app.actions.openLink(url) }
         },
-    ) { toggle, actions ->
-        CaptionTranslateBlock(caption, actions, toggle)
-    }
+    )
 }

@@ -93,7 +93,10 @@
     <string name="translate_hide">隐藏译文</string>
     <string name="translate_loading">翻译中…</string>
     <string name="translate_result_label">译文</string>
-    <string name="translate_open_browser">翻译失败，浏览器打开</string>
+    <string name="translate_caption_consent">将这篇简介发送至 %1$s 并翻译为%2$s。服务可能收费。</string>
+    <string name="translate_empty_response">翻译服务没有返回译文，请重试。</string>
+    <string name="translate_bad_settings">请检查翻译服务的地址和模型设置。</string>
+    <string name="translate_open_browser">在浏览器中用 Google 翻译</string>
     <!-- 作品详情通用默认文案 -->
     <string name="detail_load_retry">加载失败，重试</string>
     <string name="detail_action_fullscreen">全屏</string>

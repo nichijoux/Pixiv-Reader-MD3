@@ -112,8 +112,10 @@ private fun ReaderPaper(
     val translator = app.translations
     val translateScope = rememberCoroutineScope()
     val translationSession = remember(translator, document, route) {
+        val current = app.connectionCheck()
         ReaderTranslationController(
-            scope = translateScope, settings = translator.settings, currentDocument = { document },
+            scope = translateScope, settings = translator.settings,
+            currentDocument = { document.takeIf { current() } },
             language = translator::language, endpointHost = translator::host,
         ) { text, approved, target ->
             translateReaderChunks(text, approved.providerEnum) { chunk ->
@@ -123,8 +125,7 @@ private fun ReaderPaper(
     }
     val translation by translationSession.state.collectAsState()
     val translationSettings by translator.settings.collectAsState()
-    var consent by remember(translationSession) { mutableStateOf<Long?>(null) }
-    val confirming = consent == translation.revision
+    val confirming = translation.confirming
     LaunchedEffect(translationSession, translationSettings, settings.language) { translationSession.refreshConsent() }
     LaunchedEffect(translationSession, anchor) { translationSession.follow(anchor) }
     DisposableEffect(translationSession) { onDispose { translationSession.stop() } }
@@ -275,7 +276,7 @@ private fun ReaderPaper(
                     translating = translation.enabled,
                     onTranslate = {
                         panel = null
-                        if (translation.enabled) translationSession.stop() else consent = translation.revision
+                        if (translation.enabled) translationSession.stop() else translationSession.requestConsent()
                     },
                     sessionScope = sessionScope,
                 )
@@ -334,11 +335,10 @@ private fun ReaderPaper(
             state = translation,
             local = route.source.isNotBlank(),
             onConfirm = {
-                consent = null
                 bars = false
                 translationSession.start(revision, anchor)
             },
-            onDismiss = { consent = null },
+            onDismiss = { translationSession.dismiss(revision) },
         )
     }
 }

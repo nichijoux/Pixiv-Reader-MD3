@@ -200,7 +200,7 @@ class ReaderViewModel @Inject constructor(
         items.headingIndexAt(offset)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), -1)
 
-    private val translationSession = ReaderTranslationSession(
+    internal val translationSession = ReaderTranslationSession(
         scope = viewModelScope,
         settings = translator.settings,
         currentDocument = {
@@ -210,16 +210,10 @@ class ReaderViewModel @Inject constructor(
         },
         translate = { text, settings, lang -> translateReaderText(text, translator, settings, lang) },
     )
-    internal val translation = translationSession.state
 
     internal fun startTranslation(revision: Long) {
         translationSession.start(revision, progress.visibleOffset.value)
     }
-
-    internal fun stopTranslation() = translationSession.stop()
-    internal fun previousTranslation() = translationSession.move(-1)
-    internal fun nextTranslation() = translationSession.move(1)
-    internal fun retryTranslation() = translationSession.retry()
 
     private val markerSync = ReaderMarkerSync(markerWriteScope, markerWriteMutex) { page ->
         val client = pixivRepository.pixivApi

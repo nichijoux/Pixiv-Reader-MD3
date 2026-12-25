@@ -16,11 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.feature.reader.state.ReaderTranslationState
+import com.pixiv.reader.core.network.translate.TranslationState
 
 @Composable
 fun BoxScope.ReaderTranslationLayer(
-    translation: ReaderTranslationState,
+    translation: TranslationState,
     themeColors: ReaderThemeColors,
     fontSize: Float,
     visible: Boolean,

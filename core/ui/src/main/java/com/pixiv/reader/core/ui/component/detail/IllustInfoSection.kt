@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.ui.component.detail
 
+import com.pixiv.reader.core.ui.component.text.LocalCaptionLinks
+import com.pixiv.reader.core.common.model.detailTagNames
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -8,7 +10,6 @@ import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
 import com.pixiv.reader.core.ui.component.text.CaptionLayout
-import com.pixiv.reader.core.ui.component.text.CaptionTranslateBlock
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -22,15 +23,13 @@ fun IllustInfoSection(
     onToggleFollowAuthor: () -> Unit,
     paneActions: List<DetailBottomAction>,
     expandableIntro: Boolean,
-    onOpenIllust: (Long) -> Unit = {},
-    onOpenNovel: (Long) -> Unit = {},
+    onOpenIllust: (Long) -> Unit = LocalCaptionLinks.current.openIllust,
+    onOpenNovel: (Long) -> Unit = LocalCaptionLinks.current.openNovel,
     onOpenBookmarkUsers: (() -> Unit)? = null,
 ) {
     if (illust == null) return
     val allTags = remember(illust.id, illust.tags) {
-        illust.tags.orEmpty().mapNotNull { tag ->
-            (tag.displayName ?: tag.name)?.takeIf { it.isNotBlank() }
-        }
+        illust.tags.detailTagNames()
     }
     IllustInfoLayout(
         illustId = illust.id,
@@ -54,12 +53,10 @@ fun IllustInfoSection(
         val caption = illust.caption
         if (!caption.isNullOrBlank()) {
             CaptionLayout(
-                caption, expandableIntro, MaterialTheme.typography.bodyMedium,
+                "illust:${illust.id}", caption, expandableIntro, MaterialTheme.typography.bodyMedium,
                 strings.expand, strings.collapse,
                 onOpenIllust, onOpenNovel, onOpenUser,
-            ) { toggle, actions ->
-                CaptionTranslateBlock(caption, actions, toggle)
-            }
+            )
         }
     }
 }

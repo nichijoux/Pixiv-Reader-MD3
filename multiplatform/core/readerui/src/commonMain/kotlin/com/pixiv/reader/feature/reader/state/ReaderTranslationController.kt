@@ -1,89 +1,46 @@
 package com.pixiv.reader.feature.reader.state
 
-import com.pixiv.reader.core.network.translate.TranslationProvider
+import com.pixiv.reader.core.network.translate.TranslationSession
 import com.pixiv.reader.core.network.translate.TranslationSettings
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.feature.reader.data.ReaderTranslationSegment
 import com.pixiv.reader.feature.reader.data.readerTranslationSegments
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class ReaderTranslationState(
-    val provider: TranslationProvider,
-    val targetLang: String,
-    val endpointHost: String?,
-    val revision: Long,
-    val enabled: Boolean = false,
-    val index: Int = 0,
-    val count: Int = 0,
-    val original: String = "",
-    val translated: String? = null,
-    val loading: Boolean = false,
-    val failed: Boolean = false,
-) {
-    override fun toString() = "ReaderTranslationState(enabled=$enabled, index=$index, count=$count)"
-}
-
 // 仅由当前阅读器主线程驱动。面板有自己的段落游标，不改写正文、书签、页码或搜索偏移。
 open class ReaderTranslationController(
-    private val scope: CoroutineScope,
-    private val settings: StateFlow<TranslationSettings>,
-    private val currentDocument: () -> NovelDocument?,
-    private val language: (TranslationSettings) -> String,
-    private val endpointHost: (TranslationSettings) -> String?,
+    scope: CoroutineScope,
+    settings: StateFlow<TranslationSettings>,
+    currentDocument: () -> NovelDocument?,
+    language: (TranslationSettings) -> String,
+    endpointHost: (TranslationSettings) -> String?,
     private val buildIndex: suspend (NovelDocument) -> List<ReaderTranslationSegment> = {
         withContext(Dispatchers.Default) { readerTranslationSegments(it) }
     },
-    private val translate: suspend (String, TranslationSettings, String) -> String,
-) {
-    private fun TranslationSettings.disclosure(revision: Long) =
-        ReaderTranslationState(providerEnum, language(this), endpointHost(this), revision)
-
-    private var config = settings.value
-    private val mutableState = MutableStateFlow(config.disclosure(0L))
-    val state = mutableState.asStateFlow()
-    private var document: NovelDocument? = null
+    translate: suspend (String, TranslationSettings, String) -> String,
+) : TranslationSession<NovelDocument>(scope, settings, currentDocument, language, endpointHost, translate) {
     private var segments: List<ReaderTranslationSegment> = emptyList()
     private var sourceAnchor = 0
     private var sourceIndex = -1
     private var indexing: Job? = null
-    private var request: Job? = null
-    private val results = linkedMapOf<Int, String>()
-
-    // 收到设置事件或真正发送前都要比对快照；不能只看服务名和语言，自定义端点也可能已变。
-    fun refreshConsent(): Boolean {
-        if (settings.value != config || language(config) != state.value.targetLang ||
-            (document != null && currentDocument() !== document)
-        ) {
-            stop()
-            return false
-        }
-        return true
-    }
 
     fun start(revision: Long, offset: Int) {
-        if (!refreshConsent() || state.value.revision != revision || state.value.enabled) return
-        val source = currentDocument() ?: return
-        document = source
+        val source = confirm(revision) ?: return
         sourceAnchor = offset
-        mutableState.value = state.value.copy(enabled = true, loading = true)
         indexing = scope.launch {
             val indexed = buildIndex(source)
             currentCoroutineContext().ensureActive()
             if (!refreshConsent()) return@launch
             segments = indexed
             if (segments.isEmpty()) {
-                mutableState.value = state.value.copy(loading = false)
+                show("", count = 0)
             } else {
                 sourceIndex = sourceSegment()
                 show(sourceIndex, follow = false)
@@ -91,17 +48,11 @@ open class ReaderTranslationController(
         }
     }
 
-    fun stop() {
+    override fun onStop() {
         indexing?.cancel()
-        request?.cancel()
         indexing = null
-        request = null
-        document = null
         segments = emptyList()
-        results.clear()
         sourceIndex = -1
-        config = settings.value
-        mutableState.value = config.disclosure(state.value.revision + 1)
     }
 
     fun follow(offset: Int) {
@@ -130,39 +81,7 @@ open class ReaderTranslationController(
         if (index in segments.indices) show(index, follow = false)
     }
 
-    fun retry() {
-        if (state.value.failed) show(state.value.index, follow = false)
-    }
-
     private fun show(index: Int, follow: Boolean) {
-        if (!refreshConsent()) return
-        request?.cancel()
-        val part = segments[index]
-        val cached = results.remove(index)?.also { results[index] = it }
-        val selected = state.value.copy(
-            original = part.text, translated = cached, index = index, count = segments.size,
-            loading = cached == null, failed = false,
-        )
-        mutableState.value = selected
-        if (cached != null) return
-        val approved = config
-        request = scope.launch {
-            if (follow) delay(450)
-            if (!refreshConsent()) return@launch
-            val result = try {
-                translate(part.text, approved, selected.targetLang).takeIf { it.isNotBlank() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            currentCoroutineContext().ensureActive()
-            if (!refreshConsent()) return@launch
-            if (result != null) {
-                results[index] = result
-                if (results.size > 16) results.remove(results.keys.first())
-            }
-            mutableState.value = selected.copy(translated = result, loading = false, failed = result == null)
-        }
+        show(segments[index].text, index, segments.size, delayMs = if (follow) 450 else 0)
     }
 }

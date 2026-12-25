@@ -64,6 +64,11 @@ class AppUi(
         return InteractionVersion(session.generation, session.connectionVersion)
     }
 
+    fun connectionCheck(): () -> Boolean {
+        val owner = interactionVersion()
+        return { owner.generation == ownerGeneration && owner == interactionVersion() }
+    }
+
     val translations: Translations
         @Composable get() {
             val session by accounts.state.collectAsState()

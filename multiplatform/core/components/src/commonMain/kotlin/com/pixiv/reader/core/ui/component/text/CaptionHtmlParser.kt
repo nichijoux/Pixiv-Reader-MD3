@@ -10,5 +10,3 @@ expect fun parseCaptionHtml(
     onLinkClick: (String) -> Unit = {},
     onUrlClick: ((String) -> Unit)? = null,
 ): AnnotatedString
-
-expect fun extractPlainTextFromCaptionHtml(html: String): String

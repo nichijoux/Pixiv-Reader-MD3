@@ -1,6 +1,12 @@
 package com.pixiv.reader.core.common.model
 
 import com.pixiv.api.model.Novel
+import com.pixiv.api.model.Tag
+
+// 详情的搜索词优先使用原名；小说卡片仍按原来的六个译名展示。
+fun List<Tag>?.detailTagNames() = orEmpty().mapNotNull { tag ->
+    tag.name?.takeIf(String::isNotBlank) ?: tag.translated_name?.takeIf(String::isNotBlank)
+}
 
 fun Novel.toCardData(): NovelCardData = NovelCardData(
     id = id,

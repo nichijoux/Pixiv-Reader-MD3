@@ -79,6 +79,7 @@ class WindowFlowTest {
     @get:Rule val folder = TemporaryFolder()
     private val out = File("build/reports/previews")
     private val translated = mutableListOf<String>()
+    private val captionTranslations = mutableListOf<String>()
     private val bookmarkEdits = mutableListOf<Triple<Long, Boolean, List<String>>>()
     private var editingBookmarks = false
     private val watchChanges = mutableListOf<Boolean>()
@@ -335,6 +336,11 @@ class WindowFlowTest {
             override val fanbox = fanboxSite
             override val translations = object : Translations by connection.catalog.translations {
                 override suspend fun translate(text: String, language: String, approved: TranslationSettings?): String {
+                    if (text == TabletSceneData.CAPTION) {
+                        captionTranslations += text
+                        check(approved == settings.value)
+                        return "A windy night"
+                    }
                     check(approved != null)
                     translated += text
                     return "第 ${translated.size} 段样例译文"
@@ -952,6 +958,25 @@ class WindowFlowTest {
         scene.preview("detail-actions", 20)
         scene.assertBottomActions("全屏", "收藏", "下载", "评论", pane = true)
         assertTrue("illust" in db.preferences.value.seenTours)
+        scene.click("翻译")
+        scene.preview()
+        assertTrue(captionTranslations.isEmpty())
+        scene.click("取消")
+        scene.preview()
+        assertTrue(captionTranslations.isEmpty())
+        scene.click("翻译")
+        scene.preview()
+        scene.click("开启翻译")
+        scene.preview()
+        scene.assertVisible("A windy night")
+        scene.click("隐藏译文")
+        scene.preview()
+        scene.click("翻译")
+        scene.preview()
+        scene.assertVisible("A windy night")
+        assertEquals(listOf(TabletSceneData.CAPTION), captionTranslations)
+        scene.click("隐藏译文")
+        scene.preview()
         scene.click("全屏")
         scene.preview("viewer-hints", 22)
         scene.assertVisible("看图手势提示")

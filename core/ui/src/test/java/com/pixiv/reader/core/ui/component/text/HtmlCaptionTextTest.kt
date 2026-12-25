@@ -49,6 +49,22 @@ class HtmlCaptionTextTest {
     }
 
     @Test
+    fun `内链与外链分别交给宿主且非法目标不跳转`() {
+        val opened = mutableListOf<String>()
+        val url = "https://example.invalid/?ref=pixiv://users/5"
+        val caption = parseCaptionHtml(
+            """<a href="pixiv://novels/8?x=1">小说</a><a href="$url">外链</a>""" +
+                """<a href="pixiv://illusts/0">未知</a><a href="pixiv://users/4x">无效</a>""",
+            linkColor, onLinkClick = { opened += "internal/$it" }, onUrlClick = { opened += "host/$it" },
+        )
+        val links = caption.getLinkAnnotations(0, caption.length)
+        assertEquals(2, links.size)
+        links.forEach { it.item.linkInteractionListener?.onClick(it.item) }
+        assertEquals(listOf("internal/novels:8", "host/$url"), opened)
+        assertEquals("小说外链未知无效", caption.text)
+    }
+
+    @Test
     fun `http 与 https 锚点链接转为 Url 注解`() {
         val httpsParsed = parseCaptionHtml("<a href=\"https://example.com/a?x=1\">外部</a>", linkColor)
         assertEquals("外部", httpsParsed.text)

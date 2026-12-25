@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.reader.data
 
+import com.pixiv.reader.core.network.translate.TranslationException
+import com.pixiv.reader.core.network.translate.TranslationFailure
+import com.pixiv.reader.core.network.translate.translationFailure
 import com.pixiv.reader.core.network.translate.TranslationProvider
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
@@ -59,13 +62,12 @@ suspend fun translateReaderChunks(
                 translate(text.substring(start, end))
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                // 服务端报错可能回显原文、URL 或凭证，不能送到 UI 或日志。
+            } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
-                error("Translation failed")
+                throw TranslationException(error.translationFailure())
             }
             currentCoroutineContext().ensureActive()
-            check(result.isNotBlank()) { "Empty translation" }
+            if (result.isBlank()) throw TranslationException(TranslationFailure.EMPTY)
             append(result)
         }
         append(text, end, to)

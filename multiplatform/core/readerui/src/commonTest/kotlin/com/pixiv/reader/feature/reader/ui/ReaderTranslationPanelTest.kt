@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.reader.ui
 
+import com.pixiv.reader.core.network.translate.displayTranslationHost
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.Test

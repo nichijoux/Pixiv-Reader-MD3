@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.reader.ui
 
+import com.pixiv.reader.core.network.translate.TranslationState
+import com.pixiv.reader.core.ui.component.text.TranslationConsentDialog
+import com.pixiv.reader.core.ui.component.text.translationFailureLabel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -40,53 +42,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
-import com.pixiv.reader.core.network.translate.TranslationProvider
-import com.pixiv.reader.core.network.translate.TranslationTargetLanguage
-import com.pixiv.reader.core.ui.component.input.ConfirmDialog
-import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
-import com.pixiv.reader.feature.reader.state.ReaderTranslationState
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
-// 确认框不接收带有路径、查询参数或认证信息的地址。
-internal fun displayTranslationHost(host: String?): String? = host?.takeIf {
-    it.isNotBlank() && it.length <= 260 && it.all { ch -> ch.isLetterOrDigit() || ch in ".:-_[]" }
-}
-
 @Composable
 fun ReaderTranslationConsent(
-    state: ReaderTranslationState,
+    state: TranslationState,
     local: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val provider = when (state.provider) {
-        TranslationProvider.GOOGLE -> "Google"
-        TranslationProvider.MICROSOFT -> "Microsoft"
-        TranslationProvider.MYMEMORY -> "MyMemory"
-        TranslationProvider.LIBRE_TRANSLATE -> "LibreTranslate"
-        TranslationProvider.CUSTOM_LLM -> stringResource(Res.string.reader_translate_custom)
-    }
-    val service = displayTranslationHost(state.endpointHost)?.let { "$provider ($it)" } ?: provider
-    val language = TranslationTargetLanguage.fromCode(state.targetLang).nativeLabel.ifBlank { state.targetLang }
-    ConfirmDialog(
-        title = stringResource(if (local) Res.string.reader_translate_local else Res.string.reader_translate_title),
-        confirmText = stringResource(Res.string.reader_translate_start),
-        variant = ConfirmDialogVariant.NEUTRAL,
-        icon = Icons.Filled.Translate,
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-        reserveActionSpace = true,
-        bodyContent = {
-            Text(
-                text = stringResource(Res.string.reader_translate_consent, service, language),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-            )
-        },
+    TranslationConsentDialog(
+        state, title = stringResource(if (local) Res.string.reader_translate_local else Res.string.reader_translate_title),
+        message = Res.string.reader_translate_consent, onConfirm = onConfirm, onDismiss = onDismiss,
     )
 }
 
@@ -96,7 +66,7 @@ fun ReaderTranslationConsent(
  */
 @Composable
 internal fun ReaderTranslationPanel(
-    state: ReaderTranslationState,
+    state: TranslationState,
     colors: ReaderThemeColors,
     fontSize: Float,
     onPrevious: () -> Unit,
@@ -179,7 +149,7 @@ internal fun ReaderTranslationPanel(
                             Text(stringResource(Res.string.reader_translate_loading), label, style = MaterialTheme.typography.bodyMedium)
                         }
                         state.failed -> {
-                            Text(stringResource(Res.string.reader_translate_failed), label)
+                            Text(translationFailureLabel(state.failure), label)
                             TextButton(onClick = onRetry, colors = buttonColors) { Text(stringResource(Res.string.retry)) }
                         }
                         translated != null -> Text(translated, label, style = style)

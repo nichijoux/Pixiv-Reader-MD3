@@ -57,6 +57,26 @@ class ReaderTranslationSessionTest {
         response(part)
     }
 
+    @Test fun replacingDocumentBeforeApprovalAndReplayingDismissedRevisionSendNothing() = runTest {
+        val session = session(this)
+        session.start(0, 0)
+        assertFalse(session.state.value.enabled)
+        session.requestConsent()
+        assertTrue(session.state.value.confirming)
+        source = text.copy()
+        session.start(0, 0)
+        assertFalse(session.state.value.confirming)
+        session.requestConsent()
+        val revision = session.state.value.revision
+        session.dismiss(revision)
+        session.requestConsent()
+        session.start(revision, 0)
+        advanceUntilIdle()
+        assertTrue(sent.isEmpty())
+        assertFalse(session.state.value.enabled)
+        assertTrue(session.state.value.confirming)
+    }
+
     @Test fun onlyConfirmedParagraphIsSentAndManualNavigationDoesNotChangeSourceProgress() = runTest {
         val original = ReaderProgress().apply { update(text, 7, atEnd = false) }
         val session = session(this)
@@ -66,6 +86,7 @@ class ReaderTranslationSessionTest {
         advanceUntilIdle()
         assertTrue(sent.isEmpty())
 
+        session.requestConsent()
         session.start(session.state.value.revision, original.offset)
         advanceUntilIdle()
         assertEquals(listOf("beta"), sent)
@@ -86,6 +107,7 @@ class ReaderTranslationSessionTest {
 
     @Test fun followIsDebouncedByOriginalSegmentWithNoAdjacentPrefetch() = runTest {
         val session = session(this)
+        session.requestConsent()
         session.start(0, 1)
         runCurrent()
         session.follow(5)
@@ -119,6 +141,7 @@ class ReaderTranslationSessionTest {
         val session = session(this)
         assertEquals("example.invalid", session.state.value.endpointHost)
         assertEquals("en", session.state.value.targetLang)
+        session.requestConsent()
         val stale = session.state.value.revision
         settings.value = settings.value.copy(llmBaseUrl = "https://example.invalid/other")
         session.start(stale, 1)
@@ -127,15 +150,18 @@ class ReaderTranslationSessionTest {
         assertFalse(session.state.value.enabled)
 
         val approved = session.state.value.revision
+        session.requestConsent()
         session.start(approved, 1)
         runCurrent()
         session.follow(8)
         settings.value = settings.value.copy(llmModel = "other-model")
         advanceUntilIdle()
         assertFalse(session.state.value.enabled)
+        session.requestConsent()
         session.start(approved, 1)
         advanceUntilIdle()
         assertEquals(listOf("alpha"), sent)
+        session.requestConsent()
         session.start(session.state.value.revision, 1)
         advanceUntilIdle()
         assertEquals(listOf("alpha", "alpha"), sent)
@@ -147,6 +173,7 @@ class ReaderTranslationSessionTest {
             if (it == "alpha") withContext(NonCancellable) { late.await() }
             "result $it"
         }
+        session.requestConsent()
         session.start(0, 2)
         runCurrent()
         session.move(1)
@@ -156,6 +183,7 @@ class ReaderTranslationSessionTest {
         advanceUntilIdle()
         assertEquals("result beta", session.state.value.translated)
         session.stop()
+        session.requestConsent()
         session.start(0, 2)
         advanceUntilIdle()
         assertFalse(session.state.value.enabled)
@@ -167,12 +195,14 @@ class ReaderTranslationSessionTest {
             delay(500)
             "late"
         }
+        session.requestConsent()
         session.start(0, 5)
         runCurrent()
         source = text.copy()
         advanceUntilIdle()
         assertFalse(session.state.value.enabled)
         assertNull(session.state.value.translated)
+        session.requestConsent()
         session.start(session.state.value.revision, 2)
         runCurrent()
         source = null
@@ -188,6 +218,7 @@ class ReaderTranslationSessionTest {
             if (sent.size == 1) error("Do not expose error details")
             "success"
         }
+        session.requestConsent()
         session.start(0, 6)
         advanceUntilIdle()
         assertEquals("beta", session.state.value.original)
@@ -203,12 +234,14 @@ class ReaderTranslationSessionTest {
 
     @Test fun indexingHonoursLatestAnchorAndStopBeforeDispatch() = runTest {
         val session = session(this, indexingDelay = 100)
+        session.requestConsent()
         session.start(0, 0)
         runCurrent()
         session.follow(text.textLength)
         advanceUntilIdle()
         assertEquals(listOf("gamma"), sent)
         session.stop()
+        session.requestConsent()
         session.start(session.state.value.revision, 0)
         runCurrent()
         session.stop()
@@ -219,6 +252,7 @@ class ReaderTranslationSessionTest {
     @Test fun imageOnlyDocumentHasNoNetworkOrStuckSpinner() = runTest {
         source = NovelDocument(listOf(NovelBlock.Image("unused")), "")
         val session = session(this)
+        session.requestConsent()
         session.start(0, 0)
         advanceUntilIdle()
         assertTrue(sent.isEmpty())

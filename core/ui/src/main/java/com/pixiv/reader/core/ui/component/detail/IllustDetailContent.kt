@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ui.component.detail
 
+import com.pixiv.reader.core.ui.component.text.LocalCaptionLinks
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -100,7 +101,7 @@ fun IllustDetailContent(
     isPrivateBookmark: Boolean = false,
     seriesWatchlistState: ToggleUiState = ToggleUiState.OFF,
     onToggleWatchlist: (() -> Unit)? = null,
-    onOpenNovel: (Long) -> Unit = {},
+    onOpenNovel: (Long) -> Unit = LocalCaptionLinks.current.openNovel,
     seed: HeroSeed? = null,
     heroIllustId: Long? = null,
     bottomContentPadding: Dp = 0.dp,

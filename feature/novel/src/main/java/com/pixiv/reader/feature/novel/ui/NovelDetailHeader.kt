@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.novel.ui
 
+import com.pixiv.reader.core.ui.component.text.LocalCaptionLinks
+import com.pixiv.reader.core.common.model.detailTagNames
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
@@ -7,7 +9,6 @@ import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.ui.component.text.CaptionLayout
-import com.pixiv.reader.core.ui.component.text.CaptionTranslateBlock
 import com.pixiv.reader.feature.novel.R
 
 @Composable
@@ -18,14 +19,12 @@ internal fun NovelHeader(
     isAuthorFollowed: Boolean = false,
     isAuthorFollowing: Boolean = false,
     onToggleFollowAuthor: () -> Unit = {},
-    onOpenNovel: (Long) -> Unit = {},
-    onOpenIllust: (Long) -> Unit = {},
+    onOpenNovel: (Long) -> Unit = LocalCaptionLinks.current.openNovel,
+    onOpenIllust: (Long) -> Unit = LocalCaptionLinks.current.openIllust,
     onSearchTag: (String) -> Unit = {},
 ) {
     val allTags = remember(novel.id, novel.tags) {
-        novel.tags.orEmpty().mapNotNull { tag ->
-            (tag.displayName ?: tag.name)?.takeIf { it.isNotBlank() }
-        }
+        novel.tags.detailTagNames()
     }
     NovelHeaderLayout(
         id = novel.id,
@@ -48,12 +47,10 @@ internal fun NovelHeader(
         val caption = novel.caption
         if (!caption.isNullOrBlank()) {
             CaptionLayout(
-                caption, expandableIntro, novelIntroStyle(),
+                "novel:${novel.id}", caption, expandableIntro, novelIntroStyle(),
                 stringResource(R.string.novel_intro_expand), stringResource(R.string.novel_intro_collapse),
                 onOpenIllust, onOpenNovel, onOpenUser,
-            ) { toggle, actions ->
-                CaptionTranslateBlock(caption, actions, toggle)
-            }
+            )
         }
     }
 }

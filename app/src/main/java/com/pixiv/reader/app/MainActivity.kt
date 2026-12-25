@@ -1,5 +1,7 @@
 package com.pixiv.reader.app
 
+import com.pixiv.reader.core.ui.component.text.CaptionLinks
+import com.pixiv.reader.core.ui.component.text.LocalCaptionLinks
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -624,7 +626,10 @@ class MainActivity : ComponentActivity() {
                                 CompositionLocalProvider(
                                     LocalSharedTransitionScope provides this,
                                     LocalFavoriteActions provides favoriteActions,
-                                    LocalTextTranslator provides rememberCaptionTranslation(textTranslator),
+                                    LocalCaptionLinks provides remember(navigator) {
+                                        CaptionLinks(navigator::openIllust, navigator::openNovel, navigator::openUser)
+                                    },
+                                    LocalTextTranslator provides rememberCaptionTranslation(textTranslator, sessionRepository, activeUid),
                                     LocalNotificationHostState provides notificationHostState,
                                 ) {
                                     CardActionsHost(

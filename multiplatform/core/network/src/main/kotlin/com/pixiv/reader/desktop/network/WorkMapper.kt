@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop.network
 
+import com.pixiv.reader.core.common.model.detailTagNames
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.ImageUrls
 import com.pixiv.api.model.Novel
@@ -39,7 +40,7 @@ internal fun Illust.work(): Work {
     }
     return Work(
         id, kind, title.orEmpty(), user.creator(), image_urls?.medium ?: image_urls?.preview(),
-        width, height, caption.plainText(), tags.orEmpty().mapNotNull { it.displayName },
+        width, height, caption.plainText(), tags.detailTagNames(),
         create_date.orEmpty(), preview, files, page_count.coerceAtLeast(1),
         favorites = total_bookmarks ?: 0, views = total_view ?: 0, bookmarked = is_bookmarked == true,
         seriesId = series?.id, seriesTitle = series?.title, adult = (x_restrict ?: 0) > 0,
@@ -52,7 +53,7 @@ internal fun Novel.work(): Work {
     val card = toCardData()
     return Work(
         id, Kind.NOVEL, card.title, user.creator(), image_urls?.medium ?: image_urls?.preview(),
-        caption = caption.plainText(), tags = tags.orEmpty().mapNotNull { it.displayName },
+        caption = caption.plainText(), tags = tags.detailTagNames(),
         date = card.publishDate.orEmpty(), pageCount = (page_count ?: 1).coerceAtLeast(1),
         wordCount = card.wordCount, favorites = card.favoriteCount, views = total_view ?: 0,
         bookmarked = card.isFavorite, seriesId = card.seriesId, seriesTitle = card.seriesTitle,

@@ -229,15 +229,9 @@ private fun AppUi.captionTranslation(): CaptionTranslation {
     return CaptionTranslation(
         settings = translations.settings,
         language = translations::language,
-        translate = { text, language ->
-            try {
-                Result.success(translations.translate(text, language))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
-        },
+        endpointHost = translations::host,
+        current = connectionCheck(),
+        translate = { text, approved, language -> translations.translate(text, language, approved) },
         openBrowser = { text, language -> runTask { actions.openLink(translations.browserUrl(text, language)) } },
     )
 }

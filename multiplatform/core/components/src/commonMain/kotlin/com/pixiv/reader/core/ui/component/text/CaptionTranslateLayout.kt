@@ -1,5 +1,17 @@
 package com.pixiv.reader.core.ui.component.text
 
+import com.pixiv.reader.core.network.translate.TranslationSession
+import com.pixiv.reader.core.network.translate.TranslationState
+import com.pixiv.reader.core.network.translate.TranslationFailure
+import com.pixiv.reader.core.network.translate.TranslationTargetLanguage
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Close
+import org.jetbrains.compose.resources.StringResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -45,7 +57,6 @@ import com.pixiv.reader.core.network.translate.TranslationSettings
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
@@ -53,30 +64,52 @@ import com.pixiv.reader.shared.design.localizedString as stringResource
 class CaptionTranslation(
     val settings: StateFlow<TranslationSettings>,
     val language: (TranslationSettings) -> String,
-    val translate: suspend (String, String) -> Result<String>,
+    val translate: suspend (String, TranslationSettings, String) -> String,
+    val endpointHost: (TranslationSettings) -> String? = { null },
+    val current: () -> Boolean = { true },
     val openBrowser: (String, String) -> Unit,
 )
 
 val LocalTextTranslator = staticCompositionLocalOf<CaptionTranslation?> { null }
 
 @Composable
-fun CaptionTranslateBlock(
-    rawHtml: String,
-    modifier: Modifier = Modifier,
-    expandToggle: CaptionExpandToggle? = null,
+fun TranslationConsentDialog(
+    state: TranslationState,
+    title: String,
+    message: StringResource,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    val translator = LocalTextTranslator.current
-    val settings = translator?.settings?.collectAsState()?.value ?: TranslationSettings()
-    val language = translator?.language?.invoke(settings).orEmpty()
-    val key = remember(settings, language) { settings.cacheKeyPrefix(language) }
-    CaptionTranslateLayout(
-        rawHtml, settings, key,
-        translate = if (translator == null) null else { text -> translator.translate(text, language) },
-        openBrowser = { text -> translator?.openBrowser?.invoke(text, language) },
-        modifier = modifier,
-        expandToggle = expandToggle,
+    val provider = translationEngineTag(state.provider, stringResource(Res.string.reader_translate_custom))
+    val service = state.endpointHost?.let { "$provider ($it)" } ?: provider
+    val language = TranslationTargetLanguage.fromCode(state.targetLang).nativeLabel.ifBlank { state.targetLang }
+    ConfirmDialog(
+        title = title,
+        confirmText = stringResource(Res.string.reader_translate_start),
+        variant = ConfirmDialogVariant.NEUTRAL,
+        icon = Icons.Filled.Translate,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        reserveActionSpace = true,
+        bodyContent = {
+            Text(
+                text = stringResource(message, service, language),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
     )
 }
+
+@Composable
+fun translationFailureLabel(failure: TranslationFailure?): String = stringResource(
+    when (failure) {
+        TranslationFailure.SETTINGS -> Res.string.translate_bad_settings
+        TranslationFailure.EMPTY -> Res.string.translate_empty_response
+        else -> Res.string.reader_translate_failed
+    }
+)
 
 /** 简介正下方的展开/收起开关描述，与翻译按钮共用同一行等规格操作栏。 */
 data class CaptionExpandToggle(
@@ -87,24 +120,50 @@ data class CaptionExpandToggle(
 )
 
 @Composable
-fun CaptionTranslateLayout(
-    rawHtml: String,
-    translationSettings: TranslationSettings,
-    settingsKey: String,
-    translate: (suspend (String) -> Result<String>)?,
-    openBrowser: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    expandToggle: CaptionExpandToggle? = null,
+internal fun CaptionTranslateBlock(
+    plainText: String,
+    modifier: Modifier,
+    expandToggle: CaptionExpandToggle?,
 ) {
-    val plainText = remember(rawHtml) { extractPlainTextFromCaptionHtml(rawHtml) }
-    val canTranslate = translate != null && plainText.isNotBlank()
+    val translator = LocalTextTranslator.current
+    val canTranslate = translator != null && plainText.isNotBlank()
     if (!canTranslate && expandToggle == null) return
-
     val scope = rememberCoroutineScope()
-    var translated by remember(rawHtml, settingsKey) { mutableStateOf<String?>(null) }
-    var visible by remember(rawHtml, settingsKey) { mutableStateOf(false) }
-    var loading by remember(rawHtml, settingsKey) { mutableStateOf(false) }
-    var failed by remember(rawHtml, settingsKey) { mutableStateOf(false) }
+    val settings = translator?.settings?.collectAsState()?.value ?: TranslationSettings()
+    val language = translator?.language?.invoke(settings)
+    val session = remember(plainText, translator, settings, language) {
+        translator?.takeIf { canTranslate }?.let { service ->
+            TranslationSession(
+                scope, service.settings, { plainText }, service.language, service.endpointHost,
+                service.translate, current = service.current,
+            )
+        }
+    }
+    DisposableEffect(session) { onDispose { session?.stop() } }
+    val state = key(session) { session?.state?.collectAsState()?.value }
+    val translated = state?.translated
+    var visible by remember(session) { mutableStateOf(true) }
+    var browser by remember(session) { mutableStateOf(false) }
+    if (state != null && session != null && translator != null && (state.confirming || browser)) {
+        val external = browser
+        TranslationConsentDialog(
+            state = if (external) state.copy(provider = TranslationProvider.GOOGLE, endpointHost = null) else state,
+            title = stringResource(if (external) Res.string.translate_open_browser else Res.string.translate_action),
+            message = Res.string.translate_caption_consent,
+            onConfirm = {
+                if (external) {
+                    val approved = browser && state == session.state.value && session.refreshConsent()
+                    browser = false
+                    if (approved) translator.openBrowser(plainText, state.targetLang)
+                } else {
+                    session.confirm(state.revision)?.let { session.show(it) }
+                }
+            },
+            onDismiss = {
+                if (external) browser = false else session.dismiss(state.revision)
+            },
+        )
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -124,7 +183,8 @@ fun CaptionTranslateLayout(
             if (expandToggle != null && canTranslate) {
                 Spacer(Modifier.weight(1f))
             }
-            if (canTranslate) {
+            if (session != null && state != null) {
+                val loading = state.loading
                 val active = visible && translated != null
                 CaptionActionPill(
                     label = stringResource(
@@ -147,39 +207,32 @@ fun CaptionTranslateLayout(
                         MaterialTheme.colorScheme.primary
                     },
                     onClick = {
-                        if (translated != null) {
-                            visible = !visible
-                        } else {
-                            loading = true
-                            failed = false
-                            scope.launch {
-                                translate(plainText)
-                                    .onSuccess { result ->
-                                        translated = result
-                                        visible = true
-                                    }
-                                    .onFailure {
-                                        failed = true
-                                    }
-                                loading = false
-                            }
+                        when {
+                            loading -> session.stop()
+                            translated != null -> visible = !visible
+                            state.failed -> session.retry()
+                            else -> session.requestConsent()
                         }
                     },
                 )
             }
         }
 
-        if (failed && canTranslate) {
+        if (state?.failed == true) {
+            Text(
+                text = translationFailureLabel(state.failure),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = Spacing.xs),
+            )
             Text(
                 text = stringResource(Res.string.translate_open_browser),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.error,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .padding(top = Spacing.xs)
                     .clip(AppShapes.small)
-                    .clickable(role = Role.Button) {
-                        openBrowser(plainText)
-                    }
+                    .clickable(role = Role.Button) { browser = true }
                     .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
             )
         }
@@ -211,7 +264,7 @@ fun CaptionTranslateLayout(
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
-                        text = translationEngineTag(translationSettings),
+                        text = translationEngineTag(settings.providerEnum, settings.llmModel.trim().ifEmpty { "LLM" }),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -242,7 +295,7 @@ private fun CaptionActionPill(
             .heightIn(min = 36.dp)
             .clip(AppShapes.pill)
             .background(containerColor)
-            .clickable(enabled = !loading, role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = Spacing.md, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
@@ -267,13 +320,14 @@ private fun CaptionActionPill(
             fontWeight = FontWeight.SemiBold,
             color = contentColor,
         )
+        if (loading) Icon(Icons.Filled.Close, stringResource(Res.string.common_cancel), Modifier.size(16.dp))
     }
 }
 
-private fun translationEngineTag(settings: TranslationSettings): String = when (settings.providerEnum) {
+private fun translationEngineTag(provider: TranslationProvider, model: String): String = when (provider) {
     TranslationProvider.GOOGLE -> "Google"
-    TranslationProvider.MICROSOFT -> "Bing"
+    TranslationProvider.MICROSOFT -> "Microsoft"
     TranslationProvider.MYMEMORY -> "MyMemory"
     TranslationProvider.LIBRE_TRANSLATE -> "LibreTranslate"
-    TranslationProvider.CUSTOM_LLM -> settings.llmModel.trim().ifEmpty { "LLM" }
+    TranslationProvider.CUSTOM_LLM -> model
 }

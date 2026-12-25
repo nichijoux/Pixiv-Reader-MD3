@@ -16,7 +16,8 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 
 /** pixiv 深链三类：捕获组拼成 `illusts:123` 形式的链接标识。 */
-private val PIXIV_LINK_REGEX = Regex("pixiv://(illusts|novels|users)/(\\d+)")
+private val PIXIV_LINK_REGEX = Regex("""pixiv://(illusts|novels|users)/(\d+)/?(?:[?#].*)?""")
+private val CAPTION_WHITESPACE = Regex("\\s+")
 
 /** 纯文本中的 http(s) 链接匹配，排除中文标点与括号。 */
 private val PLAIN_HTTP_URL_REGEX = Regex(
@@ -105,7 +106,7 @@ actual fun parseCaptionHtml(
 
     fun appendText(text: String, insideLink: Boolean) {
         // 换行完全由 <br>/块级标签控制，文本内的空白只压成单个空格
-        val normalized = text.replace(Regex("\\s+"), " ")
+        val normalized = text.replace(CAPTION_WHITESPACE, " ")
         if (insideLink) {
             appendPlainSegment(normalized)
             return
@@ -163,7 +164,9 @@ actual fun parseCaptionHtml(
                     }
                     "a" -> {
                         val href = node.attr("href")
-                        val pixivMatch = PIXIV_LINK_REGEX.find(href)
+                        val pixivMatch = PIXIV_LINK_REGEX.matchEntire(href.trim())?.takeIf {
+                            (it.groupValues[2].toLongOrNull() ?: 0L) > 0
+                        }
                         val httpUrl = if (pixivMatch == null) resolveHttpUrl(href) else null
                         when {
                             pixivMatch != null -> {
@@ -201,15 +204,4 @@ actual fun parseCaptionHtml(
 
     visit(Jsoup.parseBodyFragment(html).body())
     return builder.toAnnotatedString()
-}
-
-/** 将 Pixiv 简介 HTML 转为保留换行的干净纯文本供翻译接口使用。 */
-actual fun extractPlainTextFromCaptionHtml(html: String): String {
-    if (html.isBlank()) return ""
-    val normalized = html
-        .replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
-        .replace(Regex("""</p\s*>""", RegexOption.IGNORE_CASE), "\n")
-    val doc = Jsoup.parseBodyFragment(normalized)
-    doc.outputSettings().prettyPrint(false)
-    return doc.text().replace(Regex("""\n{3,}"""), "\n\n").trim()
 }

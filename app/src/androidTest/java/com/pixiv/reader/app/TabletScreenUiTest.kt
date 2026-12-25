@@ -1,5 +1,10 @@
 package com.pixiv.reader.app
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import com.pixiv.reader.core.ui.component.text.CaptionLinks
+import com.pixiv.reader.core.ui.component.text.LocalCaptionLinks
+import com.pixiv.reader.core.ui.component.detail.IllustInfoSection
+import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Build
@@ -775,6 +780,102 @@ class TabletScreenUiTest {
         compose.runOnIdle { assertEquals("蓝色", query) }
     }
 
+    @Test fun captionNeedsApprovalAndTagSearchUsesOriginalName() {
+        var caption by mutableStateOf("海边的<b>灯塔</b>")
+        val calls = mutableListOf<String>()
+        var searched = ""
+        val translation = CaptionTranslation(
+            settings = MutableStateFlow(TranslationSettings(targetLanguage = "en")), language = { "en" },
+            translate = { text, approved, language ->
+                assertEquals("en", approved.targetLanguage)
+                calls += "$language/$text"
+                "Lighthouse"
+            },
+            openBrowser = { _, _ -> error("样例不打开浏览器") },
+        )
+        screen {
+            CompositionLocalProvider(LocalTextTranslator provides translation) {
+                IllustInfoSection(
+                    illust = Illust(id = 42, title = "海边", caption = caption, tags = listOf(Tag("灯塔", "Lighthouse"))),
+                    strings = defaultIllustDetailStrings(),
+                    onOpenUser = {}, onSearchTag = { searched = it },
+                    isAuthorFollowed = false, isAuthorFollowing = false, onToggleFollowAuthor = {},
+                    paneActions = emptyList(), expandableIntro = false,
+                )
+            }
+        }
+        compose.onNodeWithText("#灯塔").performClick()
+        compose.onNodeWithText("翻译").performClick()
+        compose.runOnIdle {
+            assertEquals("灯塔", searched)
+            assertTrue(calls.isEmpty())
+        }
+        compose.onNodeWithText("取消").performClick()
+        compose.runOnIdle { assertTrue(calls.isEmpty()) }
+        compose.onNodeWithText("翻译").performClick()
+        compose.onNodeWithText("开启翻译").performClick()
+        compose.onNodeWithText("Lighthouse").assertIsDisplayed()
+        compose.onNodeWithText("隐藏译文").performClick()
+        compose.onNodeWithText("翻译").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("en/海边的灯塔"), calls)
+            caption = "灯塔看海"
+        }
+        compose.onNodeWithText("Lighthouse").assertDoesNotExist()
+        compose.onNodeWithText("翻译").performClick()
+        compose.runOnIdle { caption = "海边的<b>灯塔</b>" }
+        compose.onNodeWithText("开启翻译").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, calls.size) }
+    }
+
+    @Test fun captionUsesVisibleTextAndBrowserFallbackNeedsItsOwnApproval() {
+        val text = "灯塔\n读小说"
+        val calls = mutableListOf<String>()
+        val browser = mutableListOf<String>()
+        val novels = mutableListOf<Long>()
+        val translation = CaptionTranslation(
+            settings = MutableStateFlow(TranslationSettings()), language = { "en" },
+            translate = { content, _, _ ->
+                calls += content
+                error("private provider details")
+            },
+            openBrowser = { content, lang -> browser += "$lang/$content" },
+        )
+        screen {
+            CompositionLocalProvider(
+                LocalTextTranslator provides translation,
+                LocalCaptionLinks provides CaptionLinks(openNovel = { novels += it }),
+            ) {
+                IllustInfoSection(
+                    illust = Illust(
+                        id = 21, title = "海边",
+                        caption = """灯塔<br><a href="pixiv://novels/56">读小说</a><figure>隐藏</figure>""",
+                    ),
+                    strings = defaultIllustDetailStrings(), onOpenUser = {}, onSearchTag = {},
+                    isAuthorFollowed = false, isAuthorFollowing = false, onToggleFollowAuthor = {},
+                    paneActions = emptyList(), expandableIntro = false,
+                )
+            }
+        }
+        val annotated = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsProperties.Text].single()
+        val link = annotated.getLinkAnnotations(0, annotated.length).single().item
+        compose.runOnIdle { requireNotNull(link.linkInteractionListener).onClick(link) }
+        assertEquals(listOf(56L), novels)
+        compose.onNodeWithText("翻译").performClick()
+        compose.onNodeWithText("开启翻译").performClick()
+        compose.onNodeWithText("private provider details").assertDoesNotExist()
+        compose.onNodeWithText("在浏览器中用 Google 翻译").performClick()
+        compose.onNodeWithText("取消").performClick()
+        compose.runOnIdle { assertTrue(browser.isEmpty()) }
+        compose.onNodeWithText("在浏览器中用 Google 翻译").performClick()
+        compose.onNodeWithText("开启翻译").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(text), calls)
+            assertEquals(listOf("en/$text"), browser)
+        }
+    }
+
     @Test fun lightHome() = home(false)
     @Test fun darkHome() = home(true)
 
@@ -793,7 +894,7 @@ class TabletScreenUiTest {
         }
         val translation = CaptionTranslation(
             settings = MutableStateFlow(TranslationSettings()), language = { "zh" },
-            translate = { _, _ -> error("样例不发起翻译请求") }, openBrowser = { _, _ -> error("样例不打开浏览器") },
+            translate = { _, _, _ -> error("样例不发起翻译请求") }, openBrowser = { _, _ -> error("样例不打开浏览器") },
         )
         var selected by mutableLongStateOf(0L)
         var route = ""

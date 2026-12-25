@@ -1,5 +1,8 @@
 package com.pixiv.reader.desktop.network
 
+import com.pixiv.api.model.Illust
+import com.pixiv.api.model.Novel
+import com.pixiv.api.model.Tag
 import java.nio.charset.CharacterCodingException
 import ceui.pixiv.login.PixivOAuthClient
 import ceui.pixiv.login.PixivOAuthConfig
@@ -65,6 +68,15 @@ class DesktopNetworkTest {
     private fun account(id: Long) = AccountResponse(
         user = User(id, name = "test-$id"), access_token = "sample", refresh_token = "rotating",
     )
+
+    @Test fun detailSearchUsesOriginalTagsWhileNovelCardsKeepTheTranslations() {
+        val tags = listOf(Tag("灯塔", "Lighthouse"), Tag(" ", "海景"), Tag(null, "Ocean"), Tag())
+        val novel = Novel(id = 42, tags = tags).work()
+        val image = Illust(id = 42, tags = tags).work()
+        assertEquals(listOf("灯塔", "海景", "Ocean"), novel.tags)
+        assertEquals(novel.tags, image.tags)
+        assertEquals(listOf("Lighthouse", "海景", "Ocean"), novel.cardTags)
+    }
 
     @Test fun localTextDecodesUtf8AndGb18030AndRejectsTruncatedInput() = runBlocking {
         val network = DesktopNetwork(AccountStore(null, folder.root.resolve("invalid").toPath())) {}

@@ -87,9 +87,9 @@ fun ReaderRoute(
     val novel = readyState?.novel
     val document = readyState?.document
     val isOffline = viewModel.isOffline
-    val translation by viewModel.translation.collectAsStateWithLifecycle()
-    var translationConsent by remember(viewModel) { mutableStateOf<Long?>(null) }
-    val confirmingTranslation = translationConsent == translation.revision && readyState != null
+    val translationSession = viewModel.translationSession
+    val translation by translationSession.state.collectAsStateWithLifecycle()
+    val confirmingTranslation = translation.confirming && readyState != null
     val displayDocument by viewModel.displayDocument.collectAsStateWithLifecycle()
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val gestureHintComplete by viewModel.gestureHintComplete.collectAsStateWithLifecycle()
@@ -165,14 +165,14 @@ fun ReaderRoute(
         barsVisible = visible
     }
     val togglePanel: (ReaderPanel) -> Unit = { requested ->
-        if (translation.enabled) viewModel.stopTranslation()
+        if (translation.enabled) translationSession.stop()
         val next = activePanel.toggle(requested)
         if (activePanel == ReaderPanel.SEARCH) closePanel()
         activePanel = next
     }
     LaunchedEffect(readerFocus) { readerFocus.requestFocus() }
     BackHandler(enabled = activePanel != null) { closePanel() }
-    BackHandler(enabled = translation.enabled && activePanel == null) { viewModel.stopTranslation() }
+    BackHandler(enabled = translation.enabled && activePanel == null) { translationSession.stop() }
 
     val customFont = remember(prefs.customFontPath) {
         prefs.customFontPath.takeIf { it.isNotBlank() }?.let {
@@ -189,15 +189,14 @@ fun ReaderRoute(
         // 后台被回收不一定执行 onDispose；先提交仍在防抖窗口内的本地阅读位置。
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                translationConsent = null
-                viewModel.stopTranslation()
+                translationSession.stop()
                 if (isOffline) viewModel.flushProgress()
             }
         }
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            viewModel.stopTranslation()
+            translationSession.stop()
             viewModel.flushProgress()
         }
     }
@@ -254,7 +253,7 @@ fun ReaderRoute(
                 if (event.type != KeyEventType.KeyDown || confirmingTranslation) return@onPreviewKeyEvent false
                 when {
                     !confirmClearFont && (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.F -> {
-                        if (translation.enabled) viewModel.stopTranslation()
+                        if (translation.enabled) translationSession.stop()
                         barsVisible = true
                         activePanel = ReaderPanel.SEARCH
                         true
@@ -263,7 +262,7 @@ fun ReaderRoute(
                         when {
                             confirmClearFont -> confirmClearFont = false
                             activePanel != null -> closePanel()
-                            translation.enabled -> viewModel.stopTranslation()
+                            translation.enabled -> translationSession.stop()
                             barsVisible -> setBarsVisible(false)
                             else -> onBack()
                         }
@@ -363,8 +362,8 @@ fun ReaderRoute(
                 onTranslation = if (readyState == null) null else {
                     {
                         closePanel()
-                        if (translation.enabled) viewModel.stopTranslation()
-                        else translationConsent = translation.revision
+                        if (translation.enabled) translationSession.stop()
+                        else translationSession.requestConsent()
                     }
                 },
             )
@@ -376,9 +375,9 @@ fun ReaderRoute(
             translation, themeColors, prefs.fontSize,
             visible = readyState != null && activePanel == null,
             controlsVisible = controlsVisible,
-            onMove = { if (it < 0) viewModel.previousTranslation() else viewModel.nextTranslation() },
-            onRetry = viewModel::retryTranslation,
-            onClose = viewModel::stopTranslation,
+            onMove = translationSession::move,
+            onRetry = translationSession::retry,
+            onClose = translationSession::stop,
         )
 
         ReaderBar(visible = controlsVisible, top = false) {
@@ -481,11 +480,10 @@ fun ReaderRoute(
             state = translation,
             local = isOffline,
             onConfirm = {
-                translationConsent = null
                 setBarsVisible(false)
                 viewModel.startTranslation(revision)
             },
-            onDismiss = { translationConsent = null },
+            onDismiss = { translationSession.dismiss(revision) },
         )
     }
 
