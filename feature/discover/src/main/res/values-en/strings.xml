@@ -133,6 +133,7 @@
     <string name="ranking_user_empty">No recommended creators</string>
     <string name="pixivision_subtitle">Official features and events</string>
     <string name="pixivision_empty">No articles yet</string>
+    <string name="pixivision_open_failed">Could not open this article</string>
     <string name="ranking_preview_placeholder">Select a work to view details</string>
     <string name="ranking_detail_expand">Expand</string>
     <string name="search_continue">Keep searching</string>

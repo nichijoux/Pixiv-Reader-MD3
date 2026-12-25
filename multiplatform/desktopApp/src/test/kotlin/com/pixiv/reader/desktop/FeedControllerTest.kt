@@ -50,6 +50,24 @@ class FeedControllerTest {
         assertEquals("next", first.state.value.cursor)
     }
 
+    @Test fun articleCursorRepetitionDoesNotDuplicateTheList() = scenario { library, delegate ->
+        val requested = mutableListOf<String?>()
+        val first = seed.copy(kind = Kind.ARTICLE)
+        val source = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                requested += cursor
+                val items = if (cursor == null) listOf(first) else listOf(first, first.copy(id = 2))
+                return Page(items, "again")
+            }
+        }
+        val feed = FeedController(Query(Feed.ARTICLES), source, library, FeedFilter())
+        feed.load()
+        repeat(3) { feed.load(more = true) }
+        assertEquals(listOf(null, "again"), requested)
+        assertEquals(listOf(1L, 2L), feed.state.value.items.map { it.id })
+        assertNull(feed.state.value.cursor)
+    }
+
     @Test fun authorTimelineSeparatesFailedPagesAndKeepsBothKindsOfTheSameId() = scenario { _, delegate ->
         val requests = mutableListOf<Pair<String, String?>>()
         val image = seed.copy(date = "2026-08-12T09:00:00+09:00")

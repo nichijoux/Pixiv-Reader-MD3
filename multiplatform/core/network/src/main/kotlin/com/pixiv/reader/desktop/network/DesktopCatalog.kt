@@ -11,6 +11,7 @@ import com.pixiv.reader.core.data.toDetailInfo
 import com.pixiv.reader.core.data.authorInfo
 import com.pixiv.reader.core.data.submitUserBlock
 import com.pixiv.reader.core.network.feed.HomeFeed
+import com.pixiv.reader.core.network.feed.articlePage
 import com.pixiv.reader.core.network.feed.artworkPage
 import com.pixiv.reader.core.network.feed.artworkRanking
 import com.pixiv.reader.core.network.feed.creatorRanking
@@ -154,10 +155,10 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
                         latestId = it.latest_content_id)
                 }
             }
-            Feed.ARTICLES -> (next?.let { api.getNextArticles(it) } ?: api.getArticles("all")).page {
-                Work(it.id, Kind.ARTICLE, (it.pure_title ?: it.title).plainText(), Creator(0, "pixivision"),
-                    it.thumbnail, date = it.publish_date.orEmpty(), link = it.article_url,
-                    tags = listOfNotNull(it.subcategory_label))
+            Feed.ARTICLES -> api.articlePage(next).page {
+                Work(it.id, Kind.ARTICLE, it.title.orEmpty(), Creator(0, "pixivision"),
+                    it.thumbnail, date = it.published.orEmpty(), link = it.link,
+                    tags = listOfNotNull(it.category))
             }
             Feed.NOTIFICATIONS -> (next?.let { api.getNextNotifications(it) }
                 ?: if (q.id > 0) api.getNotificationMore(q.id) else api.getNotifications()).page {

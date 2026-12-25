@@ -11,7 +11,7 @@ import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.list.CreatorColumn
 import com.pixiv.reader.core.ui.component.list.PagedFeedLayout
 import com.pixiv.reader.core.ui.component.list.PagedUiState
-import com.pixiv.reader.feature.discover.ui.ArticlePreview
+import com.pixiv.reader.core.common.model.ArticlePreview
 import com.pixiv.reader.feature.discover.ui.PixivisionLayout
 import com.pixiv.reader.feature.user.ui.UserRestrictedLayout
 import com.pixiv.reader.shared.*
@@ -28,11 +28,11 @@ internal fun ArticleScreen(state: BrowseState) {
         onBack = app.back,
         page = PagedUiState(
             feed.items.map { ArticlePreview(it.id, it.title, it.cover, it.tags.firstOrNull(), it.date, it.link) },
-            feed.isLoading, feed.isLoadingMore, feed.hasMore, feed.error,
+            feed.isLoading, feed.isLoadingMore, feed.hasMore, feed.error, feed.isStale,
         ),
         onRetry = page.retry,
         onLoadMore = page.more,
-        onOpen = { url -> app.runTask { app.actions.openLink(url) } },
+        onOpen = { url -> app.runTask(Res.string.pixivision_open_failed) { app.actions.openLink(url) } },
     )
 }
 

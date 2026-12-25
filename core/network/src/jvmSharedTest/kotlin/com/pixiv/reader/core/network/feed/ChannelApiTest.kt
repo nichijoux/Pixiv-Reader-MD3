@@ -34,6 +34,25 @@ class ChannelApiTest {
                 .body(replies.removeFirst().toResponseBody("application/json".toMediaType())).build()
         }.build()).build().create(AppApi::class.java)
 
+    @Test fun articlePageKeepsTheCursorAndShowsInvalidLinksWithoutLaunchingThem() = runBlocking {
+        val cursor = "https://app-api.pixiv.net/v1/spotlight/articles?category=all&offset=4"
+        replies += """{"spotlight_articles":[null,{"id":0},
+            {"id":1,"pure_title":" ","title":"<b>Sea &amp; sky</b>","category":"art","article_url":"file:///x"},
+            {"id":2,"pure_title":" Star ","article_url":"https://www.pixivision.net/a/2"},
+            {"id":3,"article_url":"https://name@example.invalid/"},
+            {"id":4,"article_url":"https://example.invalid:81/p"}],"next_url":"$cursor"}"""
+        replies += """{"spotlight_articles":null}"""
+        val first = api.articlePage()
+        assertEquals(listOf(1L, 2L, 3L, 4L), first.items.map { it.id })
+        assertEquals("art", first.items.first().category)
+        assertEquals(listOf("Sea & sky", "Star"), first.items.take(2).map { it.title })
+        assertEquals(listOf("https://www.pixivision.net/a/2"), first.items.mapNotNull { it.link })
+        assertEquals(cursor, first.nextPageUrl)
+        assertTrue(api.articlePage(first.nextPageUrl).items.isEmpty())
+        assertEquals("all", requests.first().queryParameter("category"))
+        assertEquals(cursor, requests.last().toString())
+    }
+
     @Test fun rankingSeparatesModeDateAndLocalDisplayWithoutInventingCursors() = runBlocking {
         val cursor = "https://app-api.pixiv.net/v1/illust/ranking?mode=day_manga&offset=30&x=%2B"
         val date = "2024-02-29"

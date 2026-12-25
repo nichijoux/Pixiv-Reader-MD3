@@ -7,8 +7,39 @@ import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.common.config.MangaContentType
 import com.pixiv.reader.core.common.config.NovelChannel
+import com.pixiv.reader.core.common.model.ArticlePreview
 import com.pixiv.reader.core.common.model.RankingBoard
 import com.pixiv.reader.core.common.model.RankingQuery
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.jsoup.Jsoup
+
+internal inline fun <A, B : Any> Pageable<A>.projectItems(mapper: (A) -> B?): Pageable<B> {
+    val projected = items.orEmpty().filterNotNull().mapNotNull(mapper)
+    val cursor = nextPageUrl?.takeIf { it.isNotBlank() }
+    return object : Pageable<B> {
+        override val items = projected
+        override val nextPageUrl = cursor
+    }
+}
+
+suspend fun AppApi.articlePage(cursor: String? = null): Pageable<ArticlePreview> {
+    val response = if (cursor == null) getArticles("all") else getNextArticles(cursor)
+    return response.projectItems { item ->
+        if (item.id <= 0L) return@projectItems null
+        val link = item.article_url?.toHttpUrlOrNull()?.takeIf {
+            it.isHttps && it.port == 443 && it.username.isEmpty() && it.password.isEmpty()
+        }
+        ArticlePreview(
+            id = item.id,
+            title = item.pure_title?.trim()?.takeIf(String::isNotEmpty)
+                ?: Jsoup.parseBodyFragment(item.title.orEmpty()).text(),
+            thumbnail = item.thumbnail,
+            category = item.subcategory_label?.takeIf(String::isNotBlank) ?: item.category,
+            published = item.publish_date,
+            link = link?.toString(),
+        )
+    }
+}
 
 enum class HomeFeed { RECOMMEND, FOLLOW }
 

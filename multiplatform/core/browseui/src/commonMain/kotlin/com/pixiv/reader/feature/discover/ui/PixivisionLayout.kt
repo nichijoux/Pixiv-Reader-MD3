@@ -29,6 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.shared.design.ArtworkImage as PixivImage
+import com.pixiv.reader.core.common.model.ArticlePreview
+import com.pixiv.reader.core.ui.component.feedback.NotificationType
+import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.component.list.PagedFeedLayout
@@ -39,15 +42,6 @@ import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
-data class ArticlePreview(
-    val id: Long,
-    val title: String?,
-    val thumbnail: String?,
-    val category: String?,
-    val published: String?,
-    val link: String?,
-)
-
 @Composable
 fun PixivisionLayout(
     onBack: () -> Unit,
@@ -56,6 +50,8 @@ fun PixivisionLayout(
     onLoadMore: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
+    val messages = rememberNotificationHostState()
+    val openFailed = stringResource(Res.string.pixivision_open_failed)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -112,7 +108,12 @@ fun PixivisionLayout(
                     items(state.items, key = { it.id }) { article ->
                         PixivisionArticleCard(
                             article = article,
-                            onClick = { article.link?.let(onOpen) },
+                            onClick = {
+                                val link = article.link
+                                if (link.isNullOrBlank() || runCatching { onOpen(link) }.isFailure) {
+                                    messages.show(openFailed, NotificationType.Error)
+                                }
+                            },
                         )
                     }
                     loadMoreFooter(

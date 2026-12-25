@@ -136,6 +136,7 @@
     <string name="ranking_user_empty">暂无推荐创作者</string>
     <string name="pixivision_subtitle">官方特辑与企划</string>
     <string name="pixivision_empty">暂无特辑文章</string>
+    <string name="pixivision_open_failed">无法打开这篇文章</string>
     <string name="ranking_preview_placeholder">选择作品查看详情</string>
     <string name="ranking_detail_expand">展开</string>
     <string name="search_continue">继续查找</string>

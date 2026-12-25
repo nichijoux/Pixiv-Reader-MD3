@@ -1,7 +1,8 @@
 package com.pixiv.reader.feature.discover.state
 
 import androidx.lifecycle.viewModelScope
-import com.pixiv.api.model.Article
+import com.pixiv.reader.core.common.model.ArticlePreview
+import com.pixiv.reader.core.network.feed.articlePage
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -13,7 +14,7 @@ class PixivisionViewModel @Inject constructor(
     private val pixivRepository: PixivRepository,
 ) : androidx.lifecycle.ViewModel() {
 
-    val paged = PagedState<Article>(keySelector = { it.id })
+    val paged = PagedState<ArticlePreview>(keySelector = { it.id })
 
     init {
         load()
@@ -21,9 +22,10 @@ class PixivisionViewModel @Inject constructor(
 
     fun load() {
         viewModelScope.launch {
+            if (!paged.needsInitialLoad()) return@launch
             paged.loadInitial(
-                fetch = { pixivRepository.api.getArticles("all") },
-                fetchNext = { pixivRepository.api.getNextArticles(it) },
+                fetch = { pixivRepository.api.articlePage() },
+                fetchNext = { pixivRepository.api.articlePage(it) },
             )
         }
     }

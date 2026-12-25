@@ -133,6 +133,7 @@
     <string name="ranking_user_empty">暫無推薦創作者</string>
     <string name="pixivision_subtitle">官方特輯與企劃</string>
     <string name="pixivision_empty">暫無特輯文章</string>
+    <string name="pixivision_open_failed">無法開啟這篇文章</string>
     <string name="ranking_preview_placeholder">選擇作品查看詳情</string>
     <string name="ranking_detail_expand">展開</string>
     <string name="search_continue">繼續尋找</string>
