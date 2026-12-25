@@ -1,5 +1,7 @@
 """检查独立跨平台工程的源码边界和多语言资源。无需 Gradle 或 Android SDK。"""
+import argparse
 from collections import Counter
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -258,7 +260,139 @@ def direct_jvm_files(root, errors):
     return files
 
 
-def check(root=ROOT):
+# 同步只保留构建时确实需要的外部归档、资源和 Android 测试样例。
+SYNC_TASKS = {
+    "extractOAuth": ("lib/pixivapi/desktop", "从登录 AAR 中提取 JVM 字节码", "DesktopOAuthTest"),
+    "previewArt": ("multiplatform/feature/library", "将 Android 矢量图交给 Compose 资源编译器", "WindowFlowTest"),
+    "tabletSamples": ("multiplatform/desktopApp", "共用平板场景及测量样例，隔离设备测试", "TabletRenderTest"),
+}
+
+
+def sync_inputs(root, task, config, errors):
+    if task == "extractOAuth":
+        if 'include("classes.jar")' not in config or "oauthArchive.singleFile" not in config:
+            errors.append("Unexpected OAuth archive selection")
+        return ["libs.pixiv.login@aar!/classes.jar"]
+    if task == "tabletSamples":
+        folder = root / "app/src/androidTest/java"
+        result = []
+        for name in ("TabletSceneData.kt", "TabletTextMetrics.kt"):
+            matches = list(folder.rglob(name))
+            if len(matches) != 1 or config.count(f'"**/{name}"') != 1:
+                errors.append(f"Expected one Android test sample {name}")
+            result.extend(matches)
+        if 'kotlin.srcDir(tabletSamples)' not in config or not re.search(
+                r'sourceSets\.test\s*\{[^{}]*kotlin\.srcDir\(tabletSamples\)', config):
+            errors.append("Tablet samples must belong to desktop tests")
+    else:
+        result = sorted((root / "feature/onboarding/src/main/res/drawable").glob("preview_illust_*.xml"))
+        if not result or "drawable/preview_illust_*.xml" not in config:
+            errors.append("Missing onboarding artwork")
+        for layer in ("background", "foreground"):
+            file = root / f"app/src/main/res/drawable/ic_launcher_{layer}.xml"
+            if not file.is_file() or f"drawable/{file.name}" not in config:
+                errors.append(f"Missing preview artwork: {file}")
+            result.append(file)
+    return [p.relative_to(root).as_posix() for p in result]
+
+
+def registered_core(config, errors):
+    rows = re.findall(r'^\s*"(:core:\w+)"\s+to\s+(?:emptySet(?:<String>)?|setOf)\(([^)]*)\)', config, re.M)
+    edges = {name: re.findall(r'"([^"]+)"', values) for name, values in rows}
+    required = {":core:" + name for name in ("models", "interaction", "labels", *SHARED_UI)}
+    if len(rows) != len(edges) or edges.keys() != required:
+        errors.append("Inconsistent shared core registration")
+    for key, targets in edges.items():
+        if not set(targets) <= required or key in targets:
+            errors.append(f"Invalid shared dependency: {key} -> {targets}")
+    return edges
+
+
+def fixture_roles(config, desktop):
+    """只把明确登记在测试源集中的样例视为测试输入。"""
+    config = re.sub(r"(?m)^\\s*//.*$", "", config)
+    if desktop:
+        scopes = [("test", body) for body in re.findall(r"sourceSets\.test\s*\{([^{}]*)}", config)]
+    else:
+        scopes = re.findall(r'sourceSets\["(test|androidTest)"\]([^\n]+)', config)
+        for kinds, body in re.findall(r'for \(name in listOf\(([^)]*)\)\) \{([^{}]*)}', config):
+            if "sourceSets[name]" in body:
+                scopes.extend((kind, body) for kind in re.findall(r'"(test|androidTest)"', kinds))
+    return {(name, kind) for kind, body in scopes for name in re.findall(r'checks/fixtures/(\w+)', body)}
+
+
+def build_inventory(root, errors):
+    base = root / "multiplatform"
+    registry = root / "gradle/shared-core.settings.gradle.kts"
+    edges = registered_core(registry.read_text(encoding="utf8"), errors)
+    for parent, prefix in ((root, ""), (base, "../")):
+        settings = (parent / "settings.gradle.kts").read_text(encoding="utf8")
+        build = (parent / "build.gradle.kts").read_text(encoding="utf8")
+        if settings.count(f'apply(from = "{prefix}gradle/shared-core.settings.gradle.kts")') != 1:
+            errors.append(f"{parent}: shared settings must be loaded exactly once")
+        if not all(fragment in build for fragment in (
+                'gradle.extra["sharedCore"]', 'in sharedCore ->', 'in sharedUi)',
+                f'file("{prefix}compose_stability.conf")', 'stabilityConfigurationFiles.add(stabilityConfig)',
+                'inputs.file(stabilityConfig).withPropertyName("composeStability")')):
+            errors.append(f"{parent}: missing shared dependencies or Compose stability inputs")
+    stability = root / "compose_stability.conf"
+    if not stability.is_file() or not stability.stat().st_size:
+        errors.append("Missing Compose stability configuration")
+
+    def files(folder):
+        return [p.relative_to(root).as_posix() for p in sorted(folder.rglob("*")) if p.is_file()]
+
+    projects = {}
+    for name, allowed in edges.items():
+        module = base / name[1:].replace(":", "/")
+        config = (module / "build.gradle.kts").read_text(encoding="utf8")
+        dependencies = re.findall(r'\b(?:api|implementation)\(project\("([^"]+)"\)\)', config)
+        if not set(dependencies) <= set(allowed):
+            errors.append(f"{name}: unexpected production dependency {dependencies}")
+        projects[name] = dict(allowed=allowed, dependencies=dependencies, inputs=files(module / "src"))
+
+    direct = [dict(android=owner, desktop=target, sourceSet=kind, inputs=files(root / owner / jvm_directory(kind)))
+              for owner, target, kind in JVM_ROOTS]
+    fixtures = {d.name: dict(inputs=files(d), android=[], desktop=[])
+                for d in sorted((base / "checks/fixtures").iterdir()) if d.is_dir()}
+    sync = {}
+    modules = [root / "app", base / "desktopApp", base / "sharedApp", root / "lib/pixivapi/desktop"]
+    for parent in (root, base):
+        for family in ("core", "feature"):
+            modules.extend(sorted((parent / family).glob("*")))
+    for module in modules:
+        build = module / "build.gradle.kts"
+        if not build.is_file():
+            continue
+        path = module.relative_to(root).as_posix()
+        config = build.read_text(encoding="utf8")
+        desktop = base in module.parents
+        roles = fixture_roles(config, desktop)
+        references = re.findall(r'checks/fixtures/(\w+)', config)
+        if set(references) != {name for name, kind in roles} or len(references) != len(set(references)):
+            errors.append(f"{path}: unexpected fixture registration")
+        for name, kind in sorted(roles):
+            if name not in fixtures:
+                errors.append(f"{path}: missing fixture {name}")
+            else:
+                fixtures[name]["desktop" if desktop else "android"].append(f"{path}/{kind}")
+        for task in re.findall(r'tasks\.register<Sync>\("([^"]+)"\)', config):
+            if task not in SYNC_TASKS or SYNC_TASKS[task][0] != path or task in sync:
+                errors.append(f"{path}: unexpected Sync task {task}")
+                continue
+            _, reason, test = SYNC_TASKS[task]
+            sync[task] = dict(owner=path, reason=reason, test=test, inputs=sync_inputs(root, task, config, errors))
+    if sync.keys() != SYNC_TASKS.keys():
+        errors.append("Missing shared resource or fixture Sync task")
+    if set(fixtures) != {"backup", "download", "export", "network", "paging", "reading"}:
+        errors.append("Incomplete shared fixtures")
+    for name, item in fixtures.items():
+        if not all(item.values()):
+            errors.append(f"{name}: shared fixture lacks inputs or a test owner")
+    return dict(projects=projects, jvm=direct, fixtures=fixtures, sync=sync, stability=stability.name)
+
+
+def check(root=ROOT, inventory=None):
     base = root / "multiplatform"
     errors = []
     files = []
@@ -298,12 +432,19 @@ def check(root=ROOT):
                 errors.append(f"{build}: network must not copy feature or search sources")
             if "../core/network/src/jvmShared/kotlin" not in config:
                 errors.append(f"{build}: compile shared network sources directly")
-        files.extend(check_jvm_inputs(base, config, errors))
+        if check_jvm_inputs(base, config, errors):
+            errors.append(f"{module}: production must compile JVM sources directly")
         files.append(build)
     files.extend(direct_jvm_files(root, errors))
+    inputs = build_inventory(root, errors)
+    if inventory is not None:
+        inventory.update(inputs)
+    files.extend(root / name for name in ("compose_stability.conf", "gradle/shared-core.settings.gradle.kts"))
+    files.extend(root / name for group in inputs["fixtures"].values() for name in group["inputs"])
+    files.extend(root / name for group in inputs["sync"].values() for name in group["inputs"] if "!/" not in name)
     # Git 中未跟踪且被忽略的源码不会进入全新检出。
     visible = subprocess.check_output(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "multiplatform", "core", "feature", "app"],
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "multiplatform", "core", "feature", "app", "gradle", "compose_stability.conf"],
         cwd=root).decode("utf8").split("\0")
     missing = {p.relative_to(root).as_posix() for p in files} - set(visible)
     errors.extend(f"Ignored source: {path}" for path in sorted(missing))
@@ -311,7 +452,14 @@ def check(root=ROOT):
 
 
 if __name__ == "__main__":
-    problems, count = check()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--inventory", action="store_true", help="输出两套工程的共享输入和归属 JSON")
+    args = parser.parse_args()
+    inventory = {}
+    problems, count = check(inventory=inventory)
     if problems:
         raise SystemExit("\n".join(problems))
-    print(f"Multiplatform sources OK, {count} localized keys in {len(LANGUAGES)} languages")
+    if args.inventory:
+        print(json.dumps(inventory, indent=2, sort_keys=True))
+    else:
+        print(f"Multiplatform sources OK, {count} localized keys in {len(LANGUAGES)} languages")

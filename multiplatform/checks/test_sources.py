@@ -7,11 +7,38 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from check_multiplatform_sources import (
     JVM_ROOTS, LANGUAGES, check_direct_bindings, check_direct_paths, check_jvm_inputs, check_kotlin,
-    check_resources, check_shared_ui, check_ui_build, jvm_directory, signature, tablet_labels,
+    check_resources, check_shared_ui, check_ui_build, fixture_roles, jvm_directory, registered_core, signature,
+    sync_inputs, tablet_labels,
 )
 
 
 class SharedChecksTest(unittest.TestCase):
+    def test_settings_cannot_register_an_external_feature_or_repeat_a_core_module(self):
+        config = (Path(__file__).resolve().parents[2] / "gradle/shared-core.settings.gradle.kts").read_text("utf8")
+        errors = []
+        self.assertEqual(7, len(registered_core(config, errors)))
+        self.assertEqual([], errors)
+        registered_core(config + config, errors)
+        self.assertIn("Inconsistent shared core registration", errors)
+        registered_core(config.replace('setOf(":core:models")', 'setOf(":feature:reader")'), errors)
+        self.assertTrue(any("Invalid shared dependency" in message for message in errors))
+
+    def test_samples_cannot_be_compiled_into_the_application(self):
+        root = Path(__file__).resolve().parents[2]
+        config = (root / "multiplatform/desktopApp/build.gradle.kts").read_text("utf8")
+        errors = []
+        self.assertEqual(2, len(sync_inputs(root, "tabletSamples", config, errors)))
+        self.assertEqual([], errors)
+        sync_inputs(root, "tabletSamples", config.replace("sourceSets.test {", "sourceSets.main {"), errors)
+        self.assertIn("Tablet samples must belong to desktop tests", errors)
+
+    def test_fixture_roles_distinguish_device_tests_and_host_tests_from_production(self):
+        body = 'kotlin.srcDir(rootProject.file("checks/fixtures/reading"))'
+        self.assertEqual({("reading", "test")}, fixture_roles("sourceSets.test { " + body + " }", True))
+        self.assertEqual(set(), fixture_roles("sourceSets.main { " + body + " }", True))
+        self.assertEqual({("reading", "androidTest")}, fixture_roles('sourceSets["androidTest"].' + body, False))
+        self.assertEqual(set(), fixture_roles('sourceSets["main"].' + body, False))
+
     def test_each_registered_jvm_input_has_one_owner_and_no_old_copy(self):
         for (module, target, kind), names in JVM_ROOTS.items():
             owner = Path(module)

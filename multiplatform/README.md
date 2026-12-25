@@ -175,7 +175,7 @@ flowchart TB
 | [libraryui](core/libraryui/src/commonMain/kotlin) | 首次启动、声明、登录、外观引导、个人中心、设置、屏蔽、存储和下载界面 |
 | [readerui](core/readerui/src/commonMain/kotlin) | 章节布局、滚动、分页、仿真翻页、正文手势、目录、搜索、翻译、阅读位置和设置面板 |
 
-`interaction` 只依赖 `models` 和协程。三个业务界面模块各自只依赖 `:core:components` 这一项目模块。通用组件只依赖 `:core:models` 和 `:core:labels`。两套构建都通过 `checkModuleDependencies` 检查依赖方向和循环。根工程将七个共享模块的产物写入 `build/android-<模块名>`，跨平台工程使用各模块自己的 `build/`。
+`interaction` 只依赖 `models` 和协程。三个业务界面模块各自只依赖 `:core:components` 这一项目模块。通用组件只依赖 `:core:models` 和 `:core:labels`。两个工程从[同一份模块登记](../gradle/shared-core.settings.gradle.kts)读取七个共享模块及允许的项目依赖，各自通过 `checkModuleDependencies` 检查依赖方向和循环。根工程将七个共享模块的产物写入 `build/android-<模块名>`，跨平台工程使用各模块自己的 `build/`。
 
 ### 添加或修改界面
 
@@ -197,7 +197,9 @@ flowchart TB
 | `:core:data`、`:core:download` | JDBC 数据库、备份兼容、持久队列、媒体处理与文档导出，当前实现面向 JVM |
 | `:desktopApp` | 组合根、窗口、单实例、协议、文件选择、剪贴板、图像解码与安装包 |
 
-三端直接编译共享 UI，构建时无需从 Android 提取页面或替换导入。桌面仍复用部分非界面源码与资源，包括链接和站点解析、备份快照、更新记录、测试样例、应用图标与外观预览图。调整这些内容时编辑原始文件，生成目录由 Gradle 管理。
+在仓库根目录执行 `python -B scripts/check_multiplatform_sources.py --inventory`，可查看共享源码、测试样例和资源同步任务的归属。桌面 `:core:network` 直接编译根目录 `core/common`、`core/data`、`core/network` 的 `src/jvmShared/kotlin`，桌面应用直接编译 `feature/user` 对应目录的离线日志读取器。Android 仍从各自原模块编译相同文件。共用测试放入对应的 `src/jvmSharedTest/kotlin`，迁移文件时同步更新[路径检查](../scripts/check_multiplatform_sources.py)并分别运行两套测试。
+
+保留三项 Gradle 同步。登录库从 AAR 提取 JVM 字节码，桌面外观向导复用 Android 矢量图，平板截图测试只取场景与测量样例。生成目录由 Gradle 管理。
 
 [tabletLabels](core/labels/build.gradle.kts) 合并四种语言的源文案。仅桌面新增的入口写入 [desktopLabels](core/labels/src/desktopLabels) 各语言的 `desktop.xml`，确因平台不同的操作提示写入 `platform.xml`。源码检查覆盖缺失、重名、格式参数、平台依赖和重复界面源码。桌面端使用 Android 开源项目的 [Roboto](https://android.googlesource.com/platform/external/roboto-fonts/+/refs/heads/main/) 和 [Noto Sans CJK](https://android.googlesource.com/platform/external/noto-fonts/+/refs/heads/main/notosanscjk/) 字体，原始文件和许可见 [fonts](desktopApp/src/main/resources/fonts/NOTICE.txt)。
 

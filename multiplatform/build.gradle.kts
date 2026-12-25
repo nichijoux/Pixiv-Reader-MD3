@@ -12,8 +12,12 @@ plugins {
     alias(libs.plugins.android.multiplatform) apply false
 }
 
-val screenModules = setOf(":core:readerui", ":core:libraryui", ":core:browseui")
-val shared = screenModules + setOf(":core:models", ":core:interaction", ":core:labels", ":core:domain", ":core:novel", ":core:components", ":core:design", ":feature:browse", ":feature:reader", ":feature:library", ":sharedApp")
+val sharedCore = gradle.extra["sharedCore"] as Map<*, *>
+val sharedUi = gradle.extra["sharedUi"] as Set<*>
+val shared = sharedCore.keys + setOf(
+    ":core:domain", ":core:novel", ":core:design",
+    ":feature:browse", ":feature:reader", ":feature:library", ":sharedApp",
+)
 val withAndroid = providers.gradleProperty("androidTarget").map(String::toBooleanStrict).orElse(false)
 val checkModuleDependencies = tasks.register("checkModuleDependencies") {
     group = "verification"
@@ -36,10 +40,8 @@ val checkModuleDependencies = tasks.register("checkModuleDependencies") {
                     from == ":desktopApp" -> dest == ":sharedApp" || dest.startsWith(":core:")
                     from == ":sharedApp" -> dest.startsWith(":feature:") || dest.startsWith(":core:")
                     from.startsWith(":feature:") -> dest.startsWith(":core:")
-                    from in setOf(":core:models", ":core:labels") -> false
-                    from in setOf(":core:domain", ":core:interaction") -> dest == ":core:models"
-                    from == ":core:components" -> dest in setOf(":core:models", ":core:labels")
-                    from in screenModules -> dest == ":core:components"
+                    from in sharedCore -> dest in (sharedCore[from] as Set<*>)
+                    from == ":core:domain" -> dest == ":core:models"
                     from.startsWith(":core:") -> dest.startsWith(":core:") || dest.startsWith(":lib:")
                     else -> dest.startsWith(":lib:")
                 }
@@ -62,7 +64,7 @@ subprojects {
             apply(plugin = "org.jetbrains.kotlin.plugin.compose")
             apply(plugin = "org.jetbrains.compose")
         }
-        if (path == ":core:components" || path in screenModules) {
+        if (path in sharedUi) {
             // 编译插件把稳定性配置路径标记为内部选项。显式跟踪内容，防止缓存沿用旧的卡片重组规则。
             val stabilityConfig = rootProject.layout.projectDirectory.file("../compose_stability.conf")
             extensions.configure<ComposeCompilerGradlePluginExtension> {

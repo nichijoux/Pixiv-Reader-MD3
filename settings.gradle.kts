@@ -53,9 +53,11 @@ include(":core:download")
 include(":core:database")
 include(":core:datastore")
 include(":core:ui")
-listOf("models", "interaction", "labels", "components", "readerui", "libraryui", "browseui").forEach { module ->
-    include(":core:$module")
-    project(":core:$module").projectDir = file("multiplatform/core/$module")
+apply(from = "gradle/shared-core.settings.gradle.kts")
+val sharedCore = gradle.extra["sharedCore"] as Map<*, *>
+sharedCore.keys.forEach { path ->
+    val module = path as String
+    project(module).projectDir = file("multiplatform/core/${module.substringAfterLast(':')}")
 }
 include(":core:novel")
 include(":core:comment")

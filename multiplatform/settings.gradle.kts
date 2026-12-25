@@ -28,8 +28,8 @@ dependencyResolutionManagement {
 }
 rootProject.name = "PixivReaderMultiplatform"
 
-include(":core:models", ":core:interaction", ":core:labels", ":core:domain", ":core:components", ":core:design", ":core:novel")
-include(":core:readerui", ":core:libraryui", ":core:browseui")
+apply(from = "../gradle/shared-core.settings.gradle.kts")
+include(":core:domain", ":core:design", ":core:novel")
 include(":feature:browse", ":feature:reader", ":feature:library")
 include(":sharedApp", ":desktopApp")
 include(":lib:pixivapi", ":core:network", ":core:data", ":core:download")

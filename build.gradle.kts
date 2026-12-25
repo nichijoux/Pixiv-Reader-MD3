@@ -18,16 +18,17 @@ plugins {
 }
 
 // 两个构建共用源码模块。正式 APK 只配置 Android 目标，输出与独立桌面构建隔离。
-configure(listOf("models", "interaction", "labels", "components", "readerui", "libraryui", "browseui").map { project(":core:$it") }) {
+val sharedCore = gradle.extra["sharedCore"] as Map<*, *>
+val sharedUi = gradle.extra["sharedUi"] as Set<*>
+configure(sharedCore.keys.map { project(it as String) }) {
     val module = name
     layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("android-$module"))
     apply(plugin = "org.jetbrains.kotlin.multiplatform")
-    val composeModule = module != "models" && module != "interaction"
-    if (composeModule) {
+    if (path in sharedUi || module == "labels") {
         apply(plugin = "org.jetbrains.kotlin.plugin.compose")
         apply(plugin = "org.jetbrains.compose")
     }
-    if (composeModule && module != "labels") {
+    if (path in sharedUi) {
         // 编译插件把稳定性配置路径标记为内部选项。显式跟踪内容，防止缓存沿用旧的卡片重组规则。
         val stabilityConfig = rootProject.layout.projectDirectory.file("compose_stability.conf")
         extensions.configure<ComposeCompilerGradlePluginExtension> {
@@ -75,10 +76,7 @@ val checkModuleDependencies = tasks.register("checkModuleDependencies") {
             for (target in graph.getValue(source)) {
                 val allowed = when {
                     source == ":app" -> true
-                    source in setOf(":core:models", ":core:labels") -> false
-                    source == ":core:interaction" -> target == ":core:models"
-                    source == ":core:components" -> target in setOf(":core:models", ":core:labels")
-                    source in setOf(":core:readerui", ":core:libraryui", ":core:browseui") -> target == ":core:components"
+                    source in sharedCore -> target in (sharedCore[source] as Set<*>)
                     source.startsWith(":feature:") -> target.startsWith(":core:")
                     source.startsWith(":core:") -> target.startsWith(":core:") || target.startsWith(":lib:")
                     else -> target.startsWith(":lib:")
