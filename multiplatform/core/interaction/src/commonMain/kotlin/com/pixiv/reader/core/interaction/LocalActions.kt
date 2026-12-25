@@ -39,12 +39,10 @@ class LocalActions(
             currentCoroutineContext().ensureActive()
             if (source != version()) throw CancellationException("Local owner changed")
             val current = history.issue(key)
-            val result = apply() ?: return@withLock null
-            currentCoroutineContext().ensureActive()
-            if (source != version()) throw CancellationException("Local owner changed")
+            val result = checkResultOwner({ source == version() }) { apply() } ?: return@withLock null
             LocalResult(result.count) {
                 lock.withLock {
-                    if (current()) result.undo()
+                    if (current()) checkResultOwner({ source == version() }) { result.undo() }
                 }
             }
         }

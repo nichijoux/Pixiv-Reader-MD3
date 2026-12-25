@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.interaction
 
+import kotlin.test.assertFailsWith
+import kotlinx.coroutines.CancellationException
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.config.LocalFilters
 import kotlin.test.Test
@@ -71,6 +73,32 @@ class LocalActionsTest {
         version = InteractionVersion(2, 1)
         clear.undo()
         assertEquals(listOf("book"), restored)
+    }
+
+    @Test fun olderReadAndLocalFailureCannotPublishAfterOwnershipChanges() = runTest {
+        var version = InteractionVersion(1, 1)
+        val web = RemoteBlocks { version }
+        assertFailsWith<CancellationException> {
+            web.load(2) {
+                version = version.copy(connection = 2)
+                error("old web failure")
+            }
+        }
+        assertTrue(web.states.value.isEmpty())
+        val local = LocalActions({ version }) { error("No preference change") }
+        assertFailsWith<CancellationException> {
+            local.change("later:novel:2") {
+                version = InteractionVersion(2, 2)
+                error("old store failure")
+            }
+        }
+        val result = requireNotNull(local.change("later:novel:2") {
+            LocalResult {
+                version = InteractionVersion(3, 3)
+                error("late undo failure")
+            }
+        })
+        assertFailsWith<CancellationException> { result.undo() }
     }
 
     @Test fun remoteFailureDoesNotEditLocalAndWebSessionChangeInvalidatesOldResult() = runTest {

@@ -34,6 +34,80 @@ class RelationWritesTest {
         assertFalse(writes.busy(7))
     }
 
+    @Test fun oldFailureAndItsDuplicateCannotNotifyAfterSwitchOrReleaseTheNewWrite() = runTest {
+        var owner = InteractionVersion(1, 1)
+        val writes = RelationWrites<Long> { owner }
+        val old = CompletableDeferred<Unit>()
+        val fresh = CompletableDeferred<Unit>()
+        val calls = mutableListOf<Long>()
+        var saved = false
+        var errors = 0
+        fun submit() = async(start = CoroutineStart.UNDISPATCHED) {
+            writes.submit(7, RelationChange(true), { saved }, { value, _ -> saved = value }) {
+                calls += owner.generation
+                if (owner.generation == 1L) {
+                    old.await()
+                    error("offline")
+                }
+                fresh.await()
+            }.onFailure { errors++ }
+        }
+        val first = submit()
+        val duplicate = submit()
+        owner = InteractionVersion(2, 2)
+        writes.clear()
+        saved = false
+        val next = submit()
+        old.complete(Unit)
+        first.join()
+        duplicate.join()
+        assertEquals(0, errors)
+        assertTrue(first.isCancelled && duplicate.isCancelled)
+        assertTrue(writes.busy(7))
+        assertTrue(saved)
+        fresh.complete(Unit)
+        assertTrue(next.await().isSuccess)
+        assertFalse(writes.busy(7))
+        assertEquals(listOf(1L, 2L), calls)
+    }
+
+    @Test fun failedRequestOnReplacedConnectionRollsBackSilently() = runTest {
+        var version = InteractionVersion(1, 1)
+        val writes = RelationWrites<Long> { version }
+        var saved = false
+        val job = async {
+            writes.submit(7, RelationChange(true), { saved }, { value, _ -> saved = value }) {
+                version = version.copy(connection = 2)
+                error("connection closed")
+            }
+        }
+        job.join()
+        assertTrue(job.isCancelled)
+        assertFalse(saved)
+        assertFalse(writes.busy(7))
+    }
+
+    @Test fun duplicateResumingAfterAccountChangeCannotReportTheOldSuccess() = runTest {
+        var version = InteractionVersion(1, 1)
+        val writes = RelationWrites<Long> { version }
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        suspend fun submit() = writes.submit(1, RelationChange(true), { false }, { _, _ -> }) {
+            calls++
+            gate.await()
+        }
+        val first = async(start = CoroutineStart.UNDISPATCHED) {
+            assertTrue(submit().isSuccess)
+            version = InteractionVersion(2, 2)
+        }
+        val duplicate = async(start = CoroutineStart.UNDISPATCHED) { submit() }
+        gate.complete(Unit)
+        first.await()
+        duplicate.join()
+        assertTrue(duplicate.isCancelled)
+        assertEquals(1, calls)
+    }
+
     @Test fun lateConfirmationOnAnotherConnectionRollsBackWithoutReplay() = runTest {
         var version = InteractionVersion(2, 1)
         val writes = RelationWrites<Long> { version }

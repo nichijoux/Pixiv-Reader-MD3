@@ -110,8 +110,7 @@ class RemoteBlocks(private val version: () -> InteractionVersion) {
         }
         states.value[id]?.takeIf { it.inFlight }?.let { return it }
         val current = reads.issue(id)
-        val blocked = fetch() ?: return null
-        if (!current()) throw CancellationException("Block state changed")
+        val blocked = checkResultOwner(current) { fetch() } ?: return null
         return changes.initial(id, blocked, refresh = true)
     }
 

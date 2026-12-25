@@ -14,6 +14,16 @@ data class InteractionVersion(val generation: Long, val connection: Any)
 
 data class RelationChange(val enabled: Boolean, val privateOnly: Boolean = false, val tags: List<String> = emptyList())
 
+// 失败和空响应也会驱动提示或重试。等到挂起操作返回时，统一丢弃旧账号或旧连接的结果。
+internal suspend inline fun <T> checkResultOwner(current: () -> Boolean, block: () -> T): T {
+    try {
+        return block()
+    } finally {
+        currentCoroutineContext().ensureActive()
+        if (!current()) throw CancellationException("Interaction changed")
+    }
+}
+
 /** 相邻的同一意图共享结果。明确的反向操作排队，轮到时才取回滚值。 */
 class RelationWrites<K : Any>(private val version: () -> InteractionVersion) {
     private class Request(val change: RelationChange, val version: InteractionVersion) {
@@ -42,28 +52,26 @@ class RelationWrites<K : Any>(private val version: () -> InteractionVersion) {
         val request = Request(change, version())
         val queue = register(key, request)
         val preceding = queue.requests.last()
-        if (preceding !== request) return preceding.result.await()
+        if (preceding !== request) {
+            return checkResultOwner({ preceding.version == version() }) { preceding.result.await() }
+        }
         try {
             val result = queue.lock.withLock {
                 fun owned() = queues.value[key]?.lock === queue.lock
-                fun requireCurrent() {
-                    if (!owned() || request.version != version()) throw CancellationException("Interaction changed")
-                }
-                requireCurrent()
+                if (!owned() || request.version != version()) throw CancellationException("Interaction changed")
                 val previous = current()
                 var confirmed = false
                 publish(change.enabled, true)
                 try {
-                    send()
-                    currentCoroutineContext().ensureActive()
-                    requireCurrent()
+                    // 同一连接只清空覆盖值时仍向原调用方返回请求错误，但绝不再写回已清空的队列。
+                    checkResultOwner({ request.version == version() }) { send() }
+                    if (!owned()) throw CancellationException("Interaction cleared")
                     onConfirmed()
                     confirmed = true
                     Result.success(Unit)
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (failure: Exception) {
-                    currentCoroutineContext().ensureActive()
                     Result.failure(failure)
                 } finally {
                     if (owned()) publish(if (confirmed) change.enabled else previous, false)
