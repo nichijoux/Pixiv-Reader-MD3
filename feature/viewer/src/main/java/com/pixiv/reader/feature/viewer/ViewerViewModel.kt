@@ -202,24 +202,6 @@ class ViewerViewModel @Inject constructor(
     }
 
     /**
-     * 图片解码完成后回填真实宽高，消除 Web 尺寸接口受限/失败时的空白黑边；
-     * 已有比例误差在 1% 以内时跳过写回，避免无谓重组。
-     */
-    fun onPageSizeResolved(index: Int, width: Int, height: Int) {
-        if (width <= 0 || height <= 0) return
-        val current = _pages.value
-        val page = current.getOrNull(index) ?: return
-        val newRatio = width.toFloat() / height.toFloat()
-        if (page.width > 0 && page.height > 0) {
-            val oldRatio = page.width.toFloat() / page.height.toFloat()
-            if (kotlin.math.abs(oldRatio - newRatio) <= 0.01f) return
-        }
-        val updated = current.toMutableList()
-        updated[index] = page.copy(width = width, height = height)
-        _pages.value = updated
-    }
-
-    /**
      * 读动图帧，仅在所属加载任务仍有效时发布。
      */
     private suspend fun loadUgoira() {

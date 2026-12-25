@@ -14,7 +14,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import com.pixiv.reader.shared.design.ArtworkImage as PixivImage
 
-/** 详情页横滑切图会话快照：携带去重后的作品 ID 列表与各作品封面种子。 */
+// 先过滤再计数。窗口已满且右侧够半窗时停止扫描，避免点击列表前部仍遍历全部作品。
+fun <T, K : Any> Iterable<T>.browseWindow(target: K, limit: Int, key: (T) -> K?): List<T> {
+    if (limit <= 0) return emptyList()
+    val window = ArrayDeque<T>()
+    val seen = HashSet<K>()
+    var selected = -1
+    for (item in this) {
+        val id = key(item) ?: continue
+        if (!seen.add(id)) continue
+        if (id == target) selected = seen.size - 1
+        if (window.size == limit) window.removeFirst()
+        window.addLast(item)
+        if (selected >= 0 && window.size == limit && seen.size - selected >= limit / 2) break
+    }
+    return if (selected < 0) emptyList() else window
+}
+
+/** 横滑会话只携带可见作品和各自的封面种子。 */
 data class IllustBrowseSession(
     val illustIds: List<Long>,
     val initialIndex: Int,

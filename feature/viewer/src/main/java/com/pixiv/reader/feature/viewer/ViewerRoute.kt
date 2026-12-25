@@ -38,6 +38,7 @@ import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
+import com.pixiv.reader.core.ui.component.image.PageMeasurements
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.image.UgoiraLoading
 import com.pixiv.reader.core.ui.component.image.UgoiraPlayer
@@ -70,6 +71,8 @@ fun ViewerRoute(
     val editorSaving by viewModel.isEditorSaving.collectAsStateWithLifecycle()
     val position = rememberViewerPosition(viewModel, viewModel.initialPage, pages.size, orientation)
     val currentIndex = position.currentPage
+    val measurements = remember(viewModel) { PageMeasurements() }
+    val selected = ViewerSelection(illust?.id ?: 0L, pages.size, isGif, offline = false)
     // 按页索引集合追踪放大态，避免相邻预组合页覆写全局布尔值导致翻页与缩放手势打架
     var zoomedPages by remember(illust?.id, orientation) { mutableStateOf<Set<Int>>(emptySet()) }
     val anyZoomed = (if (position.seamless) 0 else currentIndex) in zoomedPages
@@ -109,7 +112,7 @@ fun ViewerRoute(
     val pull = rememberViewerPull(pullDismissEnabled, onBack)
 
     VolumeKeyPaging(
-        enabled = volumeKeyPaging && !isGif && pages.size > 1 &&
+        enabled = volumeKeyPaging && selected.multiple &&
             activeOverlay == null && !bookmarkEditorOpen,
     ) { forward ->
         position.step(if (forward) 1 else -1)
@@ -174,7 +177,7 @@ fun ViewerRoute(
                             pages = pages,
                             isOriginal = isOriginal,
                             state = state,
-                            onPageSizeResolved = viewModel::onPageSizeResolved,
+                            measurements = measurements,
                             onToggleBars = toggleBars,
                             onZoomChanged = { zoomedPages = if (it) setOf(0) else emptySet() },
                             onLongClick = ::showMenu,
@@ -201,7 +204,7 @@ fun ViewerRoute(
         },
     ) {
         val showBars = barsVisible && !pull.dragging
-        val hasMultiPage = pages.size > 1 && !isGif
+        val hasMultiPage = selected.multiple
         LaunchedEffect(showBars, hasMultiPage, activeOverlay, bookmarkEditorOpen) {
             if (!showBars || !hasMultiPage || activeOverlay != null || bookmarkEditorOpen) {
                 scrubberExpanded = false
@@ -209,7 +212,7 @@ fun ViewerRoute(
         }
         val motion = MaterialTheme.motionScheme
         ViewerChrome(
-            illustId = illust?.id ?: 0L,
+            illustId = selected.id,
             title = illust?.title.orEmpty(),
             currentIndex = currentIndex,
             pageCount = pages.size,
@@ -231,7 +234,9 @@ fun ViewerRoute(
             onDownloadCurrent = onDownloadCurrent,
             onWallpaper = { if (!isGif) activeOverlay = ViewerOverlay.WALLPAPER_CONFIRM },
             onOriginal = viewModel::toggleOriginal,
-            onJumpToPage = { position.jump(it) },
+            onJumpToPage = { page -> selected.page(page)?.let { position.jump(it) } },
+            remoteActions = selected.remoteActions,
+            canWallpaper = selected.wallpaper(pages.getOrNull(currentIndex)?.image(true) != null),
             onOrientation = viewModel::setViewerOrientation,
             onTapPaging = viewModel::setTapPaging,
             onVolumeKeyPaging = viewModel::setVolumeKeyPaging,

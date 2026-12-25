@@ -711,6 +711,36 @@ class TabletScreenUiTest {
         compose.runOnIdle { assertFalse(expanded) }
     }
 
+    @Test fun lateImageHeightCannotMoveTheSelectedShortPage() {
+        var short by mutableStateOf(false)
+        var mode by mutableStateOf(ViewerOrientation.SEAMLESS)
+        lateinit var position: ViewerPosition
+        screen {
+            val current = rememberViewerPosition("sizes", 2, 5, mode)
+            SideEffect { position = current }
+            ViewerPages(current, zoomed = false, strip = { state ->
+                LazyColumn(Modifier.fillMaxSize(), state = state) {
+                    items(5) { index ->
+                        val fraction = if (index == 2 && short) .15f else 1f
+                        Box(Modifier.fillMaxWidth().fillParentMaxHeight(fraction).testTag("mixed-$index"))
+                    }
+                }
+            }) { index, _ -> Box(Modifier.fillMaxSize().testTag("mixed-$index")) }
+        }
+        compose.onNodeWithTag("mixed-2").assertIsDisplayed()
+        compose.runOnIdle { short = true }
+        compose.runOnIdle {
+            assertEquals(2, position.settledPage)
+            mode = ViewerOrientation.VERTICAL
+        }
+        compose.onNodeWithTag("mixed-2").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(2, position.currentPage)
+            mode = ViewerOrientation.SEAMLESS
+        }
+        compose.runOnIdle { assertEquals(2, position.settledPage) }
+    }
+
     @Test fun viewerRestoresDeferredPageAndUsesTheCenterOfTheStrip() {
         var count by mutableIntStateOf(0)
         var orientation by mutableStateOf(ViewerOrientation.HORIZONTAL)

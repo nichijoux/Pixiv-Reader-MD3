@@ -32,25 +32,13 @@ object IllustBrowseSessionStore {
             clear()
             return
         }
-        val window = ArrayDeque<Illust>(MAX_SESSION_ITEMS)
-        val seen = HashSet<Long>()
-        var rawIndex = -1
-        for (illust in illusts) {
-            // 屏蔽项不参与窗口计数，也不能留下供相邻页预览的封面。
-            if (illust.id <= 0L || rules.blocks(illust) || !seen.add(illust.id)) continue
-            if (illust.id == clickedId) rawIndex = seen.size - 1
-            if (window.size == MAX_SESSION_ITEMS) window.removeFirst()
-            window.addLast(illust)
-            // 点击项右侧已够半窗后，后续作品不再影响窗口位置。
-            if (rawIndex >= 0 && seen.size >= rawIndex + MAX_SESSION_ITEMS / 2 &&
-                window.size == MAX_SESSION_ITEMS
-            ) break
+        val window = illusts.browseWindow(clickedId, MAX_SESSION_ITEMS) { work ->
+            work.id.takeIf { it > 0L && !rules.blocks(work) }
         }
-        if (rawIndex < 0 || window.size <= 1) {
+        if (window.size <= 1) {
             clear()
             return
         }
-        val adjustedStart = seen.size - window.size
         val ids = window.map { it.id }
         val seeds = HashMap<Long, HeroSeed>(window.size)
         for (illust in window) {
@@ -59,7 +47,7 @@ object IllustBrowseSessionStore {
         pendingTargetId = clickedId
         pendingSession = IllustBrowseSession(
             illustIds = ids,
-            initialIndex = rawIndex - adjustedStart,
+            initialIndex = ids.indexOf(clickedId),
             seeds = seeds,
         )
     }

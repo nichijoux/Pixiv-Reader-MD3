@@ -16,6 +16,7 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,9 +27,24 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.ui.theme.ViewerScrim
-import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+
+// 进度条、菜单与下载操作都限定在当前作品内，跨作品翻页仍由外层 Pager 处理。
+class ViewerSelection(
+    val id: Long,
+    val count: Int,
+    val animated: Boolean,
+    val offline: Boolean,
+    private val first: Int = 0,
+) {
+    val multiple get() = count > 1 && !animated
+    val remoteActions get() = !offline && id > 0 && (count > 0 || animated)
+    fun wallpaper(available: Boolean) = !offline && !animated && available
+    fun page(index: Int): Int? = if (index in 0 until count && first >= 0 && index <= Int.MAX_VALUE - first) {
+        first + index
+    } else null
+}
 
 @Stable
 class ViewerPosition internal constructor(
@@ -41,19 +57,14 @@ class ViewerPosition internal constructor(
 ) {
     val seamless = orientation == ViewerOrientation.SEAMLESS && pageCount > 1
     private var ready by mutableStateOf(false)
-    private val last = (pageCount - 1).coerceAtLeast(0)
+    private val last = pageCount.coerceAtLeast(1) - 1
+    private var stripPage by mutableIntStateOf(saved.intValue.coerceIn(0, last))
 
     val currentPage by derivedStateOf {
         when {
             !ready -> saved.intValue
             !seamless -> pager.currentPage
-            else -> {
-                // 长短图混排时，用视口中心选页，顶部仅露出一角的上一张不计为当前页。
-                val layout = strip.layoutInfo
-                val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
-                layout.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - center) }?.index
-                    ?: strip.firstVisibleItemIndex
-            }
+            else -> stripPage
         }.coerceIn(0, last)
     }
 
@@ -68,16 +79,33 @@ class ViewerPosition internal constructor(
         if (pageCount == 0) return
         scrollTo(saved.intValue.coerceIn(0, last), false)
         ready = true
-        snapshotFlow { settledPage }.collect { page -> if (page != null) saved.intValue = page }
+        if (!seamless) {
+            snapshotFlow { settledPage }.collect { page -> if (page != null) saved.intValue = page }
+            return
+        }
+        // 只有用户移动才改变锚点。仅图片迟到引起的尺寸变化，不把相邻页误认为用户选择。
+        var top = strip.firstVisibleItemIndex to strip.firstVisibleItemScrollOffset
+        snapshotFlow { strip.layoutInfo }.collect { layout ->
+            val items = layout.visibleItemsInfo
+            if (items.isEmpty()) return@collect
+            val next = strip.firstVisibleItemIndex to strip.firstVisibleItemScrollOffset
+            if (top != next) {
+                val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
+                stripPage = items.firstOrNull { it.offset + it.size > center }?.index ?: items.last().index
+                saved.intValue = stripPage.coerceIn(0, last)
+            } else if (!strip.isScrollInProgress && items.none { it.index == stripPage }) {
+                strip.requestScrollToItem(stripPage.coerceIn(0, last))
+            }
+            top = next
+        }
     }
 
     private suspend fun scrollTo(page: Int, animate: Boolean) {
-        when {
-            seamless && animate -> strip.animateScrollToItem(page)
-            seamless -> strip.scrollToItem(page)
-            animate -> pager.animateScrollToPage(page)
-            else -> pager.scrollToPage(page)
-        }
+        if (seamless) {
+            if (animate) strip.animateScrollToItem(page) else strip.scrollToItem(page)
+            stripPage = page
+            saved.intValue = page
+        } else if (animate) pager.animateScrollToPage(page) else pager.scrollToPage(page)
     }
 
     fun jump(page: Int, animate: Boolean = false): Boolean {
@@ -111,10 +139,10 @@ fun rememberViewerPosition(
 ): ViewerPosition {
     // 数据尚未返回时 Pager 只能从 0 开始，保留目标页，直到有效页数到达。
     val saved = rememberSaveable(contentKey, initialPage) { mutableIntStateOf(initialPage) }
-    val start = saved.intValue.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+    val start = saved.intValue.coerceIn(0, pageCount.coerceAtLeast(1) - 1)
     val pager = rememberPagerState(initialPage = start) { pageCount.coerceAtLeast(1) }
     val strip = rememberLazyListState(initialFirstVisibleItemIndex = start)
-    val scope = rememberCoroutineScope()
+    val scope = key(saved, pageCount, orientation) { rememberCoroutineScope() }
     val position = remember(saved, pageCount, orientation, pager, strip) {
         ViewerPosition(pager, strip, orientation, pageCount, saved, scope)
     }

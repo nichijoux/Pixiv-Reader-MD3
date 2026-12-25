@@ -30,18 +30,21 @@ import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.common.config.detailImage
 import com.pixiv.reader.core.common.media.FramePlayback
 import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
+import com.pixiv.reader.core.ui.component.detail.browseWindow
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.ui.component.image.UgoiraFrameContent
 import com.pixiv.reader.core.ui.component.image.UgoiraLoading
 import com.pixiv.reader.core.ui.component.image.ZoomableVerticalCanvas
 import com.pixiv.reader.core.ui.component.image.resolveFallbackAspectRatio
-import com.pixiv.reader.core.ui.component.image.resolvePageAspectRatio
+import com.pixiv.reader.core.ui.component.image.ImagePageId
+import com.pixiv.reader.core.ui.component.image.PageMeasurements
 import com.pixiv.reader.core.ui.theme.*
 import com.pixiv.reader.feature.viewer.GifExportSheet
 import com.pixiv.reader.feature.viewer.ViewerChrome
 import com.pixiv.reader.feature.viewer.ViewerFrame
 import com.pixiv.reader.feature.viewer.ViewerGestureHints
 import com.pixiv.reader.feature.viewer.ViewerPages
+import com.pixiv.reader.feature.viewer.ViewerSelection
 import com.pixiv.reader.feature.viewer.WallpaperConfirmDialog
 import com.pixiv.reader.feature.viewer.rememberViewerPosition
 import com.pixiv.reader.feature.viewer.rememberViewerPull
@@ -62,8 +65,10 @@ internal data class ViewerPage(val work: Work, val page: Int, val size: Int) {
 private fun viewerPages(selected: Work, listing: BrowseState?, prefs: Preferences): List<ViewerPage> {
     val loaded = listing?.takeIf { it.selection?.key == selected.key }
         ?.let { it.results(it.query).controller?.state?.value?.items }
-        .orEmpty().filter { it.isImage && it.allowedBy(prefs) }
-    val works = if (loaded.any { it.key == selected.key }) loaded else listOf(selected)
+        .orEmpty()
+    val works = loaded.browseWindow(selected.key, loaded.size) { work ->
+        work.key.takeIf { work.isImage && work.id > 0 && work.allowedBy(prefs) }
+    }.ifEmpty { listOf(selected) }
     return buildList {
         for (item in works) {
             val work = if (item.key == selected.key) selected else item
@@ -96,13 +101,14 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
         Feedback(if (offline != null) Res.string.offline_image_missing else Res.string.content_filtered_empty)
         return
     }
-    val start = remember(pages) {
+    val start = remember(pages, route.page) {
         val first = pages.indexOfFirst { it.work.key == route.work.key }
         first + route.page.coerceIn(0, pages[first].size - 1)
     }
     val orientation = ViewerOrientation.from(prefs.viewerOrientation)
-    val position = rememberViewerPosition(route.work.key, start, pages.size, orientation)
+    val position = rememberViewerPosition(route.work.key to offline?.key, start, pages.size, orientation)
     val seamless = position.seamless
+    val measurements = remember(route) { PageMeasurements() }
     val index = position.currentPage
     val visible = pages[index]
     val work = app.shown(visible.work)
@@ -201,7 +207,6 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             position = position,
             zoomed = zoom > 1f,
             strip = { strip ->
-                val ratios = remember(pages) { mutableStateMapOf<Int, Float>() }
                 ZoomableVerticalCanvas(
                     contentKey = route.work.key,
                     state = strip,
@@ -211,7 +216,10 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
                 ) {
                     items(pages.size, key = { it }) { page ->
                         val item = pages[page]
-                        val ratio = ratios[page] ?: resolveFallbackAspectRatio(item.work.width, item.work.height)
+                        val source = offline?.key?.imageSource ?: item.image(originals)
+                        val id = ImagePageId(item.work.id, local?.slot(page) ?: item.page, source)
+                        val fallback = resolveFallbackAspectRatio(item.work.width, item.work.height)
+                        val ratio = measurements.stripRatio(id, 0, 0, fallback)
                         val canvas = Modifier.fillMaxWidth().aspectRatio(ratio)
                         if (offline == null && item.work.kind == Kind.UGOIRA && index == page) {
                             AnimatedWork(item.work, playing, canvas)
@@ -220,7 +228,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
                                 item.image(originals), canvas, item.work.title, ContentScale.Fit, showProgress = true,
                                 downloaded = downloaded(page), transparent = true,
                                 pageNumber = local?.number(page) ?: (item.page + 1),
-                                onLoaded = { w, h -> ratios[page] = resolvePageAspectRatio(w, h, ratio) },
+                                onLoaded = { w, h -> measurements.record(id, w, h) },
                             )
                         }
                     }
@@ -279,7 +287,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             }
         }
     }) {
-        val first = index - visible.page
+        val selected = ViewerSelection(work.id, visible.size, animated, offline != null, index - visible.page)
         ViewerChrome(
             illustId = work.id,
             title = work.title,
@@ -309,19 +317,21 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             },
             onWallpaper = { wallpaper = visible.image(true) },
             onOriginal = { originals = !originals },
-            onJumpToPage = { position.jump(first + it) },
+            onJumpToPage = { page -> selected.page(page)?.let { position.jump(it) } },
             onOrientation = { mode -> app.runTask { app.changePreferences { it.copy(viewerOrientation = mode.value) } } },
             onTapPaging = { tap -> app.runTask { app.changePreferences { it.copy(viewerTapPaging = tap) } } },
             onVolumeKeyPaging = null,
             offlinePages = local,
-            remoteActions = offline == null && work.isImage && work.id > 0,
-            canWallpaper = offline == null && artwork.canSetWallpaper && visible.image(true) != null,
+            remoteActions = selected.remoteActions && work.isImage,
+            canWallpaper = selected.wallpaper(artwork.canSetWallpaper && visible.image(true) != null),
             onOpenOnline = if (offline != null && work.isImage && work.id > 0) ({
                 app.navigate(Destination.Detail(work))
             }) else null,
             preview = { page ->
-                PixivImage(pages[first + page].image(false), Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                    downloaded = downloaded(first + page))
+                selected.page(page)?.let { absolute ->
+                    PixivImage(pages.getOrNull(absolute)?.image(false), Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                        downloaded = downloaded(absolute))
+                }
             },
             menuExtras = {
                 if (offline == null) ReverseSearchMenuItems(visible.image(false), { menu = false })

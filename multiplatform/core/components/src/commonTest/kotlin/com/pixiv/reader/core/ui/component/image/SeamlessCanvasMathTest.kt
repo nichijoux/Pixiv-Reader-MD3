@@ -4,6 +4,21 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class SeamlessCanvasMathTest {
+    @Test fun lateOrInvalidDimensionsNeverReplaceAnotherPageOrACompletedDecode() {
+        val sizes = PageMeasurements()
+        val first = ImagePageId(5, 0, "shared")
+        val second = first.copy(index = 1)
+        assertEquals(.75f, sizes.stripRatio(first, 0, 9, Float.NaN))
+        assertEquals(2f, sizes.stripRatio(first, 1200, 600, .75f))
+        sizes.record(first, 100, 500)
+        sizes.record(first, 0, 2)
+        sizes.record(second, 600, 300)
+        assertEquals(.2f, sizes.stripRatio(first, 4, 1, 1f))
+        assertEquals(2f, sizes.ratio(second, .5f, 1f))
+        assertEquals(.75f, sizes.stripRatio(first.copy(source = "replacement"), 0, 0, .75f))
+        assertEquals(1f, sizes.ratio(second.copy(work = 6), null, 1f))
+    }
+
 
     @Test
     fun `混合分辨率页面分别采用各自真实比例而非统一 3比4`() {

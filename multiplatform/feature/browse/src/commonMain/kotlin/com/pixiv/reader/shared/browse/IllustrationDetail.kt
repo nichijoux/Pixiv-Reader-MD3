@@ -15,6 +15,8 @@ import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.database.entity.ExportFormat
 import com.pixiv.reader.core.ui.component.detail.*
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
+import com.pixiv.reader.core.ui.component.image.ImagePageId
+import com.pixiv.reader.core.ui.component.image.PageMeasurements
 import com.pixiv.reader.core.ui.component.layout.*
 import com.pixiv.reader.core.ui.component.layout.DetailPageScaffold
 import com.pixiv.reader.core.ui.theme.*
@@ -136,16 +138,16 @@ internal fun IllustrationDetail(
                 pager = {
                     val display = LocalIllustDisplayConfig.current
                     val original = display.shouldUseOriginalDetail()
-                    val ratios = remember(work.id, original) { mutableStateMapOf<String, Float>() }
+                    val ratios = remember(work.id) { PageMeasurements() }
                     val index = pager.currentPage.coerceIn(0, count - 1)
                     val current = ViewerPage(work, index, count).image(original)
-                    val ratio = current?.let(ratios::get)
+                    val identity = ImagePageId(work.id, index, current)
                     val fallback = coverAspectRatio(work.width, work.height) ?: 1.5f
                     IllustPagerFrame(
                         illustId = work.id,
                         pager = pager,
-                        effectiveRatio = ratio ?: fallback,
-                        containerColor = if (ratio == null) MaterialTheme.colorScheme.surface else Color.Black,
+                        effectiveRatio = ratios.ratio(identity, null, fallback),
+                        containerColor = if (ratios[identity] == null) MaterialTheme.colorScheme.surface else Color.Black,
                         placeholderOnly = !loaded,
                         strings = strings,
                         onOpenViewer = openViewer,
@@ -161,14 +163,15 @@ internal fun IllustrationDetail(
                             AnimatedWork(work, playing = true, modifier = Modifier.fillMaxSize(), inViewer = false)
                         } else {
                             val url = ViewerPage(work, page, count).image(original)
-                            val preview = page == 0 && url != work.cover && work.cover != null && url !in ratios
+                            val pageId = ImagePageId(work.id, page, url)
+                            val preview = page == 0 && url != work.cover && work.cover != null && ratios[pageId] == null
                             Box(Modifier.fillMaxSize()) {
                                 if (preview) PixivImage(work.cover, Modifier.fillMaxSize(), null, ContentScale.Fit, transparent = true)
                                 PixivImage(
                                     url, Modifier.fillMaxSize(), work.title, ContentScale.Fit,
                                     showProgress = !preview, transparent = true,
                                     onLoaded = { width, height ->
-                                        if (url != null && width > 0 && height > 0) ratios[url] = width.toFloat() / height
+                                        ratios.record(pageId, width, height)
                                     },
                                 )
                             }

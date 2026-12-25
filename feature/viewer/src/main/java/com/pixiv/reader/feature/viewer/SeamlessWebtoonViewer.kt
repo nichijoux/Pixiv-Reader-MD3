@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -26,7 +25,8 @@ import com.pixiv.reader.core.ui.component.image.ViewerLoading
 import com.pixiv.reader.core.ui.component.image.ViewerRetry
 import com.pixiv.reader.core.ui.component.image.ZoomableVerticalCanvas
 import com.pixiv.reader.core.ui.component.image.resolveFallbackAspectRatio
-import com.pixiv.reader.core.ui.component.image.resolvePageAspectRatio
+import com.pixiv.reader.core.ui.component.image.ImagePageId
+import com.pixiv.reader.core.ui.component.image.PageMeasurements
 
 /** 多图按实际宽高比无缝铺满，切换原图时保留缓存的预览图。 */
 @Composable
@@ -35,7 +35,7 @@ internal fun SeamlessWebtoonViewer(
     pages: List<IllustPageInfo>,
     isOriginal: Boolean,
     state: LazyListState,
-    onPageSizeResolved: (index: Int, width: Int, height: Int) -> Unit,
+    measurements: PageMeasurements,
     onToggleBars: () -> Unit,
     onZoomChanged: (Boolean) -> Unit,
     onLongClick: () -> Unit,
@@ -45,7 +45,6 @@ internal fun SeamlessWebtoonViewer(
         val first = pages.firstOrNull()
         resolveFallbackAspectRatio(first?.width ?: 0, first?.height ?: 0)
     }
-    val latestOnSizeResolved by rememberUpdatedState(onPageSizeResolved)
 
     ZoomableVerticalCanvas(
         contentKey = illustKey,
@@ -59,14 +58,15 @@ internal fun SeamlessWebtoonViewer(
             items = pages,
             key = { index, _ -> index },
         ) { index, page ->
-            val ratio = resolvePageAspectRatio(page.width, page.height, fallbackRatio)
             val model = page.image(isOriginal)
+            val id = ImagePageId(illustKey, index, model)
+            val ratio = measurements.stripRatio(id, page.width, page.height, fallbackRatio)
             SeamlessPageItem(
                 index = index,
                 model = model,
                 placeholderModel = if (isOriginal) page.displayUrl else null,
                 aspectRatio = ratio,
-                onSizeResolved = { w, h -> latestOnSizeResolved(index, w, h) },
+                onSizeResolved = { w, h -> measurements.record(id, w, h) },
             )
         }
     }

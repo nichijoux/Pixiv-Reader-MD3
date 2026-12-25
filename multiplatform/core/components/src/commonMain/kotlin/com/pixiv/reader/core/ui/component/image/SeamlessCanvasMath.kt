@@ -56,11 +56,13 @@ fun resolvePageAspectRatio(
     pageHeight: Int,
     fallbackRatio: Float = SEAMLESS_FALLBACK_ASPECT_RATIO,
 ): Float {
-    if (pageWidth > 0 && pageHeight > 0) {
-        return (pageWidth.toFloat() / pageHeight.toFloat()).coerceIn(MIN_SAFE_ASPECT_RATIO, MAX_SAFE_ASPECT_RATIO)
-    }
-    return fallbackRatio.coerceIn(MIN_SAFE_ASPECT_RATIO, MAX_SAFE_ASPECT_RATIO)
+    val ratio = if (pageWidth > 0 && pageHeight > 0) pageWidth.toFloat() / pageHeight else fallbackRatio
+    return safePageRatio(ratio)
 }
+
+internal fun safePageRatio(ratio: Float) = if (ratio.isFinite() && ratio > 0f) {
+    ratio.coerceIn(MIN_SAFE_ASPECT_RATIO, MAX_SAFE_ASPECT_RATIO)
+} else SEAMLESS_FALLBACK_ASPECT_RATIO
 
 /**
  * 计算单步双指缩放 + 平移后的新缩放值、横向偏移及需要施加的纵向屏幕位移。

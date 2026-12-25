@@ -28,6 +28,8 @@ import coil.size.Precision
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.ugoira.UgoiraState
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
+import com.pixiv.reader.core.ui.component.image.ImagePageId
+import com.pixiv.reader.core.ui.component.image.PageMeasurements
 import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.image.UgoiraPlayer
 import com.pixiv.reader.core.ui.component.image.UgoiraProgress
@@ -36,7 +38,7 @@ import com.pixiv.reader.core.ui.component.image.ViewerRetry
 private sealed interface PageImageState {
     data object Loading : PageImageState
 
-    data class Loaded(val ratio: Float?) : PageImageState
+    data object Loaded : PageImageState
 
     data object Failed : PageImageState
 }
@@ -74,22 +76,21 @@ fun IllustPagePager(
     val hasVisiblePreview = currentPage == 0 && (page0PreviewLoaded || hasSeedPreview)
 
     val current = pages.getOrNull(currentPage)
-    val currentImageUrl = pageImageUrl(current)
-    // 必须以 URL 为 key 同步重置状态，不可用 LaunchedEffect：Coil 内存命中走 Main.immediate 同步触发
-    // onSuccess，若后续被 LaunchedEffect 覆盖回 Loading 会导致预加载页转圈永挂
-    var imageState by remember(currentImageUrl) { mutableStateOf<PageImageState>(PageImageState.Loading) }
-    var retryKey by remember(currentImageUrl) { mutableIntStateOf(0) }
+    val measurements = remember(illustId) { PageMeasurements() }
+    val identity = ImagePageId(illustId ?: 0, currentPage, pageImageUrl(current))
+    // Coil 内存命中可同步回调，切页时也要同步换掉旧状态。
+    var imageState by remember(identity) { mutableStateOf<PageImageState>(PageImageState.Loading) }
+    var retryKey by remember(identity) { mutableIntStateOf(0) }
     fun retry() {
         imageState = PageImageState.Loading
         retryKey++
     }
 
-    val imageRatio = (imageState as? PageImageState.Loaded)?.ratio
     val webRatio = current?.let { coverAspectRatio(it.width, it.height) }
     val effectiveRatio = if (placeholderOnly) {
         placeholderRatio
     } else {
-        imageRatio ?: webRatio ?: fallbackRatio ?: 1.5f
+        measurements.ratio(identity, webRatio, fallbackRatio ?: 1.5f)
     }
     // 整页大图未就绪前维持 surface 底色避免 Hero 接棒与加载期闪黑边，就绪后切黑底压 letterbox
     val containerColor = if (placeholderOnly || imageState is PageImageState.Loading) {
@@ -155,12 +156,8 @@ fun IllustPagePager(
                         contentScale = ContentScale.Fit,
                         onSuccess = { res ->
                             val d = res.result.drawable
-                            val ratio = if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
-                                d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
-                            } else {
-                                null
-                            }
-                            imageState = PageImageState.Loaded(ratio)
+                            measurements.record(identity, d.intrinsicWidth, d.intrinsicHeight)
+                            imageState = PageImageState.Loaded
                         },
                         onError = {
                             imageState = PageImageState.Failed
