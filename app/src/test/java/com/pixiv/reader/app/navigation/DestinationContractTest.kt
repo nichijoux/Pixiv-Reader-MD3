@@ -29,6 +29,7 @@ class DestinationContractTest {
     fun detailAndProfilePathsKeepTheirSavedStateKeys() {
         checkRoute(IllustDestination.serializer(), "illust", "illustId")
         checkRoute(LocalIllustDestination.serializer(), "local_illust", "illustId")
+        checkRoute(LocalIllustPageDestination.serializer(), "local_illust_page", "illustId", "scopeKey")
         checkRoute(NovelDestination.serializer(), "novel", "novelId")
         checkRoute(UserDestination.serializer(), "user", "userId")
         checkRoute(NovelSeriesDestination.serializer(), "novel_series", "seriesId")

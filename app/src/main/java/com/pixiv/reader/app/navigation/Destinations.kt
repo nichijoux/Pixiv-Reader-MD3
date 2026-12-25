@@ -58,6 +58,10 @@ internal data class ViewerDestination(val illustId: Long, val page: Int = 0)
 internal data class LocalIllustDestination(val illustId: Long)
 
 @Serializable
+@SerialName("local_illust_page")
+internal data class LocalIllustPageDestination(val illustId: Long, val scopeKey: String)
+
+@Serializable
 @SerialName("illust_bookmark_users")
 internal data class BookmarkUsersDestination(val illustId: Long)
 

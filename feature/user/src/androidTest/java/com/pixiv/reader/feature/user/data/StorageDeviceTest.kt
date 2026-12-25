@@ -1,6 +1,7 @@
 package com.pixiv.reader.feature.user.data
 
 import android.content.ContextWrapper
+import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pixiv.reader.core.database.PixivDatabase
@@ -9,9 +10,12 @@ import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.download.DownloadClaimRegistry
 import com.pixiv.reader.core.download.DownloadStorage
+import com.pixiv.reader.feature.user.state.LocalIllustViewModel
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -19,6 +23,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StorageDeviceTest {
+    @Test fun selectingASinglePageRestoresOnlyThatKeyAndNeverFallsBackToTheWholeWork() = runBlocking<Unit> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()
+        val data = Files.createTempDirectory(context.cacheDir.toPath(), "page-test").toFile()
+        val app = object : ContextWrapper(context) {
+            override fun getFilesDir() = data
+        }
+        try {
+            val dao = db.downloadEntryDao()
+            val dir = File(data, "Downloads/pixiv_99").apply { mkdirs() }
+            for (i in 1..3) File(dir, "p_$i.jpg").writeBytes(byteArrayOf(i.toByte()))
+            val all = DownloadEntryEntity(99, "illust", pageCount = 3, status = "done", localPath = dir.path)
+            dao.upsert(all)
+            dao.upsert(all.copy(scopeKey = "page:1"))
+            suspend fun open(key: String?): List<Int> {
+                val state = SavedStateHandle(mapOf("illustId" to 99L))
+                if (key != null) state["scopeKey"] = key
+                val view = LocalIllustViewModel(state, app, dao)
+                return withTimeout(5_000) { view.album.filterNotNull().first().pages.map { it.number } }
+            }
+            assertEquals(listOf(2), open("page:1"))
+            assertTrue(open("page:2").isEmpty())
+            assertEquals(listOf(1, 2, 3), open(null))
+        } finally {
+            db.close()
+            data.deleteRecursively()
+        }
+    }
+
     @Test fun cancellationRechecksOwnershipAndKeepsCompletedDownloads() = runBlocking<Unit> {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()

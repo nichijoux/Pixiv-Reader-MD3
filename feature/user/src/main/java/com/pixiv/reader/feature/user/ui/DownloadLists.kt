@@ -40,7 +40,7 @@ internal fun IllustDownloadList(
     loadingMore: Boolean,
     onLoadMore: () -> Unit,
     onOpenIllust: (Long) -> Unit,
-    onOpenLocalIllust: (Long) -> Unit,
+    onOpenLocalIllust: (DownloadEntryEntity) -> Unit,
     onOpenFile: (DownloadEntryEntity) -> Unit,
     onRetry: (DownloadEntryEntity) -> Unit,
     onDelete: (DownloadEntryEntity) -> Unit,
@@ -63,7 +63,7 @@ internal fun IllustDownloadList(
             },
             onClick = {
                 when {
-                    entry.useLocalImages() -> onOpenLocalIllust(entry.targetId)
+                    entry.useLocalImages() -> onOpenLocalIllust(entry)
                     entry.targetType == "ugoira" && entry.status == DownloadEntryEntity.STATUS_DONE -> onOpenFile(entry)
                     else -> onOpenIllust(entry.targetId)
                 }
@@ -77,7 +77,7 @@ internal fun IllustDownloadList(
 @Composable
 private fun localIllustCover(entry: DownloadEntryEntity): String? {
     val context = LocalContext.current
-    val cover by produceState<String?>(null, entry.targetId, entry.status, entry.payloadJson) {
+    val cover by produceState<String?>(null, entry) {
         value = withContext(Dispatchers.IO) {
             val first = localIllustPages(context.filesDir, entry, coverOnly = true).pages.firstOrNull()
             first?.let { Uri.fromFile(it.file).toString() }

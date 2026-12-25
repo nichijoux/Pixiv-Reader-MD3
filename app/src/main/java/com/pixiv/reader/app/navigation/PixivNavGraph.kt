@@ -278,6 +278,9 @@ fun PixivNavGraph(
         composable<LocalIllustDestination> {
             LocalIllustRoute(onBack = navigator::back, onOpenIllust = navigator::openIllust)
         }
+        composable<LocalIllustPageDestination> {
+            LocalIllustRoute(onBack = navigator::back, onOpenIllust = navigator::openIllust)
+        }
         composable(
             route = ROUTE_IMAGE_PREVIEW,
             arguments = listOf(nullableStringArg("url"), nullableStringArg("title")),
@@ -492,7 +495,10 @@ fun PixivNavGraph(
             DownloadsRoute(
                 onBack = navigator::back,
                 onOpenIllust = navigator::openIllust,
-                onOpenLocalIllust = { navController.navigate(LocalIllustDestination(it)) },
+                onOpenLocalIllust = { entry ->
+                    if (entry.scopeKey.isEmpty()) navController.navigate(LocalIllustDestination(entry.targetId))
+                    else navController.navigate(LocalIllustPageDestination(entry.targetId, entry.scopeKey))
+                },
                 onOpenNovel = navigator::openNovel,
                 onOpenLocalReader = { entry ->
                     navController.navigate(LocalReaderDestination(entry.targetId, entry.format, entry.scopeKey))

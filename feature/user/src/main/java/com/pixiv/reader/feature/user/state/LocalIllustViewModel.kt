@@ -25,9 +25,10 @@ class LocalIllustViewModel @Inject constructor(
     downloads: DownloadEntryDao,
 ) : ViewModel() {
     val illustId = checkNotNull(savedStateHandle.get<Long>("illustId"))
+    private val scope = savedStateHandle.get<String>("scopeKey").orEmpty()
 
     internal val album: StateFlow<LocalIllustPages?> = flow {
-        emit(localIllustPages(context.filesDir, downloads.get("illust", illustId)))
+        emit(localIllustPages(context.filesDir, downloads.get("illust", illustId, scopeKey = scope)))
     }.catch { emit(LocalIllustPages()) }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)

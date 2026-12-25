@@ -42,7 +42,7 @@ private const val DOWNLOAD_PAGE_SIZE = 60
 fun DownloadsRoute(
     onBack: () -> Unit,
     onOpenIllust: (Long) -> Unit,
-    onOpenLocalIllust: (Long) -> Unit,
+    onOpenLocalIllust: (DownloadEntryEntity) -> Unit,
     onOpenNovel: (Long) -> Unit,
     onOpenLocalReader: (DownloadEntryEntity) -> Unit,
     viewModel: DownloadsViewModel = hiltViewModel(),
