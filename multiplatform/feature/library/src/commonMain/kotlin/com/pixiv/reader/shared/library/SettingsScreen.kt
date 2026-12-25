@@ -64,7 +64,7 @@ fun SettingsScreen(
     }
     val initialNetwork = saved.networkForm()
     val networkDraft = drafts.network ?: initialNetwork
-    val translations = app.catalog.translations
+    val translations = app.translations
     val translationSettings by translations.settings.collectAsState()
     val values = remember(translationSettings) { translationSettings.copy(llmPresets = emptyList()) }
     val translationDraft = drafts.translation ?: values

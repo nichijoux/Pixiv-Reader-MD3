@@ -22,7 +22,7 @@ internal fun categorySummary(category: MeSettingsCategory, prefs: Preferences): 
     MeSettingsCategory.BROWSE -> viewerOrientationLabel(ViewerOrientation.from(prefs.viewerOrientation)) +
         " · " + followSortModeLabel(FollowSortMode.from(prefs.followSortMode))
     MeSettingsCategory.NETWORK -> stringResource(Res.string.network_summary)
-    MeSettingsCategory.TRANSLATION -> translationSettingsSummary(LocalApp.current.catalog.translations.settings.collectAsState().value)
+    MeSettingsCategory.TRANSLATION -> translationSettingsSummary(LocalApp.current.translations.settings.collectAsState().value)
     MeSettingsCategory.PRIVACY -> buildList {
         if (prefs.hideAdult) add(stringResource(Res.string.me_settings_filter_r18_short))
         if (prefs.hideAi) add(stringResource(Res.string.me_settings_filter_ai_short))

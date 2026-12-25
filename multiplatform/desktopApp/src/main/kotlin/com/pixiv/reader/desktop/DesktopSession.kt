@@ -2,8 +2,8 @@ package com.pixiv.reader.desktop
 
 import com.pixiv.reader.desktop.data.DesktopLibrary
 import com.pixiv.reader.desktop.download.DesktopQueue
-import com.pixiv.reader.desktop.network.DesktopConnection
 import com.pixiv.reader.desktop.network.DesktopNetwork
+import com.pixiv.reader.desktop.network.DesktopSources
 import com.pixiv.reader.shared.app.AppServices
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -25,41 +25,45 @@ internal class DesktopSession(
     val status = statuses.asStateFlow()
 
     suspend fun run(): Unit = withContext(Dispatchers.IO) {
-        network.connection.collectLatest { connection ->
+        network.state.map { it.generation }.distinctUntilChanged().collectLatest { generation ->
             statuses.value = Status.Loading
             try {
-                DesktopLibrary(root, connection.uid).use { library ->
-                    network.applyNetwork(library.preferences.value)
-                    if (network.connection.value === connection) start(connection, library)
+                val sources = network.sources
+                if (sources.connection.generation != generation) return@collectLatest
+                DesktopLibrary(root, sources.connection.uid).use { library ->
+                    network.applyNetwork(library.preferences.value, generation)
+                    if (network.sources === sources) start(sources, library)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                statuses.value = Status.Failure
+                if (network.state.value.generation == generation) statuses.value = Status.Failure
             }
         }
     }
 
-    private suspend fun start(connection: DesktopConnection, library: DesktopLibrary) {
+    private suspend fun start(sources: DesktopSources, library: DesktopLibrary) {
+        val generation = sources.connection.generation
         // 已登录用户升级时不再打断，登出后也无需补做首次引导。
-        if (connection.uid > 0 && !library.appearanceReady.value) library.finishAppearance(null, null)
+        if (library.owner > 0 && !library.appearanceReady.value) library.finishAppearance(null, null)
         val actions = HostActions(library, window, root)
         val queue = DesktopQueue(
-            connection.uid, library, library, connection.catalog, connection.books, connection.media, Path.of(actions.defaultOutput), actions::isUnmetered,
-        ) { network.connection.value === connection && network.state.value.generation == connection.generation }
+            library.owner, library, library, sources.catalog, sources.books, sources.media,
+            Path.of(actions.defaultOutput), actions::isUnmetered, connectionVersion = { sources.connection.version },
+        ) { sources.isCurrent() }
         try {
             val consent = DesktopConsent(root)
             val accepted = consent.accepted.value
             if (accepted) queue.start()
-            val services = AppServices(network, library, connection.catalog, queue, actions,
-                connection.books, DesktopArtwork(connection.media, queue, DesktopWallpaper.detect(root), library.previews),
+            val services = AppServices(network, library, sources.catalog, queue, actions,
+                sources.books, DesktopArtwork(sources.media, queue, DesktopWallpaper.detect(root), library.previews),
                 consent)
-            statuses.value = Status.Ready(services, connection.generation)
+            statuses.value = Status.Ready(services, generation)
             if (!accepted) {
                 consent.accepted.first { it }
                 queue.start()
             }
-            library.preferences.collect { network.applyNetwork(it) }
+            library.preferences.collect { network.applyNetwork(it, generation) }
         } finally {
             withContext(NonCancellable) { queue.stop() }
         }

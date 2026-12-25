@@ -138,7 +138,7 @@ fun ReaderApp(
                         }
                         CompositionLocalProvider(
                             LocalApp provides app,
-                            LocalTextTranslator provides remember(app) { app.captionTranslation() },
+                            LocalTextTranslator provides remember(app, session.connectionVersion) { app.captionTranslation() },
                             LocalWallpaperRotation provides rememberWallpaperRotation(app, services.artwork, prefs),
                             LocalNotificationHostState provides notices,
                             LocalIllustDisplayConfig provides display,

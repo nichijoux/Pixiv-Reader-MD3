@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -53,12 +55,17 @@ import com.pixiv.reader.shared.design.*
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.swing.Swing
+import kotlinx.coroutines.withTimeout
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.junit.Assert.*
@@ -159,6 +166,92 @@ class WindowFlowTest {
             assertFalse("Dialog still handles back", back.back())
         } finally {
             scene.close()
+            Locale.setDefault(initial)
+        }
+    }
+
+    @Test fun commentDraftSurvivesNetworkEditsButNotAnotherLogin() = runBlocking(Dispatchers.Swing) {
+        val initial = Locale.getDefault()
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        val root = folder.root.toPath()
+        DesktopConsent(root).accept()
+        DesktopLibrary(root, 0).use {
+            it.finishAppearance("light", "zh")
+            it.save(it.preferences.value.copy(seenTours = setOf("main", "novel")))
+        }
+        val network = DesktopNetwork(root) { error("Unexpected browser") }
+        val auth = object : Accounts by network {
+            override val state = MutableStateFlow(SessionState(Identity(123, "A"), generation = 1))
+        }
+        val session = DesktopSession(root, network, null)
+        val job = launch { session.run() }
+        val back = BackStack()
+        val events = Channel<String>(4)
+        val input = events.receiveAsFlow()
+        val offline = object : Catalog by network.sources.catalog {
+            override suspend fun fetch(query: Query, cursor: String?) = Page<Work>(emptyList())
+            override suspend fun trending() = emptyList<Trend>()
+            override suspend fun detail(work: Work) = work.copy(title = "测试小说", creator = person)
+            override suspend fun comments(work: Work, cursor: String?, parentId: Long?) = Page<Comment>(emptyList())
+            override suspend fun stickers() = emptyList<Sticker>()
+            override suspend fun post(work: Work, text: String, parentId: Long?, stamp: Long?) =
+                error("Unexpected comment submission")
+        }
+        val scene = ImageComposeScene(width = 1280, height = 800, density = Density(1f),
+            coroutineContext = Dispatchers.Swing) {
+            val ready = session.status.collectAsState().value as? DesktopSession.Status.Ready
+            if (ready != null) {
+                val services = remember(ready) {
+                    with(ready.services) { AppServices(auth, library, offline, downloads, actions, books, artwork, consent) }
+                }
+                ProvideTabletFonts { ReaderApp(services, back, input, false) {} }
+            }
+        }
+        try {
+            val ready = withTimeout(10_000) { session.status.filterIsInstance<DesktopSession.Status.Ready>().first() }
+            suspend fun openEditor() {
+                scene.preview()
+                events.send("pixiv://novel/3")
+                scene.preview(frames = 16)
+                scene.click("评论")
+                scene.preview(frames = 16)
+            }
+            fun assertDraft(expected: String) {
+                fun contains(node: SemanticsNode): Boolean =
+                    node.config.getOrNull(SemanticsProperties.EditableText)?.text == expected || node.children.any(::contains)
+                assertTrue("Missing draft: $expected", scene.semanticsOwners.any { contains(it.unmergedRootSemanticsNode) })
+            }
+            openEditor()
+            scene.fill("保留草稿")
+            scene.preview()
+            assertDraft("保留草稿")
+            val db = ready.services.library
+            for (mirror in listOf("a.example.org", "b.example.org")) {
+                val old = network.connection.value
+                db.save(db.preferences.value.copy(mirror = mirror, proxyHost = "localhost", proxyPort = 8080))
+                val next = withTimeout(5_000) { network.connection.first { it !== old } }
+                auth.state.value = auth.state.value.copy(connectionVersion = next.version)
+                scene.preview()
+                assertDraft("保留草稿")
+            }
+            assertTrue(back.back())
+            scene.preview()
+            scene.click("评论")
+            scene.preview()
+            assertDraft("保留草稿")
+            auth.state.value = SessionState(Identity(456, "B"), generation = 2)
+            openEditor()
+            assertDraft("")
+            scene.fill("乙的草稿")
+            scene.preview()
+            auth.state.value = SessionState(Identity(456, "B"), generation = 3)
+            openEditor()
+            assertDraft("")
+        } finally {
+            scene.close()
+            events.close()
+            job.cancelAndJoin()
+            network.connection.value.close()
             Locale.setDefault(initial)
         }
     }

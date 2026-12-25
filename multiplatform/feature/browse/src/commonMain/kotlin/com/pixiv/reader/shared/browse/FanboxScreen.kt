@@ -26,9 +26,15 @@ private fun FanboxPostPreview.allowed(prefs: Preferences): Boolean =
         tags.orEmpty().none { tag -> prefs.mutedTags.any { it.equals(tag, ignoreCase = true) } }
 
 @Composable
+private fun AppUi.fanboxSite(): FanboxSource {
+    val session by accounts.state.collectAsState()
+    return remember(catalog, session.connectionVersion, session.fanboxVersion) { catalog.fanbox }
+}
+
+@Composable
 internal fun FanboxScreen(query: Query) {
     val app = LocalApp.current
-    val site = app.catalog.fanbox
+    val site = app.fanboxSite()
     val prefs by app.library.preferences.collectAsState()
     if (query.id > 0L) {
         FanboxPostPage(query.id.toString(), inline = false, onBack = app.back)
@@ -105,7 +111,7 @@ internal fun FanboxScreen(query: Query) {
 internal fun FanboxPostPage(id: String, inline: Boolean, onBack: () -> Unit) {
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
-    val site = app.catalog.fanbox
+    val site = app.fanboxSite()
     val record = siteRequest(site, id) { site.article(id) }
     val article = (record.result as? LoadState.Content)?.data
     val post = article?.post

@@ -21,7 +21,8 @@ import com.pixiv.reader.shared.resources.*
 @Composable
 internal fun ComicScreen(query: Query) {
     val app = LocalApp.current
-    val site = app.catalog.comics
+    val session by app.accounts.state.collectAsState()
+    val site = remember(app.catalog, session.connectionVersion) { app.catalog.comics }
     val open: (Long) -> Unit = { app.navigate(Destination.Listing(Query(Feed.COMIC, id = it))) }
     when {
         query.id > 0 -> ComicWorkPage(site, query.id)

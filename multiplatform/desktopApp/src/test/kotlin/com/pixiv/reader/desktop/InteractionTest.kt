@@ -16,6 +16,64 @@ class InteractionTest {
     @get:Rule val temporary = TemporaryFolder()
     private val work = Work(42, Kind.ILLUST, "sample", Creator(66, "Studio"))
 
+    @Test fun lateWritesDoNotClearDraftConfirmBookmarkOrReplay() = runBlocking {
+        val root = temporary.root.toPath()
+        val network = DesktopNetwork(root) { error("Unexpected browser") }
+        val initial = network.connection.value
+        val gate = CompletableDeferred<Unit>()
+        var posts = 0
+        var bookmarks = 0
+        var success = 0
+        val fake = object : Catalog by initial.catalog {
+            override suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) {
+                bookmarks++
+                gate.await()
+            }
+
+            override suspend fun post(work: Work, text: String, parentId: Long?, stamp: Long?) {
+                posts++
+                gate.await()
+            }
+        }
+        DesktopLibrary(root, 1).use { db ->
+            val queue = DesktopQueue(1, db, db, fake, initial.books, initial.media, root) { true }
+            try {
+                val app = AppUi(network, db, fake, queue, HostActions(db, null), {}, {}, {}, this)
+                val key = "comment:${work.key}:0"
+                app.editDraft(key, "draft")
+                app.postComment(work, 0, null) { success++ }
+                app.bookmark(work, true, privateOnly = true)
+                yield()
+                assertEquals(1, posts)
+                assertEquals(1, bookmarks)
+                network.applyNetwork(Preferences(mirror = "a.example.org"))
+                network.applyNetwork(Preferences())
+                app.postComment(work, 0, null) { success++ }
+                app.bookmark(work, true)
+                gate.complete(Unit)
+                yield()
+                assertEquals("draft", app.draft(key))
+                assertEquals(0, success)
+                assertFalse(app.shown(work).bookmarked)
+                assertFalse(app.busy(key) || app.busy(work.key))
+                assertEquals(1, posts)
+                assertEquals(1, bookmarks)
+                app.postComment(work, 0, null) { success++ }
+                app.bookmark(work, true)
+                yield()
+                assertEquals("", app.draft(key))
+                assertEquals(1, success)
+                assertTrue(app.shown(work).bookmarked)
+                assertEquals(2, posts)
+                assertEquals(2, bookmarks)
+            } finally {
+                gate.complete(Unit)
+                queue.stop()
+                network.connection.value.close()
+            }
+        }
+    }
+
     @Test fun writeOnceRestoreFailedBookmarkAndKeepNewerDraft() = runBlocking {
         val root = temporary.root.toPath()
         val accounts = DesktopNetwork(root) {}

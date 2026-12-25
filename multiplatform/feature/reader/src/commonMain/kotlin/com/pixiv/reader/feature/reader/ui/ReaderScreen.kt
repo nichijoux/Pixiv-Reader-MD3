@@ -108,7 +108,7 @@ private fun ReaderPaper(
     var bars by remember { mutableStateOf(false) }
     var watched by remember(book.seriesId) { mutableStateOf<Boolean?>(null) }
     val document = book.document
-    val translator = app.catalog.translations
+    val translator = app.translations
     val translateScope = rememberCoroutineScope()
     val translationSession = remember(translator, document, route) {
         ReaderTranslationController(

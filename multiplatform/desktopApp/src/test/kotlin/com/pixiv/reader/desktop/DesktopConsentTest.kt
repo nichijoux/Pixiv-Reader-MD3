@@ -3,10 +3,13 @@ package com.pixiv.reader.desktop
 import com.pixiv.reader.desktop.data.DesktopLibrary
 import com.pixiv.reader.desktop.network.DesktopNetwork
 import com.pixiv.reader.shared.*
+import com.pixiv.reader.shared.design.AppUi
+import com.sun.jna.platform.win32.Crypt32Util
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -53,5 +56,114 @@ class DesktopConsentTest {
             job.cancelAndJoin()
             network.connection.value.close()
         }
+    }
+
+    @Test fun switchingAndLoggingOutDetachOldServicesAndReopenOnlyTheSelectedOwner() = runBlocking {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"))
+        val root = folder.root.toPath()
+        val users = listOf(11, 22).joinToString(",") {
+            """{"user":{"id":$it,"name":"actor-$it"},"access_token":"example","refresh_token":"fixture"}"""
+        }
+        val fixture = """{"active":11,"saved":[$users]}"""
+        Files.write(root.resolve("auth-profile"), Crypt32Util.cryptProtectData(fixture.toByteArray()))
+        val work = Work(8, Kind.NOVEL, "fixture", Creator(7, "author"))
+        val key = DownloadKey("novel", 8, "txt")
+        val path = Files.writeString(root.resolve("book.txt"), "saved")
+        val saved = Download(key, work, 11, "done", 1f, listOf(path.toString()))
+        DesktopLibrary(root, 11).use { db ->
+            db.save(Preferences(mirror = "first.example.org", outputFolder = root.toString()))
+            db.put(saved)
+        }
+        DesktopConsent(root).accept()
+        val network = DesktopNetwork(root) { error("Unexpected browser") }
+        val session = DesktopSession(root, network, null)
+        val job = launch { session.run() }
+        suspend fun ready(owner: Long) = withTimeout(8_000) {
+            val active = network.state.value
+            assertEquals(owner, active.active?.uid ?: 0L)
+            session.status.filterIsInstance<DesktopSession.Status.Ready>()
+                .first { it.generation == active.generation }.services.also {
+                    assertEquals(owner, (it.library as DesktopLibrary).owner)
+                }
+        }
+        try {
+            val a = ready(11)
+            val previous = AppUi(network, a.library, a.catalog, a.downloads, a.actions, {}, {}, {}, this)
+            val sources = network.sources
+            assertEquals(saved, a.downloads.entries.value.single())
+            a.library.savePosition(8, "", 333, "account A")
+            network.setWebCookie("web-a", false)
+            network.setWebCookie("site-a", true)
+            assertSame(a, ready(11))
+            val initial = network.connection.value
+            a.library.save(a.library.preferences.value.copy(mirror = "second.example.org"))
+            withTimeout(5_000) { network.connection.first { it !== initial } }
+            assertSame(a, ready(11))
+            assertSame(sources, network.sources)
+            network.activate(22)
+            val b = ready(22)
+            var executed = false
+            previous.runTask { executed = true }.join()
+            previous.signIn { executed = true }
+            assertFalse(executed)
+            assertNotSame(a.library, b.library)
+            assertNotSame(a.downloads, b.downloads)
+            assertFalse(sources.isCurrent())
+            assertTrue(runCatching { a.library.position(8, "") }.isFailure)
+            assertTrue(runCatching { a.downloads.forget(key) }.isFailure)
+            assertEquals(0, b.library.position(8, ""))
+            assertTrue(b.downloads.entries.value.isEmpty())
+            assertEquals("second.example.org", b.library.preferences.value.mirror)
+            network.logout()
+            val guest = ready(0)
+            assertNotSame(b.library, guest.library)
+            assertTrue(guest.downloads.entries.value.isEmpty())
+            assertEquals(0, guest.library.position(8, ""))
+            network.activate(11)
+            val reopened = ready(11)
+            assertNotSame(a.library, reopened.library)
+            assertFalse(sources.isCurrent())
+            assertEquals(saved, reopened.downloads.entries.value.single())
+            assertEquals(333, reopened.library.position(8, ""))
+            assertEquals("saved", Files.readString(path))
+        } finally {
+            job.cancelAndJoin()
+            network.connection.value.close()
+        }
+        val restarted = DesktopNetwork(root) { error("Unexpected browser") }
+        restarted.connection.value.use {
+            assertEquals(11L, restarted.state.value.active?.uid)
+            assertEquals(11L, restarted.state.value.accounts.single().uid)
+        }
+    }
+
+    @Test fun proxyAndMirrorChangesKeepLibraryQueueAndPendingPosition() = runBlocking {
+        val root = folder.root.toPath()
+        DesktopConsent(root).accept()
+        val network = DesktopNetwork(root) { error("Unexpected browser") }
+        val session = DesktopSession(root, network, null)
+        val job = launch { session.run() }
+        try {
+            withTimeout(10_000) {
+                val ready = session.status.filterIsInstance<DesktopSession.Status.Ready>().first()
+                val db = ready.services.library
+                db.savePosition(12, "", 700, "fixture")
+                val proxy = Preferences(proxyHost = "proxy.example.org", proxyPort = 8888)
+                for (prefs in listOf(proxy, proxy.copy(socks = true), proxy.copy(mirror = "mirror.example.org"), Preferences())) {
+                    val old = network.connection.value
+                    db.save(prefs)
+                    val next = network.connection.first { it !== old }
+                    assertEquals(ready.generation, next.generation)
+                    val current = session.status.filterIsInstance<DesktopSession.Status.Ready>().first().services
+                    assertSame(db, current.library)
+                    assertSame(ready.services.downloads, current.downloads)
+                    assertEquals(700, db.position(12, ""))
+                }
+            }
+        } finally {
+            job.cancelAndJoin()
+            network.connection.value.close()
+        }
+        DesktopLibrary(root, 0).use { assertEquals(700, it.position(12, "")) }
     }
 }

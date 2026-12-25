@@ -38,9 +38,9 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
     val push: (Work) -> Unit = { if (it.key != history.lastOrNull()?.key) history.add(it) }
     var showBatch by rememberSaveable(id) { mutableStateOf(false) }
     var confirmBlock by rememberSaveable(id) { mutableStateOf(false) }
-    var remoteBlock by remember(id) { mutableStateOf<Boolean?>(null) }
+    var remoteBlock by remember(id, session.webVersion) { mutableStateOf<Boolean?>(null) }
     var blocking by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id, self, app.catalog) {
+    LaunchedEffect(id, self, app.catalog, session.webVersion, session.connectionVersion) {
         if (!self) remoteBlock = try {
             app.catalog.isUserBlocked(id)
         } catch (e: CancellationException) {

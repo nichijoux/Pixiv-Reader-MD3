@@ -12,7 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.StringResource
 
-/** 页面只接触宿主交给当前账号的能力。重建会话时，作用域、在途写操作和卡片覆盖值一起失效。 */
+/** 草稿、操作状态和卡片覆盖值随登录代次保留。换连接后，未确认的写操作只能由用户重新发起。 */
 class AppUi(
     val accounts: Accounts,
     val library: Library,
@@ -30,6 +30,13 @@ class AppUi(
     private val drafts = mutableStateMapOf<String, String>()
     private val privateBookmarks = mutableStateMapOf<String, Boolean>()
     private val settingsLock = Mutex()
+    private val ownerGeneration = accounts.state.value.generation
+
+    val translations: Translations
+        @Composable get() {
+            val session by accounts.state.collectAsState()
+            return remember(catalog, session.connectionVersion) { catalog.translations }
+        }
 
     var signingIn by mutableStateOf(false)
         private set
@@ -41,7 +48,7 @@ class AppUi(
     }
 
     fun signIn(block: suspend () -> Unit) {
-        if (signingIn) return
+        if (signingIn || accounts.state.value.generation != ownerGeneration) return
         signingIn = true
         clearSignInError()
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -88,14 +95,24 @@ class AppUi(
         if (value.isEmpty()) drafts.remove(key) else drafts[key] = value
     }
 
+    private fun SessionState.requireCurrent() {
+        val active = this@AppUi.accounts.state.value
+        if (active.generation != generation || active.connectionVersion != connectionVersion) {
+            throw CancellationException("Connection changed")
+        }
+    }
+
     fun postComment(work: Work, target: Long, stamp: Long?, success: () -> Unit) {
         val key = "comment:${work.key}:$target"
         val draft = this.draft(key)
         if (busy(key) || draft.isBlank() && stamp == null) return
+        val session = accounts.state.value
         pending[key] = true
         runTask(Res.string.core_comment_failed) {
             try {
+                session.requireCurrent()
                 catalog.post(work, if (stamp == null) draft.trim() else "", target.takeIf { it > 0 }, stamp)
+                session.requireCurrent()
                 if (drafts[key] == draft && stamp == null) drafts.remove(key)
                 success()
                 message(Res.string.core_comment_published)
@@ -107,6 +124,8 @@ class AppUi(
 
     fun runTask(error: StringResource = Res.string.desktop_failed, block: suspend () -> Unit): Job =
         scope.launch {
+            // 切号通知可能比 Compose 销毁旧页面更早到达，丢弃仍在 UI 调度队列中的旧操作。
+            if (accounts.state.value.generation != ownerGeneration) return@launch
             try {
                 block()
             } catch (e: CancellationException) {
@@ -146,8 +165,10 @@ class AppUi(
     suspend fun loadBookmarkPrivacy(work: Work) {
         val key = work.key
         if (!work.bookmarked || busy(key) || key in privateBookmarks) return
+        val session = accounts.state.value
         try {
             val privacy = catalog.bookmarkDetails(work).privateOnly
+            session.requireCurrent()
             if (!busy(key) && key !in privateBookmarks && shown(work).bookmarked) privateBookmarks[key] = privacy
         } catch (cancel: CancellationException) {
             throw cancel
@@ -170,10 +191,12 @@ class AppUi(
     suspend fun saveBookmark(seed: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) {
         val work = shown(seed)
         check(!busy(work.key))
+        val session = accounts.state.value
         update(work.copy(bookmarked = value))
         pending[work.key] = true
         try {
             catalog.bookmark(work, value, privateOnly, tags)
+            session.requireCurrent()
             if (value) privateBookmarks[work.key] = privateOnly else privateBookmarks.remove(work.key)
         } catch (e: Exception) {
             updates[work.key] = work
@@ -186,12 +209,15 @@ class AppUi(
     fun follow(creator: Creator, privateOnly: Boolean = false) {
         val key = "follow:${creator.id}"
         if (busy(key)) return
+        val session = accounts.state.value
         pending[key] = true
         val next = !creator.followed
         creators[creator.id] = next
         runTask {
             try {
+                session.requireCurrent()
                 catalog.follow(creator.id, next, privateOnly)
+                session.requireCurrent()
             } catch (e: Exception) {
                 creators[creator.id] = creator.followed
                 throw e
