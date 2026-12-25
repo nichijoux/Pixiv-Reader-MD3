@@ -142,8 +142,9 @@ internal fun shouldResetNavigation(
     route: String?,
     previousRoute: String?,
     settingsCategory: String?,
+    newSession: Boolean = false,
 ): Boolean {
-    if (activeUid > 0L) return previousUid != activeUid || route == ROUTE_AUTH
+    if (activeUid > 0L) return newSession || previousUid != activeUid || route == ROUTE_AUTH
     if (route == ROUTE_AUTH) return false
     // 未登录时只恢复从登录页打开的网络设置，登出后不能沿用旧账号的返回栈。
     val loginNetwork = previousUid == activeUid && route == ROUTE_SETTINGS &&
@@ -158,6 +159,7 @@ internal fun shouldResetNavigation(
 @Composable
 fun PixivNavGraph(
     activeUid: Long,
+    generation: Long,
     onboardingComplete: Boolean,
     onCompleteOnboarding: () -> Unit,
     onLogout: () -> Unit,
@@ -175,6 +177,8 @@ fun PixivNavGraph(
     // startDestination 只在首次装配确定，后续登录态变化通过替换返回栈切换；实景引导在登录进入主壳后展示
     val rootRoute = if (activeUid > 0L) ROUTE_MAIN else ROUTE_AUTH
     var previousUid by rememberSaveable { mutableLongStateOf(activeUid) }
+    // 代次仅在当前进程内有意义，恢复已保存的路由时沿用 UID 判断。
+    var previousGeneration by remember { mutableLongStateOf(generation) }
     val startDestination = rememberSaveable { rootRoute }
     val rootRoutePattern = if (rootRoute == ROUTE_MAIN) MAIN_ROUTE_PATTERN else rootRoute
     var tourReplayKey by rememberSaveable { mutableIntStateOf(0) }
@@ -628,7 +632,7 @@ fun PixivNavGraph(
         }
     }
 
-    LaunchedEffect(navController, activeUid, pendingDeepLink) {
+    LaunchedEffect(navController, activeUid, generation, pendingDeepLink) {
         // 引导完成/登录/登出时替换整栈；已登录的内容页保留当前栈
         val entry = navController.currentBackStackEntry
         val replaceRoot = shouldResetNavigation(
@@ -637,8 +641,10 @@ fun PixivNavGraph(
             route = entry?.destination?.route,
             previousRoute = navController.previousBackStackEntry?.destination?.route,
             settingsCategory = entry?.arguments?.getString("category"),
+            newSession = previousGeneration != generation,
         )
         previousUid = activeUid
+        previousGeneration = generation
         if (replaceRoot) {
             navController.navigate(rootRoute) {
                 popUpTo(navController.graph.id) { inclusive = true }

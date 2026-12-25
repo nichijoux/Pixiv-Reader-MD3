@@ -1,6 +1,13 @@
 package com.pixiv.reader.shared.app
 
 import androidx.compose.runtime.*
+import com.pixiv.reader.core.common.parse.BackStep
+import com.pixiv.reader.core.common.parse.BookStep
+import com.pixiv.reader.core.common.parse.OpenTarget
+import com.pixiv.reader.core.common.parse.PixivLink
+import com.pixiv.reader.core.common.parse.PixivLinkType
+import com.pixiv.reader.core.common.parse.backStep
+import com.pixiv.reader.core.common.parse.bookStep
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.browse.BrowseState
 
@@ -26,16 +33,32 @@ class ReaderNavigation(private val loggedIn: Boolean) {
     internal fun push(destination: Destination): Long? {
         val previous = stack.lastOrNull()?.target
         if (previous == destination) return null
-        val replaced = if (destination is Destination.Reader && previous is Destination.Reader &&
-            destination.source.isEmpty() && previous.source.isEmpty() && destination.id != previous.id
-        ) pop() else null
+        val next = destination.book()
+        val step = if (next == null) BookStep.OPEN else
+            bookStep(previous?.book(), stack.getOrNull(stack.lastIndex - 1)?.target?.book(), next)
+        val replaced = when (step) {
+            BookStep.RETURN -> return pop()
+            BookStep.REPLACE -> pop()
+            BookStep.STAY -> return null
+            BookStep.OPEN -> null
+        }
         stack.add(Entry(++counter, destination))
         return replaced
     }
 
     internal fun pop(): Long? {
-        if (stack.isNotEmpty()) return stack.removeAt(stack.lastIndex).position
-        if (!loggedIn) offline = false else tab = "home_tab"
+        when (backStep(stack.isNotEmpty(), home = loggedIn && tab != "home_tab", guest = !loggedIn && offline)) {
+            BackStep.POP -> return stack.removeAt(stack.lastIndex).position
+            BackStep.EXIT_GUEST -> offline = false
+            BackStep.HOME -> tab = "home_tab"
+            else -> Unit
+        }
         return null
     }
+}
+
+private fun Destination.book(): OpenTarget? = when {
+    this is Destination.Reader && source.isEmpty() -> OpenTarget.Reader(id)
+    this is Destination.Detail && work.isNovel -> PixivLink(PixivLinkType.NOVEL, work.id)
+    else -> null
 }

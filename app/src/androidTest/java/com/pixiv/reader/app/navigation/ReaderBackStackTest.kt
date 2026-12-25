@@ -14,6 +14,32 @@ import org.junit.Test
 class ReaderBackStackTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun sameBookUsesItsPreviousPageAndDoubleBackKeepsMain() {
+        lateinit var navigator: AppNavigator
+        compose.setContent {
+            val nav = rememberNavController()
+            navigator = remember(nav) { AppNavigator(nav) }
+            NavHost(nav, startDestination = ROUTE_MAIN) {
+                composable(ROUTE_MAIN) {}
+                composable<NovelDestination> {}
+                composable<ReaderDestination> {}
+            }
+        }
+        compose.runOnIdle { navigator.openNovel(12) }
+        compose.runOnIdle { navigator.openReaderFromNovel(12) }
+        compose.runOnIdle { navigator.openNovelFromReader(12) }
+        compose.runOnIdle {
+            assertEquals(NovelDestination(12), navigator.nav.currentBackStackEntry!!.toRoute<NovelDestination>())
+            assertEquals(ROUTE_MAIN, navigator.nav.previousBackStackEntry?.destination?.route)
+            navigator.back()
+            navigator.back()
+        }
+        compose.runOnIdle {
+            assertEquals(ROUTE_MAIN, navigator.nav.currentDestination?.route)
+            assertEquals(null, navigator.nav.previousBackStackEntry)
+        }
+    }
+
     @Test fun chapterChangesPreserveDirectionAndReturnToOpeningNovel() {
         lateinit var navigator: AppNavigator
         compose.setContent {

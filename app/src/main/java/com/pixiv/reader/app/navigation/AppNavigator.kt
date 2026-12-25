@@ -3,7 +3,15 @@ package com.pixiv.reader.app.navigation
 import android.net.Uri
 import android.util.Log
 import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
+import com.pixiv.reader.core.common.parse.BackStep
+import com.pixiv.reader.core.common.parse.BookStep
+import com.pixiv.reader.core.common.parse.OpenTarget
+import com.pixiv.reader.core.common.parse.PixivLink
+import com.pixiv.reader.core.common.parse.PixivLinkType
+import com.pixiv.reader.core.common.parse.backStep
+import com.pixiv.reader.core.common.parse.bookStep
 import androidx.navigation.toRoute
 import com.pixiv.reader.core.common.model.TagType
 import com.pixiv.reader.feature.user.ui.MeSettingsCategory
@@ -20,22 +28,16 @@ internal class AppNavigator(val nav: NavHostController) {
     fun openViewer(id: Long, page: Int) = nav.navigate(ViewerDestination(id, page))
     fun openReader(id: Long) = nav.navigate(ReaderDestination(id))
 
-    // 详情和阅读器可互相打开，同一作品优先退回上一页，避免反复压栈。
     fun openNovelFromReader(id: Long) {
-        val current = nav.currentDestination ?: return
-        if (!current.hasRoute<ReaderDestination>() && !current.hasRoute<LocalReaderDestination>()) return
-        val previous = nav.previousBackStackEntry
-        if (previous?.destination?.hasRoute<NovelDestination>() == true &&
-            previous.toRoute<NovelDestination>().novelId == id
-        ) back() else openNovel(id)
+        val current = nav.currentBackStackEntry?.book() as? OpenTarget.Reader ?: return
+        val target = PixivLink(PixivLinkType.NOVEL, id)
+        if (bookStep(current, nav.previousBackStackEntry?.book(), target) == BookStep.RETURN) back() else openNovel(id)
     }
 
     fun openReaderFromNovel(id: Long) {
-        if (nav.currentDestination?.hasRoute<NovelDestination>() != true) return
-        val previous = nav.previousBackStackEntry
-        if (previous?.destination?.hasRoute<ReaderDestination>() == true &&
-            previous.toRoute<ReaderDestination>().novelId == id
-        ) back() else openReader(id)
+        val current = nav.currentBackStackEntry?.book() as? PixivLink ?: return
+        val previous = nav.previousBackStackEntry?.book(onlineOnly = true)
+        if (bookStep(current, previous, OpenTarget.Reader(id)) == BookStep.RETURN) back() else openReader(id)
     }
 
     fun openIllustComments(id: Long) = open("comments/illust/$id")
@@ -56,30 +58,32 @@ internal class AppNavigator(val nav: NavHostController) {
 
     // 章节切换用 popUpTo(inclusive=true) 替换栈，使返回键直接退出阅读器
     fun replaceReader(id: Long, toEnd: Boolean) {
+        val current = nav.currentBackStackEntry?.book(onlineOnly = true)
+        if (bookStep(current, null, OpenTarget.Reader(id)) != BookStep.REPLACE) return
         nav.navigate(ReaderDestination(id, toEnd)) { popUpTo<ReaderDestination> { inclusive = true } }
     }
 }
 
-/**
- * 栈底静默忽略，防 pop 过渡中穿透连点再次触发 navigateUp 弹出 startDestination 导致空栈竞态；
- * 外部深链单页栈则显式回到 main。
- */
+private fun NavBackStackEntry.book(onlineOnly: Boolean = false): OpenTarget? = when {
+    destination.hasRoute<ReaderDestination>() -> OpenTarget.Reader(toRoute<ReaderDestination>().novelId)
+    !onlineOnly && destination.hasRoute<LocalReaderDestination>() -> OpenTarget.Reader(toRoute<LocalReaderDestination>().novelId)
+    destination.hasRoute<NovelDestination>() -> PixivLink(PixivLinkType.NOVEL, toRoute<NovelDestination>().novelId)
+    else -> null
+}
+
 private fun NavHostController.safeBack() {
-    if (previousBackStackEntry != null) {
-        navigateUp()
-    } else if (
-        currentDestination?.run {
-            route == ROUTE_REVERSE_SEARCH || route == ROUTE_DOWNLOADS || hasRoute<IllustDestination>() || hasRoute<NovelDestination>() ||
-                hasRoute<ReaderDestination>() || hasRoute<UserDestination>() ||
-                hasRoute<NovelSeriesDestination>() || hasRoute<MangaSeriesDestination>()
-        } == true
-    ) {
-        navigate(ROUTE_MAIN) {
+    val singlePage = currentDestination?.run {
+        route == ROUTE_REVERSE_SEARCH || route == ROUTE_DOWNLOADS || hasRoute<IllustDestination>() ||
+            hasRoute<NovelDestination>() || hasRoute<ReaderDestination>() || hasRoute<UserDestination>() ||
+            hasRoute<NovelSeriesDestination>() || hasRoute<MangaSeriesDestination>()
+    } == true
+    when (backStep(previousBackStackEntry != null, home = singlePage)) {
+        BackStep.POP -> navigateUp()
+        BackStep.HOME -> navigate(ROUTE_MAIN) {
             popUpTo(graph.id) { inclusive = true }
             launchSingleTop = true
         }
-    } else {
-        Log.d("PixivNavGraph", "safeBack: 栈底忽略（穿透/误触/越界返回），避免空栈")
+        else -> Log.d("PixivNavGraph", "safeBack: 栈底忽略")
     }
 }
 

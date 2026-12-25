@@ -291,6 +291,7 @@ class MainActivity : ComponentActivity() {
             val novelDetailTourComplete by userPreferences.novelDetailTourComplete
                 .collectAsStateWithLifecycle(initialValue = true)
             val activeUid by sessionRepository.activeUid.collectAsStateWithLifecycle()
+            val generation by sessionRepository.generation.collectAsStateWithLifecycle()
             val isLoggedIn = activeUid > 0L
             val fontScale by userPreferences.appFontScaleOverride.collectAsStateWithLifecycle(
                 initialValue = startupPrefs.appFontScale.takeUnless { startupPrefs.appFontFollowsSystem },
@@ -638,6 +639,7 @@ class MainActivity : ComponentActivity() {
                                     ) {
                                         PixivNavGraph(
                                             activeUid = activeUid,
+                                            generation = generation,
                                             onboardingComplete = onboardingComplete,
                                             onCompleteOnboarding = {
                                                 onboardingComplete = true

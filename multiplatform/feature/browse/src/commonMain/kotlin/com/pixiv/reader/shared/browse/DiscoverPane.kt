@@ -51,15 +51,10 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
 
     LaunchedEffect(app.catalog) { options = optional(SearchOptions()) { app.catalog.searchOptions() } }
     LaunchedEffect(state) { if (text.isBlank()) focus.requestFocus() }
-    LaunchedEffect(app.library) {
-        saved = app.library.savedSearches()
+    LaunchedEffect(app.library) { saved = app.library.savedSearches() }
+    LaunchedEffect(app.library, state, q.text) {
+        state.historyDelivery.take(q.text)?.let { app.library.markSearch(it) }
         history = app.library.recentSearches()
-    }
-    LaunchedEffect(q.text) {
-        if (q.text.isNotBlank()) {
-            app.library.markSearch(q.text)
-            history = app.library.recentSearches()
-        }
     }
     fun save(query: Query, add: Boolean) {
         app.runTask {

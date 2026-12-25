@@ -1,5 +1,8 @@
 package com.pixiv.reader.shared.app
 
+import com.pixiv.reader.shared.Creator
+import com.pixiv.reader.shared.Kind
+import com.pixiv.reader.shared.Work
 import com.pixiv.reader.shared.Destination
 import com.pixiv.reader.shared.Feed
 import com.pixiv.reader.shared.Query
@@ -23,6 +26,36 @@ class ReaderNavigationTest {
         assertEquals(previous, nav.stack.last().target)
         nav.pop()
         assertEquals(origin, nav.stack.single())
+    }
+
+    @Test fun readerAndDetailsReuseTheirSourceAndRepeatedBackKeepsTheRoot() {
+        val nav = ReaderNavigation(true)
+        val novel = Destination.Detail(Work(12, Kind.NOVEL, "fixture", Creator(7, "")))
+        nav.push(novel)
+        val source = nav.stack.single()
+        nav.push(Destination.Reader(12))
+        val reading = nav.stack.last().position
+        assertEquals(reading, nav.push(Destination.Detail(novel.work.copy(title = "updated"))))
+        assertEquals(source, nav.stack.single())
+        nav.pop()
+        assertNull(nav.pop())
+        assertNull(nav.pop())
+        assertEquals("home_tab", nav.tab)
+        assertEquals(0, nav.stack.size)
+    }
+
+    @Test fun previousReaderIsOnlyReusedForTheSameOnlineNovel() {
+        val nav = ReaderNavigation(true)
+        val novel = Destination.Detail(Work(12, Kind.NOVEL, "fixture", Creator(7, "")))
+        nav.push(Destination.Reader(12, title = "start"))
+        val source = nav.stack.single()
+        nav.push(novel)
+        val detail = nav.stack.last().position
+        assertEquals(detail, nav.push(Destination.Reader(12)))
+        assertEquals(source, nav.stack.single())
+        nav.push(novel)
+        assertNull(nav.push(Destination.Reader(13)))
+        assertEquals(3, nav.stack.size)
     }
 
     @Test fun downloadedBookRemainsUnderAnOnlineVisit() {

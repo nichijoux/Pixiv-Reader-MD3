@@ -42,6 +42,8 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.compose.LocalSavedStateRegistryOwner
 import com.pixiv.reader.core.common.model.TagType
+import com.pixiv.reader.core.common.parse.BackStep
+import com.pixiv.reader.core.common.parse.backStep
 import com.pixiv.reader.core.common.ui.useRail
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.SEARCH_BAR_HERO_KEY
@@ -123,9 +125,6 @@ private class TabScopeOwner(
     }
 }
 
-/** 跨 Tab 搜索载荷，由 DiscoverRoute 一次性消费。 */
-data class SearchLaunch(val query: String, val tagType: TagType = TagType.ILLUST)
-
 /** 登录后主壳：跨 Tab 搜索经 pendingSearch 单次消费，深链进入时以 discover_tab 为单条目栈。 */
 @Composable
 internal fun MainShell(
@@ -168,12 +167,12 @@ internal fun MainShell(
             visitedTabs.add(activeTab)
         }
     }
-    var activeSearch by remember(initialSearch, initialSearchTagType) {
-        mutableStateOf(
-            initialSearch?.takeIf { it.isNotBlank() }?.let { query ->
-                SearchLaunch(query, initialSearchTagType ?: TagType.ILLUST)
-            },
-        )
+    var searchSequence by rememberSaveable { mutableIntStateOf(0) }
+    var activeSearch by rememberSaveable(initialSearch, initialSearchTagType) {
+        mutableStateOf(initialSearch?.takeIf(String::isNotBlank))
+    }
+    var activeTagType by rememberSaveable(initialSearch, initialSearchTagType) {
+        mutableStateOf(initialSearchTagType ?: TagType.ILLUST)
     }
     LaunchedEffect(tourReplayKey) {
         if (tourReplayKey != lastTourReplayKey) {
@@ -213,22 +212,27 @@ internal fun MainShell(
 
     fun launchTagSearch(tag: String, tagType: TagType = TagType.ILLUST) {
         searchHeroEnabled = false
-        activeSearch = SearchLaunch(tag, tagType)
+        searchSequence++
+        activeSearch = tag
+        activeTagType = tagType
         discoverOpen = true
     }
 
     // 搜索层打开时优先收起搜索（深链会话直接离开本 main 实例）；非首页主 Tab 返回先回首页
-    BackHandler(enabled = discoverOpen) {
-        if (hasInitialSearch && navigator.nav.previousBackStackEntry != null) {
-            navigator.back()
-        } else {
-            discoverOpen = false
-            activeSearch = null
-            if (activeTab !in visitedTabs) visitedTabs.add(activeTab)
+    BackHandler(enabled = discoverOpen || activeTab != "home_tab") {
+        when (backStep(
+            canPop = discoverOpen && navigator.nav.previousBackStackEntry != null,
+            search = discoverOpen, searchFromPage = hasInitialSearch, home = activeTab != "home_tab",
+        )) {
+            BackStep.POP -> navigator.back()
+            BackStep.CLOSE_SEARCH -> {
+                discoverOpen = false
+                activeSearch = null
+                if (activeTab !in visitedTabs) visitedTabs.add(activeTab)
+            }
+            BackStep.HOME -> navigateToTab("home_tab")
+            else -> Unit
         }
-    }
-    BackHandler(enabled = !discoverOpen && activeTab != "home_tab") {
-        navigateToTab("home_tab")
     }
 
     val tabOrder = remember(tabs) {
@@ -387,8 +391,9 @@ internal fun MainShell(
                         onOpenEraRanking = { navigator.open(ROUTE_ERA_RANKING) },
                         onOpenWallpaperRanking = { navigator.open(ROUTE_WALLPAPER_RANKING) },
                         onOpenReverseSearch = { navigator.openReverseSearch() },
-                        initialQuery = activeSearch?.query,
-                        initialTagType = activeSearch?.tagType,
+                        initialQuery = activeSearch,
+                        initialTagType = activeTagType.takeIf { activeSearch != null },
+                        initialSearchSequence = searchSequence,
                         modifier = Modifier.searchBarHeroBounds(
                             key = SEARCH_BAR_HERO_KEY,
                             animatedVisibilityScope = this@DiscoverOverlay,

@@ -7,10 +7,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -46,6 +44,7 @@ fun DiscoverRoute(
     initialQuery: String? = null,
     // 仅 initialQuery 非空时生效；null 不切换当前类型
     initialTagType: TagType? = null,
+    initialSearchSequence: Int = 0,
     viewModel: DiscoverViewModel = hiltViewModel(),
 ) {
     val input by viewModel.input.collectAsStateWithLifecycle()
@@ -87,19 +86,14 @@ fun DiscoverRoute(
 
     val submitSearch: () -> Unit = { openLinkOrSearch(query) }
 
-    // 阅读器返回或旋转时不能重放最初的标签，覆盖当前会话并重置已加载的分页。
-    var launchConsumed by key(viewModel, initialQuery, initialTagType) {
-        rememberSaveable { mutableStateOf(false) }
-    }
-    LaunchedEffect(initialQuery, initialTagType) {
-        if (!launchConsumed && !initialQuery.isNullOrBlank()) {
-            launchConsumed = true
-            val targetType = when (initialTagType) {
-                TagType.NOVEL -> SearchType.NOVEL
-                TagType.ILLUST -> SearchType.ILLUST
-                null -> null
-            }
-            openLinkOrSearch(initialQuery, targetType = targetType)
+    LaunchedEffect(viewModel, initialQuery, initialTagType, initialSearchSequence) {
+        val targetType = when (initialTagType) {
+            TagType.NOVEL -> SearchType.NOVEL
+            TagType.ILLUST -> SearchType.ILLUST
+            null -> null
+        }
+        viewModel.launchSearch.take(initialQuery, targetType, initialSearchSequence)?.let {
+            openLinkOrSearch(it, targetType = targetType)
         }
     }
 

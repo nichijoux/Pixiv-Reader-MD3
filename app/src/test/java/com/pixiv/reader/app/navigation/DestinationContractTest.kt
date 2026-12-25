@@ -23,6 +23,7 @@ class DestinationContractTest {
         assertTrue(shouldResetNavigation(7L, 0L, ROUTE_SETTINGS, ROUTE_AUTH, "network"))
         assertTrue(shouldResetNavigation(7L, 9L, ROUTE_DOWNLOADS, ROUTE_MAIN, null))
         assertFalse(shouldResetNavigation(7L, 7L, ROUTE_DOWNLOADS, ROUTE_MAIN, null))
+        assertTrue(shouldResetNavigation(7L, 7L, ROUTE_DOWNLOADS, ROUTE_MAIN, null, newSession = true))
     }
 
     @Test

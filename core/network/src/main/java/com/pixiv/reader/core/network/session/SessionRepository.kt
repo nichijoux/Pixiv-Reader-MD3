@@ -45,6 +45,8 @@ class SessionRepository @Inject constructor(
     private val pixivApi: PixivApi get() = repository.pixivApi
     private val _activeUid = MutableStateFlow(pixivApi.session.loggedInUid)
     val activeUid = _activeUid.asStateFlow()
+    private val _generation = MutableStateFlow(session.snapshot().generation)
+    val generation = _generation.asStateFlow()
 
     fun otherAccounts() = session.savedAccounts().filter { it.id != session.loggedInUid }
 
@@ -62,6 +64,7 @@ class SessionRepository @Inject constructor(
                 if (!pixivApi.session.isLoggedIn) {
                     val invalidatedUid = _activeUid.value
                     _activeUid.value = 0L
+                    _generation.value = session.snapshot().generation
                     clearSessionState()
                     clearWebCookies()
                     if (invalidatedUid > 0L) {
@@ -155,6 +158,7 @@ class SessionRepository @Inject constructor(
             scope.launch { feedSnapshotStore.clearAll() }
         }
         _activeUid.value = session.loggedInUid
+        _generation.value = session.snapshot().generation
     }
 
     /** 主动登出：清会话、WebView Cookie 与会话派生缓存。 */
@@ -163,6 +167,7 @@ class SessionRepository @Inject constructor(
         session.logout()
         repository.accountChanged()
         _activeUid.value = 0L
+        _generation.value = session.snapshot().generation
         clearSessionState()
         if (loggedOutUid > 0L) {
             _logoutEvents.tryEmit(SessionInvalidationEvent(loggedOutUid, explicitLogout = true))

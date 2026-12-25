@@ -12,6 +12,17 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SearchInputTest {
+    @Test fun returningToSearchCannotResubmitTheInitialQuery() {
+        val launches = SearchDelivery()
+        assertEquals("作品", launches.take(" 作品 ", SearchType.ILLUST))
+        assertEquals(null, launches.take("作品", SearchType.ILLUST))
+        assertEquals("作品", launches.take("作品", SearchType.NOVEL))
+        assertEquals("作品", launches.take("作品", SearchType.NOVEL, 1))
+        assertEquals(null, launches.take("作品", SearchType.NOVEL, 1))
+        assertEquals(null, launches.take(null))
+        assertEquals("作品", launches.take("作品", SearchType.NOVEL, 1))
+    }
+
     @Test fun typingKeepsTheCommittedQueryUntilExplicitSubmitOrClear() {
         val first = SearchInput().edit(" sky ").submit()
         assertEquals("sky", first.draft)

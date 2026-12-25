@@ -77,6 +77,7 @@ class DiscoverViewModel @Inject constructor(
 
     private val _batchSaving = MutableStateFlow(false)
     val batchSaving = _batchSaving.asStateFlow()
+    internal val launchSearch = SearchDelivery()
     private val _input = MutableStateFlow(SearchInput())
     val input = _input.asStateFlow()
     val type = MutableStateFlow(SearchType.ILLUST)

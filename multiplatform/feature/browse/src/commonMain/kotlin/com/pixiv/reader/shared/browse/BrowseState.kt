@@ -6,6 +6,7 @@ import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.ui.component.layout.PaneSelection
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.feature.discover.state.SearchInput
+import com.pixiv.reader.feature.discover.state.SearchDelivery
 import com.pixiv.reader.feature.follow.data.FollowTimeline
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.AppUi
@@ -23,6 +24,7 @@ class BrowseState(val initial: Query) {
     internal var tagsLoaded = false
     internal var tagsRefresh = 0
     internal var input by mutableStateOf(SearchInput().submit(initial.text))
+    internal val historyDelivery = SearchDelivery()
     internal var searchResults: Results? = null
     private val source = LinkedHashMap<Query, Results>()
 
