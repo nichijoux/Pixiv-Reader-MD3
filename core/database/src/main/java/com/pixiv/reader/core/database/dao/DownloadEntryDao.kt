@@ -66,6 +66,13 @@ private const val PROGRESS_JOIN =
 @Dao
 interface DownloadEntryDao {
 
+    @Query(
+        """SELECT targetType, targetId, format, scopeKey, localPath FROM download_entry
+        WHERE targetType = 'novel' AND format = :format AND targetId > 0
+          AND (localPath IN (:paths) OR (:documentSuffix != '' AND substr(localPath, -length(:documentSuffix)) = :documentSuffix))""",
+    )
+    suspend fun publishedBooks(format: String, paths: List<String>, documentSuffix: String): List<DownloadFileRef>
+
     @Query(FILE_REFS)
     suspend fun fileRefs(): List<DownloadFileRef>
 

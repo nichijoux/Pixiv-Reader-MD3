@@ -15,6 +15,10 @@ import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.loadFailureMessage
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.config.ReaderThemeMode
+import com.pixiv.reader.core.common.model.ReadingCandidate
+import com.pixiv.reader.core.common.model.ReadingSource as ReaderSource
+import com.pixiv.reader.core.common.model.latestReading
+import com.pixiv.reader.core.database.dao.DownloadFileRef
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
@@ -34,6 +38,7 @@ import com.pixiv.reader.feature.reader.data.ReaderChapterCache
 import com.pixiv.reader.feature.reader.data.ReaderSessionCaches
 import com.pixiv.reader.feature.reader.data.loadLocalDocument
 import com.pixiv.reader.feature.reader.data.openDocument
+import com.pixiv.reader.feature.reader.data.selectedBook
 import com.pixiv.reader.feature.reader.data.translateReaderText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -74,11 +79,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 
-enum class ReaderSource {
-    ONLINE,
-    LOCAL,
-}
-
 sealed interface ReaderLoadState {
     data object Loading : ReaderLoadState
 
@@ -94,10 +94,29 @@ sealed interface ReaderLoadState {
 }
 
 // 部分分册共用下载主键，重导期间入队清单可能与仍可读的旧文件不同，以实际正文区分进度。
-internal fun localProgressKey(format: String, scope: String, document: NovelDocument): String {
+internal fun localProgressKey(
+    format: String,
+    scope: String,
+    document: NovelDocument,
+    fingerprint: () -> String = { documentFingerprint(document) },
+): String {
     val key = "$format:$scope"
     if (scope != "partial") return key
-    return key + ":" + documentFingerprint(document)
+    return key + ":" + fingerprint()
+}
+
+// 旧手选文档只存偏移，没有时间戳。有可用的同文件下载记录时以原表为准。
+internal fun restoredPosition(
+    saved: ReadingProgressEntity?,
+    original: Int?,
+    length: Int,
+): ReadingProgressEntity? {
+    val direct = saved?.let { ReadingCandidate(it, it.charOffset, it.updatedAt, 1) }
+    val legacy = original?.let {
+        val row = ReadingProgressEntity(0, charOffset = it, percentage = if (it > 0 && it >= length) 100 else 0)
+        ReadingCandidate(row, it, Long.MIN_VALUE)
+    }
+    return listOfNotNull(direct, legacy).latestReading()
 }
 
 internal fun documentFingerprint(document: NovelDocument): String {
@@ -135,6 +154,8 @@ class ReaderViewModel @Inject constructor(
         val document: NovelDocument,
         val source: ReaderSource,
         val progressKey: String = "",
+        val publication: DownloadFileRef? = null,
+        val fingerprint: String? = null,
     )
 
     private val documentConverter = ReaderDocumentConverter()
@@ -328,11 +349,16 @@ class ReaderViewModel @Inject constructor(
                         _loadState.value = ReaderLoadState.Error(UiMessage(R.string.reader_error_open_document))
                         return@launch
                     }
+                    val publication = downloadEntryDao.selectedBook(context, documentUri, file.downloadFormat)
+                    val fingerprint = withContext(Dispatchers.Default) { documentFingerprint(file.document) }
                     val content = LoadedContent(
                         Novel(title = file.title ?: context.getString(R.string.reader_local_title)),
                         file.document,
                         ReaderSource.LOCAL,
-                        progressKey = withContext(Dispatchers.Default) { documentFingerprint(file.document) },
+                        progressKey = publication?.let { localProgressKey(it.format, it.scopeKey, file.document) { fingerprint } }
+                            ?: fingerprint,
+                        publication = publication,
+                        fingerprint = fingerprint,
                     )
                     loadedContent = content
                     _toc.value = file.document.documentHeadings()
@@ -420,15 +446,13 @@ class ReaderViewModel @Inject constructor(
     /** 在线章节缺本地记录时可回退官方书签。 */
     private suspend fun restoreProgress(content: LoadedContent) {
         // 快速离开再进入时，等待上一阅读器正在提交的进度。
-        if (documentUri != null) {
-            val offset = progressWriteMutex.withLock { userPreferences.documentOffset(content.progressKey) }
-            currentCoroutineContext().ensureActive()
-            progress.update(content.document, offset, atEnd = offset > 0 && offset >= content.document.textLength)
-            _loadState.value = ReaderLoadState.Ready(content.novel, content.document, content.source)
-            return
+        val local = progressWriteMutex.withLock {
+            val id = content.publication?.targetId ?: novelId
+            val saved = if (id > 0) readingProgressDao.getByNovel(id, content.progressKey) else null
+            val original = content.fingerprint?.let { userPreferences.documentOffset(it) }
+            restoredPosition(saved, original, content.document.textLength)
         }
-        val local = progressWriteMutex.withLock { readingProgressDao.getByNovel(novelId, content.progressKey) }
-        val online = content.source == ReaderSource.ONLINE
+        val online = ReaderSource.from(content.progressKey) == ReaderSource.ONLINE
         if (online && (seekToEndRequested || local != null)) {
             // 本地已有定位，不等待网络；晚到的查询不能覆盖用户刚刚修改的书签。
             viewModelScope.launch { restoreMarker() }
@@ -521,14 +545,16 @@ class ReaderViewModel @Inject constructor(
     /** 尚未就绪时返回 null：此时不得用默认偏移覆盖旧记录。 */
     private fun progressSnapshot(): (suspend () -> Unit)? {
         val ready = _loadState.value as? ReaderLoadState.Ready ?: return null
-        val key = loadedContent?.progressKey ?: return null
-        if (documentUri != null) {
+        val content = loadedContent ?: return null
+        val key = content.progressKey
+        val publication = content.publication
+        if (content.fingerprint != null && publication == null) {
             val offset = progress.restoreOffset
             return { userPreferences.setDocumentOffset(key, offset) }
         }
         val detail = ready.novel
         val row = ReadingProgressEntity(
-            novelId = novelId,
+            novelId = publication?.targetId ?: novelId,
             seriesId = detail.series?.id ?: 0L,
             title = detail.title,
             coverUrl = detail.image_urls?.medium ?: detail.image_urls?.square_medium,
@@ -538,7 +564,10 @@ class ReaderViewModel @Inject constructor(
             updatedAt = System.currentTimeMillis(),
             sourceKey = key,
         )
-        return { readingProgressDao.upsert(row) }
+        return {
+            if (publication == null) readingProgressDao.upsert(row)
+            else readingProgressDao.saveSelectedBook(row, publication)
+        }
     }
 
     private suspend fun saveProgress(snapshot: suspend () -> Unit) {

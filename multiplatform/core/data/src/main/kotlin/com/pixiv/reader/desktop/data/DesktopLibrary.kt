@@ -6,7 +6,10 @@ import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.snapshotKey
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
+import com.pixiv.reader.core.common.model.ReadingCandidate
+import com.pixiv.reader.core.common.model.ReadingSource
 import com.pixiv.reader.core.common.model.StorageUsage
+import com.pixiv.reader.core.common.model.latestReading
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +62,7 @@ private typealias PositionSnapshot = Map<Pair<Long, String>, SavedPosition>
 
 private class PositionKeys(val id: Long, val alias: Long = id, val since: Long = Long.MIN_VALUE)
 
-private fun String.isDocument() = isNotEmpty() && !startsWith("image:")
+private fun String.isDocument() = ReadingSource.from(this) == ReadingSource.LOCAL
 
 private fun documentModified(source: String): Long? = try {
     val path = Path.of(source)
@@ -521,9 +524,10 @@ class DesktopLibrary internal constructor(
         return access(flush = source.isDocument()) {
             synchronized(pending) { pending[id to source]?.place }?.let { return@access it }
             val keys = positionKeys(id, source, modified)
-            query("""SELECT * FROM positions WHERE source=? AND id IN (?,?) AND stamp>=? AND offset>=0
-                ORDER BY stamp DESC, rowid DESC LIMIT 1""", source, keys.id, keys.alias, keys.since, row = ::place)
-                .firstOrNull()?.copy(novelId = keys.id)
+            query("SELECT rowid, * FROM positions WHERE source=? AND id IN (?,?)", source, keys.id, keys.alias) {
+                val entry = place(it)
+                ReadingCandidate(entry, entry.offset, it.getLong("stamp"), it.getLong("rowid"))
+            }.latestReading(keys.since)?.copy(novelId = keys.id)
         }
     }
 
@@ -540,15 +544,17 @@ class DesktopLibrary internal constructor(
                     ORDER BY stamp DESC, rowid DESC LIMIT ?""", stamp, rowId, READING_BATCH) {
                     stamp = it.getLong("stamp")
                     rowId = it.getLong("rowid")
-                    SavedPosition(place(it), stamp)
+                    val entry = place(it)
+                    ReadingCandidate(entry, entry.offset, stamp, rowId)
                 }
             }
-            for ((entry, saved) in rows) {
+            for (candidate in rows) {
                 ensureActive()
+                val entry = candidate.value
                 val path = entry.sourceKey
-                val place = if (path.isEmpty()) entry else {
+                val place = if (ReadingSource.from(path) == ReadingSource.ONLINE) entry else {
                     val modified = modifiedTime(path) ?: continue
-                    if (saved < modified) continue
+                    if (!candidate.validSince(modified)) continue
                     val keys = access { positionKeys(entry.novelId, path, modified) }
                     entry.copy(novelId = keys.id)
                 }

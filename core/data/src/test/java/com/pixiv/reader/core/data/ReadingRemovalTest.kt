@@ -32,6 +32,7 @@ class ReadingRemovalTest {
         override suspend fun deleteOnlineByNovel(novelId: Long) { rows.remove(getByNovel(novelId)) }
         override suspend fun deleteOnlineBySeries(seriesId: Long) { rows.removeAll(getOnlineBySeries(seriesId)) }
         override suspend fun delete(entity: ReadingProgressEntity) { rows.remove(entity) }
+        override suspend fun stillPublished(id: Long, format: String, scope: String, path: String) = error("unused")
         override fun observeRecentUnfinished(limit: Int) = error("unused")
     }
 

@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.pixiv.reader.core.common.model.ReadingSource
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -58,6 +59,24 @@ interface ReadingProgressDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: ReadingProgressEntity)
 
+    @Query(
+        """SELECT EXISTS(SELECT 1 FROM download_entry WHERE targetType='novel' AND targetId=:id
+           AND format=:format AND scopeKey=:scope AND localPath=:path)""",
+    )
+    suspend fun stillPublished(id: Long, format: String, scope: String, path: String): Boolean
+
+    // 选择文件后记录可能已删除或重新发布，核对与写入之间不得穿插替换。
+    @Transaction
+    suspend fun saveSelectedBook(entry: ReadingProgressEntity, book: DownloadFileRef) {
+        val path = book.localPath?.takeIf { it.isNotBlank() } ?: return
+        if (book.targetType != "novel" || book.targetId != entry.novelId) return
+        val key = "${book.format}:${book.scopeKey}"
+        if (book.scopeKey == "partial") {
+            if (!entry.sourceKey.startsWith("$key:") || entry.sourceKey.length == key.length + 1) return
+        } else if (entry.sourceKey != key) return
+        if (stillPublished(book.targetId, book.format, book.scopeKey, path)) upsert(entry)
+    }
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entities: List<ReadingProgressEntity>)
 
@@ -103,7 +122,7 @@ interface ReadingProgressDao {
     /** 本地只移除该格式、该分册的进度；不删除文件或其它同 ID 的来源。 */
     @Transaction
     suspend fun takeReadingProgress(entry: ReadingProgressEntity): List<ReadingProgressEntity> {
-        if (entry.sourceKey.isEmpty()) return takeOnlineProgress(entry)
+        if (ReadingSource.from(entry.sourceKey) == ReadingSource.ONLINE) return takeOnlineProgress(entry)
         val current = getByNovel(entry.novelId, entry.sourceKey) ?: return emptyList()
         delete(current)
         return listOf(current)
