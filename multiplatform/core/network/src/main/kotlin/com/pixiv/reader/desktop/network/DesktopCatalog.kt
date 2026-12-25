@@ -5,7 +5,6 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
-import com.pixiv.reader.core.data.SeriesDetailCache
 import com.pixiv.reader.core.data.SeriesDetailLoader
 import com.pixiv.reader.core.data.toDetailInfo
 import com.pixiv.reader.core.data.authorInfo
@@ -45,45 +44,42 @@ private fun Pageable<UserPreview>.people() = page { p ->
     )
 }
 
-internal class DesktopCatalog(private val connection: DesktopConnection) : Catalog {
-    private val api get() = connection.clients.appApi
+internal class DesktopCatalog(private val connection: () -> DesktopConnection) : Catalog {
+    private val DesktopConnection.api get() = clients.appApi
 
-    private val novels = SeriesDetailCache()
-    private val manga = SeriesDetailCache()
+    private suspend fun <T> request(block: suspend DesktopConnection.() -> T): T {
+        val active = connection()
+        return active.request { active.block() }
+    }
 
     override suspend fun fillSeries(
         target: MutableStateFlow<Map<Long, SeriesDetailInfo>>,
         ids: List<Long>,
         novels: Boolean,
     ) {
-        val cache = if (novels) this.novels else manga
+        val active = connection()
+        if (!active.isCurrent()) return
+        val cache = if (novels) active.novelSeries else active.mangaSeries
         SeriesDetailLoader(cache).backfillInfos(target, ids, concurrency = 4) { id ->
-            if (novels) api.getNovelSeries(id).toDetailInfo() else api.getIllustSeries(id).toDetailInfo()
+            active.request {
+                if (novels) active.api.getNovelSeries(id).toDetailInfo() else active.api.getIllustSeries(id).toDetailInfo()
+            }
         }
     }
 
-    override suspend fun sourceThumbnail(url: String): ByteArray {
-        check(connection.isCurrent())
-        return connection.search.thumbnail(url).also { check(connection.isCurrent()) }
-    }
+    override suspend fun sourceThumbnail(url: String) = request { search.thumbnail(url) }
 
-    override suspend fun findSources(image: SearchImage, key: String): SourceResults {
-        check(connection.isCurrent())
-        return connection.search.find(image, key).also { check(connection.isCurrent()) }
-    }
+    override suspend fun findSources(image: SearchImage, key: String) = request { search.find(image, key) }
 
-    override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
-        check(connection.isCurrent())
-        val page = when (query.feed) {
+    override suspend fun fetch(query: Query, cursor: String?) = request {
+        when (query.feed) {
             Feed.ALL_FOLLOWING -> combined(query, cursor)
             Feed.LATER, Feed.HISTORY -> error("Use Library.list")
             else -> remote(query, cursor?.let { trustedCursor(it) })
         }
-        check(connection.isCurrent())
-        return page
     }
 
-    private suspend fun combined(q: Query, cursor: String?): Page<Work> = coroutineScope {
+    private suspend fun DesktopConnection.combined(q: Query, cursor: String?): Page<Work> = coroutineScope {
         val parts = cursor?.split('\n', limit = 2)
         suspend fun page(index: Int, feed: Feed): Page<Work> {
             val value = parts?.getOrNull(index)
@@ -99,9 +95,9 @@ internal class DesktopCatalog(private val connection: DesktopConnection) : Catal
         Page((left.items + right.items).sortedByDescending { it.date }, next)
     }
 
-    private suspend fun remote(q: Query, next: String?): Page<Work> {
+    private suspend fun DesktopConnection.remote(q: Query, next: String?): Page<Work> {
         val restrict = if (q.privateOnly) "private" else "public"
-        val uid = if (q.id != 0L) q.id else connection.uid
+        val uid = if (q.id != 0L) q.id else this.uid
         val date = q.date.ifBlank { null }
         val sort = q.sort.ifBlank { null }
         return when (q.feed) {
@@ -148,7 +144,7 @@ internal class DesktopCatalog(private val connection: DesktopConnection) : Catal
             Feed.USER_NOVELS -> (next?.let { api.getNextNovels(it) } ?: api.getUserNovels(uid)).books()
             Feed.RELATED -> (next?.let { api.getNextIllusts(it) } ?: api.getRelatedIllusts(q.id)).images()
             Feed.SERIES -> (next?.let { api.getNextNovelSeriesDetail(it) } ?: api.getNovelSeries(q.id)).let {
-                if (next == null) novels.put(q.id, it.toDetailInfo())
+                if (next == null) novelSeries.put(q.id, it.toDetailInfo())
                 val info = it.novel_series_detail
                 it.books().copy(watched = info?.watchlist_added, series = info?.let { detail ->
                     Work(q.id, Kind.SERIES, detail.title.orEmpty(), detail.user.creator(),
@@ -159,7 +155,7 @@ internal class DesktopCatalog(private val connection: DesktopConnection) : Catal
             }
             Feed.MANGA_SERIES -> (next?.let { api.getNextIllustSeries(it) } ?: api.getIllustSeries(q.id)).let {
                 val info = it.illust_series_detail
-                if (next == null) manga.put(q.id, it.toDetailInfo())
+                if (next == null) mangaSeries.put(q.id, it.toDetailInfo())
                 it.images().copy(watched = info?.watchlist_added, series = info?.let { detail ->
                     Work(q.id, Kind.SERIES, detail.title.orEmpty(), detail.user.creator(),
                         caption = detail.caption.plainText(), captionHtml = detail.caption,
@@ -201,31 +197,33 @@ internal class DesktopCatalog(private val connection: DesktopConnection) : Catal
         }
     }
 
-    override suspend fun detail(work: Work): Work = when {
-        work.isNovel -> requireNotNull(api.getNovel(work.id).novel).let { it.work().copy(captionHtml = it.caption) }
-        work.isImage -> requireNotNull(api.getIllust(work.id).illust).let { it.work().copy(captionHtml = it.caption) }
-        work.kind == Kind.USER -> api.getUserDetail(work.id).let { detail ->
-            val user = requireNotNull(detail.user)
-            user.work().copy(authorInfo = user.authorInfo(detail.profile))
+    override suspend fun detail(work: Work) = request {
+        when {
+            work.isNovel -> requireNotNull(api.getNovel(work.id).novel).let { it.work().copy(captionHtml = it.caption) }
+            work.isImage -> requireNotNull(api.getIllust(work.id).illust).let { it.work().copy(captionHtml = it.caption) }
+            work.kind == Kind.USER -> api.getUserDetail(work.id).let { detail ->
+                val user = requireNotNull(detail.user)
+                user.work().copy(authorInfo = user.authorInfo(detail.profile))
+            }
+            else -> work
         }
-        else -> work
     }
 
-    override val premium get() = connection.premium
-    override val translations: Translations get() = connection.translations
-    override val comics: ComicSource get() = connection.sites
-    override val fanbox: FanboxSource get() = connection.sites
+    override val premium get() = connection().premium
+    override val translations: Translations get() = connection().translations
+    override val comics: ComicSource get() = connection().comics
+    override val fanbox: FanboxSource get() = connection().fanbox
 
-    override suspend fun trending() = api.getTrendingTags("illust").trend_tags.take(10).mapNotNull {
+    override suspend fun trending() = request { api.getTrendingTags("illust") }.trend_tags.take(10).mapNotNull {
         val term = it.tag?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
         Trend(term, it.translated_name?.trim()?.takeIf(String::isNotEmpty) ?: term)
     }.distinctBy { it.term }
 
     override suspend fun suggestions(word: String) =
-        api.searchAutocomplete(word).tags.take(8).mapNotNull { it.name }
+        request { api.searchAutocomplete(word) }.tags.take(8).mapNotNull { it.name }
 
     override suspend fun searchOptions(): SearchOptions {
-        val data = api.searchOptions(word = "")
+        val data = request { api.searchOptions(word = "") }
         return SearchOptions(
             tools = data.illust?.tool?.options.orEmpty(),
             genres = data.novel?.genre?.options.orEmpty().map { SearchGenreOption(it.id, it.label) },
@@ -234,23 +232,22 @@ internal class DesktopCatalog(private val connection: DesktopConnection) : Catal
     }
 
     override suspend fun bookmarkDetails(work: Work): BookmarkDetails {
-        check(connection.isCurrent())
-        val result = if (work.isNovel) api.getNovelBookmarkDetail(work.id) else api.getIllustBookmarkDetail(work.id)
-        check(connection.isCurrent())
+        val result = request {
+            if (work.isNovel) api.getNovelBookmarkDetail(work.id) else api.getIllustBookmarkDetail(work.id)
+        }
         val detail = requireNotNull(result.bookmark_detail)
         return BookmarkDetails(detail.restrict == "private", detail.tags.mapNotNull { it.name })
     }
 
     override suspend fun bookmarkTags(novel: Boolean, privateOnly: Boolean): List<String> {
-        check(connection.isCurrent())
         val restrict = if (privateOnly) "private" else "public"
-        val result = if (novel) api.getNovelBookmarkTags(connection.uid, restrict)
-            else api.getIllustBookmarkTags(connection.uid, restrict)
-        check(connection.isCurrent())
+        val result = request {
+            if (novel) api.getNovelBookmarkTags(uid, restrict) else api.getIllustBookmarkTags(uid, restrict)
+        }
         return result.tags.mapNotNull { it.name }
     }
 
-    override suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) {
+    override suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean, tags: List<String>): Unit = request {
         require(work.isImage || work.isNovel)
         val restrict = if (privateOnly) "private" else "public"
         if (work.isNovel) {
@@ -260,42 +257,41 @@ internal class DesktopCatalog(private val connection: DesktopConnection) : Catal
         }
     }
 
-    override suspend fun follow(id: Long, value: Boolean, privateOnly: Boolean) {
+    override suspend fun follow(id: Long, value: Boolean, privateOnly: Boolean): Unit = request {
         if (value) api.followUser(id, if (privateOnly) "private" else "public") else api.unfollowUser(id)
     }
 
     override suspend fun mutedHistory(): MutedHistory {
-        val rows = api.getMutedHistory()
+        val rows = request { api.getMutedHistory() }
         return MutedHistory(
             rows.mute_users.orEmpty().map { it.user?.authorInfo() },
             rows.mute_tags.orEmpty().map { it.translated_name ?: it.tag_name.orEmpty() },
         )
     }
 
-    override suspend fun isUserBlocked(id: Long): Boolean? {
-        if (webSessionToken(connection.webCookie()).isNullOrBlank()) return null
-        val result = connection.clients.webApi.getWebUserDetail(id)
-        return result.takeIf { it.error == false }?.body?.isBlocking
+    override suspend fun isUserBlocked(id: Long): Boolean? = request {
+        web.request {
+            if (webSessionToken(cookie).isNullOrBlank()) null
+            else api.getWebUserDetail(id).takeIf { it.error == false }?.body?.isBlocking
+        }
     }
 
-    override suspend fun changeUserBlock(id: Long, blocked: Boolean) {
-        submitUserBlock(webSessionToken(connection.webCookie()), id, blocked, connection.clients.webApi::saveBlock)
-            .getOrThrow()
+    override suspend fun changeUserBlock(id: Long, blocked: Boolean): Unit = request {
+        web.request {
+            submitUserBlock(webSessionToken(cookie), id, blocked, api::saveBlock).getOrThrow()
+        }
     }
 
-    override suspend fun marker(novelId: Long): Int? = findNovelMarkerPage(novelId) { cursor ->
-        check(connection.isCurrent())
-        api.getNovelMarkers(cursor).also { check(connection.isCurrent()) }
+    override suspend fun marker(novelId: Long) = request {
+        findNovelMarkerPage(novelId) { cursor -> api.getNovelMarkers(cursor) }
     }
 
-    override suspend fun mark(novelId: Long, page: Int?) {
+    override suspend fun mark(novelId: Long, page: Int?): Unit = request {
         require(novelId > 0 && (page == null || page > 0))
-        check(connection.isCurrent())
         if (page == null) api.removeNovelMarker(novelId) else api.addNovelMarker(novelId, page)
-        check(connection.isCurrent())
     }
 
-    override suspend fun watch(seriesId: Long, novel: Boolean, add: Boolean) {
+    override suspend fun watch(seriesId: Long, novel: Boolean, add: Boolean): Unit = request {
         if (novel) {
             if (add) api.addWatchlistNovel(seriesId) else api.removeWatchlistNovel(seriesId)
         } else {
@@ -303,36 +299,36 @@ internal class DesktopCatalog(private val connection: DesktopConnection) : Catal
         }
     }
 
-    override suspend fun comments(work: Work, cursor: String?, parentId: Long?): Page<Comment> {
+    override suspend fun comments(work: Work, cursor: String?, parentId: Long?): Page<Comment> = request {
         val data = when {
             cursor != null -> api.getNextComments(trustedCursor(cursor))
             parentId != null -> api.getCommentReplies(if (work.isNovel) "novel" else "illust", parentId)
             work.isNovel -> api.getNovelComments(work.id)
             else -> api.getIllustComments(work.id)
         }
-        return Page(data.comments.orEmpty().map {
+        Page(data.comments.orEmpty().map {
             Comment(it.id, it.user.creator(), it.comment.orEmpty(), it.date.orEmpty(), it.has_replies, it.stamp?.stamp_url,
                 it.parent_comment?.user?.name)
         }, data.next_url)
     }
 
-    override suspend fun stickers() = api.getStamps().stamps.mapNotNull { item ->
+    override suspend fun stickers() = request { api.getStamps() }.stamps.mapNotNull { item ->
         item.stamp_url?.takeIf { it.isNotBlank() && item.stamp_id > 0 }?.let { Sticker(item.stamp_id, it) }
     }
 
-    override suspend fun post(work: Work, text: String, parentId: Long?, stamp: Long?) {
+    override suspend fun post(work: Work, text: String, parentId: Long?, stamp: Long?): Unit = request {
         require(work.isImage || work.isNovel)
         require(if (stamp == null) text.isNotBlank() else stamp > 0 && text.isEmpty())
         if (work.isNovel) api.postNovelComment(work.id, text, parentId, stamp)
         else api.postIllustComment(work.id, text, parentId, stamp)
     }
 
-    override suspend fun deleteComment(commentId: Long, novel: Boolean) {
+    override suspend fun deleteComment(commentId: Long, novel: Boolean): Unit = request {
         api.deleteComment(if (novel) "novel" else "illust", commentId)
     }
 
     override suspend fun animation(id: Long): AnimationInfo {
-        val meta = requireNotNull(api.getUgoiraMetadata(id).ugoira_metadata)
+        val meta = requireNotNull(request { api.getUgoiraMetadata(id) }.ugoira_metadata)
         val zip = requireNotNull(meta.zip_urls?.large ?: meta.zip_urls?.medium)
         return AnimationInfo(zip, meta.frames.orEmpty().mapNotNull { row ->
             row.file?.let { AnimationFrame(it, (row.delay ?: 100).coerceIn(10, 60_000)) }

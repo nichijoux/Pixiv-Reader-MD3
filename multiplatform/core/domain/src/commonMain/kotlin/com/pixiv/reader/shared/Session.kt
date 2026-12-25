@@ -18,6 +18,9 @@ data class SessionState(
     val accounts: List<Identity> = emptyList(),
     val generation: Long = 0,
     val persistent: Boolean = false,
+    val connectionVersion: Long = 0,
+    val webVersion: Long = 0,
+    val fanboxVersion: Long = 0,
 )
 
 interface FirstRunConsent {

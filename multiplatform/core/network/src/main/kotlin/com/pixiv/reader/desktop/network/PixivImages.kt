@@ -90,6 +90,8 @@ internal class PixivImages(
                         while (true) {
                             if (!current() || call.isCanceled()) throw IOException("Cancelled")
                             val count = source.read(buffer)
+                            // 阻塞读取期间可能已切换连接，旧数据不能追加到续传文件。
+                            if (!current() || call.isCanceled()) throw IOException("Cancelled")
                             if (count < 0) break
                             write(buffer, count, total, partial)
                             received += count

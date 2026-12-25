@@ -63,12 +63,6 @@ object PixivClient {
             .apply { if (debug) addLogging() }
             .build()
 
-        val webOkHttp = network.configure(baseClient())
-            .protocols(listOf(Protocol.HTTP_1_1))
-            .addInterceptor(WebHeaderInterceptor(session::cookie))
-            .apply { if (debug) addLogging() }
-            .build()
-
         // Dispatcher 默认单主机 5 并发：瀑布流每卡含封面+头像且详情页主图与相关图同主机并发，
         // 放宽到 12 并发并配齐 16 连接复用池，避免封面与小头像互相排队或频繁重做 TLS 握手。
         val imageClient = network.configure(OkHttpClient.Builder())
@@ -85,11 +79,20 @@ object PixivClient {
                 // 请求可能在 Dispatcher 队列里跨过一次账号切换，入队时就固定会话。
                 appOkHttp.newCall(request.withEnqueueSession(session))
             }).create(AppApi::class.java),
-            webApi = retrofit(PixivConstants.WEB_API_HOST, webOkHttp).create(PixivWebApi::class.java),
+            webApi = buildWebApi(network, debug, session::cookie),
             oauthClient = oauthClient,
             refresher = refresher,
             imageClient = imageClient,
         )
+    }
+
+    fun buildWebApi(network: PixivNetwork, debug: Boolean = false, cookie: () -> String): PixivWebApi {
+        val client = network.configure(baseClient())
+            .protocols(listOf(Protocol.HTTP_1_1))
+            .addInterceptor(WebHeaderInterceptor(cookie))
+            .apply { if (debug) addLogging() }
+            .build()
+        return retrofit(PixivConstants.WEB_API_HOST, client).create(PixivWebApi::class.java)
     }
 
     private fun baseClient(): OkHttpClient.Builder = OkHttpClient.Builder()

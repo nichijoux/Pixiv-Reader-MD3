@@ -6,20 +6,33 @@ import com.pixiv.reader.shared.SignInFailure
 import com.pixiv.reader.shared.SignInProblem
 import kotlinx.coroutines.CancellationException
 import com.pixiv.api.auth.SessionManager
+import com.pixiv.api.auth.SessionSnapshot
 import com.pixiv.api.auth.SimpleSessionManager
 import com.pixiv.api.model.AccountResponse
 import com.pixiv.api.model.User
+import com.pixiv.api.network.PixivClient
 import com.pixiv.api.network.PixivClientBundle
+import com.pixiv.api.network.PixivWebApi
 import com.pixiv.api.network.PixivLang
 import com.pixiv.api.network.PixivNetwork
+import com.pixiv.reader.core.data.SeriesDetailCache
 import com.pixiv.reader.shared.Accounts
+import com.pixiv.reader.shared.Book
+import com.pixiv.reader.shared.BookSource
+import com.pixiv.reader.shared.Catalog
 import com.pixiv.reader.shared.Identity
+import com.pixiv.reader.shared.MediaSource
 import com.pixiv.reader.shared.Preferences
 import com.pixiv.reader.core.network.session.NetworkSettings
 import com.pixiv.reader.shared.SessionState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -27,16 +40,34 @@ import java.io.IOException
 import java.nio.file.Path
 import java.util.Locale
 
-private class PinnedSession(private val delegate: SessionManager, private val owner: Long) :
-    SessionManager by delegate {
+private class PinnedSession(
+    private val delegate: SessionManager,
+    private val owner: Long,
+    private val lock: Any,
+    private val connected: () -> Boolean,
+    private val webCurrent: () -> Boolean,
+) : SessionManager by delegate {
     override fun snapshot() = delegate.snapshot().also {
-        if (it.generation != owner) throw IOException("Session changed")
+        if (it.generation != owner || !connected()) throw IOException("Session changed")
     }
 
-    override fun cookie(): String {
+    override fun cookie(): String = synchronized(lock) {
         val value = delegate.cookie()
         snapshot()
-        return value
+        if (!webCurrent()) throw IOException("Cookie changed")
+        value
+    }
+
+    // 刷新和条件登出在拦截器线程提交，检查版本与写入之间不允许换连接。
+    override fun applyTokenRefresh(
+        expected: SessionSnapshot, accessToken: String, refreshToken: String, expiresIn: Int,
+    ) = synchronized(lock) {
+        connected() && expected.generation == owner &&
+            delegate.applyTokenRefresh(expected, accessToken, refreshToken, expiresIn)
+    }
+
+    override fun logoutIfCurrent(expected: SessionSnapshot) = synchronized(lock) {
+        connected() && expected.generation == owner && delegate.logoutIfCurrent(expected)
     }
 }
 
@@ -62,6 +93,7 @@ private fun User.identity() = Identity(id, name.orEmpty(), profile_image_urls?.b
 class DesktopNetwork internal constructor(
     private val store: AccountStore,
     private val loginClient: (DesktopConnection) -> DesktopOAuth = { it.oauth },
+    private val buildClients: (SessionManager, PixivNetwork, () -> Unit) -> PixivClientBundle = DesktopOAuth.Companion::buildClients,
     private val openBrowser: (String) -> Unit,
 ) : Accounts {
     constructor(directory: Path, openBrowser: (String) -> Unit) :
@@ -69,40 +101,56 @@ class DesktopNetwork internal constructor(
 
     private val session = SimpleSessionManager(store).apply { restore() }
     private val systemLanguage = Locale.getDefault().toLanguageTag()
-    private val mutation = Mutex()
+    private val authorization = Mutex()
+    private var webVersion = 0L
+    private var fanboxVersion = 0L
+    private var network = PixivNetwork()
+    private val changes = MutableStateFlow(buildConnection(0L))
+    val connection = changes.asStateFlow()
+    @Volatile var sources = DesktopSources(changes.value)
+        private set
     private val sessions = MutableStateFlow(current())
     override val state = sessions.asStateFlow()
-    private var network = PixivNetwork()
-    private val changes = MutableStateFlow(buildConnection())
-    val connection = changes.asStateFlow()
+
+    private fun accountGeneration() = session.snapshot().generation
 
     private fun current() = SessionState(
         active = session.currentUser?.user?.identity(),
         accounts = session.savedAccounts().map { it.identity() },
         generation = session.snapshot().generation,
         persistent = store.persistent,
+        connectionVersion = sources.connection.version, webVersion = webVersion, fanboxVersion = fanboxVersion,
     )
 
-    private fun buildConnection(): DesktopConnection {
+    private fun buildConnection(revision: Long): DesktopConnection {
         val snapshot = session.snapshot()
-        val owner = PinnedSession(session, snapshot.generation)
-        val clients = DesktopOAuth.buildClients(owner, network) { publish() }
-        return DesktopConnection(snapshot.generation, snapshot.account?.user?.id ?: 0, session.isPremium, clients,
-            network, store, { session.snapshot().generation == snapshot.generation }, owner::cookie, {
-                val cookie = store.fanboxCookie()
-                owner.snapshot()
-                cookie
-            })
+        val web = webVersion
+        val lifetime = RequestLifetime()
+        val connected = { lifetime.active && sources.connection.version == revision }
+        val owner = PinnedSession(session, snapshot.generation, this, connected) { webVersion == web }
+        val clients = buildClients(owner, network) {
+            synchronized(this) {
+                if (changes.value.generation != accountGeneration()) publish()
+            }
+        }
+        val generation = snapshot.generation
+        return DesktopConnection(generation, revision, snapshot.account?.user?.id ?: 0,
+            session.isPremium, clients, network, store, lifetime, connected) { accountGeneration() == generation }
     }
 
     @Synchronized private fun publish() {
         val old = changes.value
-        changes.value = buildConnection()
+        val next = buildConnection(old.version + 1)
+        // 先原子切换请求和队列看到的版本，再通知观察者和取消旧连接。
+        if (old.generation == next.generation) sources.connection = next
+        else sources = DesktopSources(next)
+        changes.value = next
         sessions.value = current()
         old.close()
     }
 
-    @Synchronized fun applyNetwork(preferences: Preferences) {
+    @Synchronized fun applyNetwork(preferences: Preferences, generation: Long = state.value.generation) {
+        if (generation != session.snapshot().generation) return
         PixivLang.code = when (preferences.language) {
             "zh" -> "zh-CN"
             "zh-TW" -> "zh-TW"
@@ -117,19 +165,31 @@ class DesktopNetwork internal constructor(
         }
     }
 
-    override suspend fun authorize(create: Boolean) = withContext(Dispatchers.IO) {
-        mutation.withLock {
-            val attempt = loginClient(changes.value).start(create)
+    // 登录交换可以等待网络，切号和登出只需与最终写入互斥。
+    private suspend fun withLogin(block: suspend (DesktopConnection) -> Unit) {
+        val auth = changes.value
+        withContext(Dispatchers.IO) {
+            authorization.withLock {
+                if (!auth.isCurrent()) throw SignInFailure(SignInProblem.SESSION)
+                block(auth)
+            }
+        }
+    }
+
+    override suspend fun authorize(create: Boolean) = withLogin { auth ->
+        val attempt = loginClient(auth).start(create)
+        synchronized(this) {
+            if (!auth.isCurrent()) throw SignInFailure(SignInProblem.SESSION)
             store.begin(attempt.verifier)
             sessions.value = current()
-            try {
-                openBrowser(attempt.url)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                store.begin(null)
-                throw SignInFailure(SignInProblem.BROWSER)
-            }
+        }
+        try {
+            openBrowser(attempt.url)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            store.begin(null)
+            throw SignInFailure(SignInProblem.BROWSER)
         }
     }
 
@@ -146,20 +206,20 @@ class DesktopNetwork internal constructor(
         login { auth -> auth.refresh(token) }
     }
 
-    private suspend fun login(exchange: suspend (DesktopOAuth) -> AccountResponse) = withContext(Dispatchers.IO) {
-        mutation.withLock {
-            val auth = changes.value
-            val account = try {
-                exchange(loginClient(auth))
-            } catch (e: SignInFailure) {
-                throw e
-            } catch (e: DesktopOAuthFailure) {
-                throw SignInFailure(e.signInProblem())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                throw SignInFailure(SignInProblem.RESPONSE)
-            }
+    private suspend fun login(exchange: suspend (DesktopOAuth) -> AccountResponse) = withLogin { auth ->
+        val account = try {
+            exchange(loginClient(auth))
+        } catch (e: SignInFailure) {
+            throw e
+        } catch (e: DesktopOAuthFailure) {
+            throw SignInFailure(e.signInProblem())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            throw SignInFailure(SignInProblem.RESPONSE)
+        }
+        currentCoroutineContext().ensureActive()
+        synchronized(this) {
             if (!auth.isCurrent()) throw SignInFailure(SignInProblem.SESSION)
             try {
                 store.begin(null)
@@ -173,36 +233,47 @@ class DesktopNetwork internal constructor(
         }
     }
 
-    override suspend fun activate(uid: Long) = withContext(Dispatchers.IO) {
-        mutation.withLock {
-            if (session.loggedInUid != uid) {
-                store.begin(null)
-                check(session.switchAccount(uid))
-                publish()
+    private suspend fun mutateAccount(block: () -> Unit) {
+        val owner = sources
+        withContext(Dispatchers.IO) {
+            synchronized(this@DesktopNetwork) {
+                ensureActive()
+                check(owner.isCurrent())
+                block()
             }
         }
     }
 
-    override suspend fun logout() = withContext(Dispatchers.IO) {
-        mutation.withLock {
-            session.logout()
+    override suspend fun activate(uid: Long) = mutateAccount {
+        if (session.loggedInUid != uid) {
+            store.begin(null)
+            check(session.switchAccount(uid))
             publish()
         }
+    }
+
+    override suspend fun logout() = mutateAccount {
+        session.logout()
+        publish()
     }
 
     override fun sourceKey(uid: Long) = store.sourceKey(uid)
 
-    override suspend fun saveSourceKey(uid: Long, value: String) = withContext(Dispatchers.IO) {
-        mutation.withLock {
-            store.saveSourceKey(uid, value)
-            sessions.value = current()
-        }
+    override suspend fun saveSourceKey(uid: Long, value: String) = mutateAccount {
+        store.saveSourceKey(uid, value)
+        sessions.value = current()
     }
 
-    override suspend fun setWebCookie(value: String, fanbox: Boolean) = withContext(Dispatchers.IO) {
-        mutation.withLock {
-            store.saveCookie(value.trim(), fanbox)
-            publish()
+    override suspend fun setWebCookie(value: String, fanbox: Boolean) = mutateAccount {
+        val active = changes.value
+        check(active.isCurrent() && active.uid > 0)
+        val cookie = value.trim()
+        val old = if (fanbox) active.fanboxCookie() else active.webCookie()
+        if (cookie != old) {
+            store.saveCookie(cookie, fanbox)
+            if (fanbox) fanboxVersion++ else webVersion++
+            active.replaceCookie(cookie, fanbox)
+            sessions.value = current()
         }
     }
 
@@ -227,35 +298,129 @@ class DesktopNetwork internal constructor(
     }
 }
 
+/** 账号内的长期持有者只在请求开始时取连接，旧账号的引用永远不会指向另一个登录代次。 */
+class DesktopSources internal constructor(initial: DesktopConnection) {
+    @Volatile var connection = initial
+        internal set
+
+    fun isCurrent() = connection.currentAccount()
+
+    val catalog: Catalog = DesktopCatalog { connection }
+    val books = object : BookSource {
+        override suspend fun read(id: Long, source: String, conversion: Int): Book =
+            connection.books.read(id, source, conversion)
+    }
+    val media = object : MediaSource {
+        override suspend fun read(url: String, maxBytes: Int) =
+            connection.let { active -> active.request { active.media.read(url, maxBytes) } }
+
+        override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) {
+            val active = connection
+            active.request { active.media.stream(url, offset, write) }
+        }
+    }
+}
+
 class DesktopConnection internal constructor(
     val generation: Long,
+    val version: Long,
     val uid: Long,
     val premium: Boolean,
     internal val clients: PixivClientBundle,
     internal val network: PixivNetwork,
     store: AccountStore,
-    private val current: () -> Boolean,
-    internal val webCookie: () -> String,
-    internal val fanboxCookie: () -> String,
+    private val lifetime: RequestLifetime,
+    private val connected: () -> Boolean,
+    internal val currentAccount: () -> Boolean,
 ) : AutoCloseable {
-    @Volatile private var closed = false
     internal val oauth = DesktopOAuth(clients.oauthClient)
     private val translator = lazy { DesktopTranslations(uid, store, network, ::isCurrent) }
     internal val translations by translator
-    internal val sites by lazy { DesktopSites(this) }
+    internal val comics by lazy { DesktopSites(this) }
+    @Volatile internal var fanbox = DesktopSites(this, store.fanboxCookie())
+        private set
+    @Volatile internal var web = WebSession(store.getCookie(), clients.webApi)
+        private set
     private val searchClient = lazy { SourceSearch(network) }
     internal val search by searchClient
-    val catalog: com.pixiv.reader.shared.Catalog = DesktopCatalog(this)
-    val books: com.pixiv.reader.shared.BookSource = DesktopBooks(this)
-    val media: com.pixiv.reader.shared.MediaSource = PixivImages(clients.imageClient, ::isCurrent)
+    internal val novelSeries = SeriesDetailCache()
+    internal val mangaSeries = SeriesDetailCache()
+    val catalog: Catalog = DesktopCatalog { this }
+    val books: BookSource = DesktopBooks(this)
+    val media: MediaSource = PixivImages(clients.imageClient, ::isCurrent)
 
-    internal fun isCurrent() = !closed && current()
+    internal fun isCurrent() = connected() && currentAccount()
+
+    internal fun webCookie() = web.cookie.also { requireCurrent() }
+    internal fun fanboxCookie() = fanbox.cookie.also { requireCurrent() }
+
+    internal fun replaceCookie(value: String, forFanbox: Boolean) {
+        if (forFanbox) {
+            val old = fanbox
+            fanbox = DesktopSites(this, value)
+            old.close()
+        } else {
+            val old = web
+            web = WebSession(value)
+            old.lifetime.close()
+        }
+    }
+
+    internal inner class WebSession(val cookie: String, initial: PixivWebApi? = null) {
+        val lifetime = RequestLifetime()
+        val api = initial ?: PixivClient.buildWebApi(network) {
+            requireCurrent()
+            if (web !== this) throw IOException("Cookie changed")
+            cookie
+        }
+
+        suspend fun <T> request(block: suspend WebSession.() -> T): T =
+            lifetime.request { block() }.also { if (web !== this) throw IOException("Cookie changed") }
+    }
+
+    internal fun requireCurrent() {
+        if (!isCurrent()) throw IOException("Connection changed")
+    }
+
+    internal suspend fun <T> request(block: suspend () -> T): T {
+        requireCurrent()
+        return lifetime.request(block).also { requireCurrent() }
+    }
 
     override fun close() {
-        closed = true
+        lifetime.close()
+        fanbox.close()
+        web.lifetime.close()
         if (searchClient.isInitialized()) search.close()
         if (translator.isInitialized()) translations.close()
         clients.imageClient.dispatcher.cancelAll()
         clients.imageClient.connectionPool.evictAll()
     }
+}
+
+/** 每次请求有独立子作用域。连接失效时只取消该请求，外层页面、下载和用户取消仍由各自的作用域管理。 */
+internal class RequestLifetime : AutoCloseable {
+    private val end = Job()
+    val active get() = end.isActive
+
+    suspend fun <T> request(block: suspend () -> T): T {
+        try {
+            return coroutineScope {
+                val request = coroutineContext.job
+                val handler = end.invokeOnCompletion { request.cancel() }
+                try {
+                    ensureActive()
+                    block().also { ensureActive() }
+                } finally {
+                    handler.dispose()
+                }
+            }
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            if (!active) throw IOException("Connection changed")
+            throw e
+        }
+    }
+
+    override fun close() = end.cancel()
 }

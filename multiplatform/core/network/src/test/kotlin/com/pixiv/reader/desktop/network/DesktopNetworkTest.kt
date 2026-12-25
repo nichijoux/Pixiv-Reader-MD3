@@ -3,27 +3,48 @@ package com.pixiv.reader.desktop.network
 import ceui.pixiv.login.PixivOAuthClient
 import ceui.pixiv.login.PixivOAuthConfig
 import com.pixiv.api.auth.DesktopOAuth
+import com.pixiv.api.auth.SessionManager
 import com.pixiv.api.model.AccountResponse
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.security.MessageDigest
 import java.util.Base64
 import com.pixiv.api.model.User
+import com.pixiv.api.network.AppApi
 import com.pixiv.api.network.ImageInterceptor
+import com.pixiv.api.network.PixivWebApi
+import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.shared.Creator
+import com.pixiv.reader.shared.Kind
 import com.pixiv.reader.shared.Preferences
 import com.pixiv.reader.shared.SignInFailure
 import com.pixiv.reader.shared.SignInProblem
+import com.pixiv.reader.shared.Work
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.buffer
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
 import java.io.IOException
+import java.net.Proxy
 import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class DesktopNetworkTest {
     @get:Rule val folder = TemporaryFolder()
@@ -220,6 +241,289 @@ class DesktopNetworkTest {
         network.activate(2)
         assertEquals("", store.getCookie())
         assertEquals("", store.fanboxCookie())
+    }
+
+    @Test fun cookieChangesInvalidateOnlyTheirSiteAndKeepDownloadsConnected() = runBlocking {
+        val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("invalid"))
+        store.saveAccount(account(1))
+        val network = DesktopNetwork(store) {}
+        val original = network.connection.value
+        val fanbox = original.catalog.fanbox
+        val comic = original.catalog.comics
+        try {
+            network.setWebCookie("PHPSESSID=fixture", false)
+            assertSame(original, network.connection.value)
+            assertSame(fanbox, original.catalog.fanbox)
+            assertEquals("PHPSESSID=fixture", original.webCookie())
+            network.setWebCookie("fanbox-only", true)
+            val changed = original.catalog.fanbox
+            assertNotSame(fanbox, changed)
+            assertSame(comic, original.catalog.comics)
+            assertSame(original, network.connection.value)
+            assertEquals("fanbox-only", original.fanboxCookie())
+            network.setWebCookie("  fanbox-only  ", true)
+            assertSame(changed, original.catalog.fanbox)
+            network.setWebCookie("", true)
+            assertNull(original.catalog.fanbox.posts(null))
+            assertEquals("PHPSESSID=fixture", original.webCookie())
+            assertEquals(original.generation, network.state.value.generation)
+        } finally {
+            network.connection.value.close()
+        }
+    }
+
+    @Test fun lateRequestsCannotCommitOrBorrowAnotherLoginAndNewCallsUseCurrentClients() = runBlocking {
+        val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("invalid"))
+        store.saveAccount(account(2))
+        store.saveAccount(account(1))
+        val sessions = mutableListOf<SessionManager>()
+        val calls = CopyOnWriteArrayList<String>()
+        val started = CountDownLatch(4)
+        val release = CountDownLatch(1)
+        val network = DesktopNetwork(store, buildClients = { owner, config, invalid ->
+            sessions += owner
+            val clients = DesktopOAuth.buildClients(owner, config, invalid)
+            val http = config.configure(OkHttpClient.Builder()).addInterceptor { chain ->
+                val path = chain.request().url.encodedPath
+                calls += path
+                if (config.imageHost.isEmpty()) {
+                    started.countDown()
+                    check(release.await(10, TimeUnit.SECONDS))
+                }
+                val json = """{"illust":{"id":8,"title":"${config.imageHost}","user":{"id":1}}}"""
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("OK").body(json.toResponseBody()).build()
+            }.build()
+            val api = Retrofit.Builder().baseUrl("https://fixture.invalid/").client(http)
+                .addConverterFactory(GsonConverterFactory.create()).build().create(AppApi::class.java)
+            val images = clients.imageClient.newBuilder().addInterceptor { chain ->
+                val host = chain.request().url.host
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("OK").body(host.toResponseBody()).build()
+            }.build()
+            clients.copy(appApi = api, imageClient = images)
+        }) {}
+        val sources = network.sources
+        val catalog = sources.catalog
+        val work = Work(8, Kind.ILLUST, "seed", Creator(1, "author"))
+        val initial = sessions.single()
+        val token = initial.snapshot()
+        val first = network.state.value
+        try {
+            val read = async { runCatching { catalog.detail(work) } }
+            val details = MutableStateFlow(emptyMap<Long, SeriesDetailInfo>())
+            val series = async { catalog.fillSeries(details, listOf(1L), true) }
+            val post = async { runCatching { catalog.post(work, "fixture", null) } }
+            val bookmark = async { runCatching { catalog.bookmark(work, true) } }
+            withContext(kotlinx.coroutines.Dispatchers.IO) { assertTrue(started.await(5, TimeUnit.SECONDS)) }
+            val prefs = Preferences(proxyHost = "localhost", proxyPort = 8080, mirror = "one.example.org")
+            network.applyNetwork(prefs)
+            network.applyNetwork(prefs.copy(socks = true, mirror = "two.example.org"))
+            release.countDown()
+            assertTrue(read.await().isFailure)
+            series.await()
+            assertTrue(details.value.isEmpty())
+            assertTrue(post.await().isFailure)
+            assertTrue(bookmark.await().isFailure)
+            assertFalse(initial.applyTokenRefresh(token, "late", "late", 1))
+            assertFalse(initial.logoutIfCurrent(token))
+            assertEquals("sample", store.loadAccount()?.access_token)
+            assertSame(sources, network.sources)
+            assertEquals(first.generation, network.state.value.generation)
+            assertEquals(first.connectionVersion + 2, network.state.value.connectionVersion)
+            assertEquals(Proxy.Type.SOCKS, sources.connection.clients.imageClient.proxy?.type())
+            assertEquals("two.example.org", catalog.detail(work).title)
+            assertEquals("two.example.org", sources.media.read("https://i.pximg.net/test.jpg").decodeToString())
+            assertEquals(1, calls.count { it.endsWith("/comment/add") })
+            assertEquals(1, calls.count { it.endsWith("/bookmark/add") })
+            assertEquals(2, calls.count { it.endsWith("/detail") })
+            assertEquals(1, calls.count { it.endsWith("/novel/series") })
+            network.activate(2)
+            assertFalse(sources.isCurrent())
+            assertNotSame(sources, network.sources)
+            assertTrue(runCatching { catalog.detail(work) }.isFailure)
+            assertTrue(runCatching { catalog.post(work, "old", null) }.isFailure)
+            assertEquals(5, calls.size)
+            network.applyNetwork(Preferences(), first.generation)
+            assertEquals("two.example.org", network.sources.connection.network.imageHost)
+            network.logout()
+            assertNull(network.state.value.active)
+            assertEquals(1L, network.state.value.accounts.single().uid)
+        } finally {
+            release.countDown()
+            network.connection.value.close()
+        }
+    }
+
+    @Test fun changingWebCookieRejectsEvenNonCancellableLateResultsWithoutInterruptingOtherCalls() = runBlocking {
+        val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("invalid"))
+        store.saveAccount(account(9))
+        val network = DesktopNetwork(store) {}
+        val connection = network.connection.value
+        val web = connection.web
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        try {
+            val normal = async { connection.request { finish.await(); "app" } }
+            val old = async {
+                runCatching {
+                    connection.request {
+                        web.request {
+                            started.complete(Unit)
+                            withContext(NonCancellable) { finish.await() }
+                            "old"
+                        }
+                    }
+                }
+            }
+            withTimeout(5_000) { started.await() }
+            network.setWebCookie("fanbox", true)
+            assertSame(web, connection.web)
+            assertTrue(web.lifetime.active)
+            val fanbox = connection.fanbox
+            network.setWebCookie("csrf_token=fixture", false)
+            network.setWebCookie("", false)
+            assertSame(fanbox, connection.fanbox)
+            assertFalse(web.lifetime.active)
+            finish.complete(Unit)
+            assertTrue(old.await().exceptionOrNull() is IOException)
+            assertEquals("app", normal.await())
+            assertEquals(0L, network.state.value.connectionVersion)
+            assertEquals(2L, network.state.value.webVersion)
+            assertEquals(1L, network.state.value.fanboxVersion)
+        } finally {
+            finish.complete(Unit)
+            network.connection.value.close()
+        }
+    }
+
+    @Test fun onlyPixivWebDependentBooksExpireWhenCookiesChange() = runBlocking {
+        val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("invalid"))
+        store.saveAccount(account(9))
+        val pages = CopyOnWriteArrayList<String>()
+        val network = DesktopNetwork(store, buildClients = { owner, config, invalid ->
+            val clients = DesktopOAuth.buildClients(owner, config, invalid)
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                val url = chain.request().url
+                val body = when (url.encodedPath) {
+                    "/v2/novel/detail" -> """{"novel":null}"""
+                    "/webview/v2/novel" -> {
+                        val id = requireNotNull(url.queryParameter("id"))
+                        pages += id
+                        if (id == "1" && pages.count { it == id } == 1) "<main><p>old[uploadedimage:7]</p></main>"
+                        else "<main><p>new-$id</p></main>"
+                    }
+                    "/ajax/novel/1" -> """{"body":{"textEmbeddedImages":{"7":{"url":"https://i.pximg.net/7.jpg"}}}}"""
+                    else -> throw IOException("Unexpected fixture route")
+                }
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("OK").body(body.toResponseBody()).build()
+            }.build()
+            val server = Retrofit.Builder().baseUrl("https://fixture.invalid/").client(http)
+                .addConverterFactory(GsonConverterFactory.create()).build()
+            clients.copy(appApi = server.create(AppApi::class.java), webApi = server.create(PixivWebApi::class.java))
+        }) {}
+        try {
+            val books = network.sources.books
+            val illustrated = books.read(1, "")
+            val plain = books.read(2, "")
+            assertTrue(illustrated.document.fullText.contains("old"))
+            network.setWebCookie("site", true)
+            assertSame(illustrated, books.read(1, ""))
+            assertSame(plain, books.read(2, ""))
+            network.setWebCookie("csrf_token=fixture", false)
+            assertTrue(books.read(1, "").document.fullText.contains("new-1"))
+            assertSame(plain, books.read(2, ""))
+            assertEquals(listOf("1", "2", "1"), pages.toList())
+        } finally {
+            network.connection.value.close()
+        }
+    }
+
+    private suspend fun delayedLogin(
+        change: suspend (DesktopNetwork) -> Unit,
+        verify: suspend (DesktopNetwork, AccountStore) -> Unit,
+    ) = coroutineScope {
+        val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("invalid"))
+        store.saveAccount(account(9))
+        store.saveAccount(account(7))
+        val started = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            started.complete(Unit)
+            check(release.await(8, TimeUnit.SECONDS))
+            val body = """{"user":{"id":"7","account":"local","name":"Fixture"},
+                "access_token":"new","refresh_token":"fixture","expires_in":3600,"token_type":"bearer","scope":"test"}"""
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200)
+                .message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val oauth = DesktopOAuth(PixivOAuthClient(config = PixivOAuthConfig.PIXIV_ANDROID, baseClient = client,
+            verifierStore = DesktopOAuth.verifierStore))
+        val network = DesktopNetwork(store, { oauth }) {}
+        try {
+            val result = async { runCatching { network.loginWithToken("fixture") }.exceptionOrNull() }
+            withTimeout(5_000) { started.await() }
+            withTimeout(4_000) { change(network) }
+            release.countDown()
+            assertEquals(SignInProblem.SESSION, (result.await() as? SignInFailure)?.problem)
+            verify(network, store)
+        } finally {
+            release.countDown()
+            network.connection.value.close()
+        }
+    }
+
+    @Test fun lateLoginCannotReplaceSessionAndNewLoginIsolatesTheSameUid() = runBlocking {
+        var first = 0L
+        delayedLogin({ network ->
+            first = network.state.value.generation
+            network.applyNetwork(Preferences(mirror = "images.example.org"))
+        }) { network, store ->
+            assertEquals(first, network.state.value.generation)
+            assertEquals("sample", store.loadAccount()?.access_token)
+            val prior = network.connection.value
+            network.loginWithToken("fixture")
+            assertEquals(7L, network.connection.value.uid)
+            assertTrue(network.state.value.generation > first)
+            assertFalse(prior.isCurrent())
+            assertEquals("new", store.loadAccount()?.access_token)
+        }
+    }
+
+    @Test fun switchingOrLoggingOutPreemptsPendingLogin() = runBlocking {
+        delayedLogin({ it.activate(9) }) { network, store ->
+            assertEquals(9L, network.state.value.active?.uid)
+            assertEquals(9L, store.loadAccount()?.user?.id)
+        }
+        delayedLogin({ it.logout() }) { network, store ->
+            assertNull(network.state.value.active)
+            assertNull(store.loadAccount())
+            assertEquals(9L, network.state.value.accounts.single().uid)
+        }
+    }
+
+    @Test fun imageBytesArrivingAfterConnectionChangeAreNeverWritten() = runBlocking {
+        var current = true
+        val body = object : okhttp3.ResponseBody() {
+            override fun contentType() = null
+            override fun contentLength() = 4L
+            override fun source() = object : okio.ForwardingSource(okio.Buffer().writeUtf8("late")) {
+                override fun read(sink: okio.Buffer, byteCount: Long): Long {
+                    current = false
+                    return super.read(sink, byteCount)
+                }
+            }.buffer()
+        }
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200)
+                .message("OK").body(body).build()
+        }.build()
+        var written = 0
+        val error = runCatching {
+            PixivImages(client) { current }.stream("https://i.pximg.net/sample", 0) { _, size, _, _ -> written += size }
+        }.exceptionOrNull()
+        assertTrue(error is IOException)
+        assertEquals(0, written)
     }
 
     @Test fun invalidOrUnsatisfiableRangeRestartsWithoutAppending() = runBlocking {
