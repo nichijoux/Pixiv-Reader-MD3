@@ -3,6 +3,8 @@ package com.pixiv.reader.core.network.search
 import com.pixiv.api.model.IllustResponse
 import com.pixiv.api.model.NovelResponse
 import com.pixiv.api.network.AppApi
+import com.pixiv.reader.core.network.feed.pageFor
+import com.pixiv.reader.core.network.feed.visibleUsers
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.SearchMode
 import com.pixiv.reader.feature.discover.state.SearchRequest
@@ -11,10 +13,11 @@ import com.pixiv.reader.feature.discover.state.matchesClientFilter
 import com.pixiv.reader.feature.discover.state.needsClientFilter
 import com.pixiv.reader.feature.discover.state.resolutionRange
 
-suspend fun AppApi.fetchUserPage(word: String, cursor: String? = null) =
-    (if (cursor == null) searchUsers(word.trim().also { require(it.isNotEmpty()) }) else getNextUsers(cursor)).let { page ->
-        page.copy(user_previews = page.user_previews.orEmpty().filterNotNull().filter { (it.user?.id ?: 0) > 0 })
-    }
+suspend fun AppApi.fetchUserPage(word: String, cursor: String? = null) = word.trim().let { term ->
+    require(term.isNotEmpty())
+    val page = if (cursor == null) searchUsers(term) else getNextUsers(cursor.pageFor("/v1/search/user", "word" to term))
+    page.visibleUsers()
+}
 
 suspend fun AppApi.suggestTagNames(word: String) = searchAutocomplete(word).tags.orEmpty().asSequence()
     .filterNotNull().mapNotNull { it.name?.trim()?.takeIf(String::isNotEmpty) }.distinct().take(8).toList()

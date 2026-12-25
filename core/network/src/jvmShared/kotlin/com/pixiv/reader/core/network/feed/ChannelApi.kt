@@ -23,7 +23,7 @@ internal fun pageAddress(value: String, host: String = "app-api.pixiv.net") = va
 }
 
 // 游标可能省略首请求参数或由站点补齐当天日期。已指定的查询条件不能被续页改写。
-private fun String.pageFor(path: String, vararg parameters: Pair<String, String?>): String {
+internal fun String.pageFor(path: String, vararg parameters: Pair<String, String?>): String {
     val url = pageAddress(this)
     require(url.encodedPath == path)
     for ((name, value) in parameters) {
@@ -146,5 +146,6 @@ suspend fun AppApi.novelRanking(query: RankingQuery, cursor: String? = null) = w
 
 suspend fun AppApi.creatorRanking(query: RankingQuery, cursor: String? = null) = with(query) {
     require(board == RankingBoard.USERS)
-    if (cursor == null) getRecommendedUsers() else getNextUsers(cursor.pageFor("/v1/user/recommended"))
+    val page = if (cursor == null) getRecommendedUsers() else getNextUsers(cursor.pageFor("/v1/user/recommended"))
+    page.visibleUsers()
 }

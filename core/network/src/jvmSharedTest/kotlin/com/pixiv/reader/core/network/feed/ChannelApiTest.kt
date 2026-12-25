@@ -243,6 +243,19 @@ class ChannelApiTest {
         assertEquals(listOf(animated, publicPage, all, exact), requests.map { it.toString() })
     }
 
+    @Test fun creatorRankingIgnoresInvalidAndMutedUsersWithoutRequiringArtwork() = runBlocking {
+        val next = "https://app-api.pixiv.net/v1/user/recommended?offset=5"
+        replies += """{"user_previews":[null,{},{"user":{"id":0}},{"is_muted":true,"user":{"id":3}},
+            {"user":{"id":7}}],"next_url":"$next"}"""
+        replies += """{"user_previews":null}"""
+        val query = RankingBoard.USERS.request()
+        val first = api.creatorRanking(query)
+        assertEquals(7L, first.items.single().user?.id)
+        assertEquals(next, first.nextPageUrl)
+        assertTrue(api.creatorRanking(query, first.nextPageUrl).items.isEmpty())
+        assertEquals(next, requests.last().toString())
+    }
+
     @Test fun rankingSeparatesModeDateAndLocalDisplayWithoutInventingCursors() = runBlocking {
         val cursor = "https://app-api.pixiv.net/v1/illust/ranking?mode=day_manga&offset=30&x=%2B"
         val date = "2024-02-29"

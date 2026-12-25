@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.network.feed
 
+import com.pixiv.api.Pageable
+import com.pixiv.api.model.UserPreview
 import com.pixiv.api.model.UserResponse
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.common.model.UserList
@@ -72,6 +74,10 @@ suspend fun AppApi.userBooks(request: UserListRequest, cursor: String? = null) =
     }
 }
 
+internal fun Pageable<UserPreview>.visibleUsers() = projectItems { item ->
+    item.takeIf { (it.user?.id ?: 0L) > 0L && it.is_muted != true }
+}
+
 suspend fun AppApi.userPeople(request: UserListRequest, cursor: String? = null) = with(request) {
     require(list == UserList.BOOKMARK_USERS || list == UserList.RELATED || list == UserList.FOLLOWING)
     verify(cursor)
@@ -81,7 +87,7 @@ suspend fun AppApi.userPeople(request: UserListRequest, cursor: String? = null) 
         list == UserList.BOOKMARK_USERS -> getIllustBookmarkUsers(target)
         else -> getFollowingUsers(target, restrict)
     }
-    result.projectItems { item -> item.takeIf { (it.user?.id ?: 0) > 0 && it.is_muted != true } }
+    result.visibleUsers()
 }
 
 suspend fun AppApi.userNovelSeries(request: UserListRequest, cursor: String? = null) = with(request) {

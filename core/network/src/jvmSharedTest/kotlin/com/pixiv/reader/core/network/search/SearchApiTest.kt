@@ -15,6 +15,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -58,11 +59,13 @@ class SearchApiTest {
 
     @Test fun creatorsUseOnlyTheSubmittedWordAndTheirOwnCursor() = runBlocking {
         val cursor = "https://app-api.pixiv.net/v1/search/user?word=%E5%A4%9C&offset=30"
-        responses += """{"user_previews":[{},{"user":{"id":3}}],"next_url":"$cursor"}"""
+        responses += """{"user_previews":[{},null,{"user":{"id":2},"is_muted":true},{"user":{"id":3}}],"next_url":"$cursor"}"""
         responses += """{"user_previews":[{"user":{"id":4}}]}"""
         responses += """{"tags":[{},null,{"name":" sky "},{"name":"sky"},{"name":"stars"}]}"""
         val first = api.fetchUserPage(" 夜 ")
         assertEquals(3L, first.items.single().user?.id)
+        assertTrue(runCatching { api.fetchUserPage("星", first.nextPageUrl) }.isFailure)
+        assertTrue(runCatching { api.fetchUserPage("夜", cursor.replace("search/user", "user/following")) }.isFailure)
         assertEquals(4L, api.fetchUserPage("夜", first.nextPageUrl).items.single().user?.id)
         assertEquals(setOf("word"), requests.first().queryParameterNames)
         assertEquals("夜", requests.first().queryParameter("word"))
