@@ -85,6 +85,29 @@ bash gradlew -p multiplatform -PandroidTarget=true -PverifyPortable=true \
 
 `UpgradeHostCheck` 用于演练安装包的跨版本数据兼容。测试机以 `pixiv-upgrade-` 开头的全新临时目录作为 `PIXIV_READER_TEST_HOME`，同时将该测试进程的 `LOCALAPPDATA` 或 `XDG_DATA_HOME` 指向它。在测试类路径中使用对应包的应用 JAR 和 `desktopApp/build/classes/kotlin/test`，依次以 `seed`、`upgrade`、`reinstall` 调用 `com.pixiv.reader.desktop.UpgradeHostCheck`。三步核对历史、稍后再看、任务、字体、在线与本地进度，并验证不同 UID 之间的隔离。
 
+### 离线性能对照
+
+在同一台 x64 机器上固定 JDK 21 和 Python 3，分别构建基线和候选版本。每次构建后单独运行一次，避免并行构建、其他基准或调试器干扰。Windows 在仓库根目录执行以下命令，Ubuntu 对应使用 `bash gradlew` 和 `python3`。
+
+```powershell
+.\gradlew.bat -p multiplatform --offline :desktopApp:createDistributable
+python -B multiplatform/checks/desktop_perf.py --rounds 5
+```
+
+[测量脚本](checks/desktop_perf.py) 从应用镜像加载 JAR，使用测试入口、一次性目录和合成数据，不启动系统安装版。默认串行跑 11 个场景，可用 `--cases cache-10000 waterfall series` 选测。每轮每个场景启动新 JVM，在同一进程中再跑热样本。冷样本保留预置历史，系统文件缓存不清空。参数为 G1、128–768 MiB 堆、4 个可见处理器、1280 × 800 离屏画布、100% 缩放和简体中文。
+
+默认在六张缩略图加载完成且再渲染 12 帧后开始滚动。用 `--cases waterfall --fixed-scroll` 额外等到首屏可点击满一秒，在更接近的起始时刻复核滚动帧耗时。输出包含实际起滚时间及起滚和第 50 帧时完成的加载次数。
+
+结果保存在 `multiplatform/desktopApp/build/reports/performance/`，每行一个 JSON 样本。控制台显示各轮中位数及最小到最大值。耗时单位为毫秒，P95 取每轮排序后第 ⌈0.95 × N⌉ 项。比较同平台同场景同冷热状态，收益应超过基线波动，并通过功能回归。
+
+| 场景 | 输入及读数 |
+| --- | --- |
+| 预览 | 100、1,000、10,000 条记录分别覆盖 48 次。另测 10,000 条接近 256 MiB 时新增 48 次。取 `writeMs` 和持锁期间从关闭到恢复 JDBC 自动提交的 `lockedMs`，后者不含排队。 |
+| 下载 | 10、100、1,000 条各含一个在途任务。记录 96 次写块和发布进度的 `publishMs`，前 48 帧逐次核对百分比，后 48 次边滚动边更新，另含 12 帧松手过渡（`movingP95`）。 |
+| 媒体 | 36 张瀑布流图，4,096 × 3,072 原图滚轮缩放，24 帧动图循环三次，48 章图文 DOCX 经队列导出。校验帧序、章序、插图及 ZIP 各条目内容，忽略压缩时间戳。 |
+| 窗口 | `readyMs` 冷样本从 JVM 启动算到首张卡片可点击，热样本从重建场景算起。`sixMs` 为之后等到六次缩略图加载完成的时间。`frameP95` 只计算 Compose 离屏渲染，不含人为帧间隔、GPU 合成或屏幕刷新。 |
+| 内存 | 每 10 毫秒采样进程工作集或 RSS 和已用堆。`peakMiB` 取阶段采样最大值，`highMiB` 在退页后读取系统报告的进程累计峰值。WSL 实测 `VmHWM` 偶尔低于先前采到的 `VmRSS`，两列独立保留，跨版本比较用同一列。`leftMiB` 为离开页面 1 秒后，`gcMiB` 在随后请求 GC 约 350 毫秒后读取。账号与窗口仍存活。 |
+
 ### 平板布局对照
 
 `TabletScreenUiTest` 在 Android 上调用实际页面，`WindowFlowTest` 在桌面上通过客户端路由进入相同场景。两端读取同一份离线样例和预览矢量图。使用 1280 × 800 的内容区检查首页、作品分栏、登录和首次使用流程，卡片用 760 × 480。先在同一平台比较改动前后的 PNG 和 TSV，再跨平台核对文字、换行和分栏。固定主题、语言、字号和逻辑宽度，排除系统栏与窗口装饰。按压动画和系统字体栅格化可能产生局部色差。
