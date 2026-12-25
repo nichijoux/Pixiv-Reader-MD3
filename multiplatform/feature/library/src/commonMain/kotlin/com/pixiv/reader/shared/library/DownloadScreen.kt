@@ -1,13 +1,12 @@
 package com.pixiv.reader.shared.library
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.data.DownloadLinks
 import com.pixiv.reader.core.data.ExportSnapshot
 import com.pixiv.reader.core.data.resolveOriginalLinks
 import com.pixiv.reader.core.data.selectLinks
-import com.pixiv.reader.core.database.entity.DownloadStatus
+import com.pixiv.reader.core.common.download.downloadFormat
+import com.pixiv.reader.core.common.download.matchesDownloadQuery
 import com.pixiv.reader.core.ui.component.card.DownloadBadge
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.feature.user.state.DownloadFilter
@@ -19,31 +18,13 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 private val Download.tab get() = if (work.isNovel) DownloadFilter.NOVEL else DownloadFilter.ILLUST
-private val Download.format get() = when (key.format) {
-    "original" -> ""
-    "md" -> "MARKDOWN"
-    else -> key.format.uppercase()
-}
-private val Download.status get() = when (state) {
-    "done" -> DownloadStatus.DONE
-    "running" -> DownloadStatus.DOWNLOADING
-    "queued" -> DownloadStatus.PENDING
-    else -> DownloadStatus.FAILED
-}
-private val Download.active get() = state == "running" || state == "queued"
+private val Download.format get() = downloadFormat(key.format)
 private fun Download.percent() = (progress * 100).roundToInt().coerceIn(0, 100)
 
-private fun DownloadListFilter.select(entries: List<Download>): List<Download> = if (!active) entries else entries.filter {
-    val priority = when (it.status) {
-        DownloadStatus.PENDING, DownloadStatus.DOWNLOADING -> 0
-        DownloadStatus.FAILED -> 1
-        DownloadStatus.DONE -> 2
+private fun DownloadListFilter.select(entries: List<Download>) =
+    selectRows(entries, Download::state, { it.key.format }) { row, query ->
+        with(row.work) { matchesDownloadQuery(query, title, creator.name, creator.id, seriesTitle) }
     }
-    (queue.priority == null || queue.priority == priority) &&
-        (format == null || format == it.format) &&
-        (query.isEmpty() || it.work.title.contains(query, true) || it.work.creator.name.contains(query, true) ||
-            it.work.creator.id.toString() == query || it.work.seriesTitle?.contains(query, true) == true)
-}
 
 private fun AppUi.openDownload(item: Download) {
     val key = item.key
@@ -70,7 +51,7 @@ fun DownloadScreen(card: @Composable (Download, DownloadBadge, (@Composable () -
     val formats = remember(grouped) {
         DownloadFilter.entries.associateWith { tab -> grouped[tab].orEmpty().map { it.format }.distinct().sorted() }
     }
-    val retry: (Download) -> Unit = { app.runTask { app.downloads.retry(it.key) } }
+    val retry: (Download) -> Unit = { app.runTask { app.downloads.retry(it.key, it) } }
     val remove: (Download) -> Unit = { removing = it }
     DownloadsLayout(
         formats = formats,
@@ -92,7 +73,7 @@ fun DownloadScreen(card: @Composable (Download, DownloadBadge, (@Composable () -
             DownloadFilter.ILLUST -> IllustDownloadGrid(
                 entries = selected,
                 key = { it.key.toString() },
-                status = { it.status },
+                row = { it.downloadRow(batches) },
                 progress = { it.percent() },
                 hasMore = false, loadingMore = false, onLoadMore = {},
                 onRetry = retry, onDelete = remove,
@@ -102,31 +83,29 @@ fun DownloadScreen(card: @Composable (Download, DownloadBadge, (@Composable () -
             DownloadFilter.NOVEL -> NovelDownloadColumn(
                 entries = selected,
                 key = { it.key.toString() },
-                status = { it.status },
+                row = { it.downloadRow(batches) },
                 progress = { it.percent() },
                 hasMore = false, loadingMore = false, onLoadMore = {},
                 onRetry = retry, onDelete = remove,
             ) { entry ->
                 card(entry, DownloadBadge.None, {
-                    val format = if (entry.format == "PIXIV") {
-                        FormatInfo(Icons.AutoMirrored.Filled.MenuBook, Res.string.desktop_pixiv_document)
-                    } else formatInfo(entry.format)
-                    DownloadFormatBadge(entry.format, format)
+                    DownloadFormatBadge(entry.format)
                 }) { app.openDownload(entry) }
             }
         }
     }
     removing?.let { row ->
-        val title = if (row.active) Res.string.update_action_cancel_download else Res.string.downloads_delete_title
+        val cancel = row.downloadRow(batches).canCancel
+        val title = if (cancel) Res.string.update_action_cancel_download else Res.string.downloads_delete_title
         ConfirmDialog(
             title = stringResource(title),
-            message = if (row.active) row.work.title else stringResource(Res.string.desktop_remove_download),
-            confirmText = stringResource(if (row.active) Res.string.update_action_cancel_download else Res.string.common_delete),
+            message = if (cancel) row.work.title else stringResource(Res.string.desktop_remove_download),
+            confirmText = stringResource(if (cancel) Res.string.update_action_cancel_download else Res.string.common_delete),
             onDismiss = { removing = null },
             onConfirm = {
                 removing = null
                 app.runTask {
-                    if (row.active) app.downloads.cancel(row.key) else app.downloads.forget(row.key)
+                    if (cancel) app.downloads.cancel(row.key, row) else app.downloads.forget(row.key, row)
                 }
             },
         )

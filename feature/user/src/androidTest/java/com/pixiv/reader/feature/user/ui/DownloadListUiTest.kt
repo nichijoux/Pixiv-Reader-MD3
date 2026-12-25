@@ -5,7 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -21,6 +25,36 @@ import org.junit.Test
 
 class DownloadListUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun cancelledSelectionRetriesOnlyTheVisibleScopeAndHidesManagedActions() {
+        var row by mutableStateOf(DownloadEntryEntity(73, "novel", title = "entry", format = "TXT",
+            seriesId = 7, scopeKey = "series", status = "cancelled"))
+        val progress = mutableStateOf(emptyMap<DownloadTaskKey, Int>())
+        val actions = mutableListOf<DownloadTaskKey>()
+        compose.setContent {
+            PixivReaderTheme(dynamicColor = false) {
+                NovelDownloadList(
+                    page = DownloadWindow(listOf(row), 60, false), progress = progress, loadingMore = false,
+                    onLoadMore = {}, onOpen = {}, onRetry = { actions += DownloadTaskKey(it) }, onDelete = {},
+                )
+            }
+        }
+        val retry = compose.activity.getString(R.string.downloads_retry)
+        val delete = compose.activity.getString(R.string.cd_delete)
+        val cancel = compose.activity.getString(com.pixiv.reader.core.ui.R.string.update_action_cancel_download)
+        compose.onNodeWithText(compose.activity.getString(R.string.batch_status_cancelled)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(retry).performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(DownloadTaskKey(row)), actions)
+            row = row.copy(status = "downloading")
+        }
+        compose.onNodeWithContentDescription(cancel).assertIsDisplayed()
+        compose.onAllNodesWithContentDescription(delete).assertCountEquals(0)
+        compose.runOnIdle { row = row.copy(activeBatchId = 2) }
+        for (description in listOf(cancel, retry, delete)) {
+            compose.onAllNodesWithContentDescription(description).assertCountEquals(0)
+        }
+    }
 
     @Test
     fun progressIsPerScopeAndAppendingAPageKeepsTheVisibleBook() {

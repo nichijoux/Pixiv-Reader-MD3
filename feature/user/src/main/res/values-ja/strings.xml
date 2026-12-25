@@ -273,7 +273,6 @@
     <string name="batch_download_start_failed">起動に失敗しました：%1$s</string>
     <string name="downloads_delete_busy">ダウンロードタスクが処理中または更新済みです。後でもう一度お試しください</string>
     <string name="downloads_delete_failed">削除に失敗しました。ダウンロード記録は保持されます</string>
-    <string name="downloads_delete_blocked_by_batch">進行中です。先に上のタスクをキャンセルしてください</string>
     <string name="batch_card_title">一括 · %1$s</string>
     <string name="batch_card_scanning_count">%1$d 件を検出中…</string>
     <string name="batch_card_counts">完了 %1$d / %2$d · スキップ %3$d · 失敗 %4$d</string>

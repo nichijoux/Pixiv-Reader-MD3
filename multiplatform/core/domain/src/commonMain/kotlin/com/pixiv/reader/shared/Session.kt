@@ -7,6 +7,8 @@ import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.download.DownloadTarget
+import com.pixiv.reader.core.common.download.DownloadRow
+import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.common.download.novelExports
 import com.pixiv.reader.core.common.download.downloadFormat
 import com.pixiv.reader.core.common.model.AuthorInfo
@@ -217,6 +219,26 @@ fun List<Download>.exportsFor(novelId: Long?, seriesId: Long?) =
         if (row.key.id == novelId || row.key.id == seriesId) row.key.target else null
     }, Download::state)
 
+val novelFormats = setOf("pixiv", "txt", "md", "epub", "docx", "pdf")
+
+fun Download.validTarget(): Boolean =
+    key.id == work.id && key.target.supported && when (key.type) {
+        "novel" -> work.isNovel && chapters == null && key.scope.isEmpty() && key.format in novelFormats
+        "series" -> work.isNovel && work.seriesId == key.id && chapters != null && key.format in novelFormats
+        "illust" -> work.isImage && when (key.format) {
+            "original" -> key.scope.isEmpty() || key.scope.toIntOrNull()?.let { it in 0 until work.pageCount } == true
+            "zip", "mp4", "gif" -> work.kind == Kind.UGOIRA && key.scope.isEmpty()
+            else -> false
+        }
+        else -> false
+    }
+
+fun Download.managedBy(batches: List<BatchProgress>): Boolean = batchId != null &&
+    (DownloadStatus.read(state)?.active == true || batches.any { it.id == batchId && it.isActive })
+
+fun Download.downloadRow(batches: List<BatchProgress>) =
+    DownloadRow(key.target, state, managedBy(batches), DownloadStatus.read(state) != DownloadStatus.FAILED || validTarget())
+
 data class DownloadPage(val key: DownloadKey, val index: Int)
 data class Download(
     val key: DownloadKey,
@@ -258,9 +280,9 @@ interface Downloads {
     val entries: StateFlow<List<Download>>
     suspend fun enqueue(work: Work, format: String, scope: String = "")
     suspend fun enqueueSeries(work: Work, format: String, chapters: List<Chapter>, complete: Boolean)
-    suspend fun retry(key: DownloadKey)
-    suspend fun cancel(key: DownloadKey)
-    suspend fun forget(key: DownloadKey)
+    suspend fun retry(key: DownloadKey, expected: Download? = null)
+    suspend fun cancel(key: DownloadKey, expected: Download? = null)
+    suspend fun forget(key: DownloadKey, expected: Download? = null)
 }
 
 interface PlatformActions {

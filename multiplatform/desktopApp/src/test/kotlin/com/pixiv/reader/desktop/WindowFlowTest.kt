@@ -447,9 +447,9 @@ class WindowFlowTest {
             override suspend fun enqueue(work: Work, format: String, scope: String) = error("Unexpected download")
             override suspend fun enqueueSeries(work: Work, format: String, chapters: List<Chapter>, complete: Boolean) =
                 error("Unexpected series download")
-            override suspend fun retry(key: DownloadKey) = error("Unexpected download")
-            override suspend fun cancel(key: DownloadKey) = error("Unexpected download")
-            override suspend fun forget(key: DownloadKey) = error("Unexpected download")
+            override suspend fun retry(key: DownloadKey, expected: Download?) = error("Unexpected download")
+            override suspend fun cancel(key: DownloadKey, expected: Download?) = error("Unexpected download")
+            override suspend fun forget(key: DownloadKey, expected: Download?) = error("Unexpected download")
         }
         val localBook = folder.newFile("local-reader.txt").apply {
             writeText((0..300).joinToString("\n") { "行" + it.toString().padStart(3, '0') })

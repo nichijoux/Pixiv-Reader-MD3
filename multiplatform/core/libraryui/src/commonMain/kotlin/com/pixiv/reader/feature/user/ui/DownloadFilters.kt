@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.download.downloadFormat
+import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
@@ -64,6 +66,21 @@ data class DownloadListFilter(
     val format: String?,
 ) {
     val active: Boolean get() = queue != DownloadQueueFilter.ALL || format != null || query.isNotEmpty()
+
+    inline fun <T> selectRows(
+        entries: List<T>,
+        state: (T) -> String,
+        rawFormat: (T) -> String,
+        matches: (T, String) -> Boolean,
+    ): List<T> {
+        if (!active) return entries
+        val priority = queue.priority
+        return entries.filter {
+            (priority == null || DownloadStatus.from(state(it)).priority == priority) &&
+                (format == null || downloadFormat(rawFormat(it)) == format) &&
+                (query.isEmpty() || matches(it, query))
+        }
+    }
 }
 
 @Composable

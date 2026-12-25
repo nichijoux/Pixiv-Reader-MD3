@@ -37,6 +37,28 @@ data class DownloadTarget(val type: String, val id: Long, val format: String, va
         current && DownloadStatus.read(status) == DownloadStatus.DOWNLOADING && supported
 }
 
+class DownloadRow(
+    val target: DownloadTarget,
+    state: String,
+    managed: Boolean,
+    validSnapshot: Boolean = true,
+) {
+    val status = DownloadStatus.from(state)
+    val cancelled = state == "cancelled"
+    val canRetry = validSnapshot && target.canRetry(state, managed)
+    val canCancel = target.canCancel(state, managed)
+    val canRemove = !managed && DownloadStatus.read(state)?.active != true
+}
+
+fun matchesDownloadQuery(
+    query: String,
+    title: String?,
+    author: String?,
+    authorId: Long?,
+    series: String?,
+): Boolean = query.isEmpty() || title?.contains(query, true) == true || author?.contains(query, true) == true ||
+    series?.contains(query, true) == true || (authorId != null && authorId > 0 && authorId.toString() == query)
+
 fun pageScope(index: Int): String {
     require(index >= 0)
     return "page:$index"

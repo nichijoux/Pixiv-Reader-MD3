@@ -71,6 +71,16 @@ class DownloadLinkRequestTest {
         assertEquals(entries, request.targets(includeAll = true))
     }
 
+    @Test fun seriesAndLegacyMetadataHaveTheSameFilterSemantics() {
+        val book = DownloadEntryEntity(41, "novel", status = "failed", format = "MARKDOWN", seriesTitle = "Wake")
+        val old = book.copy(targetId = 42, seriesTitle = null, payloadJson = """{"seriesTitle":"Wake","authorId":71}""")
+        val rows = listOf(book, old, book.copy(targetId = 43, format = "TXT"), old.copy(targetId = 44, status = "queued"))
+        val filter = DownloadListFilter(DownloadQueueFilter.FAILED, "WAke", "MARKDOWN")
+        assertEquals(listOf(book, old), filter.select(rows))
+        assertEquals(listOf(old), filter.copy(query = "71").select(rows))
+        assertTrue(filter.copy(query = "7").select(rows).isEmpty())
+    }
+
     @Test
     fun `进行中包含排队和下载中，失败允许按作者 ID 搜索`() {
         val active = DownloadListFilter(DownloadQueueFilter.ACTIVE, "作品 A", null)

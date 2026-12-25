@@ -719,6 +719,75 @@ class DownloadQueueTest {
         client.close()
     }
 
+    @Test fun confirmedActionCannotRemoveOrStopAReplacementWithTheSameKey() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val requests = InterruptedImage()
+        try {
+            DesktopLibrary(root, 555L).use { store ->
+                val jobs = DesktopQueue(store.owner, store, store, client.catalog, client.books, requests, root) { true }
+                try {
+                    jobs.start()
+                    jobs.enqueue(work, "original")
+                    withTimeout(5_000) { requests.started.await() }
+                    val first = jobs.entries.value.single()
+                    jobs.cancel(first.key, first.copy(progress = 0f))
+                    val cancelled = jobs.entries.value.single()
+                    assertEquals("cancelled", cancelled.state)
+                    jobs.retry(cancelled.key, cancelled)
+                    val second = withTimeout(5_000) { jobs.entries.first { it.single().state == "running" }.single() }
+                    jobs.cancel(first.key, first)
+                    jobs.forget(cancelled.key, cancelled)
+                    assertEquals("running", jobs.entries.value.single().state)
+                    jobs.cancel(second.key, second)
+                    jobs.retry(cancelled.key, cancelled)
+                    assertEquals("cancelled", jobs.entries.value.single().state)
+                    jobs.forget(cancelled.key, cancelled)
+                    val visible = jobs.entries.value.single()
+                    jobs.forget(visible.key, visible)
+                    assertTrue(store.queue().isEmpty())
+                } finally {
+                    jobs.stop()
+                }
+            }
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test fun batchOwnerAloneCanStopAnActiveItem() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val catalog = object : Catalog by client.catalog {
+            override suspend fun fetch(query: Query, cursor: String?) = Page(listOf(work))
+        }
+        val requests = InterruptedImage()
+        try {
+            DesktopLibrary(root, 555L).use { db ->
+                val jobs = DesktopQueue(db.owner, db, db, catalog, client.books, requests, root, { true }) { true }
+                try {
+                    jobs.start()
+                    jobs.startBatch(author, options.copy(includeManga = false))
+                    withTimeout(5_000) { requests.started.await() }
+                    val item = jobs.entries.value.single()
+                    val row = item.downloadRow(jobs.batches.value)
+                    assertFalse(row.canRetry || row.canCancel || row.canRemove)
+                    jobs.cancel(item.key, item)
+                    jobs.forget(item.key)
+                    assertEquals("running", db.queue().single().state)
+                    jobs.cancelBatch(requireNotNull(item.batchId))
+                    val stopped = jobs.entries.value.single()
+                    assertEquals("cancelled", stopped.state)
+                    assertTrue(stopped.downloadRow(jobs.batches.value).canRetry)
+                } finally {
+                    jobs.stop()
+                }
+            }
+        } finally {
+            client.close()
+        }
+    }
+
     @Test fun cancelIsDurableAndRetryResumes() = runBlocking {
         val root = folder.root.toPath()
         val client = DesktopNetwork(root) {}.connection.value

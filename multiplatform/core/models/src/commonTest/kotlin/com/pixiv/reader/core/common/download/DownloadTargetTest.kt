@@ -8,6 +8,24 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class DownloadTargetTest {
+    @Test fun listRowsShareActionAndSearchRulesWithoutConvertingKeys() {
+        val key = DownloadTarget("illust", 41, "", pageScope(1))
+        for (state in listOf("queued", "running", "pending", "downloading", "done", "failed", "cancelled", "?")) {
+            val row = DownloadRow(key, state, managed = false)
+            assertEquals(key, row.target)
+            assertEquals(state in setOf("queued", "running", "pending", "downloading"), row.canCancel)
+            assertEquals(state in setOf("done", "failed", "cancelled", "?"), row.canRemove)
+            assertEquals(state in setOf("failed", "cancelled"), row.canRetry)
+            val batched = DownloadRow(key, state, managed = true)
+            assertFalse(batched.canRetry || batched.canCancel || batched.canRemove)
+            assertFalse(DownloadRow(key, state, managed = false, validSnapshot = false).canRetry)
+        }
+        assertTrue(matchesDownloadQuery("seR", null, null, null, "Series"))
+        assertTrue(matchesDownloadQuery("41", null, null, 41, null))
+        assertFalse(matchesDownloadQuery("4", null, null, 41, null))
+        assertFalse(matchesDownloadQuery("0", null, null, 0, null))
+    }
+
     @Test fun publishingRequiresCompleteBytesAndOneSafeLeafName() {
         assertTrue(completeFile(1))
         assertTrue(completeFile(9, 9))

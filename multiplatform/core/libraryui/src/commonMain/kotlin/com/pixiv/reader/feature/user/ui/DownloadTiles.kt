@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.download.DownloadRow
 import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.database.entity.ExportFormat
 import com.pixiv.reader.core.ui.UiStringId
@@ -73,7 +74,7 @@ import com.pixiv.reader.shared.design.localizedString as stringResource
 fun <T> IllustDownloadGrid(
     entries: List<T>,
     key: (T) -> Any,
-    status: (T) -> DownloadStatus,
+    row: (T) -> DownloadRow,
     progress: @Composable (T) -> Int,
     hasMore: Boolean,
     loadingMore: Boolean,
@@ -86,7 +87,6 @@ fun <T> IllustDownloadGrid(
         EmptyBox(stringResource(Res.string.downloads_empty_illust))
         return
     }
-    // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
     val motionScheme = MaterialTheme.motionScheme
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Adaptive(140.dp),
@@ -101,19 +101,20 @@ fun <T> IllustDownloadGrid(
         verticalItemSpacing = 8.dp,
     ) {
         items(entries, key = key) { entry ->
+            val item = row(entry)
             Column(modifier = animateFeedItem(Modifier, motionScheme)) {
                 Box {
-                    val badge = when (status(entry)) {
+                    val badge = when (item.status) {
                         DownloadStatus.DOWNLOADING -> DownloadBadge.Running(progress(entry) / 100f)
-                        DownloadStatus.FAILED -> DownloadBadge.Failed
+                        DownloadStatus.FAILED -> if (item.cancelled) DownloadBadge.None else DownloadBadge.Failed
                         else -> DownloadBadge.None
                     }
                     content(entry, badge)
-                    DownloadCardOverlays(status(entry) == DownloadStatus.FAILED, { onRetry(entry) }, { onDelete(entry) })
+                    DownloadCardOverlays(item, { onRetry(entry) }, { onDelete(entry) })
                 }
-                if (status(entry) == DownloadStatus.PENDING) {
+                if (item.status == DownloadStatus.PENDING || item.cancelled) {
                     Text(
-                        text = stringResource(Res.string.downloads_status_pending),
+                        text = stringResource(if (item.cancelled) Res.string.batch_status_cancelled else Res.string.downloads_status_pending),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -132,7 +133,7 @@ fun <T> IllustDownloadGrid(
 fun <T> NovelDownloadColumn(
     entries: List<T>,
     key: (T) -> Any,
-    status: (T) -> DownloadStatus,
+    row: (T) -> DownloadRow,
     progress: @Composable (T) -> Int,
     hasMore: Boolean,
     loadingMore: Boolean,
@@ -145,7 +146,6 @@ fun <T> NovelDownloadColumn(
         EmptyBox(stringResource(Res.string.downloads_empty))
         return
     }
-    // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
     val motionScheme = MaterialTheme.motionScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -158,12 +158,13 @@ fun <T> NovelDownloadColumn(
         verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
     ) {
         items(entries, key = key) { entry ->
+            val item = row(entry)
             Column(modifier = animateFeedItem(Modifier, motionScheme)) {
                 Box {
                     content(entry)
-                    DownloadCardOverlays(status(entry) == DownloadStatus.FAILED, { onRetry(entry) }, { onDelete(entry) })
+                    DownloadCardOverlays(item, { onRetry(entry) }, { onDelete(entry) })
                 }
-                DownloadStatusRow(status(entry)) { progress(entry) }
+                DownloadStatusRow(item) { progress(entry) }
             }
         }
         loadMoreFooter(hasMore, loadingMore, onLoadMore)
@@ -172,11 +173,11 @@ fun <T> NovelDownloadColumn(
 
 @Composable
 private fun DownloadStatusRow(
-    status: DownloadStatus,
+    row: DownloadRow,
     modifier: Modifier = Modifier,
     progress: @Composable () -> Int,
 ) {
-    when (status) {
+    when (row.status) {
         DownloadStatus.PENDING -> Text(
             text = stringResource(Res.string.downloads_status_pending),
             style = MaterialTheme.typography.labelMedium,
@@ -198,9 +199,9 @@ private fun DownloadStatusRow(
             )
         }
         DownloadStatus.FAILED -> Text(
-            text = stringResource(Res.string.downloads_failed),
+            text = stringResource(if (row.cancelled) Res.string.batch_status_cancelled else Res.string.downloads_failed),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.error,
+            color = if (row.cancelled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
             modifier = modifier.padding(top = Spacing.xs),
         )
         else -> {}
@@ -209,11 +210,11 @@ private fun DownloadStatusRow(
 
 @Composable
 private fun BoxScope.DownloadCardOverlays(
-    failed: Boolean,
+    row: DownloadRow,
     onRetry: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    if (failed) {
+    if (row.canRetry) {
         OverlayCircleButton(
             icon = Icons.Filled.Refresh,
             contentDescription = stringResource(Res.string.downloads_retry),
@@ -221,12 +222,14 @@ private fun BoxScope.DownloadCardOverlays(
             modifier = Modifier.align(Alignment.TopStart),
         )
     }
-    OverlayCircleButton(
-        icon = Icons.Filled.Close,
-        contentDescription = stringResource(Res.string.cd_delete),
-        onClick = onDelete,
-        modifier = Modifier.align(Alignment.TopEnd),
-    )
+    if (row.canRemove || row.canCancel) {
+        OverlayCircleButton(
+            icon = Icons.Filled.Close,
+            contentDescription = stringResource(if (row.canCancel) Res.string.update_action_cancel_download else Res.string.cd_delete),
+            onClick = onDelete,
+            modifier = Modifier.align(Alignment.TopEnd),
+        )
+    }
 }
 
 /** 外层 48dp 热区满足 M3 最小触控目标，内层 32dp ImageScrim 视觉圆底。 */
@@ -277,11 +280,9 @@ private fun OverlayCircleButton(
     }
 }
 
-// ── 数据转换（见 SnapshotRestore.kt） ────────────────────────────────────────
-
 @Composable
-fun DownloadFormatBadge(format: String, badge: FormatInfo? = formatInfo(format)) {
-    val info = badge ?: return
+fun DownloadFormatBadge(format: String) {
+    val info = formatInfo(format) ?: return
     Row(
         modifier = Modifier
             .clip(AppShapes.small)
@@ -298,7 +299,7 @@ fun DownloadFormatBadge(format: String, badge: FormatInfo? = formatInfo(format))
         Text(
             text = stringResource(info.labelRes),
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            fontWeight = FontWeight.SemiBold,
             color = Color.White,
             modifier = Modifier.padding(start = Spacing.xs),
         )
@@ -320,5 +321,5 @@ fun formatInfo(format: String): FormatInfo? = when (ExportFormat.from(format)) {
     ExportFormat.MP4 -> FormatInfo(Icons.Filled.Videocam, Res.string.downloads_format_mp4)
     ExportFormat.GIF -> FormatInfo(Icons.Filled.Gif, Res.string.downloads_format_gif)
     ExportFormat.ZIP -> FormatInfo(Icons.Filled.FolderZip, Res.string.downloads_format_zip)
-    null -> null
+    null -> if (format == "PIXIV") FormatInfo(Icons.AutoMirrored.Filled.MenuBook, Res.string.downloads_format_pixiv) else null
 }

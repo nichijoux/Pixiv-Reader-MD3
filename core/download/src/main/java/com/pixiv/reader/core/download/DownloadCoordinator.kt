@@ -7,6 +7,8 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
 import androidx.work.await
 import com.pixiv.api.auth.SessionManager
+import com.pixiv.reader.core.common.download.DownloadRow
+import com.pixiv.reader.core.common.download.partialSelection
 import com.pixiv.reader.core.common.download.mayEnqueue
 import com.pixiv.reader.core.common.download.ownsDownload
 import com.pixiv.reader.core.database.dao.DownloadListDao
@@ -118,9 +120,9 @@ class DownloadCoordinator @Inject constructor(
     private fun WorkManager.hasUnfinishedDownload(tag: String): Boolean =
         getWorkInfosForUniqueWork(tag).get().any { !it.state.isFinished }
 
-    suspend fun retry(entry: DownloadEntryEntity): Boolean {
+    suspend fun retry(entry: DownloadEntryEntity, generation: Long): Boolean {
         val uid = session.loggedInUid
-        if (uid <= 0L || !entry.retryable()) return false
+        if (uid <= 0L || generation != session.snapshot().generation || !entry.downloadRow().canRetry) return false
         val request = when (entry.targetType) {
             "illust", "ugoira" -> DownloadQueue.buildIllustOrUgoiraWorkRequest(
                 targetId = entry.targetId,
@@ -137,47 +139,53 @@ class DownloadCoordinator @Inject constructor(
         return enqueueIfNeeded(entry, request) { false } == Submission.ENQUEUED
     }
 
-    suspend fun delete(entry: DownloadEntryEntity): DownloadDeleteResult = remove(entry, deleteFiles = true)
-
-    suspend fun cancelActive() {
-        dao.activeStandaloneEntries().forEach {
-            remove(it, deleteFiles = false)
-        }
+    suspend fun cancelOrDelete(entry: DownloadEntryEntity, generation: Long): DownloadDeleteResult {
+        val row = entry.downloadRow()
+        if (!row.canCancel && !row.canRemove) return DownloadDeleteResult.BUSY
+        return remove(entry, row.canRemove, generation)
     }
 
-    private suspend fun remove(entry: DownloadEntryEntity, deleteFiles: Boolean): DownloadDeleteResult = serialized(entry.targetId) {
+    suspend fun cancelActive() {
+        val generation = session.snapshot().generation
+        dao.activeStandaloneEntries().forEach { remove(it, deleteFiles = false, generation) }
+    }
+
+    private suspend fun remove(
+        entry: DownloadEntryEntity,
+        deleteFiles: Boolean,
+        generation: Long,
+    ): DownloadDeleteResult = serialized(entry.targetId) {
         val key = ArtifactKey.fromEntry(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
         val tag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
         suspend fun latest() = dao.get(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
         suspend fun cancel() = WorkManager.getInstance(context).cancelAllWorkByTag(tag).await()
         try {
+            if (generation != session.snapshot().generation) return@serialized DownloadDeleteResult.BUSY
             if (!deleteFiles) {
-                if (latest()?.canCancelFromNotification() != true) return@serialized DownloadDeleteResult.BUSY
+                val active = latest() ?: return@serialized DownloadDeleteResult.DELETED
+                if (!active.canCancelFromNotification() || !active.sameRecord(entry)) return@serialized DownloadDeleteResult.BUSY
                 cancel()
             }
             suspend fun removeClaimed(): DownloadDeleteResult {
                 val current = latest() ?: return DownloadDeleteResult.DELETED
                 if (current.activeBatchId != null) return DownloadDeleteResult.BUSY
-                if (deleteFiles) {
-                    if (current.copy(progress = entry.progress) != entry) return DownloadDeleteResult.BUSY
-                } else {
-                    if (!current.canCancelFromNotification()) return DownloadDeleteResult.BUSY
-                    if (current.hasPublishedNovel) {
-                        dao.upsert(current.copy(status = DownloadEntryEntity.STATUS_DONE, progress = 100))
-                        return DownloadDeleteResult.DELETED
-                    }
+                if (!deleteFiles) {
+                    // 取消等待 Worker 交还产物锁，此时已完成的发布不可降级，部分文件保留到手动重试。
+                    current.cancelledRecord()?.let { dao.upsert(it) }
+                    return DownloadDeleteResult.DELETED
                 }
-                val shared = deleteFiles && current.targetType == "illust" &&
+                if (generation != session.snapshot().generation || !current.sameRecord(entry)) return DownloadDeleteResult.BUSY
+                val shared = current.targetType == "illust" &&
                     dao.fileRefs(current.targetType, current.targetId).any { it.scopeKey != current.scopeKey }
                 return removeDownloadRecord(
-                    path = if (deleteFiles && !shared) current.deletionPath(context.filesDir) else null,
+                    path = if (!shared) current.deletionPath(context.filesDir) else null,
                     deleteFile = { path -> deletePrivateArtifact(context.filesDir, current, File(path)) },
                     deleteCheckpoint = {
-                        !deleteFiles || current.targetType != "novel" ||
+                        current.targetType != "novel" ||
                             clearNovelCheckpoint(context.filesDir, current.targetId, current.format, current.scopeKey)
                     },
                     deleteRecord = {
-                        if (deleteFiles && current.status != DownloadEntryEntity.STATUS_DONE) cancel()
+                        if (current.status != DownloadEntryEntity.STATUS_DONE) cancel()
                         dao.deleteIfUnowned(entry.targetType, entry.targetId, entry.format, entry.scopeKey) > 0
                     },
                 )
@@ -220,22 +228,39 @@ internal suspend fun selectNovelSubmission(
         if (failed == null) failed = row
     }
     // 列表重试保留用户选中的完整键。详情重试复用最近一次失败的旧键与断点。
-    if (entry.status == DownloadEntryEntity.STATUS_FAILED || failed == null) return entry
-    return read(failed)?.takeIf { it.selection() == target && it.retryable() }
+    if (DownloadStatus.read(entry.status) == DownloadStatus.FAILED || failed == null) return entry
+    return read(failed)?.takeIf { it.selection() == target && it.downloadRow().canRetry }
 }
 
 internal fun DownloadEntryEntity.canCancelFromNotification(): Boolean =
     target.canCancel(status, activeBatchId != null)
 
-private fun DownloadEntryEntity.retryable(): Boolean {
-    if (!target.canRetry(status, activeBatchId != null)) return false
-    if (targetType != "illust") return true
-    return try {
-        val page = DownloadQueue.retryPageIndex(payloadJson, scopeKey)
-        page == null || pageCount <= 0 || page < pageCount
-    } catch (_: RuntimeException) {
-        false
+internal fun DownloadEntryEntity.sameRecord(expected: DownloadEntryEntity) =
+    copy(progress = expected.progress) == expected
+
+internal fun DownloadEntryEntity.cancelledRecord(): DownloadEntryEntity? = when {
+    !canCancelFromNotification() -> null
+    hasPublishedNovel -> copy(status = DownloadEntryEntity.STATUS_DONE, progress = 100)
+    else -> copy(status = DownloadEntryEntity.STATUS_CANCELLED, updatedAt = System.currentTimeMillis())
+}
+
+fun DownloadEntryEntity.downloadRow(): DownloadRow {
+    val managed = activeBatchId != null
+    val valid = if (managed || DownloadStatus.read(status) != DownloadStatus.FAILED) true else when (targetType) {
+        "illust" -> try {
+            val page = DownloadQueue.retryPageIndex(payloadJson, scopeKey)
+            page == null || pageCount <= 0 || page < pageCount
+        } catch (_: RuntimeException) {
+            false
+        }
+        "novel" -> format != "PIXIV" && when (scopeKey) {
+            "" -> true
+            "series" -> (seriesId ?: 0L) > 0L
+            else -> partialSelection(seriesId, scopeKey, payloadJson) != null
+        }
+        else -> targetType == "ugoira"
     }
+    return DownloadRow(target, status, managed, valid)
 }
 
 internal suspend fun markOrphanedStandaloneDownload(
@@ -295,7 +320,9 @@ internal suspend fun submitDownload(
     val outcome = claims.withClaim(key) {
         val previous = read()
         if (!entry.target.supported) return@withClaim Submission.BUSY
-        if (entry.status == DownloadEntryEntity.STATUS_FAILED && (previous != entry || !entry.retryable())) {
+        if (DownloadStatus.read(entry.status) == DownloadStatus.FAILED &&
+            (previous != entry || !entry.downloadRow().canRetry)
+        ) {
             return@withClaim Submission.BUSY
         }
         if (complete(previous)) return@withClaim Submission.COMPLETE

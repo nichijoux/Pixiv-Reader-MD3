@@ -54,7 +54,6 @@
     <string name="desktop_pages">Page %1$d of %2$d</string>
     <string name="desktop_palette">Search commands or works</string>
     <string name="desktop_pause">Pause</string>
-    <string name="desktop_pixiv_document">Pixiv</string>
     <string name="desktop_pixivision">pixivision</string>
     <string name="desktop_place">Select a work from the list</string>
     <string name="desktop_play">Play</string>

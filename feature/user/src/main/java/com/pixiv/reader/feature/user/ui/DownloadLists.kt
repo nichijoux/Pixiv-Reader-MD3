@@ -13,7 +13,7 @@ import androidx.compose.ui.res.stringResource
 import com.pixiv.reader.core.data.DownloadWindow
 import com.pixiv.reader.core.database.dao.DownloadTaskKey
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
-import com.pixiv.reader.core.database.entity.DownloadStatus
+import com.pixiv.reader.core.download.downloadRow
 import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.feature.user.R
@@ -48,7 +48,7 @@ internal fun IllustDownloadList(
     IllustDownloadGrid(
         entries = page.entries,
         key = { "${it.targetType}_${it.targetId}_${it.format}_${it.scopeKey}" },
-        status = { DownloadStatus.from(it.status) },
+        row = DownloadEntryEntity::downloadRow,
         progress = { it.liveProgress(progress) },
         hasMore = page.hasMore,
         loadingMore = loadingMore,
@@ -101,7 +101,7 @@ internal fun NovelDownloadList(
     NovelDownloadColumn(
         entries = page.entries,
         key = { "${it.targetType}_${it.targetId}_${it.format}_${it.scopeKey}" },
-        status = { DownloadStatus.from(it.status) },
+        row = DownloadEntryEntity::downloadRow,
         progress = { it.liveProgress(progress) },
         hasMore = page.hasMore,
         loadingMore = loadingMore,

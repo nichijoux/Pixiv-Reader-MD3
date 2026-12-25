@@ -26,6 +26,24 @@ class DownloadDeletionTest {
         assertEquals(zip, mp4.copy(format = "ZIP").deletionPath(root.root))
     }
 
+    @Test fun cancellationPreservesPublishedWorkAndCannotAffectANewAttempt() {
+        val running = DownloadEntryEntity(1, "illust", status = "downloading", progress = 53,
+            format = "", scopeKey = "page:1", localPath = "private/page", pageCount = 3, updatedAt = 42)
+        assertTrue(running.sameRecord(running.copy(progress = 77)))
+        assertFalse(running.sameRecord(running.copy(updatedAt = 43)))
+        assertFalse(running.sameRecord(running.copy(scopeKey = "")))
+        val cancelled = requireNotNull(running.cancelledRecord())
+        assertEquals(running.copy(status = "cancelled", updatedAt = cancelled.updatedAt), cancelled)
+        assertTrue(cancelled.downloadRow().canRetry)
+        assertFalse(cancelled.copy(pageCount = 1).downloadRow().canRetry)
+        assertFalse(cancelled.downloadRow().canCancel)
+        assertEquals(null, running.copy(activeBatchId = 3).cancelledRecord())
+        assertEquals(null, running.copy(status = "done").cancelledRecord())
+        val book = running.copy(targetType = "novel", format = "EPUB", scopeKey = "")
+        assertEquals(book.copy(status = "done", progress = 100), book.cancelledRecord())
+        assertFalse(book.copy(status = "failed", scopeKey = "partial", seriesId = 2).downloadRow().canRetry)
+    }
+
     @Test fun notificationCannotCancelFinishedOrBatchOwnedEntries() {
         val entry = DownloadEntryEntity(1, "novel")
         assertTrue(entry.canCancelFromNotification())

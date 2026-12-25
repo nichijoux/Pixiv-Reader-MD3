@@ -17,6 +17,12 @@ fun selectionDigest(seriesId: Long, orderedIds: List<Long>): String {
     return MessageDigest.getInstance("SHA-256").digest(selection.toByteArray()).toHexString()
 }
 
+fun partialSelection(series: Long?, scope: String, payload: String?): List<Long>? {
+    if (series == null || series <= 0) return null
+    val ids = retryChapterIds(payload) ?: return null
+    return ids.takeIf { scope == LEGACY_PARTIAL_SCOPE || scope == novelScopeKey(series, ids) }
+}
+
 // 分册清单不可用时保留失败记录，避免空清单退化成整系列下载。
 fun retryChapterIds(payload: String?): List<Long>? {
     if (payload == null) return null

@@ -23,6 +23,24 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DownloadListDeviceTest {
+    @Test fun queueWindowsAndListAliasesChooseTheSameFullKeys() = runBlocking<Unit> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()
+        try {
+            val rows = listOf("pending", "queued", "running", "downloading", "cancelled", "failed", "done", "unknown")
+                .mapIndexed { id, state -> DownloadEntryEntity(42, "illust", scopeKey = "page:$id", status = state) }
+            for (row in rows) db.downloadEntryDao().upsert(row)
+            for (priority in 0..2) {
+                val expected = rows.filter { com.pixiv.reader.core.database.entity.DownloadStatus.from(it.status).priority == priority }
+                val actual = db.downloadListDao().page(listOf("illust"), "", priority, 60)
+                assertEquals(expected.toSet(), actual.toSet())
+            }
+            assertEquals(null, db.downloadEntryDao().terminalStatus("illust", 42, "", "page:4"))
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun novelStatusWindowMatchesSingleSeriesAndLegacySelections() = runBlocking<Unit> {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()

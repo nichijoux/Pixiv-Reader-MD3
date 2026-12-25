@@ -57,6 +57,7 @@ data class DownloadEntryEntity(
         const val STATUS_DOWNLOADING = "downloading"
         const val STATUS_DONE = "done"
         const val STATUS_FAILED = "failed"
+        const val STATUS_CANCELLED = "cancelled"
 
         const val FORMAT_TXT = "TXT"
         const val FORMAT_EPUB = "EPUB"

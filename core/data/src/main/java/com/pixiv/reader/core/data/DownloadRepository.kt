@@ -30,6 +30,7 @@ class DownloadRepository @Inject constructor(
     private val pixivRepository: PixivRepository,
 ) {
     private val owner = pixivRepository.pixivApi.session.loggedInUid
+    val generation = pixivRepository.pixivApi.session.snapshot().generation
 
     // 本地文件跨账号共享，批次按创建页面时的账号隔离。
     fun formats() = lists.observeFormats().distinctUntilChanged()

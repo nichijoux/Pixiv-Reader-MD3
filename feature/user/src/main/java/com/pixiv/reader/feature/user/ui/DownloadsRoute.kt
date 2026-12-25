@@ -25,6 +25,8 @@ import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.database.entity.ExportFormat
 import com.pixiv.reader.core.database.entity.ExportOpenMethod
 import com.pixiv.reader.core.download.BatchDownloadSpec
+import com.pixiv.reader.core.download.downloadRow
+import com.pixiv.reader.core.ui.R as UiR
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
@@ -55,7 +57,6 @@ fun DownloadsRoute(
     val scope = rememberCoroutineScope()
     val notificationHostState = rememberNotificationHostState()
     val openFailedMessage = stringResource(R.string.downloads_open_failed)
-    val deleteBlockedMessage = stringResource(R.string.downloads_delete_blocked_by_batch)
     val retryFailed = stringResource(R.string.downloads_failed)
     val onRetry: (DownloadEntryEntity) -> Unit = { entry ->
         viewModel.retry(entry) {
@@ -66,13 +67,7 @@ fun DownloadsRoute(
         scope.launch { notificationHostState.show(openFailedMessage, NotificationType.Error) }
     }
     var pendingDelete by remember { mutableStateOf<DownloadEntryEntity?>(null) }
-    val requestDelete: (DownloadEntryEntity) -> Unit = { entry ->
-        if (entry.activeBatchId != null) {
-            scope.launch { notificationHostState.show(deleteBlockedMessage, NotificationType.Info) }
-        } else {
-            pendingDelete = entry
-        }
-    }
+    val requestDelete: (DownloadEntryEntity) -> Unit = { pendingDelete = it }
     DownloadsLayout(
         formats = formats,
         onBack = onBack,
@@ -146,12 +141,13 @@ fun DownloadsRoute(
     }
 
     pendingDelete?.let { entry ->
+        val cancel = entry.downloadRow().canCancel
         ConfirmDialog(
-            title = stringResource(R.string.downloads_delete_title),
-            message = stringResource(R.string.downloads_delete_message, entry.title.orEmpty()),
-            confirmText = stringResource(com.pixiv.reader.core.ui.R.string.common_delete),
+            title = stringResource(if (cancel) UiR.string.update_action_cancel_download else R.string.downloads_delete_title),
+            message = if (cancel) entry.title.orEmpty() else stringResource(R.string.downloads_delete_message, entry.title.orEmpty()),
+            confirmText = stringResource(if (cancel) UiR.string.update_action_cancel_download else UiR.string.common_delete),
             onConfirm = {
-                viewModel.delete(entry) { messageRes ->
+                viewModel.cancelOrDelete(entry) { messageRes ->
                     scope.launch { notificationHostState.show(resources.getString(messageRes), NotificationType.Error) }
                 }
                 pendingDelete = null

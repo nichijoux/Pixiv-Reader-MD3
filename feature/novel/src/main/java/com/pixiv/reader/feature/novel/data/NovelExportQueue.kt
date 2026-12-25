@@ -1,8 +1,7 @@
 package com.pixiv.reader.feature.novel.data
 
-import com.pixiv.reader.core.common.download.LEGACY_PARTIAL_SCOPE
 import com.pixiv.reader.core.common.download.novelScopeKey
-import com.pixiv.reader.core.common.download.retryChapterIds
+import com.pixiv.reader.core.common.download.partialSelection
 
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
@@ -25,11 +24,8 @@ internal object NovelExportQueue : NovelRetryRequestFactory {
         return requestForScope(ownerUid, entry.targetId, seriesId, entry.scopeKey, format)
     }
 
-    internal fun partialChapterIds(entry: DownloadEntryEntity): List<Long>? {
-        val seriesId = entry.seriesId?.takeIf { it > 0L } ?: return null
-        val ids = retryChapterIds(entry.payloadJson) ?: return null
-        return ids.takeIf { entry.scopeKey == LEGACY_PARTIAL_SCOPE || entry.scopeKey == novelScopeKey(seriesId, ids) }
-    }
+    internal fun partialChapterIds(entry: DownloadEntryEntity): List<Long>? =
+        partialSelection(entry.seriesId, entry.scopeKey, entry.payloadJson)
 
     fun pendingEntry(
         novelId: Long,

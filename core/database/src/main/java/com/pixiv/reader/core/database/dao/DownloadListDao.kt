@@ -32,14 +32,16 @@ data class NovelExportRow(
     }
 }
 
+private const val QUEUE_PRIORITY = "CASE status WHEN 'done' THEN 2 WHEN 'failed' THEN 1 WHEN 'cancelled' THEN 1 ELSE 0 END"
+
 // 先用覆盖索引选出窗口内的 rowid，避免排序时读出所有作品的大图和章节快照。
 private const val PAGE_QUERY = """
     SELECT e.* FROM (
         SELECT rowid AS rid, updatedAt,
-               CASE status WHEN 'done' THEN 2 WHEN 'failed' THEN 1 ELSE 0 END AS priority
+               $QUEUE_PRIORITY AS priority
         FROM download_entry
         WHERE targetType IN (:types) AND (:format IS NULL OR format = :format)
-            AND (:priority IS NULL OR CASE status WHEN 'done' THEN 2 WHEN 'failed' THEN 1 ELSE 0 END = :priority)
+            AND (:priority IS NULL OR $QUEUE_PRIORITY = :priority)
         ORDER BY priority, updatedAt DESC, rid DESC
         LIMIT :limit OFFSET :offset
     ) AS page JOIN download_entry e ON e.rowid = page.rid
@@ -52,7 +54,7 @@ interface DownloadListDao {
     @Query(
         "SELECT targetId, seriesId, format, scopeKey, status, " +
             "CASE WHEN scopeKey = 'partial' THEN payloadJson END AS legacySelection FROM download_entry " +
-            "WHERE targetType = 'novel' AND status IN ('pending','downloading','failed') " +
+            "WHERE targetType = 'novel' AND status IN ('pending','downloading','failed','cancelled') " +
             "AND ((scopeKey = '' AND targetId = :novelId) OR (scopeKey != '' AND seriesId = :seriesId)) " +
             "ORDER BY updatedAt DESC",
     )

@@ -26,8 +26,6 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 
-private val novelFormats = setOf("pixiv", "txt", "md", "epub", "docx", "pdf")
-
 /** 按账号创建一个队列。重新登录后恢复未完成记录，旧执行器失去写入资格。 */
 class DesktopQueue(
     private val uid: Long,
@@ -62,7 +60,7 @@ class DesktopQueue(
             rows.value = saved
             // 批量任务等调度器检查网络类型后再恢复。
             saved.filter {
-                it.batchId == null && DownloadStatus.read(it.state)?.active == true && it.validTarget()
+                it.batchId == null && DownloadStatus.read(it.state)?.active == true && it.validOwner() && it.validTarget()
             }.forEach { launch(it) }
         }
         authorBatches.restore()
@@ -89,7 +87,7 @@ class DesktopQueue(
             if (complete && old.batchId == id) return BatchItemResult.SAVED
             if (complete && batch.options.skipExisting) return BatchItemResult.SKIPPED
             val row = if (old != null && old.batchId == id && !complete) {
-                old.copy(state = "queued")
+                old.copy(key = key, state = "queued")
             } else {
                 Download(key, work, uid, "queued", 0f, batchId = id)
             }
@@ -101,7 +99,7 @@ class DesktopQueue(
             job.join()
         } catch (cancelled: CancellationException) {
             if (root.isActive) withContext(NonCancellable) {
-                if (mutex.withLock { running[key] === job }) cancel(key)
+                stopTask(key, batchJob = job)
             }
             throw cancelled
         }
@@ -134,17 +132,7 @@ class DesktopQueue(
         schedule(DownloadKey("series", series, format, scope), work.copy(id = series, title = title, seriesTitle = title), ordered)
     }
 
-    private fun Download.validTarget(): Boolean = ownsDownload(owner, uid, current() && root.isActive) &&
-        key.id == work.id && key.target.supported && when (key.type) {
-            "novel" -> work.isNovel && chapters == null && key.scope.isEmpty() && key.format in novelFormats
-            "series" -> work.isNovel && work.seriesId == key.id && chapters != null && key.format in novelFormats
-            "illust" -> work.isImage && when (key.format) {
-                "original" -> key.scope.isEmpty() || key.scope.toIntOrNull()?.let { it in 0 until work.pageCount } == true
-                "zip", "mp4", "gif" -> work.kind == Kind.UGOIRA && key.scope.isEmpty()
-                else -> false
-            }
-            else -> false
-        }
+    private fun Download.validOwner() = ownsDownload(owner, uid, current() && root.isActive)
 
     private fun Download.hasFile(index: Int, staging: DownloadStaging? = null): Boolean {
         val name = files.getOrNull(index)?.takeIf { it.isNotBlank() } ?: return false
@@ -179,44 +167,54 @@ class DesktopQueue(
         val same = old?.chapters == chapters
         val files = if (same) old?.files.orEmpty() else emptyList()
         val complete = same && old?.state == "done" && old.copy(work = work).complete()
-        val managed = old?.batchId != null && DownloadStatus.read(old.state)?.active == true
+        val managed = old?.managedBy(batches.value) == true
         if (!mayEnqueue(old?.state, managed, key in running, complete)) return
         val row = Download(key, work, uid, "queued", 0f, files, old?.staging, chapters)
         commit(row)
         launch(row)
     }
 
-    override suspend fun retry(key: DownloadKey) = mutex.withLock {
+    override suspend fun retry(key: DownloadKey, expected: Download?) = mutex.withLock {
         check(current() && root.isActive)
         val old = rows.value.find { it.key == key } ?: return@withLock
-        if (key in running || !old.validTarget() || !key.target.canRetry(old.state, managed = false)) return@withLock
-        val row = old.copy(state = "queued", batchId = null)
+        if (expected != null && expected !== old) return@withLock
+        if (key in running || !old.validOwner() || !old.downloadRow(batches.value).canRetry) return@withLock
+        // 每次重试新建键实例。进度副本沿用该实例，旧对话框不能取消同键的下一次执行。
+        val row = old.copy(key = key.copy(), state = "queued", batchId = null)
         commit(row)
         launch(row)
     }
 
-    override suspend fun cancel(key: DownloadKey) {
-        val job = mutex.withLock {
+    override suspend fun cancel(key: DownloadKey, expected: Download?) {
+        stopTask(key, expected)
+    }
+
+    private suspend fun stopTask(key: DownloadKey, expected: Download? = null, batchJob: Job? = null) {
+        val (job, attempt) = mutex.withLock {
             val row = rows.value.find { it.key == key } ?: return
-            if (!key.target.canCancel(row.state, managed = false)) return
-            running[key]
-        } ?: return
+            val job = running[key] ?: return
+            if (expected != null && expected.key !== row.key) return
+            if (batchJob != null && batchJob !== job) return
+            if (!row.validOwner() || !key.target.canCancel(row.state, batchJob == null && row.managedBy(batches.value))) return
+            job to row.key
+        }
         job.cancelAndJoin()
         mutex.withLock {
-            val row = rows.value.find { it.key == key } ?: return@withLock
+            val row = rows.value.find { it.key === attempt } ?: return@withLock
             if (running[key] === job) running.remove(key)
-            if (current() && root.isActive && key !in running && row.state != "done") {
+            if (row.validOwner() && key !in running && DownloadStatus.read(row.state)?.active == true) {
                 commit(row.copy(state = "cancelled"))
             }
         }
     }
 
-    override suspend fun forget(key: DownloadKey) {
-        cancel(key)
+    override suspend fun forget(key: DownloadKey, expected: Download?) {
+        if (expected == null) stopTask(key)
         mutex.withLock {
             check(current() && root.isActive)
-            check(key !in running)
             val row = rows.value.find { it.key == key } ?: return@withLock
+            if (expected != null && expected !== row) return@withLock
+            if (key in running || !row.validOwner() || !row.downloadRow(batches.value).canRemove) return@withLock
             store.remove(key)
             rows.update { all -> all.filterNot { it.key == key } }
             DownloadStaging.reopen(row.staging, uid)?.discard()
@@ -262,7 +260,7 @@ class DesktopQueue(
         val worker = currentCoroutineContext().job
         return mutex.withLock {
             checkConnection()
-            if (!row.key.target.canPublish(row.state, running[row.key] === worker && row.validTarget())) {
+            if (!row.key.target.canPublish(row.state, running[row.key] === worker && row.validOwner() && row.validTarget())) {
                 throw CancellationException("Worker changed")
             }
             // 先持久化目标，再移动同卷暂存文件。界面只接收实际发布的路径。

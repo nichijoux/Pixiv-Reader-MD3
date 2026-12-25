@@ -54,7 +54,6 @@
     <string name="desktop_pages">第 %1$d / %2$d 页</string>
     <string name="desktop_palette">搜索命令或作品</string>
     <string name="desktop_pause">暂停</string>
-    <string name="desktop_pixiv_document">Pixiv</string>
     <string name="desktop_pixivision">pixivision</string>
     <string name="desktop_place">在列表中选择作品</string>
     <string name="desktop_play">播放</string>

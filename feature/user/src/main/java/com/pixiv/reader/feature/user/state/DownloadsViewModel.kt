@@ -48,7 +48,7 @@ class DownloadsViewModel @Inject constructor(
     fun retry(entry: DownloadEntryEntity, onFailure: () -> Unit) {
         viewModelScope.launch {
             val submitted = try {
-                downloads.retry(entry)
+                downloads.retry(entry, records.generation)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -74,9 +74,9 @@ class DownloadsViewModel @Inject constructor(
         viewModelScope.launch { batchDownloadLauncher.dismiss(batchId) }
     }
 
-    fun delete(entry: DownloadEntryEntity, onFailure: (Int) -> Unit) {
+    fun cancelOrDelete(entry: DownloadEntryEntity, onFailure: (Int) -> Unit) {
         viewModelScope.launch {
-            when (downloads.delete(entry)) {
+            when (downloads.cancelOrDelete(entry, records.generation)) {
                 DownloadDeleteResult.DELETED -> Unit
                 DownloadDeleteResult.BUSY -> onFailure(R.string.downloads_delete_busy)
                 DownloadDeleteResult.PERMISSION_DENIED -> onFailure(R.string.batch_error_saf_revoked)
