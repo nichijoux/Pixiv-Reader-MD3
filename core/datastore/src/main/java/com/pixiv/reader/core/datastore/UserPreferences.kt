@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.pixiv.reader.core.common.config.AppFontScale
 import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.AutoWallpaperInterval
 import com.pixiv.reader.core.common.config.AutoWallpaperSource
@@ -138,10 +139,10 @@ class UserPreferences @Inject constructor(
     val bottomNavBarStyle: Flow<BottomNavBarStyle> =
         enumPref(KEY_BOTTOM_NAV_BAR_STYLE, BottomNavBarStyle.DOCKED.value, BottomNavBarStyle::from)
     val themeMode: Flow<ThemeMode> = enumPref(KEY_THEME_MODE, ThemeMode.FOLLOW_SYSTEM.value, ThemeMode::from)
-    val appFontScale: Flow<Float> = pref(KEY_APP_FONT_SCALE, 1f)
+    val appFontScale: Flow<Float> = pref(KEY_APP_FONT_SCALE, 1f).map { AppFontScale.display(it) }
     val appFontFollowsSystem: Flow<Boolean> = data.map { it.appFontFollowsSystem() }
     val appFontScaleOverride: Flow<Float?> = data.map { prefs ->
-        if (prefs.appFontFollowsSystem()) null else prefs[KEY_APP_FONT_SCALE] ?: 1f
+        AppFontScale.overrideOrNull(prefs[KEY_APP_FONT_SCALE] ?: 1f, prefs.appFontFollowsSystem())
     }
     val savedSearches: Flow<String?> = data.map { it[KEY_SAVED_SEARCHES] }
 
@@ -149,7 +150,7 @@ class UserPreferences @Inject constructor(
         context.dataStore.edit { it[KEY_SAVED_SEARCHES] = update(it[KEY_SAVED_SEARCHES]) }
     }
 
-    val appLanguage: Flow<String> = pref(KEY_APP_LANGUAGE, AppLanguage.SYSTEM)
+    val appLanguage: Flow<String> = data.map { AppLanguage.from(it[KEY_APP_LANGUAGE]) }.distinctUntilChanged()
     val disclaimerAcceptedVersion: Flow<Int> = pref(KEY_DISCLAIMER_ACCEPTED_VERSION, 0)
     val appearanceSetupComplete: Flow<Boolean?> = data.map { it[KEY_APPEARANCE_SETUP_COMPLETE] }.distinctUntilChanged()
     fun tours(uid: Long): Flow<Set<String>> = flow {
@@ -291,7 +292,7 @@ class UserPreferences @Inject constructor(
     suspend fun setColorStyleEnabled(value: Boolean) = setStartupPref(KEY_COLOR_STYLE, value)
     suspend fun setBottomNavBarStyle(value: BottomNavBarStyle) = setStartupPref(KEY_BOTTOM_NAV_BAR_STYLE, value.value)
     suspend fun setThemeMode(value: ThemeMode) = setStartupPref(KEY_THEME_MODE, value.value)
-    suspend fun setAppFontScale(value: Float) = setStartupPref(KEY_APP_FONT_SCALE, value)
+    suspend fun setAppFontScale(value: Float) = setStartupPref(KEY_APP_FONT_SCALE, AppFontScale.display(value))
     suspend fun setAppFontFollowsSystem(value: Boolean) = setStartupPref(KEY_APP_FONT_FOLLOW_SYSTEM, value)
     suspend fun setAutoUpdate(value: Boolean) = setPref(KEY_AUTO_UPDATE, value)
     suspend fun setNovelDefaultTab(value: NovelDefaultTab) = setPref(KEY_NOVEL_DEFAULT_TAB, value.value)
@@ -300,19 +301,19 @@ class UserPreferences @Inject constructor(
     suspend fun setViewerVolumeKeyPaging(value: Boolean) = setPref(KEY_VIEWER_VOLUME_KEY_PAGING, value)
     suspend fun setViewerTapPaging(value: Boolean) = setPref(KEY_VIEWER_TAP_PAGING, value)
     suspend fun setFollowSortMode(value: FollowSortMode) = setPref(KEY_FOLLOW_SORT_MODE, value.value)
-    suspend fun setAppLanguage(value: String) = setStartupPref(KEY_APP_LANGUAGE, value)
+    suspend fun setAppLanguage(value: String) = setStartupPref(KEY_APP_LANGUAGE, AppLanguage.from(value))
     suspend fun setDisclaimerAcceptedVersion(value: Int) = setStartupPref(KEY_DISCLAIMER_ACCEPTED_VERSION, value)
     suspend fun setAppearanceSetupComplete(value: Boolean) = setStartupPref(KEY_APPEARANCE_SETUP_COMPLETE, value)
 
     // 首次向导不展示其余选项，不能将尚未读到的列数等偏好写回默认值。
     suspend fun completeInitialAppearanceSetup(appLanguage: String, themeMode: ThemeMode) {
         context.dataStore.edit { prefs ->
-            prefs[KEY_APP_LANGUAGE] = appLanguage
+            prefs[KEY_APP_LANGUAGE] = AppLanguage.from(appLanguage)
             prefs[KEY_THEME_MODE] = themeMode.value
             prefs[KEY_APPEARANCE_SETUP_COMPLETE] = true
         }
         openStartupMmkv(context)?.let { kv ->
-            kv.encode(KEY_APP_LANGUAGE.name, appLanguage)
+            kv.encode(KEY_APP_LANGUAGE.name, AppLanguage.from(appLanguage))
             kv.encode(KEY_THEME_MODE.name, themeMode.value)
             kv.encode(KEY_APPEARANCE_SETUP_COMPLETE.name, true)
         }
@@ -331,7 +332,7 @@ class UserPreferences @Inject constructor(
         val safePortrait = waterfallColumnsPortrait.takeIf { it == 0 || it in 2..6 } ?: 0
         val safeLandscape = waterfallColumnsLandscape.takeIf { it == 0 || it in 2..6 } ?: 0
         context.dataStore.edit { prefs ->
-            prefs[KEY_APP_LANGUAGE] = appLanguage
+            prefs[KEY_APP_LANGUAGE] = AppLanguage.from(appLanguage)
             prefs[KEY_THEME_MODE] = themeMode.value
             prefs[KEY_DYNAMIC_COLOR] = dynamicColor
             prefs[KEY_COLOR_STYLE] = colorStyleEnabled
@@ -341,7 +342,7 @@ class UserPreferences @Inject constructor(
             prefs[KEY_WATERFALL_COLUMNS_LANDSCAPE] = safeLandscape
         }
         openStartupMmkv(context)?.let { kv ->
-            kv.encode(KEY_APP_LANGUAGE.name, appLanguage)
+            kv.encode(KEY_APP_LANGUAGE.name, AppLanguage.from(appLanguage))
             kv.encode(KEY_THEME_MODE.name, themeMode.value)
             kv.encode(KEY_DYNAMIC_COLOR.name, dynamicColor)
             kv.encode(KEY_COLOR_STYLE.name, colorStyleEnabled)

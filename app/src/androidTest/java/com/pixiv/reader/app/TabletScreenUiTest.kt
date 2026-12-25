@@ -70,6 +70,7 @@ import com.pixiv.reader.core.common.download.DownloadTarget
 import com.pixiv.reader.core.common.download.novelExports
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
+import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.common.model.ComicChapter
 import com.pixiv.reader.core.common.model.ComicChapterEntry
@@ -131,6 +132,7 @@ import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupMode
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupScreen
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerMode
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerScreen
+import com.pixiv.reader.feature.user.ui.MeAppearanceSection
 import com.pixiv.reader.feature.user.ui.MeContent
 import com.pixiv.reader.feature.user.ui.MeSettingsCategory
 import com.pixiv.reader.feature.user.ui.SettingsPage
@@ -944,6 +946,27 @@ class TabletScreenUiTest {
         compose.runOnIdle { assertEquals(listOf("switch:7", "register", "login"), events) }
     }
 
+    @Test fun openingAppearanceNeverRewritesAnImportedFontScale() {
+        val writes = mutableListOf<Float>()
+        var follows by mutableStateOf(false)
+        var scale by mutableStateOf(1.25f)
+        screen(dark = true) {
+            MeAppearanceSection(
+                themeMode = ThemeMode.DARK, dynamicColor = false, colorStyleEnabled = false,
+                bottomNavBarStyle = BottomNavBarStyle.DOCKED, fontScale = scale, fontFollowsSystem = follows,
+                waterfallColumnsPortrait = 2, waterfallColumnsLandscape = 5, illustCompactCard = false,
+                appLanguage = "zh", switchingLanguage = false, onSetThemeMode = {}, onSetDynamicColor = null,
+                onSetColorStyleEnabled = {}, onSetBottomNavBarStyle = {}, onSetFontScale = { writes.add(it) },
+                onSetFontFollowsSystem = {}, onSetWaterfallColumnsPortrait = {}, onSetWaterfallColumnsLandscape = {},
+                onSetIllustCompactCard = {}, onSetAppLanguage = { _, _ -> }, onLanguageApplied = {},
+            )
+        }
+        compose.runOnIdle { follows = true }
+        compose.runOnIdle { scale = .6f }
+        compose.runOnIdle { follows = false }
+        compose.runOnIdle { assertEquals(emptyList<Float>(), writes) }
+    }
+
     @Test fun appearance() {
         screen {
             AppearanceSetupScreen(AppearanceSetupMode.STARTUP, AndroidAppearance, AppearanceSetupDraft(appLanguage = "zh", dynamicColor = false), {})
@@ -953,6 +976,12 @@ class TabletScreenUiTest {
         compose.onNodeWithText("English").performClick()
         compose.onNodeWithText("Choose app language").assertIsDisplayed()
         capture("setup-english")
+        compose.onNodeWithText("繁體中文").performClick()
+        compose.onNodeWithText("選擇介面語言").assertIsDisplayed()
+        capture("setup-traditional")
+        compose.onNodeWithText("日本語").performClick()
+        compose.onNodeWithText("表示言語を選択").assertIsDisplayed()
+        capture("setup-japanese")
         compose.onNodeWithText("简体中文").performClick()
         compose.onNodeWithText("下一步").performClick()
         compose.onNodeWithText("主题模式").assertIsDisplayed()

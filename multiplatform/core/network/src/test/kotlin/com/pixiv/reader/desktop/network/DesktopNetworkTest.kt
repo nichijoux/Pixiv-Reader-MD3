@@ -413,6 +413,31 @@ class DesktopNetworkTest {
         assertEquals(clear, requireNotNull(secretStorage(path)?.read()).decodeToString())
     }
 
+    @Test fun languageChangesFollowTheOriginalSystemRegionWithoutReplacingTheConnection() {
+        val before = com.pixiv.api.network.PixivLang.code
+        val previous = java.util.Locale.getDefault()
+        val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("language"))
+        java.util.Locale.setDefault(java.util.Locale.forLanguageTag("zh-Hant-HK"))
+        try {
+            val network = DesktopNetwork(store) {}
+            try {
+                val original = network.connection.value
+                java.util.Locale.setDefault(java.util.Locale.JAPAN)
+                for ((key, expected) in listOf("zh" to "zh-CN", "en" to "en", "zh-TW" to "zh-TW",
+                    "ja" to "ja", "system" to "zh-TW")) {
+                    network.applyNetwork(Preferences(language = key))
+                    assertEquals(expected, com.pixiv.api.network.PixivLang.code)
+                    assertSame(original, network.connection.value)
+                }
+            } finally {
+                network.connection.value.close()
+            }
+        } finally {
+            java.util.Locale.setDefault(previous)
+            com.pixiv.api.network.PixivLang.code = before
+        }
+    }
+
     @Test fun invalidConfigurationCannotChangeLanguageOrConnection() {
         val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("invalid"))
         val network = DesktopNetwork(store) {}

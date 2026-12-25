@@ -60,7 +60,7 @@ data class PreferencesBackupSnapshot(
     val readerLetterSpacing: Float? = null,
 ) {
     companion object {
-        val APP_FONT_SCALE = .5f..2f
+        val APP_FONT_SCALE = com.pixiv.reader.core.common.config.AppFontScale.portable
         val READER_FONT_SIZE = 10f..40f
         val READER_LINE_SPACING = -1f..3f
     }

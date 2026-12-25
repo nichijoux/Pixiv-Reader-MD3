@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pixiv.reader.core.common.config.AppFontScale
 import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.ImageCacheLimit
@@ -95,7 +96,7 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
     val kv = openStartupMmkv(context)
     if (kv != null && kv.decodeBool(MK_MIGRATED, false)) {
         return StartupPrefs(
-            appLanguage = kv.decodeString(KEY_APP_LANGUAGE.name, AppLanguage.SYSTEM) ?: AppLanguage.SYSTEM,
+            appLanguage = AppLanguage.from(kv.decodeString(KEY_APP_LANGUAGE.name, AppLanguage.SYSTEM)),
             disclaimerAcceptedVersion = kv.decodeInt(KEY_DISCLAIMER_ACCEPTED_VERSION.name, 0),
             appearanceSetupComplete = if (kv.containsKey(KEY_APPEARANCE_SETUP_COMPLETE.name)) {
                 kv.decodeBool(KEY_APPEARANCE_SETUP_COMPLETE.name, false)
@@ -108,7 +109,7 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
             colorStyleEnabled = kv.decodeBool(KEY_COLOR_STYLE.name, false),
             bottomNavBarStyle = BottomNavBarStyle.from(kv.decodeInt(KEY_BOTTOM_NAV_BAR_STYLE.name, BottomNavBarStyle.DOCKED.value)),
             illustCompactCard = kv.decodeBool(KEY_ILLUST_COMPACT_CARD.name, false),
-            appFontScale = kv.decodeFloat(KEY_APP_FONT_SCALE.name, 1f),
+            appFontScale = AppFontScale.display(kv.decodeFloat(KEY_APP_FONT_SCALE.name, 1f)),
             appFontFollowsSystem = kv.decodeBool(KEY_APP_FONT_FOLLOW_SYSTEM.name, true),
             appLockEnabled = kv.decodeBool(KEY_APP_LOCK_ENABLED.name, false),
             privacyScreenEnabled = kv.decodeBool(KEY_PRIVACY_SCREEN_ENABLED.name, false),
@@ -117,7 +118,7 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
     }
     val prefs = runBlocking { context.dataStore.data.first() }
     val snapshot = StartupPrefs(
-        appLanguage = prefs[KEY_APP_LANGUAGE] ?: AppLanguage.SYSTEM,
+        appLanguage = AppLanguage.from(prefs[KEY_APP_LANGUAGE]),
         disclaimerAcceptedVersion = prefs[KEY_DISCLAIMER_ACCEPTED_VERSION] ?: 0,
         appearanceSetupComplete = prefs[KEY_APPEARANCE_SETUP_COMPLETE],
         onboardingComplete = prefs[KEY_ONBOARDING_COMPLETE] ?: false,
@@ -126,7 +127,7 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
         colorStyleEnabled = prefs[KEY_COLOR_STYLE] ?: false,
         bottomNavBarStyle = BottomNavBarStyle.from(prefs[KEY_BOTTOM_NAV_BAR_STYLE] ?: BottomNavBarStyle.DOCKED.value),
         illustCompactCard = prefs[KEY_ILLUST_COMPACT_CARD] ?: false,
-        appFontScale = prefs[KEY_APP_FONT_SCALE] ?: 1f,
+        appFontScale = AppFontScale.display(prefs[KEY_APP_FONT_SCALE] ?: 1f),
         appFontFollowsSystem = prefs.appFontFollowsSystem(),
         appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false,
         privacyScreenEnabled = prefs[KEY_PRIVACY_SCREEN_ENABLED] ?: false,
@@ -140,7 +141,7 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
 fun readAppLanguageSync(context: Context): String {
     val kv = openStartupMmkv(context)
     if (kv != null && kv.decodeBool(MK_MIGRATED, false)) {
-        return kv.decodeString(KEY_APP_LANGUAGE.name, AppLanguage.SYSTEM) ?: AppLanguage.SYSTEM
+        return AppLanguage.from(kv.decodeString(KEY_APP_LANGUAGE.name, AppLanguage.SYSTEM))
     }
     return readStartupPrefsSync(context).appLanguage
 }

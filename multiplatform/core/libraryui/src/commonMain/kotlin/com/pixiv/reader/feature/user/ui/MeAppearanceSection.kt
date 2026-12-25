@@ -18,8 +18,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import com.pixiv.reader.core.common.config.AppFontScale
 import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.ThemeMode
@@ -63,13 +63,8 @@ fun MeAppearanceSection(
     onSetAppLanguage: (String, () -> Unit) -> Unit,
     onLanguageApplied: () -> Unit,
     onOpenAppearanceSetup: (() -> Unit)? = {},
-    migrateFontScale: Boolean = true,
 ) {
-    val selectedFontScale = snapAppearanceFontScale(fontScale)
-    // 将旧版滑块写入的档间值迁到最近的档位，使预览与实际字号一致。
-    LaunchedEffect(fontScale, selectedFontScale, fontFollowsSystem) {
-        if (migrateFontScale && !fontFollowsSystem && fontScale != selectedFontScale) onSetFontScale(selectedFontScale)
-    }
+    val displayedFontScale = AppFontScale.display(fontScale)
 
     Column(modifier = Modifier.fillMaxWidth()) {
         SectionTitle(
@@ -197,14 +192,14 @@ fun MeAppearanceSection(
                     accent = SettingAccentBlue,
                     trailing = {
                         Text(
-                            text = "${(selectedFontScale * 100).roundToInt()}%",
+                            text = "${(displayedFontScale * 100).roundToInt()}%",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     },
                 )
                 Slider(
-                    value = selectedFontScale,
+                    value = snapAppearanceFontScale(displayedFontScale),
                     onValueChange = { onSetFontScale(snapAppearanceFontScale(it)) },
                     valueRange = 0.8f..1.3f,
                     steps = 4,

@@ -6,6 +6,7 @@ import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ReaderTypography
 import com.pixiv.reader.core.common.config.ThumbImageQuality
+import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.download.DownloadTarget
 import com.pixiv.reader.core.common.download.DownloadRow
@@ -162,6 +163,7 @@ data class Preferences(
     val effectiveDualMode get() = readerDualMode ?: if (dualPage) 3 else 0
     val effectivePortraitColumns get() = portraitColumns ?: columns
     val useSystemFontScale get() = fontFollowsSystem ?: (scale == 1f)
+    val themeMode get() = ThemeMode.fromName(theme)
     val detailQuality get() = when {
         originalQuality -> DetailImageQuality.ORIGINAL
         originalWifiOnly -> DetailImageQuality.ORIGINAL_WIFI

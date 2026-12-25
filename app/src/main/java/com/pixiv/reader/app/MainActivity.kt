@@ -88,7 +88,7 @@ import com.pixiv.reader.core.common.security.DeviceAuthSupport
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
-import com.pixiv.reader.core.common.config.ThemeMode
+import com.pixiv.reader.core.common.config.AppFontScale
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.localeFor
 import com.pixiv.reader.core.common.config.pixivLanguageCode
@@ -293,7 +293,7 @@ class MainActivity : ComponentActivity() {
             }
             fun showTour(tour: Tour) = seenTours?.let { tour.visible(it, isLoggedIn) } == true
             val fontScale by userPreferences.appFontScaleOverride.collectAsStateWithLifecycle(
-                initialValue = startupPrefs.appFontScale.takeUnless { startupPrefs.appFontFollowsSystem },
+                initialValue = AppFontScale.overrideOrNull(startupPrefs.appFontScale, startupPrefs.appFontFollowsSystem),
             )
             val themeMode by userPreferences.themeMode.collectAsStateWithLifecycle(
                 initialValue = startupPrefs.themeMode,
@@ -322,12 +322,7 @@ class MainActivity : ComponentActivity() {
             }
             val isOnline by networkMonitor.isOnline.collectAsStateWithLifecycle(initialValue = true)
             val isUnmetered by networkMonitor.isUnmetered.collectAsStateWithLifecycle(initialValue = false)
-            val isSystemDark = isSystemInDarkTheme()
-            val isDark = when (themeMode) {
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-                else -> isSystemDark
-            }
+            val isDark = themeMode.isDark(isSystemInDarkTheme())
             val notificationHostState = androidx.compose.runtime.key(generation) { rememberNotificationHostState() }
             val updateRelease = remember { mutableStateOf<AppRelease?>(null) }
             val context = LocalContext.current

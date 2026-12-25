@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
+import com.pixiv.reader.core.common.config.AppFontScale
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
@@ -65,11 +66,8 @@ fun ReaderApp(
 ) {
     val session by services.accounts.state.collectAsState()
     val prefs by services.library.preferences.collectAsState()
-    val dark = when (prefs.theme) {
-        "light" -> false
-        "dark" -> true
-        else -> systemDark
-    }
+    val dark = prefs.themeMode.isDark(systemDark)
+    val fontScale = AppFontScale.overrideOrNull(prefs.scale, prefs.useSystemFontScale)
     val density = LocalDensity.current
     val notices = key(session.generation) { rememberNotificationHostState() }
     val messages = rememberCoroutineScope()
@@ -79,7 +77,7 @@ fun ReaderApp(
             LocalColorStyleEnabled provides prefs.colorful,
             LocalArtwork provides services.artwork,
             LocalBottomNavBarStyle provides BottomNavBarStyle.from(prefs.bottomNavBarStyle),
-            LocalDensity provides Density(density.density, if (prefs.useSystemFontScale) density.fontScale else prefs.scale),
+            LocalDensity provides (if (fontScale == null) density else Density(density.density, fontScale)),
         ) {
             Surface(Modifier.fillMaxSize()) {
                 val accepted by services.consent.accepted.collectAsState()

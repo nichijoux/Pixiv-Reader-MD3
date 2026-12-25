@@ -114,7 +114,6 @@ fun SettingsScreen(
                 },
                 onLanguageApplied = {},
                 onOpenAppearanceSetup = { appearanceWizard = true },
-                migrateFontScale = false,
             )
             MeSettingsCategory.BROWSE -> MeBrowseSection(
                 novelDefaultTab = NovelDefaultTab.from(saved.novelDefaultTab),

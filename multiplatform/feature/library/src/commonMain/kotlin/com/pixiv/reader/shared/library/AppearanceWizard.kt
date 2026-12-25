@@ -2,7 +2,6 @@ package com.pixiv.reader.shared.library
 
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
-import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupDraft
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupMode
 import com.pixiv.reader.feature.onboarding.ui.DesktopAppearance
@@ -14,12 +13,6 @@ import com.pixiv.reader.shared.resources.Res
 import com.pixiv.reader.shared.resources.appearance_setup_save_failed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-
-internal val ThemeMode.preferenceName get() = when (this) {
-    ThemeMode.LIGHT -> "light"
-    ThemeMode.DARK -> "dark"
-    ThemeMode.FOLLOW_SYSTEM -> "system"
-}
 
 @Composable
 fun FirstAppearance(library: Library, saved: Preferences) {

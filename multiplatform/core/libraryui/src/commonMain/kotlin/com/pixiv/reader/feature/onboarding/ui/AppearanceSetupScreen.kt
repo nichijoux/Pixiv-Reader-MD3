@@ -290,12 +290,7 @@ fun AppearanceSetupScreen(
         draft = transform(draft)
     }
 
-    val systemDark = isSystemInDarkTheme()
-    val draftIsDark = when (draft.themeMode) {
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-        else -> systemDark
-    }
+    val draftIsDark = draft.themeMode.isDark(isSystemInDarkTheme())
     val showDynamicColorOption = host.window().dynamicColor
     val steps = remember(showDynamicColorOption, mode) {
         appearanceSetupSteps(showDynamicColorOption, mode)

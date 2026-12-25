@@ -8,12 +8,6 @@ import com.pixiv.reader.shared.design.LocalApp
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-internal val Preferences.themeMode get() = when (theme) {
-    "light" -> ThemeMode.LIGHT
-    "dark" -> ThemeMode.DARK
-    else -> ThemeMode.FOLLOW_SYSTEM
-}
-
 @Composable
 internal fun categorySummary(category: MeSettingsCategory, prefs: Preferences): String = when (category) {
     MeSettingsCategory.APPEARANCE -> appearanceSummary(prefs.themeMode, prefs.language)

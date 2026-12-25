@@ -5,6 +5,7 @@ import com.google.gson.JsonParser
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.MetaPage
 import com.pixiv.reader.core.common.config.DetailImageQuality
+import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.model.BackupCard
 import com.pixiv.reader.core.common.model.BackupHistoryItem
 import com.pixiv.reader.core.common.model.BackupReadLaterItem
@@ -41,7 +42,6 @@ internal data class Transfer(
 
 /** 只映射 Android v1 可携带字段，绝不直接导出偏好表、下载文件和本地阅读路径。 */
 internal class DesktopBackup(private val gson: Gson) {
-    private val themes = listOf("system", "light", "dark")
 
     fun encode(db: Connection, settings: Preferences, saved: List<SavedSearch>): String {
         val history = mutableListOf<BackupHistoryItem>()
@@ -72,7 +72,7 @@ internal class DesktopBackup(private val gson: Gson) {
         }
         val prefs = with(settings) {
             PreferencesBackupSnapshot(
-                themeMode = themes.indexOf(theme), appLanguage = language, colorStyleEnabled = colorful,
+                themeMode = themeMode.value, appLanguage = language, colorStyleEnabled = colorful,
                 savedSearchesJson = saved.takeIf { it.isNotEmpty() }?.let { gson.toJson(it) },
                 appFontScale = importedScale ?: scale, appFontFollowsSystem = useSystemFontScale,
                 bottomNavBarStyle = bottomNavBarStyle, hideR18 = hideAdult, hideAi = hideAi,
@@ -127,7 +127,8 @@ internal class DesktopBackup(private val gson: Gson) {
     }
 
     private fun Preferences.merge(p: PreferencesBackupSnapshot): Preferences = copy(
-        theme = p.themeMode?.let(themes::getOrNull) ?: theme, language = p.appLanguage ?: language,
+        theme = ThemeMode.entries.firstOrNull { it.value == p.themeMode }?.preferenceName ?: theme,
+        language = p.appLanguage ?: language,
         colorful = p.colorStyleEnabled ?: colorful, scale = p.appFontScale ?: scale,
         importedScale = p.appFontScale ?: importedScale,
         importedReaderSize = p.readerFontSize ?: importedReaderSize,

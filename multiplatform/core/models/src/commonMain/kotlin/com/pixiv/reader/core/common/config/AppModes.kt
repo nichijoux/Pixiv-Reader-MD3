@@ -2,14 +2,32 @@ package com.pixiv.reader.core.common.config
 
 // 各枚举的 value 即 DataStore 持久化的裸 int，勿改既有编号；非法值经 from() 回退默认。
 
-enum class ThemeMode(val value: Int) {
-    FOLLOW_SYSTEM(0),
-    LIGHT(1),
-    DARK(2);
+enum class ThemeMode(val value: Int, val preferenceName: String) {
+    FOLLOW_SYSTEM(0, "system"),
+    LIGHT(1, "light"),
+    DARK(2, "dark");
+
+    fun isDark(systemDark: Boolean) = when (this) {
+        FOLLOW_SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
 
     companion object {
+        fun fromName(name: String?): ThemeMode = entries.firstOrNull { it.preferenceName == name } ?: FOLLOW_SYSTEM
         fun from(value: Int): ThemeMode = entries.firstOrNull { it.value == value } ?: FOLLOW_SYSTEM
     }
+}
+
+object AppFontScale {
+    val portable = .5f..2f
+
+    fun display(value: Float, minimum: Float = portable.start): Float =
+        if (value.isFinite()) value.coerceIn(minimum, portable.endInclusive) else 1f
+
+    // 系统字体保留平台的实时缩放，手动字号只限幅显示，不回写导入值。
+    fun overrideOrNull(value: Float, followsSystem: Boolean): Float? =
+        if (followsSystem) null else display(value)
 }
 
 enum class ViewerOrientation(val value: Int) {

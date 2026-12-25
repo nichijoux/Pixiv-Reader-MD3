@@ -2,6 +2,8 @@ package com.pixiv.reader.desktop.data
 
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.pixiv.reader.core.common.config.AppFontScale
+import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.ReaderTypography
@@ -95,7 +97,7 @@ private fun documentModified(source: String): Long? = try {
     null
 }
 
-private fun Float.desktopScale() = if (isFinite()) coerceIn(.75f, 2f) else 1f
+private fun Float.desktopScale() = AppFontScale.display(this, minimum = .75f)
 private fun Float.desktopLineSpacing() = ReaderTypography.lineSpacing(this)
 private fun Int.desktopReaderSize() = coerceIn(ReaderTypography.sizes)
 
@@ -108,8 +110,8 @@ private inline fun Float?.keepOriginal(
 
 internal fun Preferences.normalized() = copy(
     seenTours = seenTours.orEmpty(),
-    language = language.takeIf { it in listOf("system", "zh", "zh-TW", "en", "ja") } ?: "system",
-    theme = theme.takeIf { it in listOf("light", "dark") } ?: "system",
+    language = AppLanguage.from(language),
+    theme = themeMode.preferenceName,
     columns = columns.takeIf { it in 2..6 } ?: 0,
     portraitColumns = portraitColumns?.let { if (it in 2..6) it else 0 },
     bottomNavBarStyle = bottomNavBarStyle.takeIf { it in 0..1 } ?: 0,

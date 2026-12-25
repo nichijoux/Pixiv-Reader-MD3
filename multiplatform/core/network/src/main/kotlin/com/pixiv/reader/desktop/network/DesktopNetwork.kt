@@ -17,6 +17,7 @@ import com.pixiv.api.network.PixivClient
 import com.pixiv.api.network.PixivClientBundle
 import com.pixiv.api.network.PixivWebApi
 import com.pixiv.api.network.PixivLang
+import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.api.network.PixivNetwork
 import com.pixiv.reader.core.data.SeriesDetailCache
 import com.pixiv.reader.shared.Accounts
@@ -125,13 +126,8 @@ class DesktopNetwork internal constructor(
     @Synchronized override fun applyNetwork(preferences: Preferences, generation: Long) {
         if (generation != session.snapshot().generation) return
         val next = configuration(preferences)
-        PixivLang.code = when (preferences.language) {
-            "zh" -> "zh-CN"
-            "zh-TW" -> "zh-TW"
-            "ja" -> "ja"
-            "en" -> "en"
-            else -> systemLanguage
-        }
+        val language = AppLanguage.from(preferences.language)
+        PixivLang.code = AppLanguage.requestCode(if (language == AppLanguage.SYSTEM) systemLanguage else language)
         if (next != network) {
             network = next
             publish()

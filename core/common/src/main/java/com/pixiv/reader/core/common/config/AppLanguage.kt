@@ -12,12 +12,4 @@ fun localeFor(appLanguage: String): Locale? = when (appLanguage) {
 }
 
 /** 映射为 pixiv 接口的 accept-language / lang 值，未匹配回退 en。 */
-fun pixivLanguageCode(locale: Locale): String = when {
-    locale.language.equals("zh", ignoreCase = true) && (
-        locale.script.equals("Hant", ignoreCase = true) ||
-            locale.country.uppercase(Locale.ROOT) in setOf("TW", "HK", "MO")
-        ) -> "zh-TW"
-    locale.language.equals("zh", ignoreCase = true) -> "zh-CN"
-    locale.language.equals("ja", ignoreCase = true) -> "ja"
-    else -> "en"
-}
+fun pixivLanguageCode(locale: Locale): String = AppLanguage.requestCode(locale.toLanguageTag())
