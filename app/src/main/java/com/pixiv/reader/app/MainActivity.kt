@@ -855,8 +855,7 @@ class MainActivity : ComponentActivity() {
             }
             "pixiv" -> {
                 if (uri.host == "account" && uri.path == "/login") {
-                    // OAuth 库可能只校验 scheme，先按 host/path 区分登录回调 pixiv://account/login 与作品深链
-                    if (sessionRepository.isOAuthCallback(uri)) sessionRepository.onOAuthCallback(uri)
+                    sessionRepository.onOAuthCallback(uri)
                 } else if (uri.host in setOf(
                     "illust", "novel", "series", "manga_series", "tag", "reader", "user",
                     "downloads", "reverse_search", "discover", "illust_ranking", "bookmarks", "read_later",

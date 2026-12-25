@@ -146,20 +146,20 @@ class MeViewModel @Inject constructor(
         }
         viewModelScope.launch {
             sendMessage(UiMessage(R.string.me_web_sso_hint))
-            openBrowser(sessionRepository.webLoginUrl())
+            if (!openBrowser(sessionRepository.webLoginUrl())) sessionRepository.cancelLogin()
         }
     }
 
-    private fun openBrowser(url: String) {
+    private fun openBrowser(url: String): Boolean {
         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).apply {
             addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { appContext.startActivity(intent) }
+        return runCatching { appContext.startActivity(intent) }
             .onFailure {
                 viewModelScope.launch {
                     sendMessage(UiMessage(R.string.me_web_open_failed))
                 }
-            }
+            }.isSuccess
     }
 
     val versionName: String = runCatching {

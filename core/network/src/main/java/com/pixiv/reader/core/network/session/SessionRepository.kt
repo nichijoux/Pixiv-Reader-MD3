@@ -17,7 +17,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -28,10 +33,6 @@ data class SessionInvalidationEvent(
     val explicitLogout: Boolean,
 )
 
-/**
- * 会话仓库：登录态可观察化 + OAuth 回调桥接。
- * [pendingOAuthUri] 由 MainActivity 写入，Auth 页 VM 消费后调 [processLogin] 换 token。
- */
 @Singleton
 class SessionRepository @Inject constructor(
     private val repository: PixivRepository,
@@ -71,70 +72,70 @@ class SessionRepository @Inject constructor(
         }
     }
 
-    private val _pendingOAuthUri = MutableStateFlow<Uri?>(null)
-    val pendingOAuthUri: StateFlow<Uri?> = _pendingOAuthUri.asStateFlow()
-
+    private val pending = MutableStateFlow<LoginReply?>(null)
+    val loginCallbacks: Flow<Unit> = pending.filterNotNull().map { }
+    private val verifier get() = repository.verifierStore
     val session: SessionManager get() = pixivApi.session
+    val currentUser: AccountResponse? get() = session.currentUser
 
-    val currentUser: AccountResponse? get() = pixivApi.session.currentUser
-
-    private var webOnly = false
-
-    fun buildLoginUrl(): String {
-        webOnly = false
-        return pixivApi.oauth.startLoginUrl()
-    }
-
-    fun buildProvisionalAccountUrl(): String {
-        webOnly = false
-        return pixivApi.oauth.startProvisionalAccountUrl()
-    }
-
-    fun isOAuthCallback(uri: Uri): Boolean = pixivApi.oauth.isOAuthCallback(uri)
-
-    fun onOAuthCallback(uri: Uri) {
-        // 生态入口的 SSO 回调不能留给之后打开的添加账号页消费。
-        if (!webOnly) _pendingOAuthUri.value = uri
-        webOnly = false
-        markWebSsoCompleted()
-    }
-
-    fun clearPendingCallback() {
-        _pendingOAuthUri.value = null
-    }
-
-    /**
-     * 浏览器 SSO 完成标记（会话级）：生态入口首次点击先经系统浏览器完成 pixiv 网页登录，
-     * 回调唤起本 app 时置位；单例跨线程读写，用 @Volatile 保证可见性。
-     */
     @Volatile
     var webSsoCompleted: Boolean = false
         private set
 
-    fun webLoginUrl(): String {
-        webOnly = true
-        return pixivApi.oauth.startLoginUrl()
+    fun buildLoginUrl() = beginLogin { pixivApi.oauth.startLoginUrl() }
+
+    fun buildProvisionalAccountUrl() = beginLogin { pixivApi.oauth.startProvisionalAccountUrl() }
+
+    fun webLoginUrl() = beginLogin(webOnly = true) { pixivApi.oauth.startLoginUrl() }
+
+    private fun beginLogin(webOnly: Boolean = false, build: () -> String): String {
+        pending.value = null
+        return verifier.start(session.loggedInUid, webOnly, build)
     }
 
-    fun markWebSsoCompleted() {
-        webSsoCompleted = true
-    }
-
-    suspend fun processLogin(uri: Uri): PixivAuthResult {
-        val result = pixivApi.oauth.handleCallback(uri)
-        _pendingOAuthUri.value = null
-        return finishLogin(result)
-    }
-
-    suspend fun loginWithRefreshToken(token: String): PixivAuthResult =
-        finishLogin(pixivApi.oauth.loginWithRefreshToken(token))
-
-    private fun finishLogin(result: PixivAuthResult): PixivAuthResult {
-        if (result is PixivAuthResult.Success) {
-            session.saveSession(result.account)
-            publishAccount()
+    fun onOAuthCallback(uri: Uri) {
+        when (val reply = verifier.reply(session.loggedInUid, uri.toString())) {
+            null -> return
+            LoginReply.Web -> webSsoCompleted = true
+            else -> pending.value = reply
         }
-        return result
+    }
+
+    fun cancelLogin() {
+        verifier.clear()
+        pending.value = null
+    }
+
+    suspend fun processLogin(): PixivAuthResult? {
+        return when (val reply = pending.getAndUpdate { null }) {
+            null, LoginReply.Web -> null
+            LoginReply.Denied -> PixivAuthResult.Failure.Denied
+            LoginReply.Missing -> PixivAuthResult.Failure.MissingVerifier
+            LoginReply.Invalid -> PixivAuthResult.Failure.MissingCode
+            is LoginReply.Exchange -> login { it.oauth.exchangeCode(reply.code, reply.verifier) }.also {
+                if (it is PixivAuthResult.Success) webSsoCompleted = true
+            }
+        }
+    }
+
+    suspend fun loginWithRefreshToken(token: String): PixivAuthResult? {
+        cancelLogin()
+        return login { it.oauth.loginWithRefreshToken(token) }
+    }
+
+    private suspend fun login(exchange: suspend (PixivApi) -> PixivAuthResult): PixivAuthResult? {
+        val api = pixivApi
+        val generation = session.snapshot().generation
+        val result = exchange(api)
+        currentCoroutineContext().ensureActive()
+        return synchronized(repository) {
+            if (api !== pixivApi || generation != session.snapshot().generation) return null
+            if (result is PixivAuthResult.Success) {
+                session.saveSession(result.account)
+                publishAccount()
+            }
+            result
+        }
     }
 
     fun switchAccount(uid: Long) {
@@ -142,6 +143,7 @@ class SessionRepository @Inject constructor(
     }
 
     private fun publishAccount() {
+        cancelLogin()
         val previous = _activeUid.value
         if (previous > 0L && previous != session.loggedInUid) {
             clearSessionState()
@@ -178,7 +180,7 @@ class SessionRepository @Inject constructor(
     }
 
     private fun clearSessionState() {
-        _pendingOAuthUri.value = null
+        cancelLogin()
         webSsoCompleted = false
         favoriteActions.clearSessionOverrides()
         fanboxWebBridge.release()

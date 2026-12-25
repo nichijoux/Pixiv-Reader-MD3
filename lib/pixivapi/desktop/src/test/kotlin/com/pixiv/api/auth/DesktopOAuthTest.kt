@@ -17,6 +17,10 @@ import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentLinkedQueue
 
 class DesktopOAuthTest {
+    @Test fun refusesCodeAccompaniedByDenial() {
+        assertNull(DesktopOAuth.callbackCode("pixiv://account/login?code=fixture&error=access_denied"))
+    }
+
     @Test fun rejectsInvalidOrAmbiguousCallbacks() {
         val url = "pixiv://account/login?code=a%2Fb&via=browser"
         assertEquals("a/b", DesktopOAuth.callbackCode(url))

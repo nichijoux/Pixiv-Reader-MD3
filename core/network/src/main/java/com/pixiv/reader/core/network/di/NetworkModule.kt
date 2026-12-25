@@ -1,7 +1,6 @@
 package com.pixiv.reader.core.network.di
 
 import android.content.Context
-import ceui.pixiv.login.VerifierStore
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.api.auth.SessionStore
 import com.pixiv.api.auth.SimpleSessionManager
@@ -56,5 +55,5 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideVerifierStore(mmkv: MMKV): VerifierStore = MmkvVerifierStore(mmkv)
+    fun provideVerifierStore(mmkv: MMKV): MmkvVerifierStore = MmkvVerifierStore(mmkv)
 }

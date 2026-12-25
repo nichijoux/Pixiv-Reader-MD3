@@ -14,4 +14,6 @@
     <string name="auth_cancel">取消</string>
     <string name="auth_network">網路設定</string>
     <string name="auth_resume">以 %1$s（%2$s）登入</string>
+    <string name="auth_error_denied">登入授權未通過，請重新登入。</string>
+    <string name="auth_error_browser">無法開啟瀏覽器，請檢查系統設定。</string>
 </resources>

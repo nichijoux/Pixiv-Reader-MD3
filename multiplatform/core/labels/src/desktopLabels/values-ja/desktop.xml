@@ -1,7 +1,7 @@
 <resources>
     <string name="auth_desktop_browser">ブラウザを開けません。既定のブラウザ設定を確認してください。</string>
     <string name="auth_desktop_callback">有効な認証コードを取得できませんでした。再ログインしてブラウザからアプリに戻ってください。</string>
-    <string name="auth_desktop_denied">認証が拒否されました（403）。アカウントのお知らせとネットワーク設定を確認してください。</string>
+    <string name="auth_desktop_denied">認証が拒否されました。アカウントのお知らせとネットワーク設定を確認してください。</string>
     <string name="auth_desktop_dns">認証サーバーの名前解決に失敗しました。DNS またはプロキシを確認してください。</string>
     <string name="auth_desktop_network">認証の接続が切断されました。接続テストを実行してください。</string>
     <string name="auth_desktop_no_pending">ログインが期限切れ、処理済み、または未開始です。この画面からやり直してください。</string>

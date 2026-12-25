@@ -14,4 +14,6 @@
     <string name="auth_cancel">Cancel</string>
     <string name="auth_network">Network settings</string>
     <string name="auth_resume">Continue as %1$s (%2$s)</string>
+    <string name="auth_error_denied">Authorization was denied. Please sign in again.</string>
+    <string name="auth_error_browser">Could not open the browser. Check your system settings.</string>
 </resources>

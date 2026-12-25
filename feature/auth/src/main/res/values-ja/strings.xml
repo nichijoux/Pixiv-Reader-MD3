@@ -15,4 +15,6 @@
     <string name="auth_cancel">キャンセル</string>
     <string name="auth_network">ネットワーク設定</string>
     <string name="auth_resume">%1$s（%2$s）でログイン</string>
+    <string name="auth_error_denied">認証が拒否されました。もう一度ログインしてください。</string>
+    <string name="auth_error_browser">ブラウザを開けません。システム設定を確認してください。</string>
 </resources>

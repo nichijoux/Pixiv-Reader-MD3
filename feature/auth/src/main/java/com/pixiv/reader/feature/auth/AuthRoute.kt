@@ -20,7 +20,9 @@ fun AuthRoute(
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
-                is AuthEvent.OpenLoginPage -> openLoginCustomTab(context, event.url)
+                is AuthEvent.OpenLoginPage -> if (!openLoginCustomTab(context, event.url)) {
+                    viewModel.browserUnavailable()
+                }
                 AuthEvent.LoginSuccess -> onClose?.invoke()
             }
         }

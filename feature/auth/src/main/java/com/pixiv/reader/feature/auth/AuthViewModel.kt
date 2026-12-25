@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.auth
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.auth.PixivAuthResult
@@ -28,10 +27,6 @@ sealed interface AuthEvent {
     data object LoginSuccess : AuthEvent
 }
 
-/**
- * OAuth 授权码模式（PKCE）。监听 SessionRepository.pendingOAuthUri（冷启动 / onNewIntent 均触发），
- * 授权码单次去重，成功后发 LoginSuccess 由导航切换。
- */
 @HiltViewModel
 class AuthViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
@@ -58,13 +53,11 @@ class AuthViewModel @Inject constructor(
     private val _events = Channel<AuthEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
-    /** code 单次性去重：防旋转/重复回调二次提交。 */
-    private var processedCode: String? = null
-
     init {
         viewModelScope.launch {
-            sessionRepository.pendingOAuthUri.collect { uri ->
-                if (uri != null) processCallback(uri)
+            sessionRepository.loginCallbacks.collect {
+                _uiState.value = AuthUiState.Loading
+                handleResult(sessionRepository.processLogin(), tokenLogin = false)
             }
         }
     }
@@ -89,24 +82,16 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    private suspend fun processCallback(uri: Uri) {
-        if (_uiState.value is AuthUiState.Loading) {
-            sessionRepository.clearPendingCallback()
-            return
-        }
-        val code = uri.getQueryParameter("code").orEmpty()
-        if (code.isEmpty() || code == processedCode) {
-            sessionRepository.clearPendingCallback()
-            return
-        }
-        processedCode = code
-
-        _uiState.value = AuthUiState.Loading
-        handleResult(sessionRepository.processLogin(uri), tokenLogin = false)
+    fun browserUnavailable() {
+        sessionRepository.cancelLogin()
+        _uiState.value = AuthUiState.Error(UiMessage(R.string.auth_error_browser))
     }
 
-    private suspend fun handleResult(result: PixivAuthResult, tokenLogin: Boolean) {
+    private suspend fun handleResult(result: PixivAuthResult?, tokenLogin: Boolean) {
         when (result) {
+            null -> _uiState.value = AuthUiState.Idle
+            PixivAuthResult.Failure.Denied ->
+                _uiState.value = AuthUiState.Error(UiMessage(R.string.auth_error_denied))
             is PixivAuthResult.Success -> {
                 _uiState.value = AuthUiState.Idle
                 if (initialUid == sessionRepository.activeUid.value) _events.send(AuthEvent.LoginSuccess)

@@ -1,7 +1,7 @@
 <resources>
     <string name="auth_desktop_browser">無法開啟系統瀏覽器，請檢查預設瀏覽器設定。</string>
     <string name="auth_desktop_callback">未收到有效授權碼。請重新登入，並允許瀏覽器返回應用程式。</string>
-    <string name="auth_desktop_denied">Pixiv 拒絕了授權要求（403），請檢查帳號通知與網路設定。</string>
+    <string name="auth_desktop_denied">Pixiv 拒絕了授權要求，請檢查帳號通知與網路設定。</string>
     <string name="auth_desktop_dns">無法解析授權伺服器位址，請檢查 DNS 或代理設定。</string>
     <string name="auth_desktop_network">授權連線中斷，請在網路設定中測試連線。</string>
     <string name="auth_desktop_no_pending">這次登入已過期、已處理或尚未開始。請在此視窗重新登入。</string>

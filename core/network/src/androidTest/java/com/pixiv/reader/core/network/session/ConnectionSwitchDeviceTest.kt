@@ -36,6 +36,53 @@ class ConnectionSwitchDeviceTest {
         }
     }
 
+    @Test fun browserLoginRegistrationAndWebOnlyRemainSeparateAcrossRestart() {
+        MMKV.initialize(InstrumentationRegistry.getInstrumentation().targetContext)
+        val id = "login-test-${UUID.randomUUID()}"
+        val storage = MMKV.mmkvWithID(id)
+        var clock = 5000L
+        try {
+            fun reopen() = MmkvVerifierStore(storage) { clock }
+            val session = NetworkModule.provideSessionManager(NetworkModule.provideSessionStore(storage))
+            val attempts = reopen()
+            val oauth = PixivRepository(session, attempts, SessionEvents(), storage).pixivApi.oauth
+            val uri = "pixiv://account/login?code=sample%2Fcode%2B"
+            val url = attempts.start(0, false, oauth::startLoginUrl)
+            assertEquals(true, url.contains("code_challenge="))
+            assertEquals(null, reopen().reply(0, "$uri&%63ode=repeat"))
+            val result = reopen().reply(0, uri) as LoginReply.Exchange
+            assertEquals("sample/code+", result.code)
+            assertEquals(null, reopen().reply(0, uri))
+            attempts.start(0, false, oauth::startProvisionalAccountUrl)
+            assertEquals(LoginReply.Denied, reopen().reply(0, "pixiv://account/login?error=access_denied"))
+            attempts.start(41, true, oauth::startLoginUrl)
+            assertEquals(LoginReply.Web, reopen().reply(41, uri))
+            attempts.start(41, true, oauth::startLoginUrl)
+            assertEquals(null, reopen().reply(82, uri))
+            assertEquals(null, reopen().reply(41, uri))
+            attempts.start(0, false, oauth::startLoginUrl)
+            clock += 600_001
+            assertEquals(LoginReply.Missing, reopen().reply(0, uri))
+            assertEquals(null, reopen().load())
+        } finally {
+            storage.close()
+            MMKV.removeStorage(id)
+        }
+    }
+
+    @Test fun unknownAgeMustNotAuthorizeAfterRestart() {
+        MMKV.initialize(InstrumentationRegistry.getInstrumentation().targetContext)
+        val id = "expired-test-${UUID.randomUUID()}"
+        val storage = MMKV.mmkvWithID(id)
+        try {
+            storage.encode("pkce_verifier", "obsolete")
+            assertEquals(null, MmkvVerifierStore(storage).load())
+        } finally {
+            storage.close()
+            MMKV.removeStorage(id)
+        }
+    }
+
     @Test fun switchRebuildsClientsWithoutReplacingTheSession() {
         MMKV.initialize(InstrumentationRegistry.getInstrumentation().targetContext)
         val id = "network-test-${UUID.randomUUID()}"

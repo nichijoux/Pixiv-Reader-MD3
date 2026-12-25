@@ -2,7 +2,6 @@ package com.pixiv.reader.core.network.session
 
 import com.pixiv.reader.core.common.media.ImageRequests
 import com.pixiv.reader.core.interaction.InteractionVersion
-import ceui.pixiv.login.VerifierStore
 import com.google.gson.Gson
 import com.pixiv.api.PixivApi
 import com.pixiv.api.auth.SessionManager
@@ -24,7 +23,7 @@ import okhttp3.OkHttpClient
 @Singleton
 class PixivRepository @Inject constructor(
     private val session: SessionManager,
-    private val verifierStore: VerifierStore,
+    internal val verifierStore: MmkvVerifierStore,
     private val sessionEvents: SessionEvents,
     private val mmkv: MMKV,
 ) {

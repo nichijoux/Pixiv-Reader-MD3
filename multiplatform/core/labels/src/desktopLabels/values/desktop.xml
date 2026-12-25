@@ -1,7 +1,7 @@
 <resources>
     <string name="auth_desktop_browser">无法打开系统浏览器，请检查默认浏览器设置。</string>
     <string name="auth_desktop_callback">没有收到有效的授权码。请重新登录，并允许浏览器返回应用。</string>
-    <string name="auth_desktop_denied">Pixiv 拒绝了授权请求（403），请检查账号提示和网络设置。</string>
+    <string name="auth_desktop_denied">Pixiv 拒绝了授权请求，请检查账号提示和网络设置。</string>
     <string name="auth_desktop_dns">无法解析授权服务器地址，请检查 DNS 或代理配置。</string>
     <string name="auth_desktop_network">授权连接中断，请在网络设置中测试连接。</string>
     <string name="auth_desktop_no_pending">本次登录已过期、已处理或尚未发起。请在此窗口重新登录。</string>

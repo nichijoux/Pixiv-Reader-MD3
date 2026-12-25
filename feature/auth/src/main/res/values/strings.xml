@@ -14,4 +14,6 @@
     <string name="auth_cancel">取消</string>
     <string name="auth_network">网络设置</string>
     <string name="auth_resume">以 %1$s（%2$s）登录</string>
+    <string name="auth_error_denied">登录授权未通过，请重新登录。</string>
+    <string name="auth_error_browser">无法打开浏览器，请检查系统设置。</string>
 </resources>

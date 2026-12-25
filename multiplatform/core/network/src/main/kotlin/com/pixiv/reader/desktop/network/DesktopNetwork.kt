@@ -24,6 +24,7 @@ import com.pixiv.reader.shared.Identity
 import com.pixiv.reader.shared.MediaSource
 import com.pixiv.reader.shared.Preferences
 import com.pixiv.reader.core.network.session.NetworkSettings
+import com.pixiv.reader.core.network.session.LoginReply
 import com.pixiv.reader.shared.SessionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -184,26 +185,35 @@ class DesktopNetwork internal constructor(
             sessions.value = current()
         }
         try {
+            currentCoroutineContext().ensureActive()
             openBrowser(attempt.url)
+            currentCoroutineContext().ensureActive()
         } catch (e: CancellationException) {
+            store.attempts.cancel()
             throw e
         } catch (_: Exception) {
-            store.begin(null)
+            store.attempts.cancel()
             throw SignInFailure(SignInProblem.BROWSER)
         }
     }
 
     override suspend fun completeAuthorization(callback: String) {
-        val code = DesktopOAuth.callbackCode(callback) ?: throw SignInFailure(SignInProblem.CALLBACK)
         login { auth ->
-            val verifier = store.consume() ?: throw SignInFailure(SignInProblem.NO_PENDING)
-            auth.complete(code, verifier)
+            when (val reply = store.attempts.reply(callback)) {
+                LoginReply.Invalid, LoginReply.Web -> throw SignInFailure(SignInProblem.CALLBACK)
+                LoginReply.Missing -> throw SignInFailure(SignInProblem.NO_PENDING)
+                LoginReply.Denied -> throw SignInFailure(SignInProblem.DENIED)
+                is LoginReply.Exchange -> auth.complete(reply.code, reply.verifier)
+            }
         }
     }
 
     override suspend fun loginWithToken(token: String) {
         require(token.isNotBlank())
-        login { auth -> auth.refresh(token) }
+        login { auth ->
+            store.attempts.cancel()
+            auth.refresh(token)
+        }
     }
 
     private suspend fun login(exchange: suspend (DesktopOAuth) -> AccountResponse) = withLogin { auth ->
@@ -222,7 +232,6 @@ class DesktopNetwork internal constructor(
         synchronized(this) {
             if (!auth.isCurrent()) throw SignInFailure(SignInProblem.SESSION)
             try {
-                store.begin(null)
                 session.saveSession(account)
                 publish()
             } catch (e: CancellationException) {
@@ -246,7 +255,7 @@ class DesktopNetwork internal constructor(
 
     override suspend fun activate(uid: Long) = mutateAccount {
         if (session.loggedInUid != uid) {
-            store.begin(null)
+            store.attempts.cancel()
             check(session.switchAccount(uid))
             publish()
         }

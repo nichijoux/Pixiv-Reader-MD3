@@ -27,6 +27,9 @@ class PixivOAuth(
         parseLogin(oauthClient.handleCallback(uri))
     }
 
+    suspend fun exchangeCode(code: String, verifier: String): PixivAuthResult =
+        parseLogin(oauthClient.exchangeCodeSuspend(code, verifier))
+
     suspend fun loginWithRefreshToken(token: String): PixivAuthResult =
         parseLogin(oauthClient.refreshTokenSuspend(token.trim()))
 
@@ -61,6 +64,7 @@ sealed interface PixivAuthResult {
     data class Success(val account: AccountResponse) : PixivAuthResult
 
     sealed interface Failure : PixivAuthResult {
+        data object Denied : Failure
         data object MissingCode : Failure
         data object MissingVerifier : Failure
         data class ServerRejected(

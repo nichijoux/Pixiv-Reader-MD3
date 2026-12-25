@@ -1,7 +1,7 @@
 <resources>
     <string name="auth_desktop_browser">Could not open the system browser. Check your default browser settings.</string>
     <string name="auth_desktop_callback">The callback has no valid authorization code. Sign in again and let the browser open this app.</string>
-    <string name="auth_desktop_denied">Pixiv denied the request (403). Check your account notices and network settings.</string>
+    <string name="auth_desktop_denied">Pixiv denied the request. Check your account notices and network settings.</string>
     <string name="auth_desktop_dns">Cannot resolve the sign-in server. Check DNS or proxy settings.</string>
     <string name="auth_desktop_network">The authorization connection was interrupted. Run the network test.</string>
     <string name="auth_desktop_no_pending">This sign-in expired, was already used, or was never started. Start again in this window.</string>

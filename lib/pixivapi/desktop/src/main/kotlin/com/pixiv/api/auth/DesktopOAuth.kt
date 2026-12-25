@@ -14,8 +14,6 @@ import com.pixiv.api.network.PixivClient
 import com.pixiv.api.network.PixivNetwork
 import okhttp3.OkHttpClient
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import java.net.URI
-import java.net.URLDecoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -119,19 +117,6 @@ class DesktopOAuth(private val client: PixivOAuthClient) {
             override fun clear() = Unit
         }
 
-        fun callbackCode(value: String): String? {
-            if (value.length !in 1..8192) return null
-            return runCatching {
-                val uri = URI(value)
-                if (uri.scheme != "pixiv" || uri.rawAuthority != "account" || uri.rawPath != "/login" ||
-                    uri.rawFragment != null) return null
-                val params = uri.rawQuery?.split('&') ?: return null
-                val field = params.singleOrNull {
-                    URLDecoder.decode(it.substringBefore('='), Charsets.UTF_8) == "code"
-                } ?: return null
-                URLDecoder.decode(field.substringAfter('=', ""), Charsets.UTF_8)
-                    .takeIf { it.isNotBlank() && it.none { ch -> ch.isISOControl() || ch.isWhitespace() } }
-            }.getOrNull()
-        }
+        fun callbackCode(value: String): String? = OAuthCallback.parse(value)?.code
     }
 }

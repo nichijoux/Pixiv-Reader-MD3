@@ -273,6 +273,37 @@ class DesktopNetworkTest {
         assertNull(AccountStore(vault, invalid).loadAccount())
     }
 
+    @Test fun cancellingBrowserDoesNotLeaveAnAttemptForTheNextLogin() = runBlocking {
+        val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("invalid"))
+        val network = DesktopNetwork(store) { throw kotlinx.coroutines.CancellationException("cancelled") }
+        try {
+            assertTrue(runCatching { network.authorize(create = true) }.exceptionOrNull() is
+                kotlinx.coroutines.CancellationException)
+            assertTrue(store.consume() == null)
+        } finally {
+            network.connection.value.close()
+        }
+    }
+
+    @Test fun denialConsumesOnlyThePendingAttemptWithoutChangingTheAccount() = runBlocking {
+        val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("invalid"))
+        store.saveAccount(account(41))
+        val network = DesktopNetwork(store) {}
+        try {
+            network.authorize()
+            val initial = network.state.value
+            suspend fun denied() = runCatching {
+                network.completeAuthorization("pixiv://account/login?error=access_denied")
+            }.exceptionOrNull() as? SignInFailure
+            assertEquals(SignInProblem.DENIED, denied()?.problem)
+            assertEquals(SignInProblem.NO_PENDING, denied()?.problem)
+            assertNull(store.consume())
+            assertEquals(initial, network.state.value)
+        } finally {
+            network.connection.value.close()
+        }
+    }
+
     @Test fun failedBrowserStartAndUnsolicitedCallbacksDoNotTouchTheSession() = runBlocking {
         val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("invalid"))
         store.saveAccount(account(18))

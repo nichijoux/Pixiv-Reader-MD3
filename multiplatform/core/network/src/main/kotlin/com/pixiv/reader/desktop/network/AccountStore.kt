@@ -2,11 +2,11 @@ package com.pixiv.reader.desktop.network
 
 import com.google.gson.Gson
 import com.pixiv.api.auth.SessionStore
+import com.pixiv.reader.core.network.session.LoginAttempts
+import com.pixiv.reader.core.network.session.PendingLogin
 import com.pixiv.api.model.AccountResponse
 import java.nio.file.Files
 import java.nio.file.Path
-
-internal class PendingLogin(val verifier: String, val issued: Long)
 
 /** 一个原子快照保存账号和未完成的登录。普通偏好、备份和下载表都不接触登录信息。 */
 internal class AccountStore(
@@ -83,15 +83,13 @@ internal class AccountStore(
             translations = book.translations - uid))
     }
 
-    @Synchronized fun begin(verifier: String?) {
-        commit(book.copy(pending = verifier?.let { PendingLogin(it, now()) }))
-    }
+    val attempts = LoginAttempts(this, { book.pending }, { next ->
+        if (next != null || book.pending != null) commit(book.copy(pending = next))
+    }, now)
 
-    @Synchronized fun consume(): String? {
-        val login = book.pending ?: return null
-        commit(book.copy(pending = null))
-        return login.verifier.takeIf { now() - login.issued in 0L..600_000L }
-    }
+    fun begin(verifier: String?) = if (verifier == null) attempts.cancel() else attempts.begin(verifier)
+
+    fun consume(): String? = attempts.take()?.verifier
 
     private fun commit(value: Book) {
         book = value
