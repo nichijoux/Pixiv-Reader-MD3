@@ -7,6 +7,17 @@ data class BatchPage<T>(
     val stalled: Boolean,
 )
 
+fun eligibleBatchItem(
+    id: Long,
+    authorId: Long?,
+    requestedAuthor: Long,
+    allowedType: Boolean,
+    unavailable: Boolean,
+    adult: Boolean,
+    excludeR18: Boolean,
+): Boolean = id > 0 && requestedAuthor > 0 && (authorId == null || authorId == requestedAuthor) &&
+    allowedType && !unavailable && (!excludeR18 || !adult)
+
 /** 限额按过滤、去重后的数量计算。只在需要继续扫描时判断游标是否停滞。 */
 inline fun <T, R : Any> collectBatchPage(
     maxPerCategory: Int,

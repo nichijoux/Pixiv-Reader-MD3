@@ -8,7 +8,11 @@ import androidx.work.WorkerParameters
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.common.download.ownsDownload
+import com.pixiv.reader.core.common.model.finishedBatch
+import com.pixiv.reader.core.download.BatchPublication
 import com.pixiv.reader.core.download.BatchNovelExporter
+import com.pixiv.reader.core.download.whileAccountActive
 import com.pixiv.reader.core.download.BatchWorkerEntryPoint
 import com.pixiv.reader.core.download.BatchDownloadSpec
 import com.pixiv.reader.core.download.ClaimOutcome
@@ -67,8 +71,12 @@ class UserBatchDownloadWorker(
             return Result.success()
         }
 
+        val owner = batch.ownerAccountId
+        val login = sessionRepo.session.snapshot().generation
+        fun currentOwner() = ownsDownload(owner, sessionRepo.session.loggedInUid, sessionRepo.session.snapshot().generation == login)
+
         suspend fun ensureOwnerOrPause(): Boolean {
-            if (isOwnerAccountActive(sessionRepo.session.loggedInUid, batch.ownerAccountId)) return true
+            if (currentOwner()) return true
             pauseForAuth(batchDao, entryDao, batchId, expectedGen)
             return false
         }
@@ -186,6 +194,7 @@ class UserBatchDownloadWorker(
                     return Result.success()
                 }
 
+                if (!ensureOwnerOrPause()) return Result.success()
                 val entities = UserWorksPaginator.toEntities(batchId, nextOrderIndex, outcome.items)
                 nextOrderIndex += entities.size
                 val persisted = batchDao.appendScannedPageIfGeneration(
@@ -204,6 +213,7 @@ class UserBatchDownloadWorker(
                     )
                     return Result.success()
                 }
+                if (currentPhase != outcome.nextPhase) visitedUrls.clear()
                 currentPhase = outcome.nextPhase
                 currentUrl = outcome.nextUrl
                 collectedInPhase = outcome.nextCollectedInPhase
@@ -306,20 +316,29 @@ class UserBatchDownloadWorker(
 
                     while (attempt < MAX_ITEM_ATTEMPTS && !succeeded) {
                         currentCoroutineContext().ensureActive()
-                        if (!isOwnerAccountActive(sessionRepo.session.loggedInUid, batch.ownerAccountId)) {
+                        if (!currentOwner()) {
                             authPaused = true
                             break
                         }
                         attempt++
                         try {
-                            executeSingleItem(
-                                item = item,
-                                batchId = batchId,
-                                forceOverwrite = !spec.skipExisting,
-                                refreshedPages = refreshedPages,
-                                illustExecutor = illustExecutor,
-                                novelExporter = novelExporter,
-                            )
+                            val publication = BatchPublication(batchId) { entry ->
+                                check(batchDao.publishItem(item, expectedGen, attempt, entry))
+                            }
+                            val completed = whileAccountActive(sessionRepo.activeUid, owner, ::currentOwner) {
+                                executeSingleItem(
+                                    item = item,
+                                    batch = publication,
+                                    forceOverwrite = !spec.skipExisting,
+                                    refreshedPages = refreshedPages,
+                                    illustExecutor = illustExecutor,
+                                    novelExporter = novelExporter,
+                                )
+                            }
+                            if (completed == null) {
+                                authPaused = true
+                                break
+                            }
                             succeeded = true
                         } catch (e: CancellationException) {
                             throw e
@@ -379,14 +398,6 @@ class UserBatchDownloadWorker(
                             ItemFlow.StopWorker
                         }
                         succeeded -> {
-                            batchDao.recordItemOutcomeIfGeneration(
-                                batchId = batchId,
-                                expectedGeneration = expectedGen,
-                                item = item,
-                                newStatus = BatchDownloadItemEntity.STATUS_DONE,
-                                attemptCount = attempt,
-                                lastError = null,
-                            )
                             delay(if (item.targetType == "novel") NOVEL_ITEM_DELAY_MS else ILLUST_ITEM_DELAY_MS)
                             ItemFlow.NextItem
                         }
@@ -440,11 +451,7 @@ class UserBatchDownloadWorker(
         val finalBatch = batchDao.getBatch(batchId) ?: return Result.success()
         if (finalBatch.isTerminal || finalBatch.runGeneration != expectedGen) return Result.success()
         val failedCount = batchDao.countItemsByStatus(batchId, BatchDownloadItemEntity.STATUS_FAILED)
-        val terminalStatus = if (failedCount > 0) {
-            BatchDownloadEntity.STATUS_PARTIAL_FAILED
-        } else {
-            BatchDownloadEntity.STATUS_DONE
-        }
+        val terminalStatus = finishedBatch(failedCount).name.lowercase()
         batchDao.markBatchTerminalIfGeneration(batchId, expectedGen, terminalStatus, null)
         return Result.success()
     }
@@ -453,7 +460,7 @@ class UserBatchDownloadWorker(
 
     private suspend fun executeSingleItem(
         item: BatchDownloadItemEntity,
-        batchId: Long,
+        batch: BatchPublication,
         forceOverwrite: Boolean,
         refreshedPages: MutableSet<Int>,
         illustExecutor: com.pixiv.reader.core.download.IllustWorkExecutor,
@@ -462,11 +469,10 @@ class UserBatchDownloadWorker(
         when (item.targetType) {
             "illust" -> {
                 val cached = UserWorksPaginator.decodeIllustMeta(item.metaJson)
-                if (cached != null) {
+                if (cached != null && cached.id == item.targetId) {
                     illustExecutor.download(
                         illust = cached,
-                        pageIndex = -1,
-                        activeBatchId = batchId,
+                        batch = batch,
                         forceOverwrite = forceOverwrite,
                         expectedPageCount = item.expectedPageCount,
                         refreshedPages = refreshedPages,
@@ -474,15 +480,14 @@ class UserBatchDownloadWorker(
                 } else {
                     illustExecutor.downloadById(
                         illustId = item.targetId,
-                        pageIndex = -1,
-                        activeBatchId = batchId,
+                        batch = batch,
                         forceOverwrite = forceOverwrite,
                         expectedPageCount = item.expectedPageCount,
                         refreshedPages = refreshedPages,
                     )
                 }
             }
-            "novel" -> novelExporter.export(item.targetId, item.format, batchId)
+            "novel" -> novelExporter.export(item.targetId, item.format, batch)
             else -> error("unsupported targetType=${item.targetType}")
         }
     }
@@ -506,9 +511,6 @@ class UserBatchDownloadWorker(
             entryDao.pauseBatchEntries(batchId)
         }
     }
-
-    private fun isOwnerAccountActive(currentUid: Long, ownerUid: Long): Boolean =
-        currentUid > 0L && currentUid == ownerUid
 
     private fun isSegmentBudgetExceeded(startedAtMs: Long): Boolean =
         System.currentTimeMillis() - startedAtMs >= SEGMENT_TIME_BUDGET_MS

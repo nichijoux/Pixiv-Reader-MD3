@@ -20,7 +20,9 @@ import com.pixiv.reader.core.common.model.toCardData
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
+import com.pixiv.reader.core.download.BatchPublication
 import com.pixiv.reader.core.download.DownloadFailure
+import com.pixiv.reader.core.download.ensureDownloadActive
 import com.pixiv.reader.core.download.clearNovelCheckpoint
 import com.pixiv.reader.core.download.novelCheckpointDirectory
 import com.pixiv.reader.core.network.download.executeCancellable
@@ -107,7 +109,7 @@ class NovelExporter @Inject constructor(
         format: NovelExportFormat,
         seriesId: Long? = null,
         chapterIds: List<Long>? = null,
-        activeBatchId: Long? = null,
+        batch: BatchPublication? = null,
         failure: DownloadFailure = DownloadFailure.FINAL,
         legacyPartial: Boolean = false,
     ): Result<String> = withContext(Dispatchers.IO) {
@@ -116,6 +118,8 @@ class NovelExporter @Inject constructor(
             "exportResumable 开始 novelId=$novelId format=$format seriesId=$seriesId chapterIds=$chapterIds"
         )
         val scopeKey = if (legacyPartial) LEGACY_PARTIAL_SCOPE else novelScopeKey(seriesId, chapterIds)
+        val activeBatchId = batch?.id
+        ensureDownloadActive()
         markDownloading(novelId, format, seriesId, scopeKey, activeBatchId)
         runCatching {
             val (chapters, coverNovel) = loadChaptersWithCache(
@@ -176,7 +180,7 @@ class NovelExporter @Inject constructor(
             }.also { written ->
                 runCatching { committedMarker.writeText(written, Charsets.UTF_8) }
             }
-            // 终态写库纳入 runCatching 强一致提交：索引落库失败不再吞异常
+            ensureDownloadActive()
             recordDownload(
                 novelId,
                 format,
@@ -185,6 +189,7 @@ class NovelExporter @Inject constructor(
                 localPath,
                 chapters.size,
                 scopeKey,
+                batch,
             )
             // 老版记录没有选章标识，旧路径可能属于另一组分册。
             if (scopeKey != LEGACY_PARTIAL_SCOPE) storage.cleanupReplaced(existingOwnPath, localPath)
@@ -270,7 +275,8 @@ class NovelExporter @Inject constructor(
         coverNovel: Novel,
         localPath: String,
         chapterCount: Int,
-        scopeKey: String = "",
+        scopeKey: String,
+        batch: BatchPublication?,
     ) {
         val seriesScope = scopeKey.isNotEmpty()
         upsertIndex(
@@ -293,7 +299,7 @@ class NovelExporter @Inject constructor(
             scopeKey = scopeKey,
             activeBatchId = null,
             authorId = coverNovel.user?.id?.takeIf { it > 0L },
-            strict = true,
+            commit = batch?.commit ?: downloadEntryDao::upsert,
         )
     }
 
@@ -348,12 +354,13 @@ class NovelExporter @Inject constructor(
         scopeKey: String = "",
         activeBatchId: Long? = null,
         authorId: Long? = null,
-        strict: Boolean = false,
+        commit: (suspend (DownloadEntryEntity) -> Unit)? = null,
     ) {
         val action: suspend () -> Unit = {
             // 开始和失败时没有完整展示字段，保留原卡片快照。
             val existing = downloadEntryDao.get("novel", novelId, format.name, scopeKey)
-            downloadEntryDao.upsert(
+            val write = commit ?: downloadEntryDao::upsert
+            write(
                 DownloadEntryEntity(
                     targetId = novelId,
                     targetType = "novel",
@@ -380,10 +387,16 @@ class NovelExporter @Inject constructor(
                 ),
             )
         }
-        if (strict) {
+        if (commit != null) {
             action()
         } else {
-            runCatching { action() }
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "更新小说导出状态失败 novelId=$novelId", e)
+            }
         }
     }
 

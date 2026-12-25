@@ -9,7 +9,37 @@ data class UserBatchOptions(
     val skipExisting: Boolean,
     val excludeR18: Boolean,
     val unmeteredOnly: Boolean,
-)
+) {
+    val phases: List<String> get() = buildList {
+        if (includeIllust) add("illust")
+        if (includeManga) add("manga")
+        if (includeNovel) add("novel")
+    }
+
+    val validSelection: Boolean get() = (includeIllust || includeManga || includeNovel) &&
+        maxPerCategory in 1..100 && (!includeNovel || novelFormat in batchFormats)
+}
+
+private val batchFormats = setOf("TXT", "EPUB", "PDF", "MARKDOWN", "DOCX")
+
+enum class BatchItemResult(val status: String) {
+    SAVED("done"), SKIPPED("skipped"), FAILED("failed"),
+}
+
+data class BatchCounts(val completed: Int, val skipped: Int, val failed: Int) {
+    // 仅在宿主确认本条是首次提交后调用，退避和暂停不改变三项计数。
+    fun record(status: String): BatchCounts = when (status) {
+        BatchItemResult.SAVED.status -> copy(completed = completed + 1)
+        BatchItemResult.SKIPPED.status -> copy(skipped = skipped + 1)
+        BatchItemResult.FAILED.status -> copy(failed = failed + 1)
+        else -> this
+    }
+}
+
+fun finishedBatch(failedCount: Int) = if (failedCount > 0) BatchStage.PARTIAL_FAILED else BatchStage.DONE
+
+fun BatchStage.canResume(allowAuth: Boolean = false): Boolean =
+    this == BatchStage.FAILED || this == BatchStage.PARTIAL_FAILED || (allowAuth && this == BatchStage.PAUSED_AUTH)
 
 enum class BatchStage {
     QUEUED, WAITING_NETWORK, SCANNING, RUNNING, WAITING_RETRY, PAUSED_AUTH,

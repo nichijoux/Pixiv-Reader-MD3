@@ -6,8 +6,12 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.pixiv.reader.core.common.model.BatchCounts
+import com.pixiv.reader.core.common.model.BatchStage
+import com.pixiv.reader.core.common.model.canResume
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
+import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -206,6 +210,28 @@ interface BatchDownloadDao {
         updatedAt = now,
     )
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun savePublishedEntry(entry: DownloadEntryEntity)
+
+    // 关闭“跳过已有”时，只有本批成功记录能阻止重启后再次导出，须与文件索引原子提交。
+    @Transaction
+    suspend fun publishItem(
+        item: BatchDownloadItemEntity,
+        generation: Int,
+        attempt: Int,
+        entry: DownloadEntryEntity,
+    ): Boolean {
+        require(entry.targetType == item.targetType && entry.targetId == item.targetId &&
+            entry.format == item.format && entry.scopeKey == item.scopeKey)
+        require(entry.status == DownloadEntryEntity.STATUS_DONE && entry.activeBatchId == null)
+        if (!recordItemOutcomeIfGeneration(
+                item.batchId, generation, item, BatchDownloadItemEntity.STATUS_DONE, attempt, null,
+            )
+        ) return false
+        savePublishedEntry(entry)
+        return true
+    }
+
     // 只有未完成条目能转换一次终态。与计数同事务提交，续跑和批次收尾再按实表核对。
     @Transaction
     suspend fun recordItemOutcomeIfGeneration(
@@ -220,11 +246,12 @@ interface BatchDownloadDao {
         val batch = getBatch(batchId) ?: return false
         if (batch.runGeneration != expectedGeneration || batch.isTerminal || item.batchId != batchId) return false
         if (updateUnfinishedItem(batchId, item.id, newStatus, attemptCount, lastError, now) == 0) return false
+        val counts = BatchCounts(batch.completedCount, batch.skippedCount, batch.failedCount).record(newStatus)
         updateBatch(
             batch.copy(
-                completedCount = batch.completedCount + if (newStatus == BatchDownloadItemEntity.STATUS_DONE) 1 else 0,
-                skippedCount = batch.skippedCount + if (newStatus == BatchDownloadItemEntity.STATUS_SKIPPED) 1 else 0,
-                failedCount = batch.failedCount + if (newStatus == BatchDownloadItemEntity.STATUS_FAILED) 1 else 0,
+                completedCount = counts.completed,
+                skippedCount = counts.skipped,
+                failedCount = counts.failed,
                 updatedAt = now,
             ),
         )
@@ -313,10 +340,8 @@ interface BatchDownloadDao {
     ): Int? {
         val batch = getBatch(batchId) ?: return null
         if (batch.ownerAccountId != ownerAccountId) return null
-        val allowed = batch.status == BatchDownloadEntity.STATUS_PARTIAL_FAILED ||
-            batch.status == BatchDownloadEntity.STATUS_FAILED ||
-            batch.status == BatchDownloadEntity.STATUS_PAUSED_AUTH
-        if (!allowed) return null
+        val stage = BatchStage.entries.firstOrNull { it.name.equals(batch.status, ignoreCase = true) }
+        if (stage?.canResume(allowAuth = true) != true) return null
 
         val lockKey = BatchDownloadEntity.activeLockKey(batch.ownerAccountId, batch.targetUserId)
         val existing = getActiveByLockKey(lockKey)

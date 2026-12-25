@@ -10,6 +10,7 @@ import com.pixiv.api.model.MetaSinglePage
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.model.collectBatchPage
+import com.pixiv.reader.core.common.model.eligibleBatchItem
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
 import com.pixiv.reader.core.network.model.bestCoverUrl
@@ -44,16 +45,11 @@ data class ScanPageOutcome(
  */
 object UserWorksPaginator {
 
-    fun isIllustR18(illust: Illust): Boolean = (illust.x_restrict ?: 0) != 0
-
-    fun isNovelR18(novel: Novel): Boolean =
-        (novel.x_restrict ?: 0) != 0 || novel.is_x_restricted == true
-
     fun initialPhase(spec: BatchDownloadSpec): String =
-        spec.enabledPhases().firstOrNull() ?: BatchDownloadEntity.PHASE_DONE
+        spec.options.phases.firstOrNull() ?: BatchDownloadEntity.PHASE_DONE
 
     fun nextPhaseAfter(spec: BatchDownloadSpec, currentPhase: String): String {
-        val phases = spec.enabledPhases()
+        val phases = spec.options.phases
         val idx = phases.indexOf(currentPhase)
         return if (idx >= 0 && idx + 1 < phases.size) {
             phases[idx + 1]
@@ -80,8 +76,11 @@ object UserWorksPaginator {
         rawNextUrl = rawNextUrl,
         visitedUrls = visitedUrls,
     ) { illust ->
-        // 首期不含动图大批量导出
-        if (illust.id <= 0L || illust.isGif() || (spec.excludeR18 && isIllustR18(illust))) return@processPage null
+        if (!eligibleBatchItem(
+                illust.id, illust.user?.id, spec.targetUserId, !illust.isGif(),
+                illust.visible == false || illust.is_muted == true, illust.isR18(), spec.excludeR18,
+            )
+        ) return@processPage null
         val key = ArtifactKey.illust(illust.id)
         if (!seenKeys.add(key)) return@processPage null
         ScannedBatchItem(
@@ -113,7 +112,11 @@ object UserWorksPaginator {
         rawNextUrl = rawNextUrl,
         visitedUrls = visitedUrls,
     ) { novel ->
-        if (novel.id <= 0L || (spec.excludeR18 && isNovelR18(novel))) return@processPage null
+        if (!eligibleBatchItem(
+                novel.id, novel.user?.id, spec.targetUserId, true,
+                novel.visible == false || novel.is_muted == true, novel.isR18(), spec.excludeR18,
+            )
+        ) return@processPage null
         val key = ArtifactKey.novel(novel.id, spec.novelFormat, scopeKey = "")
         if (!seenKeys.add(key)) return@processPage null
         ScannedBatchItem(

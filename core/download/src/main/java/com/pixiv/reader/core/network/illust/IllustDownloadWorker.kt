@@ -53,7 +53,6 @@ class IllustDownloadWorker(
                         illustId = illustId,
                         pageIndex = pageIndex,
                         scopeKey = scopeKey,
-                        activeBatchId = null,
                     )
                     Result.success()
                 } catch (e: CancellationException) {

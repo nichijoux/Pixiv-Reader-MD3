@@ -115,6 +115,7 @@ class DownloadCompletionNotifierTest {
         override suspend fun getActiveBatchesForAccount(ownerAccountId: Long): List<BatchDownloadEntity> = emptyList()
         override suspend fun getActiveByLockKey(lockKey: String): BatchDownloadEntity? = null
         override suspend fun insertBatchIgnore(entity: BatchDownloadEntity): Long = 1L
+        override suspend fun savePublishedEntry(entry: DownloadEntryEntity) = error("通知不能提交文件")
         override suspend fun updateBatch(entity: BatchDownloadEntity) = Unit
         override suspend fun updateWorkIdIfGeneration(
             batchId: Long,

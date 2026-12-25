@@ -5,6 +5,7 @@ import com.pixiv.reader.core.common.download.ownsDownload
 import com.pixiv.reader.core.common.format.*
 import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.common.model.AuthorInfo
+import com.pixiv.reader.core.common.model.BatchItemResult
 import com.pixiv.reader.core.common.model.UserBatchOptions
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.*
@@ -68,7 +69,7 @@ class DesktopQueue(
     override suspend fun cancelBatch(id: Long) = authorBatches.cancel(id)
     override suspend fun dismissBatch(id: Long) = authorBatches.dismiss(id)
 
-    private suspend fun downloadTarget(batch: AuthorBatch, work: Work): BatchResult {
+    private suspend fun downloadTarget(batch: AuthorBatch, work: Work): BatchItemResult {
         val format = when {
             work.isImage -> "original"
             batch.options.novelFormat == "MARKDOWN" -> "md"
@@ -78,11 +79,11 @@ class DesktopQueue(
         val id = batch.progress.id
         val job = mutex.withLock {
             if (!current() || !root.isActive) throw CancellationException("Session changed")
-            if (key in running) return BatchResult.SKIPPED
+            if (key in running) return BatchItemResult.SKIPPED
             val old = rows.value.find { it.key == key }
             val complete = old?.state == "done" && old.files.isNotEmpty() && old.files.all { Files.isRegularFile(Path.of(it)) }
-            if (complete && old.batchId == id) return BatchResult.SAVED
-            if (complete && batch.options.skipExisting) return BatchResult.SKIPPED
+            if (complete && old.batchId == id) return BatchItemResult.SAVED
+            if (complete && batch.options.skipExisting) return BatchItemResult.SKIPPED
             val row = if (old != null && old.batchId == id && !complete) {
                 old.copy(state = "queued")
             } else {
@@ -101,7 +102,7 @@ class DesktopQueue(
             throw cancelled
         }
         val saved = rows.value.firstOrNull { it.key == key }
-        return if (saved?.state == "done") BatchResult.SAVED else BatchResult.FAILED
+        return if (saved?.state == "done") BatchItemResult.SAVED else BatchItemResult.FAILED
     }
 
     override suspend fun enqueue(work: Work, format: String, scope: String) = mutex.withLock {

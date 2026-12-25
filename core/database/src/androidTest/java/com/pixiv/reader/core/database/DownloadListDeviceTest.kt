@@ -23,6 +23,34 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DownloadListDeviceTest {
+    @Test fun publishedBatchItemAndCountersRecoverTogetherAndRejectLateWrites() = runBlocking<Unit> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()
+        try {
+            val dao = db.batchDownloadDao()
+            val id = dao.insertBatchIgnore(BatchDownloadEntity(
+                ownerAccountId = 7, targetUserId = 8, targetUserName = "A", activeLockKey = "7:8", configJson = "{}",
+            ))
+            val book = BatchDownloadItemEntity(batchId = id, orderIndex = 0, artifactKey = "novel:1:TXT:",
+                targetType = "novel", targetId = 1, format = "TXT")
+            assertTrue(dao.appendScannedPageIfGeneration(id, 1, listOf(book), "done", null, 0))
+            assertTrue(dao.startPhaseIfGeneration(id, 1, "running"))
+            val item = checkNotNull(dao.getNextPendingItem(id))
+            assertTrue(dao.startItemIfGeneration(id, 1, item))
+            val entry = DownloadEntryEntity(1, "novel", status = "done", progress = 100, localPath = "test", format = "TXT")
+            assertFalse(dao.publishItem(item, 2, 1, entry))
+            assertEquals(null, db.downloadEntryDao().get("novel", 1, "TXT"))
+            assertTrue(dao.publishItem(item, 1, 1, entry))
+            assertFalse(dao.publishItem(item, 1, 2, entry.copy(localPath = "late")))
+            assertTrue(dao.startPhaseIfGeneration(id, 1, "running"))
+            assertEquals(null, dao.getNextPendingItem(id))
+            assertEquals(1, dao.getBatch(id)?.completedCount)
+            assertEquals(entry, db.downloadEntryDao().get("novel", 1, "TXT"))
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun scopedImageProgressAndRemovalLeaveOtherPagesAndWholeRecordIntact() = runBlocking<Unit> {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()

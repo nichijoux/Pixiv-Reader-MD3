@@ -260,6 +260,41 @@ class DownloadQueueTest {
     private val author = AuthorInfo(37, "artist", null, null, null)
     private val options = UserBatchOptions(true, true, false, "EPUB", 2, true, true, true)
 
+    @Test fun batchRestartCountsItsOwnPublishedFileEvenWhenSkipExistingIsOff() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val key = DownloadKey("illust", work.id, "original")
+        val published = Files.writeString(root.resolve("saved.jpg"), "original")
+        val media = InterruptedImage().apply { resume = true }
+        val batchId = 57L
+        val progress = com.pixiv.reader.core.common.model.BatchProgress(
+            batchId, author.id, "artist", null, false, BatchStage.RUNNING, discoveredCount = 1,
+        )
+        try {
+            DesktopLibrary(root, 555).use { db ->
+                db.put(Download(key, work, db.owner, "done", 1f, listOf(published.toString()), batchId = batchId))
+                db.putBatch(AuthorBatch(db.owner, options.copy(skipExisting = false, unmeteredOnly = false), progress,
+                    scanned = true, remaining = listOf(work)))
+            }
+            DesktopLibrary(root, 555).use { db ->
+                val queue = DesktopQueue(db.owner, db, db, client.catalog, client.books, media, root) { true }
+                try {
+                    queue.start()
+                    val done = withTimeout(5_000) { queue.batches.first { it.single().status == BatchStage.DONE }.single() }
+                    assertEquals(1, done.completedCount)
+                    assertEquals(0, done.skippedCount)
+                    assertEquals(-1L, media.offset)
+                    assertEquals("original", Files.readString(published))
+                    assertEquals(listOf(published.toString()), db.queue().single().files)
+                } finally {
+                    queue.stop()
+                }
+            }
+        } finally {
+            client.close()
+        }
+    }
+
     @Test fun batchDiscardsLatePageAndRealFailureWaitsForManualRetry() = runBlocking {
         val root = folder.root.toPath()
         val network = DesktopNetwork(root) {}

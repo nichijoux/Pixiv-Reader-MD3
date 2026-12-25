@@ -17,9 +17,9 @@ object NovelDownloadModule {
     fun provideNovelRetryFactory(): NovelRetryRequestFactory = NovelExportQueue
 
     @Provides
-    fun provideBatchNovelExporter(exporter: NovelExporter) = BatchNovelExporter { novelId, name, batchId ->
-        val format = NovelExportFormat.entries.firstOrNull { it.name == name } ?: NovelExportFormat.EPUB
-        exporter.exportResumable(novelId, format, activeBatchId = batchId).getOrThrow()
+    fun provideBatchNovelExporter(exporter: NovelExporter) = BatchNovelExporter { novelId, name, batch ->
+        val format = NovelExportFormat.valueOf(name)
+        exporter.exportResumable(novelId, format, batch = batch).getOrThrow()
     }
 
     @Provides

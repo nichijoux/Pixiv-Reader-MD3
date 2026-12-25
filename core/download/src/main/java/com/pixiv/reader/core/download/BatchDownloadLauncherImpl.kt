@@ -46,7 +46,7 @@ class BatchDownloadLauncherImpl @Inject constructor(
     private val mutex = Mutex()
 
     override suspend fun start(spec: BatchDownloadSpec): BatchStartResult = withContext(Dispatchers.IO) {
-        if (!spec.hasAnyCategory) return@withContext BatchStartResult.EmptySelection
+        if (spec.targetUserId <= 0L || !spec.options.validSelection) return@withContext BatchStartResult.EmptySelection
         val ownerAccountId = sessionRepository.session.loggedInUid
         if (ownerAccountId <= 0L) return@withContext BatchStartResult.NotLoggedIn
 

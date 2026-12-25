@@ -42,7 +42,7 @@ class IllustWorkExecutor @Inject constructor(
         illust: Illust,
         pageIndex: Int = -1,
         scopeKey: String = "",
-        activeBatchId: Long? = null,
+        batch: BatchPublication? = null,
         forceOverwrite: Boolean = false,
         expectedPageCount: Int = 0,
         refreshedPages: MutableSet<Int>? = null,
@@ -52,7 +52,7 @@ class IllustWorkExecutor @Inject constructor(
         if (pages.isEmpty()) error(context.getString(CoreR.string.core_illust_page_no_image))
         val exportConfig = configProvider.current()
         // 批量重下时保留已发布的索引，整作校验成功后才交接目录，取消不能删掉旧作品。
-        val keepPublished = activeBatchId != null &&
+        val keepPublished = batch != null &&
             downloadEntryDao.get("illust", resolved.id)?.status == DownloadEntryEntity.STATUS_DONE
 
         val single = pageIndex >= 0
@@ -71,7 +71,7 @@ class IllustWorkExecutor @Inject constructor(
                     single = single,
                     scopeKey = scopeKey,
                     keepPublished = keepPublished,
-                    activeBatchId = activeBatchId,
+                    batch = batch,
                     forceOverwrite = forceOverwrite,
                     refreshedPages = refreshedPages,
                     exportConfig = exportConfig,
@@ -84,7 +84,7 @@ class IllustWorkExecutor @Inject constructor(
         illustId: Long,
         pageIndex: Int = -1,
         scopeKey: String = "",
-        activeBatchId: Long? = null,
+        batch: BatchPublication? = null,
         forceOverwrite: Boolean = false,
         expectedPageCount: Int = 0,
         refreshedPages: MutableSet<Int>? = null,
@@ -96,7 +96,7 @@ class IllustWorkExecutor @Inject constructor(
             illust = illust,
             pageIndex = pageIndex,
             scopeKey = scopeKey,
-            activeBatchId = activeBatchId,
+            batch = batch,
             forceOverwrite = forceOverwrite,
             expectedPageCount = expectedPageCount,
             refreshedPages = refreshedPages,
@@ -121,11 +121,12 @@ class IllustWorkExecutor @Inject constructor(
         single: Boolean,
         scopeKey: String,
         keepPublished: Boolean,
-        activeBatchId: Long?,
+        batch: BatchPublication?,
         forceOverwrite: Boolean,
         refreshedPages: MutableSet<Int>?,
         exportConfig: IllustDownloadConfig,
     ) {
+        val activeBatchId = batch?.id
         val url = page.originalUrl ?: page.displayUrl
             ?: error(context.getString(CoreR.string.core_illust_page_no_image))
         val dir = File(context.filesDir, "Downloads/pixiv_${illust.id}").apply { mkdirs() }
@@ -205,7 +206,8 @@ class IllustWorkExecutor @Inject constructor(
         }
         ensureDownloadActive()
         // 终态统一将 activeBatchId 置 null，避免后续独立重试或通知分流沿用旧批次归属。
-        downloadEntryDao.upsert(
+        val commit = if (isLast && batch != null) batch.commit else downloadEntryDao::upsert
+        commit(
             baseEntry.copy(
                 status = if (isLast) DownloadEntryEntity.STATUS_DONE else DownloadEntryEntity.STATUS_DOWNLOADING,
                 progress = if (isLast) 100 else nextBase.coerceIn(0, 100),

@@ -2,6 +2,7 @@ package com.pixiv.reader.core.download
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.pixiv.reader.core.common.model.UserBatchOptions
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.util.optBoolean
 import com.pixiv.reader.core.network.util.optInt
@@ -24,14 +25,9 @@ data class BatchDownloadSpec(
     val excludeR18: Boolean = false,
     val unmeteredOnly: Boolean = true,
 ) {
-    val hasAnyCategory: Boolean
-        get() = includeIllust || includeManga || includeNovel
-
-    fun enabledPhases(): List<String> = buildList {
-        if (includeIllust) add("illust")
-        if (includeManga) add("manga")
-        if (includeNovel) add("novel")
-    }
+    val options get() = UserBatchOptions(
+        includeIllust, includeManga, includeNovel, novelFormat, maxPerCategory, skipExisting, excludeR18, unmeteredOnly,
+    )
 
     fun toJson(): String = JsonObject().apply {
         addProperty("targetUserId", targetUserId)
@@ -78,8 +74,13 @@ sealed interface BatchStartResult {
     data class Failed(val reason: String) : BatchStartResult
 }
 
+class BatchPublication(
+    val id: Long,
+    val commit: suspend (DownloadEntryEntity) -> Unit,
+)
+
 fun interface BatchNovelExporter {
-    suspend fun export(novelId: Long, format: String, batchId: Long)
+    suspend fun export(novelId: Long, format: String, batch: BatchPublication)
 }
 
 class SafExportPermissionException(message: String, cause: Throwable? = null) :

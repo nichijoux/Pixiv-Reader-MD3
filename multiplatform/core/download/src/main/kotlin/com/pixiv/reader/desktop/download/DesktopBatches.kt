@@ -6,14 +6,17 @@ import com.pixiv.reader.core.common.model.BatchProgress
 import com.pixiv.reader.core.common.model.BatchStage
 import com.pixiv.reader.core.common.model.UserBatchOptions
 import com.pixiv.reader.core.common.model.collectBatchPage
+import com.pixiv.reader.core.common.model.BatchCounts
+import com.pixiv.reader.core.common.model.BatchItemResult
+import com.pixiv.reader.core.common.model.canResume
+import com.pixiv.reader.core.common.model.eligibleBatchItem
+import com.pixiv.reader.core.common.model.finishedBatch
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-
-internal enum class BatchResult { SAVED, SKIPPED, FAILED }
 
 /** 任务归属账号会话，窗口内切换页面不会中断。重启仅执行完整目录中尚未确认的作品。 */
 internal class DesktopBatches(
@@ -22,7 +25,7 @@ internal class DesktopBatches(
     private val scope: CoroutineScope,
     private val current: () -> Boolean,
     private val unmetered: suspend () -> Boolean,
-    private val download: suspend (AuthorBatch, Work) -> BatchResult,
+    private val download: suspend (AuthorBatch, Work) -> BatchItemResult,
     private val fetch: suspend (Query, String?) -> Page<Work>,
 ) {
     private val mutex = Mutex()
@@ -41,9 +44,7 @@ internal class DesktopBatches(
     }
 
     suspend fun start(user: AuthorInfo, options: UserBatchOptions) = mutex.withLock {
-        require(uid > 0 && user.id > 0 && options.maxPerCategory in 1..100)
-        require(options.includeIllust || options.includeManga || options.includeNovel)
-        require(!options.includeNovel || options.novelFormat in setOf("TXT", "EPUB", "PDF", "MARKDOWN", "DOCX"))
+        require(uid > 0 && user.id > 0 && options.validSelection)
         if (busy(user.id)) return@withLock
         val id = maxOf(System.currentTimeMillis(), (records.keys.maxOrNull() ?: 0L) + 1)
         val progress = BatchProgress(id, user.id, user.name.orEmpty().ifBlank { user.id.toString() },
@@ -70,7 +71,7 @@ internal class DesktopBatches(
     suspend fun retry(id: Long) = mutex.withLock {
         val batch = records[id] ?: return@withLock
         if (busy(batch.progress.targetUserId) || id in running) return@withLock
-        if (batch.progress.status !in setOf(BatchStage.FAILED, BatchStage.PARTIAL_FAILED)) return@withLock
+        if (!batch.progress.status.canResume()) return@withLock
         val next = batch.copy(
             remaining = batch.remaining + batch.failed, failed = emptyList(),
             progress = batch.progress.copy(status = BatchStage.QUEUED, failedCount = 0, lastErrorCode = null),
@@ -137,17 +138,17 @@ internal class DesktopBatches(
                     stage(BatchStage.RUNNING, title = work.title)
                     val result = download(batch, work)
                     val progress = batch.progress
+                    val counts = BatchCounts(progress.completedCount, progress.skippedCount, progress.failedCount)
+                        .record(result.status)
                     commit(batch.copy(
                         remaining = batch.remaining.drop(1),
-                        failed = if (result == BatchResult.FAILED) batch.failed + work else batch.failed,
-                        progress = when (result) {
-                            BatchResult.SAVED -> progress.copy(completedCount = progress.completedCount + 1)
-                            BatchResult.SKIPPED -> progress.copy(skippedCount = progress.skippedCount + 1)
-                            BatchResult.FAILED -> progress.copy(failedCount = progress.failedCount + 1)
-                        },
+                        failed = if (result == BatchItemResult.FAILED) batch.failed + work else batch.failed,
+                        progress = progress.copy(
+                            completedCount = counts.completed, skippedCount = counts.skipped, failedCount = counts.failed,
+                        ),
                     ))
                 }
-                stage(if (batch.failed.isEmpty()) BatchStage.DONE else BatchStage.PARTIAL_FAILED)
+                stage(finishedBatch(batch.progress.failedCount))
             } catch (e: CancellationException) {
                 throw e
             } catch (error: Exception) {
@@ -170,10 +171,9 @@ internal class DesktopBatches(
     private suspend fun scan(batch: AuthorBatch, beforePage: suspend (Int) -> Unit): List<Work> {
         val options = batch.options
         val id = batch.progress.targetUserId
-        val queries = buildList {
-            if (options.includeIllust) add(Query(Feed.USER_WORKS, id = id, contentType = "illust"))
-            if (options.includeManga) add(Query(Feed.USER_WORKS, id = id, contentType = "manga"))
-            if (options.includeNovel) add(Query(Feed.USER_NOVELS, id = id))
+        val queries = options.phases.map { phase ->
+            if (phase == "novel") Query(Feed.USER_NOVELS, id = id)
+            else Query(Feed.USER_WORKS, id = id, contentType = phase)
         }
         val seen = mutableSetOf<String>()
         val items = mutableListOf<Work>()
@@ -186,8 +186,10 @@ internal class DesktopBatches(
                 val page = fetch(query, cursor)
                 val result = collectBatchPage(options.maxPerCategory, count, cursor, page.cursor, visited, page.items) { work ->
                     val type = if (query.feed == Feed.USER_NOVELS) work.isNovel else work.isImage && work.kind != Kind.UGOIRA
-                    work.takeIf { type && it.id > 0 && it.creator.id == id && !it.muted &&
-                        (!options.excludeR18 || !it.adult) && seen.add(it.blockKey) }
+                    work.takeIf {
+                        eligibleBatchItem(it.id, it.creator.id, id, type, it.muted, it.adult, options.excludeR18) &&
+                            seen.add(it.blockKey)
+                    }
                 }
                 if (result.stalled) throw StalledPage()
                 items += result.items

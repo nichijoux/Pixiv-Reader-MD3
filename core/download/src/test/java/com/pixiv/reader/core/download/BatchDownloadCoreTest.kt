@@ -24,6 +24,23 @@ import org.junit.Test
 import com.pixiv.reader.testing.DownloadSamples
 
 class BatchDownloadCoreTest {
+    @Test fun hiddenAndWrongAuthorCandidatesDoNotConsumeTheQuota() {
+        val spec = BatchDownloadSpec(37, "test", maxPerCategory = 1)
+        val same = Illust(38, user = User(37))
+        val page = UserWorksPaginator.processIllustPage(
+            spec, "illust", null, 0, listOf(same.copy(user = User(8)), same.copy(is_muted = true),
+                same.copy(visible = false), same.copy(title = "shown")), "more", mutableSetOf(), emptySet(),
+        )
+        assertEquals("shown", page.items.single().title)
+        assertNull(page.nextUrl)
+        val book = Novel(39, user = User(37))
+        val novels = UserWorksPaginator.processNovelPage(
+            spec, null, 0, listOf(book.copy(user = User(9)), book.copy(visible = false),
+                book.copy(is_muted = true), book.copy(title = "shown")), "more", mutableSetOf(), emptySet(),
+        )
+        assertEquals("shown", novels.items.single().title)
+    }
+
     @Test fun sharedQuotaCountsOnlyDistinctEligibleWorks() {
         val items = DownloadSamples.authorWorks.map { id ->
             Illust(id, type = if (id == DownloadSamples.animation) "ugoira" else "illust",
