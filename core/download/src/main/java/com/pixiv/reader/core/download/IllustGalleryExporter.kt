@@ -6,8 +6,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import android.util.Log
 import com.pixiv.api.model.Illust
+import com.pixiv.reader.core.common.download.completeFile
+import com.pixiv.reader.core.common.download.publicationName
 import com.pixiv.reader.core.common.format.imageMimeTypeForExtension
 import com.pixiv.reader.core.common.format.inferImageExtension
 import com.pixiv.reader.core.common.format.renderIllustAuthorFolder
@@ -85,7 +86,10 @@ class IllustGalleryExporter @Inject constructor(
         fallbackFileName: String?,
         config: IllustDownloadConfig,
     ) = withContext(Dispatchers.IO) {
-        check(sourceFile.isFile && sourceFile.length() > 0L) { "Gallery export source is missing or empty" }
+        val jobContext = coroutineContext
+        val active = { ensureDownloadActive(jobContext) }
+        active()
+        check(sourceFile.isFile && completeFile(sourceFile.length())) { "Gallery export source is missing or empty" }
         val fileName = if (illust != null) {
             renderIllustFileName(
                 template = config.fileNameTemplate,
@@ -108,10 +112,12 @@ class IllustGalleryExporter @Inject constructor(
             null
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            exportMediaToMediaStore(sourceFile, fileName, mimeType, authorSubDir, mimeType.startsWith("video/"))
+            exportMediaToMediaStore(
+                sourceFile, publicationName(fileName), mimeType, authorSubDir, mimeType.startsWith("video/"), active,
+            )
         } else {
             val baseDir = File(context.filesDir, "Downloads/illusts")
-            exportPrivateGalleryCopy(sourceFile, authorSubDir?.let { File(baseDir, it) } ?: baseDir, fileName)
+            exportPrivateGalleryCopy(sourceFile, authorSubDir?.let { File(baseDir, it) } ?: baseDir, fileName, active)
         }
     }
 
@@ -121,6 +127,7 @@ class IllustGalleryExporter @Inject constructor(
         mimeType: String,
         authorSubDir: String?,
         isVideo: Boolean,
+        active: () -> Unit,
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val baseDirectory = if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
@@ -138,10 +145,15 @@ class IllustGalleryExporter @Inject constructor(
         // 以每页/动图独立的私有源文件为回执归属，不能凭模板渲染出的同名删除用户已有副本。
         val receipt = File(sourceFile.parentFile, ".${sourceFile.name}.gallery")
         val destination = relativePath + fileName
-        val previous = runCatching { receipt.readLines() }.getOrNull()
-        if (previous?.size == 2 && previous[0] == destination &&
-            sameGalleryContent(sourceFile) { resolver.openInputStream(Uri.parse(previous[1])) }
-        ) return
+        val previous = if (receipt.isFile) receipt.readLines() else null
+        if (previous?.size == 2 && previous[0] == destination && previous[1].startsWith("content://media/")) {
+            val uri = Uri.parse(previous[1])
+            if (sameGalleryContent(sourceFile, active) { resolver.openInputStream(uri) }) {
+                resolver.finishPublication(uri, active, recovered = true)
+                return
+            }
+        }
+        active()
 
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
@@ -149,21 +161,20 @@ class IllustGalleryExporter @Inject constructor(
             put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = publishGalleryCopy(
+        publishGalleryCopy(
             create = { resolver.insert(contentUri, values) },
-            write = { pending -> writeGalleryCopy(sourceFile, resolver.openOutputStream(pending)) },
-            publish = { pending ->
-                val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-                resolver.update(pending, done, null, null)
+            write = { pending ->
+                writeGalleryCopy(sourceFile, resolver.openOutputStream(pending), active)
+                resolver.checkPublishedSize(pending, sourceFile.length())
+                // 先记已写完的 URI。若发布后未及回写 Room，重跑只复核内容和待发布标记。
+                writePublicationReceipt(receipt, "$destination\n$pending")
             },
-            discard = { pending -> resolver.delete(pending, null, null) },
+            publish = { pending -> resolver.finishPublication(pending, active) },
+            discard = { pending -> resolver.delete(pending, "${MediaStore.MediaColumns.IS_PENDING}=1", null) },
         )
-        runCatching { receipt.writeText("$destination\n$uri") }
-            .onFailure { Log.w(TAG, "相册导出回执保存失败", it) }
     }
 
     private companion object {
-        const val TAG = "IllustGalleryExporter"
         const val ROOT_FOLDER = "PixivReader"
     }
 }
@@ -185,21 +196,34 @@ internal fun <T : Any> publishGalleryCopy(
     }
 }
 
-private fun writeGalleryCopy(source: File, stream: OutputStream?) {
+private fun writeGalleryCopy(source: File, stream: OutputStream?, active: () -> Unit) {
     checkNotNull(stream).use { output ->
         val expected = source.length()
-        val copied = source.inputStream().use { it.copyTo(output) }
-        check(expected > 0L && copied == expected) { "Incomplete gallery copy" }
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var copied = 0L
+        source.inputStream().use { input ->
+            while (true) {
+                active()
+                val count = input.read(buffer)
+                if (count < 0) break
+                active()
+                output.write(buffer, 0, count)
+                copied += count
+            }
+        }
+        check(completeFile(copied, expected)) { "Incomplete gallery copy" }
     }
+    active()
 }
 
-private inline fun sameGalleryContent(source: File, open: () -> InputStream?): Boolean {
+private inline fun sameGalleryContent(source: File, active: () -> Unit, open: () -> InputStream?): Boolean {
     return try {
         DataInputStream(open() ?: return false).use { previous ->
             source.inputStream().use { input ->
                 val a = ByteArray(DEFAULT_BUFFER_SIZE)
                 val b = ByteArray(DEFAULT_BUFFER_SIZE)
                 while (true) {
+                    active()
                     val count = input.read(a)
                     if (count < 0) break
                     previous.readFully(b, 0, count)
@@ -208,31 +232,34 @@ private inline fun sameGalleryContent(source: File, open: () -> InputStream?): B
                 previous.read() == -1
             }
         }
-    } catch (_: Exception) {
+    } catch (_: java.io.FileNotFoundException) {
+        false
+    } catch (_: java.io.EOFException) {
         false
     }
 }
 
-internal fun exportPrivateGalleryCopy(source: File, directory: File, fileName: String) {
+internal fun exportPrivateGalleryCopy(source: File, directory: File, fileName: String, active: () -> Unit = {}) {
+    check(source.isFile && completeFile(source.length()))
     directory.mkdirs()
-    val base = fileName.substringBeforeLast('.')
-    val ext = fileName.substringAfterLast('.')
-    var suffix = 0
-    while (true) {
-        val target = File(directory, if (suffix == 0) fileName else "$base ($suffix).$ext")
+    for (collision in 0..9999) {
+        active()
+        val target = File(directory, publicationName(fileName, collision))
         val stream = try {
             Files.newOutputStream(target.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
         } catch (_: FileAlreadyExistsException) {
-            if (target.length() == source.length() && sameGalleryContent(source) { target.inputStream() }) return
-            suffix++
+            if (target.isFile && target.length() == source.length() &&
+                sameGalleryContent(source, active) { target.inputStream() }
+            ) return
             continue
         }
         try {
-            writeGalleryCopy(source, stream)
+            writeGalleryCopy(source, stream, active)
         } catch (e: Exception) {
             target.delete()
             throw e
         }
         return
     }
+    error("No free filename")
 }

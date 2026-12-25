@@ -1,5 +1,12 @@
 package com.pixiv.reader.core.download
 
+import android.content.ContentResolver
+import android.content.ContentValues
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.annotation.RequiresApi
+import com.pixiv.reader.core.common.download.completeFile
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import java.io.File
 import java.io.IOException
@@ -8,7 +15,43 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
+
+@RequiresApi(Build.VERSION_CODES.Q)
+fun ContentResolver.finishPublication(uri: Uri, active: () -> Unit, recovered: Boolean = false): Int {
+    require(uri.scheme == "content" && uri.authority == MediaStore.AUTHORITY)
+    if (recovered) {
+        val pending = query(uri, arrayOf(MediaStore.MediaColumns.IS_PENDING), null, null, null)?.use {
+            check(it.moveToFirst())
+            it.getInt(0)
+        }
+        if (pending == 0) return 1
+        check(pending == 1)
+    }
+    val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+    active()
+    return update(uri, values, null, null).also { check(it == 1) }
+}
+
+fun ContentResolver.checkPublishedSize(uri: Uri, expected: Long) {
+    val size = openAssetFileDescriptor(uri, "r")?.use { it.length }
+    check(size == -1L || (size != null && completeFile(size, expected)))
+}
+
+// 回执与正式文件同样需要完整替换，避免进程在写 URI 中途退出后重复发布。
+fun writePublicationReceipt(file: File, value: String) {
+    val pending = File(file.parentFile, "${file.name}.tmp")
+    try {
+        pending.outputStream().use {
+            it.write(value.encodeToByteArray())
+            it.fd.sync()
+        }
+        Files.move(pending.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    } finally {
+        pending.delete()
+    }
+}
 
 internal val novelCheckpointName =
     Regex("""\.export_([1-9]\d*)_(TXT|EPUB|PDF|MARKDOWN|DOCX)_(single|series|partial(?:_[a-f0-9]{64})?)""")

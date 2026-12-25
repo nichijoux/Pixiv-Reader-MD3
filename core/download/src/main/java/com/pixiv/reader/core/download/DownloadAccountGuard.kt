@@ -53,8 +53,9 @@ private class DownloadSession(val current: () -> Boolean) : AbstractCoroutineCon
 }
 
 // 阻塞写盘结束后，账号观察协程可能尚未运行。发布前同步复核会话代次。
-suspend fun ensureDownloadActive() {
-    val context = currentCoroutineContext()
+suspend fun ensureDownloadActive() = ensureDownloadActive(currentCoroutineContext())
+
+fun ensureDownloadActive(context: CoroutineContext) {
     context.ensureActive()
     if (context[DownloadSession]?.current?.invoke() == false) throw OwnerChanged()
 }

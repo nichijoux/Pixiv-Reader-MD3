@@ -9,7 +9,13 @@ import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
+import com.pixiv.reader.core.common.download.completeFile
+import com.pixiv.reader.core.common.download.publicationName
 import com.pixiv.reader.core.datastore.UserPreferences
+import com.pixiv.reader.core.download.checkPublishedSize
+import com.pixiv.reader.core.download.ensureDownloadActive
+import com.pixiv.reader.core.download.finishPublication
+import com.pixiv.reader.core.download.writePublicationReceipt
 import com.pixiv.reader.core.download.SafExportPermissionException
 import com.pixiv.reader.feature.novel.R
 import java.io.File
@@ -27,21 +33,27 @@ internal inline fun <T> publishMediaStoreEntry(
     throw e
 }
 
-internal inline fun writePrivateExport(dir: File, name: String, id: Long, write: (OutputStream) -> Unit): File {
-    var file = File(dir, name)
-    var suffix = 0
-    while (!file.createNewFile()) {
-        val extra = if (suffix == 0) "_$id" else "_${id}_$suffix"
-        file = File(dir, name.substringBeforeLast('.') + extra + "." + name.substringAfterLast('.'))
-        suffix++
+internal inline fun writePrivateExport(
+    dir: File,
+    name: String,
+    id: Long,
+    record: (File) -> Unit = {},
+    write: (OutputStream) -> Unit,
+): File {
+    for (collision in 0..9999) {
+        val file = File(dir, publicationName(name, collision, id))
+        if (!file.createNewFile()) continue
+        try {
+            file.outputStream().use(write)
+            check(completeFile(file.length()))
+            record(file)
+            return file
+        } catch (e: Exception) {
+            file.delete()
+            throw e
+        }
     }
-    try {
-        file.outputStream().use(write)
-        return file
-    } catch (e: Exception) {
-        file.delete()
-        throw e
-    }
+    error("No free filename")
 }
 
 internal fun cleanupReplacedMediaStoreEntry(
@@ -89,8 +101,9 @@ internal class NovelExportStorage(
         bytes: ByteArray,
         novelId: Long,
         existingOwnPath: String?,
+        marker: File,
     ): String {
-        return writeExportFile(fileName, mime, novelId, existingOwnPath, bytes.size.toLong()) { it.write(bytes) }
+        return writeExportFile(fileName, mime, novelId, existingOwnPath, marker, bytes.size.toLong()) { it.write(bytes) }
     }
 
     suspend fun writeExportFile(
@@ -99,11 +112,12 @@ internal class NovelExportStorage(
         staged: File,
         novelId: Long,
         existingOwnPath: String?,
+        marker: File,
     ): String {
         val jobContext = currentCoroutineContext()
         val expected = staged.length()
         check(expected > 0L) { context.getString(R.string.novel_export_write_failed) }
-        return writeExportFile(fileName, mime, novelId, existingOwnPath, expected) { output ->
+        return writeExportFile(fileName, mime, novelId, existingOwnPath, marker, expected) { output ->
             val copied = staged.inputStream().use { input ->
                 input.copyForExport(jobContext) { buffer, count -> output.write(buffer, 0, count) }
             }
@@ -116,10 +130,18 @@ internal class NovelExportStorage(
         mime: String,
         novelId: Long,
         existingOwnPath: String?,
+        marker: File,
         size: Long,
         write: (OutputStream) -> Unit,
     ): String {
-        Log.d(TAG, "writeExportFile 开始 fileName=$fileName mime=$mime size=$size bytes")
+        require(completeFile(size))
+        val job = currentCoroutineContext()
+        val active = { ensureDownloadActive(job) }
+        fun record(path: String) {
+            active()
+            writePublicationReceipt(marker, path)
+        }
+        active()
         val dirUri = userPreferences.novelExportDir.first()
         if (dirUri.isBlank()) {
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -127,9 +149,9 @@ internal class NovelExportStorage(
                     TAG,
                     "writeExportFile 目标=MediaStore(Download/PixivReader) sdk=${Build.VERSION.SDK_INT}"
                 )
-                writeToMediaStore(fileName, mime, size, write)
+                writeToMediaStore(publicationName(fileName), mime, size, active, ::record, write)
             } else {
-                writePrivateExport(exportDir, fileName, novelId, write).path
+                writePrivateExport(exportDir, fileName, novelId, { record(it.path) }, write).path
             }
         }
         Log.d(TAG, "writeExportFile 目标=SAF树 dirUri=$dirUri")
@@ -142,17 +164,24 @@ internal class NovelExportStorage(
             throw SafExportPermissionException(context.getString(R.string.novel_export_dir_unavailable))
         }
         // 旧文档在新文件发布并写入索引后才允许清理。
-        val finalName = if (tree.findFile(fileName) == null) fileName else disambiguateFileName(fileName, novelId)
-        val availableName = if (tree.findFile(finalName) == null) finalName else disambiguateFileName(finalName, System.currentTimeMillis())
+        val existing = tree.listFiles()
+        val names = existing.mapNotNullTo(hashSetOf()) { it.name }
+        val availableName = (0..9999).asSequence().map { publicationName(fileName, it, novelId) }
+            .firstOrNull { it !in names } ?: error(context.getString(R.string.novel_export_create_failed))
+        active()
         val doc = try {
             tree.createFile(mime, availableName)
         } catch (e: SecurityException) {
             throw SafExportPermissionException(context.getString(R.string.novel_export_create_failed), e)
         } ?: error(context.getString(R.string.novel_export_create_failed))
-        check(doc.uri.toString() != existingOwnPath) { context.getString(R.string.novel_export_create_failed) }
+        check(doc.uri.toString() != existingOwnPath && existing.none { it.uri == doc.uri }) {
+            context.getString(R.string.novel_export_create_failed)
+        }
         try {
             context.contentResolver.openOutputStream(doc.uri)?.use(write)
                 ?: error(context.getString(R.string.novel_export_write_failed))
+            context.contentResolver.checkPublishedSize(doc.uri, size)
+            record(doc.uri.toString())
         } catch (e: SecurityException) {
             runCatching { doc.delete() }
             throw SafExportPermissionException(context.getString(R.string.novel_export_write_failed), e)
@@ -164,28 +193,26 @@ internal class NovelExportStorage(
         return doc.uri.toString()
     }
 
-    fun readReusableCommittedPath(marker: File): String? {
-        if (!marker.exists()) return null
-        val path = runCatching { marker.readText(Charsets.UTF_8).trim() }.getOrNull()
-            ?.takeIf { it.isNotEmpty() } ?: return null
-        val readable = if (path.startsWith("content://")) {
-            runCatching {
-                context.contentResolver.openAssetFileDescriptor(path.toUri(), "r")?.use { it.length != 0L } == true
-            }.getOrDefault(false)
-        } else {
-            val f = File(path)
-            f.exists() && f.length() > 0L
+    suspend fun readReusableCommittedPath(marker: File): String? {
+        if (!marker.isFile) return null
+        val path = marker.readText().trim().takeIf { it.isNotEmpty() } ?: return null
+        if (!path.startsWith("content://")) {
+            return path.takeIf { File(it).isFile && completeFile(File(it).length()) }
         }
-        return if (readable) path else null
-    }
-
-    private fun disambiguateFileName(fileName: String, novelId: Long): String {
-        val dot = fileName.lastIndexOf('.')
-        return if (dot > 0) {
-            "${fileName.substring(0, dot)}_$novelId${fileName.substring(dot)}"
-        } else {
-            "${fileName}_$novelId"
+        val uri = path.toUri()
+        val resolver = context.contentResolver
+        val size = try {
+            resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+        } catch (_: java.io.FileNotFoundException) {
+            return null
         }
+        if (size == 0L) return null
+        check(size != null)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.authority == MediaStore.AUTHORITY) {
+            val job = currentCoroutineContext()
+            resolver.finishPublication(uri, { ensureDownloadActive(job) }, recovered = true)
+        }
+        return path
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -193,6 +220,8 @@ internal class NovelExportStorage(
         fileName: String,
         mime: String,
         size: Long,
+        active: () -> Unit,
+        record: (String) -> Unit,
         write: (OutputStream) -> Unit,
     ): String {
         val resolver = context.contentResolver
@@ -212,14 +241,12 @@ internal class NovelExportStorage(
             publish = {
                 resolver.openOutputStream(uri)?.use(write)
                     ?: error(context.getString(R.string.novel_export_write_failed))
-                Log.d(TAG, "writeToMediaStore 写入完成 size=$size bytes")
-                val published = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-                val updated = resolver.update(uri, published, null, null)
-                check(updated > 0) { context.getString(R.string.novel_export_write_failed) }
-                Log.d(TAG, "writeToMediaStore IS_PENDING 置 0 完成 updated=$updated uri=$uri")
+                resolver.checkPublishedSize(uri, size)
+                record(uri.toString())
+                resolver.finishPublication(uri, active)
                 uri.toString()
             },
-            rollback = { resolver.delete(uri, null, null) },
+            rollback = { resolver.delete(uri, "${MediaStore.Downloads.IS_PENDING}=1", null) },
         )
     }
 

@@ -124,7 +124,6 @@ class NovelExporter @Inject constructor(
                 "章节加载完成 count=${chapters.size} 首章id=${chapters.firstOrNull()?.first?.id}"
             )
             if (chapters.isEmpty()) error(context.getString(R.string.novel_export_no_chapters))
-            val formatted = formatChapters(chapters)
             val cache = cacheDir(novelId, format, scopeKey)
             val committedMarker = File(cache, committedMarkerName(seriesId, chapters.map { it.first.id }))
             // 写盘后、落库前中断的重跑恢复：若上次已发布文件仍可读，直接复用其路径补写索引，避免 MediaStore 产生重复副本
@@ -132,14 +131,15 @@ class NovelExporter @Inject constructor(
             val existingOwnPath = downloadEntryDao.get("novel", novelId, format.name, scopeKey)?.localPath
             val seriesTitle = coverNovel.series?.title
             val localPath = reusedPath ?: run {
+                val formatted = formatChapters(chapters)
                 val (ext, mime) = formatMeta(format)
                 val fileName = fileName(formatted.first().first, seriesTitle, scopeKey, ext)
                 suspend fun publishBytes(bytes: ByteArray): String =
-                    storage.writeExportFile(fileName, mime, bytes, novelId, existingOwnPath)
+                    storage.writeExportFile(fileName, mime, bytes, novelId, existingOwnPath, committedMarker)
 
                 val book = formatted.exportBook(seriesTitle)
                 suspend fun publishFile(staged: File): String =
-                    storage.writeExportFile(fileName, mime, staged, novelId, existingOwnPath)
+                    storage.writeExportFile(fileName, mime, staged, novelId, existingOwnPath, committedMarker)
 
                 when (format) {
                     NovelExportFormat.TXT -> publishBytes(book.buildTxt().encodeToByteArray())
@@ -166,8 +166,6 @@ class NovelExporter @Inject constructor(
                     )
                     NovelExportFormat.PDF -> publishBytes(buildPdfBytes(book))
                 }
-            }.also { written ->
-                runCatching { committedMarker.writeText(written, Charsets.UTF_8) }
             }
             ensureDownloadActive()
             recordDownload(

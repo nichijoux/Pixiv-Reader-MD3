@@ -177,7 +177,10 @@ class IllustWorkExecutor @Inject constructor(
         ).getOrThrow()
         refreshedPages?.add(index)
         ensureDownloadActive()
-        check(baseEntry.target.canPublish(baseEntry.status, current = true))
+        val current = downloadEntryDao.get(baseEntry.targetType, baseEntry.targetId, baseEntry.format, scopeKey)
+        val owned = if (keepPublished) current?.status == DownloadEntryEntity.STATUS_DONE
+            else current?.status == baseEntry.status && current.activeBatchId == activeBatchId
+        check(baseEntry.target.canPublish(baseEntry.status, owned))
 
         val file = File(dir, "p_${index + 1}.jpg")
         galleryExporter.exportPage(

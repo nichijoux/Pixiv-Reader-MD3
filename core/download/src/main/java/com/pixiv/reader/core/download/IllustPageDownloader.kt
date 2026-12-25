@@ -1,8 +1,11 @@
 package com.pixiv.reader.core.download
 
 import android.content.Context
+import com.pixiv.reader.core.common.download.completeFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -29,8 +32,12 @@ class IllustPageDownloader @Inject constructor(
         val dir = File(context.filesDir, "Downloads/pixiv_$illustId").apply { mkdirs() }
         val target = File(dir, "p_${pageIndex + 1}.jpg")
         val partFile = File(dir, "p_${pageIndex + 1}.jpg.part")
-        // 仅在非强制覆写、正式文件非空且无 .part 残留时跳过，与 DownloadIntegrityChecker 契约完全一致
-        if (!forceOverwrite && target.exists() && target.length() > 0L && !partFile.exists()) {
+        ensureDownloadActive()
+        val backup = File(dir, "${target.name}.bak")
+        if (!target.exists() && backup.isFile && completeFile(backup.length())) {
+            Files.move(backup.toPath(), target.toPath())
+        }
+        if (!forceOverwrite && target.isFile && completeFile(target.length()) && !partFile.exists()) {
             return Result.success(target)
         }
         val name = "pixiv_$illustId/p_${pageIndex + 1}.jpg.part"
@@ -42,19 +49,11 @@ class IllustPageDownloader @Inject constructor(
             throw e
         }
         return downloaded.map { part ->
-            if (!part.exists() || part.length() <= 0L) error("downloaded part is empty: ${part.name}")
-            val backup = if (target.exists()) File(dir, "p_${pageIndex + 1}.jpg.bak") else null
-            if (backup != null) {
-                backup.delete()
-                if (!target.renameTo(backup)) {
-                    target.delete()
-                }
-            }
-            if (!part.renameTo(target)) {
-                backup?.renameTo(target)
-                error("rename ${part.name} -> ${target.name} failed")
-            }
-            backup?.delete()
+            ensureDownloadActive()
+            check(part.isFile && completeFile(part.length()))
+            // 两个文件在同一私有目录。若替换失败，旧版正式文件仍然可以打开。
+            Files.move(part.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            backup.delete()
             target
         }
     }

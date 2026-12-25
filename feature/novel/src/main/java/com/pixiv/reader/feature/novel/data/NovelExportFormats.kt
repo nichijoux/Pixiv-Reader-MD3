@@ -1,6 +1,7 @@
 package com.pixiv.reader.feature.novel.data
 
 import com.pixiv.api.model.Novel
+import com.pixiv.reader.core.download.ensureDownloadActive
 import com.pixiv.reader.core.novel.export.EpubImageRef
 import com.pixiv.reader.core.novel.export.EpubImageSource
 import com.pixiv.reader.core.novel.export.ExportBook
@@ -95,8 +96,9 @@ internal inline fun InputStream.copyForExport(
     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
     var total = 0L
     while (true) {
-        jobContext.ensureActive()
+        ensureDownloadActive(jobContext)
         val count = read(buffer)
+        ensureDownloadActive(jobContext)
         if (count < 0) return total
         write(buffer, count)
         total += count

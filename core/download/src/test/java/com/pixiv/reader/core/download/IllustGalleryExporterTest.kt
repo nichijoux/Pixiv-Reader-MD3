@@ -12,6 +12,42 @@ import org.junit.rules.TemporaryFolder
 class IllustGalleryExporterTest {
     @get:Rule val root = TemporaryFolder()
 
+    @Test fun cancellationDuringPrivateCopyRemovesOnlyTheNewFile() {
+        val dir = root.newFolder("copies")
+        val old = File(dir, "page.jpg").apply { writeText("old") }
+        val source = root.newFile("new").apply { writeBytes(ByteArray(4 * DEFAULT_BUFFER_SIZE) { 1 }) }
+        var calls = 0
+        val result = runCatching {
+            exportPrivateGalleryCopy(source, dir, "page.jpg") {
+                if (++calls == 5) throw kotlinx.coroutines.CancellationException()
+            }
+        }
+        assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertEquals(listOf(old), dir.listFiles()!!.toList())
+        assertEquals("old", old.readText())
+        assertTrue(runCatching { exportPrivateGalleryCopy(source, dir, "../escape.jpg") }.isFailure)
+    }
+
+    @Test fun failedReceiptNeverExposesAPendingEntry() {
+        val previous = root.newFile(".p_1.jpg.gallery").apply { writeText("dst\nold") }
+        val blocker = root.newFolder(".p_1.jpg.gallery.tmp")
+        var removed: String? = null
+        val result = runCatching {
+            publishGalleryCopy(
+                create = { "new" },
+                write = { writePublicationReceipt(previous, "dst\n$it") },
+                publish = { error("Unrecorded") },
+                discard = { removed = it },
+            )
+        }
+        assertTrue(result.exceptionOrNull() is IOException)
+        assertEquals("new", removed)
+        assertEquals("dst\nold", previous.readText())
+        blocker.delete()
+        writePublicationReceipt(previous, "dst\nnew")
+        assertEquals(listOf("dst", "new"), previous.readLines())
+    }
+
     @Test fun nullInsertFailsBeforeWritingOrDeleting() {
         val calls = mutableListOf<String>()
         val result = runCatching {

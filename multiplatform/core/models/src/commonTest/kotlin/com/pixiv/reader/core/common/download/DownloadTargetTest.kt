@@ -4,9 +4,28 @@ import com.pixiv.reader.core.database.entity.DownloadStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class DownloadTargetTest {
+    @Test fun publishingRequiresCompleteBytesAndOneSafeLeafName() {
+        assertTrue(completeFile(1))
+        assertTrue(completeFile(9, 9))
+        assertFalse(completeFile(0))
+        assertFalse(completeFile(0, 0))
+        assertFalse(completeFile(8, 9))
+        assertFalse(completeFile(10, 9))
+        assertEquals("p.1 (2).jpg", publicationName("p.1.jpg", 2))
+        assertEquals("novel_41.txt", publicationName("novel.txt", 1, 41))
+        assertEquals("novel_41_1.txt", publicationName("novel.txt", 2, 41))
+        assertEquals("chapter_41", publicationName("chapter", 1, 41))
+        assertEquals("_NuL (1).png", publicationName("NuL.png", 1))
+        assertEquals("中_文", publicationName("中\u0000文. "))
+        for (name in listOf(".", "..", "../image", "a\\b", "c:photo", " ", "/")) {
+            assertFailsWith<IllegalArgumentException> { publicationName(name) }
+        }
+    }
+
     @Test fun hostStatesShareDecisionsButUnknownStatesNeverGrantRights() {
         val target = DownloadTarget("illust", 1, "", "page:0")
         for (state in listOf("queued", "running", "pending", "downloading", "done", "failed", "cancelled", "?")) {

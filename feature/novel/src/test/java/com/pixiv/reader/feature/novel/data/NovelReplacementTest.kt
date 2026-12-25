@@ -12,6 +12,19 @@ import org.junit.rules.TemporaryFolder
 class NovelReplacementTest {
     @get:Rule val root = TemporaryFolder()
 
+    @Test fun interruptedAndEmptyFilesAreNotPublished() {
+        val old = writePrivateExport(root.root, "chapter", 91) { it.write(7) }
+        val interrupted = runCatching {
+            writePrivateExport(root.root, old.name, 91, { throw CancellationException() }) { it.write(5) }
+        }
+        assertTrue(interrupted.exceptionOrNull() is CancellationException)
+        assertTrue(runCatching { writePrivateExport(root.root, old.name, 91) {} }.isFailure)
+        assertTrue(runCatching { writePrivateExport(root.root, "../escape", 91) { it.write(5) } }.isFailure)
+        assertEquals(listOf(old), root.root.listFiles()!!.toList())
+        assertArrayEquals(byteArrayOf(7), old.readBytes())
+        assertEquals("chapter_91", writePrivateExport(root.root, old.name, 91) { it.write(2) }.name)
+    }
+
     @Test fun newExportNeverOverwritesExistingFilesBeforeCommit() {
         val first = writePrivateExport(root.root, "book.txt", 7) { it.write(1) }
         val other = writePrivateExport(root.root, "book.txt", 7) { it.write(2) }

@@ -222,6 +222,155 @@ class DownloadQueueTest {
         }
     }
 
+    @Test fun unacknowledgedPublishIsRecoveredWithoutAnotherTransfer() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val output = root.resolve("out")
+        val requests = AtomicInteger()
+        val stopped = CompletableDeferred<Unit>()
+        val media = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int) = error("Streaming only")
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) {
+                requests.incrementAndGet()
+                write("first".toByteArray(), 5, 5, false)
+            }
+        }
+        try {
+            DesktopLibrary(root, 81).use { db ->
+                db.save(Preferences(authorFolders = false))
+                val interrupted = object : QueueStore by db {
+                    override suspend fun put(download: Download) {
+                        if (download.files.any { Files.exists(Path.of(it)) }) {
+                            stopped.complete(Unit)
+                            throw CancellationException("Process interrupted after publishing")
+                        }
+                        db.put(download)
+                    }
+                }
+                val jobs = DesktopQueue(db.owner, interrupted, db, client.catalog, client.books, media, output) { true }
+                try {
+                    jobs.start()
+                    jobs.enqueue(work, "original")
+                    withTimeout(5_000) { stopped.await() }
+                } finally {
+                    jobs.stop()
+                }
+                assertEquals("running", db.queue().single().state)
+                assertEquals(1L, Files.list(output).use { it.filter(Files::isRegularFile).count() })
+            }
+            DesktopLibrary(root, 81).use { db ->
+                val jobs = DesktopQueue(db.owner, db, db, client.catalog, client.books, media, output) { true }
+                try {
+                    jobs.start()
+                    val done = withTimeout(5_000) { jobs.entries.first { it.single().state == "done" }.single() }
+                    assertEquals(1, requests.get())
+                    assertEquals("first", Files.readString(Path.of(done.files.single())))
+                    assertEquals(1L, Files.list(output).use { it.count() })
+                    assertEquals(done, db.queue().single())
+                } finally {
+                    jobs.stop()
+                }
+            }
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test fun nameTakenWhileRecordingPublicationNeverBecomesOurFile() = runBlocking {
+        val root = folder.root.toPath()
+        val output = root.resolve("out")
+        val client = DesktopNetwork(root) {}.connection.value
+        try {
+            DesktopLibrary(root, 85).use { db ->
+                db.save(Preferences(authorFolders = false))
+                var occupant: Path? = null
+                val contest = object : QueueStore by db {
+                    override suspend fun put(download: Download) {
+                        db.put(download)
+                        if (download.files.isNotEmpty() && occupant == null) {
+                            occupant = Files.writeString(Path.of(download.files.single()), "user copy",
+                                java.nio.file.StandardOpenOption.CREATE_NEW)
+                        }
+                    }
+                }
+                val jobs = DesktopQueue(db.owner, contest, db, client.catalog, client.books,
+                    InterruptedImage().apply { resume = true }, output) { true }
+                try {
+                    jobs.start()
+                    jobs.enqueue(work, "original")
+                    val done = withTimeout(5_000) { jobs.entries.first { it.single().state == "done" }.single() }
+                    val published = Path.of(done.files.single())
+                    assertEquals("12345678", Files.readString(published))
+                    assertEquals("user copy", Files.readString(requireNotNull(occupant)))
+                    assertNotEquals(occupant, published)
+                    assertEquals(done, db.queue().single())
+                    jobs.forget(done.key)
+                    assertEquals(2L, Files.list(output).use { it.count() })
+                } finally {
+                    jobs.stop()
+                }
+            }
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test fun pageRecoveryPreservesBothSidesOfAGapAndSkipsCompletedMetadata() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val output = Files.createDirectory(root.resolve("out"))
+        val first = Files.writeString(output.resolve("one.jpg"), "one").toString()
+        val last = Files.writeString(output.resolve("three.jpg"), "three").toString()
+        val calls = mutableListOf<String>()
+        val media = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int) = error("Streaming only")
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) {
+                calls.add(url)
+                write("two".toByteArray(), 3, 3, false)
+            }
+        }
+        val catalog = object : Catalog by client.catalog {
+            override suspend fun detail(work: Work): Work = error("Completed item must be restored offline")
+        }
+        try {
+            DesktopLibrary(root, 82).use { db ->
+                db.save(Preferences(authorFolders = false))
+                val three = work.copy(pageCount = 3, originals = listOf("one.jpg", "two.jpg", "three.jpg"))
+                val failed = Download(DownloadKey("illust", work.id, "original"), three, db.owner, "failed", 1f,
+                    listOf(first, output.resolve("missing.jpg").toString(), last))
+                db.put(failed)
+                val jobs = DesktopQueue(db.owner, db, db, catalog, client.books, media, output) { true }
+                val saved = try {
+                    jobs.start()
+                    jobs.enqueue(three, "original")
+                    withTimeout(5_000) { jobs.entries.first { it.single().state == "done" }.single() }
+                } finally {
+                    jobs.stop()
+                }
+                assertEquals(listOf("two.jpg"), calls)
+                assertEquals(listOf("one", "two", "three"), saved.files.map { Files.readString(Path.of(it)) })
+                assertEquals(first, saved.files.first())
+                assertEquals(last, saved.files.last())
+                db.put(saved.copy(state = "running", work = three.copy(originals = emptyList())))
+                val restore = DesktopQueue(db.owner, db, db, catalog, client.books, media, output) { true }
+                try {
+                    restore.start()
+                    val done = withTimeout(5_000) {
+                        restore.entries.first { it.single().state in listOf("done", "failed") }.single()
+                    }
+                    assertEquals("done", done.state)
+                    assertEquals(saved.files, done.files)
+                    assertEquals(listOf("two.jpg"), calls)
+                    assertEquals(3L, Files.list(output).use { it.count() })
+                } finally {
+                    restore.stop()
+                }
+            }
+        } finally {
+            client.close()
+        }
+    }
+
     @Test fun restartUsesRangeAndNeverOverwritesExistingFile() = runBlocking {
         val root = folder.root.toPath()
         val owner = 123L

@@ -1,21 +1,14 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.common.download.completeFile
+import com.pixiv.reader.core.common.download.publicationName
 import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
-import kotlin.io.path.extension
-import kotlin.io.path.nameWithoutExtension
 
-private val reservedName = Regex("""(?i)(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])""")
 private val ownedPart = Regex("""(?:book|animation|image-[0-9]+|chapter-[0-9]+)\.part""")
-
-internal fun safeSegment(name: String): String {
-    val segment = name.map { if (it.isISOControl()) '_' else it }.joinToString("").trimEnd('.', ' ')
-    require(segment.isNotBlank() && segment.none { it in "\\/:*?\"<>|" })
-    return if (reservedName.matches(segment.substringBefore('.').trimEnd())) "_$segment" else segment
-}
 
 // 随机目录与下载记录一起保留。整组、单页和重建的同名任务各自拥有不同的断点。
 internal class DownloadStaging private constructor(val path: Path) {
@@ -26,15 +19,17 @@ internal class DownloadStaging private constructor(val path: Path) {
         }
     }
 
-    fun publish(part: Path, name: String): Path {
-        require(part.parent == path && Files.isRegularFile(part, NOFOLLOW_LINKS))
-        val file = path.parent.resolve(safeSegment(name))
+    suspend fun <T> publish(part: Path, name: String, reserve: suspend (Path) -> T): T {
+        require(part.parent == path && Files.isRegularFile(part, NOFOLLOW_LINKS) && completeFile(Files.size(part)))
         for (n in 0..9999) {
-            val dest = if (n == 0) file else file.resolveSibling("${file.nameWithoutExtension} ($n).${file.extension}")
+            val dest = path.parent.resolve(publicationName(name, n))
+            if (Files.exists(dest, NOFOLLOW_LINKS)) continue
+            val entry = reserve(dest)
             try {
-                return Files.move(part, dest)
+                Files.move(part, dest)
+                return entry
             } catch (_: FileAlreadyExistsException) {
-                // 保留用户现有的文件，尝试下一个可用名称。
+                // 同名文件也可能在记录目标路径时出现，绝不覆盖。
             }
         }
         throw IOException("No free filename")
