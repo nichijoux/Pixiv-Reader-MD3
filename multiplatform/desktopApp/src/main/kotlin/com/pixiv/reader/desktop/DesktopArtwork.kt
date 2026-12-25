@@ -41,8 +41,11 @@ internal class DesktopArtwork(
 ) : ArtworkLoader {
     override val canSetWallpaper get() = wallpaper != null
 
-    override suspend fun setWallpaper(url: String) {
-        checkNotNull(wallpaper).set(load(url))
+    override suspend fun setWallpaper(url: String, valid: suspend () -> Boolean): Boolean {
+        val target = wallpaper ?: return false
+        val owner = connection() ?: return false
+        val image = load(url)
+        return target.set(image) { valid() && connection() === owner }
     }
 
     private val requests = previews?.requests ?: ImageRequests()

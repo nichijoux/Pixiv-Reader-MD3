@@ -216,6 +216,14 @@ enum class AutoWallpaperInterval(val value: Int, val hours: Long) {
     HOURS_12(1, 12L),
     HOURS_24(2, 24L);
 
+    val milliseconds get() = hours * 3_600_000L
+
+    fun remainingMillis(last: Long, now: Long): Long = when {
+        last <= 0 -> 0
+        now < last -> milliseconds
+        else -> (milliseconds - (now - last)).coerceAtLeast(0)
+    }
+
     companion object {
         fun from(value: Int): AutoWallpaperInterval =
             entries.firstOrNull { it.value == value } ?: HOURS_24

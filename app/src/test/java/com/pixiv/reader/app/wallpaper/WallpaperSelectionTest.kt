@@ -3,6 +3,7 @@ package com.pixiv.reader.app.wallpaper
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.ImageUrls
 import com.pixiv.api.model.MetaSinglePage
+import com.pixiv.api.model.Tag
 import com.pixiv.api.model.User
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -42,6 +43,23 @@ class WallpaperSelectionTest {
             lastAppliedId = 5L,
         )
         assertEquals(6L, landscape?.illustId)
+    }
+
+    @Test fun invalidMutedOrInvisibleCandidatesNeverReachTheWallpaperService() {
+        val pool = listOf(sampleIllust(0, 1200, 800), sampleIllust(3, 1200, 800).copy(visible = false),
+            sampleIllust(4, 1200, 800).copy(is_muted = true), sampleIllust(5, 800, 1200))
+        assertEquals(5L, selectWallpaperCandidate(pool, false, false, emptySet(), emptySet())?.illustId)
+    }
+
+    @Test fun filteredTagsAndBlockedWorksAreNotEligibleForFallback() {
+        val list = listOf(sampleIllust(11, 800, 600).copy(tags = listOf(Tag(" Moon "))), sampleIllust(12, 800, 600))
+        assertNull(selectWallpaperCandidate(list, false, false, emptySet(), setOf("illust:12"), mutedTags = setOf("moon")))
+    }
+
+    @Test fun repeatedUrlDoesNotWinByUsingADifferentId() {
+        val previous = sampleIllust(11, 1000, 800)
+        val pool = listOf(previous, previous.copy(id = 12), sampleIllust(13, 800, 1200))
+        assertEquals(13L, selectWallpaperCandidate(pool, false, false, emptySet(), emptySet(), 11)?.illustId)
     }
 
     @Test

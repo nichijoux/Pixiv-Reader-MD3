@@ -8,12 +8,15 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.pixiv.reader.core.common.config.AutoWallpaperInterval
 import java.util.concurrent.TimeUnit
 
 object AutoWallpaperScheduler {
     private const val PERIODIC_WORK_NAME = "auto_wallpaper_periodic"
     private const val ONE_TIME_WORK_NAME = "auto_wallpaper_now"
+    internal const val MANUAL_UID = "wallpaper_uid"
+    internal const val MANUAL_GENERATION = "wallpaper_generation"
 
     fun syncSchedule(
         context: Context,
@@ -27,7 +30,7 @@ object AutoWallpaperScheduler {
             return
         }
         val networkType = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
-        val request = PeriodicWorkRequestBuilder<AutoWallpaperWorker>(interval.hours, TimeUnit.HOURS)
+        val request = PeriodicWorkRequestBuilder<AutoWallpaperWorker>(interval.milliseconds, TimeUnit.MILLISECONDS)
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(networkType)
@@ -41,8 +44,9 @@ object AutoWallpaperScheduler {
         )
     }
 
-    fun runNow(context: Context) {
+    fun runNow(context: Context, uid: Long, generation: Long) {
         val request = OneTimeWorkRequestBuilder<AutoWallpaperWorker>()
+            .setInputData(workDataOf(MANUAL_UID to uid, MANUAL_GENERATION to generation))
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)

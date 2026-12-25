@@ -1,8 +1,7 @@
 package com.pixiv.reader.feature.viewer
 
-import android.app.WallpaperManager
 import android.content.Context
-import android.graphics.BitmapFactory
+import com.pixiv.reader.core.common.media.setWallpaperFromFile
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -108,6 +107,7 @@ class ViewerViewModel @Inject constructor(
         userPreferences.viewerVolumeKeyPaging.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val tapPaging: StateFlow<Boolean> =
         userPreferences.viewerTapPaging.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    private val ownerGeneration = session.snapshot().generation
     private val tourOwner = session.loggedInUid
     val gestureHintComplete: StateFlow<Boolean> = userPreferences.tours(tourOwner)
         .map { !Tour.VIEWER.visible(it) }
@@ -283,10 +283,9 @@ class ViewerViewModel @Inject constructor(
         }
     }
 
-    /**
-     * 下载当前页图并交给系统设置壁纸。
-     */
     fun wallpaper(page: IllustPageInfo) {
+        fun current() = session.snapshot().generation == ownerGeneration
+        if (!current()) return
         val url = page.image(preferOriginal = true)
         if (url.isNullOrBlank()) {
             trySendMessage(UiMessage(R.string.viewer_msg_wallpaper_failed_generic))
@@ -301,54 +300,27 @@ class ViewerViewModel @Inject constructor(
                     try {
                         illustrations.saveImage(url, file)
                         currentCoroutineContext().ensureActive()
-                        val manager = WallpaperManager.getInstance(context)
-                        val options = wallpaperDecodeOptions(file, manager)
-                        val bitmap = checkNotNull(BitmapFactory.decodeFile(file.path, options))
-                        try {
-                            currentCoroutineContext().ensureActive()
-                            manager.setBitmap(bitmap)
-                        } finally {
-                            // 系统完成读取或设置失败后都释放位图。
-                            bitmap.recycle()
+                        if (!setWallpaperFromFile(context, file, valid = ::current)) {
+                            if (!current()) throw CancellationException("Wallpaper account changed")
+                            error("Wallpaper unavailable")
                         }
                     } finally {
                         file.delete()
                     }
                 }
-                sendMessage(UiMessage(R.string.viewer_msg_wallpaper_set))
+                if (current()) sendMessage(UiMessage(R.string.viewer_msg_wallpaper_set))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (!current()) return@launch
                 Log.w(TAG, "设置壁纸失败", e)
                 sendMessage(UiMessage(R.string.viewer_msg_wallpaper_failed_generic))
             } catch (e: OutOfMemoryError) {
+                if (!current()) return@launch
                 Log.w(TAG, "壁纸解码内存不足", e)
                 sendMessage(UiMessage(R.string.viewer_msg_wallpaper_failed_generic))
             }
         }
-    }
-
-    /**
-     * 只读图像头，按屏幕与系统建议壁纸尺寸计算二次幂采样率；图片头无有效宽高时抛错。
-     */
-    private fun wallpaperDecodeOptions(file: File, manager: WallpaperManager): BitmapFactory.Options {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
-        check(bounds.outWidth > 0 && bounds.outHeight > 0)
-        val metrics = context.resources.displayMetrics
-        val width = maxOf(metrics.widthPixels, manager.desiredMinimumWidth, 1)
-        val height = maxOf(metrics.heightPixels, manager.desiredMinimumHeight, 1)
-        // 常规图片尽量保持目标尺寸，极端长宽比以像素预算限制分配。
-        val maxPixels = maxOf(12_000_000L, width.toLong() * height)
-        var sample = 1
-        while (sample <= minOf(bounds.outWidth, bounds.outHeight) / 2) {
-            val next = sample * 2
-            val coversTarget = bounds.outWidth / next >= width && bounds.outHeight / next >= height
-            val exceedsBudget = (bounds.outWidth / sample).toLong() * (bounds.outHeight / sample) > maxPixels
-            if (!coversTarget && !exceedsBudget) break
-            sample = next
-        }
-        return BitmapFactory.Options().apply { inSampleSize = sample }
     }
 
     fun download(index: Int) {

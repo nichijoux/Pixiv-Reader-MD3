@@ -20,8 +20,10 @@ internal fun selectWallpaperCandidate(
     blockedUsers: Set<Long>,
     blockedWorks: Set<String>,
     lastAppliedId: Long = 0L,
+    mutedTags: Set<String> = emptySet(),
 ): WallpaperCandidate? {
     val entries = illusts.mapNotNull { illust ->
+        if (illust.visible == false) return@mapNotNull null
         val url = illust.meta_single_page?.original_image_url?.takeIf(String::isNotBlank)
             ?: illust.meta_pages?.firstOrNull()?.image_urls?.original?.takeIf(String::isNotBlank)
             ?: illust.image_urls?.large?.takeIf(String::isNotBlank)
@@ -29,9 +31,10 @@ internal fun selectWallpaperCandidate(
         WallpaperEntry(
             id = illust.id, imageUrl = url, width = illust.width, height = illust.height,
             author = illust.user?.id ?: 0L, adult = illust.isR18(), animated = illust.isGif(), ai = illust.isAi(),
+            muted = illust.is_muted == true, tags = illust.tags.orEmpty().filterNotNull().mapNotNull { it.name },
         )
     }
-    val fresh = chooseWallpaper(entries, preferPortrait, hideAi, blockedUsers, blockedWorks, lastAppliedId)
+    val fresh = chooseWallpaper(entries, preferPortrait, hideAi, blockedUsers, blockedWorks, lastAppliedId, mutedTags)
         ?: return null
     return WallpaperCandidate(illustId = fresh.id, imageUrl = fresh.imageUrl)
 }

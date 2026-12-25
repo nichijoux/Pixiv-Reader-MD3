@@ -24,6 +24,7 @@ import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
+import com.pixiv.reader.core.common.model.WallpaperPlan
 import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.NovelDefaultTab
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
@@ -230,17 +231,30 @@ class UserPreferences @Inject constructor(
     val hideR18: Flow<Boolean> = pref(KEY_HIDE_R18, false)
     val hideAi: Flow<Boolean> = pref(KEY_HIDE_AI, false)
     // 一次备份导入可同时改变多项过滤偏好，不能用不同批次的值拼出临时快照键。
-    val feedFilter: Flow<FeedFilter> = data.map { prefs ->
-        FeedFilter(
-            content = ContentFilterConfig(prefs[KEY_HIDE_R18] ?: false, prefs[KEY_HIDE_AI] ?: false),
-            mutedTags = FeedFilter.normalizedTags(prefs[KEY_MUTED_TAGS].orEmpty().lineSequence()),
-            blockedUsers = prefs[KEY_BLOCKED_USERS].orEmpty().mapNotNullTo(mutableSetOf()) {
-                it.substringBefore('|').toLongOrNull()?.takeIf { id -> id > 0 }
-            },
-            language = NovelLanguageFilter.from(prefs[KEY_NOVEL_DEFAULT_LANGUAGE] ?: NovelLanguageFilter.ALL.value),
-            blockedWorks = prefs[KEY_BLOCKED_TARGETS].orEmpty(),
+    val feedFilter: Flow<FeedFilter> = data.map { filters(it) }.distinctUntilChanged()
+
+    private fun filters(prefs: Preferences) = FeedFilter(
+        content = ContentFilterConfig(prefs[KEY_HIDE_R18] ?: false, prefs[KEY_HIDE_AI] ?: false),
+        mutedTags = FeedFilter.normalizedTags(prefs[KEY_MUTED_TAGS].orEmpty().lineSequence()),
+        blockedUsers = prefs[KEY_BLOCKED_USERS].orEmpty().mapNotNullTo(mutableSetOf()) {
+            it.substringBefore('|').toLongOrNull()?.takeIf { id -> id > 0 }
+        },
+        language = NovelLanguageFilter.from(prefs[KEY_NOVEL_DEFAULT_LANGUAGE] ?: NovelLanguageFilter.ALL.value),
+        blockedWorks = prefs[KEY_BLOCKED_TARGETS].orEmpty(),
+    )
+
+    suspend fun wallpaperPlan(uid: Long, generation: Long): WallpaperPlan? {
+        val prefs = data.first()
+        if (prefs[KEY_AUTO_WALLPAPER_ENABLED] != true) return null
+        return WallpaperPlan(
+            uid, generation,
+            AutoWallpaperSource.from(prefs[KEY_AUTO_WALLPAPER_SOURCE] ?: AutoWallpaperSource.DAILY_RANKING.value),
+            AutoWallpaperTarget.from(prefs[KEY_AUTO_WALLPAPER_TARGET] ?: AutoWallpaperTarget.BOTH.value),
+            AutoWallpaperInterval.from(prefs[KEY_AUTO_WALLPAPER_INTERVAL] ?: AutoWallpaperInterval.HOURS_24.value),
+            prefs[KEY_AUTO_WALLPAPER_WIFI_ONLY] ?: true,
+            filters(prefs).withoutNovelLanguage(),
         )
-    }.distinctUntilChanged()
+    }
 
     val defaultBookmarkPrivate: Flow<Boolean> = pref(KEY_DEFAULT_BOOKMARK_PRIVATE, false)
     val saucenaoApiKey: Flow<String> = pref(KEY_SAUCENAO_API_KEY, "")

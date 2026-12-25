@@ -13,6 +13,20 @@ import javax.imageio.ImageIO
 class TabletWallpaperTest {
     @get:Rule val folder = TemporaryFolder()
 
+    @Test fun staleDecodedImageDoesNotReplaceTheActiveFile() = runBlocking {
+        val directory = folder.newFolder("stale").toPath()
+        val image = renderIcon(128).use { it.toComposeImageBitmap() }
+        var applied = 0
+        val wallpaper = DesktopWallpaper(directory, "png") { applied++ }
+        assertTrue(wallpaper.set(image))
+        val initial = Files.list(directory).use { it.findFirst().get() }
+        val data = Files.readAllBytes(initial)
+        assertFalse(wallpaper.set(image) { false })
+        assertEquals(1, applied)
+        assertArrayEquals(data, Files.readAllBytes(initial))
+        assertEquals(1L, Files.list(directory).use { it.count() })
+    }
+
     @Test fun manualWallpaperKeepsTheLastWorkingImage() = runBlocking {
         val image = renderIcon(128).use { it.toComposeImageBitmap() }
         for (format in listOf("bmp", "png")) {

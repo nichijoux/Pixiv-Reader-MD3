@@ -466,8 +466,10 @@ class WindowFlowTest {
         val starlight = previewCover(SampleArt.drawable.preview_illust_starlight, 340)
         val images = object : ArtworkLoader {
             override val canSetWallpaper = true
-            override suspend fun setWallpaper(url: String) {
+            override suspend fun setWallpaper(url: String, valid: suspend () -> Boolean): Boolean {
+                if (!valid()) return false
                 wallpaperCalls += url
+                return true
             }
             override suspend fun fromBytes(bytes: ByteArray) = icon
             override suspend fun load(url: String) = when (url) {

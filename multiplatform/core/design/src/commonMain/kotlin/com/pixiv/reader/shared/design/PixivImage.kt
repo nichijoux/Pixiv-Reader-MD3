@@ -29,7 +29,7 @@ interface Frames {
 
 interface ArtworkLoader {
     val canSetWallpaper: Boolean get() = false
-    suspend fun setWallpaper(url: String) { error("Wallpaper unavailable") }
+    suspend fun setWallpaper(url: String, valid: suspend () -> Boolean): Boolean = false
     suspend fun fromBytes(bytes: ByteArray): ImageBitmap
     suspend fun load(url: String): ImageBitmap
     suspend fun load(page: DownloadPage): ImageBitmap

@@ -25,7 +25,7 @@ internal class DesktopWallpaper(
     private val lock = Mutex()
     private var current: Path? = null
 
-    suspend fun set(image: ImageBitmap) = withContext(Dispatchers.IO) {
+    suspend fun set(image: ImageBitmap, valid: suspend () -> Boolean = { true }): Boolean = withContext(Dispatchers.IO) {
         lock.withLock {
             Files.createDirectories(directory)
             val first = directory.resolve("picture-1.$format")
@@ -43,10 +43,13 @@ internal class DesktopWallpaper(
                 }
                 Files.newOutputStream(temp).use { check(ImageIO.write(rgb, format, it)) }
                 ensureActive()
+                if (!valid()) return@withLock false
+                ensureActive()
                 Files.move(temp, next, StandardCopyOption.REPLACE_EXISTING)
                 try {
                     apply(next)
                     current = next
+                    true
                 } catch (e: Exception) {
                     Files.deleteIfExists(next)
                     throw e

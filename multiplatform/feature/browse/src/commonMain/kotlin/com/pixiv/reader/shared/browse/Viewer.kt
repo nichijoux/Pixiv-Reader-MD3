@@ -176,9 +176,11 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
         WallpaperConfirmDialog(
             onConfirm = {
                 wallpaper = null
+                val current = app.connectionCheck()
                 app.runTask(Res.string.viewer_msg_wallpaper_failed_generic) {
-                    artwork.setWallpaper(url)
-                    app.message(Res.string.viewer_msg_wallpaper_set)
+                    if (current() && artwork.setWallpaper(url) { current() } && current()) {
+                        app.message(Res.string.viewer_msg_wallpaper_set)
+                    }
                 }
             },
             onDismiss = { wallpaper = null },

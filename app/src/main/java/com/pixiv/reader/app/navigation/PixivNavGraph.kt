@@ -200,7 +200,7 @@ fun PixivNavGraph(
         tourReplayKey++
     }
     fun applyWallpaperNow() {
-        AutoWallpaperScheduler.runNow(settingsContext)
+        AutoWallpaperScheduler.runNow(settingsContext, activeUid, generation)
     }
     val loggedIn by rememberUpdatedState(activeUid > 0L)
     val homeContentWidth = remember { mutableStateOf<Pair<Configuration, Int>?>(null) }
