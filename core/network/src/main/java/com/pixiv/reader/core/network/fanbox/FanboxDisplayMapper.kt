@@ -10,12 +10,12 @@ private fun FanboxUser.actor() = FanboxActor(userId, name, iconUrl)
 
 fun FanboxPost.postPreview() = FanboxPostPreview(
     id, title, creatorId, user?.actor(), publishedDatetime, feeRequired, isRestricted, hasAdultContent,
-    coverUrl, excerpt, tags, likeCount, commentCount,
+    coverUrl, excerpt.takeUnless { isRestricted }, tags?.filterNotNull(), likeCount, commentCount,
 )
 
 fun FanboxCreator.creatorPreview() = FanboxCreatorPreview(
-    creatorId, user?.actor(), description, category, isSupported, isFollowed, hasAdultContent,
-    profileItems.orEmpty().take(4).map { it.thumbnailUrl ?: it.imageUrl },
+    creatorId?.takeIf(String::isNotBlank), user?.actor(), description, category, isSupported, isFollowed, hasAdultContent,
+    profileItems.orEmpty().filterNotNull().take(4).map { it.thumbnailUrl ?: it.imageUrl },
 )
 
 fun FanboxPlan.planPreview() = FanboxPlanPreview(title, description, fee)

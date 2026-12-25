@@ -3,8 +3,6 @@ package com.pixiv.reader.desktop
 import com.pixiv.reader.core.network.fanbox.*
 import com.pixiv.reader.shared.FanboxArticle
 import com.pixiv.reader.shared.FanboxSource
-import com.pixiv.reader.shared.Page
-
 /** 不依赖站点会话，验证空态、受限内容、正文和回复的分支。 */
 internal class FixtureFanboxSource : FanboxSource {
     var active = false
@@ -16,7 +14,8 @@ internal class FixtureFanboxSource : FanboxSource {
     private val restricted = entry.copy(id = "702", title = "夏日画集", isRestricted = true, feeRequired = 300)
     private val unavailable = entry.copy(id = "703", title = "给读者的信")
 
-    override suspend fun posts(cursor: String?) = if (active) Page(listOf(entry, restricted, unavailable)) else null
+    override suspend fun posts(cursor: String?) =
+        if (active) FanboxFeedPage(listOf(entry, restricted, unavailable), null) else null
     override suspend fun creators() = listOf(
         FanboxCreatorPreview("hana", artist, "记录旅途与生活", "插画", true, true, false, listOf("fixture")),
     )

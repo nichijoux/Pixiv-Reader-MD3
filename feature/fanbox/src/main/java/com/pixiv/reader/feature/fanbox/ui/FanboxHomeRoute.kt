@@ -19,17 +19,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.common.format.formatFileSize
-import com.pixiv.reader.core.common.mapContent
 import com.pixiv.reader.core.network.fanbox.FanboxHeaderInterceptor
-import com.pixiv.reader.core.network.fanbox.creatorPreview
-import com.pixiv.reader.core.network.fanbox.postPreview
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.PanePlaceholder
-import com.pixiv.reader.core.ui.component.list.PagedUiState
-import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.feature.fanbox.R
 import com.pixiv.reader.feature.fanbox.state.FanboxHomeViewModel
 import com.pixiv.reader.feature.fanbox.state.FanboxPostState
@@ -48,17 +43,17 @@ fun FanboxHomeRoute(
     onOpenImage: (String, String) -> Unit,
     viewModel: FanboxHomeViewModel = hiltViewModel(),
 ) {
-    val postsState = viewModel.postsPaged.collectAsPagedUiState()
-    val postsRefreshing by viewModel.postsRefreshing.collectAsStateWithLifecycle()
-    val creators by viewModel.creators.collectAsStateWithLifecycle()
-    val creatorsRefreshing by viewModel.creatorsRefreshing.collectAsStateWithLifecycle()
-    val sessionExpired by viewModel.sessionExpired.collectAsStateWithLifecycle()
+    val home = viewModel.home
+    val posts by home.posts.collectAsStateWithLifecycle()
+    val creators by home.creators.result.collectAsStateWithLifecycle()
+    val creatorsRefreshing by home.creators.refreshing.collectAsStateWithLifecycle()
 
     // Master-Detail：选中的帖子 id（平板详情 pane；手机端不启用恒为 null 不生效）
     val postVm: FanboxPostViewModel = hiltViewModel()
     var selectedPostId by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(sessionExpired) {
-        if (sessionExpired) selectedPostId = null
+    val selected = posts.visiblePostId(selectedPostId)
+    LaunchedEffect(posts, selectedPostId) {
+        if (!posts.loading && selected == null) selectedPostId = null
     }
 
     val notificationHost = rememberNotificationHostState()
@@ -69,9 +64,7 @@ fun FanboxHomeRoute(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && viewModel.sessionExpired.value) {
-                viewModel.retry()
-            }
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.resume()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -79,25 +72,19 @@ fun FanboxHomeRoute(
 
     FanboxHomeLayout(
         onBack = onBack, onOpenPost = onOpenPost, onOpenWeb = onOpenWeb,
-        postsState = PagedUiState(
-            postsState.items.map { it.postPreview() }, postsState.isLoading, postsState.isLoadingMore,
-            postsState.hasMore, postsState.error, postsState.isStale,
-        ),
-        postsRefreshing = postsRefreshing,
-        creators = creators.mapContent { rows -> rows.map { it.creatorPreview() } },
-        creatorsRefreshing = creatorsRefreshing,
-        sessionExpired = sessionExpired, selectedPostId = selectedPostId,
+        postsState = posts, creators = creators, creatorsRefreshing = creatorsRefreshing,
+        selectedPostId = selected,
         onSelect = { id ->
             if (id != null && id == selectedPostId && postVm.post.value is FanboxPostState.Error) postVm.loadPost(id)
             selectedPostId = id
         },
-        refreshPosts = viewModel::refreshPosts, retry = viewModel::retry,
-        loadMorePosts = viewModel::loadMorePosts, loadCreators = viewModel::loadCreators,
+        refreshPosts = home::refreshPosts, retry = home::retry,
+        loadMorePosts = home::loadMorePosts, loadCreators = home::loadCreators,
         login = { onOpenWeb(FanboxHeaderInterceptor.FANBOX_LOGIN_URL, "") },
         formatMetric = { formatCount(it.toLong()) },
         snackbarHost = { NotificationHost(notificationHost, modifier = Modifier.navigationBarsPadding()) },
     ) {
-        FanboxPostPane(selectedPostId, onOpenWeb, onOpenImage, postVm)
+        FanboxPostPane(selected, onOpenWeb, onOpenImage, postVm)
     }
 }
 

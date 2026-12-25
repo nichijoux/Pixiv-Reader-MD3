@@ -11,7 +11,9 @@ import com.tencent.mmkv.MMKV
 import javax.inject.Inject
 import javax.inject.Singleton
 import okhttp3.Call
+import com.pixiv.reader.core.network.fanbox.FANBOX_SESSION_KEY
 import com.pixiv.reader.core.network.fanbox.FanboxHeaderInterceptor
+import com.pixiv.reader.core.network.fanbox.fanboxSession
 import okhttp3.OkHttpClient
 
 /**
@@ -72,9 +74,9 @@ class PixivRepository @Inject constructor(
                 return@addNetworkInterceptor chain.proceed(request)
             }
             val builder = request.newBuilder().header("Referer", FanboxHeaderInterceptor.FANBOX_URL)
-            FanboxHeaderInterceptor.currentCookie()?.split(';')?.map { it.trim() }
-                ?.firstOrNull { it.startsWith("${FanboxHeaderInterceptor.SESSION_COOKIE}=") }
-                ?.let { builder.header("Cookie", it) }
+            fanboxSession(FanboxHeaderInterceptor.currentCookie())?.let {
+                builder.header("Cookie", "$FANBOX_SESSION_KEY=$it")
+            }
             chain.proceed(builder.build())
         }.build()
 

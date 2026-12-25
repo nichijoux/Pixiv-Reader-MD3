@@ -211,12 +211,7 @@ fun FanboxWebRoute(
                                 )
                                 val silentReturn = authFlow && finishedHost == "www.fanbox.cc" && finished.path == "/"
                                 if ((!sawAccountsLogin && !silentReturn) || loginDone) return
-                                val has = runCatching {
-                                    CookieManager.getInstance()
-                                        .getCookie(FanboxHeaderInterceptor.FANBOX_URL)
-                                        ?.contains("${FanboxHeaderInterceptor.SESSION_COOKIE}=") == true
-                                }.getOrDefault(false)
-                                if (has) {
+                                if (FanboxHeaderInterceptor.hasSession()) {
                                     loginDone = true
                                     // 立即刷盘，确保后续原生请求能读到新 cookie
                                     runCatching { CookieManager.getInstance().flush() }

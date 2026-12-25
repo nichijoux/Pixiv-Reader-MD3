@@ -2,6 +2,7 @@ package com.pixiv.reader.core.network.fanbox
 
 import android.webkit.CookieManager
 import com.pixiv.api.PixivConstants
+import java.io.IOException
 import okhttp3.Interceptor
 import okhttp3.Response
 
@@ -13,7 +14,14 @@ import okhttp3.Response
 class FanboxHeaderInterceptor : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
-        val builder = chain.request().newBuilder()
+        val request = chain.request()
+        val url = request.url
+        if (!url.isHttps || url.host != FANBOX_API_HOST || url.port != 443 ||
+            url.username.isNotEmpty() || url.password.isNotEmpty()
+        ) throw IOException("FANBOX 地址无效")
+        val builder = request.newBuilder()
+            .removeHeader("Authorization")
+            .removeHeader("Cookie")
             .header("Origin", FANBOX_ORIGIN)
             .header("Referer", "$FANBOX_ORIGIN/")
             .header("Accept", "application/json")
@@ -33,8 +41,6 @@ class FanboxHeaderInterceptor : Interceptor {
          */
         const val FANBOX_LOGIN_URL = "${FANBOX_WEB_URL}login"
 
-        const val SESSION_COOKIE = "FANBOXSESSID"
-
         /** 内置 WebView 白名单：含 accounts.pixiv.net 以保证登录回跳留在 App 内拿到登录态。 */
         fun isAllowedWebHost(host: String?): Boolean =
             host != null && (host == "fanbox.cc" || host.endsWith(".fanbox.cc") || host == "accounts.pixiv.net")
@@ -44,7 +50,6 @@ class FanboxHeaderInterceptor : Interceptor {
             runCatching { CookieManager.getInstance().getCookie(FANBOX_ORIGIN) }.getOrNull()
 
         /** 检查本地是否存在 FANBOXSESSID；存在不代表未过期，401 由调用方兜底重登。 */
-        fun hasSession(): Boolean =
-            currentCookie()?.contains("$SESSION_COOKIE=") == true
+        fun hasSession(): Boolean = fanboxSession(currentCookie()) != null
     }
 }

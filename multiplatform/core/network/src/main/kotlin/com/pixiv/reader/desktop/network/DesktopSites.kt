@@ -37,7 +37,8 @@ internal class DesktopSites(
             .addInterceptor { chain ->
                 val request = chain.request()
                 if (!connection.isCurrent() || !request.url.isHttps || request.url.host != host ||
-                    request.url.port != 443) throw IOException("Site unavailable")
+                    request.url.port != 443 || request.url.username.isNotEmpty() || request.url.password.isNotEmpty()
+                ) throw IOException("Site unavailable")
                 val headers = request.newBuilder()
                     .header("User-Agent", PixivConstants.WEB_USER_AGENT)
                     .header("Origin", origin)
@@ -82,24 +83,11 @@ internal class DesktopSites(
             .distinctBy { it.episode?.id?.takeIf { id -> id > 0 } ?: it }
             .map { it.chapterEntry() }
 
-    override suspend fun posts(cursor: String?): Page<FanboxPostPreview>? {
-        if (cookie.isEmpty()) return null
-        return try {
-            val response = request {
-                if (cursor == null) fanbox.postListHome()
-                else fanbox.postListHomeByUrl(trustedCursor(cursor, "api.fanbox.cc"))
-            }
-            val result = requireNotNull(response.body)
-            Page(result.items.map { it.postPreview() }, result.nextPageUrl)
-        } catch (e: HttpException) {
-            if (e.code() == 401) null else throw e
-        }
+    override suspend fun posts(cursor: String?) = request {
+        fanbox.homePosts(fanboxSession(cookie) != null, cursor)
     }
 
-    override suspend fun creators(): List<FanboxCreatorPreview> =
-        requireNotNull(request { fanbox.creatorListRecommended() }.body).creators.orEmpty()
-            .distinctBy { it.creatorId ?: it.user?.userId ?: it }
-            .map { it.creatorPreview() }
+    override suspend fun creators() = request { fanbox.recommendedCreators() }
 
     override suspend fun article(postId: String): FanboxArticle {
         val post = requireNotNull(request { fanbox.postGet(postId) }.body?.post)

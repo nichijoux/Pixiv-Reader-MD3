@@ -64,7 +64,7 @@ import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
-import com.pixiv.reader.core.ui.component.list.PagedUiState
+import com.pixiv.reader.core.network.fanbox.FanboxPosts
 import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
@@ -89,11 +89,9 @@ fun FanboxHomeLayout(
     onBack: () -> Unit,
     onOpenPost: (String) -> Unit,
     onOpenWeb: (String, String) -> Unit,
-    postsState: PagedUiState<FanboxPostPreview>,
-    postsRefreshing: Boolean,
+    postsState: FanboxPosts,
     creators: LoadState<List<FanboxCreatorPreview>>,
     creatorsRefreshing: Boolean,
-    sessionExpired: Boolean,
     selectedPostId: String?,
     onSelect: (String?) -> Unit,
     refreshPosts: () -> Unit,
@@ -133,8 +131,6 @@ fun FanboxHomeLayout(
                             when (tab) {
                                 FanboxHomeTab.POSTS -> PostsPage(
                                     state = postsState,
-                                    isRefreshing = postsRefreshing,
-                                    sessionExpired = sessionExpired,
                                     onRefresh = refreshPosts,
                                     onRetry = retry,
                                     onLoadMore = loadMorePosts,
@@ -167,27 +163,24 @@ fun FanboxHomeLayout(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PostsPage(
-    state: PagedUiState<FanboxPostPreview>,
+    state: FanboxPosts,
     formatMetric: (Int) -> String,
-    isRefreshing: Boolean,
-    sessionExpired: Boolean,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenPost: (String) -> Unit,
     onLoginAgain: () -> Unit,
 ) {
-    // 动效方案在组合期取好：item lambda 不是组合上下文，无法在其中读取 MaterialTheme
     val motionScheme = MaterialTheme.motionScheme
-    RefreshHapticEffect(isRefreshing)
-    // 登录引导优先级最高（即使有残留数据也整页替换）；其余按集中判定的互斥四态
+    RefreshHapticEffect(state.refreshing)
+    val error = if (state.failed) stringResource(Res.string.load_more_failed_retry) else null
     when {
-        sessionExpired -> SessionExpiredBox(onLoginAgain = onLoginAgain, onRetry = onRetry)
-        else -> when (feedPhase(loading = state.isLoading, hasItems = state.items.isNotEmpty(), hasError = state.error != null)) {
+        state.expired -> SessionExpiredBox(onLoginAgain = onLoginAgain, onRetry = onRetry)
+        else -> when (feedPhase(loading = state.loading, hasItems = state.items.isNotEmpty(), hasError = state.failed)) {
             FeedPhase.LOADING -> FanboxPostSkeleton()
-            FeedPhase.ERROR -> ErrorBox(message = state.error, onRetry = onRetry)
+            FeedPhase.ERROR -> ErrorBox(message = error, onRetry = onRetry)
             FeedPhase.EMPTY, FeedPhase.CONTENT -> PullToRefreshBox(
-                isRefreshing = isRefreshing,
+                isRefreshing = state.refreshing,
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -201,7 +194,7 @@ private fun PostsPage(
                     ),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
-                    if (state.items.isEmpty()) {
+                    if (state.items.isEmpty() && state.cursor == null) {
                         item { EmptyBox(stringResource(Res.string.fanbox_empty_posts), Modifier.fillParentMaxSize()) }
                     }
                     items(state.items, key = { it.id }) { post ->
@@ -213,10 +206,11 @@ private fun PostsPage(
                         )
                     }
                     loadMoreFooter(
-                        hasMore = state.hasMore,
-                        isLoadingMore = state.isLoadingMore,
+                        hasMore = state.cursor != null,
+                        isLoadingMore = state.loadingMore,
+                        autoLoad = state.items.isNotEmpty(),
                         onLoadMore = onLoadMore,
-                        error = state.error,
+                        error = error,
                     )
                 }
             }

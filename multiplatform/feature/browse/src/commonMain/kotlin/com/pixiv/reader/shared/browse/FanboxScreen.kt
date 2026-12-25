@@ -4,10 +4,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.LoadState
-import com.pixiv.reader.core.common.mapContent
 import com.pixiv.reader.core.network.fanbox.FANBOX_WEB_URL
-import com.pixiv.reader.core.network.fanbox.FanboxPostPreview
-import com.pixiv.reader.core.ui.component.list.PagedUiState
+import com.pixiv.reader.core.network.fanbox.FanboxHome
+import com.pixiv.reader.core.network.fanbox.acceptsFanboxPost
+import com.pixiv.reader.core.network.fanbox.fanboxRules
 import com.pixiv.reader.feature.fanbox.state.FanboxCommentsState
 import com.pixiv.reader.feature.fanbox.state.FanboxPlansState
 import com.pixiv.reader.feature.fanbox.state.FanboxPostState
@@ -17,13 +17,7 @@ import com.pixiv.reader.feature.fanbox.ui.FanboxPostLayout
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.ensureActive
 import org.jetbrains.compose.resources.stringResource
-
-private fun FanboxPostPreview.allowed(prefs: Preferences): Boolean =
-    (!prefs.hideAdult || !hasAdultContent) && user?.userId?.toLongOrNull() !in prefs.blockedUsers &&
-        tags.orEmpty().none { tag -> prefs.mutedTags.any { it.equals(tag, ignoreCase = true) } }
 
 @Composable
 private fun AppUi.fanboxSite(): FanboxSource {
@@ -40,70 +34,36 @@ internal fun FanboxScreen(query: Query) {
         FanboxPostPage(query.id.toString(), inline = false, onBack = app.back)
         return
     }
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    var revision by remember { mutableIntStateOf(0) }
-    var items by remember(site) { mutableStateOf(emptyList<FanboxPostPreview>()) }
-    var expired by remember(site) { mutableStateOf(false) }
-    var loading by remember(site) { mutableStateOf(true) }
-    var error by remember(site) { mutableStateOf(false) }
-    var cursor by remember(site) { mutableStateOf<String?>(null) }
-    var next by remember(site) { mutableStateOf<String?>(null) }
-    val seen = remember(site) { mutableSetOf<String>() }
-    val creators = siteRequest(site) { site.creators() }
-    val rows = items.filter { it.allowed(prefs) }
-    val refresh = {
-        if (!loading) {
-            cursor = null
-            revision++
+    val rules = prefs.feedFilter(query).fanboxRules()
+    key(site, rules) {
+        val scope = rememberCoroutineScope()
+        val home = remember {
+            FanboxHome(scope, site::posts, site::creators) { app.message(Res.string.core_msg_refresh_failed) }
         }
-    }
-    LaunchedEffect(site, cursor, revision) {
-        loading = true
-        error = false
-        val current = cursor
-        try {
-            val result = site.posts(current)
-            ensureActive()
-            expired = result == null
-            if (expired || current == null) seen.clear() else seen.add(current)
-            if (expired) selected = null
-            val previous = if (expired || current == null) emptyList() else items
-            items = (previous + result?.items.orEmpty()).distinctBy { it.id }
-            next = result?.cursor?.takeIf { it.isNotBlank() && it !in seen }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            error = true
-            if (items.isNotEmpty() && current == null) app.message(Res.string.desktop_failed)
-        } finally {
-            loading = false
+        LaunchedEffect(home) { home.bind(rules) }
+        val posts by home.posts.collectAsState()
+        val creators by home.creators.result.collectAsState()
+        val refreshing by home.creators.refreshing.collectAsState()
+        var selection by rememberSaveable { mutableStateOf<String?>(null) }
+        val selected = posts.visiblePostId(selection)
+        LaunchedEffect(posts, selection) {
+            if (!posts.loading && selected == null) selection = null
         }
-    }
-    val visibleCreators = creators.result.mapContent { users ->
-        users.filter { (!prefs.hideAdult || !it.hasAdultContent) && it.user?.userId?.toLongOrNull() !in prefs.blockedUsers }
-    }
-    FanboxHomeLayout(
-        onBack = app.back,
-        onOpenPost = { id ->
-            id.toLongOrNull()?.let { app.navigate(Destination.Listing(Query(Feed.FANBOX, id = it))) }
-        },
-        onOpenWeb = { url, _ -> app.runTask { app.actions.openLink(url) } },
-        postsState = PagedUiState(rows, loading && items.isEmpty(), loading && cursor != null, next != null,
-            if (error) stringResource(Res.string.load_more_failed_retry) else null),
-        postsRefreshing = loading && cursor == null && items.isNotEmpty(),
-        creators = visibleCreators, creatorsRefreshing = creators.refreshing, sessionExpired = expired,
-        selectedPostId = selected, onSelect = { selected = it }, refreshPosts = refresh,
-        retry = refresh,
-        loadMorePosts = {
-            if (!loading && next != null) {
-                if (cursor == next) revision++ else cursor = next
-            }
-        },
-        loadCreators = { creators.reload() },
-        login = { app.runTask { app.actions.openLink("${FANBOX_WEB_URL}login") } },
-        formatMetric = app.actions::count,
-    ) {
-        selected?.let { id -> key(id) { FanboxPostPage(id, inline = true, onBack = { selected = null }) } }
+        FanboxHomeLayout(
+            onBack = app.back,
+            onOpenPost = { id ->
+                id.toLongOrNull()?.let { app.navigate(Destination.Listing(Query(Feed.FANBOX, id = it))) }
+            },
+            onOpenWeb = { url, _ -> app.runTask { app.actions.openLink(url) } },
+            postsState = posts, creators = creators, creatorsRefreshing = refreshing,
+            selectedPostId = selected, onSelect = { selection = it },
+            refreshPosts = home::refreshPosts, retry = home::retry,
+            loadMorePosts = home::loadMorePosts, loadCreators = home::loadCreators,
+            login = { app.runTask { app.actions.openLink("${FANBOX_WEB_URL}login") } },
+            formatMetric = app.actions::count,
+        ) {
+            selected?.let { id -> key(id) { FanboxPostPage(id, inline = true, onBack = { selection = null }) } }
+        }
     }
 }
 
@@ -115,7 +75,7 @@ internal fun FanboxPostPage(id: String, inline: Boolean, onBack: () -> Unit) {
     val record = siteRequest(site, id) { site.article(id) }
     val article = (record.result as? LoadState.Content)?.data
     val post = article?.post
-    val permitted = post == null || post.allowed(prefs)
+    val permitted = post == null || prefs.feedFilter(Query(Feed.FANBOX)).acceptsFanboxPost(post)
     val creator = post?.creatorId
     val plans = siteRequest(site, creator, enabled = permitted && post?.isRestricted == true && !creator.isNullOrBlank()) {
         site.plans(requireNotNull(creator))
