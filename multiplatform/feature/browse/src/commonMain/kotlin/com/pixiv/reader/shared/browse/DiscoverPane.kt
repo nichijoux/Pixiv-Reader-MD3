@@ -8,6 +8,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import com.pixiv.reader.core.common.parse.PixivLinkType
+import com.pixiv.reader.core.common.parse.parseNumericId
 import com.pixiv.reader.feature.discover.state.*
 import com.pixiv.reader.feature.discover.ui.*
 import com.pixiv.reader.shared.*
@@ -15,7 +16,6 @@ import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 
 private val SearchType.feed get() = when (this) {
     SearchType.ILLUST -> Feed.SEARCH
@@ -33,6 +33,9 @@ private fun AppUi.plan(query: Query, type: SearchType = query.feed.searchType) =
     query.text, type, query.filters ?: SearchFilters(), catalog.premium, actions::dateRange,
 )
 
+// 结果和滚动位置按生效的搜索计划缓存，未投影的筛选草稿留在原查询中。
+private fun SearchPlan.resultsQuery() = Query(type.feed, rawWord, filters = savedSnapshot.filters, request = toRequest())
+
 private suspend fun <T> optional(fallback: T, load: suspend () -> T) = try {
     load()
 } catch (cancel: CancellationException) {
@@ -48,7 +51,7 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
     val q = state.query
     val type = q.feed.searchType
     val filters = q.filters ?: SearchFilters()
-    val text = state.text.trim()
+    val text = state.input.draft.trim()
     var options by remember(app.catalog) { mutableStateOf(SearchOptions()) }
     var saved by remember(app.library) { mutableStateOf(emptyList<Query>()) }
     var history by remember(app.library) { mutableStateOf(emptyList<String>()) }
@@ -75,7 +78,8 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
         }
     }
     fun clear() {
-        state.text = ""
+        state.input = SearchInput()
+        state.searchResults = null
         state.selection = null
         state.choose(q.copy(text = ""))
     }
@@ -88,18 +92,18 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
         val link = app.actions.parseLink(word)
         val term = if (link?.type == PixivLinkType.TAG) link.tag.orEmpty() else word
         if (link?.type != PixivLinkType.TAG) app.actions.resolveLink(word)?.let { app.navigate(it); return }
-        state.text = term
+        state.input = state.input.submit(term)
         val next = Query(target, term, filters = criteria)
         state.selection = null
-        if (term.isNotBlank() && next == q) state.results(q).refresh++ else state.choose(next)
+        if (term.isNotBlank() && next == q) state.results(app.plan(next).resultsQuery()).refresh++ else state.choose(next)
     }
     fun list(feed: Feed) = app.navigate(Destination.Listing(Query(feed)))
     SearchField(
-        query = state.text,
+        query = state.input.draft,
         onQueryChange = { value ->
             if (value.isBlank()) clear() else {
                 state.selection = null
-                state.text = value
+                state.input = state.input.edit(value)
             }
         },
         onSearch = { submit(text) },
@@ -116,13 +120,13 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
         },
     )
     when {
-        q.text.isNotBlank() && text.isNotBlank() -> {
+        state.input.submitted != null -> {
             val snapshot = app.plan(q).savedSnapshot
             val item = Query(snapshot.type.feed, snapshot.keyword, filters = snapshot.filters)
             val isSaved = item in saved
-            SearchResults(state, open, chips, isSaved, { save(item, !isSaved) }) { submit(q.text, criteria = it) }
+            SearchResults(state, open, chips, isSaved, { save(item, !isSaved) }) { state.choose(q.copy(filters = it)) }
         }
-        text.isNotBlank() -> SearchSuggestions(text, open) { submit(it) }
+        text.isNotBlank() -> SearchSuggestions(state.input, open) { submit(it) }
         else -> DiscoverIdleLayout(
             hotTags = state.trending.map { it.term to it.label },
             history = history,
@@ -159,22 +163,22 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
         langOptions = options.languages,
         isPremium = app.catalog.premium,
         onDismiss = { showFilter = false },
-        onApply = { submit(text, criteria = it); showFilter = false },
+        onApply = {
+            if (state.input.changed) submit(text, criteria = it) else state.choose(q.copy(filters = it))
+            showFilter = false
+        },
     )
 }
 
 @Composable
-private fun SearchSuggestions(text: String, open: (Work) -> Unit, submit: (String) -> Unit) {
+private fun SearchSuggestions(input: SearchInput, open: (Work) -> Unit, submit: (String) -> Unit) {
     val app = LocalApp.current
+    val text = input.draft.trim()
     val link = remember(text) { app.actions.parseLink(text) }
-    val number = text.toLongOrNull()?.takeIf { it > 0L && link == null }
+    val number = if (link == null) parseNumericId(text) else null
     var tags by remember(text) { mutableStateOf(emptyList<String>()) }
-    LaunchedEffect(text) {
-        // 授权回调、链接与纯数字 ID 只在本地解析。
-        if (link == null && number == null && text.length <= 80 && "://" !in text) {
-            delay(300)
-            tags = optional(emptyList()) { app.catalog.suggestions(text) }
-        }
+    LaunchedEffect(input, app.catalog) {
+        tags = input.suggestions(link != null, app.catalog::suggestions)
     }
     SuggestionList(
         suggestions = tags,
@@ -214,8 +218,9 @@ private fun ColumnScope.SearchResults(
         if (q.feed != feed) state.choose(q.copy(feed = feed))
     }
     val plan = app.plan(q)
-    val results = state.results(q)
-    val query = q.copy(request = plan.toRequest())
+    val query = plan.resultsQuery()
+    val results = state.results(query)
+    SideEffect { state.searchResults = results }
     val selection = rememberWorkSelection(selecting, query, results)
     SearchResultPages(
         state = pager,
@@ -240,10 +245,9 @@ private fun ColumnScope.SearchResults(
         },
         filters = { ActiveFilterChips(chips, { apply(it(filters)) }, { apply(SearchFilters()) }) },
     ) { page, current ->
-        val raw = q.copy(feed = page.feed)
+        val target = if (page == type) query else app.plan(q, page).resultsQuery()
         FeedList(
-            if (page == type) query else raw.copy(request = app.plan(raw).toRequest()),
-            state.results(raw), state.selection, open,
+            target, state.results(target), state.selection, open,
             selection = selection.takeIf { current && page == type },
             currentPage = current,
         )

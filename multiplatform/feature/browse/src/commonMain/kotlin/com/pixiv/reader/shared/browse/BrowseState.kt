@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
+import com.pixiv.reader.feature.discover.state.SearchInput
 import com.pixiv.reader.feature.follow.data.FollowTimeline
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.AppUi
@@ -19,12 +20,13 @@ class BrowseState(val initial: Query) {
     var trending by mutableStateOf(emptyList<Trend>())
     internal var tagsLoaded = false
     internal var tagsRefresh = 0
-    var text by mutableStateOf(initial.text)
+    internal var input by mutableStateOf(SearchInput().submit(initial.text))
+    internal var searchResults: Results? = null
     private val source = LinkedHashMap<Query, Results>()
 
     suspend fun reselect() {
         selection = null
-        results(query).grid.animateScrollToItem(0)
+        (searchResults ?: results(query)).grid.animateScrollToItem(0)
     }
 
     internal fun results(q: Query): Results = source.getOrPut(q) {

@@ -48,9 +48,9 @@ fun DiscoverRoute(
     initialTagType: TagType? = null,
     viewModel: DiscoverViewModel = hiltViewModel(),
 ) {
-    val query by viewModel.query.collectAsStateWithLifecycle()
+    val input by viewModel.input.collectAsStateWithLifecycle()
+    val query = input.draft
     val type by viewModel.type.collectAsStateWithLifecycle()
-    val hasSearched by viewModel.hasSearched.collectAsStateWithLifecycle()
     val submittedSearch by viewModel.submittedSearch.collectAsStateWithLifecycle()
     val detail = rememberWorkDetailState(type, submittedSearch)
     val filters by viewModel.filters.collectAsStateWithLifecycle()
@@ -134,7 +134,7 @@ fun DiscoverRoute(
             )
 
             when {
-                hasSearched && query.isNotBlank() -> SearchResultPager(
+                input.submitted != null -> SearchResultPager(
                     viewModel = viewModel,
                     submittedSearch = submittedSearch,
                     detail = detail,
@@ -144,7 +144,7 @@ fun DiscoverRoute(
                     onOpenSeries = onOpenSeries,
                 )
                 query.isNotBlank() -> SuggestionList(
-                    suggestions = suggestions.map { it.name },
+                    suggestions = suggestions,
                     parsedLink = parsedLink,
                     numericId = if (parsedLink == null) parseNumericId(query) else null,
                     onOpenLink = { openLinkOrSearch(query) },
@@ -173,7 +173,7 @@ fun DiscoverRoute(
         FilterBottomSheet(
             filters = filters,
             type = type,
-            hasQuery = query.isNotBlank() || hasSearched,
+            hasQuery = query.isNotBlank() || input.submitted != null,
             toolOptions = toolOptions,
             genreOptions = genreOptions,
             langOptions = langOptions,

@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.pixiv.api.Pageable
-import com.pixiv.api.model.AutocompleteTag
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.shared.SearchGenreOption
@@ -22,8 +21,11 @@ import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.download.IllustDownloadEnqueuer
 import com.pixiv.reader.core.network.favorite.FavoriteActions
+import com.pixiv.reader.core.network.feed.homeTags
 import com.pixiv.reader.core.network.search.fetchIllustPage
 import com.pixiv.reader.core.network.search.fetchNovelPage
+import com.pixiv.reader.core.network.search.fetchUserPage
+import com.pixiv.reader.core.network.search.suggestTagNames
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.ui.state.PagedState
@@ -34,13 +36,11 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -76,7 +76,8 @@ class DiscoverViewModel @Inject constructor(
 
     private val _batchSaving = MutableStateFlow(false)
     val batchSaving = _batchSaving.asStateFlow()
-    val query = MutableStateFlow("")
+    private val _input = MutableStateFlow(SearchInput())
+    val input = _input.asStateFlow()
     val type = MutableStateFlow(SearchType.ILLUST)
     val filters = MutableStateFlow(SearchFilters())
 
@@ -87,14 +88,9 @@ class DiscoverViewModel @Inject constructor(
     private val _hotTags = MutableStateFlow<List<TrendingTag>>(emptyList())
     val hotTags: StateFlow<List<TrendingTag>> = _hotTags.asStateFlow()
 
-    private val _suggestions = MutableStateFlow<List<AutocompleteTag>>(emptyList())
-    val suggestions: StateFlow<List<AutocompleteTag>> = _suggestions.asStateFlow()
-
-    private val _hasSearched = MutableStateFlow(false)
-    val hasSearched: StateFlow<Boolean> = _hasSearched.asStateFlow()
-
-    // 与输入框草稿 query 隔离：切 Tab、重试、常用搜索快照均基于已提交关键词
-    private val _submittedQuery = MutableStateFlow<String?>(null)
+    private var suggestionJob: Job? = null
+    private val _suggestions = MutableStateFlow<List<String>>(emptyList())
+    val suggestions = _suggestions.asStateFlow()
     private val _submittedSearch = MutableStateFlow<SavedSearch?>(null)
     internal val submittedSearch = _submittedSearch.asStateFlow()
 
@@ -136,20 +132,6 @@ class DiscoverViewModel @Inject constructor(
         loadHotTags()
         loadOptions()
         loadSavedFilters()
-        viewModelScope.launch {
-            query.collectLatest { q ->
-                _suggestions.value = emptyList()
-                if (q.isBlank() || PixivUrlParser.parse(q) != null) return@collectLatest
-
-                delay(300)
-                val result = runCatching { pixivRepository.api.searchAutocomplete(q) }
-                // runCatching 会吞掉 CancellationException，需显式检查协程存活并校验词未过期
-                currentCoroutineContext().ensureActive()
-                if (query.value == q) {
-                    _suggestions.value = result.getOrNull()?.tags.orEmpty().take(8)
-                }
-            }
-        }
     }
 
     private fun slotFor(searchType: SearchType): TabSlot<*> = when (searchType) {
@@ -178,7 +160,7 @@ class DiscoverViewModel @Inject constructor(
     )
 
     private fun syncSubmittedSearch() {
-        val word = _submittedQuery.value
+        val word = input.value.submitted
         _submittedSearch.value = if (word.isNullOrBlank()) {
             null
         } else {
@@ -187,19 +169,22 @@ class DiscoverViewModel @Inject constructor(
     }
 
     fun onQueryChange(value: String) {
-        query.value = value
-        if (value.isBlank() && _hasSearched.value) {
-            _hasSearched.value = false
-            _submittedQuery.value = null
-            _submittedSearch.value = null
-            resetAllTabs()
+        val edited = input.value.edit(value)
+        if (edited == input.value) return
+        if (edited.draft.isEmpty()) return clearSearch()
+        _input.value = edited
+        suggestionJob?.cancel()
+        _suggestions.value = emptyList()
+        if (edited.submitted == null) suggestionJob = viewModelScope.launch {
+            _suggestions.value = edited.suggestions(PixivUrlParser.parse(value) != null) {
+                pixivRepository.api.suggestTagNames(it)
+            }
         }
     }
 
     fun clearSearch() {
-        query.value = ""
-        _hasSearched.value = false
-        _submittedQuery.value = null
+        suggestionJob?.cancel()
+        _input.value = SearchInput()
         _submittedSearch.value = null
         _suggestions.value = emptyList()
         resetAllTabs()
@@ -229,14 +214,14 @@ class DiscoverViewModel @Inject constructor(
             type.value = value
             syncSubmittedSearch()
         }
-        if (_hasSearched.value) {
+        if (input.value.submitted != null) {
             ensureTabLoaded(value)
         }
     }
 
     /** Pager 点按或滑动预载：仅启动目标 Tab 加载，不改正式选中类型与头部收藏快照。 */
     fun prefetchTab(value: SearchType) {
-        if (_hasSearched.value) {
+        if (input.value.submitted != null) {
             ensureTabLoaded(value)
         }
     }
@@ -259,10 +244,9 @@ class DiscoverViewModel @Inject constructor(
     /** 筛选面板确认：仅作废受影响的 Tab；若输入框改了新词或尚未搜过则正式提交。 */
     fun applyFiltersAndSearch(value: SearchFilters) {
         applyFilters(value)
-        val draft = query.value.trim()
-        val activeWord = _submittedQuery.value
+        val activeWord = input.value.submitted
         when {
-            draft.isNotBlank() && (activeWord == null || draft != activeWord) -> submitSearch(draft)
+            input.value.changed -> submitSearch(input.value.draft)
             activeWord != null -> {
                 invalidateStaleTabs(activeWord)
                 ensureTabLoaded(type.value)
@@ -273,7 +257,7 @@ class DiscoverViewModel @Inject constructor(
     /** 筛选芯片删除：基于原始 filters 做增量修改，避免裁剪快照误清其他 Tab 专属字段。 */
     internal fun updateFiltersAndRefresh(transform: (SearchFilters) -> SearchFilters) {
         applyFilters(transform(filters.value))
-        val activeWord = _submittedQuery.value ?: return
+        val activeWord = input.value.submitted ?: return
         invalidateStaleTabs(activeWord)
         ensureTabLoaded(type.value)
     }
@@ -313,14 +297,14 @@ class DiscoverViewModel @Inject constructor(
     fun switchToLatestSort() {
         // 使用 withSort 确保 title_and_caption 同步回退，避免又被降级回热门预览
         applyFilters(filters.value.withSort("date_desc"))
-        val activeWord = _submittedQuery.value ?: return
+        val activeWord = input.value.submitted ?: return
         invalidateStaleTabs(activeWord)
         ensureTabLoaded(type.value)
     }
 
     fun clearFiltersAndRetry() {
         applyFilters(SearchFilters())
-        val activeWord = _submittedQuery.value ?: return
+        val activeWord = input.value.submitted ?: return
         invalidateStaleTabs(activeWord)
         ensureTabLoaded(type.value, force = true)
     }
@@ -361,7 +345,7 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 
-    fun search() = submitSearch(query.value)
+    fun search() = submitSearch(input.value.draft)
 
     /** 原子提交一次搜索会话（深链/历史/联想/常用搜索共用），避免先切类型再换词引发双请求。 */
     internal fun submitSearch(
@@ -369,18 +353,19 @@ class DiscoverViewModel @Inject constructor(
         targetType: SearchType? = null,
         explicitFilters: SearchFilters? = null,
     ) {
-        val rawWord = keyword.trim()
-        if (rawWord.isBlank()) return
-        if (query.value != rawWord) query.value = rawWord
+        if (keyword.isBlank()) return
+        val previousWord = input.value.submitted
+        val next = input.value.submit(keyword)
+        val rawWord = requireNotNull(next.submitted)
+        suggestionJob?.cancel()
+        _suggestions.value = emptyList()
+        _input.value = next
         if (targetType != null) type.value = targetType
         if (explicitFilters != null) {
             filtersManuallySet = true
             filters.value = explicitFilters
         }
         val activeType = type.value
-        val previousWord = _submittedQuery.value
-        _submittedQuery.value = rawWord
-        _hasSearched.value = true
         syncSubmittedSearch()
         recordHistory(rawWord)
 
@@ -393,7 +378,7 @@ class DiscoverViewModel @Inject constructor(
     }
 
     private fun ensureTabLoaded(targetType: SearchType, force: Boolean = false) {
-        val rawWord = _submittedQuery.value ?: return
+        val rawWord = input.value.submitted ?: return
         val slot = slotFor(targetType)
         if (!filtersRestored.value && !filtersManuallySet) {
             // 首次冷启动等待 DataStore 恢复筛选：先切 LOADING 占位骨架，恢复后再解析计划并发起请求
@@ -402,7 +387,7 @@ class DiscoverViewModel @Inject constructor(
             slot.initialJob = viewModelScope.launch {
                 filtersRestored.first { it }
                 ensureActive()
-                val currentWord = _submittedQuery.value ?: return@launch
+                val currentWord = input.value.submitted ?: return@launch
                 syncSubmittedSearch()
                 val plan = planFor(currentWord, targetType)
                 launchTabRequest(targetType, plan)
@@ -442,8 +427,8 @@ class DiscoverViewModel @Inject constructor(
             SearchType.USER -> launchSlot(
                 slot = userSlot,
                 plan = plan,
-                fetch = { pixivRepository.api.searchUsers(plan.rawWord) },
-                fetchNext = { url -> pixivRepository.api.getNextUsers(url) },
+                fetch = { pixivRepository.api.fetchUserPage(plan.rawWord) },
+                fetchNext = { url -> pixivRepository.api.fetchUserPage(plan.rawWord, url) },
             )
         }
     }
@@ -491,7 +476,7 @@ class DiscoverViewModel @Inject constructor(
     fun loadMore(resultType: SearchType) {
         val slot = slotFor(resultType)
         val status = slot.status.value
-        if (!_hasSearched.value || type.value != resultType) return
+        if (input.value.submitted == null || type.value != resultType) return
         if (status.phase != TabLoadPhase.READY || status.isPopularPreview) return
         if (slot.initialJob?.isActive == true || slot.moreJob?.isActive == true) return
         slot.moreJob = viewModelScope.launch {
@@ -500,7 +485,7 @@ class DiscoverViewModel @Inject constructor(
     }
 
     fun retry(targetType: SearchType = type.value) {
-        if (!_hasSearched.value) return
+        if (input.value.submitted == null) return
         ensureTabLoaded(targetType, force = true)
     }
 
@@ -620,9 +605,9 @@ class DiscoverViewModel @Inject constructor(
                 _hotTags.value = cached.map { TrendingTag(tag = it) }
                 return@launch
             }
-            runCatching { pixivRepository.api.getTrendingTags("illust") }
-                .onSuccess { resp ->
-                    val names = resp.trend_tags.take(10)
+            runCatching { pixivRepository.api.homeTags() }
+                .onSuccess { tags ->
+                    val names = tags
                         .map { it.translated_name ?: it.tag ?: "" }
                         .filter { it.isNotBlank() }
                     _hotTags.value = names.map { TrendingTag(tag = it) }

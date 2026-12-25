@@ -11,6 +11,14 @@ import com.pixiv.reader.feature.discover.state.matchesClientFilter
 import com.pixiv.reader.feature.discover.state.needsClientFilter
 import com.pixiv.reader.feature.discover.state.resolutionRange
 
+suspend fun AppApi.fetchUserPage(word: String, cursor: String? = null) =
+    (if (cursor == null) searchUsers(word.trim().also { require(it.isNotEmpty()) }) else getNextUsers(cursor)).let { page ->
+        page.copy(user_previews = page.user_previews.orEmpty().filterNotNull().filter { (it.user?.id ?: 0) > 0 })
+    }
+
+suspend fun AppApi.suggestTagNames(word: String) = searchAutocomplete(word).tags.orEmpty().asSequence()
+    .filterNotNull().mapNotNull { it.name?.trim()?.takeIf(String::isNotEmpty) }.distinct().take(8).toList()
+
 // 续页沿用服务端完整 URL，客户端筛选仍以发起本轮搜索时的条件为准。
 suspend fun AppApi.fetchIllustPage(plan: SearchRequest, cursor: String? = null): IllustResponse {
     val f = plan.effectiveFilters

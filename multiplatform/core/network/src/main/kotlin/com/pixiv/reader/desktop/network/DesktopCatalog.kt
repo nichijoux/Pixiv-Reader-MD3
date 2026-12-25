@@ -23,6 +23,8 @@ import com.pixiv.reader.core.network.model.toInboxItem
 import com.pixiv.reader.core.network.novel.findNovelMarkerPage
 import com.pixiv.reader.core.network.search.fetchIllustPage
 import com.pixiv.reader.core.network.search.fetchNovelPage
+import com.pixiv.reader.core.network.search.fetchUserPage
+import com.pixiv.reader.core.network.search.suggestTagNames
 import com.pixiv.reader.core.network.session.webSessionToken
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,7 +104,7 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
             Feed.NOVEL_RANK -> api.novelRanking(q.rankingQuery(), next).books()
             Feed.SEARCH -> api.fetchIllustPage(requireNotNull(q.request), next).images()
             Feed.SEARCH_NOVELS -> api.fetchNovelPage(requireNotNull(q.request), next).books()
-            Feed.SEARCH_USERS -> (next?.let { api.getNextUsers(it) } ?: api.searchUsers(q.text)).people()
+            Feed.SEARCH_USERS -> api.fetchUserPage(q.text, next).people()
             Feed.BOOKMARKS -> (next?.let { api.getNextIllusts(it) } ?: api.getUserBookmarkedIllusts(
                 uid, restrict, q.text.ifBlank { null },
             )).images()
@@ -189,8 +191,7 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
         Trend(term, it.translated_name ?: term)
     }
 
-    override suspend fun suggestions(word: String) =
-        request { api.searchAutocomplete(word) }.tags.take(8).mapNotNull { it.name }
+    override suspend fun suggestions(word: String) = request { api.suggestTagNames(word) }
 
     override suspend fun searchOptions(): SearchOptions {
         val data = request { api.searchOptions(word = "") }

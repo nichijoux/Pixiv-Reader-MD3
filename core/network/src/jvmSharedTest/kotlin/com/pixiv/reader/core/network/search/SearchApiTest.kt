@@ -56,6 +56,21 @@ class SearchApiTest {
         assertEquals(cursor, requests.last().toString())
     }
 
+    @Test fun creatorsUseOnlyTheSubmittedWordAndTheirOwnCursor() = runBlocking {
+        val cursor = "https://app-api.pixiv.net/v1/search/user?word=%E5%A4%9C&offset=30"
+        responses += """{"user_previews":[{},{"user":{"id":3}}],"next_url":"$cursor"}"""
+        responses += """{"user_previews":[{"user":{"id":4}}]}"""
+        responses += """{"tags":[{},null,{"name":" sky "},{"name":"sky"},{"name":"stars"}]}"""
+        val first = api.fetchUserPage(" 夜 ")
+        assertEquals(3L, first.items.single().user?.id)
+        assertEquals(4L, api.fetchUserPage("夜", first.nextPageUrl).items.single().user?.id)
+        assertEquals(setOf("word"), requests.first().queryParameterNames)
+        assertEquals("夜", requests.first().queryParameter("word"))
+        assertEquals(cursor, requests[1].toString())
+        assertEquals(listOf("sky", "stars"), api.suggestTagNames("s"))
+        assertEquals("/v2/search/autocomplete", requests.last().encodedPath)
+    }
+
     @Test fun illustParametersAndClientFiltersApplyAcrossPages() = runBlocking {
         val plan = request.copy(effectiveFilters = request.effectiveFilters.copy(
             tool = "pen", ratioPattern = "vertical", contentType = "manga", resolutionBucket = "Between1000And2999",
