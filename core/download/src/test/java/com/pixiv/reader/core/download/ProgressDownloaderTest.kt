@@ -75,6 +75,25 @@ class ProgressDownloaderTest {
         assertArrayEquals(byteArrayOf(1, 1, 1), file.readBytes())
     }
 
+    @Test fun otherAccountStartsCleanAndTheFirstOwnerKeepsItsPrefix() = runBlocking {
+        val requests = mutableListOf<String?>()
+        val downloads = downloader(
+            { request -> requests += request.header("Range"); response(request, 200, "abc".toByteArray(), contentLength = 6) },
+            { request -> requests += request.header("Range"); response(request, 200, "xyz".toByteArray(), contentLength = 6) },
+            { request -> requests += request.header("Range"); response(request, 206, "def".toByteArray(), "bytes 3-5/6") },
+        )
+        val account = kotlinx.coroutines.flow.MutableStateFlow(19L)
+        for (uid in listOf(19L, 20L, 19L)) {
+            account.value = uid
+            val result = whileAccountActive(account, uid) {
+                downloads.download(URL, NAME)
+            }!!
+            if (requests.size < 3) assertTrue(result.isFailure)
+            else assertEquals("abcdef", result.getOrThrow().readText())
+        }
+        assertEquals(listOf(null, null, "bytes=3-"), requests)
+    }
+
     @Test fun rejectedFallbackDoesNotDestroyTheLastValidPrefix() = runBlocking {
         val file = partial(3)
         val downloads = downloader(

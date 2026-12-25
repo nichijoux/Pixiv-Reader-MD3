@@ -27,6 +27,7 @@ import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.download.BatchPublication
 import com.pixiv.reader.core.download.DownloadFailure
 import com.pixiv.reader.core.download.ensureDownloadActive
+import com.pixiv.reader.core.download.bindDownloadCheckpoint
 import com.pixiv.reader.core.download.clearNovelCheckpoint
 import com.pixiv.reader.core.download.novelCheckpointDirectory
 import com.pixiv.reader.core.network.download.executeCancellable
@@ -86,9 +87,6 @@ class NovelExporter @Inject constructor(
 ) {
     private val storage = NovelExportStorage(context, userPreferences)
 
-    private fun cacheDir(novelId: Long, format: NovelExportFormat, scopeKey: String): File =
-        novelCheckpointDirectory(context.filesDir, novelId, format.name, scopeKey).apply { mkdirs() }
-
     /**
      * 断点续传导出单本/整系列（`seriesId > 0`）/部分分册（`chapterIds` 非空时合并为单文件），
      * 返回本地路径或 `content://` URI；已缓存章节重跑时直接读盘跳过下载。
@@ -111,7 +109,10 @@ class NovelExporter @Inject constructor(
         ensureDownloadActive()
         markDownloading(novelId, format, seriesId, scopeKey, activeBatchId)
         runCatching {
+            val cache = novelCheckpointDirectory(context.filesDir, novelId, format.name, scopeKey)
+            bindDownloadCheckpoint(cache, directory = true)
             val (chapters, coverNovel) = loadChaptersWithCache(
+                cache,
                 novelId,
                 format,
                 seriesId,
@@ -124,7 +125,6 @@ class NovelExporter @Inject constructor(
                 "章节加载完成 count=${chapters.size} 首章id=${chapters.firstOrNull()?.first?.id}"
             )
             if (chapters.isEmpty()) error(context.getString(R.string.novel_export_no_chapters))
-            val cache = cacheDir(novelId, format, scopeKey)
             val committedMarker = File(cache, committedMarkerName(seriesId, chapters.map { it.first.id }))
             // 写盘后、落库前中断的重跑恢复：若上次已发布文件仍可读，直接复用其路径补写索引，避免 MediaStore 产生重复副本
             val reusedPath = storage.readReusableCommittedPath(committedMarker)
@@ -202,6 +202,7 @@ class NovelExporter @Inject constructor(
     }
 
     private suspend fun loadChaptersWithCache(
+        cache: File,
         novelId: Long,
         format: NovelExportFormat,
         seriesId: Long?,
@@ -209,7 +210,6 @@ class NovelExporter @Inject constructor(
         scopeKey: String = "",
         activeBatchId: Long? = null,
     ): Pair<List<Pair<Novel, NovelDocument>>, Novel> {
-        val cache = cacheDir(novelId, format, scopeKey)
         val chapters = if ((seriesId != null) && (seriesId > 0L)) {
             val novels = fetchAllSeriesChapters(pixivRepository, seriesId)
             Log.d(TAG, "系列分册获取完成 seriesId=$seriesId 总数=${novels.size}")

@@ -5,6 +5,8 @@ import com.pixiv.reader.core.common.download.ownsDownload
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.session.SessionRepository
+import java.io.File
+import java.nio.file.Files
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -48,7 +50,7 @@ class DownloadAccountGuard @Inject constructor(
 
 private class OwnerChanged : CancellationException()
 
-private class DownloadSession(val current: () -> Boolean) : AbstractCoroutineContextElement(Key) {
+private class DownloadSession(val owner: Long, val current: () -> Boolean) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<DownloadSession>
 }
 
@@ -58,6 +60,33 @@ suspend fun ensureDownloadActive() = ensureDownloadActive(currentCoroutineContex
 fun ensureDownloadActive(context: CoroutineContext) {
     context.ensureActive()
     if (context[DownloadSession]?.current?.invoke() == false) throw OwnerChanged()
+}
+
+// 同一产物锁内切换断点。当前账号仍用旧路径，暂时离开的账号保留原字节和发布回执。
+suspend fun bindDownloadCheckpoint(path: File, directory: Boolean = false) {
+    ensureDownloadActive()
+    val uid = currentCoroutineContext()[DownloadSession]?.owner
+    if (uid == null) {
+        if (directory) check(path.isDirectory || path.mkdirs())
+        return
+    }
+    require(uid > 0 && (directory || path.name.endsWith(".part")))
+    val marker = if (directory) File(path, ".owner") else File(path.parentFile, ".${path.name}.owner")
+    fun parked(id: Long) = File(path.parentFile, "${path.name}.uid_$id")
+    val old = if (marker.exists()) marker.readText().toLong().also { require(it > 0) } else null
+    if (old != null && old != uid && path.exists()) {
+        Files.move(path.toPath(), parked(old).toPath())
+    }
+    if (!directory && old != uid) writePublicationReceipt(marker, uid.toString())
+    if (!path.exists() && parked(uid).exists()) {
+        Files.move(parked(uid).toPath(), path.toPath())
+    }
+    if (directory) {
+        check(path.isDirectory || path.mkdirs())
+        if (!marker.exists()) writePublicationReceipt(marker, uid.toString())
+        else check(marker.readText() == uid.toString())
+    }
+    ensureDownloadActive()
 }
 
 internal suspend fun <T : Any> whileAccountActive(
@@ -75,7 +104,7 @@ internal suspend fun <T : Any> whileAccountActive(
             }
             try {
                 ensureActive()
-                withContext(DownloadSession(current)) {
+                withContext(DownloadSession(owner, current)) {
                     ensureDownloadActive()
                     block().also { ensureDownloadActive() }
                 }

@@ -97,8 +97,18 @@ class DownloadStorage @Inject constructor(
 }
 
 private val imageDirectory = Regex("""(pixiv|ugoira)_([1-9]\d*)""")
-private val pageFile = Regex("""p_\d+\.jpg(?:\.part|\.bak)?|\.p_\d+\.jpg\.gallery""")
-private val chapterFile = Regex("""chapter_\d+_\d+\.json|\.committed_path(?:_[a-f0-9]{64})?|\.epub(?:-image)?\.part""")
+private val parkedCheckpoint = Regex("""\.uid_[1-9]\d*$""")
+private val pageFile = Regex(
+    """p_\d+\.jpg(?:\.part(?:\.uid_[1-9]\d*)?|\.bak)?|\.p_\d+\.jpg\.(?:gallery|part\.owner)(?:\.tmp)?""",
+)
+private val chapterFile = Regex(
+    """chapter_\d+_\d+\.json|\.(?:committed_path(?:_[a-f0-9]{64})?|owner)(?:\.tmp)?|\.epub(?:-image)?\.part""",
+)
+
+private fun File.activePath(): File {
+    val original = name.replace(parkedCheckpoint, "")
+    return if (name != original && novelCheckpointName.matches(original)) File(parentFile, original) else this
+}
 private val frameFile = Regex("""\d+\.(?:jpg|jpeg|png|webp)|frame-\d+\.part""")
 
 private fun File.stamp(): FileStamp? {
@@ -120,7 +130,8 @@ private fun File.sizeOnDisk(): Long = when {
 
 // 只识别应用生成的私有目录。陌生文件、符号链接、旧版相册和独立导出的书籍都不参与清理。
 private fun inspectUnused(dir: File, novels: Boolean): UnusedDirectory? {
-    val parts = (if (novels) novelCheckpointName else imageDirectory).matchEntire(dir.name)?.groupValues ?: return null
+    val parts = (if (novels) novelCheckpointName else imageDirectory).matchEntire(dir.activePath().name)
+        ?.groupValues ?: return null
     val type = if (novels) "novel" else if (parts[1] == "pixiv") "illust" else "ugoira"
     val id = parts[if (novels) 1 else 2].toLongOrNull() ?: return null
     val files = mutableMapOf<File, FileStamp>()
@@ -184,7 +195,7 @@ internal suspend fun scanDownloads(files: File, refs: List<DownloadFileRef>): Do
             val candidate: UnusedDirectory?
             val bytes: Long
             try {
-                candidate = if (directory && file !in protected) inspectUnused(file, novels) else null
+                candidate = if (directory && file.activePath() !in protected) inspectUnused(file, novels) else null
                 bytes = candidate?.bytes ?: file.sizeOnDisk()
             } catch (_: NoSuchFileException) {
                 // 下载完成时 .part 可能刚被替换，本次不把变化中的目录列入清理。
@@ -192,7 +203,7 @@ internal suspend fun scanDownloads(files: File, refs: List<DownloadFileRef>): Do
             }
             if (candidate != null) unused += candidate
             when {
-                novels && directory && novelCheckpointName.matches(file.name) -> checkpoints += bytes
+                novels && directory && novelCheckpointName.matches(file.activePath().name) -> checkpoints += bytes
                 file in protected -> downloads += bytes
                 candidate == null -> other += bytes
             }
@@ -213,7 +224,7 @@ internal suspend fun cleanUnused(
         currentCoroutineContext().ensureActive()
         claims.withClaims(item.keys) {
             // 确认框打开后可能重新入队。锁内复查数据库及每个文件，只删除确认过的内容。
-            if (!item.dir.inside(files) || item.dir in protectedPaths(files, references(item.type, item.id))) return@withClaims
+            if (!item.dir.inside(files) || item.dir.activePath() in protectedPaths(files, references(item.type, item.id))) return@withClaims
             try {
                 if (inspectUnused(item.dir, item.type == "novel") != item) return@withClaims
                 for ((file, stamp) in item.files) {

@@ -22,6 +22,32 @@ class DownloadStorageTest {
             writeBytes(ByteArray(size))
         }
 
+    @Test fun chapterCheckpointsAndUnacknowledgedExportsReturnOnlyToTheirOwner() = runTest {
+        val directory = novelCheckpointDirectory(root.root, 29, "TXT", "")
+        val account = kotlinx.coroutines.flow.MutableStateFlow(11L)
+        val legacyChapter = sample("novels/.export_29_TXT_single/chapter_0_29.json")
+        val receipt = File(directory, ".committed_path")
+        for (uid in listOf(11L, 12L, 11L, 12L)) {
+            account.value = uid
+            whileAccountActive(account, uid) {
+                bindDownloadCheckpoint(directory, directory = true)
+                if (!receipt.exists()) {
+                    assertEquals(uid == 11L, legacyChapter.exists())
+                    legacyChapter.writeText("chapter-$uid")
+                    writePublicationReceipt(receipt, "book-$uid")
+                }
+                assertEquals("chapter-$uid", legacyChapter.readText())
+                assertEquals("book-$uid", receipt.readText())
+            }
+        }
+        val ref = DownloadFileRef("novel", 29, "TXT", "", null)
+        assertEquals(0L, scanDownloads(root.root, listOf(ref)).reclaimable)
+        val usage = scanDownloads(root.root, emptyList())
+        assertEquals(2, usage.unused.size)
+        assertEquals(0L, cleanUnused(root.root, usage, claims) { _, _ -> listOf(ref) })
+        assertEquals(usage.checkpoints, cleanUnused(root.root, usage, claims) { _, _ -> emptyList() })
+    }
+
     @Test fun categoriesDoNotOverlapAndUnknownFilesAreNeverSwept() = runTest {
         val image = sample("pixiv_1/p_1.jpg")
         val part = sample("pixiv_2/p_1.jpg.part")

@@ -42,6 +42,7 @@ class ProgressDownloader internal constructor(
     ): Result<File> = withContext(Dispatchers.IO) {
         try {
             val file = File(downloadDir, name).apply { parentFile?.mkdirs() }
+            if (file.name.endsWith(".part")) bindDownloadCheckpoint(file)
             var fullRetry = false
             while (true) {
                 ensureDownloadActive()
