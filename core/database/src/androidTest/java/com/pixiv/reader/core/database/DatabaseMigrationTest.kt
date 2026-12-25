@@ -134,6 +134,36 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    fun olderImageKindsShareAVisitButKeepTheirPayloadAndOtherCategories() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()
+        try {
+            val history = db.browseHistoryDao()
+            val manga = BrowseHistoryEntity(targetType = "manga", targetId = 4, payloadJson = "old", viewedAt = 9)
+            history.upsertAll(listOf(manga, manga.copy(targetType = "novel"), manga.copy(targetType = "ugoira", viewedAt = 2)))
+            assertEquals("old", history.observeByType("illust").first().single().payloadJson)
+            val snapshot = history.takeByType("illust")
+            assertEquals(listOf("novel"), history.getAll().map { it.targetType })
+            history.replaceTop(manga.copy(targetType = "illust", viewedAt = 1, payloadJson = "revisited"))
+            history.restoreRemoved(snapshot)
+            assertEquals("revisited", history.get("manga", 4)?.payloadJson)
+            assertEquals(2, history.getAll().size)
+            val later = db.readLaterDao()
+            val row = ReadLaterEntity(targetType = "manga", targetId = 4, payloadJson = "old", addedAt = 9)
+            later.upsert(row)
+            val updated = row.copy(targetType = "illust", payloadJson = "new", addedAt = 1)
+            assertEquals(null, later.change(updated, enabled = true))
+            val removed = requireNotNull(later.change(updated, enabled = false))
+            later.replaceTop(updated)
+            later.undoChange(removed, added = false)
+            assertEquals("new", later.observeByType("illust").first().single().payloadJson)
+            assertEquals(1, later.getAll().size)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun undoKeepsNewVisitsAndDeduplicatesOldRows() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()

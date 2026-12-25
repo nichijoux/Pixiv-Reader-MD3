@@ -207,6 +207,35 @@ class LibraryTest {
         }
     }
 
+    @Test fun undoCannotRestoreLegacyMangaOverNewerVisitOrClearForeignKinds() = runBlocking {
+        val art = Query(Feed.HISTORY, contentType = "illust")
+        library().use { db ->
+            db.remember(work.copy(id = 99, kind = Kind.ARTICLE))
+            db.remember(work.copy(kind = Kind.MANGA, title = "old"))
+            database { update("UPDATE cards SET kind='MANGA' WHERE id=11") }
+            val removed = db.clearStored(art)
+            assertEquals(1, removed.count)
+            db.remember(work.copy(title = "new"))
+            removed.restore()
+            assertEquals(listOf("new"), db.list(art, null).items.map { it.title })
+            assertEquals(setOf(11L, 99L), db.list(history, null).items.map { it.id }.toSet())
+        }
+    }
+
+    @Test fun laterAliasesShareStateAndRetainTheLatestPayloadWhenUndoIsStale() = runBlocking {
+        library().use { db ->
+            db.remember(work.copy(kind = Kind.MANGA), later = true)
+            database { update("UPDATE cards SET kind='MANGA' WHERE id=11") }
+            assertTrue(db.isLater(work))
+            assertNull(db.changeLater(work, true))
+            val restore = requireNotNull(db.changeLater(work, false))
+            db.remember(work.copy(kind = Kind.UGOIRA, title = "new"), later = true)
+            restore()
+            assertEquals("new", db.list(Query(Feed.LATER, contentType = "illust"), null).items.single().title)
+            database { assertEquals(1, query("SELECT COUNT(*) FROM cards") { it.getInt(1) }.single()) }
+        }
+    }
+
     @Test fun categoryUndoKeepsNewerVisitsOtherAccountsAndReadLater() = runBlocking {
         val art = Query(Feed.HISTORY, contentType = "illust")
         val novels = art.copy(contentType = "novel")

@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.drop
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.Illust
+import com.pixiv.reader.core.common.model.StoredCategory
 import com.pixiv.reader.core.database.dao.ReadLaterDao
 import com.pixiv.reader.core.database.entity.ReadLaterEntity
 import com.pixiv.reader.core.datastore.UserPreferences
@@ -72,7 +73,9 @@ class AppCardActions @Inject constructor(
         // 仅订阅目标键投影，避开 payloadJson 大列
         scope.launch {
             readLaterDao.observeAllTargets().collect { list ->
-                _readLaterIds.value = list.map { "${it.targetType}:${it.targetId}" }.toSet()
+                _readLaterIds.value = list.mapTo(mutableSetOf()) {
+                    "${StoredCategory.find(it.targetType)?.type ?: it.targetType}:${it.targetId}"
+                }
             }
         }
         scope.launch {

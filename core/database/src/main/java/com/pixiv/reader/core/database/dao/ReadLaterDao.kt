@@ -5,6 +5,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.pixiv.reader.core.common.model.StoredCategory
+import com.pixiv.reader.core.common.model.missingRecords
 import com.pixiv.reader.core.database.entity.ReadLaterEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -22,14 +24,23 @@ interface ReadLaterDao {
     @Query("SELECT targetType, targetId FROM read_later")
     fun observeAllTargets(): Flow<List<ReadLaterTargetRow>>
 
-    @Query("SELECT * FROM read_later WHERE targetType = :type ORDER BY addedAt DESC")
-    fun observeByType(type: String): Flow<List<ReadLaterEntity>>
+    @Query("""
+        SELECT c.* FROM read_later c WHERE c.targetType IN (:types) AND NOT EXISTS (
+            SELECT 1 FROM read_later n WHERE n.targetType IN (:types) AND n.targetId = c.targetId
+                AND (n.addedAt > c.addedAt OR (n.addedAt = c.addedAt AND n.id > c.id))
+        ) ORDER BY c.addedAt DESC, c.id DESC
+    """)
+    fun observeTypes(types: List<String>): Flow<List<ReadLaterEntity>>
 
-    @Query("SELECT * FROM read_later WHERE targetType = :type AND targetId = :targetId LIMIT 1")
-    suspend fun get(type: String, targetId: Long): ReadLaterEntity?
+    fun observeByType(type: String) = observeTypes(StoredCategory.aliases(type))
 
-    @Query("DELETE FROM read_later WHERE targetType = :type AND targetId = :targetId")
-    suspend fun deleteByTarget(type: String, targetId: Long)
+    @Query("SELECT * FROM read_later WHERE targetType IN (:types) AND targetId = :targetId ORDER BY addedAt DESC, id DESC LIMIT 1")
+    suspend fun getByTypes(types: List<String>, targetId: Long): ReadLaterEntity?
+
+    suspend fun get(type: String, targetId: Long) = getByTypes(StoredCategory.aliases(type), targetId)
+
+    @Query("DELETE FROM read_later WHERE targetType IN (:types) AND targetId = :targetId")
+    suspend fun deleteByTarget(types: List<String>, targetId: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: ReadLaterEntity)
@@ -37,14 +48,28 @@ interface ReadLaterDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entities: List<ReadLaterEntity>)
 
-    // 用户在清空后再次加入的作品由目标唯一索引保留。
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun restoreRemoved(entities: List<ReadLaterEntity>)
+    suspend fun insertMissing(entities: List<ReadLaterEntity>)
+
+    @Query("SELECT targetId FROM read_later WHERE targetType IN (:types)")
+    suspend fun targetIds(types: List<String>): List<Long>
+
+    @Transaction
+    suspend fun restoreRemoved(snapshot: List<ReadLaterEntity>) {
+        val first = snapshot.firstOrNull() ?: return
+        if (snapshot.size == 1) {
+            if (get(first.targetType, first.targetId) == null) insertMissing(snapshot)
+            return
+        }
+        val types = StoredCategory.aliases(first.targetType)
+        require(snapshot.all { it.targetType in types })
+        insertMissing(snapshot.missingRecords(targetIds(types)) { it.targetId })
+    }
 
     /** 原子先删旧再插实现去重置顶，防唯一索引冲突与并发空窗。 */
     @Transaction
     suspend fun replaceTop(entity: ReadLaterEntity) {
-        deleteByTarget(entity.targetType, entity.targetId)
+        deleteByTarget(StoredCategory.aliases(entity.targetType), entity.targetId)
         upsert(entity)
     }
 
@@ -57,29 +82,31 @@ interface ReadLaterDao {
             replaceTop(item)
             return get(item.targetType, item.targetId)
         }
-        deleteByTarget(item.targetType, item.targetId)
+        deleteByTarget(StoredCategory.aliases(item.targetType), item.targetId)
         return current
     }
 
     @Transaction
     suspend fun undoChange(row: ReadLaterEntity, added: Boolean) {
         if (!added) restoreRemoved(listOf(row))
-        else if (get(row.targetType, row.targetId) == row) deleteByTarget(row.targetType, row.targetId)
+        else if (get(row.targetType, row.targetId) == row) deleteByTarget(listOf(row.targetType), row.targetId)
     }
 
-    @Query("SELECT * FROM read_later WHERE targetType = :type")
-    suspend fun getByType(type: String): List<ReadLaterEntity>
+    @Query("SELECT * FROM read_later WHERE targetType IN (:types) ORDER BY addedAt DESC, id DESC")
+    suspend fun getByTypes(types: List<String>): List<ReadLaterEntity>
+
+    suspend fun getByType(type: String) = getByTypes(StoredCategory.aliases(type))
 
     @Transaction
     suspend fun takeByType(type: String): List<ReadLaterEntity> {
         val snapshot = getByType(type)
-        if (snapshot.isNotEmpty()) clearByType(type)
+        if (snapshot.isNotEmpty()) clearByTypes(StoredCategory.aliases(type))
         return snapshot
     }
 
     @Query("SELECT * FROM read_later")
     suspend fun getAll(): List<ReadLaterEntity>
 
-    @Query("DELETE FROM read_later WHERE targetType = :type")
-    suspend fun clearByType(type: String)
+    @Query("DELETE FROM read_later WHERE targetType IN (:types)")
+    suspend fun clearByTypes(types: List<String>)
 }

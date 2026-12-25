@@ -10,6 +10,8 @@ import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.model.ReadingCandidate
 import com.pixiv.reader.core.common.model.ReadingSource
 import com.pixiv.reader.core.common.model.StorageUsage
+import com.pixiv.reader.core.common.model.StoredCategory
+import com.pixiv.reader.core.common.model.missingRecords
 import com.pixiv.reader.core.common.model.latestReading
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
 import com.pixiv.reader.shared.*
@@ -30,7 +32,14 @@ import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.ResultSet
 
-private val Work.recordKind get() = if (isImage) Kind.ILLUST.name else kind.name
+private val Work.category get() = StoredCategory.find(kind.name.lowercase())
+private val Work.recordKind get() = category?.type?.uppercase() ?: kind.name
+
+// IN 子句只由固定枚举生成，不能把检索条件或数据库内容拼进 SQL。
+private val kindGroups = StoredCategory.entries.associateWith { category ->
+    category.types.joinToString(",", "(", ")") { "'${it.uppercase()}'" }
+}
+private val imageKinds = kindGroups.getValue(StoredCategory.ILLUST)
 
 private fun List<String?>?.restoredSlots() = orEmpty().map { it.orEmpty() }
 
@@ -291,12 +300,10 @@ class DesktopLibrary internal constructor(
         }
     }
 
-    private fun Query.storedTypeClause(): String = when (contentType) {
-        "" -> ""
-        "illust" -> " AND kind NOT IN ('NOVEL', 'USER')"
-        "user" -> " AND kind='USER'"
-        "novel" -> " AND kind='NOVEL'"
-        else -> error("Unknown history category")
+    private fun Query.storedTypeClause(): String {
+        if (contentType.isEmpty()) return ""
+        val category = requireNotNull(StoredCategory.find(contentType))
+        return " AND kind IN ${kindGroups.getValue(category)}"
     }
 
     private data class StoredRow(val kind: String, val id: Long, val stamp: Long, val payload: String)
@@ -308,7 +315,7 @@ class DesktopLibrary internal constructor(
         val later = if (query.feed == Feed.LATER) 1 else 0
         val removed = access {
             transaction {
-                val previous = query("SELECT kind,id,stamp,payload FROM cards WHERE $where ORDER BY stamp,rowid", later) {
+                val previous = query("SELECT kind,id,stamp,payload FROM cards WHERE $where ORDER BY stamp DESC,rowid DESC", later) {
                     StoredRow(it.getString(1), it.getLong(2), it.getLong(3), it.getString(4))
                 }
                 update("DELETE FROM cards WHERE $where", later)
@@ -318,8 +325,8 @@ class DesktopLibrary internal constructor(
         return RemovedCards(removed.size) {
             access {
                 transaction {
-                    // 用户可能已经重新浏览同一作品，撤销只能恢复缺失项。
-                    removed.forEach { row ->
+                    val present = query("SELECT id FROM cards WHERE $where", later) { it.getLong(1) }
+                    removed.missingRecords(present) { it.id }.forEach { row ->
                         update("INSERT OR IGNORE INTO cards VALUES(?,?,?,?,?)", later, row.kind, row.id, row.stamp, row.payload)
                     }
                 }
@@ -331,7 +338,13 @@ class DesktopLibrary internal constructor(
     override suspend fun list(query: Query, cursor: String?): Page<Work> = access {
         require(query.feed == Feed.HISTORY || query.feed == Feed.LATER)
         val offset = cursor?.toLongOrNull()?.coerceAtLeast(0L) ?: 0
-        val rows = query("SELECT payload FROM cards WHERE later=?${query.storedTypeClause()} ORDER BY stamp DESC, rowid DESC LIMIT 41 OFFSET ?",
+        val rows = query("""
+            SELECT c.payload FROM cards c WHERE c.later=?${query.storedTypeClause()}
+                AND (c.kind NOT IN $imageKinds OR NOT EXISTS (
+                    SELECT 1 FROM cards n WHERE n.later=c.later AND n.kind IN $imageKinds AND n.id=c.id
+                        AND (n.stamp > c.stamp OR (n.stamp = c.stamp AND n.rowid > c.rowid))
+                ))
+            ORDER BY c.stamp DESC, c.rowid DESC LIMIT 41 OFFSET ?""",
             if (query.feed == Feed.LATER) 1 else 0, offset) { it.getString(1) }
         Page(rows.take(40).mapNotNull { raw ->
             runCatching { gson.fromJson(raw, Work::class.java) }.getOrNull().restoredCard()
@@ -340,23 +353,26 @@ class DesktopLibrary internal constructor(
 
     override suspend fun remember(work: Work, later: Boolean) = access {
         require(work.id > 0)
-        store(work, later, System.currentTimeMillis())
+        val bucket = if (later) 1 else 0
+        transaction {
+            if (work.isImage) update("DELETE FROM cards WHERE later=? AND kind IN $imageKinds AND id=?", bucket, work.id)
+            update("INSERT OR REPLACE INTO cards VALUES(?,?,?,?,?)",
+                bucket, work.recordKind, work.id, System.currentTimeMillis(), gson.toJson(work))
+        }
         revision.value++
         Unit
-    }
-
-    private fun Connection.store(work: Work, later: Boolean, stamp: Long) {
-        update("INSERT OR REPLACE INTO cards VALUES(?,?,?,?,?)",
-            if (later) 1 else 0, work.recordKind, work.id, stamp, gson.toJson(work))
     }
 
     override suspend fun changeLater(work: Work, enabled: Boolean): (suspend () -> Unit)? {
         require(work.id > 0 && (work.isImage || work.isNovel))
         val kind = work.recordKind
+        val kinds = kindGroups.getValue(requireNotNull(work.category))
         val row = access {
             transaction {
-                val previous = query("SELECT stamp,payload FROM cards WHERE later=1 AND kind=? AND id=?", kind, work.id) {
-                    StoredRow(kind, work.id, it.getLong(1), it.getString(2))
+                val previous = query("""
+                    SELECT kind,stamp,payload FROM cards WHERE later=1 AND kind IN $kinds AND id=?
+                    ORDER BY stamp DESC,rowid DESC LIMIT 1""", work.id) {
+                    StoredRow(it.getString(1), work.id, it.getLong(2), it.getString(3))
                 }.firstOrNull()
                 when {
                     enabled == (previous != null) -> null
@@ -366,7 +382,7 @@ class DesktopLibrary internal constructor(
                         saved
                     }
                     else -> {
-                        update("DELETE FROM cards WHERE later=1 AND kind=? AND id=?", kind, work.id)
+                        update("DELETE FROM cards WHERE later=1 AND kind IN $kinds AND id=?", work.id)
                         previous
                     }
                 }
@@ -379,7 +395,9 @@ class DesktopLibrary internal constructor(
                     update("DELETE FROM cards WHERE later=1 AND kind=? AND id=? AND stamp=? AND payload=?",
                         row.kind, row.id, row.stamp, row.payload)
                 } else {
-                    update("INSERT OR IGNORE INTO cards VALUES(1,?,?,?,?)", row.kind, row.id, row.stamp, row.payload)
+                    update("""INSERT OR IGNORE INTO cards SELECT 1,?,?,?,? WHERE NOT EXISTS
+                        (SELECT 1 FROM cards WHERE later=1 AND kind IN $kinds AND id=?)""",
+                        row.kind, row.id, row.stamp, row.payload, row.id)
                 }
                 revision.value++
             }
@@ -387,7 +405,9 @@ class DesktopLibrary internal constructor(
     }
 
     override suspend fun isLater(work: Work) = access {
-        query("SELECT 1 FROM cards WHERE later=1 AND kind=? AND id=?", work.recordKind, work.id) { true }.isNotEmpty()
+        val category = work.category ?: return@access false
+        query("SELECT 1 FROM cards WHERE later=1 AND kind IN ${kindGroups.getValue(category)} AND id=? LIMIT 1",
+            work.id) { true }.isNotEmpty()
     }
 
     override suspend fun markSearch(word: String) = access {
