@@ -15,10 +15,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
 import com.pixiv.reader.core.common.format.formatCount
-import com.pixiv.reader.core.comment.state.CommentListViewModel
-import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
-import com.pixiv.reader.core.detail.state.IllustViewModel
-import com.pixiv.reader.core.detail.state.NovelViewModel
+import com.pixiv.reader.core.comment.ui.MixedWorkDetailPane
+import com.pixiv.reader.core.comment.ui.NovelPaneSlot
+import com.pixiv.reader.core.comment.ui.SeriesPaneSlot
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
@@ -27,6 +26,8 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
+import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
+import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.state.UserSection
@@ -35,7 +36,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 平板 Master-Detail：作品卡复用 core:ui [IllustDetailPane]，小说/系列 pane 经槽位由 app 组合根注入
- * （feature 之间禁止依赖，故不直接引用）。pane 间互跳用 paneHistory 压栈，返回键逐级还原、栈空才关闭。
+ * （feature 之间禁止依赖，故不直接引用）。右栏互跳逐级返回。
  * 头部折叠由 NestedScrollConnection 接管：上滑先收简介+统计行，列表到顶后下滑先展开。
  */
 @Composable
@@ -54,17 +55,8 @@ fun UserRoute(
     onOpenUserBookmarks: () -> Unit,
     onOpenUserFollowing: () -> Unit,
     onOpenDownloads: () -> Unit = {},
-    novelDetailPane: @Composable (
-        selectedId: Long?,
-        novelViewModel: NovelViewModel,
-        commentViewModel: CommentListViewModel,
-        onOpenSeries: (Long) -> Unit,
-    ) -> Unit,
-    seriesDetailPane: @Composable (
-        selectedId: Long?,
-        onOpenNovel: (Long) -> Unit,
-        onOpenSeries: (Long) -> Unit,
-    ) -> Unit,
+    novelDetailPane: NovelPaneSlot,
+    seriesDetailPane: SeriesPaneSlot,
     viewModel: UserViewModel = hiltViewModel(),
 ) {
     val user by viewModel.user.collectAsStateWithLifecycle()
@@ -83,43 +75,7 @@ fun UserRoute(
     var showBatchSheet by rememberSaveable { mutableStateOf(false) }
     var showBlockConfirm by remember(user?.id, isBlocked) { mutableStateOf(false) }
 
-    // 三者互斥，关闭时全清
-    var selectedIllustId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var selectedNovelId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var selectedSeriesId by rememberSaveable { mutableStateOf<Long?>(null) }
-    // "N:小说"/"S:系列"/"I:作品" 编码：不压栈的话互跳链会被返回键一步清空
-    var paneHistory by rememberSaveable { mutableStateOf(listOf<String>()) }
-    val closePane = {
-        selectedIllustId = null
-        selectedNovelId = null
-        selectedSeriesId = null
-        paneHistory = emptyList()
-    }
-    // 调用方必须先压栈再切换目标
-    val pushPaneHistory = {
-        val current = selectedNovelId?.let { "N:$it" }
-            ?: selectedIllustId?.let { "I:$it" }
-            ?: selectedSeriesId?.let { "S:$it" }
-        if (current != null) paneHistory = paneHistory + current
-    }
-    val popPaneOrClose = {
-        val last = paneHistory.lastOrNull()
-        if (last == null) {
-            closePane()
-        } else {
-            paneHistory = paneHistory.dropLast(1)
-            selectedNovelId = null
-            selectedIllustId = null
-            selectedSeriesId = null
-            when (last.substringBefore(":")) {
-                "N" -> selectedNovelId = last.substringAfter(":").toLongOrNull()
-                "S" -> selectedSeriesId = last.substringAfter(":").toLongOrNull()
-                "I" -> selectedIllustId = last.substringAfter(":").toLongOrNull()
-            }
-        }
-    }
-
-    val selectedPaneId = selectedIllustId ?: selectedNovelId ?: selectedSeriesId
+    val pane = rememberWorkDetailState()
     val sections = UserSection.entries
     // Pager 状态外提：统计格点击直接滚分区，SegmentedPager 复用同一状态
     val pagerState = rememberPagerState(
@@ -133,20 +89,20 @@ fun UserRoute(
     val confirmedZeroWorks = user?.hasNoWorks == true
     val openBatch = { showBatchSheet = true }
     val actions = userDetailActions(
-        detailOpen = selectedPaneId != null,
+        detailOpen = pane.selected != null,
         confirmedZeroWorks = confirmedZeroWorks,
         onOpenBookmarks = onOpenUserBookmarks,
         onOpenFollowing = onOpenUserFollowing,
         onDownload = openBatch,
     )
     ListDetailScaffold(
-        selected = selectedPaneId,
-        onClose = closePane,
-        onBack = popPaneOrClose,
+        selected = pane.selected,
+        onClose = pane::close,
+        onBack = pane::back,
         topBar = {
             UserPageTopBar(
                 title = user?.name ?: stringResource(R.string.user_title_default),
-                onBack = detailPaneBackAction(selectedPaneId, onBack),
+                onBack = detailPaneBackAction(pane.selected, onBack),
                 hasUser = user != null,
                 isSelf = viewModel.isSelf,
                 isLocalBlocked = isLocalBlocked,
@@ -204,13 +160,7 @@ fun UserRoute(
                         when (tab) {
                             UserSection.ILLUST, UserSection.MANGA -> SectionIllust(
                                 paged = if (tab == UserSection.ILLUST) viewModel.illustPaged else viewModel.mangaPaged,
-                                // 平板（pane 启用）→ 右栏详情；手机 → 全屏路由
-                                onOpenIllust = { id ->
-                                    if (detailPaneEnabled) {
-                                        closePane()
-                                        selectedIllustId = id
-                                    } else onOpenIllust(id)
-                                },
+                                onOpenIllust = { pane.open(it, WorkPaneKind.ILLUST, detailPaneEnabled, onOpenIllust) },
                                 onOpenUser = onOpenUser,
                                 onToggleFavorite = viewModel::toggleIllustFavorite,
                                 onRetry = viewModel::retrySection,
@@ -218,19 +168,9 @@ fun UserRoute(
                             )
                             UserSection.NOVEL -> SectionNovel(
                                 paged = viewModel.novelPaged,
-                                onOpenNovel = { id ->
-                                    if (detailPaneEnabled) {
-                                        closePane()
-                                        selectedNovelId = id
-                                    } else onOpenNovel(id)
-                                },
+                                onOpenNovel = { pane.open(it, WorkPaneKind.NOVEL, detailPaneEnabled, onOpenNovel) },
                                 onOpenUser = onOpenUser,
-                                onOpenSeries = { id ->
-                                    if (detailPaneEnabled) {
-                                        closePane()
-                                        selectedSeriesId = id
-                                    } else onOpenSeries(id)
-                                },
+                                onOpenSeries = { pane.open(it, WorkPaneKind.SERIES, detailPaneEnabled, onOpenSeries) },
                                 onToggleFavorite = { id, fav -> viewModel.toggleNovelFavorite(id, fav) },
                                 onTagClick = onNovelSearchTag ?: onSearchTag,
                                 onRetry = viewModel::retrySection,
@@ -240,12 +180,7 @@ fun UserRoute(
                                 paged = viewModel.seriesPaged,
                                 infos = seriesInfos,
                                 mangaPaged = viewModel.mangaSeriesPaged,
-                                onOpenSeries = { id ->
-                                    if (detailPaneEnabled) {
-                                        closePane()
-                                        selectedSeriesId = id
-                                    } else onOpenSeries(id)
-                                },
+                                onOpenSeries = { pane.open(it, WorkPaneKind.SERIES, detailPaneEnabled, onOpenSeries) },
                                 onOpenMangaSeries = onOpenMangaSeries,
                                 onRetry = viewModel::retrySection,
                                 onLoadMore = more,
@@ -264,51 +199,10 @@ fun UserRoute(
             }
         },
         detailPane = {
-            // pane 作用域 ViewModel（本 backstack entry 级，与首页/关注页 pane 同款）
-            val illustDetailVm: IllustViewModel = hiltViewModel()
-            val novelDetailVm: NovelViewModel = hiltViewModel()
-            val commentVm: CommentListViewModel = hiltViewModel()
-            // 退场滑出期间保留最后一次选中项，防止关闭瞬间内容消失变透明
-            var lastNovelId by remember { mutableStateOf(selectedNovelId) }
-            var lastSeriesId by remember { mutableStateOf(selectedSeriesId) }
-            var lastIllustId by remember { mutableStateOf(selectedIllustId) }
-            if (selectedNovelId != null || selectedSeriesId != null || selectedIllustId != null) {
-                lastNovelId = selectedNovelId
-                lastSeriesId = selectedSeriesId
-                lastIllustId = selectedIllustId
-            }
-            when {
-                lastNovelId != null -> novelDetailPane(
-                    lastNovelId,
-                    novelDetailVm,
-                    commentVm,
-                    { id ->
-                        pushPaneHistory()
-                        selectedNovelId = null
-                        selectedSeriesId = id
-                    },
-                )
-                lastSeriesId != null -> seriesDetailPane(
-                    lastSeriesId,
-                    { id ->
-                        pushPaneHistory()
-                        selectedSeriesId = null
-                        selectedNovelId = id
-                    },
-                    { id ->
-                        pushPaneHistory()
-                        selectedSeriesId = id
-                    },
-                )
-                lastIllustId != null -> IllustDetailWithCommentsPane(
-                    selectedId = lastIllustId,
-                    placeholder = stringResource(R.string.user_pane_placeholder),
-                    onOpenUser = onOpenUser,
-                    onOpenViewer = onOpenViewer,
-                    detailVm = illustDetailVm,
-                    commentVm = commentVm,
-                )
-            }
+            MixedWorkDetailPane(
+                pane, stringResource(R.string.user_pane_placeholder), onOpenUser, onOpenViewer,
+                onSearchTag, novelDetailPane, seriesDetailPane,
+            )
         },
     )
 

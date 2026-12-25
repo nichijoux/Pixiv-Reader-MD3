@@ -36,7 +36,7 @@ internal fun StoredWorksScreen(state: BrowseState) {
         onBack = detailPaneBackAction(state.selection, app.back),
         canClear = state.results(active).hasVisible,
         onClear = {
-            state.selection = null
+            state.pane.close()
             app.runTask {
                 val result = app.localActions.clearStored(active.contentType, later) {
                     val removed = app.library.clearStored(active)
@@ -51,7 +51,7 @@ internal fun StoredWorksScreen(state: BrowseState) {
     ) { modifier ->
         ListDetailOverlay(
             selected = state.selection,
-            onClose = { state.selection = null },
+            onClose = state.pane::close,
             modifier = modifier.fillMaxSize(),
             listContent = { width, pane ->
                 AdaptiveContentBox(maxWidth = width) {
@@ -70,16 +70,17 @@ internal fun StoredWorksScreen(state: BrowseState) {
                                 HistoryFilter.USER -> Res.string.history_empty_user
                             }
                             FeedList(q, state.results(q), state.selection, { work ->
-                                if (pane && (work.isImage || work.isNovel)) state.selection = work
-                                else app.navigate(Destination.Detail(work))
+                                state.pane.open(work, pane && (work.isImage || work.isNovel)) {
+                                    app.navigate(Destination.Detail(it))
+                                }
                             }, Modifier.fillMaxSize(), empty = empty)
                         }
                     }
                 }
             },
             detailPane = {
-                state.selection?.let { selected ->
-                    key(selected.key) { WorkDetail(selected, { state.selection = null }, { state.selection = it }) }
+                state.pane.Content { selected ->
+                    WorkDetail(selected, state.pane::close, state.pane::replace)
                 }
             },
         )

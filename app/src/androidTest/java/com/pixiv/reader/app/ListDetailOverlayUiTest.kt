@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.PaneSelection
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -42,32 +44,33 @@ class ListDetailOverlayUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun resizingKeepsCommentsThenBackRestoresScrolledListWithoutReopening() {
-        var wide by mutableStateOf(true)
+        var width by mutableIntStateOf(744)
         var routeOpened: Int? = null
         var pageBacks = 0
         compose.setContent {
-            // 在任意模拟器内模拟扣除导航后的 744dp / 360dp 内容区，不依赖真机物理宽度。
+            // 同一窗口跨越导航断点和右栏最小内容宽度，不依赖设备物理尺寸。
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val scale = minOf(1f, constraints.maxWidth / 800f, constraints.maxHeight / 360f)
+                val scale = minOf(1f, constraints.maxWidth / 900f, constraints.maxHeight / 360f)
                 CompositionLocalProvider(LocalDensity provides Density(scale)) {
                     MaterialTheme {
-                        var selected by remember { mutableStateOf<Int?>(null) }
+                        val pane = remember { PaneSelection<Int>() }
+                        val selected = pane.selected
                         BackHandler { pageBacks++ }
-                        Column(Modifier.width(if (wide) 744.dp else 360.dp).height(320.dp)) {
+                        Column(Modifier.width(width.dp).height(320.dp)) {
                             Button(
                                 onClick = detailPaneBackAction(selected) { pageBacks++ },
                                 modifier = Modifier.testTag("up"),
                             ) { Text("Back") }
                             ListDetailOverlay(
                                 selected = selected,
-                                onClose = { selected = null },
+                                onClose = pane::close,
                                 listContent = { listMax, paneEnabled ->
                                     AdaptiveContentBox(maxWidth = listMax) {
                                         LazyColumn(Modifier.fillMaxSize().testTag("list")) {
                                             items(100) { id ->
                                                 Button(
                                                     onClick = {
-                                                        if (paneEnabled) selected = id else routeOpened = id
+                                                        pane.open(id, paneEnabled) { routeOpened = it }
                                                     },
                                                     modifier = Modifier.fillMaxWidth().height(56.dp).testTag("row-$id"),
                                                 ) { Text("$id") }
@@ -99,10 +102,10 @@ class ListDetailOverlayUiTest {
         compose.onNodeWithTag("list").performScrollToIndex(36)
         compose.onNodeWithTag("row-36").performClick()
         compose.onNodeWithTag("detail-36").performClick()
-        for (nextWide in listOf(false, true, false)) {
-            compose.runOnIdle { wide = nextWide }
+        for (next in listOf(360, 744, 360, 599, 600, 839, 840, 839, 600, 599, 360)) {
+            compose.runOnIdle { width = next }
             compose.onNodeWithTag("comments-36").assertIsDisplayed()
-            if (nextWide) {
+            if (next >= 704) {
                 compose.onNodeWithTag("row-36").assertIsDisplayed()
             } else {
                 compose.onNodeWithTag("list").assertDoesNotExist()
@@ -115,10 +118,10 @@ class ListDetailOverlayUiTest {
         compose.onNodeWithTag("detail-36").assertIsDisplayed()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithTag("row-36").assertIsDisplayed()
-        compose.runOnIdle { wide = true }
+        compose.runOnIdle { width = 744 }
         compose.onNodeWithTag("pane").assertDoesNotExist()
         compose.onNodeWithTag("row-36").assertIsDisplayed()
-        compose.runOnIdle { wide = false }
+        compose.runOnIdle { width = 360 }
         compose.onNodeWithTag("row-36").performClick()
         compose.runOnIdle {
             assertEquals(36, routeOpened)

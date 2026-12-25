@@ -117,7 +117,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             app.library.flushPositions()
         } else if (listing?.selection != null && pages.first().work.key != pages.last().work.key &&
             listing.selection?.key != selected.key) {
-            listing.selection = selected
+            listing.pane.replace(selected)
             app.runTask { app.library.remember(selected) }
         }
     }

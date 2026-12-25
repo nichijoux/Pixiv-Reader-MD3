@@ -7,20 +7,18 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.reader.core.comment.state.CommentListViewModel
-import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
-import com.pixiv.reader.core.detail.state.IllustViewModel
-import com.pixiv.reader.core.detail.state.NovelViewModel
+import com.pixiv.reader.core.comment.ui.MixedWorkDetailPane
+import com.pixiv.reader.core.comment.ui.NovelPaneSlot
+import com.pixiv.reader.core.comment.ui.SeriesPaneSlot
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
+import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
+import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.feature.follow.R
@@ -43,68 +41,13 @@ fun FollowRoute(
     onOpenSeries: (Long) -> Unit,
     onOpenViewer: (Long, Int) -> Unit,
     onSearchTag: (String) -> Unit = {},
-    novelDetailPane: @Composable (
-        selectedId: Long?,
-        novelViewModel: NovelViewModel,
-        commentViewModel: CommentListViewModel,
-        onOpenSeries: (Long) -> Unit,
-    ) -> Unit,
-    seriesDetailPane: @Composable (
-        selectedId: Long?,
-        onOpenNovel: (Long) -> Unit,
-        onOpenSeries: (Long) -> Unit,
-    ) -> Unit,
+    novelDetailPane: NovelPaneSlot,
+    seriesDetailPane: SeriesPaneSlot,
     viewModel: FollowViewModel = hiltViewModel(),
 ) {
     val windowClass = currentWindowSizeClass()
 
-    // 平板 pane 选中态：小说 / 作品 / 系列卡三选一（互相排斥，关闭时全清）
-    var selectedNovelId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var selectedIllustId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var selectedSeriesId by rememberSaveable { mutableStateOf<Long?>(null) }
-    // pane 间互跳返回栈（"N:小说"/"S:系列"/"I:作品"）：每次互跳压栈当前选中，
-    // 返回键逐级还原上一个 pane，栈空才关闭 pane（防互跳链被返回键一步清空）
-    var paneHistory by rememberSaveable { mutableStateOf(listOf<String>()) }
-
-    fun selectPane(novelId: Long? = null, illustId: Long? = null, seriesId: Long? = null) {
-        // 所有入口都同时清除其余类型，防止旧详情遮住新目标。
-        selectedNovelId = novelId
-        selectedIllustId = illustId
-        selectedSeriesId = seriesId
-    }
-
-    val closePane = {
-        selectPane()
-        paneHistory = emptyList()
-    }
-    // 互跳前压栈当前选中（调用方先 push 再切换目标）
-    val pushPaneHistory = {
-        val current = selectedNovelId?.let { "N:$it" }
-            ?: selectedIllustId?.let { "I:$it" }
-            ?: selectedSeriesId?.let { "S:$it" }
-        if (current != null) paneHistory = paneHistory + current
-    }
-    // 返回键：栈非空还原上一个选中，栈空关闭
-    val popPaneOrClose = {
-        val last = paneHistory.lastOrNull()
-        if (last == null) {
-            closePane()
-        } else {
-            paneHistory = paneHistory.dropLast(1)
-            val id = last.substringAfter(":").toLongOrNull()
-            when (last.substringBefore(":")) {
-                "N" -> selectPane(novelId = id)
-                "S" -> selectPane(seriesId = id)
-                "I" -> selectPane(illustId = id)
-                else -> selectPane()
-            }
-        }
-    }
-
-    // backstack entry 级，与小说 / 作品 Tab 的 pane 同款模式
-    val novelDetailVm: NovelViewModel = hiltViewModel()
-    val illustDetailVm: IllustViewModel = hiltViewModel()
-    val commentVm: CommentListViewModel = hiltViewModel()
+    val pane = rememberWorkDetailState()
 
     val users by viewModel.users.collectAsStateWithLifecycle()
     val selectedUserId by viewModel.selectedUserId.collectAsStateWithLifecycle()
@@ -117,9 +60,9 @@ fun FollowRoute(
     RefreshHapticEffect(snapshot.refreshing)
 
     ListDetailScaffold(
-        selected = selectedNovelId ?: selectedIllustId ?: selectedSeriesId,
-        onClose = closePane,
-        onBack = popPaneOrClose,
+        selected = pane.selected,
+        onClose = pane::close,
+        onBack = pane::back,
         // 预留瀑布流单列宽度，保证窄平板竖屏也可打开右栏。
         minListWidth = 240.dp,
         leading = {
@@ -132,8 +75,8 @@ fun FollowRoute(
                 followRestrict = followRestrict,
                 isLoadingUsers = usersLoading,
                 windowClass = windowClass,
-                onSelectUser = { closePane(); viewModel.selectUser(it) },
-                onToggleFollowRestrict = { closePane(); viewModel.toggleFollowRestrict() },
+                onSelectUser = { pane.close(); viewModel.selectUser(it) },
+                onToggleFollowRestrict = { pane.close(); viewModel.toggleFollowRestrict() },
                 hasMore = usersMore,
                 retryLabel = if (usersError == null) null else stringResource(com.pixiv.reader.core.ui.R.string.retry),
                 onLoadMoreUsers = viewModel::loadMoreUsers,
@@ -159,70 +102,21 @@ fun FollowRoute(
                     onSearchTag = onSearchTag,
                     onLoadMore = { viewModel.request(type) },
                     onRetry = { viewModel.request(type) },
-                    // 列表点击开启新的右栏导航链，手机直接打开全屏详情。
-                    onOpenIllust = { id ->
-                        if (detailPaneEnabled) {
-                            paneHistory = emptyList(); selectPane(illustId = id)
-                        } else onOpenIllust(id)
-                    },
-                    onOpenNovel = { id ->
-                        if (detailPaneEnabled) {
-                            paneHistory = emptyList(); selectPane(novelId = id)
-                        } else onOpenNovel(id)
-                    },
+                    onOpenIllust = { pane.open(it, WorkPaneKind.ILLUST, detailPaneEnabled, onOpenIllust) },
+                    onOpenNovel = { pane.open(it, WorkPaneKind.NOVEL, detailPaneEnabled, onOpenNovel) },
                     onOpenUser = onOpenUser,
-                    onOpenSeries = { id ->
-                        if (detailPaneEnabled) {
-                            paneHistory = emptyList(); selectPane(seriesId = id)
-                        } else onOpenSeries(id)
-                    },
+                    onOpenSeries = { pane.open(it, WorkPaneKind.SERIES, detailPaneEnabled, onOpenSeries) },
                     onToggleIllustFavorite = viewModel::toggleIllustFavorite,
                     onToggleNovelFavorite = viewModel::toggleNovelFavorite,
                 )
             }
         },
         detailPane = {
-            // 退场滑出期间保留最后一次选中项，防止关闭瞬间内容消失变透明
-            var lastNovelId by remember { mutableStateOf(selectedNovelId) }
-            var lastSeriesId by remember { mutableStateOf(selectedSeriesId) }
-            var lastIllustId by remember { mutableStateOf(selectedIllustId) }
-            if (selectedNovelId != null || selectedSeriesId != null || selectedIllustId != null) {
-                lastNovelId = selectedNovelId
-                lastSeriesId = selectedSeriesId
-                lastIllustId = selectedIllustId
-            }
-            // pane 侧在此统一避让顶部 inset，与其它宿主行为对齐（避免悬浮关闭钮顶入状态栏）
             Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                when {
-                    lastNovelId != null -> novelDetailPane(
-                        lastNovelId,
-                        novelDetailVm,
-                        commentVm,
-                        { id ->
-                            pushPaneHistory()
-                            selectPane(seriesId = id)
-                        },
-                    )
-                    lastSeriesId != null -> seriesDetailPane(
-                        lastSeriesId,
-                        { id ->
-                            pushPaneHistory()
-                            selectPane(novelId = id)
-                        },
-                        { id ->
-                            pushPaneHistory()
-                            selectPane(seriesId = id)
-                        },
-                    )
-                    lastIllustId != null -> IllustDetailWithCommentsPane(
-                        selectedId = lastIllustId,
-                        placeholder = stringResource(R.string.follow_detail_placeholder),
-                        onOpenUser = onOpenUser,
-                        onOpenViewer = onOpenViewer,
-                        detailVm = illustDetailVm,
-                        commentVm = commentVm,
-                    )
-                }
+                MixedWorkDetailPane(
+                    pane, stringResource(R.string.follow_detail_placeholder), onOpenUser, onOpenViewer,
+                    onSearchTag, novelDetailPane, seriesDetailPane,
+                )
             }
         },
     )

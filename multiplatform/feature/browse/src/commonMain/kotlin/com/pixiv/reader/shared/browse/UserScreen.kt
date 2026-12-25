@@ -11,6 +11,7 @@ import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
+import com.pixiv.reader.core.ui.component.layout.PaneSelection
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.feature.user.state.UserSection
 import com.pixiv.reader.feature.user.ui.*
@@ -32,11 +33,8 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
     val localBlocked = id in prefs.blockedUsers
     val title = user?.name ?: stringResource(Res.string.user_title_default)
     val state = remember(id) { BrowseState(Query(Feed.USER_WORKS, id = id)) }
-    val history = remember(id) { mutableStateListOf<Work>() }
-    val selected = history.lastOrNull()?.takeIf { user != null }
-    val dismiss = { history.clear() }
-    val pop: () -> Unit = { if (history.isNotEmpty()) history.removeAt(history.lastIndex) }
-    val push: (Work) -> Unit = { if (it.key != history.lastOrNull()?.key) history.add(it) }
+    val detail = remember(id) { PaneSelection<Work> { left, right -> left.key == right.key } }
+    val selected = detail.selected?.takeIf { user != null }
     var showBatch by rememberSaveable(id) { mutableStateOf(false) }
     var confirmBlock by rememberSaveable(id) { mutableStateOf(false) }
     val blocks by app.remoteBlocks.states.collectAsState()
@@ -46,7 +44,7 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
     LaunchedEffect(id, self, user != null, app.catalog, session.webVersion, session.connectionVersion) {
         if (user == null) {
             available = false
-            dismiss()
+            detail.close()
             return@LaunchedEffect
         }
         if (!self) available = try {
@@ -98,8 +96,8 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
     ) { padding ->
         ListDetailOverlay(
             selected = selected,
-            onClose = dismiss,
-            onBack = pop,
+            onClose = detail::close,
+            onBack = detail::back,
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
             listContent = { width, pane ->
                 AdaptiveContentBox(maxWidth = width) {
@@ -135,12 +133,11 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
                                     item.kind == Kind.USER -> app.navigate(Destination.Detail(item))
                                     item.kind == Kind.SERIES && !item.novelSeries ->
                                         app.navigate(Destination.Listing(Query(Feed.MANGA_SERIES, id = item.id)))
-                                    pane -> {
-                                        history.clear()
-                                        history.add(item)
+                                    else -> detail.open(item, pane) { work ->
+                                        if (work.kind == Kind.SERIES) {
+                                            app.navigate(Destination.Listing(Query(Feed.SERIES, id = work.id)))
+                                        } else app.navigate(Destination.Detail(work))
                                     }
-                                    item.kind == Kind.SERIES -> app.navigate(Destination.Listing(Query(Feed.SERIES, id = item.id)))
-                                    else -> app.navigate(Destination.Detail(item))
                                 }
                             }
                         }
@@ -148,11 +145,11 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
                 }
             },
             detailPane = {
-                if (selected != null) key(selected.key) {
-                    if (selected.kind == Kind.SERIES) {
-                        NovelSeriesScreen(remember { BrowseState(Query(Feed.SERIES, id = selected.id)) }, push)
+                if (user != null) detail.Content { current ->
+                    if (current.kind == Kind.SERIES) {
+                        NovelSeriesScreen(remember { BrowseState(Query(Feed.SERIES, id = current.id)) }, detail::push)
                     } else {
-                        WorkDetail(selected, close = pop, onRelated = push, onSeries = push)
+                        WorkDetail(current, close = detail::back, onRelated = detail::push, onSeries = detail::push)
                     }
                 }
             },

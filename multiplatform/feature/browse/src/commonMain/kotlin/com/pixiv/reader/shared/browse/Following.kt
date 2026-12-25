@@ -104,12 +104,12 @@ internal fun FollowUsers(state: BrowseState) {
         isLoadingUsers = users.busy,
         windowClass = currentWindowSizeClass(),
         onSelectUser = { id ->
-            state.selection = null
+            state.pane.close()
             state.author = users.items.firstOrNull { it.creator.id == id }?.creator
         },
         onToggleFollowRestrict = {
             state.privateUsers = !state.privateUsers
-            state.selection = null
+            state.pane.close()
             state.author = null
         },
         onLoadMoreUsers = { scope.launch { source.load(users.cursor != null) } },

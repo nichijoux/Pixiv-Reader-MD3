@@ -8,9 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -28,6 +26,8 @@ import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustrationFeed
 import com.pixiv.reader.core.ui.component.layout.FeedPager
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
+import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
+import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 
 /**
@@ -55,10 +55,10 @@ fun HomeRoute(
     val notificationHost = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHost)
     // 平板详情 pane 的选中 id；手机端不启用恒为 null
-    var selectedIllustId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val pane = rememberWorkDetailState()
     // 平板端开启或重看实景引导时收起右栏，避免列表左移让位影响首页聚光灯定位
     LaunchedEffect(tourActive) {
-        if (tourActive) selectedIllustId = null
+        if (tourActive) pane.close()
     }
     val pagerState = rememberPagerState(initialPage = tab.ordinal, pageCount = { HomeTab.entries.size })
 
@@ -91,8 +91,8 @@ fun HomeRoute(
     }
 
     ListDetailScaffold(
-        selected = selectedIllustId,
-        onClose = { selectedIllustId = null },
+        selected = pane.selected,
+        onClose = pane::close,
         snackbarHost = { NotificationHost(notificationHost) },
         topBar = {
             HomeTopBar(
@@ -137,7 +137,7 @@ fun HomeRoute(
                         current = current,
                         viewModel = viewModel,
                         onOpenIllust = { id ->
-                            if (detailPaneEnabled) selectedIllustId = id else onOpenIllust(id)
+                            pane.open(id, WorkPaneKind.ILLUST, detailPaneEnabled, onOpenIllust)
                         },
                         onOpenUser = onOpenUser,
                         scrollToTopKey = if (pageTab == HomeTab.RECOMMEND) {
@@ -151,12 +151,14 @@ fun HomeRoute(
             }
         },
         detailPane = {
-            IllustDetailWithCommentsPane(
-                selectedId = selectedIllustId,
-                placeholder = stringResource(R.string.home_pane_placeholder),
-                onOpenUser = onOpenUser,
-                onOpenViewer = onOpenViewer,
-            )
+            pane.Content { target ->
+                IllustDetailWithCommentsPane(
+                    selectedId = target.id,
+                    placeholder = stringResource(R.string.home_pane_placeholder),
+                    onOpenUser = onOpenUser,
+                    onOpenViewer = onOpenViewer,
+                )
+            }
         },
     )
 }

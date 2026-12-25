@@ -2,10 +2,9 @@ package com.pixiv.reader.feature.manga
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
+
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -15,6 +14,8 @@ import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustrationFeed
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
+import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
+import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 
 /**
@@ -37,11 +38,11 @@ fun MangaRoute(
     val isRefreshing = tab in refreshing
     val positions = rememberSaveableStateHolder()
     // 平板详情 pane 的选中 id；手机端不启用恒为 null
-    var selectedIllustId by rememberSaveable(tab) { mutableStateOf<Long?>(null) }
+    val pane = rememberWorkDetailState(tab)
 
     ListDetailScaffold(
-        selected = selectedIllustId,
-        onClose = { selectedIllustId = null },
+        selected = pane.selected,
+        onClose = pane::close,
         topBar = {
             MangaTopBar(
                 tab, viewModel::selectTab, onOpenWatchlist, onOpenMangaRanking, onOpenIllustRanking,
@@ -69,7 +70,7 @@ fun MangaRoute(
                     IllustWaterfallGrid(
                         illusts = page.items,
                         onItemClick = { id ->
-                            if (detailPaneEnabled) selectedIllustId = id else onOpenIllust(id)
+                            pane.open(id, WorkPaneKind.ILLUST, detailPaneEnabled, onOpenIllust)
                         },
                         onLoadMore = { viewModel.loadMore(tab) },
                         hasMore = page.hasMore,
@@ -87,13 +88,15 @@ fun MangaRoute(
             }
         },
         detailPane = {
-            IllustDetailWithCommentsPane(
-                selectedId = selectedIllustId,
-                placeholder = stringResource(R.string.manga_ranking_preview_placeholder),
-                onOpenUser = onOpenUser,
-                onOpenViewer = onOpenViewer,
-                onSearchTag = onSearchTag,
-            )
+            pane.Content { target ->
+                IllustDetailWithCommentsPane(
+                    selectedId = target.id,
+                    placeholder = stringResource(R.string.manga_ranking_preview_placeholder),
+                    onOpenUser = onOpenUser,
+                    onOpenViewer = onOpenViewer,
+                    onSearchTag = onSearchTag,
+                )
+            }
         },
     )
 }

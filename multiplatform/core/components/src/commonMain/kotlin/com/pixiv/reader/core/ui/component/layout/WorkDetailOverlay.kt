@@ -10,6 +10,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,20 +21,64 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-class WorkDetailTarget internal constructor(val id: Long, val isNovel: Boolean)
+enum class WorkPaneKind { ILLUST, NOVEL, SERIES }
 
+class WorkDetailTarget internal constructor(val id: Long, val kind: WorkPaneKind) {
+    val isNovel get() = kind == WorkPaneKind.NOVEL
+}
+
+// 列表点击开一条新的右栏浏览记录，详情内互跳才入栈。尺寸变化只改变布局，不改变记录。
 @Stable
-class WorkDetailState internal constructor(initial: WorkDetailTarget? = null) {
-    var selected by mutableStateOf(initial)
+open class PaneSelection<T : Any>(
+    initial: List<T> = emptyList(),
+    private val same: (T, T) -> Boolean = { a, b -> a == b },
+) {
+    internal var entries by mutableStateOf(initial, referentialEqualityPolicy())
         private set
+    val selected get() = entries.lastOrNull()
 
-    internal fun open(id: Long, isNovel: Boolean, paneEnabled: Boolean, openFullScreen: (Long) -> Unit) {
-        if (id <= 0L) return
-        if (paneEnabled) selected = WorkDetailTarget(id, isNovel) else openFullScreen(id)
+    fun open(item: T, enabled: Boolean, openFullScreen: (T) -> Unit) {
+        if (enabled) replace(item) else openFullScreen(item)
+    }
+
+    fun replace(item: T) {
+        entries = listOf(item)
+    }
+
+    fun push(item: T) {
+        if (selected?.let { same(it, item) } != true) entries = entries + item
+    }
+
+    fun back() {
+        if (entries.isNotEmpty()) entries = entries.dropLast(1)
     }
 
     fun close() {
-        selected = null
+        entries = emptyList()
+    }
+
+    // 仅在详情的 AnimatedVisibility 作用域内调用，滑出期间保留最后一帧的内容。
+    @Composable
+    fun Content(body: @Composable (T) -> Unit) {
+        val target = selected
+        var last by remember(this) { mutableStateOf(target, referentialEqualityPolicy()) }
+        if (target != null) last = target
+        last?.let { item -> key(item) { body(item) } }
+    }
+}
+
+@Stable
+class WorkDetailState internal constructor(initial: List<WorkDetailTarget> = emptyList()) :
+    PaneSelection<WorkDetailTarget>(initial, { a, b -> a.id == b.id && a.kind == b.kind }) {
+    fun open(id: Long, kind: WorkPaneKind, paneEnabled: Boolean, openFullScreen: (Long) -> Unit) {
+        if (id > 0) open(WorkDetailTarget(id, kind), paneEnabled) { openFullScreen(it.id) }
+    }
+
+    internal fun open(id: Long, isNovel: Boolean, paneEnabled: Boolean, openFullScreen: (Long) -> Unit) =
+        open(id, if (isNovel) WorkPaneKind.NOVEL else WorkPaneKind.ILLUST, paneEnabled, openFullScreen)
+
+    fun push(id: Long, kind: WorkPaneKind) {
+        if (id > 0) push(WorkDetailTarget(id, kind))
     }
 
     fun closeIfMissing(visibleIds: Set<Long>) {
@@ -42,15 +87,24 @@ class WorkDetailState internal constructor(initial: WorkDetailTarget? = null) {
     }
 
     internal fun matches(id: Long, isNovel: Boolean): Boolean =
-        selected?.let { it.id == id && it.isNovel == isNovel } == true
+        selected?.let { it.id == id && it.kind != WorkPaneKind.SERIES && it.isNovel == isNovel } == true
 
     internal companion object {
         val Saver = listSaver<WorkDetailState, Any>(
-            save = { state -> state.selected?.let { listOf(it.id, it.isNovel) }.orEmpty() },
-            restore = { values ->
-                val id = values.getOrNull(0) as? Long
-                val novel = values.getOrNull(1) as? Boolean
-                if (id != null && id > 0L && novel != null) WorkDetailState(WorkDetailTarget(id, novel)) else null
+            // 旧版单选存为 ID 和布尔值，新版追加同结构的前序项，系列单独标记。
+            save = { state -> state.entries.flatMap { listOf(it.id, if (it.kind == WorkPaneKind.SERIES) "S" else it.isNovel) } },
+            restore = restore@{ values ->
+                if (values.isEmpty() || values.size % 2 != 0) return@restore null
+                WorkDetailState(values.chunked(2).map { pair ->
+                    val id = (pair[0] as? Long)?.takeIf { it > 0L } ?: return@restore null
+                    val kind = when (pair[1]) {
+                        true -> WorkPaneKind.NOVEL
+                        false -> WorkPaneKind.ILLUST
+                        "S" -> WorkPaneKind.SERIES
+                        else -> return@restore null
+                    }
+                    WorkDetailTarget(id, kind)
+                })
             },
         )
     }
@@ -103,10 +157,7 @@ fun WorkDetailOverlay(
             }
         },
         detailPane = {
-            var last by remember { mutableStateOf(selected) }
-            if (selected != null) last = selected
-            // 退场期间保留内容。在右栏浏览过相关作品后，左侧重选同一卡片也要回到原作。
-            last?.let { target -> key(target) { detailPane(target) } }
+            state.Content(detailPane)
         },
     )
 }

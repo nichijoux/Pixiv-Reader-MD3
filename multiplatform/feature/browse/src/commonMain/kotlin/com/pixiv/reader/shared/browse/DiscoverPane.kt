@@ -80,7 +80,7 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
     fun clear() {
         state.input = SearchInput()
         state.searchResults = null
-        state.selection = null
+        state.pane.close()
         state.choose(q.copy(text = ""))
     }
     fun submit(input: String, target: Feed = q.feed, criteria: SearchFilters = filters) {
@@ -94,7 +94,7 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
         if (link?.type != PixivLinkType.TAG) app.actions.resolveLink(word)?.let { app.navigate(it); return }
         state.input = state.input.submit(term)
         val next = Query(target, term, filters = criteria)
-        state.selection = null
+        state.pane.close()
         if (term.isNotBlank() && next == q) state.results(app.plan(next).resultsQuery()).refresh++ else state.choose(next)
     }
     fun list(feed: Feed) = app.navigate(Destination.Listing(Query(feed)))
@@ -102,7 +102,7 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
         query = state.input.draft,
         onQueryChange = { value ->
             if (value.isBlank()) clear() else {
-                state.selection = null
+                state.pane.close()
                 state.input = state.input.edit(value)
             }
         },
@@ -234,7 +234,7 @@ private fun ColumnScope.SearchResults(
                 supportsSelection = account.active != null && type != SearchType.USER,
                 selectionMode = selecting,
                 hasVisible = results.hasVisible,
-                onSelect = { state.selection = null; selecting = true },
+                onSelect = { state.pane.close(); selecting = true },
                 isSavedSearch = isSaved,
                 canSave = true,
                 onSave = toggleSave,

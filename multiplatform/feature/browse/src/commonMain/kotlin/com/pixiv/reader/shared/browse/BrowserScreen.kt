@@ -137,7 +137,7 @@ fun BrowserScreen(
     }
     ListDetailScaffold(
         selected = state.selection,
-        onClose = { state.selection = null },
+        onClose = state.pane::close,
         minListWidth = if (follow) 240.dp else 400.dp,
         leading = { if (follow) FollowUsers(state) },
         topBar = {
@@ -169,7 +169,7 @@ fun BrowserScreen(
                     hasVisible = canSelect && results.hasVisible,
                     selectionMode = selecting,
                     onToggle = {
-                        state.selection = null
+                        state.pane.close()
                         selecting = !selecting
                     },
                 )
@@ -196,7 +196,7 @@ fun BrowserScreen(
                     Kind.COMIC -> app.navigate(Destination.Listing(Query(Feed.COMIC, id = selection.id)))
                     Kind.SERIES -> app.navigate(Destination.Listing(Query(
                         if (selection.novelSeries) Feed.SERIES else Feed.MANGA_SERIES, id = selection.id)))
-                    else -> if (pane) state.selection = selection else app.navigate(Destination.Detail(selection))
+                    else -> state.pane.open(selection, pane) { app.navigate(Destination.Detail(it)) }
                 }
             }
             Column(Modifier.fillMaxSize()) {
@@ -234,10 +234,8 @@ fun BrowserScreen(
             }
         },
         detailPane = {
-            state.selection?.let { work ->
-                key(work.key) {
-                    WorkDetail(work, close = { state.selection = null }, onRelated = { state.selection = it })
-                }
+            state.pane.Content { work ->
+                WorkDetail(work, close = state.pane::close, onRelated = state.pane::replace)
             }
         },
     )

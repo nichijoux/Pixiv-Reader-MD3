@@ -3,6 +3,7 @@ package com.pixiv.reader.shared.browse
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.ui.component.layout.PaneSelection
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.feature.discover.state.SearchInput
 import com.pixiv.reader.feature.follow.data.FollowTimeline
@@ -11,7 +12,8 @@ import com.pixiv.reader.shared.design.AppUi
 
 class BrowseState(val initial: Query) {
     var query by mutableStateOf(initial)
-    var selection by mutableStateOf<Work?>(null)
+    internal val pane = PaneSelection<Work> { left, right -> left.key == right.key }
+    val selection get() = pane.selected
     var author by mutableStateOf<Creator?>(null)
     var rankingLanguage by mutableStateOf<NovelLanguageFilter?>(null)
     var privateUsers by mutableStateOf(false)
@@ -25,7 +27,7 @@ class BrowseState(val initial: Query) {
     private val source = LinkedHashMap<Query, Results>()
 
     suspend fun reselect() {
-        selection = null
+        pane.close()
         (searchResults ?: results(query)).grid.animateScrollToItem(0)
     }
 
@@ -36,7 +38,7 @@ class BrowseState(val initial: Query) {
 
     fun choose(next: Query) {
         if (next == query) return
-        selection = null
+        pane.close()
         query = next
     }
 }

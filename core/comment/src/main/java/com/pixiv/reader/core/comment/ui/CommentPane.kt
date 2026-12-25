@@ -10,6 +10,9 @@ import com.pixiv.reader.core.comment.R
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.comment.state.CommentTarget
 import com.pixiv.reader.core.detail.state.IllustViewModel
+import com.pixiv.reader.core.detail.state.NovelViewModel
+import com.pixiv.reader.core.ui.component.layout.WorkDetailState
+import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.detail.ui.IllustDetailPane
 import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
 import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
@@ -63,6 +66,35 @@ fun IllustDetailWithCommentsPane(
         onSearchTag = onSearchTag,
         onOpenBookmarkUsers = onOpenBookmarkUsers,
     )
+}
+
+typealias NovelPaneSlot = @Composable (Long?, NovelViewModel, CommentListViewModel, (Long) -> Unit) -> Unit
+typealias SeriesPaneSlot = @Composable (Long?, (Long) -> Unit, (Long) -> Unit) -> Unit
+
+// 多种作品共用同一个右栏，小说和系列仍由应用层注入。
+@Composable
+fun MixedWorkDetailPane(
+    pane: WorkDetailState,
+    placeholder: String,
+    onOpenUser: (Long) -> Unit,
+    onOpenViewer: (Long, Int) -> Unit,
+    onSearchTag: (String) -> Unit,
+    novel: NovelPaneSlot,
+    series: SeriesPaneSlot,
+) {
+    pane.Content { target ->
+        when (target.kind) {
+            WorkPaneKind.NOVEL -> novel(target.id, hiltViewModel(), hiltViewModel()) {
+                pane.push(it, WorkPaneKind.SERIES)
+            }
+            WorkPaneKind.SERIES -> series(
+                target.id, { pane.push(it, WorkPaneKind.NOVEL) }, { pane.push(it, WorkPaneKind.SERIES) },
+            )
+            WorkPaneKind.ILLUST -> IllustDetailWithCommentsPane(
+                target.id, placeholder, onOpenUser, onOpenViewer, onSearchTag,
+            )
+        }
+    }
 }
 
 @Composable

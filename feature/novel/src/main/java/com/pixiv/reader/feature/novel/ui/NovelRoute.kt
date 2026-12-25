@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -31,10 +30,11 @@ import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.FeedPager
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
+import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
+import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.state.NovelFeedViewModel
-import com.pixiv.reader.feature.novel.state.NovelSeriesViewModel
 import com.pixiv.reader.feature.novel.state.matchesLanguageFilter
 
 /**
@@ -60,37 +60,7 @@ fun NovelRoute(
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onOpenDocument(uri.toString())
     }
-    // Master-Detail：选中小说 / 系列 id（互斥；手机端不启用 pane，恒为 null）
-    var selectedNovelId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var selectedSeriesId by rememberSaveable { mutableStateOf<Long?>(null) }
-    // pane 间互跳返回栈（"N:小说"/"S:系列"）：每次互跳压栈当前选中，返回键逐级还原，
-    // 栈空才关闭 pane；否则互跳链会被返回键一步清空
-    var paneHistory by rememberSaveable { mutableStateOf(listOf<String>()) }
-    val closePane = {
-        selectedNovelId = null
-        selectedSeriesId = null
-        paneHistory = emptyList()
-    }
-    // 互跳前压栈当前选中（调用方先 push 再切换目标）
-    val pushPaneHistory = {
-        val current = selectedNovelId?.let { "N:$it" } ?: selectedSeriesId?.let { "S:$it" }
-        if (current != null) paneHistory = paneHistory + current
-    }
-    // 返回键：栈空则关闭 pane
-    val popPaneOrClose = {
-        val last = paneHistory.lastOrNull()
-        if (last == null) {
-            closePane()
-        } else {
-            paneHistory = paneHistory.dropLast(1)
-            selectedNovelId = null
-            selectedSeriesId = null
-            when (last.substringBefore(":")) {
-                "N" -> selectedNovelId = last.substringAfter(":").toLongOrNull()
-                "S" -> selectedSeriesId = last.substringAfter(":").toLongOrNull()
-            }
-        }
-    }
+    val pane = rememberWorkDetailState()
 
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
@@ -109,10 +79,10 @@ fun NovelRoute(
     }
 
     ListDetailScaffold(
-        selected = selectedNovelId ?: selectedSeriesId,
-        onClose = closePane,
+        selected = pane.selected,
+        onClose = pane::close,
         // 返回键沿 pane 互跳链逐级回退，栈空才关闭
-        onBack = popPaneOrClose,
+        onBack = pane::back,
         snackbarHost = {
             // 沉浸式底部（contentWindowInsets=0）后 Scaffold 不再自动避开导航栏，通知条需自行避让；
             // 手机端导航栏 inset 已被壳层消费，此处补 0，无双重避让
@@ -134,17 +104,11 @@ fun NovelRoute(
         },
         listContent = { detailPaneEnabled ->
             Column(modifier = Modifier.fillMaxSize()) {
-                val openNovelInPaneOrRoute: (Long) -> Unit = { id ->
-                    if (detailPaneEnabled) {
-                        closePane()
-                        selectedNovelId = id
-                    } else onOpenNovel(id)
+                val openNovelInPaneOrRoute: (Long) -> Unit = {
+                    pane.open(it, WorkPaneKind.NOVEL, detailPaneEnabled, onOpenNovel)
                 }
-                val openSeriesInPaneOrRoute: (Long) -> Unit = { id ->
-                    if (detailPaneEnabled) {
-                        closePane()
-                        selectedSeriesId = id
-                    } else onOpenSeries(id)
+                val openSeriesInPaneOrRoute: (Long) -> Unit = {
+                    pane.open(it, WorkPaneKind.SERIES, detailPaneEnabled, onOpenSeries)
                 }
                 FeedPager(pagerState, header = { select ->
                     NovelTabs(
@@ -190,49 +154,28 @@ fun NovelRoute(
             // 同一 backstack entry 作用域
             val detailVm: NovelViewModel = hiltViewModel()
             val commentVm: CommentListViewModel = hiltViewModel()
-            // 退场滑出期间保留最后一次选中项，防止关闭瞬间切到空白/占位页
-            var lastNovelId by remember { mutableStateOf(selectedNovelId) }
-            var lastSeriesId by remember { mutableStateOf(selectedSeriesId) }
-            if (selectedNovelId != null || selectedSeriesId != null) {
-                lastNovelId = selectedNovelId
-                lastSeriesId = selectedSeriesId
-            }
-            when {
-                lastNovelId != null -> NovelDetailPane(
-                    selectedId = lastNovelId,
-                    placeholder = stringResource(R.string.novel_ranking_preview_placeholder),
-                    onOpenReader = onOpenReader,
-                    onOpenUser = onOpenUser,
-                    onSearchTag = onSearchTag,
-                    // 「查看完整系列」：pane 启用则压栈当前选中并切到系列 pane
-                    onOpenSeries = { id ->
-                        pushPaneHistory()
-                        selectedNovelId = null
-                        selectedSeriesId = id
-                    },
-                    commentVm = commentVm,
-                    viewModel = detailVm,
-                )
-                else -> {
-                    // 与本模块 NovelSeriesPane 直连（无槽位），分册点击切回小说 pane
-                    val seriesVm: NovelSeriesViewModel = hiltViewModel()
+            pane.Content { target ->
+                if (target.isNovel) {
+                    NovelDetailPane(
+                        selectedId = target.id,
+                        placeholder = stringResource(R.string.novel_ranking_preview_placeholder),
+                        onOpenReader = onOpenReader,
+                        onOpenUser = onOpenUser,
+                        onSearchTag = onSearchTag,
+                        onOpenSeries = { pane.push(it, WorkPaneKind.SERIES) },
+                        commentVm = commentVm,
+                        viewModel = detailVm,
+                    )
+                } else {
                     NovelSeriesPane(
-                        selectedId = lastSeriesId,
+                        selectedId = target.id,
                         placeholder = stringResource(R.string.novel_series_pane_placeholder),
-                        onOpenNovel = { id ->
-                            pushPaneHistory()
-                            selectedSeriesId = null
-                            selectedNovelId = id
-                        },
-                        // 分册卡系列标题：压栈后原地切换系列（返回键可回退）
-                        onOpenSeries = { id ->
-                            pushPaneHistory()
-                            selectedSeriesId = id
-                        },
+                        onOpenNovel = { pane.push(it, WorkPaneKind.NOVEL) },
+                        onOpenSeries = { pane.push(it, WorkPaneKind.SERIES) },
                         onOpenUser = onOpenUser,
                         onOpenCover = onOpenCover,
                         onSearchTag = onSearchTag,
-                        viewModel = seriesVm,
+                        viewModel = hiltViewModel(),
                     )
                 }
             }

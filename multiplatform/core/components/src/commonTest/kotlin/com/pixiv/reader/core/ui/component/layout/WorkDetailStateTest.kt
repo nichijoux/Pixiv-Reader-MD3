@@ -2,6 +2,8 @@ package com.pixiv.reader.core.ui.component.layout
 
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.ui.WindowSizeClass
+import com.pixiv.reader.core.common.ui.classifyWindowWidth
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
@@ -59,6 +61,51 @@ class WorkDetailStateTest {
         assertTrue(narrow.showDetail)
         restored.close()
         assertTrue(ListDetailLayout(490.dp, restored.selected).showList)
+    }
+
+    @Test fun novelSeriesAndArtWithEqualIdsRestoreAndBackOneAtATime() {
+        val state = WorkDetailState()
+        state.open(7, WorkPaneKind.ILLUST, true) { error("unexpected route") }
+        state.push(7, WorkPaneKind.NOVEL)
+        state.push(7, WorkPaneKind.SERIES)
+        state.push(7, WorkPaneKind.SERIES)
+        state.push(0, WorkPaneKind.NOVEL)
+        assertFalse(state.matches(7, false))
+        val restored = with(WorkDetailState.Saver) {
+            requireNotNull(restore(requireNotNull(SaverScope { true }.save(state))))
+        }
+        for (width in listOf(599, 600, 839, 840, 839, 600, 599, 840)) {
+            val size = classifyWindowWidth(width)
+            val remaining = width - if (size == WindowSizeClass.Compact) 0 else 96
+            val panes = ListDetailLayout(remaining.dp, restored.selected)
+            assertTrue(panes.showDetail)
+            assertEquals(width >= 839, panes.showList)
+            assertEquals(WorkPaneKind.SERIES, restored.selected?.kind)
+        }
+        restored.back()
+        assertTrue(restored.matches(7, true))
+        restored.back()
+        assertTrue(restored.matches(7, false))
+        restored.back()
+        assertNull(restored.selected)
+        assertTrue(ListDetailLayout(599.dp, restored.selected).showList)
+        val old = requireNotNull(WorkDetailState.Saver.restore(listOf(3L, false)))
+        assertTrue(old.matches(3, false))
+        assertNull(WorkDetailState.Saver.restore(listOf(3L, false, 4L, "bad")))
+    }
+
+    @Test fun openingAnotherListItemDiscardsThePreviousChainAndCloseClearsAllLevels() {
+        val state = PaneSelection<String>()
+        state.open("book:1", true) { error("unexpected route") }
+        state.push("series:1")
+        state.open("art:1", true) { error("unexpected route") }
+        state.back()
+        assertNull(state.selected)
+        state.replace("book:1")
+        state.push("series:2")
+        state.close()
+        state.back()
+        assertNull(state.selected)
     }
 
     @Test fun invalidOrIncompleteSavedSelectionNeverStartsADetailRequest() {

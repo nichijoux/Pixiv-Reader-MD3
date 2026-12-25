@@ -54,6 +54,7 @@ fun NovelRankingRoute(
         selectedDate = currentDate,
         onSelectDate = viewModel::selectDate,
         onOpenWork = onOpenNovel,
+        novel = true,
         notifications = { NotificationHost(notificationHostState, modifier = it) },
         filters = { RankingLanguageMenu(languageFilter, viewModel::setLanguageFilter) },
         detailPane = { selectedId ->
