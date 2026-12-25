@@ -30,7 +30,7 @@ private fun AppUi.openDownload(item: Download) {
     val key = item.key
     val file = item.files.firstOrNull()
     when {
-        file == null || item.state != "done" -> navigate(Destination.Detail(item.work))
+        file.isNullOrBlank() || item.state != "done" -> navigate(Destination.Detail(item.work))
         key.format == "original" -> runTask(Res.string.downloads_open_failed) {
             val page = library.position(key.id, key.imageSource)
             navigate(Destination.Viewer(item.work, page, item))

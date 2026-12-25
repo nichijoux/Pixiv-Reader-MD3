@@ -28,8 +28,10 @@ import java.sql.ResultSet
 
 private val Work.recordKind get() = if (isImage) Kind.ILLUST.name else kind.name
 
+private fun List<String?>?.restoredSlots() = orEmpty().map { it.orEmpty() }
+
 // Gson 读取老快照时可能跳过非空字段的默认值，只修复读取到的展示副本。
-internal fun Work?.restoredCard(): Work? {
+internal fun Work?.restoredCard(keepPageSlots: Boolean = false): Work? {
     if (this == null || id <= 0L) return null
     val storedKind: Kind? = kind
     val owner: Creator? = creator
@@ -41,8 +43,8 @@ internal fun Work?.restoredCard(): Work? {
         tags = tags.orEmpty().filterNotNull(),
         cardTags = cardTags?.filterNotNull(),
         date = date.orEmpty(),
-        pages = pages.orEmpty().filterNotNull(),
-        originals = originals.orEmpty().filterNotNull(),
+        pages = if (keepPageSlots) pages.restoredSlots() else pages.orEmpty().filterNotNull(),
+        originals = if (keepPageSlots) originals.restoredSlots() else originals.orEmpty().filterNotNull(),
         pageCount = pageCount.coerceAtLeast(1),
         previews = previews?.mapNotNull { it.restoredCard() },
     )
@@ -597,9 +599,24 @@ class DesktopLibrary internal constructor(
     }
 
     override suspend fun queue(): List<Download> = access {
-        query("SELECT payload FROM downloads WHERE owner=? ORDER BY rowid DESC", owner) { result ->
-            runCatching { gson.fromJson(result.getString(1), Download::class.java) }.getOrNull()
-        }.filterNotNull().filter { it.owner == owner }
+        query("SELECT type,id,format,scope,payload FROM downloads WHERE owner=? ORDER BY rowid DESC", owner) { result ->
+            val row = runCatching { gson.fromJson(result.getString(5), Download::class.java) }.getOrNull()
+                ?: return@query null
+            val stored = DownloadKey(result.getString(1), result.getLong(2), result.getString(3), result.getString(4))
+            val key: DownloadKey? = row.key
+            val scope: String? = key?.scope
+            // 旧 JSON 缺范围时沿用数据库主键。冲突的记录留在原处，不能换键恢复。
+            if (row.owner != owner || key == null || key.id != stored.id || key.type != stored.type ||
+                key.format != stored.format || scope != null && scope != stored.scope) return@query null
+            val work = row.work.restoredCard(keepPageSlots = true)?.takeIf { it.id == stored.id } ?: return@query null
+            val chapters: List<Chapter?>? = row.chapters
+            row.copy(
+                key = stored, work = work, state = row.state.orEmpty(),
+                progress = row.progress.takeIf(Float::isFinite) ?: 0f,
+                files = row.files.restoredSlots(),
+                chapters = chapters?.map { it?.copy(title = it.title.orEmpty()) ?: return@query null },
+            )
+        }.filterNotNull()
     }
 
     override suspend fun put(download: Download) = access {

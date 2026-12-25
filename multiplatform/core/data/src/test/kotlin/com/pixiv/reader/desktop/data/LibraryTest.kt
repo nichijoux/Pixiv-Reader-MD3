@@ -959,6 +959,62 @@ class LibraryTest {
         }
     }
 
+    @Test fun oldDownloadRestoresStoredScopeAndKeepsMissingPageSlotsWithoutRewriting() = runBlocking {
+        val key = DownloadKey("illust", work.id, "original", "1")
+        val raw = """{"key":{"type":"illust","id":11,"format":"original"},"owner":1,"state":"running",
+            "work":{"id":11,"kind":"ILLUST","pageCount":3,"pages":[null,"large",null],
+            "originals":["one",null,"three"]}}"""
+        library().use { it.put(Download(key, work, 1, "running", 0f)) }
+        database { update("UPDATE downloads SET payload=?", raw) }
+        library().use { db ->
+            val row = db.queue().single()
+            assertEquals(key, row.key)
+            assertTrue(row.validTarget())
+            assertTrue(row.files.isEmpty())
+            assertEquals("", row.work.copy().title)
+            assertEquals(Creator(0, ""), row.work.creator)
+            assertEquals(listOf("", "large", ""), row.work.pages)
+            assertEquals(listOf("one", "", "three"), row.work.originals)
+        }
+        database { assertEquals(raw, query("SELECT payload FROM downloads") { it.getString(1) }.single()) }
+    }
+
+    @Test fun oldDownloadKeepsPublishedFilePositionsAndIgnoresNonFiniteProgress() = runBlocking {
+        val key = DownloadKey("illust", work.id, "original")
+        library().use { it.put(Download(key, work, 1, "failed", 0f)) }
+        val raw = """{"key":{"type":"illust","id":11,"format":"original"},"owner":1,"state":"failed",
+            "work":{"id":11,"kind":"ILLUST","pageCount":3},"progress":"NaN","files":["a",null,"c"]}"""
+        database { update("UPDATE downloads SET payload=?", raw) }
+        library().use { db ->
+            val row = db.queue().single()
+            assertEquals(listOf("a", "", "c"), row.files)
+            assertEquals(0f, row.progress, 0f)
+            assertTrue(row.downloadRow(emptyList()).canRetry)
+        }
+    }
+
+    @Test fun downloadPayloadCannotRedirectAStoredKeyOrOwnerDuringRestore() = runBlocking {
+        val key = DownloadKey("illust", work.id, "original", "1")
+        val row = Download(key, work.copy(pageCount = 3), 1, "queued", 0f)
+        val gson = com.google.gson.Gson()
+        library().use { db ->
+            db.put(row)
+            for (other in listOf(
+                row.copy(key = key.copy(scope = "")),
+                row.copy(key = key.copy(id = 42), work = row.work.copy(id = 42)),
+                row.copy(key = key.copy(format = "gif")),
+                row.copy(key = key.copy(type = "novel")),
+                row.copy(work = row.work.copy(id = 42)),
+                row.copy(owner = 2),
+            )) {
+                val raw = gson.toJson(other)
+                database { update("UPDATE downloads SET payload=?", raw) }
+                assertTrue(db.queue().isEmpty())
+                database { assertEquals(raw, query("SELECT payload FROM downloads") { it.getString(1) }.single()) }
+            }
+        }
+    }
+
     @Test fun downloadKeysAndPageBoundaries() = runBlocking {
         val key = DownloadKey("illust", 11, "jpg")
         val row = Download(key, work, 1, "queued", 0f)
