@@ -95,10 +95,10 @@ internal suspend fun resolveDownloadLinks(
 )
 
 private fun DownloadEntryEntity.exportSnapshot(): ExportSnapshot {
-    val json = payloadJson ?: return ExportSnapshot(null, emptyList())
+    val json = payloadJson ?: return ExportSnapshot(DownloadPageScope.checkedIndex(scopeKey, null), emptyList())
     val snapshot = JsonParser.parseString(json).asJsonObject
     snapshot.get("id")?.let { require(it.asString.toLong() == targetId) }
-    val page = DownloadPageScope.pageIndexFrom(snapshot)
+    val page = DownloadPageScope.checkedIndex(scopeKey, DownloadPageScope.pageIndexFrom(snapshot))
     val expected = maxOf(pageCount, snapshot.get("pageCount")?.asInt ?: 0)
     require(page == null || (targetType == "illust" && (expected <= 0 || page < expected)))
     val originals = snapshot.get("originalUrls")?.takeIf { it.isJsonArray }?.asJsonArray

@@ -60,6 +60,7 @@ object DownloadQueue {
         workTag: String,
         ownerUid: Long,
         pageIndex: Int? = null,
+        scopeKey: String = "",
     ): OneTimeWorkRequest = (if (isGif) {
         OneTimeWorkRequestBuilder<UgoiraExportWorker>().setInputData(
             workDataOf(
@@ -73,6 +74,7 @@ object DownloadQueue {
                 workDataOf(
                     IllustDownloadWorker.KEY_ILLUST_ID to targetId,
                     IllustDownloadWorker.KEY_PAGE_INDEX to (pageIndex?.toLong() ?: -1L),
+                    IllustDownloadWorker.KEY_SCOPE to scopeKey,
                 ),
             )
     })

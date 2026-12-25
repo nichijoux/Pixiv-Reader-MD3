@@ -77,7 +77,8 @@ class DownloadStorage @Inject constructor(
     internal suspend fun cleanClaimedItem(batchId: Long, type: String, id: Long, format: String, scopeKey: String) {
         val current = dao.get(type, id, format, scopeKey) ?: return
         if (current.activeBatchId != batchId) return
-        val restored = cancelBatchEntry(files, current)
+        val shared = type == "illust" && dao.fileRefs(type, id).any { it.scopeKey != scopeKey }
+        val restored = if (shared && current.status != "done") null else cancelBatchEntry(files, current)
         if (restored != null) {
             dao.upsert(restored)
         } else {

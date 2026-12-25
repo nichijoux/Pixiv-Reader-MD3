@@ -8,6 +8,7 @@ import com.pixiv.reader.core.network.download.UgoiraExportWorker
 import android.content.Context
 import com.pixiv.api.model.Illust
 import com.pixiv.api.auth.SessionManager
+import com.pixiv.reader.core.common.download.pageScope
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.illust.IllustDownloadWorker
 import com.pixiv.reader.core.network.model.bestCoverUrl
@@ -36,16 +37,19 @@ class IllustDownloadEnqueuer @Inject constructor(
     private val enqueueMutex = Mutex()
 
     override suspend fun enqueue(entry: DownloadEntryEntity, ownerUid: Long, pageIndex: Int?): Boolean {
+        val pending = entry.forNewPage(pageIndex)
         val request = DownloadQueue.buildIllustOrUgoiraWorkRequest(
             targetId = entry.targetId,
             isGif = entry.targetType == "ugoira",
             ugoiraFormat = UgoiraExportFormat.from(entry.format),
-            workTag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey),
+            workTag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, pending.scopeKey),
+            scopeKey = pending.scopeKey,
             ownerUid = ownerUid,
             pageIndex = pageIndex,
         )
-        val pending = entry.copy(payloadJson = DownloadQueue.withPageIndex(entry.payloadJson, pageIndex))
-        return downloads.enqueue(pending, request)
+        return downloads.enqueueIfNeeded(pending, request) { previous ->
+            isCompleteIllustArtifact(previous, pending.pageCount, pageIndex)
+        } == Submission.ENQUEUED
     }
 
     suspend fun enqueue(illusts: List<Illust>): IllustBatchEnqueueResult = withContext(NonCancellable + Dispatchers.IO) {
@@ -104,14 +108,26 @@ class IllustDownloadEnqueuer @Inject constructor(
     }
 }
 
-internal fun isCompleteIllustArtifact(entry: DownloadEntryEntity?, expectedPageCount: Int): Boolean {
+internal fun DownloadEntryEntity.forNewPage(index: Int?): DownloadEntryEntity {
+    if (index == null) return this
+    require(targetType == "illust" && (pageCount <= 0 || index < pageCount))
+    return copy(scopeKey = pageScope(index), payloadJson = DownloadQueue.withPageIndex(payloadJson, index))
+}
+
+internal fun isCompleteIllustArtifact(
+    entry: DownloadEntryEntity?,
+    expectedPageCount: Int,
+    page: Int? = null,
+): Boolean {
     if (entry?.status != DownloadEntryEntity.STATUS_DONE) return false
     val path = entry.localPath?.takeIf { it.isNotBlank() } ?: return false
     val file = File(path)
     return when (entry.targetType) {
-        "illust" -> DownloadIntegrityChecker.checkIllustDir(
-            file, maxOf(expectedPageCount, entry.pageCount),
-        ) == IntegrityResult.COMPLETE
+        "illust" -> if (page == null) {
+            DownloadIntegrityChecker.checkIllustDir(file, maxOf(expectedPageCount, entry.pageCount)) == IntegrityResult.COMPLETE
+        } else {
+            entry.scopeKey == pageScope(page) && DownloadIntegrityChecker.completePage(file, page)
+        }
         "ugoira" -> file.isFile && file.length() > 0L
         else -> false
     }

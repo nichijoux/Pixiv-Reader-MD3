@@ -9,6 +9,24 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class IllustDownloadEnqueuerTest {
+    @Test fun newPagesUseSeparateKeysAndLegacySnapshotsStayReadable() {
+        val entry = completed(temporary.newFolder(), 3)
+        val records = listOf(entry.forNewPage(null), entry.forNewPage(0), entry.forNewPage(1))
+        val tags = records.map { DownloadQueue.workTag(it.targetType, it.targetId, it.format, it.scopeKey) }
+        org.junit.Assert.assertEquals(listOf("pixiv_download:illust:1::", "pixiv_download:illust:1::page:0",
+            "pixiv_download:illust:1::page:1"), tags)
+        org.junit.Assert.assertEquals(listOf(null, 0, 1), records.map {
+            DownloadQueue.retryPageIndex(it.payloadJson, it.scopeKey)
+        })
+        org.junit.Assert.assertEquals(1, DownloadQueue.retryPageIndex(records.last().payloadJson, ""))
+        assertTrue(runCatching { DownloadQueue.retryPageIndex(records.last().payloadJson, "page:0") }.isFailure)
+        assertTrue(runCatching { entry.forNewPage(3) }.isFailure)
+        File(entry.localPath, "p_2.jpg").writeBytes(byteArrayOf(1))
+        assertTrue(isCompleteIllustArtifact(records.last(), 3, 1))
+        assertFalse(isCompleteIllustArtifact(records.last(), 3, 0))
+        assertFalse(isCompleteIllustArtifact(records.last(), 3))
+    }
+
     @get:Rule val temporary = TemporaryFolder()
 
     @Test

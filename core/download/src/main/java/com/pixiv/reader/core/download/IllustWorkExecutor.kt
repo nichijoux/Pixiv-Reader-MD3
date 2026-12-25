@@ -6,6 +6,7 @@ import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.database.entity.target
 import com.pixiv.reader.core.network.illust.IllustDownloadWorker
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.model.bestCoverUrl
@@ -29,6 +30,7 @@ class IllustWorkExecutor @Inject constructor(
     private val downloadEntryDao: DownloadEntryDao,
     private val configProvider: IllustDownloadConfigProvider,
     private val galleryExporter: IllustGalleryExporter,
+    private val claims: DownloadClaimRegistry,
 ) {
 
     /**
@@ -39,6 +41,7 @@ class IllustWorkExecutor @Inject constructor(
     suspend fun download(
         illust: Illust,
         pageIndex: Int = -1,
+        scopeKey: String = "",
         activeBatchId: Long? = null,
         forceOverwrite: Boolean = false,
         expectedPageCount: Int = 0,
@@ -52,47 +55,35 @@ class IllustWorkExecutor @Inject constructor(
         val keepPublished = activeBatchId != null &&
             downloadEntryDao.get("illust", resolved.id)?.status == DownloadEntryEntity.STATUS_DONE
 
-        if (pageIndex >= 0) {
-            if (pageIndex !in pages.indices) error("pageIndex out of bounds: $pageIndex")
-            downloadPage(
-                illust = resolved,
-                page = pages[pageIndex],
-                index = pageIndex,
-                total = pages.size,
-                single = true,
-                keepPublished = keepPublished,
-                activeBatchId = activeBatchId,
-                forceOverwrite = forceOverwrite,
-                refreshedPages = refreshedPages,
-                exportConfig = exportConfig,
-            )
-            return
-        }
-
-        val targetTotal = maxOf(expectedPageCount, resolved.page_count, pages.size)
-        if (pages.size < targetTotal) {
-            error("incomplete illust pages: ${pages.size}/$targetTotal for illust=${resolved.id}")
-        }
-
-        pages.forEachIndexed { index, page ->
-            downloadPage(
-                illust = resolved,
-                page = page,
-                index = index,
-                total = targetTotal,
-                single = false,
-                keepPublished = keepPublished,
-                activeBatchId = activeBatchId,
-                forceOverwrite = forceOverwrite,
-                refreshedPages = refreshedPages,
-                exportConfig = exportConfig,
-            )
+        val single = pageIndex >= 0
+        val targetTotal = if (single) pages.size else maxOf(expectedPageCount, resolved.page_count, pages.size)
+        require(!single || pageIndex in pages.indices)
+        require(pages.size >= targetTotal) { "incomplete illust pages: ${pages.size}/$targetTotal" }
+        val indices = if (single) pageIndex..pageIndex else pages.indices
+        claims.withClaim(ArtifactKey.illustFiles(resolved.id), waitForRelease = true) {
+            for (index in indices) {
+                ensureDownloadActive()
+                downloadPage(
+                    illust = resolved,
+                    page = pages[index],
+                    index = index,
+                    total = targetTotal,
+                    single = single,
+                    scopeKey = scopeKey,
+                    keepPublished = keepPublished,
+                    activeBatchId = activeBatchId,
+                    forceOverwrite = forceOverwrite,
+                    refreshedPages = refreshedPages,
+                    exportConfig = exportConfig,
+                )
+            }
         }
     }
 
     suspend fun downloadById(
         illustId: Long,
         pageIndex: Int = -1,
+        scopeKey: String = "",
         activeBatchId: Long? = null,
         forceOverwrite: Boolean = false,
         expectedPageCount: Int = 0,
@@ -100,9 +91,11 @@ class IllustWorkExecutor @Inject constructor(
     ) {
         val illust = pixivRepository.api.getIllust(illustId).illust
             ?: error(context.getString(CoreR.string.core_illust_work_not_found))
+        require(illust.id == illustId)
         download(
             illust = illust,
             pageIndex = pageIndex,
+            scopeKey = scopeKey,
             activeBatchId = activeBatchId,
             forceOverwrite = forceOverwrite,
             expectedPageCount = expectedPageCount,
@@ -117,7 +110,7 @@ class IllustWorkExecutor @Inject constructor(
         val hasAllPages = pages.size >= expected
         val hasOriginals = pages.isNotEmpty() && pages.all { !it.originalUrl.isNullOrBlank() }
         if (hasAllPages && hasOriginals) return illust
-        return pixivRepository.api.getIllust(illust.id).illust ?: illust
+        return pixivRepository.api.getIllust(illust.id).illust?.takeIf { it.id == illust.id } ?: illust
     }
 
     private suspend fun downloadPage(
@@ -126,6 +119,7 @@ class IllustWorkExecutor @Inject constructor(
         index: Int,
         total: Int,
         single: Boolean,
+        scopeKey: String,
         keepPublished: Boolean,
         activeBatchId: Long?,
         forceOverwrite: Boolean,
@@ -142,6 +136,7 @@ class IllustWorkExecutor @Inject constructor(
         val baseEntry = DownloadEntryEntity(
             targetId = illust.id,
             targetType = IllustDownloadWorker.TARGET_TYPE,
+            scopeKey = scopeKey,
             title = illust.title.orEmpty(),
             coverUrl = illust.bestCoverUrl,
             localPath = dir.path,
@@ -176,12 +171,14 @@ class IllustWorkExecutor @Inject constructor(
                     lastWritten = overall
                     lastWriteAt = now
                     downloadEntryDao.updateProgress(
-                        IllustDownloadWorker.TARGET_TYPE, illust.id, "", overall, activeBatchId = activeBatchId,
+                        IllustDownloadWorker.TARGET_TYPE, illust.id, "", overall, scopeKey, activeBatchId,
                     )
                 }
             },
         ).getOrThrow()
         refreshedPages?.add(index)
+        ensureDownloadActive()
+        check(baseEntry.target.canPublish(baseEntry.status, current = true))
 
         val file = File(dir, "p_${index + 1}.jpg")
         galleryExporter.exportPage(
@@ -206,6 +203,7 @@ class IllustWorkExecutor @Inject constructor(
                 error("illust integrity check failed ($integrity) for illust=${illust.id} pages=$total")
             }
         }
+        ensureDownloadActive()
         // 终态统一将 activeBatchId 置 null，避免后续独立重试或通知分流沿用旧批次归属。
         downloadEntryDao.upsert(
             baseEntry.copy(

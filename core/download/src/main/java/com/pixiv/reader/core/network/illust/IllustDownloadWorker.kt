@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.network.illust
 
 import com.pixiv.reader.core.download.IllustWorkExecutor
+import com.pixiv.reader.core.common.download.pageNumber
 
 import android.content.Context
 import android.util.Log
@@ -26,8 +27,14 @@ class IllustDownloadWorker(
 
     override suspend fun doWork(): Result {
         val illustId = inputData.getLong(KEY_ILLUST_ID, 0L)
-        val pageIndex = inputData.getLong(KEY_PAGE_INDEX, -1L).toInt()
-        if (illustId <= 0L) return Result.failure()
+        val rawPage = inputData.getLong(KEY_PAGE_INDEX, -1L)
+        val scopeKey = inputData.getString(KEY_SCOPE).orEmpty()
+        if (illustId <= 0L || rawPage !in -1L until Int.MAX_VALUE.toLong()) return Result.failure()
+        val pageIndex = rawPage.toInt()
+        // 旧版 WorkData 没有范围字段，保留其空键。新任务必须与唯一任务名及页码一致。
+        if (scopeKey.isNotEmpty() && (pageNumber(scopeKey) != pageIndex ||
+                DownloadQueue.workTag(TARGET_TYPE, illustId, "", scopeKey) !in tags)
+        ) return Result.failure()
 
         val entryPoint = EntryPointAccessors.fromApplication(
             applicationContext,
@@ -36,15 +43,16 @@ class IllustDownloadWorker(
         val executor = entryPoint.illustWorkExecutor()
         val downloadEntryDao = entryPoint.downloadEntryDao()
         val claimRegistry = entryPoint.downloadClaimRegistry()
-        val artifactKey = ArtifactKey.illust(illustId)
+        val artifactKey = ArtifactKey.illust(illustId, scopeKey)
 
         val outcome = claimRegistry.withClaim(artifactKey) {
-            entryPoint.downloadAccountGuard().run(tags, TARGET_TYPE, illustId) {
+            entryPoint.downloadAccountGuard().run(tags, TARGET_TYPE, illustId, scopeKey = scopeKey) {
                 val failure = DownloadFailure.forAttempt(runAttemptCount)
                 try {
                     executor.downloadById(
                         illustId = illustId,
                         pageIndex = pageIndex,
+                        scopeKey = scopeKey,
                         activeBatchId = null,
                     )
                     Result.success()
@@ -52,27 +60,14 @@ class IllustDownloadWorker(
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "插画下载失败 illustId=$illustId", e)
-                    val existing = runCatching { downloadEntryDao.get(TARGET_TYPE, illustId) }.getOrNull()
-                    if (existing?.activeBatchId == null) {
+                    val existing = downloadEntryDao.get(TARGET_TYPE, illustId, scopeKey = scopeKey)
+                    if (existing != null && existing.activeBatchId == null && existing.status != DownloadEntryEntity.STATUS_DONE) {
                         runCatching {
-                            downloadEntryDao.upsert(
-                                DownloadEntryEntity(
-                                    targetId = illustId,
-                                    targetType = TARGET_TYPE,
-                                    title = existing?.title.orEmpty(),
-                                    coverUrl = existing?.coverUrl,
-                                    localPath = existing?.localPath,
-                                    status = failure.status,
-                                    progress = existing?.progress ?: 0,
-                                    pageCount = existing?.pageCount ?: 0,
-                                    width = existing?.width ?: 0,
-                                    height = existing?.height ?: 0,
-                                    payloadJson = DownloadQueue.withPageIndex(existing?.payloadJson, pageIndex),
-                                    activeBatchId = null,
-                                    authorId = existing?.authorId,
-                                    authorName = existing?.authorName,
-                                ),
-                            )
+                            downloadEntryDao.upsert(existing.copy(
+                                status = failure.status,
+                                payloadJson = DownloadQueue.withPageIndex(existing.payloadJson, pageIndex),
+                                updatedAt = System.currentTimeMillis(),
+                            ))
                         }
                     }
                     failure.result()
@@ -92,5 +87,6 @@ class IllustDownloadWorker(
         const val TARGET_TYPE = "illust"
         const val KEY_ILLUST_ID = "illustId"
         const val KEY_PAGE_INDEX = "pageIndex"
+        const val KEY_SCOPE = "scopeKey"
     }
 }

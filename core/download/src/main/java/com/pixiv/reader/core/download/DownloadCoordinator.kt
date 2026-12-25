@@ -116,6 +116,7 @@ class DownloadCoordinator @Inject constructor(
                 workTag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey),
                 ownerUid = uid,
                 pageIndex = if (entry.targetType == "illust") DownloadQueue.retryPageIndex(entry.payloadJson, entry.scopeKey) else null,
+                scopeKey = entry.scopeKey,
             )
             "novel" -> novelRetries.build(entry, uid) ?: return false
             else -> return false
@@ -153,8 +154,10 @@ class DownloadCoordinator @Inject constructor(
                         return@withClaim DownloadDeleteResult.DELETED
                     }
                 }
+                val shared = deleteFiles && current.targetType == "illust" &&
+                    dao.fileRefs(current.targetType, current.targetId).any { it.scopeKey != current.scopeKey }
                 removeDownloadRecord(
-                    path = if (deleteFiles) current.deletionPath(context.filesDir) else null,
+                    path = if (deleteFiles && !shared) current.deletionPath(context.filesDir) else null,
                     deleteFile = { path ->
                         if (path.startsWith("content://")) deleteContent(Uri.parse(path))
                         else deletePrivateArtifact(context.filesDir, current, File(path))

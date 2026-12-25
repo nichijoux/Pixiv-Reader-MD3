@@ -67,6 +67,8 @@ class LocalIllustPagesTest {
         val record = entry.copy(payloadJson = """{"downloadPageIndex":1}""")
         val single = open(record)
         assertTrue(single.singlePage)
+        assertEquals(single.pages, open(entry.copy(scopeKey = "page:1")).pages)
+        assertTrue(open(record.copy(scopeKey = "page:0")).pages.isEmpty())
         assertEquals(listOf(2), single.pages.map { it.number })
         assertEquals(single.pages, localIllustPages(folder.root, record, coverOnly = true).pages)
         single.savePosition(0)

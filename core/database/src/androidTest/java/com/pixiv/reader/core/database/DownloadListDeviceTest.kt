@@ -23,6 +23,25 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DownloadListDeviceTest {
+    @Test fun scopedImageProgressAndRemovalLeaveOtherPagesAndWholeRecordIntact() = runBlocking<Unit> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()
+        try {
+            val entries = db.downloadEntryDao()
+            val scopes = listOf("", "page:0", "page:1")
+            scopes.forEachIndexed { index, scope ->
+                entries.upsert(DownloadEntryEntity(18, "illust", status = "downloading", scopeKey = scope, pageCount = 3))
+                entries.updateProgress("illust", 18, "", 7 + index, scope)
+            }
+            assertEquals(listOf(7, 8, 9), scopes.map { entries.get("illust", 18, "", it)?.progress })
+            assertEquals(1, entries.deleteIfUnowned("illust", 18, "", "page:0"))
+            assertEquals(setOf("", "page:1"), entries.fileRefs("illust", 18).map { it.scopeKey }.toSet())
+            assertEquals(listOf(7, null, 9), scopes.map { entries.get("illust", 18, "", it)?.progress })
+        } finally {
+            db.close()
+        }
+    }
+
     @Test
     fun batchCountersIgnoreRetriesAndLateOutcomes() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

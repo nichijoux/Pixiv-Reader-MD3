@@ -56,7 +56,7 @@ internal fun localIllustPages(
         if (!dir.isDirectory || dir.canonicalFile != dir) return missing
         val path = entry.localPath
         if (!path.isNullOrBlank() && File(path).canonicalFile != dir) return missing
-        val singleNumber = DownloadPageScope.pageIndex(entry.payloadJson?.takeIf { it.isNotBlank() })
+        val singleNumber = DownloadPageScope.pageIndex(entry.payloadJson?.takeIf { it.isNotBlank() }, entry.scopeKey)
             ?.let { Math.addExact(it, 1) }
         fun page(number: Int): LocalIllustPage? {
             if (entry.pageCount > 0 && number > entry.pageCount) return null

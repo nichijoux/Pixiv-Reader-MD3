@@ -60,17 +60,17 @@ class DownloadIntegrityChecker @Inject constructor(
     }
 
     companion object {
-        /** 纯文件系统校验，供单测直接覆盖缺页、空文件与 `.part` 残留场景。 */
+        fun completePage(dir: File, index: Int): Boolean {
+            val file = File(dir, "p_${index + 1}.jpg")
+            return file.isFile && file.length() > 0L && !File(dir, "${file.name}.part").exists()
+        }
+
         fun checkIllustDir(dir: File, expectedPageCount: Int): IntegrityResult {
             if (!dir.exists() || !dir.isDirectory) return IntegrityResult.MISSING
             if (expectedPageCount <= 0) return IntegrityResult.INCOMPLETE
             var existingValid = 0
-            for (index in 1..expectedPageCount) {
-                val page = File(dir, "p_$index.jpg")
-                val part = File(dir, "p_$index.jpg.part")
-                if (page.exists() && page.length() > 0L && !part.exists()) {
-                    existingValid++
-                }
+            for (index in 0 until expectedPageCount) {
+                if (completePage(dir, index)) existingValid++
             }
             return when {
                 existingValid == expectedPageCount -> IntegrityResult.COMPLETE

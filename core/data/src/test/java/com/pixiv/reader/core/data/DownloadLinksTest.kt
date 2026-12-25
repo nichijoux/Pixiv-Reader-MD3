@@ -22,6 +22,11 @@ class DownloadLinksTest {
         val one = resolveDownloadLinks(listOf(single, single)) { throw AssertionError("有快照不应发起请求") }
         assertEquals(DownloadLinks(1, listOf("https://img/1")), one)
 
+        val scoped = entry.copy(scopeKey = "page:1", payloadJson = snapshot)
+        assertEquals(one, resolveDownloadLinks(listOf(scoped)) { throw AssertionError() })
+        val damaged = single.copy(scopeKey = "page:0")
+        assertEquals(DownloadLinks(0, emptyList()), resolveDownloadLinks(listOf(damaged)) { throw AssertionError() })
+
         val whole = entry.copy(payloadJson = snapshot)
         val all = resolveDownloadLinks(listOf(whole, single)) { throw AssertionError("有快照不应发起请求") }
         assertEquals(DownloadLinks(1, listOf("https://img/0", "https://img/1", "https://img/2")), all)
