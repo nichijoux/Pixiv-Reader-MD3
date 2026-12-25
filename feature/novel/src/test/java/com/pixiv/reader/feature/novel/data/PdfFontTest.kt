@@ -15,6 +15,7 @@ import kotlin.io.path.createTempDirectory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -133,6 +134,33 @@ class PdfFontTest {
     fun `cmap 中文检测：中文字体 true，纯符号字体 false`() {
         assertTrue("DSFF 应覆盖中文", PdfFonts.hasCjkGlyph(resourceFile(cjkFontResource)))
         assertFalse("DejaVuSans 无中文", PdfFonts.hasCjkGlyph(resourceFile(symbolFontResource)))
+    }
+
+    @Test fun memoryFailureClosesPageWriterAndAllowsFreshRender() {
+        val error = OutOfMemoryError("test")
+        val title = PdfContent.Text("第一行", false)
+        val layout = PdfLayoutSettings(16f, 1.75f, 2, 0.3f)
+        val interrupted = object : AbstractList<PdfContent>() {
+            override val size = 2
+            override fun get(index: Int) = if (index == 0) title else throw error
+        }
+        fun render(doc: PDDocument, contents: List<PdfContent>) {
+            val font = resourceFile(cjkFontResource).inputStream().use { PDType0Font.load(doc, it, true) }
+            PdfRenderer.renderPdf(doc, listOf(font), contents, layout)
+        }
+
+        PDDocument().use { doc ->
+            assertSame(error, runCatching { render(doc, interrupted) }.exceptionOrNull())
+            // PDFBox 不允许在页面写流未关闭时读取内容。
+            val parser = PDFStreamParser(doc.getPage(0))
+            parser.parse()
+            assertTrue(parser.tokens.any { it is COSString })
+        }
+        val bytes = PDDocument().use { doc ->
+            render(doc, listOf(title))
+            ByteArrayOutputStream().apply { doc.save(this) }.toByteArray()
+        }
+        PDDocument.load(bytes).use { assertEquals(1, it.numberOfPages) }
     }
 
     @Test fun productionRendererRetainsTextAcrossPageBreaks() {

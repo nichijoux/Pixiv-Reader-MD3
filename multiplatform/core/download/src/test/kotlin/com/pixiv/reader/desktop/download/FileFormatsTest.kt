@@ -184,6 +184,28 @@ class FileFormatsTest {
         assertTrue("DOCX 不应整包写回", largestWrite < file.length())
     }
 
+    @Test fun memoryFailureDuringPdfLayoutLeavesNoOutputAndAllowsRetry() {
+        val work = Work(55, Kind.NOVEL, "清晨", Creator(3, "Sora"))
+        val book = ExportBook(work.id, work.creator.name, "", listOf(
+            ExportChapter(work.title, MarkdownNovelParser.parse("### 序章\n雪与星")),
+        ), null)
+        val failure = OutOfMemoryError("test")
+        val output = ByteArrayOutputStream()
+        var checks = 0
+        val result = runCatching {
+            writePdf(work, book, emptyList(), output) {
+                if (++checks == 3) throw failure
+            }
+        }
+        assertSame(failure, result.exceptionOrNull())
+        assertEquals(0, output.size())
+        writePdf(work, book, emptyList(), output) {}
+        Loader.loadPDF(output.toByteArray()).use { pdf ->
+            val text = PDFTextStripper().getText(pdf).filterNot(Char::isWhitespace)
+            assertEquals("清晨Sora序章雪与星", text)
+        }
+    }
+
     @Test fun pdfLongTitleAndTallImageRetainCjkTextAndReleaseOnFailure() = runBlocking {
         val title = "晨光与星空".repeat(50)
         val work = Work(55, Kind.NOVEL, title, Creator(3, "Sora"))
