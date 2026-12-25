@@ -35,6 +35,40 @@ import org.junit.Test
 class ReaderLayoutUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun overlappingChaptersRestoreTheOriginalWindowBrightnessOnlyAfterTheLastExit() {
+        var first by mutableStateOf(true)
+        var second by mutableStateOf(false)
+        var level by mutableStateOf(.65f)
+        val window = compose.activity.window
+        val original = window.attributes.screenBrightness
+        try {
+            compose.runOnUiThread { window.attributes = window.attributes.apply { screenBrightness = .42f } }
+            compose.setContent {
+                if (first) ReaderBrightnessEffect(.3f)
+                if (second) ReaderBrightnessEffect(level)
+            }
+            compose.runOnIdle {
+                assertEquals(.3f, window.attributes.screenBrightness)
+                second = true
+            }
+            compose.runOnIdle {
+                assertEquals(.65f, window.attributes.screenBrightness)
+                first = false
+            }
+            compose.runOnIdle {
+                assertEquals(.65f, window.attributes.screenBrightness)
+                level = 1f
+            }
+            compose.runOnIdle {
+                assertEquals(android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE, window.attributes.screenBrightness)
+                second = false
+            }
+            compose.runOnIdle { assertEquals(.42f, window.attributes.screenBrightness) }
+        } finally {
+            compose.runOnUiThread { window.attributes = window.attributes.apply { screenBrightness = original } }
+        }
+    }
+
     @Test
     fun sharedPaperRestoresTheSameAnchorAcrossModesAndReleasesTurnActions() {
         val blocks = mutableListOf<NovelBlock>()

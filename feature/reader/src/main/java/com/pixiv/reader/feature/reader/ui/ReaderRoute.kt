@@ -72,6 +72,35 @@ private class ReaderBrightness(val original: Float) {
 private val readerBrightness = java.util.WeakHashMap<android.view.Window, ReaderBrightness>()
 
 @Composable
+internal fun ReaderBrightnessEffect(level: Float) {
+    // 手动亮度上限为 0.99，1.0 保留给系统自动亮度。
+    val window = LocalActivity.current?.window
+    val owner = remember { Any() }
+    if (window != null) {
+        fun applyBrightness(value: Float) {
+            if (window.attributes.screenBrightness != value) {
+                window.attributes = window.attributes.apply { screenBrightness = value }
+            }
+        }
+        DisposableEffect(window) {
+            val state = readerBrightness.getOrPut(window) { ReaderBrightness(window.attributes.screenBrightness) }
+            state.levels[owner] = state.original
+            onDispose {
+                state.levels.remove(owner)
+                applyBrightness(state.levels.values.lastOrNull() ?: state.original)
+                if (state.levels.isEmpty()) readerBrightness.remove(window)
+            }
+        }
+        SideEffect {
+            val state = readerBrightness.getValue(window)
+            state.levels[owner] = if (level >= 1f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                else level.coerceIn(0.05f, 1f)
+            applyBrightness(state.levels.values.last())
+        }
+    }
+}
+
+@Composable
 fun ReaderRoute(
     novelId: Long? = null,
     onBack: () -> Unit,
@@ -194,31 +223,7 @@ fun ReaderRoute(
     }
 
     SystemBarsEffect(darkIcons = effectiveTheme == ReaderThemeMode.DAY || effectiveTheme == ReaderThemeMode.PAPER)
-    // 手动亮度上限为 0.99，1.0 保留给系统自动亮度。
-    val window = LocalActivity.current?.window
-    val owner = remember { Any() }
-    if (window != null) {
-        fun applyBrightness(value: Float) {
-            if (window.attributes.screenBrightness != value) {
-                window.attributes = window.attributes.apply { screenBrightness = value }
-            }
-        }
-        DisposableEffect(window) {
-            val state = readerBrightness.getOrPut(window) { ReaderBrightness(window.attributes.screenBrightness) }
-            state.levels[owner] = state.original
-            onDispose {
-                state.levels.remove(owner)
-                applyBrightness(state.levels.values.lastOrNull() ?: state.original)
-                if (state.levels.isEmpty()) readerBrightness.remove(window)
-            }
-        }
-        SideEffect {
-            val state = readerBrightness.getValue(window)
-            state.levels[owner] = if (prefs.brightness >= 1f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                else prefs.brightness.coerceIn(0.05f, 1f)
-            applyBrightness(state.levels.values.last())
-        }
-    }
+    ReaderBrightnessEffect(prefs.brightness)
 
     val tocPanel: @Composable (Boolean, Boolean) -> Unit = { enabled, docked ->
         ReaderTocPanel(
