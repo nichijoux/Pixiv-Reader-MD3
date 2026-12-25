@@ -3,7 +3,7 @@ package com.pixiv.reader.feature.reader.data
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.novel.model.NovelDocument
-import java.util.LinkedHashMap
+import com.pixiv.reader.core.novel.util.ChapterCache
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,35 +25,17 @@ class ReaderChapterCache internal constructor(internal val generation: Long) {
 
     data class Entry(val novel: Novel, val document: NovelDocument)
 
-    private val chapterCache = object : LinkedHashMap<Long, Entry>(16, 0.75f, true) {
-        override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<Long, Entry>?,
-        ): Boolean = size > MAX_CHAPTERS
-    }
+    private val chapters = ChapterCache<Entry>(6)
+    private val directories = ChapterCache<List<Novel>>(6)
 
-    private val tocCache = object : LinkedHashMap<Long, List<Novel>>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, List<Novel>>?) =
-            size > MAX_SERIES
-    }
+    fun getChapter(novelId: Long): Entry? = chapters[novelId]
 
-    @Synchronized
-    fun getChapter(novelId: Long): Entry? = chapterCache[novelId]
+    fun putChapter(novelId: Long, entry: Entry, current: () -> Boolean = { true }) =
+        chapters.put(novelId, entry, current)
 
-    @Synchronized
-    fun putChapter(novelId: Long, entry: Entry) {
-        chapterCache[novelId] = entry
-    }
+    fun getToc(seriesId: Long): List<Novel>? = directories[seriesId]
 
-    @Synchronized
-    fun getToc(seriesId: Long): List<Novel>? = tocCache[seriesId]
-
-    @Synchronized
     fun putToc(seriesId: Long, novels: List<Novel>) {
-        if (novels.isNotEmpty()) tocCache[seriesId] = novels
-    }
-
-    private companion object {
-        const val MAX_CHAPTERS = 6
-        const val MAX_SERIES = 6
+        if (novels.isNotEmpty()) directories.put(seriesId, novels)
     }
 }

@@ -28,6 +28,20 @@ class ReaderChapterCacheTest {
         assertNotSame(old, caches.current())
     }
 
+    @Test fun expiredWebSessionDropsCachedImagesAndCannotReplaceNewerPreload() {
+        var version = 1
+        val cache = ReaderSessionCaches { 1L }.current()
+        cache.putChapter(1, entry) { version == 1 }
+        cache.putChapter(2, entry)
+        version++
+        assertNull(cache.getChapter(1))
+        assertSame(entry, cache.getChapter(2))
+        val fresh = entry.copy(document = NovelDocument(emptyList(), "第二版"))
+        cache.putChapter(1, fresh) { version == 2 }
+        cache.putChapter(1, entry) { version == 1 }
+        assertSame(fresh, cache.getChapter(1))
+    }
+
     @Test fun seriesEvictionKeepsRecentlyReadDirectory() {
         val cache = ReaderSessionCaches { 1L }.current()
         val toc = listOf(novel)

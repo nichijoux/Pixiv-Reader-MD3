@@ -10,7 +10,8 @@ import com.pixiv.reader.core.novel.parser.EpubNovelParser
 import com.pixiv.reader.core.novel.parser.MarkdownNovelParser
 import com.pixiv.reader.core.novel.parser.NovelParser
 import com.pixiv.reader.core.novel.parser.TxtNovelParser
-import com.pixiv.reader.core.novel.util.ChineseScriptConverter
+import com.pixiv.reader.core.novel.util.ChapterCache
+import com.pixiv.reader.core.novel.util.convertScript
 import com.pixiv.reader.shared.Book
 import com.pixiv.reader.shared.BookSource
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +28,7 @@ private const val TEXT_LIMIT = 32 * 1024 * 1024
 internal class DesktopBooks(private val connection: DesktopConnection) : BookSource {
     private val clients = connection.clients
     private class CachedBook(val book: Book, val web: RequestLifetime?)
-    private val recent = LinkedHashMap<Long, CachedBook>(4, 0.75f, true)
+    private val recent = ChapterCache<CachedBook>(4)
 
     override suspend fun read(id: Long, source: String, conversion: Int): Book {
         if (source.isNotEmpty()) return withContext(Dispatchers.IO) {
@@ -36,13 +37,9 @@ internal class DesktopBooks(private val connection: DesktopConnection) : BookSou
         }
         return connection.request {
             require(id > 0)
-            val cached = synchronized(recent) { recent[id]?.takeUnless { it.web?.active == false } }
-            val chapter = cached ?: withContext(Dispatchers.IO) { online(id) }.also {
+            val chapter = recent[id] ?: withContext(Dispatchers.IO) { online(id) }.also { loaded ->
                 connection.requireCurrent()
-                if (it.web?.active != false) synchronized(recent) {
-                    recent[id] = it
-                    while (recent.size > 4) recent.remove(recent.keys.first())
-                }
+                recent.put(id, loaded) { connection.isCurrent() && loaded.web?.active != false }
             }
             val book = withContext(Dispatchers.IO) { convert(chapter.book, conversion) }
             check(chapter.web?.active != false)
@@ -53,19 +50,8 @@ internal class DesktopBooks(private val connection: DesktopConnection) : BookSou
     private suspend fun convert(book: Book, conversion: Int): Book {
         check(book.document.blocks.isNotEmpty())
         if (conversion !in 1..2) return book
-        fun convert(text: String) = if (conversion == 1) ChineseScriptConverter.toTraditional(text)
-            else ChineseScriptConverter.toSimplified(text)
-        // 保留原文与字符区间，字号、简繁和分栏变化仅影响展示。
-        val blocks = book.document.blocks.map {
-            currentCoroutineContext().ensureActive()
-            when (it) {
-                is NovelBlock.Paragraph -> it.copy(text = convert(it.text))
-                is NovelBlock.Heading -> it.copy(text = convert(it.text))
-                is NovelBlock.Quote -> it.copy(text = convert(it.text))
-                else -> it
-            }
-        }
-        return book.copy(document = book.document.copy(blocks = blocks))
+        val context = currentCoroutineContext()
+        return book.copy(document = book.document.convertScript(conversion) { context.ensureActive() })
     }
 
     private fun local(file: File, checkActive: () -> Unit): Book {

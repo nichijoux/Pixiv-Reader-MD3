@@ -1,7 +1,28 @@
 package com.pixiv.reader.core.novel.util
 
+import com.pixiv.reader.core.novel.model.NovelBlock
+import com.pixiv.reader.core.novel.model.NovelDocument
 import java.io.IOException
 import java.nio.ByteBuffer
+
+// 仅替换显示文本。即使一个码点占用的 UTF-16 长度改变，全文、查找和段落范围仍指向原文。
+fun NovelDocument.convertScript(mode: Int, checkActive: () -> Unit = {}): NovelDocument {
+    if (mode !in 1..2) return this
+    fun replace(text: String): String {
+        checkActive()
+        return if (mode == 1) ChineseScriptConverter.toTraditional(text) else ChineseScriptConverter.toSimplified(text)
+    }
+    val display = blocks.map { block ->
+        when (block) {
+            is NovelBlock.Paragraph -> replace(block.text).let { if (it == block.text) block else block.copy(text = it) }
+            is NovelBlock.Heading -> replace(block.text).let { if (it == block.text) block else block.copy(text = it) }
+            is NovelBlock.Quote -> replace(block.text).let { if (it == block.text) block else block.copy(text = it) }
+            else -> block
+        }
+    }
+    checkActive()
+    return copy(blocks = display)
+}
 
 object ChineseScriptConverter {
     private val traditional by lazy { load("s2t") }

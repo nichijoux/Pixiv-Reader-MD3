@@ -371,13 +371,14 @@ class ReaderViewModel @Inject constructor(
                 if (cached != null) {
                     applyLoaded(cached.novel, cached.document)
                 } else {
-                    val (detail, document) = contentLoader.load(novelId).getOrThrow()
+                    val (detail, document, current) = contentLoader.load(novelId).getOrThrow()
                     currentCoroutineContext().ensureActive()
                     if (detail == null) {
                         _loadState.value = ReaderLoadState.Empty
                         return@launch
                     }
-                    readerChapterCache.putChapter(novelId, ReaderChapterCache.Entry(detail, document))
+                    check(current())
+                    readerChapterCache.putChapter(novelId, ReaderChapterCache.Entry(detail, document), current)
                     applyLoaded(detail, document)
                 }
             } catch (e: CancellationException) {
@@ -657,12 +658,13 @@ class ReaderViewModel @Inject constructor(
             .forEach { id ->
                 launch {
                     contentLoader.load(id)
-                        .onSuccess { (detail, document) ->
+                        .onSuccess { (detail, document, current) ->
                             currentCoroutineContext().ensureActive()
                             if (detail != null && sessionCaches.current() === readerChapterCache) {
                                 readerChapterCache.putChapter(
                                     id,
-                                    ReaderChapterCache.Entry(detail, document)
+                                    ReaderChapterCache.Entry(detail, document),
+                                    current,
                                 )
                                 Log.d(TAG, "preload neighbor chapter $id cached")
                             }

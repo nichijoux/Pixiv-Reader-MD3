@@ -15,17 +15,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * 小说正文加载器（core 共享，阅读器与导出复用）：详情 + 正文 HTML + 网页插图映射 → NovelDocument。
- * 返回 `Result<Pair<Novel?, NovelDocument>>`：详情可空（调用方自定降级文案），正文一定产出。
- */
+data class LoadedNovel(val novel: Novel?, val document: NovelDocument, val current: () -> Boolean)
+
 @Singleton
 class NovelContentLoader @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val pixivRepository: PixivRepository,
 ) {
 
-    suspend fun load(novelId: Long): Result<Pair<Novel?, NovelDocument>> = runCatching {
+    suspend fun load(novelId: Long): Result<LoadedNovel> = runCatching {
         val client = pixivRepository.pixivApi
         val generation = client.session.snapshot().generation
         val cookie = client.session.cookie()
@@ -63,7 +61,12 @@ class NovelContentLoader @Inject constructor(
             .count { it.url.startsWith("pixivimage:") || it.url.startsWith("uploadedimage:") }
         Log.i(TAG, "novel[$novelId] 解析块=${document.blocks.size} 图片块=$imgCount 未解析协议串=$unresolved")
         if (BuildConfig.DEBUG) logParseResult(novelId, document)
-        detail to document
+        // 纯文本不依赖网页会话。插图映射可能依赖 Cookie，失效后必须重新解析。
+        val webCookie = cookie.takeIf { imgCount > 0 }
+        LoadedNovel(detail, document) {
+            pixivRepository.pixivApi === client && client.session.snapshot().generation == generation &&
+                (webCookie == null || client.session.cookie() == webCookie)
+        }
     }.onFailure { if (it is CancellationException) throw it }
 
     /** 调试：HTML 落盘 cacheDir/novel_debug/{id}.html，便于排查「没有正文内容」。 */
