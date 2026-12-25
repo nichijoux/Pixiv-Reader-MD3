@@ -2,6 +2,9 @@ package com.pixiv.reader.core.download
 
 import com.pixiv.reader.core.database.dao.DownloadFileRef
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,6 +76,28 @@ class DownloadStorageTest {
         assertTrue(listOf(part, frame, temp).none(File::exists))
         assertTrue(listOf(image, novel, unindexedBook, gallery, unknown, retry).all(File::exists))
         assertEquals(0L, scanDownloads(root.root, refs).reclaimable)
+    }
+
+    @Test fun cancelledCleanupStopsAtTheLastOwnershipCheckAndNextScanCanFinish() = runTest {
+        val files = (1..3).map { sample("pixiv_$it/p_1.jpg.part") }
+        val registered = sample("pixiv_4/p_1.jpg")
+        val protected = listOf(DownloadFileRef("illust", 4, "", "", null))
+        val snapshot = scanDownloads(root.root, protected)
+        var checked = 0
+        val worker = launch {
+            cleanUnused(root.root, snapshot, claims) { _, _ ->
+                if (++checked == 2) currentCoroutineContext().cancel()
+                protected
+            }
+        }
+        worker.join()
+        assertTrue(worker.isCancelled)
+        assertEquals(2, files.count(File::exists))
+        val next = scanDownloads(root.root, protected)
+        assertEquals(200L, next.reclaimable)
+        assertEquals(200L, cleanUnused(root.root, next, claims) { _, _ -> protected })
+        assertTrue(registered.isFile)
+        assertEquals(0L, scanDownloads(root.root, protected).reclaimable)
     }
 
     @Test fun confirmationDoesNotAuthorizeNewOrChangedFiles() = runTest {

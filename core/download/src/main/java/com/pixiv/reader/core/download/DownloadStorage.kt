@@ -26,7 +26,8 @@ class DownloadUsage internal constructor(
     internal val unused: List<UnusedDirectory>,
 ) {
     val orphaned = unused.sumOf { if (it.type == "novel") 0L else it.bytes }
-    val reclaimable = unused.sumOf { it.bytes }
+    val unusedCheckpoints = unused.sumOf { if (it.type == "novel") it.bytes else 0L }
+    val reclaimable = orphaned + unusedCheckpoints
 }
 
 internal data class UnusedDirectory(
@@ -231,8 +232,10 @@ internal suspend fun cleanUnused(
             try {
                 if (inspectUnused(item.dir, item.type == "novel") != item) return@withClaims
                 for ((file, stamp) in item.files) {
+                    currentCoroutineContext().ensureActive()
                     if (file.inside(files) && file.stamp() == stamp && file.delete()) removed += stamp.size
                 }
+                currentCoroutineContext().ensureActive()
                 if (item.type == "ugoira") {
                     File(item.dir, "frames").delete()
                     File(item.dir, "frames_export").delete()

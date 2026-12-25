@@ -10,7 +10,11 @@ import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+
+internal class PreviewScan(val bytes: Long, val expired: Long, val cutoff: Long, val version: Long, val generation: Long)
 
 /** 只保存本账号已解码成功的静态预览。下载、原图、带签名的链接及其他站点不入库。 */
 class DesktopPreviews internal constructor(
@@ -103,9 +107,11 @@ class DesktopPreviews internal constructor(
         }
     }
 
+    private fun Connection.version() = query("PRAGMA data_version") { it.getLong(1) }.single()
+
     private fun Connection.totalBytes(): Long {
         // SQLite 只在其他连接提交后改变本连接的 data_version。重开或外部写入后重新校准。
-        val version = query("PRAGMA data_version") { it.getLong(1) }.single()
+        val version = version()
         if (version != dataVersion) {
             dataVersion = version
             payloadBytes = null
@@ -131,26 +137,47 @@ class DesktopPreviews internal constructor(
         return remaining
     }
 
-    @Synchronized
-    internal fun usage(): Pair<Long, Long> {
-        if (db == null && !Files.exists(file)) return 0L to 0L
-        return database().query("""SELECT coalesce(sum(length(payload)),0),
+    private fun Connection.measure(cutoff: Long): PreviewScan {
+        val version = version()
+        return query("""SELECT coalesce(sum(length(payload)),0),
             coalesce(sum(CASE WHEN used < ? THEN length(payload) ELSE 0 END),0) FROM preview""",
-            now() - MAX_AGE) { it.getLong(1) to it.getLong(2) }.single()
+            cutoff) { PreviewScan(it.getLong(1), it.getLong(2), cutoff, version, generation) }.single()
     }
 
     @Synchronized
-    internal fun clear(onlyExpired: Boolean): Long {
-        if (!onlyExpired) generation++
-        if (db == null && !Files.exists(file)) return 0L
-        val before = usage().first
-        payloadBytes = null
-        // 在持锁期间重查使用时间，保留扫描后被重新使用的图片。
-        if (onlyExpired) database().update("DELETE FROM preview WHERE used < ?", now() - MAX_AGE)
-        else database().update("DELETE FROM preview")
-        val after = usage().first
-        payloadBytes = after
-        return before - after
+    internal fun inspect(): PreviewScan {
+        val cutoff = now() - MAX_AGE
+        if (db == null && !Files.exists(file)) return PreviewScan(0, 0, cutoff, -1, generation)
+        return database().transaction { measure(cutoff) }
+    }
+
+    internal fun usage() = inspect().let { it.bytes to it.expired }
+
+    internal suspend fun clear(onlyExpired: Boolean, confirmed: PreviewScan? = null): Long = withContext(Dispatchers.IO) {
+        val caller = currentCoroutineContext()
+        synchronized(this@DesktopPreviews) {
+            if (!onlyExpired) generation++
+            if (db == null && !Files.exists(file)) return@synchronized 0L
+            payloadBytes = null
+            var remaining: Long? = null
+            val removed = database().transaction {
+                // 确认后只能缩小过期范围。另一个连接提交或缓存已重建时，等待重新扫描。
+                val cutoff = minOf(now() - MAX_AGE, confirmed?.cutoff ?: Long.MAX_VALUE)
+                val before = measure(cutoff)
+                caller.ensureActive()
+                if (confirmed != null && (confirmed.version != before.version ||
+                    confirmed.generation != generation || before.expired > confirmed.expired)) return@transaction 0L
+                if (onlyExpired) update("DELETE FROM preview WHERE used < ?", cutoff)
+                else update("DELETE FROM preview")
+                val after = measure(cutoff)
+                caller.ensureActive()
+                remaining = after.bytes
+                dataVersion = after.version
+                before.bytes - after.bytes
+            }
+            payloadBytes = remaining
+            removed
+        }
     }
 
     @Synchronized

@@ -58,13 +58,18 @@ internal fun StoragePanel(saved: Preferences) {
             }
         }
     }
-    fun clean(expiredOnly: Boolean) {
+    fun clean(confirmed: StorageUsage? = null) {
         if (refreshing) return
         refreshing = true
         app.runTask(Res.string.storage_clean_failed) {
             try {
-                if (expiredOnly) app.library.cleanUnused() else app.library.clearCache()
-                app.message(Res.string.me_cache_cleared)
+                if (confirmed == null) {
+                    app.library.clearCache()
+                    app.message(Res.string.me_cache_cleared)
+                } else {
+                    val removed = app.library.cleanUnused(confirmed)
+                    app.message(if (removed == confirmed.reclaimable) Res.string.me_cache_cleared else Res.string.desktop_cache_changed)
+                }
             } finally {
                 scan++
             }
@@ -91,9 +96,9 @@ internal fun StoragePanel(saved: Preferences) {
         onOpenIllustFileNameTemplate = { template = Template.ILLUST },
         onOpenFileNameTemplate = { template = Template.NOVEL },
         onRefreshStorage = { scan++ },
-        onCleanUnused = { clean(expiredOnly = true) },
+        onCleanUnused = { clean(it) },
         onSetImageCacheLimit = { limit -> save { it.copy(imageCacheLimit = limit.value) } },
-        onClearCache = { clean(expiredOnly = false) },
+        onClearCache = { clean() },
         backupBusy = backupBusy,
         onExportBackup = {
             backup { if (app.actions.exportBackup()) app.message(Res.string.desktop_export_done) }

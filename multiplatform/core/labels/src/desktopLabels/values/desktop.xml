@@ -40,6 +40,7 @@
     <string name="desktop_http">HTTP</string>
     <string name="desktop_images">原图</string>
     <string name="desktop_import_done">备份已导入</string>
+    <string name="desktop_cache_changed">预览缓存有变化，请查看刷新后的用量</string>
     <string name="desktop_ja">日本語</string>
     <string name="desktop_local">离线使用</string>
     <string name="desktop_manual">无法注册回调，可手动粘贴登录链接</string>

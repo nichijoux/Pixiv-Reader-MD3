@@ -26,6 +26,7 @@ import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.download.DownloadStorage
+import com.pixiv.reader.core.common.model.StorageReview
 import com.pixiv.reader.core.download.DownloadUsage
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
 import com.pixiv.reader.core.network.feed.FeedSnapshotStore
@@ -240,7 +241,7 @@ class MeViewModel @Inject constructor(
     private val _storageRefreshing = MutableStateFlow(false)
     val storageRefreshing: StateFlow<Boolean> = _storageRefreshing.asStateFlow()
     private var storageJob: Job? = null
-    private var downloadsSnapshot: DownloadUsage? = null
+    private val cleanup = StorageReview<DownloadUsage>()
 
     private val _backupBusy = MutableStateFlow(false)
     val backupBusy: StateFlow<Boolean> = _backupBusy.asStateFlow()
@@ -416,8 +417,8 @@ class MeViewModel @Inject constructor(
     }
 
     internal fun clearUnused(confirmed: StorageUsage) {
-        val snapshot = downloadsSnapshot ?: return
-        if ((_storage.value as? LoadState.Content)?.data !== confirmed || snapshot.reclaimable == 0L) return
+        if (storageJob?.isActive == true) return
+        val snapshot = cleanup.take(confirmed) ?: return
         updateStorage {
             val removed = downloadStorage.clean(snapshot)
             val message = if (removed == snapshot.reclaimable) R.string.storage_cleaned else R.string.storage_skipped
@@ -432,7 +433,7 @@ class MeViewModel @Inject constructor(
             _storage.value = LoadState.Loading
         }
         _storageRefreshing.value = true
-        downloadsSnapshot = null
+        cleanup.invalidate()
         storageJob = viewModelScope.launch {
             try {
                 try {
@@ -446,9 +447,8 @@ class MeViewModel @Inject constructor(
                 val usage = withContext(Dispatchers.IO) {
                     measureStorage(appContext.dataDir, snapshot, appContext.cacheDir)
                 }
-                _cacheSize.value = storageSize(usage.cache)
-                downloadsSnapshot = snapshot
-                _storage.value = LoadState.Content(usage)
+                _cacheSize.value = storageSize(usage.cacheBytes)
+                _storage.value = LoadState.Content(cleanup.record(usage, snapshot))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

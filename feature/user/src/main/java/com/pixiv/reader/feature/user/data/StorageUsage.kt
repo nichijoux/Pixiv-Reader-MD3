@@ -17,11 +17,18 @@ private fun cacheEntries(dir: File, managed: File? = null) = dir.walkBottomUp()
     .onEnter { it != managed && !Files.isSymbolicLink(it.toPath()) }
     .filter { it != dir && !Files.isSymbolicLink(it.toPath()) }
 
-internal fun cacheBytes(dir: File): Long = cacheEntries(dir).filter(File::isFile).sumOf(File::length)
+internal suspend fun cacheBytes(dir: File): Long {
+    val caller = currentCoroutineContext()
+    return cacheEntries(dir).sumOf {
+        caller.ensureActive()
+        if (it.isFile) it.length() else 0L
+    }
+}
 
-internal fun clearCacheFiles(dir: File, managed: File? = null) {
+internal suspend fun clearCacheFiles(dir: File, managed: File? = null) {
     var failed = false
     for (entry in cacheEntries(dir, managed)) {
+        currentCoroutineContext().ensureActive()
         if (!entry.delete() && entry.exists()) failed = true
     }
     if (failed) throw IOException("Incomplete cache cleanup")
@@ -48,6 +55,7 @@ internal suspend fun measureStorage(
         }
 
         override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+            job.ensureActive()
             if (attrs.isRegularFile) {
                 when {
                     file.startsWith(databases) || file.fileName.toString().startsWith("androidx.work.workdb") ->
@@ -65,14 +73,14 @@ internal suspend fun measureStorage(
         }
     })
     val cache = cacheBytes(cacheDir)
-    return StorageUsage(
+    return StorageUsage.measured(
         downloads = downloads.downloads,
         checkpoints = downloads.checkpoints,
         orphaned = downloads.orphaned,
         databases = dbBytes,
         fonts = fontBytes,
         other = otherBytes + downloads.other,
-        reclaimable = downloads.reclaimable,
-        cache = cache,
+        unusedCheckpoints = downloads.unusedCheckpoints,
+        cacheBytes = cache,
     )
 }

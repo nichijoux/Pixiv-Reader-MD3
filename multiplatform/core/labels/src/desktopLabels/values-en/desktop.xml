@@ -40,6 +40,7 @@
     <string name="desktop_http">HTTP</string>
     <string name="desktop_images">Original images</string>
     <string name="desktop_import_done">Backup imported</string>
+    <string name="desktop_cache_changed">The preview cache changed. Check the updated usage.</string>
     <string name="desktop_ja">日本語</string>
     <string name="desktop_local">Use offline</string>
     <string name="desktop_manual">Cannot register the callback. Paste the sign-in link manually.</string>

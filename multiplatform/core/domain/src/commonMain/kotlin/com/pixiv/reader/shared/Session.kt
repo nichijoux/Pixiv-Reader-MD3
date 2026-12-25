@@ -201,7 +201,7 @@ interface Library {
     suspend fun previewBytes(): Long
     suspend fun storageUsage(): StorageUsage
     suspend fun clearCache()
-    suspend fun cleanUnused(): Long
+    suspend fun cleanUnused(confirmed: StorageUsage? = null): Long
 }
 
 data class DownloadKey(val type: String, val id: Long, val format: String, val scope: String = "") {

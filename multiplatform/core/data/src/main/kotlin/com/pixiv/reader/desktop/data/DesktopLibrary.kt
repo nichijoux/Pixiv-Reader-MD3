@@ -9,6 +9,7 @@ import com.pixiv.reader.core.common.config.snapshotKey
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.model.ReadingCandidate
 import com.pixiv.reader.core.common.model.ReadingSource
+import com.pixiv.reader.core.common.model.StorageReview
 import com.pixiv.reader.core.common.model.StorageUsage
 import com.pixiv.reader.core.common.model.StoredCategory
 import com.pixiv.reader.core.common.model.mergeSavedSearches
@@ -163,6 +164,7 @@ class DesktopLibrary internal constructor(
 
     private val gson = Gson()
     private val lock = Any()
+    private val cleanup = StorageReview<PreviewScan>()
     private val pending = mutableMapOf<Pair<Long, String>, SavedPosition>()
     private var downloadedBooks: Map<String, Long>? = null
     private var closing = false
@@ -266,27 +268,35 @@ class DesktopLibrary internal constructor(
         val files = queue().flatMap { it.files.orEmpty() }.mapNotNull {
             runCatching { Path.of(it).takeIf(Path::isAbsolute)?.normalize() }.getOrNull()
         }.distinct()
-        val (total, expired) = previews.usage()
-        StorageUsage(
-            downloads = files.sumOf(::localSize),
-            checkpoints = 0L,
-            orphaned = expired,
-            databases = listOf("library.db", "library.db-wal", "library.db-shm").sumOf { localSize(directory.resolve(it)) },
-            fonts = localSize(directory.resolve("reader-font.bin")),
-            other = 0L,
-            reclaimable = expired,
-            cache = total - expired,
-        )
+        val downloaded = files.sumOf {
+            currentCoroutineContext().ensureActive()
+            localSize(it)
+        }
+        val databases = listOf("library.db", "library.db-wal", "library.db-shm").sumOf { localSize(directory.resolve(it)) }
+        val fonts = localSize(directory.resolve("reader-font.bin"))
+        access {
+            val previews = previews.inspect()
+            val usage = StorageUsage.measured(
+                downloads = downloaded, databases = databases, fonts = fonts,
+                cacheBytes = previews.bytes, expiredCache = previews.expired,
+            )
+            cleanup.record(usage, previews)
+        }
     }
 
     override suspend fun clearCache() = previews.requests.clear {
+        previews.clear(onlyExpired = false)
         access {
-            previews.clear(onlyExpired = false)
+            cleanup.invalidate()
             update("DELETE FROM config WHERE name LIKE 'snapshot:%'")
         }
     }
 
-    override suspend fun cleanUnused() = access { previews.clear(onlyExpired = true) }
+    override suspend fun cleanUnused(confirmed: StorageUsage?): Long {
+        val usage = confirmed ?: storageUsage()
+        val snapshot = access { cleanup.take(usage) } ?: return 0L
+        return previews.clear(onlyExpired = true, confirmed = snapshot)
+    }
 
     override suspend fun restore(query: Query, rules: FeedFilter): Page<Work>? = access {
         val name = "snapshot:${gson.toJson(query)}:${rules.snapshotKey()}"

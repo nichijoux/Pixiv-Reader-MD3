@@ -943,6 +943,67 @@ class LibraryTest {
         }
     }
 
+    @Test fun previewConfirmationSkipsExpiredDataReplacedByAnotherConnection() = runBlocking {
+        library().use { db ->
+            val url = "https://i.pximg.net/img-master/a.jpg"
+            val path = folder.root.toPath().resolve("accounts/1/previews.db")
+            DesktopPreviews(path) { 1L }.use { other ->
+                other.resize(32)
+                other.write(url, ByteArray(8), other.generation)
+                val before = db.storageUsage()
+                assertEquals(8L, before.reclaimable)
+                assertEquals(8L, before.cacheBytes)
+                assertEquals(0L, before.cache)
+                other.write(url, ByteArray(8) { 1 }, other.generation)
+                assertEquals(0L, db.cleanUnused(before))
+                assertEquals(8L, db.previewBytes())
+                val first = db.storageUsage()
+                val second = db.storageUsage()
+                assertEquals(0L, db.cleanUnused(first))
+                assertEquals(8L, db.cleanUnused(second))
+                assertEquals(0L, db.cleanUnused(second))
+                assertEquals(0L, db.previewBytes())
+            }
+        }
+    }
+
+    @Test fun interruptedPreviewCleanupKeepsBytesAndCanBeRetriedWithANewQuota() = runBlocking {
+        val path = folder.root.toPath().resolve("preview.db")
+        var now = 0L
+        val started = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        var wait = false
+        DesktopPreviews(path) {
+            if (wait) {
+                started.countDown()
+                check(resume.await(10, TimeUnit.SECONDS))
+            }
+            now
+        }.use { cache ->
+            cache.resize(20L)
+            val base = "https://i.pximg.net/img-master"
+            cache.write("$base/a.jpg", ByteArray(8), cache.generation)
+            now += 31L * 86_400_000
+            wait = true
+            val cleanup = async(kotlinx.coroutines.Dispatchers.IO) { cache.clear(onlyExpired = true) }
+            try {
+                assertTrue(started.await(10, TimeUnit.SECONDS))
+                cleanup.cancel()
+            } finally {
+                resume.countDown()
+            }
+            cleanup.join()
+            wait = false
+            assertEquals(8L to 8L, cache.usage())
+            cache.resize(12L)
+            cache.write("$base/b.jpg", ByteArray(4), cache.generation)
+            assertEquals(8L, cache.clear(onlyExpired = true))
+            assertEquals(4L to 0L, cache.usage())
+            cache.write("$base/c.jpg", ByteArray(8), cache.generation)
+            assertEquals(12L, cache.usage().first)
+        }
+    }
+
     @Test fun previewLimitEvictsLeastRecentlyUsedAndCleanupRechecksTheClock() = runBlocking {
         var time = 0L
         val base = "https://i.pximg.net/img-master/img/2026/01/01/00/00/00"

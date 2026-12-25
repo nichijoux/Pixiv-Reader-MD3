@@ -99,7 +99,7 @@ fun StorageOverview(
             is LoadState.Content -> StorageBreakdown(state.data)
         }
 
-        val displayCacheSize = usage?.let { storageSize(it.cache) } ?: cacheSize
+        val displayCacheSize = usage?.let { storageSize(it.cacheBytes) } ?: cacheSize
         val actionColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
         MeRow(
             icon = Icons.Filled.DeleteSweep,

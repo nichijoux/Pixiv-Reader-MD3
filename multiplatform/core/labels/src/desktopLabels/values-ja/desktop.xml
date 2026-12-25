@@ -40,6 +40,7 @@
     <string name="desktop_http">HTTP</string>
     <string name="desktop_images">オリジナル画像</string>
     <string name="desktop_import_done">バックアップを読み込みました</string>
+    <string name="desktop_cache_changed">プレビューのキャッシュが変わりました。更新後の使用量をご確認ください</string>
     <string name="desktop_ja">日本語</string>
     <string name="desktop_local">オフラインで使う</string>
     <string name="desktop_manual">登録できません。ログイン用のリンクを貼り付けてください</string>
