@@ -3,6 +3,7 @@ package com.pixiv.reader.desktop
 import com.pixiv.reader.desktop.data.DesktopLibrary
 import com.pixiv.reader.desktop.download.DesktopQueue
 import com.pixiv.reader.desktop.network.DesktopNetwork
+import com.pixiv.reader.core.common.config.resolveInitialAppearanceSetupComplete
 import com.pixiv.reader.desktop.network.DesktopSources
 import com.pixiv.reader.shared.app.AppServices
 import kotlinx.coroutines.*
@@ -45,7 +46,9 @@ internal class DesktopSession(
     private suspend fun start(sources: DesktopSources, library: DesktopLibrary) {
         val generation = sources.connection.generation
         // 已登录用户升级时不再打断，登出后也无需补做首次引导。
-        if (library.owner > 0 && !library.appearanceReady.value) library.finishAppearance(null, null)
+        if (!library.appearanceReady.value &&
+            resolveInitialAppearanceSetupComplete(stored = null, onboardingComplete = false, activeUid = library.owner)
+        ) library.finishAppearance(null, null)
         val actions = HostActions(library, window, root)
         val queue = DesktopQueue(
             library.owner, library, library, sources.catalog, sources.books, sources.media,

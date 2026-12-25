@@ -18,6 +18,29 @@ import java.nio.file.Files
 class DesktopConsentTest {
     @get:Rule val folder = TemporaryFolder()
 
+    @Test fun oldAccountSkipsAppearanceWhilePreservingItsThemeAcrossRestart() = runBlocking {
+        val root = folder.root.toPath()
+        val theme = Preferences(theme = "dark", language = "ja")
+        DesktopLibrary(root, 41).use { it.save(theme) }
+        DesktopLibrary(root, 41).use { db ->
+            assertFalse(db.appearanceReady.value)
+            val ready = com.pixiv.reader.core.common.config.resolveInitialAppearanceSetupComplete(
+                stored = null, onboardingComplete = false, activeUid = db.owner)
+            assertTrue(ready)
+            db.finishAppearance(null, null)
+            assertEquals("dark", db.preferences.value.theme)
+        }
+        DesktopLibrary(root, 0).use { db ->
+            assertTrue(db.appearanceReady.value)
+            assertEquals("system", db.preferences.value.theme)
+        }
+        DesktopLibrary(root, 41).use { db ->
+            assertTrue(db.appearanceReady.value)
+            assertEquals("dark", db.preferences.value.theme)
+            assertEquals("ja", db.preferences.value.language)
+        }
+    }
+
     @Test fun missingCorruptOrUnrecognizedVersionRequiresConfirmation() = runBlocking {
         val root = folder.root.toPath()
         assertFalse(DesktopConsent(root).accepted.value)

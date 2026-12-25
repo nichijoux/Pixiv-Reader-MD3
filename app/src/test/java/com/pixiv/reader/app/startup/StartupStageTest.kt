@@ -1,6 +1,8 @@
 package com.pixiv.reader.app.startup
 
-import com.pixiv.reader.feature.onboarding.ui.StartupStage
+import com.pixiv.reader.core.common.config.StartupStage
+import com.pixiv.reader.core.common.config.resolveInitialAppearanceSetupComplete
+import com.pixiv.reader.core.common.config.resolveStartupStage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

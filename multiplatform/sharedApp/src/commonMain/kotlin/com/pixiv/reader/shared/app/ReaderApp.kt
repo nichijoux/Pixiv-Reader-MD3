@@ -21,7 +21,8 @@ import com.pixiv.reader.feature.onboarding.ui.AppTourHost
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerMode
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerScreen
 import com.pixiv.reader.feature.onboarding.ui.StartupFlow
-import com.pixiv.reader.feature.onboarding.ui.StartupStage
+import com.pixiv.reader.core.common.config.StartupStage
+import com.pixiv.reader.core.common.config.resolveInitialAppearanceSetupComplete
 import com.pixiv.reader.feature.reader.ui.ReaderScreen
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.browse.BrowserScreen
@@ -81,7 +82,11 @@ fun ReaderApp(
                 val accepted by services.consent.accepted.collectAsState()
                 val appearanceReady by services.library.appearanceReady.collectAsState()
                 StartupFlow(
-                    stage = StartupStage.from(accepted, appearanceReady || session.active != null),
+                    stage = StartupStage.from(accepted, resolveInitialAppearanceSetupComplete(
+                        stored = appearanceReady.takeIf { it },
+                        onboardingComplete = false,
+                        activeUid = session.active?.uid ?: 0L,
+                    )),
                     disclaimer = {
                         var saving by remember { mutableStateOf(false) }
                         var failed by remember { mutableStateOf(false) }

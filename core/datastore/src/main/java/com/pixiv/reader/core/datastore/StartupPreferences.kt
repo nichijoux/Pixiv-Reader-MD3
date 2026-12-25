@@ -24,9 +24,6 @@ internal val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
-/** 免责声明内容发生实质性变更时递增，触发所有用户重新确认。 */
-const val CURRENT_DISCLAIMER_VERSION = 1
-
 internal val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
 internal val KEY_DISCLAIMER_ACCEPTED_VERSION = intPreferencesKey("disclaimer_accepted_version")
 internal val KEY_APPEARANCE_SETUP_COMPLETE = booleanPreferencesKey("appearance_setup_complete")

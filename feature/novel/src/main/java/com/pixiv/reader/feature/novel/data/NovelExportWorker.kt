@@ -4,6 +4,7 @@ import com.pixiv.reader.core.common.download.LEGACY_PARTIAL_SCOPE
 import com.pixiv.reader.core.common.download.novelScopeKey
 
 import android.content.Context
+import com.pixiv.reader.core.common.config.canStartBackgroundWork
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -55,6 +56,7 @@ class NovelExportWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        if (!applicationContext.canStartBackgroundWork()) return Result.retry()
         val novelId = inputData.getLong(KEY_NOVEL_ID, 0L)
         val seriesId = inputData.getLong(KEY_SERIES_ID, 0L).takeIf { it > 0L }
         // 升级前已排队的任务仍从原输入读取清单。

@@ -1,5 +1,9 @@
 package com.pixiv.reader.app
 
+import android.content.Context
+import android.content.ContextWrapper
+import com.pixiv.reader.core.common.config.StartupHost
+import com.pixiv.reader.core.common.config.canStartBackgroundWork
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.OneTimeWorkRequestBuilder
@@ -28,6 +32,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadSchedulingDeviceTest {
+    @Test fun restoredWorkersConsultTheApplicationBeforeProcessing() = runBlocking {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        assertTrue(target.applicationContext is StartupHost)
+        var accepted = false
+        val application = object : ContextWrapper(target), StartupHost {
+            override suspend fun acceptsBackgroundWork() = accepted
+        }
+        val worker = object : ContextWrapper(target) {
+            override fun getApplicationContext(): Context = application
+        }
+        assertFalse(worker.canStartBackgroundWork())
+        accepted = true
+        assertTrue(worker.canStartBackgroundWork())
+    }
+
     @Test fun competingSeriesAnchorsCancelAndRetryOnePersistentWorkName() = runBlocking<Unit> {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()

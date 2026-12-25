@@ -4,6 +4,7 @@ import com.pixiv.reader.core.download.IllustWorkExecutor
 import com.pixiv.reader.core.common.download.pageNumber
 
 import android.content.Context
+import com.pixiv.reader.core.common.config.canStartBackgroundWork
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -26,6 +27,7 @@ class IllustDownloadWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        if (!applicationContext.canStartBackgroundWork()) return Result.retry()
         val illustId = inputData.getLong(KEY_ILLUST_ID, 0L)
         val rawPage = inputData.getLong(KEY_PAGE_INDEX, -1L)
         val scopeKey = inputData.getString(KEY_SCOPE).orEmpty()

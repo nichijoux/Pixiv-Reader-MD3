@@ -14,19 +14,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-enum class StartupStage {
-    DISCLAIMER,
-    APPEARANCE_SETUP,
-    READY;
-
-    companion object {
-        fun from(disclaimerAccepted: Boolean, appearanceReady: Boolean): StartupStage = when {
-            !disclaimerAccepted -> DISCLAIMER
-            !appearanceReady -> APPEARANCE_SETUP
-            else -> READY
-        }
-    }
-}
+import com.pixiv.reader.core.common.config.StartupStage
 
 @Composable
 fun StartupFlow(

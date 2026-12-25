@@ -2,6 +2,7 @@ package com.pixiv.reader.app.wallpaper
 
 import android.app.WallpaperManager
 import android.content.Context
+import com.pixiv.reader.core.common.config.canStartBackgroundWork
 import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.work.CoroutineWorker
@@ -38,6 +39,7 @@ class AutoWallpaperWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        if (!applicationContext.canStartBackgroundWork()) return@withContext Result.retry()
         val entryPoint = EntryPointAccessors.fromApplication(
             applicationContext,
             AutoWallpaperEntryPoint::class.java,

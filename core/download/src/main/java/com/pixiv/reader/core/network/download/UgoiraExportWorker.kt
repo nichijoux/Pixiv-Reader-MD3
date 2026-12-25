@@ -6,6 +6,7 @@ import com.pixiv.reader.core.download.ClaimOutcome
 import com.pixiv.reader.core.download.DownloadWorkerEntryPoint
 
 import android.content.Context
+import com.pixiv.reader.core.common.config.canStartBackgroundWork
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -18,6 +19,7 @@ class UgoiraExportWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        if (!applicationContext.canStartBackgroundWork()) return Result.retry()
         val illustId = inputData.getLong(KEY_ILLUST_ID, 0L)
         val format = UgoiraExportFormat.from(inputData.getString(KEY_FORMAT))
         if (illustId <= 0L) return Result.failure()

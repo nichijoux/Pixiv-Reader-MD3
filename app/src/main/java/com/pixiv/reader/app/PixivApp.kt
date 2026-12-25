@@ -9,6 +9,8 @@ import coil.memory.MemoryCache
 import com.pixiv.reader.app.actions.AppCardActions
 import com.pixiv.reader.app.wallpaper.AutoWallpaperScheduler
 import com.pixiv.reader.app.widget.DailyRankingWidgetProvider
+import com.pixiv.reader.core.common.config.StartupHost
+import com.pixiv.reader.core.common.config.disclaimerConfirmed
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.datastore.readStartupPrefsSync
 import com.pixiv.reader.core.download.BatchDownloadLauncher
@@ -26,10 +28,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
-class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
+class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory, StartupHost {
 
     // 懒注入网络仓库，避免冷启动 Application.onCreate 阶段立即构造多组 OkHttpClient 与 Retrofit
     @Inject
@@ -59,11 +62,21 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        appCardActions.start(appScope)
+        appScope.launch(Dispatchers.IO) {
+            userPreferences.get().disclaimerAcceptedVersion.first { disclaimerConfirmed(it) }
+            startServices(appScope)
+        }
+    }
+
+    override suspend fun acceptsBackgroundWork() =
+        disclaimerConfirmed(userPreferences.get().disclaimerAcceptedVersion.first())
+
+    private fun startServices(appScope: CoroutineScope) {
         // 旧版离线残留目录移到后台 IO 线程清理，避免阻塞冷启动主线程
         appScope.launch(Dispatchers.IO) {
             runCatching { File(filesDir, "offline").deleteRecursively() }
         }
-        appCardActions.start(appScope)
         downloadCompletionNotifier.start(appScope)
         // 冷启动对账 Room 与 WorkManager，批次和独立下载分别处理。
         appScope.launch(Dispatchers.IO) {

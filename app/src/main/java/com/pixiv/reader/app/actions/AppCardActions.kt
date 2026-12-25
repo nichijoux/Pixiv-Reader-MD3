@@ -8,6 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import com.pixiv.reader.core.common.config.disclaimerConfirmed
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.model.StoredCategory
@@ -63,6 +65,13 @@ class AppCardActions @Inject constructor(
 
     fun start(scope: CoroutineScope) {
         appScope = scope
+        scope.launch {
+            userPreferences.disclaimerAcceptedVersion.first { disclaimerConfirmed(it) }
+            observe(scope)
+        }
+    }
+
+    private fun observe(scope: CoroutineScope) {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             favoriteActions.get().sessionResets.drop(1).collect {
                 _quickBookmarkEditor.value?.close()

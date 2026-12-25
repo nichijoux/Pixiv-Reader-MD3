@@ -77,9 +77,9 @@ import com.pixiv.api.network.PixivLang
 import com.pixiv.reader.app.navigation.PixivNavGraph
 import com.pixiv.reader.app.security.AppLockOverlay
 import com.pixiv.reader.feature.onboarding.ui.StartupFlow
-import com.pixiv.reader.feature.onboarding.ui.StartupStage
-import com.pixiv.reader.app.startup.resolveInitialAppearanceSetupComplete
-import com.pixiv.reader.app.startup.resolveStartupStage
+import com.pixiv.reader.core.common.config.StartupStage
+import com.pixiv.reader.core.common.config.resolveInitialAppearanceSetupComplete
+import com.pixiv.reader.core.common.config.resolveStartupStage
 import com.pixiv.reader.core.common.parse.PixivLinkType
 import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
@@ -90,7 +90,7 @@ import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.localeFor
 import com.pixiv.reader.core.common.config.pixivLanguageCode
-import com.pixiv.reader.core.datastore.CURRENT_DISCLAIMER_VERSION
+import com.pixiv.reader.core.common.config.CURRENT_DISCLAIMER_VERSION
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.datastore.readAppLanguageSync
 import com.pixiv.reader.core.datastore.readStartupPrefsSync

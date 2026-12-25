@@ -1,6 +1,7 @@
 package com.pixiv.reader.app.download
 
 import android.content.Context
+import com.pixiv.reader.core.common.config.canStartBackgroundWork
 import android.os.StatFs
 import android.util.Log
 import androidx.work.CoroutineWorker
@@ -40,6 +41,7 @@ class UserBatchDownloadWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        if (!applicationContext.canStartBackgroundWork()) return Result.retry()
         val batchId = inputData.getLong(KEY_BATCH_ID, 0L)
         if (batchId <= 0L) return Result.failure()
 

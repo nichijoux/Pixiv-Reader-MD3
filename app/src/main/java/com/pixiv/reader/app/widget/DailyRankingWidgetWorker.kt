@@ -1,6 +1,7 @@
 package com.pixiv.reader.app.widget
 
 import android.content.Context
+import com.pixiv.reader.core.common.config.canStartBackgroundWork
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
@@ -46,6 +47,7 @@ class DailyRankingWidgetWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        if (!applicationContext.canStartBackgroundWork()) return@withContext Result.retry()
         val entryPoint = EntryPointAccessors.fromApplication(
             applicationContext,
             DailyRankingWidgetEntryPoint::class.java,
