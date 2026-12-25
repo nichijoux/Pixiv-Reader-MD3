@@ -18,12 +18,26 @@ object PixivUrlParser {
     private val TAG_PATH_REGEX = Regex("""tags/([^/?#]+)(?:/.*)?""")
     private val ID_PATH_REGEX = Regex("""(novel/series|novel|artworks|manga|i|users?|u)/(\d+)(?:/.*)?""")
 
-    fun parse(text: String): PixivLink? {
+    fun parse(text: String): PixivLink? = first(text, ::parseUrl)
+
+    // 分享、协议和桌面单实例转交使用同一顺序。授权回调由宿主单独消费。
+    fun target(text: String): OpenTarget? = first(text) { uri ->
+        if (uri.scheme.equals("pixiv", true) && uri.rawQuery == null && uri.rawFragment == null) {
+            when (uri.rawAuthority?.lowercase()) {
+                "reader" -> return@first parsePositiveId(uri.rawPath.removePrefix("/").removeSuffix("/"))
+                    ?.let(OpenTarget::Reader)
+                "downloads" -> return@first OpenTarget.Downloads.takeIf { uri.rawPath.orEmpty() in listOf("", "/") }
+            }
+        }
+        parseUrl(uri)
+    }
+
+    private inline fun <T : Any> first(text: String, select: (URI) -> T?): T? {
         return URL_REGEX.findAll(text).firstNotNullOfOrNull { match ->
             val candidate = match.value.trimEnd('.', ',', ';', '!', ')', ']', '*', '\'')
             val url = if (match.groups[1] == null) "https://$candidate" else candidate
             val uri = runCatching { URI(url) }.getOrNull() ?: return@firstNotNullOfOrNull null
-            parseUrl(uri)
+            select(uri)
         }
     }
 
@@ -32,7 +46,8 @@ object PixivUrlParser {
         val scheme = uri.scheme?.lowercase()
         val host = uri.host?.lowercase()
         if (uri.userInfo != null) return null
-        if (scheme == "pixiv") return parseDeepLink(host, uri.rawPath.orEmpty())
+        // manga_series 含下划线，java.net.URI 不将它识别成 DNS 主机。
+        if (scheme == "pixiv") return parseDeepLink(uri.rawAuthority?.lowercase(), uri.rawPath.orEmpty())
         if (scheme != "http" && scheme != "https") return null
         if (host != "www.pixiv.net" && host != "pixiv.net" && host != "touch.pixiv.net") return null
         val path = uri.rawPath.orEmpty().removePrefix("/").removePrefix("en/")
@@ -42,10 +57,7 @@ object PixivUrlParser {
             return PixivLink(PixivLinkType.MANGA_SERIES, sid)
         }
         TAG_PATH_REGEX.matchEntire(path)?.let { match ->
-            val decoded = runCatching {
-                URLDecoder.decode(match.groupValues[1].replace("+", "%2B"), Charsets.UTF_8.name())
-            }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            return PixivLink(PixivLinkType.TAG, 0L, tag = decoded)
+            return tagLink(match.groupValues[1])
         }
 
         val modern = ID_PATH_REGEX.matchEntire(path)
@@ -76,13 +88,22 @@ object PixivUrlParser {
         return PixivLink(type, id)
     }
 
+    private fun tagLink(raw: String): PixivLink? {
+        val tag = runCatching { URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8") }
+            .getOrNull()?.trim() ?: return null
+        if (tag.isEmpty() || tag.any { it.isISOControl() || it == '\uFFFD' }) return null
+        return PixivLink(PixivLinkType.TAG, 0L, tag = tag)
+    }
+
     private fun parseDeepLink(host: String?, rawPath: String): PixivLink? {
         val segment = rawPath.trimStart('/').substringBefore('/')
+        if (host == "tag") return tagLink(segment)
         val id = parsePositiveId(segment) ?: return null
         val type = when (host) {
             "illust", "illusts" -> PixivLinkType.ILLUST
             "novel", "novels" -> PixivLinkType.NOVEL
             "series" -> PixivLinkType.SERIES
+            "manga_series" -> PixivLinkType.MANGA_SERIES
             "user", "users" -> PixivLinkType.USER
             else -> return null
         }

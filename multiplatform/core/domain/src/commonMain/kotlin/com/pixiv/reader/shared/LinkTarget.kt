@@ -1,9 +1,14 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.core.common.parse.OpenTarget
 import com.pixiv.reader.core.common.parse.PixivLink
 import com.pixiv.reader.core.common.parse.PixivLinkType
 
-/** 浏览器深链与剪贴板提示遵循同一套路由。 */
+fun OpenTarget.destination(): Destination = when (this) {
+    is OpenTarget.Reader -> Destination.Reader(id)
+    OpenTarget.Downloads -> Destination.Downloads
+    is PixivLink -> destination()
+}
 fun PixivLink.destination(): Destination {
     val author = Creator(0, "")
     return when (type) {

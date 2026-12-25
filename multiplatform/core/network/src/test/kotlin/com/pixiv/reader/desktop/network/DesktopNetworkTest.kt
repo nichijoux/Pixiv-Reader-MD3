@@ -20,6 +20,8 @@ import com.pixiv.api.network.PixivWebApi
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.shared.Creator
 import com.pixiv.reader.shared.Kind
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.Feed
 import com.pixiv.reader.shared.Preferences
 import com.pixiv.reader.shared.SignInFailure
 import com.pixiv.reader.shared.SignInProblem
@@ -202,6 +204,20 @@ class DesktopNetworkTest {
             file.writeText("换了正文")
             assertEquals("换了正文", books.read(0, file.absolutePath, 1).document.fullText)
         }
+    }
+
+    @Test fun sharedTextUsesFirstSupportedIntentIncludingReaderAndDownloads() {
+        assertEquals(com.pixiv.reader.shared.Destination.Reader(42),
+            resolvePixivLink("pixiv://reader/0 pixiv://reader/42 https://pixiv.net/i/43"))
+        assertEquals(com.pixiv.reader.shared.Destination.Downloads,
+            resolvePixivLink("pixiv://account/login?code=fake pixiv://downloads/ pixiv://illust/12"))
+    }
+
+    @Test fun mangaAndEncodedTagsKeepTheirNativeDestinations() {
+        assertEquals(com.pixiv.reader.shared.Destination.Listing(Query(Feed.MANGA_SERIES, id = 12)),
+            resolvePixivLink("pixiv://manga_series/12"))
+        assertEquals(com.pixiv.reader.shared.Destination.Listing(Query(Feed.SEARCH, text = "C++ / 星")),
+            resolvePixivLink("pixiv://tag/C+%2B%20%2F%20%E6%98%9F"))
     }
 
     @Test fun desktopLinksKeepReaderDownloadsAndLoginSeparate() {

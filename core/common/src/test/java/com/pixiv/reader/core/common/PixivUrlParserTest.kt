@@ -5,6 +5,21 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PixivUrlParserTest {
+    @Test fun routeParsingSkipsMalformedTargetsAndNeverTreatsLoginAsContent() {
+        val links = "pixiv://account/login?code=fixture pixiv://reader/-1 pixiv://reader/42 pixiv://illust/77"
+        assertEquals(OpenTarget.Reader(42), PixivUrlParser.target(links))
+        assertEquals(PixivLink(PixivLinkType.ILLUST, 77), PixivUrlParser.parse(links))
+        assertEquals(OpenTarget.Downloads, PixivUrlParser.target("pixiv://downloads/ pixiv://illust/77"))
+        assertEquals(PixivLink(PixivLinkType.MANGA_SERIES, 7), PixivUrlParser.target("pixiv://manga_series/7"))
+        assertEquals(PixivLink(PixivLinkType.TAG, 0, "C++ / 星"),
+            PixivUrlParser.target("pixiv://tag/C+%2B%20%2F%20%E6%98%9F"))
+        for (address in listOf("pixiv://account/login?code=fixture", "pixiv://a@reader/1",
+            "pixiv://reader/1?source=file", "pixiv://downloads/1", "pixiv://tag/%00", "pixiv://tag/%FF",
+            "pixiv://reader/0", "pixiv://reader/9223372036854775808", "pixiv://unknown/3")) {
+            assertNull(PixivUrlParser.target(address))
+        }
+    }
+
     @Test
     fun tagPathKeepsPlusSigns() {
         assertEquals("C++", PixivUrlParser.parse("https://www.pixiv.net/tags/C+%2B/artworks")?.tag)

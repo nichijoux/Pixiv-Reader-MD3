@@ -80,7 +80,8 @@ import com.pixiv.reader.feature.onboarding.ui.StartupFlow
 import com.pixiv.reader.core.common.config.StartupStage
 import com.pixiv.reader.core.common.config.resolveInitialAppearanceSetupComplete
 import com.pixiv.reader.core.common.config.resolveStartupStage
-import com.pixiv.reader.core.common.parse.PixivLinkType
+import com.pixiv.reader.core.common.parse.OpenTarget
+import com.pixiv.reader.core.common.parse.PixivLink
 import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
 import com.pixiv.reader.core.common.config.ContentFilterConfig
@@ -841,31 +842,29 @@ class MainActivity : ComponentActivity() {
                 )
                 return
             }
-            val link = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { PixivUrlParser.parse(it.toString()) }
+            val link = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { PixivUrlParser.target(it.toString()) }
             if (link == null) {
                 pendingInvalidShare = true
                 return
             }
-            pendingDeepLink = buildInternalLinkIntent(link.type, link.id, link.tag)
+            pendingDeepLink = link.internalIntent()
             return
         }
         val uri = intent?.data ?: return
-        when (uri.scheme?.lowercase()) {
-            "http", "https" -> {
-                val link = PixivUrlParser.parse(uri.toString()) ?: return
-                pendingDeepLink = buildInternalLinkIntent(link.type, link.id, link.tag)
-            }
-            "pixiv" -> {
-                if (uri.host == "account" && uri.path == "/login") {
+        if (uri.scheme.equals("pixiv", true)) {
+            when (uri.host) {
+                "account" -> {
                     sessionRepository.onOAuthCallback(uri)
-                } else if (uri.host in setOf(
-                    "illust", "novel", "series", "manga_series", "tag", "reader", "user",
-                    "downloads", "reverse_search", "discover", "illust_ranking", "bookmarks", "read_later",
-                )) {
-                    // 重建仅含 URI 的 Intent，防外部任务标志触发 Navigation 重启 Activity
+                    return
+                }
+                "reverse_search", "discover", "illust_ranking", "bookmarks", "read_later" -> {
                     pendingDeepLink = Intent(Intent.ACTION_VIEW, uri)
+                    return
                 }
             }
+        }
+        if (uri.scheme?.lowercase() in setOf("pixiv", "https", "http")) {
+            PixivUrlParser.target(uri.toString())?.let { pendingDeepLink = it.internalIntent() }
         }
     }
 
@@ -883,19 +882,15 @@ class MainActivity : ComponentActivity() {
         }
         Uri.fromFile(target)
     }.getOrNull()
+}
 
-    private fun buildInternalLinkIntent(type: PixivLinkType, id: Long, tag: String? = null): Intent {
-        if (type == PixivLinkType.TAG) {
-            return Intent(Intent.ACTION_VIEW, Uri.parse("pixiv://tag/${Uri.encode(tag.orEmpty())}"))
-        }
-        val host = when (type) {
-            PixivLinkType.ILLUST -> "illust"
-            PixivLinkType.NOVEL -> "novel"
-            PixivLinkType.SERIES -> "series"
-            PixivLinkType.MANGA_SERIES -> "manga_series"
-            PixivLinkType.USER -> "user"
-            PixivLinkType.TAG -> "tag"
-        }
-        return Intent(Intent.ACTION_VIEW, Uri.parse("pixiv://$host/$id"))
+// 仅传递已解析的目标，避免外部 flags 或 extras 改写返回栈。
+internal fun OpenTarget.internalIntent(): Intent {
+    val builder = Uri.Builder().scheme("pixiv")
+    when (this) {
+        is PixivLink -> builder.authority(type.host).appendPath(tag ?: id.toString())
+        is OpenTarget.Reader -> builder.authority("reader").appendPath(id.toString())
+        OpenTarget.Downloads -> builder.authority("downloads")
     }
+    return Intent(Intent.ACTION_VIEW, builder.build())
 }

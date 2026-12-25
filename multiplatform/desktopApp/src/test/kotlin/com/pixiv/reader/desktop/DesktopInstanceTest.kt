@@ -38,6 +38,16 @@ class DesktopInstanceTest {
         }
     }
 
+    @Test fun sameNamedHandlerFromAnotherInstallIsNeverOverwritten() {
+        val handler = folder.root.toPath().resolve("test.desktop")
+        val old = "[Desktop Entry]\nName=Pixiv Reader\nExec=old %u\n"
+        val next = old.replace("old", "new")
+        assertTrue(ProtocolRegistration.prepareHandler(handler, old))
+        assertTrue(ProtocolRegistration.prepareHandler(handler, old))
+        assertFalse(ProtocolRegistration.prepareHandler(handler, next))
+        assertEquals(old, Files.readString(handler))
+    }
+
     @Test fun linuxHandlerQuotesPathsAndTakesOneUri() {
         if (System.getProperty("os.name").startsWith("Windows")) return
         val entry = ProtocolRegistration.desktopEntry(Path.of("/opt/Pixiv Reader/bin/PixivReader"))

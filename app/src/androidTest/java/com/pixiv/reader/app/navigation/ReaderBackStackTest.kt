@@ -7,12 +7,27 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.pixiv.reader.app.internalIntent
+import com.pixiv.reader.core.common.parse.PixivUrlParser
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
 class ReaderBackStackTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun supportedTargetsRoundTripThroughSanitizedAndroidIntents() {
+        for (input in listOf("https://pixiv.net/i/42", "pixiv://downloads", "pixiv://manga_series/3",
+            "pixiv://reader/0 pixiv://reader/42 https://pixiv.net/i/43", "pixiv://user/9",
+            "pixiv://tag/C+%2B%20%2F%20%E6%98%9F", "pixiv://novel/44", "pixiv://series/22")) {
+            val target = requireNotNull(PixivUrlParser.target(input))
+            val intent = target.internalIntent()
+            assertEquals(android.content.Intent.ACTION_VIEW, intent.action)
+            assertEquals(0, intent.flags)
+            assertEquals(null, intent.extras)
+            assertEquals(target, PixivUrlParser.target(requireNotNull(intent.dataString)))
+        }
+    }
 
     @Test fun sameBookUsesItsPreviousPageAndDoubleBackKeepsMain() {
         lateinit var navigator: AppNavigator

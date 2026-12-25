@@ -26,6 +26,7 @@ internal fun NetworkPanel(
     if (callback) CallbackDialog { callback = false }
     Column(Modifier.fillMaxWidth()) {
         if (fromLogin) {
+            app.signInError?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 TextButton(enabled = !app.signingIn, onClick = { callback = true }) {
                     Text(stringResource(Res.string.desktop_callback))

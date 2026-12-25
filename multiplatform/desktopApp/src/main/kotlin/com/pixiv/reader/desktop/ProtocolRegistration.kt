@@ -4,6 +4,8 @@ import com.sun.jna.platform.win32.Advapi32Util
 import com.sun.jna.platform.win32.WinReg
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.LinkOption
+import java.nio.file.StandardOpenOption
 import java.util.concurrent.TimeUnit
 
 /** 只在用户主动启用浏览器回调、且有实际安装入口时注册。 */
@@ -43,7 +45,8 @@ internal object ProtocolRegistration {
         if (Advapi32Util.registryKeyExists(merged, "pixiv")) {
             if (!Advapi32Util.registryValueExists(merged, association, "")) return false
             val previous = Advapi32Util.registryGetStringValue(merged, association, "")
-            if (!previous.equals(command, ignoreCase = true)) return false
+            return previous.equals(command, ignoreCase = true) &&
+                Advapi32Util.registryValueExists(merged, "pixiv", "URL Protocol")
         }
         // 直接写 REG_SZ 保留带空格或中文目录的引号，不经过命令解释器。
         Advapi32Util.registryCreateKey(user, "$KEY\\$COMMAND")
@@ -62,10 +65,18 @@ internal object ProtocolRegistration {
         val data = xdg?.let { Path.of(it) }?.takeIf { it.isAbsolute } ?: Path.of(System.getProperty("user.home"), ".local", "share")
         val folder = Files.createDirectories(data.resolve("applications"))
         val handler = folder.resolve(DESKTOP_ID)
-        if (Files.isSymbolicLink(handler)) return false
-        if (Files.exists(handler) && !Files.readString(handler).contains("Name=Pixiv Reader\n")) return false
-        Files.writeString(handler, desktopEntry(path))
+        if (!prepareHandler(handler, desktopEntry(path))) return false
         return command(tool, "default", DESKTOP_ID, MIME).first
+    }
+
+    // 同名应用也可能来自其他安装目录。仅复用完全相同的现有处理器。
+    internal fun prepareHandler(handler: Path, entry: String): Boolean {
+        if (Files.exists(handler, LinkOption.NOFOLLOW_LINKS)) {
+            return Files.isRegularFile(handler, LinkOption.NOFOLLOW_LINKS) &&
+                Files.size(handler) == entry.toByteArray().size.toLong() && Files.readString(handler) == entry
+        }
+        Files.writeString(handler, entry, StandardOpenOption.CREATE_NEW)
+        return true
     }
 
     internal fun desktopEntry(path: Path): String {

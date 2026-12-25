@@ -154,7 +154,7 @@ fun ReaderApp(
                                         event == "back" -> backStack.back()
                                         event.startsWith("pixiv://account/login") ->
                                             app.signIn { app.accounts.completeAuthorization(event) }
-                                        event.startsWith("pixiv://") -> app.actions.resolveLink(event)?.let(nav::push)
+                                        event.startsWith("pixiv://") -> app.actions.resolveLink(event)?.let(app.navigate)
                                     }
                                 }
                             }

@@ -1,12 +1,12 @@
 package com.pixiv.reader.core.common.parse
 
-enum class PixivLinkType {
-    NOVEL,
-    SERIES,
-    MANGA_SERIES,
-    ILLUST,
-    USER,
-    TAG,
+enum class PixivLinkType(val host: String) {
+    NOVEL("novel"),
+    SERIES("series"),
+    MANGA_SERIES("manga_series"),
+    ILLUST("illust"),
+    USER("user"),
+    TAG("tag"),
 }
 
 sealed interface OpenTarget {

@@ -52,7 +52,6 @@ internal fun CallbackDialog(dismiss: () -> Unit) {
             val link = token.trim()
             token = ""
             dismiss()
-            app.back()
             app.signIn { app.accounts.completeAuthorization(link) }
         },
         onDismiss = dismiss,
