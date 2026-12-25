@@ -34,6 +34,10 @@ JVM_ROOTS = {
     ),
     ("core/network", "core/network", "main"): (
         "download/CancellableCall",
+        "fanbox/FanboxBodyParser",
+        "fanbox/FanboxDisplayMapper",
+        "model/ComicDisplayMapper",
+        "model/InboxMapper",
         "novel/NovelMarkerLookup",
         "search/SauceNaoParser",
         "search/SearchApi",
@@ -41,6 +45,7 @@ JVM_ROOTS = {
         "update/ReleaseHistory",
     ),
     ("core/network", "core/network", "test"): (
+        "fanbox/FanboxParsingTest",
         "search/SauceNaoParserTest",
         "search/SearchApiTest",
         "update/ReleaseHistoryTest",

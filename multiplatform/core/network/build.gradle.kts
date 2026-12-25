@@ -11,10 +11,6 @@ val desktopLinks = tasks.register<Sync>("desktopLinks") {
     }
     from(rootProject.file("../core/network/src/main/java")) {
         include(
-            "**/fanbox/FanboxBodyParser.kt",
-            "**/fanbox/FanboxDisplayMapper.kt",
-            "**/model/ComicDisplayMapper.kt",
-            "**/model/InboxMapper.kt",
             "**/translate/TranslationJvm.kt",
             "**/translate/TextTranslator.kt",
             "**/session/NetworkSettings.kt",
@@ -25,7 +21,6 @@ val desktopLinks = tasks.register<Sync>("desktopLinks") {
 val parserTests = tasks.register<Sync>("parserTests") {
     from(rootProject.file("../core/network/src/test/java")) {
         include(
-            "**/fanbox/FanboxParsingTest.kt",
             "**/translate/TextTranslatorTest.kt",
             "**/translate/TextTranslatorCancellationTest.kt",
         )
