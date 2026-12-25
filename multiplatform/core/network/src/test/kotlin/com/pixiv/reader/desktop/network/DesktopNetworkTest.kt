@@ -187,6 +187,22 @@ class DesktopNetworkTest {
         }
     }
 
+    @Test fun shorteningConvertedTextDoesNotMoveOriginalAnchorsOrCacheLocalReplacements() = runBlocking {
+        val network = DesktopNetwork(AccountStore(null, folder.root.resolve("invalid").toPath())) {}
+        network.connection.value.use {
+            val file = folder.newFile("change.txt")
+            val books = network.sources.books
+            file.writeText(DocumentSamples.chapters)
+            val display = books.read(0, file.absolutePath, 1).document
+            assertEquals(DocumentSamples.chapters, display.fullText)
+            assertEquals(com.pixiv.reader.core.novel.model.NovelBlock.Paragraph(DocumentSamples.converted, 700, 704),
+                display.blocks[140])
+            assertEquals(5, display.blocks[1].startChar)
+            file.writeText("换了正文")
+            assertEquals("换了正文", books.read(0, file.absolutePath, 1).document.fullText)
+        }
+    }
+
     @Test fun desktopLinksKeepReaderDownloadsAndLoginSeparate() {
         assertEquals(com.pixiv.reader.shared.Destination.Reader(42), resolvePixivLink("pixiv://reader/42"))
         assertEquals(com.pixiv.reader.shared.Destination.Downloads, resolvePixivLink("pixiv://downloads"))

@@ -40,6 +40,22 @@ class ReaderSearchSessionTest {
     }
 
     @Test
+    fun searchClearsSelectionOnMissingWordAndRespectsBothEnds() = runTest {
+        val doc = NovelDocument(emptyList(), "甲乙甲")
+        val search = ReaderSearchSession(this, StandardTestDispatcher(testScheduler)) { doc }
+        search.search("甲")
+        advanceUntilIdle()
+        search.move(-1)
+        assertEquals(0, search.state.value.index)
+        search.move(1)
+        search.move(1)
+        assertEquals(1, search.state.value.index)
+        search.search("丙")
+        advanceUntilIdle()
+        assertEquals(ReaderSearchState("丙"), search.state.value)
+    }
+
+    @Test
     fun `同内容的另一章节也不会收到旧搜索结果`() = runTest {
         var doc = NovelDocument(emptyList(), "相同正文")
         val search = ReaderSearchSession(this, StandardTestDispatcher(testScheduler)) { doc }

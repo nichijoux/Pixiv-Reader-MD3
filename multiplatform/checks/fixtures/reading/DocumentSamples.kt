@@ -2,6 +2,9 @@ package com.pixiv.reader.testing
 
 internal object DocumentSamples {
     const val text = "中文 编码示例𠀀"
+    const val line = "头发𬘓"
+    const val converted = "頭髮紃"
+    val chapters = List(160) { line }.joinToString("\n")
     val utf8 = text.encodeToByteArray()
     val bom = "\uFEFF$text".encodeToByteArray()
 

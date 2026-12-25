@@ -2,6 +2,8 @@ package com.pixiv.reader.feature.reader.state
 
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
+import com.pixiv.reader.core.novel.parser.TxtNovelParser
+import com.pixiv.reader.testing.DocumentSamples
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -9,6 +11,14 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ReaderDocumentConverterTest {
+    @Test fun shorterTextStillStartsAtOriginalOffset() {
+        val source = TxtNovelParser.parse(DocumentSamples.chapters)
+        val display = ReaderDocumentConverter().convert(source, 1)
+        assertEquals(DocumentSamples.chapters, display.fullText)
+        assertEquals(NovelBlock.Paragraph(DocumentSamples.converted, 700, 704), display.blocks[140])
+        assertEquals(5, display.blocks[1].startChar)
+    }
+
     @Test
     fun convertsBlocksIndependentlyWithoutCrossingNewlinesOrLosingImages() {
         val converter = ReaderDocumentConverter()
