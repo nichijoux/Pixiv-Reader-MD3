@@ -52,6 +52,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.media.LocalImagePages
 import com.pixiv.reader.core.ui.component.detail.rememberFavoriteBounceScale
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
@@ -66,6 +67,7 @@ import com.pixiv.reader.shared.design.localizedString as stringResource
 internal fun ViewerPageScrubber(
     currentIndex: Int,
     pageCount: Int,
+    offlinePages: LocalImagePages?,
     preview: @Composable (Int) -> Unit,
     onJumpToPage: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -77,6 +79,8 @@ internal fun ViewerPageScrubber(
     val onJumpState by rememberUpdatedState(onJumpToPage)
     val shownFraction = (draggingFraction ?: (currentIndex.toFloat() / maxIndex)).coerceIn(0f, 1f)
     val shownIndex = scrubberPageIndex(shownFraction, pageCount)
+    val shownPage = offlinePages?.number(shownIndex) ?: (shownIndex + 1)
+    val total = offlinePages?.total ?: pageCount
     val labelStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
 
     Column(
@@ -105,7 +109,7 @@ internal fun ViewerPageScrubber(
                 ) {
                     preview(shownIndex)
                     Text(
-                        text = "${shownIndex + 1} / $pageCount",
+                        text = "$shownPage / $total",
                         style = labelStyle,
                         color = Color.White,
                         textAlign = TextAlign.Center,
@@ -130,7 +134,7 @@ internal fun ViewerPageScrubber(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             Text(
-                text = "${shownIndex + 1}",
+                text = shownPage.toString(),
                 style = labelStyle,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
@@ -224,7 +228,7 @@ internal fun ViewerPageScrubber(
                 }
             }
             Text(
-                text = "$pageCount",
+                text = total.toString(),
                 style = labelStyle,
                 color = Color.White.copy(alpha = 0.72f),
             )

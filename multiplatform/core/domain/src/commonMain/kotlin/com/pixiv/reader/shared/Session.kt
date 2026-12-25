@@ -12,6 +12,7 @@ import com.pixiv.reader.core.common.download.DownloadRow
 import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.common.download.novelExports
 import com.pixiv.reader.core.common.download.downloadFormat
+import com.pixiv.reader.core.common.media.LocalImagePages
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.StorageUsage
 import com.pixiv.reader.core.common.model.BatchProgress
@@ -240,7 +241,22 @@ fun Download.managedBy(batches: List<BatchProgress>): Boolean = batchId != null 
 fun Download.downloadRow(batches: List<BatchProgress>) =
     DownloadRow(key.target, state, managedBy(batches), DownloadStatus.read(state) != DownloadStatus.FAILED || validTarget())
 
-data class DownloadPage(val key: DownloadKey, val index: Int)
+data class DownloadPage(val key: DownloadKey, val index: Int, val owner: Long? = null)
+
+fun Download.imagePages(): LocalImagePages {
+    val single = key.scope.isNotEmpty()
+    val selected = key.scope.toIntOrNull()
+    val numbers = when {
+        state != "done" || !work.isImage || key.format != "original" || key.type != "illust" || key.id != work.id ->
+            emptyList()
+        single -> if (selected != null && selected in 0 until work.pageCount &&
+            files.size == 1 && files.first().isNotBlank()
+        ) listOf(selected + 1) else emptyList()
+        else -> files.mapIndexedNotNull { index, file -> (index + 1).takeIf { file.isNotBlank() } }
+    }
+    return LocalImagePages(numbers, work.pageCount, single)
+}
+
 data class Download(
     val key: DownloadKey,
     val work: Work,

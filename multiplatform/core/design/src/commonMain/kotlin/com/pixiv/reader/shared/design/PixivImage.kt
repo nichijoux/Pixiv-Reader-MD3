@@ -79,7 +79,10 @@ fun PixivImage(
     Box(background, Alignment.Center) {
         when {
             result != null -> Image(result, contentDescription, Modifier.fillMaxSize(), contentScale = contentScale)
-            failed && transparent -> ViewerRetry(onRetry = { attempt++ })
+            failed && transparent -> ViewerRetry(
+                onRetry = { attempt++ },
+                overlayLabel = if (downloaded != null) stringResource(Res.string.offline_image_missing) else null,
+            )
             failed -> IconButton(onClick = { attempt++ }) {
                 Icon(Icons.Filled.Refresh, stringResource(Res.string.retry), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }

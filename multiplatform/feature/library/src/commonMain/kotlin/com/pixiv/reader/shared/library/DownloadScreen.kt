@@ -30,11 +30,16 @@ private fun AppUi.openDownload(item: Download) {
     val key = item.key
     val file = item.files.firstOrNull()
     when {
-        file.isNullOrBlank() || item.state != "done" -> navigate(Destination.Detail(item.work))
-        key.format == "original" -> runTask(Res.string.downloads_open_failed) {
-            val page = library.position(key.id, key.imageSource)
-            navigate(Destination.Viewer(item.work, page, item))
+        key.format == "original" && item.state == "done" -> runTask(Res.string.downloads_open_failed) {
+            val pages = item.imagePages()
+            if (pages.missing) {
+                message(Res.string.offline_image_missing)
+                return@runTask
+            }
+            val slot = library.position(key.id, key.imageSource)
+            navigate(Destination.Viewer(item.work, pages.restore(slot.coerceIn(0, Int.MAX_VALUE - 1) + 1), item))
         }
+        file.isNullOrBlank() || item.state != "done" -> navigate(Destination.Detail(item.work))
         key.format in setOf("pixiv", "txt", "md", "epub", "docx") ->
             navigate(Destination.Reader(key.id, file, item.work.title))
         else -> runTask(Res.string.downloads_open_failed) { actions.openFile(file) }

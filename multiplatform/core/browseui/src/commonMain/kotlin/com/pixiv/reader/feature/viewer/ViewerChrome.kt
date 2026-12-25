@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import com.pixiv.reader.core.common.config.ViewerOrientation
+import com.pixiv.reader.core.common.media.LocalImagePages
 import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
@@ -84,6 +85,7 @@ fun BoxScope.ViewerChrome(
     onOrientation: (ViewerOrientation) -> Unit,
     onTapPaging: (Boolean) -> Unit,
     onVolumeKeyPaging: ((Boolean) -> Unit)?,
+    offlinePages: LocalImagePages? = null,
     remoteActions: Boolean = true,
     canWallpaper: Boolean = true,
     onOpenOnline: (() -> Unit)? = null,
@@ -91,6 +93,8 @@ fun BoxScope.ViewerChrome(
     menuExtras: @Composable () -> Unit,
 ) {
     val hasMultiPage = pageCount > 1 && !isGif
+    val number = offlinePages?.number(currentIndex) ?: (currentIndex + 1)
+    val total = offlinePages?.total ?: pageCount
     val haptic = rememberHapticCue()
     val motion = MaterialTheme.motionScheme
     AnimatedVisibility(
@@ -308,7 +312,7 @@ fun BoxScope.ViewerChrome(
         modifier = Modifier.align(Alignment.BottomCenter),
     ) {
         val buttons: (@Composable () -> Unit)? = when {
-            onOpenOnline != null -> ({ OfflineImageActions(currentIndex + 1, pageCount, onOpenOnline) })
+            onOpenOnline != null -> ({ OfflineImageActions(number, total, onOpenOnline) })
             remoteActions || canWallpaper -> ({
                 ViewerActions(
                     illustId = illustId,
@@ -326,7 +330,7 @@ fun BoxScope.ViewerChrome(
             else -> null
         }
         ImageActionBar(
-            pageIndicator = "${currentIndex + 1}/${pageCount}",
+            pageIndicator = "$number/$total",
             showProgress = hasMultiPage,
             expanded = scrubberExpanded,
             progressDescription = stringResource(
@@ -339,6 +343,7 @@ fun BoxScope.ViewerChrome(
                 currentIndex = currentIndex,
                 pageCount = pageCount,
                 onJumpToPage = onJumpToPage,
+                offlinePages = offlinePages,
                 preview = preview,
                 modifier = Modifier.fillMaxWidth(),
             )

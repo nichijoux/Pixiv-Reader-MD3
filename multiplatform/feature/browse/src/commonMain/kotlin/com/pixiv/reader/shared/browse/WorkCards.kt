@@ -59,8 +59,8 @@ fun DownloadWorkCard(
     val prefs by app.library.preferences.collectAsState()
     val menu = remember { WorkMenu(localOnly = true) }
     WorkMenuHost(menu)
-    val page = if (entry.state == "done" && entry.key.format == "original" && entry.files.isNotEmpty()) {
-        DownloadPage(entry.key, 0)
+    val page = if (entry.state == "done" && entry.key.format == "original") {
+        DownloadPage(entry.key, entry.files.indexOfFirst { it.isNotBlank() }, entry.owner)
     } else null
     WorkCard(
         seed = entry.work,

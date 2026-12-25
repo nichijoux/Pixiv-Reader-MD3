@@ -961,6 +961,25 @@ class DownloadQueueTest {
         }
     }
 
+    @Test fun offlineGapsAndSinglePageKeepTheOriginalFileSlot() {
+        val book = work.copy(kind = Kind.MANGA, pageCount = 5)
+        val key = DownloadKey("illust", book.id, "original")
+        val item = Download(key, book, 555, "done", 1f, listOf("", "b", "", "d", ""))
+        val pages = item.imagePages()
+        assertTrue(pages.partial)
+        assertEquals(listOf(2, 4), pages.numbers)
+        assertEquals(3, pages.slot(pages.restore(3)))
+        assertEquals(1, pages.slot(pages.restore(1)))
+        assertEquals(3, pages.slot(pages.restore(8)))
+        assertNull(pages.slot(-1))
+        assertTrue(item.copy(files = listOf("")).imagePages().missing)
+        assertTrue(item.copy(state = "running").imagePages().missing)
+        val single = item.copy(key = key.copy(scope = "3"), files = listOf("d")).imagePages()
+        assertEquals(4, single.number(0))
+        assertEquals(0, single.slot(0))
+        assertFalse(single.partial)
+    }
+
     @Test fun downloadedPagesUseOnlyTheirAccountQueueWithoutNetworkFallback() = runBlocking {
         val root = folder.root.toPath()
         val client = DesktopNetwork(root) {}.connection.value
@@ -993,6 +1012,10 @@ class DownloadQueueTest {
             assertEquals(1, db.position(book.id, key.imageSource))
             assertEquals(64, loader.load(DownloadPage(key, 0)).width)
             assertEquals(128, loader.load(second).width)
+            assertTrue(runCatching { loader.load(second.copy(owner = 666)) }.isFailure)
+            assertTrue(runCatching { loader.load(second.copy(index = -1)) }.isFailure)
+            val inactive = DesktopArtwork(media, jobs) { null }
+            assertTrue(runCatching { inactive.load(second) }.isFailure)
             val local = jobs.entries.value.single().files.last()
             assertTrue(runCatching { loader.load(local) }.isFailure)
             assertTrue(runCatching { loader.load(DownloadPage(key, 2)) }.isFailure)

@@ -98,17 +98,28 @@ internal class DesktopArtwork(
 
     // 只允许当前会话已完成的原图任务按页读取。网络 URL 和导入的历史记录不能作为本地路径。
     override suspend fun load(page: DownloadPage): ImageBitmap = withContext(Dispatchers.IO) {
-        val item = requireNotNull(downloads).entries.value.first { it.key == page.key }
+        val entries = requireNotNull(downloads).entries
+        val snapshot = entries.value
+        val item = snapshot.first { it.key == page.key }
         require(item.state == "done" && item.key.format == "original" && item.work.isImage)
-        val file = Path.of(item.files[page.index])
+        require(item.key.type == "illust" && item.work.id == item.key.id && (page.owner == null || item.owner == page.owner))
+        val source = requireNotNull(item.files.getOrNull(page.index)?.takeIf(String::isNotBlank))
+        fun checkPage() {
+            val current = entries.value
+            check(connection() != null && (current === snapshot || current.any {
+                it.key == page.key && it.owner == item.owner && it.state == "done" && it.files.getOrNull(page.index) == source
+            }))
+        }
+        checkPage()
+        val file = Path.of(source)
         require(file.isAbsolute)
         val attrs = Files.readAttributes(file, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
         require(attrs.isRegularFile && attrs.size() in 1..IMAGE_LIMIT.toLong())
-        decode("file:${attrs.lastModifiedTime()}:${attrs.size()}:$file") {
+        decode("file:${item.owner}:${attrs.lastModifiedTime()}:${attrs.size()}:$file", check = ::checkPage) {
             Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS).use {
                 it.readNBytes(IMAGE_LIMIT + 1).also { bytes -> require(bytes.size <= IMAGE_LIMIT) }
             }
-        }
+        }.also { checkPage() }
     }
 
     private suspend fun bitmap(bytes: ByteArray): ImageBitmap = withContext(Dispatchers.Default) {

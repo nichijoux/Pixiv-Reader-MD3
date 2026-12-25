@@ -22,7 +22,7 @@ fun LocalIllustRoute(
 ) {
     val album by viewModel.album.collectAsStateWithLifecycle()
     val current = album
-    val partial = current?.takeIf { !it.singlePage && it.pages.size in 1 until it.total }
+    val partial = current?.takeIf { it.order.partial }
     LocalIllustLayout(
         title = current?.title.orEmpty().ifBlank { viewModel.illustId.toString() },
         pages = current?.pages,

@@ -78,16 +78,22 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
     val offline = route.downloaded
+    val local = remember(offline) { offline?.imagePages() }
+    fun downloaded(index: Int) = if (offline == null) null
+        else DownloadPage(offline.key, local?.slot(index) ?: -1, offline.owner)
     if (offline == null && !route.work.allowedBy(prefs)) {
         Feedback(Res.string.content_filtered_empty)
         return
     }
     val pages = remember(route, listing, prefs.hideAdult, prefs.hideAi, prefs.mutedTags, prefs.blockedUsers, prefs.blockedWorks) {
         if (offline == null) viewerPages(route.work, listing, prefs)
-        else List(offline.files.size) { ViewerPage(route.work, it, offline.files.size) }
+        else {
+            val count = requireNotNull(local).numbers.size
+            List(count) { ViewerPage(route.work, it, count) }
+        }
     }
     if (pages.isEmpty()) {
-        Feedback(Res.string.content_filtered_empty)
+        Feedback(if (offline != null) Res.string.offline_image_missing else Res.string.content_filtered_empty)
         return
     }
     val start = remember(pages) {
@@ -110,11 +116,12 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
     var bars by remember { mutableStateOf(true) }
     var scrubber by remember(work.key) { mutableStateOf(false) }
     val settled = position.settledPage
-    LaunchedEffect(settled) {
+    LaunchedEffect(offline, pages, settled) {
         if (settled == null) return@LaunchedEffect
         val selected = pages.getOrNull(settled)?.work ?: return@LaunchedEffect
         if (offline != null) {
-            app.library.savePosition(offline.key.id, offline.key.imageSource, settled, offline.work.title)
+            val slot = local?.slot(settled) ?: return@LaunchedEffect
+            app.library.savePosition(offline.key.id, offline.key.imageSource, slot, offline.work.title)
             delay(350)
             app.library.flushPositions()
         } else if (listing?.selection != null && pages.first().work.key != pages.last().work.key &&
@@ -211,8 +218,8 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
                         } else {
                             PixivImage(
                                 item.image(originals), canvas, item.work.title, ContentScale.Fit, showProgress = true,
-                                downloaded = offline?.let { DownloadPage(it.key, page) }, transparent = true,
-                                pageNumber = page + 1,
+                                downloaded = downloaded(page), transparent = true,
+                                pageNumber = local?.number(page) ?: (item.page + 1),
                                 onLoaded = { w, h -> ratios[page] = resolvePageAspectRatio(w, h, ratio) },
                             )
                         }
@@ -266,7 +273,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
                 } else {
                     PixivImage(
                         item.image(originals), canvas, item.work.title, ContentScale.Fit, showProgress = true,
-                        downloaded = offline?.let { DownloadPage(it.key, page) }, transparent = true,
+                        downloaded = downloaded(page), transparent = true,
                     )
                 }
             }
@@ -306,6 +313,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             onOrientation = { mode -> app.runTask { app.changePreferences { it.copy(viewerOrientation = mode.value) } } },
             onTapPaging = { tap -> app.runTask { app.changePreferences { it.copy(viewerTapPaging = tap) } } },
             onVolumeKeyPaging = null,
+            offlinePages = local,
             remoteActions = offline == null && work.isImage && work.id > 0,
             canWallpaper = offline == null && artwork.canSetWallpaper && visible.image(true) != null,
             onOpenOnline = if (offline != null && work.isImage && work.id > 0) ({
@@ -313,7 +321,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             }) else null,
             preview = { page ->
                 PixivImage(pages[first + page].image(false), Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                    downloaded = offline?.let { DownloadPage(it.key, first + page) })
+                    downloaded = downloaded(first + page))
             },
             menuExtras = {
                 if (offline == null) ReverseSearchMenuItems(visible.image(false), { menu = false })
@@ -331,7 +339,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically) {
                         Action(Icons.Filled.ChevronLeft, Res.string.desktop_newer, index > 0) { menu = false; position.step(-1) }
-                        Text("${visible.page + 1} / ${visible.size}")
+                        Text("${local?.number(visible.page) ?: (visible.page + 1)} / ${local?.total ?: visible.size}")
                         Action(Icons.Filled.ChevronRight, Res.string.desktop_older, index < pages.lastIndex) { menu = false; position.step(1) }
                     }
                 }

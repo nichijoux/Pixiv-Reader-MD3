@@ -1,6 +1,7 @@
 package com.pixiv.reader.feature.user.data
 
 import com.pixiv.reader.core.common.download.DownloadPageScope
+import com.pixiv.reader.core.common.media.LocalImagePages
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
@@ -12,21 +13,24 @@ internal data class LocalIllustPage(val number: Int, val file: File)
 internal class LocalIllustPages(
     val title: String? = null,
     val pages: List<LocalIllustPage> = emptyList(),
-    val total: Int = 0,
+    total: Int = 0,
     val singlePage: Boolean = false,
 ) {
-    // 页码跟随作品目录删除。只保存原页号，不能把缺页后的 Pager 下标当作页码。
+    val order = LocalImagePages(pages.map { it.number }, total, singlePage)
+    val total get() = order.total
+
+    // 进度跟随作品目录删除，单页任务不能改写整作位置。
     private val progress = if (singlePage || pages.size < 2) null
         else pages.first().file.parentFile?.resolve(".last-read")
 
     val initialIndex: Int = progress?.let { file ->
         val number = runCatching { file.readText().toInt() }.getOrNull() ?: return@let 0
-        pages.indexOfFirst { it.number >= number }.takeIf { it >= 0 } ?: pages.lastIndex
+        order.restore(number)
     } ?: 0
 
     fun savePosition(index: Int) {
         val file = progress ?: return
-        val number = pages.getOrNull(index)?.number ?: return
+        val number = order.number(index) ?: return
         runCatching {
             val temp = File(file.parentFile, ".last-read.tmp")
             temp.writeText(number.toString())
@@ -76,7 +80,7 @@ internal fun localIllustPages(
         LocalIllustPages(
             title = entry.title,
             pages = pages,
-            total = maxOf(entry.pageCount, pages.lastOrNull()?.number ?: 0),
+            total = entry.pageCount,
             singlePage = singleNumber != null,
         )
     }.getOrDefault(missing)
