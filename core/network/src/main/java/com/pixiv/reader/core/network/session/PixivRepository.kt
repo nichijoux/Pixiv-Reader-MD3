@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.session
 
+import com.pixiv.reader.core.common.media.ImageRequests
 import com.pixiv.reader.core.interaction.InteractionVersion
 import ceui.pixiv.login.VerifierStore
 import com.google.gson.Gson
@@ -53,6 +54,7 @@ class PixivRepository @Inject constructor(
         pixivApi = next
     }
 
+    val imageRequests = ImageRequests()
     val imageCalls = Call.Factory { imageClient.newCall(it) }
 
     fun interactionVersion(): InteractionVersion {

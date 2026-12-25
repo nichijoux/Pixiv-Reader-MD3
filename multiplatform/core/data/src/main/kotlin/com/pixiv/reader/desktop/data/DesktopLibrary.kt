@@ -255,10 +255,11 @@ class DesktopLibrary internal constructor(
         )
     }
 
-    override suspend fun clearCache() = access {
-        previews.clear(onlyExpired = false)
-        update("DELETE FROM config WHERE name LIKE 'snapshot:%'")
-        Unit
+    override suspend fun clearCache() = previews.requests.clear {
+        access {
+            previews.clear(onlyExpired = false)
+            update("DELETE FROM config WHERE name LIKE 'snapshot:%'")
+        }
     }
 
     override suspend fun cleanUnused() = access { previews.clear(onlyExpired = true) }

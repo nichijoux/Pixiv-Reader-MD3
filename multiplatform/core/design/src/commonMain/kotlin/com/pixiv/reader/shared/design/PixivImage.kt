@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
 import com.pixiv.reader.shared.DownloadPage
 
 interface Frames {
@@ -48,7 +49,7 @@ fun PixivImage(
     transparent: Boolean = false,
     pageNumber: Int? = null,
 ) {
-    if (downloaded == null && url == null) {
+    if (downloaded == null && url.isNullOrBlank()) {
         Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh))
         return
     }
@@ -62,6 +63,7 @@ fun PixivImage(
             try {
                 bitmap = if (downloaded != null) loader.load(downloaded) else loader.load(requireNotNull(url))
             } catch (e: CancellationException) {
+                if (isActive) failed = true
                 throw e
             } catch (_: Exception) {
                 failed = true

@@ -1,6 +1,8 @@
 package com.pixiv.reader.desktop.data
 
-import java.net.URI
+import com.pixiv.reader.core.common.media.ImageCache
+import com.pixiv.reader.core.common.media.ImageRequests
+import com.pixiv.reader.core.common.media.imageCache
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -15,6 +17,7 @@ class DesktopPreviews internal constructor(
     private val file: Path,
     private val now: () -> Long = System::currentTimeMillis,
 ) : AutoCloseable {
+    val requests = ImageRequests()
     private var db: Connection? = null
     private var closed = false
     private var quota = 0L
@@ -43,12 +46,7 @@ class DesktopPreviews internal constructor(
     }
 
     private fun key(url: String): ByteArray? {
-        if (url.length > 2048) return null
-        val uri = runCatching { URI(url) }.getOrNull() ?: return null
-        if (uri.scheme != "https" || uri.rawAuthority != "i.pximg.net" ||
-            uri.rawQuery != null || uri.rawFragment != null || uri.normalize() != uri) return null
-        val path = uri.rawPath ?: return null
-        if (!PREVIEW.matches(path)) return null
+        if (imageCache(url) != ImageCache.PREVIEW) return null
         return MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
     }
 
@@ -157,6 +155,7 @@ class DesktopPreviews internal constructor(
 
     @Synchronized
     override fun close() {
+        generation++
         closed = true
         db?.close()
         db = null
@@ -165,6 +164,5 @@ class DesktopPreviews internal constructor(
     private companion object {
         const val ENTRY_LIMIT = 4 * 1024 * 1024
         const val MAX_AGE = 30L * 24 * 60 * 60 * 1000
-        val PREVIEW = Regex("/(?:c/[a-zA-Z0-9_x-]+/)?(?:img-master|novel-cover-master|user-profile|custom-thumb)/[a-zA-Z0-9_/-]+[.](?:jpe?g|png|webp)")
     }
 }

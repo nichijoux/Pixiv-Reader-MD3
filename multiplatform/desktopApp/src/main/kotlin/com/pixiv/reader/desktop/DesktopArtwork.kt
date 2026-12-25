@@ -2,6 +2,9 @@ package com.pixiv.reader.desktop
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.pixiv.reader.core.common.media.ImageCache
+import com.pixiv.reader.core.common.media.ImageRequests
+import com.pixiv.reader.core.common.media.imageCache
 import com.pixiv.reader.desktop.data.DesktopPreviews
 import com.pixiv.reader.shared.MediaSource
 import com.pixiv.reader.shared.DownloadPage
@@ -31,6 +34,7 @@ internal class DesktopArtwork(
     private val downloads: Downloads? = null,
     private val wallpaper: DesktopWallpaper? = null,
     private val previews: DesktopPreviews? = null,
+    private val connection: () -> Any? = { Unit },
 ) : ArtworkLoader {
     override val canSetWallpaper get() = wallpaper != null
 
@@ -38,7 +42,9 @@ internal class DesktopArtwork(
         checkNotNull(wallpaper).set(load(url))
     }
 
+    private val requests = previews?.requests ?: ImageRequests()
     private val cache = LinkedHashMap<String, ImageBitmap>(128, 0.75f, true)
+    private var cacheGeneration = 0L
     private val locks = Array(128) { Mutex() }
     private val permits = Semaphore(10)
     private val maxBytes = (Runtime.getRuntime().maxMemory() / 6).coerceIn(32L shl 20, 192L shl 20)
@@ -66,9 +72,18 @@ internal class DesktopArtwork(
         image.toComposeImageBitmap()
     }
 
-    override suspend fun load(url: String): ImageBitmap {
+    override suspend fun load(url: String): ImageBitmap = requests.load(connection) { check ->
         val generation = previews?.generation ?: 0L
-        return decode("remote:$generation:$url", remote = url, generation = generation) { media.read(url, IMAGE_LIMIT) }
+        val policy = imageCache(url)
+        if (policy == ImageCache.NONE) {
+            permits.withPermit {
+                check()
+                bitmap(media.read(url, IMAGE_LIMIT)).also { check() }
+            }
+        } else {
+            val preview = url.takeIf { policy == ImageCache.PREVIEW }
+            decode("remote:$url", preview, generation, check) { media.read(url, IMAGE_LIMIT) }
+        }
     }
 
     // 只允许当前会话已完成的原图任务按页读取。网络 URL 和导入的历史记录不能作为本地路径。
@@ -98,11 +113,21 @@ internal class DesktopArtwork(
     private suspend fun decode(
         key: String,
         remote: String? = null,
-        generation: Long = 0L,
+        generation: Long = previews?.generation ?: 0L,
+        check: () -> Unit = {},
         read: suspend () -> ByteArray,
     ): ImageBitmap =
         locks[key.hashCode().and(127)].withLock {
-            synchronized(cache) { cache[key] } ?: permits.withPermit {
+            check()
+            synchronized(cache) {
+                if (generation != cacheGeneration) {
+                    cache.clear()
+                    used = 0
+                    cacheGeneration = generation
+                }
+                cache[key]
+            } ?: permits.withPermit {
+                check()
                 val saved = remote?.let { previews?.read(it) }
                 val cached = saved?.let {
                     try {
@@ -114,14 +139,18 @@ internal class DesktopArtwork(
                     }
                 }
                 val result = cached ?: run {
+                    check()
                     val bytes = read()
+                    check()
                     val decoded = bitmap(bytes)
+                    check()
                     if (remote != null) previews?.write(remote, bytes, generation)
                     decoded
                 }
                 synchronized(cache) {
+                    check()
                     val size = result.width.toLong() * result.height * 4
-                    if (size <= maxBytes) {
+                    if (size <= maxBytes && generation == cacheGeneration) {
                         while (used + size > maxBytes && cache.isNotEmpty()) {
                             val removed = cache.remove(cache.keys.first()) ?: break
                             used -= removed.width.toLong() * removed.height * 4

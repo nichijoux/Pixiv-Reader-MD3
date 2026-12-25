@@ -33,7 +33,7 @@ fun PixivImage(
     showProgress: Boolean = false,
 ) {
     val placeholder = placeholderColor ?: MaterialTheme.colorScheme.surfaceContainerHigh
-    if (url == null) {
+    if (url.isNullOrBlank()) {
         Box(modifier = modifier.background(placeholder))
         return
     }
@@ -53,7 +53,7 @@ fun PixivImage(
             contentScale = contentScale,
             onState = { state ->
                 if (state is AsyncImagePainter.State.Error) {
-                    Log.w(LOG_TAG, "error: ${url.take(150)} — ${state.result.throwable}")
+                    Log.w(LOG_TAG, "图片加载失败 ${state.result.throwable.javaClass.simpleName}")
                 }
             },
         ) {
@@ -73,7 +73,7 @@ fun PixivImage(
             placeholder = placeholderPainter,
             error = placeholderPainter,
             onError = { state ->
-                Log.w(LOG_TAG, "error: ${url.take(150)} — ${state.result.throwable}")
+                Log.w(LOG_TAG, "图片加载失败 ${state.result.throwable.javaClass.simpleName}")
             },
         )
     }

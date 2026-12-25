@@ -681,6 +681,49 @@ class DownloadQueueTest {
         client.close()
     }
 
+    @Test fun clearingImagesCancelsOldLoadsAndCannotRefillAPreview() = runBlocking {
+        val root = folder.root.toPath()
+        val entered = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        val calls = AtomicInteger()
+        val media = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int): ByteArray {
+                if (calls.incrementAndGet() == 1) {
+                    entered.complete(Unit)
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        cancelled.complete(Unit)
+                    }
+                }
+                return renderIcon(32).use { image -> requireNotNull(image.encodeToData()).use { it.bytes } }
+            }
+
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) =
+                error("Unexpected download")
+        }
+        DesktopLibrary(root, 75L).use { db ->
+            val artwork = DesktopArtwork(media, previews = db.previews)
+            val old = async { artwork.load(DownloadSamples.preview) }
+            try {
+                withTimeout(5_000) { entered.await() }
+                withTimeout(5_000) { db.clearCache() }
+                assertTrue(cancelled.isCompleted)
+                assertTrue(old.isCancelled)
+                assertNull(db.previews.read(DownloadSamples.preview))
+                repeat(2) { assertEquals(32, artwork.load(DownloadSamples.preview).width) }
+                assertNotNull(db.previews.read(DownloadSamples.preview))
+                assertEquals(2, calls.get())
+                val signed = DownloadSamples.preview + "?sample=1"
+                repeat(2) { artwork.load(signed) }
+                assertEquals(4, calls.get())
+                assertNull(db.previews.read(signed))
+            } finally {
+                old.cancelAndJoin()
+            }
+        }
+    }
+
     @Test fun previewCacheReopensOfflineOnlyForTheSameAccountAndRecoversFromBadBytes() = runBlocking {
         val root = folder.root.toPath()
         val url = "https://i.pximg.net/c/360x360_70/img-master/img/2026/12/01/00/00/00/10_p0_square1200.jpg"

@@ -400,9 +400,14 @@ class MeViewModel @Inject constructor(
     @OptIn(coil.annotation.ExperimentalCoilApi::class)
     fun clearCache() = updateStorage {
         withContext(Dispatchers.IO) {
-            appContext.imageLoader.diskCache?.clear()
-            appContext.imageLoader.memoryCache?.clear()
-            clearCacheFiles(appContext.cacheDir)
+            repository.imageRequests.clear {
+                val loader = appContext.imageLoader
+                val disk = loader.diskCache
+                disk?.clear()
+                loader.memoryCache?.clear()
+                // 已打开的 Coil 缓存保留自己的日志文件，不能在外部递归删除。
+                clearCacheFiles(appContext.cacheDir, disk?.directory?.toFile())
+            }
         }
         feedSnapshotStore.clearAll()
         sendMessage(UiMessage(R.string.me_cache_cleared, type = com.pixiv.reader.core.common.MessageType.SUCCESS))

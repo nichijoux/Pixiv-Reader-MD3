@@ -13,15 +13,15 @@ import kotlinx.coroutines.ensureActive
 
 internal typealias StorageUsage = com.pixiv.reader.core.common.model.StorageUsage
 
-private fun cacheEntries(dir: File) = dir.walkBottomUp()
-    .onEnter { !Files.isSymbolicLink(it.toPath()) }
+private fun cacheEntries(dir: File, managed: File? = null) = dir.walkBottomUp()
+    .onEnter { it != managed && !Files.isSymbolicLink(it.toPath()) }
     .filter { it != dir && !Files.isSymbolicLink(it.toPath()) }
 
 internal fun cacheBytes(dir: File): Long = cacheEntries(dir).filter(File::isFile).sumOf(File::length)
 
-internal fun clearCacheFiles(dir: File) {
+internal fun clearCacheFiles(dir: File, managed: File? = null) {
     var failed = false
-    for (entry in cacheEntries(dir)) {
+    for (entry in cacheEntries(dir, managed)) {
         if (!entry.delete() && entry.exists()) failed = true
     }
     if (failed) throw IOException("Incomplete cache cleanup")

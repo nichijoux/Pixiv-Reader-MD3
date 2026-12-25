@@ -13,6 +13,7 @@ import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.datastore.readStartupPrefsSync
 import com.pixiv.reader.core.download.BatchDownloadLauncher
 import com.pixiv.reader.core.download.DownloadCoordinator
+import com.pixiv.reader.core.network.fanbox.FanboxRepository
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SessionRepository
 import dagger.Lazy
@@ -33,6 +34,9 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
     // 懒注入网络仓库，避免冷启动 Application.onCreate 阶段立即构造多组 OkHttpClient 与 Retrofit
     @Inject
     lateinit var pixivRepository: Lazy<PixivRepository>
+
+    @Inject
+    lateinit var fanboxRepository: Lazy<FanboxRepository>
 
     @Inject
     lateinit var appCardActions: AppCardActions
@@ -113,8 +117,17 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader {
         val diskCacheBytes = runCatching { readStartupPrefsSync(this).imageCacheLimit.bytes }
             .getOrDefault(IMAGE_DISK_CACHE_BYTES)
+        val repository = pixivRepository.get()
         return ImageLoader.Builder(this)
-            .callFactory { pixivRepository.get().imageCalls }
+            .callFactory { repository.imageCalls }
+            .components {
+                add(PixivImageInterceptor(repository.imageRequests) { url ->
+                    val current = repository.interactionVersion()
+                    if (url?.startsWith("https://downloads.fanbox.cc/", true) == true) {
+                        current to fanboxRepository.get().sessionVersion()
+                    } else current
+                })
+            }
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.25)

@@ -56,7 +56,9 @@ internal class DesktopSession(
             val accepted = consent.accepted.value
             if (accepted) queue.start()
             val services = AppServices(network, library, sources.catalog, queue, actions,
-                sources.books, DesktopArtwork(sources.media, queue, DesktopWallpaper.detect(root), library.previews),
+                sources.books, DesktopArtwork(sources.media, queue, DesktopWallpaper.detect(root), library.previews) {
+                    sources.connection.takeIf { sources.isCurrent() }
+                },
                 consent)
             statuses.value = Status.Ready(services, generation)
             if (!accepted) {
