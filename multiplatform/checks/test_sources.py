@@ -6,11 +6,44 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from check_multiplatform_sources import (
-    LANGUAGES, check_jvm_inputs, check_kotlin, check_resources, check_shared_ui, check_ui_build, signature, tablet_labels,
+    JVM_ROOTS, LANGUAGES, check_direct_bindings, check_direct_paths, check_jvm_inputs, check_kotlin,
+    check_resources, check_shared_ui, check_ui_build, jvm_directory, signature, tablet_labels,
 )
 
 
 class SharedChecksTest(unittest.TestCase):
+    def test_each_registered_jvm_input_has_one_owner_and_no_old_copy(self):
+        for (module, target, kind), names in JVM_ROOTS.items():
+            owner = Path(module)
+            base = owner / jvm_directory(kind) / "com/pixiv/reader" / module
+            files = [base / (name + ".kt") for name in names]
+            for item in files:
+                with self.subTest(path=str(item)):
+                    errors = []
+                    check_direct_paths(owner, kind, names, files, errors)
+                    self.assertEqual([], errors)
+                    check_direct_paths(owner, kind, names, [p for p in files if p != item], errors)
+                    self.assertIn("Missing shared JVM source", errors.pop())
+                    for folder in (owner / "src" / kind / "java", Path("multiplatform") / target / "src" / kind):
+                        check_direct_paths(owner, kind, names, [*files, folder / item.name], errors)
+                        self.assertIn("Duplicate shared JVM source", errors.pop())
+                    self.assertEqual([], errors)
+
+    def test_shared_jvm_inputs_must_be_bound_once_in_the_right_source_set(self):
+        for module, _, kind in JVM_ROOTS:
+            directory = jvm_directory(kind)
+            android = f'sourceSets["{kind}"].kotlin.directories.add("{directory}")'
+            desktop = f'sourceSets.{kind} {{ kotlin.srcDir(rootProject.file("../{module}/{directory}")) }}'
+            errors = []
+            check_direct_bindings(module, kind, android, desktop, errors)
+            self.assertEqual([], errors)
+            for left, right in (("", desktop), (android * 2, desktop), (android, desktop * 2),
+                                (android, ""), (android, desktop.replace("sourceSets.", "unused."))):
+                with self.subTest(module=module, kind=kind, left=left, right=right):
+                    errors = []
+                    check_direct_bindings(module, kind, left, right, errors)
+                    self.assertEqual(1, len(errors))
+
     def test_production_sync_requires_one_source_per_pattern(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp) / "multiplatform"

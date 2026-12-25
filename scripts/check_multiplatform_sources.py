@@ -23,6 +23,15 @@ JVM_FOLDER = r'from\(rootProject\.file\("(\.\./[^"]+/src/main/(?:java|kotlin))"\
 JVM_INPUTS = re.compile(JVM_FOLDER + r'\s*\{\s*include\(((?:\s*"[^"]+\.kt"\s*,?)+)\s*\)\s*\}')
 
 
+# 模块内相对包名，分别核对两端直接编译的目录和已经迁出的旧入口。
+JVM_ROOTS = {
+    ("feature/user", "desktopApp", "main"): ("state/OfflineChangelog",),
+    ("feature/user", "desktopApp", "test"): ("state/OfflineChangelogTest",),
+    ("core/network", "core/network", "main"): ("search/SearchApi",),
+    ("core/network", "core/network", "test"): ("search/SearchApiTest",),
+}
+
+
 def signature(text):
     return Counter((int(index or sequential), kind)
                    for sequential, (index, kind) in enumerate(PARAMETER.findall(text.replace("%%", "")), 1))
@@ -167,6 +176,56 @@ def check_jvm_inputs(base, config, errors):
     return sources
 
 
+def jvm_directory(kind):
+    return "src/jvmShared/kotlin" if kind == "main" else "src/jvmSharedTest/kotlin"
+
+
+def check_direct_paths(owner, kind, names, candidates, errors):
+    locations = {}
+    for path in candidates:
+        locations.setdefault(path.name.casefold(), []).append(path)
+    package = owner / jvm_directory(kind) / "com/pixiv/reader" / owner.parent.name / owner.name
+    for name in names:
+        required = package / (name + ".kt")
+        found = locations.get(required.name.casefold(), [])
+        if required not in found:
+            errors.append(f"Missing shared JVM source: {required}")
+        if len(found) > 1:
+            errors.append(f"Duplicate shared JVM source {required.name}: {found}")
+
+
+def check_direct_bindings(module, kind, android, desktop, errors):
+    directory = jvm_directory(kind)
+    android_link = f'sourceSets["{kind}"].kotlin.directories.add("{directory}")'
+    desktop_link = f'kotlin.srcDir(rootProject.file("../{module}/{directory}"))'
+    if android.count(android_link) != 1:
+        errors.append(f"{module}: expected one Android {kind} registration for {directory}")
+    blocks = re.findall(r'sourceSets\.' + kind + r'\s*\{([^{}]*)\}', desktop)
+    if desktop.count(desktop_link) != 1 or not any(desktop_link in block for block in blocks):
+        errors.append(f"{module}: expected one desktop {kind} registration for {directory}")
+
+
+def direct_jvm_files(root, errors):
+    files = []
+    for (module, target, kind), names in JVM_ROOTS.items():
+        owner = root / module
+        host = root / "multiplatform" / target
+        android = owner / "build.gradle.kts"
+        desktop = host / "build.gradle.kts"
+        check_direct_bindings(module, kind, android.read_text(encoding="utf8"), desktop.read_text(encoding="utf8"), errors)
+        files.extend((android, desktop))
+        direct = sorted((owner / jvm_directory(kind)).rglob("*.kt"))
+        candidates = direct + list((owner / "src" / kind).rglob("*.kt")) + list((host / "src" / kind).rglob("*.kt"))
+        check_direct_paths(owner, kind, names, candidates, errors)
+        for path in direct:
+            content = path.read_text(encoding="utf8")
+            check_kotlin(path, content, errors)
+            if re.search(r"(?m)^\s*import\s+(?:android\.|androidx\.(?!annotation\.)|com\.pixiv\.reader\.desktop\.)", content):
+                errors.append(f"{path}: host-only import in shared JVM source")
+        files.extend(direct)
+    return files
+
+
 def check(root=ROOT):
     base = root / "multiplatform"
     errors = []
@@ -209,9 +268,7 @@ def check(root=ROOT):
                 errors.append(f"{build}: compile shared network sources directly")
         files.extend(check_jvm_inputs(base, config, errors))
         files.append(build)
-    for path in (root / "core/network/src").glob("jvmShared*/kotlin/**/*.kt"):
-        check_kotlin(path, path.read_text(encoding="utf8"), errors)
-        files.append(path)
+    files.extend(direct_jvm_files(root, errors))
     # Git 中未跟踪且被忽略的源码不会进入全新检出。
     visible = subprocess.check_output(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "multiplatform", "core", "feature", "app"],
