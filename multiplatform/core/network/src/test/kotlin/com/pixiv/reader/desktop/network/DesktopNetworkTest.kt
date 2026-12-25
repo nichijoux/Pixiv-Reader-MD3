@@ -396,6 +396,27 @@ class DesktopNetworkTest {
         assertEquals(clear, requireNotNull(secretStorage(path)?.read()).decodeToString())
     }
 
+    @Test fun restoredAccountsAndConnectionsFollowCommonSequence() = runBlocking {
+        val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("invalid"))
+        store.saveAccount(ConnectionSamples.account(41))
+        store.saveAccount(ConnectionSamples.account(82))
+        val network = DesktopNetwork(store) {}
+        val original = network.sources
+        try {
+            ConnectionSamples.assertConnections({ network.connection.value.revision }, { settings ->
+                network.applyNetwork(Preferences(
+                    proxyHost = settings.proxyHost, proxyPort = settings.proxyPort.toInt(),
+                    mirror = settings.imageHost, socks = settings.proxyMode == "socks",
+                ))
+                assertSame(original, network.sources)
+            }, network::activate, network::logout)
+            assertFalse(original.isCurrent())
+            assertNull(network.state.value.active)
+        } finally {
+            network.connection.value.close()
+        }
+    }
+
     @Test fun switchingAccountPinsCallsAndIsolatesCookies() = runBlocking {
         val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("invalid"))
         store.saveAccount(account(1))

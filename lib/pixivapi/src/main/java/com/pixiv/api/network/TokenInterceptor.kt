@@ -7,11 +7,6 @@ import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
 
-/**
- * 检测 400 + "Error occurred at the OAuth process"（token 过期）→ 刷新后重放原请求；
- * "Invalid refresh token"（refresh_token 被吐销）→ 登出并回调 [onInvalidRefreshToken]。
- * 回调必须由装配层注入事件总线：拦截器线程无法直接更新 UI 登录态。
- */
 class TokenInterceptor(
     private val session: SessionManager,
     private val refresher: AuthRefresher,
@@ -24,11 +19,22 @@ class TokenInterceptor(
         var response = chain.proceed(request)
 
         if (isTokenExpired(response, snapshot)) {
+            // 写请求可能已送达。只为下一次操作更新令牌，让原调用方拿到失败。
+            if (request.method != "GET" && request.method != "HEAD") {
+                try {
+                    refresher.refreshAndGetBearerBlocking(request.header("authorization"), snapshot)
+                } catch (error: IOException) {
+                    response.close()
+                    throw error
+                }
+                return response
+            }
             response.close()
             val newBearer = refresher.refreshAndGetBearerBlocking(
                 tokenForThisRequest = request.header("authorization"),
                 expectedSession = snapshot,
             ) ?: throw IOException("access token expired and refresh failed")
+            if (session.snapshot().generation != snapshot.generation) throw IOException("Session changed")
             response = chain.proceed(
                 request.newBuilder()
                     .header("authorization", newBearer)

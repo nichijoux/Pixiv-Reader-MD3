@@ -28,44 +28,72 @@ class PixivRepository @Inject constructor(
     private val mmkv: MMKV,
 ) {
     private val settingsKey = "pixiv_network_v1"
-    var settings = runCatching {
-        Gson().fromJson(mmkv.decodeString(settingsKey), NetworkSettings::class.java)?.also { it.build() }
-    }.getOrNull() ?: NetworkSettings()
-        private set
+    private val gson = Gson()
+    private class Connection(
+        val revision: SessionVersion,
+        val settings: NetworkSettings,
+        val api: PixivApi,
+        val images: OkHttpClient,
+    )
 
     @Volatile
-    var pixivApi = createClient(settings)
-        private set
-
-    private fun createClient(settings: NetworkSettings) = PixivApi.create(
-        session = session,
-        verifierStore = verifierStore,
-        network = settings.build(),
-        onInvalidRefreshToken = sessionEvents::notifyInvalidated,
+    private var active = connect(
+        runCatching {
+            gson.fromJson(mmkv.decodeString(settingsKey), NetworkSettings::class.java)?.also { it.build() }
+        }.getOrNull() ?: NetworkSettings(),
+        SessionVersion(session.snapshot().generation),
     )
+
+    internal val revision get() = active.revision
+    val settings get() = active.settings
+    val pixivApi get() = active.api
+    val imageClient get() = active.images
+
+    private fun connect(settings: NetworkSettings, revision: SessionVersion): Connection {
+        val owner = PinnedSession(session, revision, this, { active.revision == revision })
+        val api = PixivApi.create(
+            session = session,
+            requestSession = owner,
+            verifierStore = verifierStore,
+            network = settings.build(),
+            onInvalidRefreshToken = {
+                accountChanged()
+                sessionEvents.notifyInvalidated()
+            },
+        )
+        return Connection(revision, settings, api, authenticatedImages(api.imageClient))
+    }
+
+    @Synchronized
+    internal fun accountChanged() {
+        val generation = session.snapshot().generation
+        if (revision.generation != generation) replace(connect(settings, revision.reconnect(generation)))
+    }
 
     @Synchronized
     fun applyNetwork(value: NetworkSettings) {
-        val next = createClient(value)
-        check(mmkv.encode(settingsKey, Gson().toJson(value)))
-        settings = value
-        imageClient = authenticatedImages(next.imageClient)
-        pixivApi = next
+        val next = connect(value, revision.reconnect(session.snapshot().generation))
+        check(mmkv.encode(settingsKey, gson.toJson(value)))
+        replace(next)
+    }
+
+    private fun replace(next: Connection) {
+        val previous = active
+        active = next
+        previous.images.dispatcher.cancelAll()
+        previous.images.connectionPool.evictAll()
     }
 
     val imageRequests = ImageRequests()
     val imageCalls = Call.Factory { imageClient.newCall(it) }
 
     fun interactionVersion(): InteractionVersion {
-        val client = pixivApi
-        return InteractionVersion(client.session.snapshot().generation, client)
+        val current = active
+        return InteractionVersion(current.revision.generation, current.api)
     }
 
     val api: AppApi get() = pixivApi.api
     val webApi: PixivWebApi get() = pixivApi.webApi
-    @Volatile
-    var imageClient = authenticatedImages(pixivApi.imageClient)
-        private set
 
     private fun authenticatedImages(client: OkHttpClient) = client.newBuilder()
         .addNetworkInterceptor { chain ->

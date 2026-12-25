@@ -23,7 +23,16 @@ class HeaderInterceptor(
         val request = chain.request().newBuilder()
             .addHeaders(current)
             .build()
-        return chain.proceed(request)
+        val response = chain.proceed(request)
+        if (response.isSuccessful) {
+            try {
+                if (session.snapshot().generation != current.generation) throw IOException("Session changed")
+            } catch (error: IOException) {
+                response.close()
+                throw error
+            }
+        }
+        return response
     }
 
     private fun Request.Builder.addHeaders(snapshot: SessionSnapshot): Request.Builder {

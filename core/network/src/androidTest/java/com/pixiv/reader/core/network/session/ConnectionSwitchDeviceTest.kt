@@ -4,7 +4,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.pixiv.reader.core.network.di.NetworkModule
 import com.pixiv.reader.testing.ConnectionSamples
 import com.tencent.mmkv.MMKV
+import java.io.IOException
 import java.net.Proxy
+import kotlinx.coroutines.runBlocking
 import java.util.UUID
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -77,6 +79,39 @@ class ConnectionSwitchDeviceTest {
         try {
             storage.encode("pkce_verifier", "obsolete")
             assertEquals(null, MmkvVerifierStore(storage).load())
+        } finally {
+            storage.close()
+            MMKV.removeStorage(id)
+        }
+    }
+
+    @Test fun restoredAccountsAndConnectionsFollowCommonSequence() = runBlocking {
+        MMKV.initialize(InstrumentationRegistry.getInstrumentation().targetContext)
+        val id = "revisions-test-${UUID.randomUUID()}"
+        val storage = MMKV.mmkvWithID(id)
+        try {
+            val store = NetworkModule.provideSessionStore(storage)
+            store.saveAccount(ConnectionSamples.account(41))
+            store.saveAccount(ConnectionSamples.account(82))
+            val session = NetworkModule.provideSessionManager(store)
+            val repository = PixivRepository(session, MmkvVerifierStore(storage), SessionEvents(), storage)
+            val first = repository.pixivApi
+            val original = session.snapshot()
+            ConnectionSamples.assertConnections({ repository.revision }, { settings ->
+                repository.applyNetwork(settings)
+                val late = runCatching {
+                    first.refresher.refreshAndGetBearerBlocking("obsolete", original)
+                }
+                assertEquals(true, late.exceptionOrNull() is IOException)
+                assertEquals(82L, session.loggedInUid)
+            }, { uid ->
+                if (session.switchAccount(uid)) repository.accountChanged()
+            }, {
+                session.logout()
+                repository.accountChanged()
+            })
+            assertEquals(0L, session.loggedInUid)
+            assertEquals(listOf(41L), session.savedAccounts().map { it.id })
         } finally {
             storage.close()
             MMKV.removeStorage(id)

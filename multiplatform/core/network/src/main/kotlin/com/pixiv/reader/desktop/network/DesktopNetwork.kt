@@ -6,7 +6,8 @@ import com.pixiv.reader.shared.SignInFailure
 import com.pixiv.reader.shared.SignInProblem
 import kotlinx.coroutines.CancellationException
 import com.pixiv.api.auth.SessionManager
-import com.pixiv.api.auth.SessionSnapshot
+import com.pixiv.reader.core.network.session.SessionVersion
+import com.pixiv.reader.core.network.session.PinnedSession
 import com.pixiv.api.auth.SimpleSessionManager
 import com.pixiv.api.model.AccountResponse
 import com.pixiv.api.model.User
@@ -40,37 +41,6 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.file.Path
 import java.util.Locale
-
-private class PinnedSession(
-    private val delegate: SessionManager,
-    private val owner: Long,
-    private val lock: Any,
-    private val connected: () -> Boolean,
-    private val webCurrent: () -> Boolean,
-) : SessionManager by delegate {
-    override fun snapshot() = delegate.snapshot().also {
-        if (it.generation != owner || !connected()) throw IOException("Session changed")
-    }
-
-    override fun cookie(): String = synchronized(lock) {
-        val value = delegate.cookie()
-        snapshot()
-        if (!webCurrent()) throw IOException("Cookie changed")
-        value
-    }
-
-    // 刷新和条件登出在拦截器线程提交，检查版本与写入之间不允许换连接。
-    override fun applyTokenRefresh(
-        expected: SessionSnapshot, accessToken: String, refreshToken: String, expiresIn: Int,
-    ) = synchronized(lock) {
-        connected() && expected.generation == owner &&
-            delegate.applyTokenRefresh(expected, accessToken, refreshToken, expiresIn)
-    }
-
-    override fun logoutIfCurrent(expected: SessionSnapshot) = synchronized(lock) {
-        connected() && expected.generation == owner && delegate.logoutIfCurrent(expected)
-    }
-}
 
 internal fun DesktopOAuthFailure.signInProblem(): SignInProblem = when (problem) {
     DesktopOAuthFailure.Problem.INVALID_CALLBACK -> SignInProblem.CALLBACK
@@ -106,7 +76,7 @@ class DesktopNetwork internal constructor(
     private var webVersion = 0L
     private var fanboxVersion = 0L
     private var network = PixivNetwork()
-    private val changes = MutableStateFlow(buildConnection(0L))
+    private val changes = MutableStateFlow(buildConnection(SessionVersion(accountGeneration())))
     val connection = changes.asStateFlow()
     @Volatile var sources = DesktopSources(changes.value)
         private set
@@ -123,25 +93,24 @@ class DesktopNetwork internal constructor(
         connectionVersion = sources.connection.version, webVersion = webVersion, fanboxVersion = fanboxVersion,
     )
 
-    private fun buildConnection(revision: Long): DesktopConnection {
+    private fun buildConnection(revision: SessionVersion): DesktopConnection {
         val snapshot = session.snapshot()
         val web = webVersion
         val lifetime = RequestLifetime()
-        val connected = { lifetime.active && sources.connection.version == revision }
-        val owner = PinnedSession(session, snapshot.generation, this, connected) { webVersion == web }
+        val connected = { lifetime.active && sources.connection.revision == revision }
+        val owner = PinnedSession(session, revision, this, connected) { webVersion == web }
         val clients = buildClients(owner, network) {
             synchronized(this) {
                 if (changes.value.generation != accountGeneration()) publish()
             }
         }
-        val generation = snapshot.generation
-        return DesktopConnection(generation, revision, snapshot.account?.user?.id ?: 0,
-            session.isPremium, clients, network, store, lifetime, connected) { accountGeneration() == generation }
+        return DesktopConnection(revision, snapshot.account?.user?.id ?: 0,
+            session.isPremium, clients, network, store, lifetime, connected) { accountGeneration() == revision.generation }
     }
 
     @Synchronized private fun publish() {
         val old = changes.value
-        val next = buildConnection(old.version + 1)
+        val next = buildConnection(old.revision.reconnect(accountGeneration()))
         // 先原子切换请求和队列看到的版本，再通知观察者和取消旧连接。
         if (old.generation == next.generation) sources.connection = next
         else sources = DesktopSources(next)
@@ -331,8 +300,7 @@ class DesktopSources internal constructor(initial: DesktopConnection) {
 }
 
 class DesktopConnection internal constructor(
-    val generation: Long,
-    val version: Long,
+    internal val revision: SessionVersion,
     val uid: Long,
     val premium: Boolean,
     internal val clients: PixivClientBundle,
@@ -342,6 +310,8 @@ class DesktopConnection internal constructor(
     private val connected: () -> Boolean,
     internal val currentAccount: () -> Boolean,
 ) : AutoCloseable {
+    val generation get() = revision.generation
+    val version get() = revision.connection
     internal val oauth = DesktopOAuth(clients.oauthClient)
     private val translator = lazy { DesktopTranslations(uid, store, network, ::isCurrent) }
     internal val translations by translator

@@ -15,6 +15,8 @@ import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.RequestBody
+import okio.BufferedSink
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -49,7 +51,7 @@ object PixivClient {
         onInvalidRefreshToken: () -> Unit,
         oauthFactory: (OkHttpClient.Builder) -> PixivOAuthClient,
     ): PixivClientBundle {
-        val oauthClient = oauthFactory(network.configure(baseClient()))
+        val oauthClient = oauthFactory(network.configure(baseClient()).retryOnConnectionFailure(false))
         val refresher = AuthRefresher(
             oauthClient = oauthClient,
             session = session,
@@ -77,7 +79,7 @@ object PixivClient {
         return PixivClientBundle(
             appApi = retrofit(PixivConstants.APP_API_HOST, Call.Factory { request ->
                 // 请求可能在 Dispatcher 队列里跨过一次账号切换，入队时就固定会话。
-                appOkHttp.newCall(request.withEnqueueSession(session))
+                appOkHttp.newCall(request.withEnqueueSession(session).onceForWrite())
             }).create(AppApi::class.java),
             webApi = buildWebApi(network, debug, session::cookie),
             oauthClient = oauthClient,
@@ -92,7 +94,9 @@ object PixivClient {
             .addInterceptor(WebHeaderInterceptor(cookie))
             .apply { if (debug) addLogging() }
             .build()
-        return retrofit(PixivConstants.WEB_API_HOST, client).create(PixivWebApi::class.java)
+        return retrofit(PixivConstants.WEB_API_HOST, Call.Factory {
+            client.newCall(it.onceForWrite())
+        }).create(PixivWebApi::class.java)
     }
 
     private fun baseClient(): OkHttpClient.Builder = OkHttpClient.Builder()
@@ -114,6 +118,19 @@ object PixivClient {
             level = HttpLoggingInterceptor.Level.BODY
         })
     }
+}
+
+// POST 表单默认可重复发送，需同时关闭 OkHttp 对已发送请求体的透明重试。
+internal fun Request.onceForWrite(): Request {
+    val source = body ?: return this
+    if (source.isOneShot()) return this
+    val once = object : RequestBody() {
+        override fun contentType() = source.contentType()
+        override fun contentLength() = source.contentLength()
+        override fun isOneShot() = true
+        override fun writeTo(sink: BufferedSink) = source.writeTo(sink)
+    }
+    return newBuilder().method(method, once).build()
 }
 
 internal fun Request.withEnqueueSession(session: SessionManager): Request =

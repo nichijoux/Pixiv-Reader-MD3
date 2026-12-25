@@ -138,11 +138,12 @@ class SessionRepository @Inject constructor(
         }
     }
 
-    fun switchAccount(uid: Long) {
+    fun switchAccount(uid: Long) = synchronized(repository) {
         if (session.switchAccount(uid)) publishAccount()
     }
 
     private fun publishAccount() {
+        repository.accountChanged()
         cancelLogin()
         val previous = _activeUid.value
         if (previous > 0L && previous != session.loggedInUid) {
@@ -157,9 +158,10 @@ class SessionRepository @Inject constructor(
     }
 
     /** 主动登出：清会话、WebView Cookie 与会话派生缓存。 */
-    fun logout() {
+    fun logout() = synchronized(repository) {
         val loggedOutUid = _activeUid.value
-        pixivApi.session.logout()
+        session.logout()
+        repository.accountChanged()
         _activeUid.value = 0L
         clearSessionState()
         if (loggedOutUid > 0L) {

@@ -37,10 +37,11 @@ class PixivApi(
             network: PixivNetwork = PixivNetwork(),
             config: PixivOAuthConfig = PixivOAuthConfig.PIXIV_ANDROID,
             debug: Boolean = false,
+            requestSession: SessionManager = session,
             onInvalidRefreshToken: () -> Unit = {},
         ): PixivApi {
             val bundle = PixivClient.build(
-                session = session,
+                session = requestSession,
                 config = config,
                 verifierStore = verifierStore,
                 network = network,

@@ -7,6 +7,7 @@ import com.pixiv.api.auth.SimpleSessionManager
 import com.pixiv.api.model.AccountResponse
 import com.pixiv.api.model.User
 import java.io.IOException
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -18,6 +19,73 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class TokenInterceptorSessionTest {
+    @Test fun formBytesHeadersAndLengthSurviveOneShotGuard() {
+        val form = FormBody.Builder().add("key", "样例 & +").build()
+        val post = Request.Builder().url("https://example.com/test").post(form).build().onceForWrite()
+        val once = requireNotNull(post.body)
+        assertEquals(true, once.isOneShot())
+        assertSame(post, post.onceForWrite())
+        assertEquals(form.contentType(), once.contentType())
+        assertEquals(form.contentLength(), once.contentLength())
+        val expected = okio.Buffer().apply { form.writeTo(this) }
+        assertEquals(expected, okio.Buffer().apply { once.writeTo(this) })
+    }
+
+    @Test fun writesAreNotReplayedWhenAConcurrentRefreshSucceeds() {
+        val session = session()
+        val attempts = mutableListOf<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor(HeaderInterceptor(session))
+            .addInterceptor(TokenInterceptor(session, AuthRefresher(session) { error("already refreshed") }))
+            .addInterceptor { chain ->
+                val request = chain.request()
+                attempts += request.method
+                if (attempts.size == 1) {
+                    session.applyTokenRefresh(session.snapshot(), "renewed", "rotated", 3600)
+                }
+                response(request, "Error occurred at the OAuth process")
+            }
+            .build()
+        val request = Request.Builder().url("https://example.com/test")
+            .post(FormBody.Builder().add("id", "1").build()).build()
+        client.newCall(request).execute().use { assertEquals(400, it.code) }
+        assertEquals(listOf("POST"), attempts)
+        assertEquals("renewed", session.accessToken())
+    }
+
+    @Test fun getMayUseANewBearerFromTheSameLoginOnce() {
+        val session = session()
+        val attempts = mutableListOf<String?>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor(HeaderInterceptor(session))
+            .addInterceptor(TokenInterceptor(session, AuthRefresher(session) { error("already refreshed") }))
+            .addInterceptor { chain ->
+                val request = chain.request()
+                attempts += request.header("authorization")
+                if (attempts.size == 1) {
+                    session.applyTokenRefresh(session.snapshot(), "renewed", "rotated", 3600)
+                }
+                response(request, "Error occurred at the OAuth process")
+            }
+            .build()
+        client.newCall(Request.Builder().url("https://example.com/test").build())
+            .execute().use { assertEquals(400, it.code) }
+        assertEquals(listOf("Bearer a", "Bearer renewed"), attempts)
+    }
+
+    @Test(expected = IOException::class)
+    fun lateSuccessfulBodyCannotReachTheNextLogin() {
+        val session = session()
+        val client = OkHttpClient.Builder()
+            .addInterceptor(HeaderInterceptor(session))
+            .addInterceptor { chain ->
+                session.saveSession(requireNotNull(session.currentUser))
+                response(chain.request(), "old profile").newBuilder().code(200).build()
+            }
+            .build()
+        client.newCall(Request.Builder().url("https://example.com/test").build()).execute().close()
+    }
+
     @Test(expected = IOException::class)
     fun queuedRequestCannotUseNewCredentials() {
         val session = session()
