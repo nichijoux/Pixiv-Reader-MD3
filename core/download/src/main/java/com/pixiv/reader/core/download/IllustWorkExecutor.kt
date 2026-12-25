@@ -56,10 +56,8 @@ class IllustWorkExecutor @Inject constructor(
             downloadEntryDao.get("illust", resolved.id)?.status == DownloadEntryEntity.STATUS_DONE
 
         val single = pageIndex >= 0
-        val targetTotal = if (single) pages.size else maxOf(expectedPageCount, resolved.page_count, pages.size)
-        require(!single || pageIndex in pages.indices)
-        require(pages.size >= targetTotal) { "incomplete illust pages: ${pages.size}/$targetTotal" }
-        val indices = if (single) pageIndex..pageIndex else pages.indices
+        val targetTotal = pages.size
+        val indices = downloadPages(pages.size, maxOf(expectedPageCount, resolved.page_count), pageIndex.takeIf { single })
         claims.withClaim(ArtifactKey.illustFiles(resolved.id), waitForRelease = true) {
             for (index in indices) {
                 ensureDownloadActive()

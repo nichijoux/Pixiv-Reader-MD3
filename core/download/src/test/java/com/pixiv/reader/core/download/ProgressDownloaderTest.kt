@@ -34,6 +34,58 @@ import com.pixiv.reader.testing.DownloadSamples
 import org.junit.rules.TemporaryFolder
 
 class ProgressDownloaderTest {
+    @Test fun newConnectionKeepsThePrefixAndRejectsBytesFromTheOldRead() = runBlocking {
+        var connection = Any()
+        val calls = mutableListOf<String?>()
+        val oldBody = object : Source {
+            var first = true
+            override fun read(sink: Buffer, byteCount: Long): Long {
+                if (first) {
+                    first = false
+                    sink.writeUtf8("abc")
+                } else {
+                    connection = Any()
+                    sink.writeUtf8("old")
+                }
+                return 3L
+            }
+            override fun timeout() = Timeout.NONE
+            override fun close() = Unit
+        }.buffer()
+        val downloads = ProgressDownloader(temporary.root, Call.Factory { request ->
+            calls += request.header("Range")
+            TestCall(request) {
+                if (calls.size == 1) {
+                    Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body(body(oldBody, 6)).build()
+                } else response(request, 206, "def".toByteArray(), "bytes 3-5/6")
+            }
+        }, { connection })
+        val file = downloads.download(DownloadSamples.url, NAME).getOrThrow()
+        assertEquals("abcdef", file.readText())
+        assertEquals(listOf(null, "bytes=3-"), calls)
+    }
+
+    @Test fun excessByteAfterTheLastChunkDoesNotLeaveACompleteLookingCheckpoint() = runBlocking {
+        val file = partial(3)
+        val downloads = downloader({ request ->
+            response(request, 206, ByteArray(8193), "bytes 3-8194/8195", contentLength = -1L)
+        })
+        assertTrue(downloads.download(URL, NAME).exceptionOrNull() is EOFException)
+        assertArrayEquals(byteArrayOf(1, 1, 1), file.readBytes())
+    }
+
+    @Test fun rejectedFallbackDoesNotDestroyTheLastValidPrefix() = runBlocking {
+        val file = partial(3)
+        val downloads = downloader(
+            { request -> response(request, 416, byteArrayOf(), "bytes */8") },
+            { request -> response(request, 503, byteArrayOf()) },
+        )
+        val result = downloads.download(URL, NAME)
+        assertEquals(503, (result.exceptionOrNull() as HttpDownloadException).code)
+        assertArrayEquals(byteArrayOf(1, 1, 1), file.readBytes())
+    }
+
     @Test fun sharedInterruptedWriteNeverReturnsSuccess() = runBlocking {
         val data = DownloadSamples.interrupted
         val downloads = downloader({ request -> response(request, 200, data) })
@@ -49,18 +101,22 @@ class ProgressDownloaderTest {
     @Test fun sharedOfflineTransfersUseTheRequestedOffsetOrReplaceIt() = runBlocking {
         for (sample in DownloadSamples.transfers) {
             val file = File(temporary.root, NAME).apply { writeText("abc") }
+            var requests = 0
             val downloads = downloader(
                 { req ->
+                    requests++
                     assertEquals("bytes=3-", req.header("Range"))
                     response(req, sample.code, sample.body.toByteArray(), sample.range)
                 },
                 { req ->
+                    requests++
                     assertEquals(null, req.header("Range"))
                     response(req, 200, "fresh".toByteArray())
                 },
             )
             assertEquals(sample.expected, downloads.download(DownloadSamples.url, NAME).getOrThrow().readText())
             assertEquals(sample.expected, file.readText())
+            assertEquals(if (sample.expected == "fresh") 2 else 1, requests)
         }
     }
 

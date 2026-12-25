@@ -118,13 +118,13 @@ class DownloadRateLimiter internal constructor(
                 else -> throwable.cause?.let { if (it !== throwable) extractRetryAfterMs(it, nowMs) else null }
             }
 
-        fun isRateLimitCode(code: Int?): Boolean = code == 429 || code == 503
+        fun isRateLimitCode(code: Int?): Boolean = transferFailure(code) == TransferFailure.RATE_LIMIT
 
         /** 仅 App API 的 401/403 视为鉴权失效；CDN 403 属单作品防盗链/删除错误，不暂停整批。 */
         fun isAppAuthFailure(code: Int?, source: RateLimitSource): Boolean =
             source == RateLimitSource.APP_API && (code == 401 || code == 403)
 
         fun isPermanentClientError(code: Int?, source: RateLimitSource): Boolean =
-            code == 404 || code == 410 || (source == RateLimitSource.IMAGE_CDN && code == 403)
+            transferFailure(code, image = source == RateLimitSource.IMAGE_CDN) == TransferFailure.PERMANENT
     }
 }

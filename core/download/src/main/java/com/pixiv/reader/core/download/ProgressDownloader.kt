@@ -1,8 +1,7 @@
 package com.pixiv.reader.core.download
 
-import com.pixiv.reader.core.network.download.executeCancellable
-
 import android.content.Context
+import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.EOFException
@@ -28,12 +27,13 @@ import okhttp3.Response
 class ProgressDownloader internal constructor(
     private val downloadDir: File,
     private val calls: Call.Factory,
+    private val connection: () -> Any = { calls },
 ) {
     @Inject
     constructor(
         @ApplicationContext context: Context,
         pixivRepository: PixivRepository,
-    ) : this(File(context.filesDir, "Downloads"), pixivRepository.imageCalls)
+    ) : this(File(context.filesDir, "Downloads"), pixivRepository.imageCalls, { pixivRepository.imageClient })
 
     suspend fun download(
         url: String,
@@ -42,55 +42,42 @@ class ProgressDownloader internal constructor(
     ): Result<File> = withContext(Dispatchers.IO) {
         try {
             val file = File(downloadDir, name).apply { parentFile?.mkdirs() }
-            val existing = if (file.exists()) file.length() else 0L
-            var needsFullRetry = false
-            val request = Request.Builder().url(url).apply {
-                if (existing > 0L) header("Range", "bytes=$existing-")
-            }.build()
-            calls.newCall(request).executeCancellable { resp ->
-                when (resp.code) {
-                    HTTP_PARTIAL -> {
-                        val range = parsePartialContentRange(resp.header("Content-Range"))
-                        if (range == null || range.start != existing || range.total == null) {
-                            // 无法确认完整范围时回退全量下载，不把分段结束误认为文件结束。
-                            file.delete()
-                            needsFullRetry = true
-                        } else {
-                            writeBody(
-                                resp, file, append = true, startOffset = existing, total = range.total,
-                                expectedBytes = range.end - range.start + 1L, onProgress = onProgress,
-                            )
+            var fullRetry = false
+            while (true) {
+                ensureDownloadActive()
+                val version = connection()
+                val existing = if (fullRetry) 0L else file.length()
+                val request = Request.Builder().url(url).apply {
+                    if (existing > 0L) header("Range", "bytes=$existing-")
+                }.build()
+                try {
+                    val finished = calls.newCall(request).executeCancellable { resp ->
+                        ensureDownloadActive()
+                        if (version !== connection()) return@executeCancellable false
+                        val plan = transferPlan(resp.code, existing, resp.header("Content-Range"), resp.body.contentLength())
+                        when {
+                            fullRetry && resp.code != 200 -> throw resp.failure()
+                            plan is TransferPlan.Reject -> {
+                                if (resp.code == 206) throw EOFException("Inconsistent Content-Length")
+                                throw resp.failure()
+                            }
+                            plan == TransferPlan.Restart -> false
+                            plan == TransferPlan.Reuse -> file.isFile && file.length() == existing
+                            plan is TransferPlan.Body -> {
+                                writeBody(resp, file, plan, version, onProgress)
+                                true
+                            }
+                            else -> error("Unknown transfer plan")
                         }
                     }
-                    HTTP_OK -> {
-                        writeBody(resp, file, append = false, startOffset = 0L, total = resp.body.contentLength(), onProgress = onProgress)
-                    }
-                    HTTP_RANGE_NOT_SATISFIABLE -> {
-                        val expectedTotal = parseUnsatisfiedTotalLength(resp.header("Content-Range"))
-                        if (expectedTotal == null || existing != expectedTotal) {
-                            file.delete()
-                            needsFullRetry = true
-                        }
-                    }
-                    else -> throw HttpDownloadException(
-                        code = resp.code,
-                        retryAfterMs = parseRetryAfterHeaderMs(resp.header("Retry-After")),
-                        source = RateLimitSource.IMAGE_CDN,
-                    )
-                }
-            }
-            if (needsFullRetry) {
-                currentCoroutineContext().ensureActive()
-                val freshReq = Request.Builder().url(url).build()
-                calls.newCall(freshReq).executeCancellable { resp ->
-                    if (resp.code != HTTP_OK) {
-                        throw HttpDownloadException(
-                            code = resp.code,
-                            retryAfterMs = parseRetryAfterHeaderMs(resp.header("Retry-After")),
-                            source = RateLimitSource.IMAGE_CDN,
-                        )
-                    }
-                    writeBody(resp, file, append = false, startOffset = 0L, total = resp.body.contentLength(), onProgress = onProgress)
+                    ensureDownloadActive()
+                    if (version !== connection()) continue
+                    if (finished) break
+                    if (fullRetry) throw EOFException("Invalid full download")
+                    fullRetry = true
+                } catch (error: Exception) {
+                    ensureDownloadActive()
+                    if (version === connection() || error is CancellationException) throw error
                 }
             }
             Result.success(file)
@@ -103,32 +90,44 @@ class ProgressDownloader internal constructor(
         }
     }
 
+    private fun Response.failure() = HttpDownloadException(
+        code = code,
+        retryAfterMs = parseRetryAfterHeaderMs(header("Retry-After")),
+        source = RateLimitSource.IMAGE_CDN,
+    )
+
     private suspend fun writeBody(
         resp: Response,
         file: File,
-        append: Boolean,
-        startOffset: Long,
-        total: Long,
-        expectedBytes: Long = if (total >= 0L) total - startOffset else -1L,
+        plan: TransferPlan.Body,
+        version: Any,
         onProgress: suspend (done: Long, total: Long) -> Unit,
     ) {
         val body = resp.body
         body.source().use { source ->
-            FileOutputStream(file, append).use { output ->
+            if (plan.partial && file.length() != plan.start) throw EOFException("Checkpoint changed")
+            FileOutputStream(file, plan.partial).use { output ->
                 val buffer = okio.Buffer()
-                var done = startOffset
+                var received = 0L
                 while (true) {
-                    currentCoroutineContext().ensureActive()
+                    ensureDownloadActive()
                     val read = source.read(buffer, CHUNK_SIZE)
+                    ensureDownloadActive()
+                    if (version !== connection()) throw EOFException("Connection changed")
                     if (read == -1L) break
+                    if (!plan.fits(received, read)) throw EOFException("Excess download bytes")
+                    // 确认最后一块没有越界后才写入，避免下次 416 误认坏断点为完整文件。
+                    if (received + read == plan.expected) {
+                        if (!source.exhausted()) throw EOFException("Excess download bytes")
+                        ensureDownloadActive()
+                        if (version !== connection()) throw EOFException("Connection changed")
+                    }
                     output.write(buffer.readByteArray())
-                    done += read
-                    onProgress(done, total)
+                    received += read
+                    onProgress(plan.start + received, plan.total)
                 }
-                if ((expectedBytes >= 0L && done - startOffset != expectedBytes) ||
-                    (total >= 0L && done != total)
-                ) {
-                    throw EOFException("Incomplete download: $done / $total bytes")
+                if (!plan.complete(received) || file.length() != plan.start + received) {
+                    throw EOFException("Incomplete download: ${plan.start + received} / ${plan.total} bytes")
                 }
             }
         }
@@ -136,8 +135,5 @@ class ProgressDownloader internal constructor(
 
     private companion object {
         const val CHUNK_SIZE = 8192L
-        const val HTTP_PARTIAL = 206
-        const val HTTP_OK = 200
-        const val HTTP_RANGE_NOT_SATISFIABLE = 416
     }
 }

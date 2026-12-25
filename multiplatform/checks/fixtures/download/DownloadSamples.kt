@@ -27,6 +27,8 @@ object DownloadSamples {
         Response(206, "bytes 3-5/6", "def", "abcdef"),
         Response(206, "bytes 2-5/6", "cdef", "fresh"),
         Response(416, "bytes */7", "", "fresh"),
+        Response(416, "bytes */3", "", "abc"),
+        Response(416, "bytes 0-2/3", "", "fresh"),
     )
 
     val authorWorks = listOf(0L, 11L, 12L, 13L, 13L, 14L, 15L)

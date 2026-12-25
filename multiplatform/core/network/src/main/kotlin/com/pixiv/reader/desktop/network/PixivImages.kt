@@ -1,5 +1,7 @@
 package com.pixiv.reader.desktop.network
 
+import com.pixiv.reader.core.download.TransferPlan
+import com.pixiv.reader.core.download.transferPlan
 import com.pixiv.reader.shared.MediaSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -14,7 +16,6 @@ import okhttp3.Response
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
-private val rangeHeader = Regex("""bytes (\d+)-(\d+)/(\d+)""")
 private class InvalidRange : IOException("Invalid range")
 
 internal class PixivImages(
@@ -70,20 +71,17 @@ internal class PixivImages(
             override fun onResponse(call: Call, response: Response) {
                 try {
                     response.use {
-                        if (it.code == 416) throw InvalidRange()
-                        if (!it.isSuccessful) throw IOException("Image HTTP ${it.code}")
-                        val partial = it.code == 206
-                        val length = it.body.contentLength()
-                        val total = if (partial) {
-                            val range = rangeHeader.matchEntire(it.header("Content-Range").orEmpty())?.groupValues
-                                ?: throw InvalidRange()
-                            val start = range[1].toLongOrNull() ?: throw InvalidRange()
-                            val end = range[2].toLongOrNull() ?: throw InvalidRange()
-                            val size = range[3].toLongOrNull() ?: throw InvalidRange()
-                            if (start != offset || start > end || end != size - 1 ||
-                                length >= 0 && length != size - start) throw InvalidRange()
-                            size
-                        } else length
+                        if (!current() || call.isCanceled()) throw IOException("Cancelled")
+                        val plan = transferPlan(it.code, offset, it.header("Content-Range"), it.body.contentLength())
+                        when (plan) {
+                            TransferPlan.Restart -> throw InvalidRange()
+                            TransferPlan.Reuse -> {
+                                write(byteArrayOf(), 0, offset, true)
+                                return@use
+                            }
+                            is TransferPlan.Reject -> throw IOException("Image HTTP ${it.code}: ${plan.cause}")
+                            is TransferPlan.Body -> if (!plan.finalSegment) throw InvalidRange()
+                        }
                         val buffer = ByteArray(64 * 1024)
                         var received = 0L
                         val source = it.body.byteStream()
@@ -93,10 +91,15 @@ internal class PixivImages(
                             // 阻塞读取期间可能已切换连接，旧数据不能追加到续传文件。
                             if (!current() || call.isCanceled()) throw IOException("Cancelled")
                             if (count < 0) break
-                            write(buffer, count, total, partial)
+                            if (!plan.fits(received, count.toLong())) throw IOException("Excess image bytes")
+                            if (received + count == plan.expected) {
+                                if (source.read() != -1) throw IOException("Excess image bytes")
+                                if (!current() || call.isCanceled()) throw IOException("Cancelled")
+                            }
+                            write(buffer, count, plan.total, plan.partial)
                             received += count
                         }
-                        if (received == 0L || total >= 0 && received + (if (partial) offset else 0L) != total) {
+                        if (!plan.complete(received)) {
                             throw IOException("Incomplete image")
                         }
                     }

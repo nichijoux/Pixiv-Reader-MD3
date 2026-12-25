@@ -4,6 +4,7 @@ import com.pixiv.reader.core.common.download.mayEnqueue
 import com.pixiv.reader.core.common.download.ownsDownload
 import com.pixiv.reader.core.common.format.*
 import com.pixiv.reader.core.database.entity.DownloadStatus
+import com.pixiv.reader.core.download.downloadPages
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.BatchItemResult
 import com.pixiv.reader.core.common.model.UserBatchOptions
@@ -314,16 +315,18 @@ class DesktopQueue(
         } else if (format == "original") {
             val item = if (work.originals.size >= work.pageCount) work else catalog.detail(work)
             val urls = item.originals.ifEmpty { item.pages }
-            require(urls.isNotEmpty() && urls.size >= item.pageCount)
-            val indexes = key.scope.toIntOrNull()?.let { listOf(it) } ?: urls.indices.toList()
+            require(item.id == key.id && item.isImage)
+            val pageIndex = key.scope.takeIf(String::isNotEmpty)?.toInt()
+            val indexes = downloadPages(urls.size, maxOf(work.pageCount, item.pageCount), pageIndex)
+            val count = indexes.last - indexes.first + 1
             for ((i, page) in indexes.withIndex()) {
                 if (row.files.getOrNull(i)?.let { Files.isRegularFile(Path.of(it)) } == true) continue
                 val filename = renderIllustFileName(prefs.fileTemplate.ifBlank { IllustFileNameTemplate.DEFAULT },
                     item.title, item.creator.name, item.creator.id, item.id, page, urls.size, item.date,
                     item.favorites, inferImageExtension(urls[page]))
                 val file = staging.part("image-$page.part")
-                transfer(urls[page], file, row, i, indexes.size, checkConnection)
-                saved(file, filename, (i + 1f) / indexes.size)
+                transfer(urls[page], file, row, i, count, checkConnection)
+                saved(file, filename, (i + 1f) / count)
             }
         } else {
             require(work.kind == Kind.UGOIRA && format in setOf("zip", "gif", "mp4"))
@@ -346,11 +349,23 @@ class DesktopQueue(
         require(!Files.isSymbolicLink(part))
         val offset = if (Files.isRegularFile(part)) Files.size(part) else 0L
         var stream: BufferedOutputStream? = null
+        var start = 0L
+        var expected = -1L
+        var received = 0L
         try {
-            var received = 0L
             var reported = -1f
             media.stream(url, offset) { bytes, size, total, partial ->
                 checkConnection()
+                require(size in 0..bytes.size)
+                if (stream == null) {
+                    start = if (partial) offset else 0L
+                    expected = total
+                    if (partial && offset > 0L) check(Files.size(part) == offset)
+                } else {
+                    check(total == expected && start == if (partial) offset else 0L)
+                }
+                check(size > 0 || (partial && received == 0L && start > 0L && start == total))
+                check(total < 0L || (total >= start && size <= total - start - received))
                 val target = stream ?: Files.newOutputStream(part,
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS,
                     if (partial) StandardOpenOption.APPEND else StandardOpenOption.TRUNCATE_EXISTING,
@@ -358,7 +373,7 @@ class DesktopQueue(
                 target.write(bytes, 0, size)
                 received += size
                 if (total > 0) {
-                    val done = received + if (partial) offset else 0
+                    val done = received + start
                     val progress = ((index + done.toFloat() / total) / count).coerceIn(0f, 1f)
                     if (progress - reported >= 0.01f) {
                         reported = progress
@@ -369,7 +384,9 @@ class DesktopQueue(
         } finally {
             stream?.close()
         }
-        check(stream != null && Files.size(part) > 0)
+        checkConnection()
+        val length = start + received
+        check(stream != null && length > 0 && Files.size(part) == length && (expected < 0 || length == expected))
     }
 
     override fun close() = root.cancel()

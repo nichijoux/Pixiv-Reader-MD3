@@ -176,6 +176,52 @@ class DownloadQueueTest {
         client.close()
     }
 
+    @Test fun shortBodyAndInterruptedFinalWriteStayPrivateUntilTheRangeIsConfirmed() = runBlocking {
+        val root = folder.root.toPath()
+        val output = root.resolve("out")
+        val client = DesktopNetwork(root) {}.connection.value
+        val offsets = mutableListOf<Long>()
+        val media = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int) = error("Streaming only")
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) {
+                offsets += offset
+                when (offsets.size) {
+                    1 -> write("abc".toByteArray(), 3, 6, false)
+                    2 -> {
+                        write("def".toByteArray(), 3, 6, true)
+                        throw java.io.IOException("Interrupted before publishing")
+                    }
+                    else -> write(byteArrayOf(), 0, 6, true)
+                }
+            }
+        }
+        try {
+            DesktopLibrary(root, 452).use { db ->
+                db.save(Preferences(authorFolders = false))
+                val jobs = DesktopQueue(db.owner, db, db, client.catalog, client.books, media, output) { true }
+                try {
+                    jobs.start()
+                    jobs.enqueue(work, "original")
+                    for (prefix in listOf("abc", "abcdef")) {
+                        val failed = withTimeout(5_000) { jobs.entries.first { it.single().state == "failed" }.single() }
+                        assertTrue(failed.files.isEmpty())
+                        assertEquals(0L, Files.list(output).use { it.filter(Files::isRegularFile).count() })
+                        assertEquals(prefix, Files.readString(Path.of(failed.staging).resolve("image-0.part")))
+                        jobs.retry(failed.key)
+                    }
+                    val done = withTimeout(5_000) { jobs.entries.first { it.single().state == "done" }.single() }
+                    assertEquals(listOf(0L, 3L, 6L), offsets)
+                    assertEquals("abcdef", Files.readString(Path.of(done.files.single())))
+                    assertEquals(1L, Files.list(output).use { it.count() })
+                } finally {
+                    jobs.stop()
+                }
+            }
+        } finally {
+            client.close()
+        }
+    }
+
     @Test fun restartUsesRangeAndNeverOverwritesExistingFile() = runBlocking {
         val root = folder.root.toPath()
         val owner = 123L

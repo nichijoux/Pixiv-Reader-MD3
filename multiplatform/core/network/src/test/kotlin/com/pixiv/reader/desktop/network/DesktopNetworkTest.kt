@@ -54,6 +54,31 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class DesktopNetworkTest {
+    @Test fun declaredRangesAndBodySizesMustBothAgree() = runBlocking {
+        for ((code, length, range) in listOf(
+            Triple(200, 7L, null), Triple(206, 7L, "bytes 3-8/9"), Triple(206, -1L, "bytes 3-4/5"),
+        )) {
+            val requests = mutableListOf<String?>()
+            val body = object : okhttp3.ResponseBody() {
+                override fun contentType() = null
+                override fun contentLength() = length
+                override fun source() = okio.Buffer().writeUtf8("abc")
+            }
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                requests.add(chain.request().header("Range"))
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("offline")
+                    .apply { if (range != null) header("Content-Range", range) }.code(code).body(body).build()
+            }.build()
+            var received = 0
+            val failed = runCatching {
+                PixivImages(client) { true }.stream(DownloadSamples.url, 3) { _, size, _, _ -> received += size }
+            }
+            assertTrue(failed.exceptionOrNull() is IOException)
+            assertEquals(if (code == 200) 3 else 0, received)
+            assertEquals(listOf("bytes=3-"), requests)
+        }
+    }
+
     @Test fun sharedInterruptedWriteNeverReturnsSuccess() = runBlocking {
         val data = DownloadSamples.interrupted
         val client = OkHttpClient.Builder().addInterceptor { chain ->
@@ -91,6 +116,7 @@ class DesktopNetworkTest {
             }
             assertEquals("bytes=3-", calls.first())
             if (sample.expected == "fresh") assertEquals(listOf("bytes=3-", null), calls)
+            else assertEquals(1, calls.size)
             assertEquals(sample.expected, bytes.toString())
         }
     }
