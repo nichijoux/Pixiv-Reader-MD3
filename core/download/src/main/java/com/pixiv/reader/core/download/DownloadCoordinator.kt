@@ -1,8 +1,6 @@
 package com.pixiv.reader.core.download
 
 import android.content.Context
-import android.net.Uri
-import android.provider.DocumentsContract
 import android.util.Log
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
@@ -17,7 +15,6 @@ import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import java.io.FileNotFoundException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -142,26 +139,23 @@ class DownloadCoordinator @Inject constructor(
                 if (latest()?.canCancelFromNotification() != true) return@serialized DownloadDeleteResult.BUSY
                 cancel()
             }
-            val outcome = claims.withClaim(key, waitForRelease = !deleteFiles) {
-                val current = latest() ?: return@withClaim DownloadDeleteResult.DELETED
-                if (current.activeBatchId != null) return@withClaim DownloadDeleteResult.BUSY
+            suspend fun removeClaimed(): DownloadDeleteResult {
+                val current = latest() ?: return DownloadDeleteResult.DELETED
+                if (current.activeBatchId != null) return DownloadDeleteResult.BUSY
                 if (deleteFiles) {
-                    if (current.copy(progress = entry.progress) != entry) return@withClaim DownloadDeleteResult.BUSY
+                    if (current.copy(progress = entry.progress) != entry) return DownloadDeleteResult.BUSY
                 } else {
-                    if (!current.canCancelFromNotification()) return@withClaim DownloadDeleteResult.BUSY
+                    if (!current.canCancelFromNotification()) return DownloadDeleteResult.BUSY
                     if (current.hasPublishedNovel) {
                         dao.upsert(current.copy(status = DownloadEntryEntity.STATUS_DONE, progress = 100))
-                        return@withClaim DownloadDeleteResult.DELETED
+                        return DownloadDeleteResult.DELETED
                     }
                 }
                 val shared = deleteFiles && current.targetType == "illust" &&
                     dao.fileRefs(current.targetType, current.targetId).any { it.scopeKey != current.scopeKey }
-                removeDownloadRecord(
+                return removeDownloadRecord(
                     path = if (deleteFiles && !shared) current.deletionPath(context.filesDir) else null,
-                    deleteFile = { path ->
-                        if (path.startsWith("content://")) deleteContent(Uri.parse(path))
-                        else deletePrivateArtifact(context.filesDir, current, File(path))
-                    },
+                    deleteFile = { path -> deletePrivateArtifact(context.filesDir, current, File(path)) },
                     deleteCheckpoint = {
                         !deleteFiles || current.targetType != "novel" ||
                             clearNovelCheckpoint(context.filesDir, current.targetId, current.format, current.scopeKey)
@@ -172,6 +166,16 @@ class DownloadCoordinator @Inject constructor(
                     },
                 )
             }
+            val outcome = if (deleteFiles) {
+                val keys = when (entry.targetType) {
+                    "illust" -> listOf(key, ArtifactKey.illustFiles(entry.targetId))
+                    "ugoira" -> listOf(key, ArtifactKey.ugoiraFramesLock(entry.targetId))
+                    else -> listOf(key)
+                }
+                claims.withClaims(keys, ::removeClaimed)
+            } else {
+                claims.withClaim(key, waitForRelease = true, block = ::removeClaimed)
+            }
             (outcome as? ClaimOutcome.Acquired)?.value ?: DownloadDeleteResult.BUSY
         } catch (e: CancellationException) {
             throw e
@@ -180,26 +184,6 @@ class DownloadCoordinator @Inject constructor(
         } catch (e: Exception) {
             Log.w("DownloadCoordinator", "取消或删除失败 key=$key", e)
             DownloadDeleteResult.FAILED
-        }
-    }
-
-    private fun deleteContent(uri: Uri): Boolean {
-        val resolver = context.contentResolver
-        val deleted = try {
-            if (DocumentsContract.isTreeUri(uri) || DocumentsContract.isDocumentUri(context, uri)) {
-                DocumentsContract.deleteDocument(resolver, uri)
-            } else {
-                resolver.delete(uri, null, null) > 0
-            }
-        } catch (_: FileNotFoundException) {
-            false
-        }
-        if (deleted) return true
-        // 删除失败也可能是文件已被外部移除，空游标表示查无记录，null 表示无法确认。
-        return try {
-            resolver.query(uri, null, null, null, null)?.use { it.count == 0 } == true
-        } catch (_: FileNotFoundException) {
-            true
         }
     }
 }

@@ -65,9 +65,25 @@ internal fun checkpointPath(filesDir: File, id: Long, format: String, scope: Str
 fun novelCheckpointDirectory(filesDir: File, id: Long, format: String, scope: String): File =
     requireNotNull(checkpointPath(filesDir, id, format, scope)).also { require(it.inside(filesDir)) }
 
-internal fun DownloadEntryEntity.deletionPath(filesDir: File): String? =
-    localPath?.takeIf { it.isNotBlank() }
-        ?: if (targetType == "illust" && targetId > 0) File(filesDir, "Downloads/pixiv_$targetId").path else null
+// 历史行仅拥有本应用的缓存。小说、相册和用户授权目录中的导出不随行删除。
+internal fun DownloadEntryEntity.deletionPath(filesDir: File): String? {
+    if (targetId <= 0L) return null
+    val root = File(filesDir, "Downloads")
+    val path = localPath?.takeIf { it.isNotBlank() }
+    return when (targetType) {
+        "illust" -> File(root, "pixiv_$targetId").path.takeIf { path == null || path == it }
+        "ugoira" -> {
+            val dir = File(root, "ugoira_$targetId")
+            val name = when (format) {
+                "ZIP" -> "ugoira.zip"
+                "MP4", "GIF" -> "ugoira_$targetId.${format.lowercase()}"
+                else -> return null
+            }
+            path?.takeIf { it == dir.path || it == File(dir, name).path }
+        }
+        else -> null
+    }
+}
 
 internal fun File.inside(root: File): Boolean {
     val parent = root.absoluteFile.toPath().normalize()
@@ -112,6 +128,17 @@ fun clearNovelCheckpoint(filesDir: File, id: Long, format: String, scope: String
 // 仅在持有该产物锁、确认仍归取消批次所有后调用。清理失败保留可重试记录。
 internal fun cancelBatchEntry(filesDir: File, entry: DownloadEntryEntity): DownloadEntryEntity? {
     val published = entry.status == DownloadEntryEntity.STATUS_DONE
+    if (!published) {
+        val receipt = when (entry.targetType) {
+            "illust" -> File(filesDir, "Downloads/pixiv_${entry.targetId}").listFiles()
+                ?.any { it.name.endsWith(".gallery") && it.isFile }
+            "novel" -> checkpointPath(filesDir, entry.targetId, entry.format, entry.scopeKey)?.listFiles()
+                ?.any { it.name.startsWith(".committed_path") && it.isFile }
+            else -> false
+        }
+        // 取消可发生在外部文件公开后、索引确认前，重试需要原回执和快照。
+        if (receipt == true) return entry.copy(status = DownloadEntryEntity.STATUS_FAILED, activeBatchId = null)
+    }
     val cleaned = published || try {
         when (entry.targetType) {
             "novel" -> clearNovelCheckpoint(filesDir, entry.targetId, entry.format, entry.scopeKey)

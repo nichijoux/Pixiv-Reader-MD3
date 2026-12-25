@@ -12,6 +12,20 @@ import org.junit.rules.TemporaryFolder
 class DownloadDeletionTest {
     @get:Rule val root = TemporaryFolder()
 
+    @Test fun forgettingHistoryNeverDeletesExportsOrAnotherFormatsFile() {
+        val book = DownloadEntryEntity(73, "novel", format = "TXT")
+        val path = root.newFile("exported.txt").path
+        for (external in listOf("content://media/external/downloads/8", "content://provider/tree/book", path)) {
+            assertEquals(null, book.copy(localPath = external).deletionPath(root.root))
+            assertEquals(null, DownloadEntryEntity(73, "illust", localPath = external).deletionPath(root.root))
+        }
+        val dir = root.newFolder("Downloads", "ugoira_73")
+        val zip = dir.resolve("ugoira.zip").path
+        val mp4 = DownloadEntryEntity(73, "ugoira", localPath = zip, format = "MP4")
+        assertEquals(null, mp4.deletionPath(root.root))
+        assertEquals(zip, mp4.copy(format = "ZIP").deletionPath(root.root))
+    }
+
     @Test fun notificationCannotCancelFinishedOrBatchOwnedEntries() {
         val entry = DownloadEntryEntity(1, "novel")
         assertTrue(entry.canCancelFromNotification())

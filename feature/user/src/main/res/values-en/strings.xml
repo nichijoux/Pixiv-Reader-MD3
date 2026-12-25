@@ -204,7 +204,7 @@
     <string name="downloads_empty_illust">No work downloads</string>
     <string name="downloads_empty">No downloads</string>
     <string name="downloads_delete_title">Delete download?</string>
-    <string name="downloads_delete_message">Delete "%1$s"? Cannot be undone.</string>
+    <string name="downloads_delete_message">Remove the download record and cached files used only by "%1$s"? Exported books and gallery files will be kept.</string>
     <string name="downloads_status_pending">Waiting for network</string>
     <string name="downloads_downloading">Downloading %1$d%%</string>
     <string name="downloads_failed">Download failed</string>

@@ -38,10 +38,10 @@ internal data class UnusedDirectory(
     val files: Map<File, FileStamp>,
 ) {
     val bytes = files.values.sumOf { it.size }
-    val keys: List<String> get() = if (type == "ugoira") {
-        listOf(ArtifactKey.ugoiraFramesLock(id)) + listOf("ZIP", "MP4", "GIF").map { ArtifactKey.ugoira(id, it) }
-    } else {
-        listOf(ArtifactKey.fromEntry(type, id, format, scope))
+    val keys: List<String> get() = when (type) {
+        "ugoira" -> listOf(ArtifactKey.ugoiraFramesLock(id)) + listOf("ZIP", "MP4", "GIF").map { ArtifactKey.ugoira(id, it) }
+        "illust" -> listOf(ArtifactKey.illust(id, scope), ArtifactKey.illustFiles(id))
+        else -> listOf(ArtifactKey.fromEntry(type, id, format, scope))
     }
 }
 
@@ -77,8 +77,17 @@ class DownloadStorage @Inject constructor(
     internal suspend fun cleanClaimedItem(batchId: Long, type: String, id: Long, format: String, scopeKey: String) {
         val current = dao.get(type, id, format, scopeKey) ?: return
         if (current.activeBatchId != batchId) return
-        val shared = type == "illust" && dao.fileRefs(type, id).any { it.scopeKey != scopeKey }
-        val restored = if (shared && current.status != "done") null else cancelBatchEntry(files, current)
+        val restored = if (type == "illust" && current.status != "done") {
+            val result = claims.withClaim(ArtifactKey.illustFiles(id), waitForRelease = true) {
+                if (dao.fileRefs(type, id).any { it.scopeKey != scopeKey }) null else cancelBatchEntry(files, current)
+            }
+            when (result) {
+                ClaimOutcome.Busy -> return
+                is ClaimOutcome.Acquired -> result.value
+            }
+        } else {
+            cancelBatchEntry(files, current)
+        }
         if (restored != null) {
             dao.upsert(restored)
         } else {

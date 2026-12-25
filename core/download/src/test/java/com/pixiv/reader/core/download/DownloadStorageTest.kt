@@ -95,6 +95,24 @@ class DownloadStorageTest {
         assertTrue(old.exists())
     }
 
+    @Test fun interruptedPublishKeepsTheReceiptForRetryAndCleanupWaitsForPageWriters() = runTest {
+        val page = sample("pixiv_71/p_1.jpg")
+        val receipt = sample("pixiv_71/.p_1.jpg.gallery")
+        val book = sample("novels/.export_71_TXT_single/.committed_path")
+        for (entry in listOf(
+            DownloadEntryEntity(71, "illust", activeBatchId = 1, localPath = page.parent),
+            DownloadEntryEntity(71, "novel", format = "TXT", activeBatchId = 1),
+        )) {
+            val detached = cancelBatchEntry(root.root, entry)
+            assertEquals(entry.copy(status = "failed", activeBatchId = null), detached)
+        }
+        val snapshot = scanDownloads(root.root, listOf(DownloadFileRef("novel", 71, "TXT", "", null)))
+        claims.withClaim(ArtifactKey.illustFiles(71)) {
+            assertEquals(0L, cleanUnused(root.root, snapshot, claims) { _, _ -> emptyList() })
+        }
+        assertTrue(listOf(page, receipt, book).all(File::isFile))
+    }
+
     @Test fun batchCleanupKeepsFinishedAndMismatchedDirectories() {
         val file = sample("pixiv_8/p_1.jpg")
         val done = DownloadEntryEntity(8, "illust", localPath = file.parent, activeBatchId = 9, status = "done")
