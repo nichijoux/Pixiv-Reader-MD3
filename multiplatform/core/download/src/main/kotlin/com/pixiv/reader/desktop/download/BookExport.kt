@@ -56,13 +56,14 @@ internal suspend fun writeChapters(
         target.write(book.buildTxt().encodeToByteArray())
         return
     }
-    var budget = 80 * 1024 * 1024
-    val images = book.loadImages(epub = format == "epub", maxPixels = 48_000_000L,
-        jpegExtension = "jpeg", numberMissing = true) { url ->
+    val images = book.loadImages(
+        epub = format == "epub", maxPixels = 48_000_000L,
+        jpegExtension = "jpeg", numberMissing = true, maxBytes = 80L * 1024 * 1024,
+    ) { url, remaining ->
         context.ensureActive()
-        if (budget <= 0 || !url.startsWith("https://")) return@loadImages null
+        if (!url.startsWith("https://")) return@loadImages null
         try {
-            media.read(url, minOf(24 * 1024 * 1024, budget)).also { budget -= it.size }
+            media.read(url, minOf(24 * 1024 * 1024, remaining))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

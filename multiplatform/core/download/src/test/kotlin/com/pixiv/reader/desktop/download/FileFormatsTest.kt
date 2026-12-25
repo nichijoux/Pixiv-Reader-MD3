@@ -1,5 +1,8 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.novel.export.ExportBook
+import com.pixiv.reader.core.novel.export.ExportChapter
+import com.pixiv.reader.core.novel.export.loadImages
 import com.pixiv.reader.core.novel.export.writeEntry
 import com.pixiv.reader.core.novel.codec.NovelDocumentCodec
 import com.pixiv.reader.core.novel.model.NovelBlock
@@ -98,6 +101,44 @@ class FileFormatsTest {
             }
             assertTrue(format, text.contains("海边的灯塔"))
             assertTrue(format, text.indexOf("森林的早晨") > text.indexOf("海边的灯塔"))
+        }
+    }
+
+    @Test fun duplicateImagesKeepSeparateEntriesAndStillConsumeTheOutputBudget() = runBlocking {
+        val first = ExportSamples.imageUrl
+        val last = "https://example.invalid/last.png"
+        val png = ExportSamples.png
+        val calls = mutableListOf<Pair<String, Int>>()
+        val images = object : MediaSource by media {
+            override suspend fun read(url: String, maxBytes: Int): ByteArray {
+                calls += url to maxBytes
+                return png.copyOf()
+            }
+        }
+        val book = Work(42, Kind.NOVEL, "海", Creator(1, "Sora"))
+        val doc = MarkdownNovelParser.parse("正文")
+        val chapters = listOf(first, first, last).mapIndexed { index, url ->
+            book.copy(id = index + 1L) to doc.copy(blocks = doc.blocks + NovelBlock.Image(url))
+        }
+        val file = folder.newFile("repeated.docx")
+        file.outputStream().use { writeChapters(book, chapters, "海", "docx", it, images) }
+        assertEquals(listOf(first, last), calls.map { it.first })
+        val limited = ExportBook(42, "Sora", "", chapters.map { ExportChapter(it.first.title, it.second) }, "海")
+        val limits = mutableListOf<Int>()
+        val slots = limited.loadImages(false, 48_000_000L, "jpeg", true, 2L * png.size + 1) { _, remaining ->
+            limits += remaining
+            png
+        }
+        assertEquals(listOf(2 * png.size + 1, 1), limits)
+        assertEquals(listOf("image1.png", "image2.png", null), slots.map { it?.ref })
+        ZipFile(file).use { archive ->
+            for (index in 1..3) {
+                val entry = requireNotNull(archive.getEntry("word/media/image$index.png"))
+                assertArrayEquals(png, archive.getInputStream(entry).use { it.readBytes() })
+            }
+            val rels = archive.getInputStream(archive.getEntry("word/_rels/document.xml.rels"))
+                .bufferedReader().use { it.readText() }
+            for (index in 1..3) assertTrue("media/image$index.png" in rels)
         }
     }
 

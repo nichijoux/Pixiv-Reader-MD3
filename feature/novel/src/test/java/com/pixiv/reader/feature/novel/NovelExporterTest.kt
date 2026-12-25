@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.novel
 
+import org.junit.Assert.assertSame
 import com.pixiv.reader.core.novel.export.loadImages
 import com.pixiv.reader.core.novel.parser.EpubNovelParser
 import java.io.File
@@ -48,6 +49,24 @@ class NovelExporterTest {
         assertDocx(buildDocx(works, series, images), "image1.png")
         val css = requireNotNull(NovelExporterTest::class.java.getResource("/epub/Main.css")).readText()
         assertEpub(buildEpub(works, series, listOf(image.copy(ref = "img_0_1.png")), css))
+    }
+
+    @Test fun repeatedValidImageSharesBytesAcrossChaptersButNotAcrossExports() = runBlocking {
+        val book = ExportSamples.chapters.mapIndexed { index, (title, document) ->
+            val images = List(if (index == 0) 2 else 1) { NovelBlock.Image(ExportSamples.imageUrl) }
+            Novel(index + 1L, title) to document.copy(blocks = images)
+        }.exportBook(ExportSamples.series)
+        var reads = 0
+        suspend fun load() = book.loadImages {
+            if (++reads % 2 == 1) byteArrayOf(1, 2) else ExportSamples.png.copyOf()
+        }
+        val images = load()
+        assertEquals(2, reads)
+        assertEquals(listOf(null, "image1.png", "image2.png"), images.map { it?.ref })
+        assertSame(images[1]!!.bytes, images[2]!!.bytes)
+        val next = load()
+        assertEquals(4, reads)
+        assertTrue(images[1]!!.bytes !== next[1]!!.bytes)
     }
 
     @Test fun productionImageSequenceKeepsHolesAndEpubReadsBack() = runBlocking {

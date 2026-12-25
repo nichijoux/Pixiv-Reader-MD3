@@ -63,17 +63,37 @@ suspend fun ExportBook.loadImages(
     jpegExtension: String = "jpg",
     numberMissing: Boolean = false,
     read: suspend (String) -> ByteArray?,
+): List<ExportImage?> = loadImages(epub, maxPixels, jpegExtension, numberMissing, Long.MAX_VALUE) { url, _ -> read(url) }
+
+suspend fun ExportBook.loadImages(
+    epub: Boolean,
+    maxPixels: Long,
+    jpegExtension: String,
+    numberMissing: Boolean,
+    maxBytes: Long,
+    read: suspend (url: String, remaining: Int) -> ByteArray?,
 ): List<ExportImage?> {
+    // 只在本次写出内复用同一完整 URL 的有效图片。每个槽位独立编号并扣减预算，缺图或损坏时允许后续重试。
+    val loaded = mutableMapOf<String, ExportImage>()
+    var remaining = maxBytes
     // 历史 DOCX 引用有两套编号，移动端只编号成功的图，桌面按原槽位编号。
     var sequence = 0
+    fun name(index: Int, ref: EpubImageRef): String {
+        if (epub) return ref.name
+        val number = if (numberMissing) index + 1 else ++sequence
+        return "image$number.${ref.name.substringAfterLast('.')}"
+    }
     return illustrations(jpegExtension).mapIndexed { index, source ->
-        if (source == null) return@mapIndexed null
-        val bytes = read(source.url) ?: return@mapIndexed null
+        if (source == null || remaining <= 0) return@mapIndexed null
+        val cached = loaded[source.url]
+        val bytes = cached?.bytes ?: read(source.url, remaining.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            ?: return@mapIndexed null
+        if (bytes.size > remaining) return@mapIndexed null
+        remaining -= bytes.size
+        if (cached != null) return@mapIndexed cached.copy(ref = name(index, source.image))
         val (width, height) = imageDimensions(bytes) ?: return@mapIndexed null
         if (width.toLong() * height > maxPixels) return@mapIndexed null
-        val number = if (numberMissing) index + 1 else ++sequence
-        val name = if (epub) source.image.name else "image${number}.${source.image.name.substringAfterLast('.')}"
-        ExportImage(name, bytes, source.image.mime, width, height)
+        ExportImage(name(index, source.image), bytes, source.image.mime, width, height).also { loaded[source.url] = it }
     }
 }
 
