@@ -1,27 +1,34 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.common.media.ANIMATION_FRAME_PIXELS
+import com.pixiv.reader.core.common.media.FrameTimeline
 import com.pixiv.reader.core.novel.export.imageDimensions
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import org.jcodec.api.awt.AWTSequenceEncoder
+import org.jcodec.api.transcode.PixelStore
+import org.jcodec.api.transcode.SinkImpl
+import org.jcodec.api.transcode.VideoFrameWithPacket
+import org.jcodec.common.Codec
+import org.jcodec.common.Format
 import org.jcodec.common.io.NIOUtils
-import org.jcodec.common.model.Rational
+import org.jcodec.common.model.Packet
+import org.jcodec.scale.AWTUtil
 import java.awt.image.BufferedImage
 import java.nio.file.Path
 import javax.imageio.IIOImage
 import javax.imageio.ImageIO
 import javax.imageio.ImageTypeSpecifier
 import javax.imageio.metadata.IIOMetadataNode
-import kotlin.math.roundToInt
 
 private fun AnimationArchive.image(index: Int): BufferedImage {
     val bytes = bytes(index)
     val (width, height) = requireNotNull(imageDimensions(bytes))
-    require(width > 0 && height > 0 && width.toLong() * height <= 20_000_000L)
+    require(width > 0 && height > 0 && width.toLong() * height <= ANIMATION_FRAME_PIXELS)
     return requireNotNull(ImageIO.read(bytes.inputStream()))
 }
 
-internal suspend fun AnimationArchive.writeGif(file: Path) {
+internal suspend fun AnimationArchive.writeGif(file: Path, progress: (Int, Int) -> Unit = { _, _ -> }) {
+    val timeline = FrameTimeline(IntArray(count, ::duration))
     val writer = ImageIO.getImageWritersByFormatName("gif").next()
     val context = currentCoroutineContext()
     try {
@@ -36,7 +43,7 @@ internal suspend fun AnimationArchive.writeGif(file: Path) {
                 val name = meta.nativeMetadataFormatName
                 val root = meta.getAsTree(name) as IIOMetadataNode
                 val control = root.getElementsByTagName("GraphicControlExtension").item(0) as IIOMetadataNode
-                control.setAttribute("delayTime", (duration(index) / 10f).roundToInt().coerceAtLeast(1).toString())
+                control.setAttribute("delayTime", timeline.gifCentiseconds(index).toString())
                 control.setAttribute("disposalMethod", "none")
                 if (index == 0) {
                     val apps = IIOMetadataNode("ApplicationExtensions")
@@ -49,6 +56,8 @@ internal suspend fun AnimationArchive.writeGif(file: Path) {
                 }
                 meta.setFromTree(name, root)
                 writer.writeToSequence(IIOImage(frame, null, meta), params)
+                progress(index + 1, count)
+                context.ensureActive()
             }
             writer.endWriteSequence()
         }
@@ -57,13 +66,13 @@ internal suspend fun AnimationArchive.writeGif(file: Path) {
     }
 }
 
-/** 累计时长映射到 30fps 时间轴，避免每帧独立取整导致长动画漂移。 */
-internal suspend fun AnimationArchive.writeMp4(file: Path) {
+// 仍由 JCodec 编码 H.264。直接传入逐帧时间戳，短于 1/30 秒的帧也不会被跳过。
+internal suspend fun AnimationArchive.writeMp4(file: Path, progress: (Int, Int) -> Unit = { _, _ -> }) {
+    val timeline = FrameTimeline(IntArray(count, ::duration))
     val context = currentCoroutineContext()
     NIOUtils.writableChannel(file.toFile()).use { channel ->
-        val encoder = AWTSequenceEncoder(channel, Rational.R(30, 1))
-        var elapsed = 0L
-        var written = 0
+        val encoder = SinkImpl.createWithStream(channel, Format.MOV, Codec.H264, null)
+        encoder.init()
         var surface: BufferedImage? = null
         repeat(count) { index ->
             context.ensureActive()
@@ -77,13 +86,15 @@ internal suspend fun AnimationArchive.writeMp4(file: Path) {
             } finally {
                 painter.dispose()
             }
-            elapsed += duration(index)
-            val target = ((elapsed * 30 + 500) / 1000).toInt().coerceAtLeast(1)
-            while (written < target) {
-                context.ensureActive()
-                encoder.encodeImage(canvas)
-                written++
-            }
+            val packet = Packet.createPacket(
+                null, timeline.startsUs[index] / 1000L, 1000, timeline.lengthUs(index) / 1000L,
+                index.toLong(), Packet.FrameType.KEY, null,
+            )
+            val picture = AWTUtil.fromBufferedImage(canvas, encoder.inputColor)
+            context.ensureActive()
+            encoder.outputVideoFrame(VideoFrameWithPacket(packet, PixelStore.LoanerPicture(picture, 1)))
+            progress(index + 1, count)
+            context.ensureActive()
         }
         encoder.finish()
     }

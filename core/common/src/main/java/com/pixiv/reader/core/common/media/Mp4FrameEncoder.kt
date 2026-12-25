@@ -25,17 +25,6 @@ internal fun rgbIntToYuvInto(pixel: Int, out: IntArray) {
     out[2] = (((112 * r - 94 * g - 18 * b + 128) shr 8) + 128).coerceIn(0, 255)
 }
 
-/** ugoira 帧延时不均，用累计 pts 表达变速帧；延时 ≤0 按 1ms 兜底防 pts 不增导致丢帧。 */
-internal fun buildFramePresentationTimesUs(delaysMs: IntArray): LongArray {
-    val pts = LongArray(delaysMs.size)
-    var acc = 0L
-    for (i in delaysMs.indices) {
-        pts[i] = acc * 1000L
-        acc += delaysMs[i].coerceAtLeast(1)
-    }
-    return pts
-}
-
 /**
  * 纯系统 API（MediaCodec ByteBuffer YUV_420_888 + MediaMuxer）H.264 编码器，避免 Surface/EGL 管线。
  * H.264 要求偶数尺寸，奇数宽高自动补黑边（Y=16 / UV=128）。
@@ -62,11 +51,10 @@ class Mp4FrameEncoder {
         runCatching {
             require(width > 0 && height > 0) { "invalid frame size ${width}x$height" }
             require(delaysMs.isNotEmpty()) { "no frames to encode" }
-            run(width, height, delaysMs, frameAt, out, onProgress)
+            require(width.toLong() * height <= ANIMATION_FRAME_PIXELS)
+            encodeAnimationFile(out) { staged -> run(width, height, delaysMs, frameAt, staged, onProgress) }
         }.onFailure { e ->
-            // runCatching 会吞掉 CancellationException，需显式重抛；其余失败清理半截产物
             if (e is CancellationException) throw e
-            runCatching { out.delete() }
         }
     }
 
@@ -77,24 +65,25 @@ class Mp4FrameEncoder {
         frameAt: (index: Int) -> Bitmap?,
         out: File,
         onProgress: suspend (encoded: Int, total: Int) -> Unit,
-    ): File {
+    ) {
         // H.264 要求偶数尺寸，奇数向上补偶
         val encW = (width + 1) / 2 * 2
         val encH = (height + 1) / 2 * 2
-        val pts = buildFramePresentationTimesUs(delaysMs)
+        val timeline = FrameTimeline(delaysMs)
         val bufferInfo = MediaCodec.BufferInfo()
         var codec: MediaCodec? = null
         var muxerSession: MuxerSession? = null
         try {
-            codec = MediaCodec.createEncoderByType(MIME_AVC).also { c ->
+            codec = MediaCodec.createEncoderByType(MIME_AVC)
+            codec.apply {
                 val format = MediaFormat.createVideoFormat(MIME_AVC, encW, encH).apply {
                     setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
                     setInteger(MediaFormat.KEY_BIT_RATE, computeBitRate(encW, encH))
                     setInteger(MediaFormat.KEY_FRAME_RATE, FRAME_RATE_HINT)
                     setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, I_FRAME_INTERVAL_SEC)
                 }
-                c.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                c.start()
+                configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                start()
             }
             muxerSession = MuxerSession(MediaMuxer(out.path, OutputFormat.MUXER_OUTPUT_MPEG_4))
 
@@ -116,12 +105,13 @@ class Mp4FrameEncoder {
                 coroutineContext.ensureActive()
                 val bitmap = frameAt(i) ?: error("frame $i unavailable")
                 try {
+                    require(bitmap.width == width && bitmap.height == height)
                     val inputIndex = awaitInput()
                     val image = codec.getInputImage(inputIndex)
                         ?: error("encoder input image unavailable (frame $i)")
                     fillYuvImage(image, bitmap, yuv, fillBuf)
                     val size = encW * encH * 3 / 2
-                    codec.queueInputBuffer(inputIndex, 0, size, pts[i], 0)
+                    codec.queueInputBuffer(inputIndex, 0, size, timeline.startsUs[i], 0)
                 } finally {
                     bitmap.recycle()
                 }
@@ -130,10 +120,14 @@ class Mp4FrameEncoder {
                 onProgress(i + 1, total)
             }
             val eosIndex = awaitInput()
-            codec.queueInputBuffer(eosIndex, 0, 0, pts.last() + EOS_TAIL_US, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            codec.queueInputBuffer(eosIndex, 0, 0, timeline.durationUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
             drainOutputs(codec, muxerSession, bufferInfo, endOfStream = true)
             check(muxerSession.started) { "muxer never started (no encoder output)" }
-            return out
+            // 空结束样本指定最后一帧的结束时刻，否则封装器会沿用倒数第二帧的间隔。
+            bufferInfo.set(0, 0, timeline.durationUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            muxerSession.muxer.writeSampleData(muxerSession.trackIndex, ByteBuffer.allocateDirect(1), bufferInfo)
+            muxerSession.muxer.stop()
+            muxerSession.started = false
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
@@ -186,7 +180,7 @@ class Mp4FrameEncoder {
         }
     }
 
-    private fun drainOutputs(
+    private suspend fun drainOutputs(
         codec: MediaCodec,
         session: MuxerSession?,
         bufferInfo: MediaCodec.BufferInfo,
@@ -195,6 +189,7 @@ class Mp4FrameEncoder {
         if (session == null) return
         var spin = 0
         while (true) {
+            coroutineContext.ensureActive()
             val index = codec.dequeueOutputBuffer(bufferInfo, OUTPUT_TIMEOUT_US)
             when {
                 index == MediaCodec.INFO_TRY_AGAIN_LATER -> {
@@ -236,8 +231,6 @@ class Mp4FrameEncoder {
         const val INPUT_TIMEOUT_US = 10_000L
         const val OUTPUT_TIMEOUT_US = 10_000L
 
-        // 保证末帧不被编码器视为零长丢弃
-        const val EOS_TAIL_US = 100_000L
         const val MIN_BIT_RATE = 2_000_000
         const val MAX_BIT_RATE = 40_000_000
         const val BLACK_Y = 16

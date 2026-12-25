@@ -7,6 +7,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GifFrameEncoderTest {
+    @Test fun cumulativeCentisecondsPreserveShortFramesAndTheLoop() = runBlocking {
+        val output = ByteArrayOutputStream()
+        GifFrameEncoder().encodePixels(4, 4, intArrayOf(75, 15, 130), { i ->
+            IntArray(16) { 0xff000000.toInt() or (0xff shl (i * 8)) }
+        }, output)
+        val bytes = output.toByteArray()
+        val controls = (0..bytes.size - 8).filter { i ->
+            bytes[i] == 0x21.toByte() && bytes[i + 1] == 0xf9.toByte() && bytes[i + 2] == 4.toByte()
+        }
+        assertEquals(listOf(8, 1, 13), controls.map { i ->
+            (bytes[i + 4].toInt() and 255) or ((bytes[i + 5].toInt() and 255) shl 8)
+        })
+        val loop = String(bytes, Charsets.ISO_8859_1).indexOf("NETSCAPE2.0")
+        assertTrue(loop > 0)
+        assertEquals(listOf(3, 1, 0, 0, 0), bytes.copyOfRange(loop + 11, loop + 16).map(Byte::toInt))
+    }
 
     @Test
     fun `encodePixels outputs valid GIF89a header loop extension and trailer`() = runBlocking {

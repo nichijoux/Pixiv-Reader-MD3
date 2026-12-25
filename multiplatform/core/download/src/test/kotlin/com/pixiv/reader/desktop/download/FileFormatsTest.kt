@@ -293,6 +293,51 @@ class FileFormatsTest {
         out.toByteArray()
     }
 
+    @Test fun gifLoopAndDelayUseTheCumulativeFrameTimeline() = runBlocking {
+        val times = listOf(75, 15, 130)
+        val info = AnimationInfo("fixture", times.mapIndexed { i, ms -> AnimationFrame("$i.png", ms) })
+        val frames = AnimationArchive.decode(archive("0.png" to frame(0xff0000), "1.png" to frame(0x00ff00),
+            "2.png" to frame(0x0000ff)), info)
+        val gif = folder.newFile("timing.gif")
+        frames.writeGif(gif.toPath())
+        val reader = ImageIO.getImageReadersByFormatName("gif").next()
+        try {
+            ImageIO.createImageInputStream(gif).use { input ->
+                reader.input = input
+                assertEquals(3, reader.getNumImages(true))
+                val delays = times.indices.map { index ->
+                    val metadata = reader.getImageMetadata(index)
+                    val root = metadata.getAsTree(metadata.nativeMetadataFormatName) as javax.imageio.metadata.IIOMetadataNode
+                    val node = root.getElementsByTagName("GraphicControlExtension").item(0)
+                    node.attributes.getNamedItem("delayTime").nodeValue.toInt()
+                }
+                assertEquals(listOf(8, 1, 13), delays)
+                val first = reader.getImageMetadata(0)
+                val root = first.getAsTree(first.nativeMetadataFormatName) as javax.imageio.metadata.IIOMetadataNode
+                val loop = root.getElementsByTagName("ApplicationExtension").item(0) as javax.imageio.metadata.IIOMetadataNode
+                assertEquals("NETSCAPE", loop.getAttribute("applicationID"))
+                assertArrayEquals(byteArrayOf(1, 0, 0), loop.userObject as ByteArray)
+            }
+        } finally {
+            reader.dispose()
+        }
+    }
+
+    @Test fun mp4PreservesAllVariableLengthFramesIncludingTheLast() = runBlocking {
+        val times = listOf(75, 15, 130)
+        val info = AnimationInfo("fixture", times.mapIndexed { i, ms -> AnimationFrame("$i.png", ms) })
+        val frames = AnimationArchive.decode(archive("0.png" to frame(0xff0000), "1.png" to frame(0x00ff00),
+            "2.png" to frame(0x0000ff)), info)
+        val mp4 = folder.newFile("timing.mp4")
+        frames.writeMp4(mp4.toPath())
+        NIOUtils.readableChannel(mp4).use { input ->
+            val track = org.jcodec.containers.mp4.demuxer.MP4Demuxer.createMP4Demuxer(input).videoTrack
+            val packets = generateSequence { track.nextFrame() }.toList()
+            assertEquals(listOf(0L, 75L, 90L), packets.map { it.pts * 1000L / it.timescale })
+            assertEquals(times.map(Int::toLong), packets.map { it.duration * 1000L / it.timescale })
+        }
+    }
+
     @Test fun originalFrameOrderAndEncoders() = runBlocking {
         val info = AnimationInfo("fixture", listOf(AnimationFrame("b.png", 90), AnimationFrame("a.png", 120)))
         val first = frame(0x0000ff)

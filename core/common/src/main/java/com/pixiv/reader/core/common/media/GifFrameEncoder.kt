@@ -5,9 +5,26 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.PriorityQueue
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+
+// 编码及容器收尾都可能失败。新文件确认完整之前，旧文件仍可供阅读和相册回执校验。
+internal suspend fun encodeAnimationFile(out: File, write: suspend (File) -> Unit): File {
+    val staged = File(out.parentFile, "${out.name}.tmp")
+    try {
+        currentCoroutineContext().ensureActive()
+        write(staged)
+        currentCoroutineContext().ensureActive()
+        check(staged.isFile && staged.length() > 0L)
+        Files.move(staged.toPath(), out.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        return out
+    } finally {
+        staged.delete()
+    }
+}
 
 /**
  * 轻量纯 Kotlin GIF89a 动图编码器：每帧使用 Median-Cut 256 色自适应局部调色板 + RGB555 O(1) 映射 + 标准 LZW 压缩，
@@ -28,9 +45,7 @@ class GifFrameEncoder {
         require(delaysMs.isNotEmpty()) { "No frames to encode" }
 
         val (targetW, targetH) = fitDimensions(width, height, maxEdge)
-        val tmp = File(out.parentFile, "${out.name}.tmp")
-        var ok = false
-        try {
+        encodeAnimationFile(out) { tmp ->
             BufferedOutputStream(FileOutputStream(tmp), 64 * 1024).use { stream ->
                 val pixels = IntArray(targetW * targetH)
                 encodePixels(
@@ -57,12 +72,6 @@ class GifFrameEncoder {
                     onProgress = onProgress,
                 )
             }
-            if (out.exists()) out.delete()
-            if (!tmp.renameTo(out)) error("Failed to rename ${tmp.name} to ${out.name}")
-            ok = true
-            out
-        } finally {
-            if (!ok) runCatching { tmp.delete() }
         }
     }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
 
@@ -76,13 +85,14 @@ class GifFrameEncoder {
     ) {
         writeHeader(out, width, height)
         writeNetscapeLoopExtension(out)
+        val timeline = FrameTimeline(delaysMs)
         val total = delaysMs.size
         val indices = ByteArray(width * height)
         for (i in 0 until total) {
             currentCoroutineContext().ensureActive()
             val argb = frameAt(i)
             val quantized = quantizeMedianCut(argb, indices)
-            val delayCs = (delaysMs[i] / 10).coerceAtLeast(MIN_DELAY_CS)
+            val delayCs = timeline.gifCentiseconds(i)
             writeGraphicControlExtension(out, delayCs)
             writeImageDescriptor(out, width, height)
             out.write(quantized)
@@ -403,7 +413,6 @@ class GifFrameEncoder {
 
     private companion object {
         const val DEFAULT_MAX_EDGE = 720
-        const val MIN_DELAY_CS = 2
         const val PALETTE_SIZE = 256
         const val RGB555_SIZE = 32 * 32 * 32
         const val LZW_MAX_BITS = 12
