@@ -741,6 +741,32 @@ class TabletScreenUiTest {
         compose.runOnIdle { assertEquals(2, position.settledPage) }
     }
 
+    @Test fun jumpingToShortPagesAndLateLastImagePreserveTheRequestedIndex() {
+        var shortLast by mutableStateOf(false)
+        lateinit var position: ViewerPosition
+        screen {
+            val current = rememberViewerPosition("short-jump", 0, 5, ViewerOrientation.SEAMLESS)
+            SideEffect { position = current }
+            ViewerPages(current, zoomed = false, strip = { state ->
+                LazyColumn(Modifier.fillMaxSize(), state = state) {
+                    items(5) { index ->
+                        val short = index == 2 || (index == 4 && shortLast)
+                        Box(Modifier.fillMaxWidth().fillParentMaxHeight(if (short) .15f else 1f).testTag("jump-$index"))
+                    }
+                }
+            }) { _, _ -> }
+        }
+        compose.runOnIdle { assertTrue(position.jump(2)) }
+        compose.onNodeWithTag("jump-2").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(2, position.settledPage)
+            assertTrue(position.jump(4))
+        }
+        compose.onNodeWithTag("jump-4").assertIsDisplayed()
+        compose.runOnIdle { shortLast = true }
+        compose.runOnIdle { assertEquals(4, position.settledPage) }
+    }
+
     @Test fun viewerRestoresDeferredPageAndUsesTheCenterOfTheStrip() {
         var count by mutableIntStateOf(0)
         var orientation by mutableStateOf(ViewerOrientation.HORIZONTAL)

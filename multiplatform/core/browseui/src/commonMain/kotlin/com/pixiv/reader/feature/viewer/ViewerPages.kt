@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -59,6 +60,9 @@ class ViewerPosition internal constructor(
     private var ready by mutableStateOf(false)
     private val last = pageCount.coerceAtLeast(1) - 1
     private var stripPage by mutableIntStateOf(saved.intValue.coerceIn(0, last))
+    private var topIndex = -1
+    private var topOffset = -1
+    private var previousLayout: LazyListLayoutInfo? = null
 
     val currentPage by derivedStateOf {
         when {
@@ -83,26 +87,38 @@ class ViewerPosition internal constructor(
             snapshotFlow { settledPage }.collect { page -> if (page != null) saved.intValue = page }
             return
         }
-        // 只有用户移动才改变锚点。仅图片迟到引起的尺寸变化，不把相邻页误认为用户选择。
-        var top = strip.firstVisibleItemIndex to strip.firstVisibleItemScrollOffset
         snapshotFlow { strip.layoutInfo }.collect { layout ->
             val items = layout.visibleItemsInfo
             if (items.isEmpty()) return@collect
-            val next = strip.firstVisibleItemIndex to strip.firstVisibleItemScrollOffset
-            if (top != next) {
+            val moved = topIndex != strip.firstVisibleItemIndex || topOffset != strip.firstVisibleItemScrollOffset
+            // 短尾页缩小时列表会自动向前补齐视口，这种位置变化不应当作用户翻页。
+            val before = previousLayout
+            val resized = moved && !strip.isScrollInProgress && before != null && (
+                before.viewportSize != layout.viewportSize || before.visibleItemsInfo.any { old ->
+                    val item = items.getOrNull(old.index - items.first().index)
+                    item?.index == old.index && item.size != old.size
+                })
+            rememberLayout(layout)
+            if (moved && !resized) {
                 val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
                 stripPage = items.firstOrNull { it.offset + it.size > center }?.index ?: items.last().index
                 saved.intValue = stripPage.coerceIn(0, last)
             } else if (!strip.isScrollInProgress && items.none { it.index == stripPage }) {
                 strip.requestScrollToItem(stripPage.coerceIn(0, last))
             }
-            top = next
         }
+    }
+
+    private fun rememberLayout(layout: LazyListLayoutInfo) {
+        topIndex = strip.firstVisibleItemIndex
+        topOffset = strip.firstVisibleItemScrollOffset
+        previousLayout = layout
     }
 
     private suspend fun scrollTo(page: Int, animate: Boolean) {
         if (seamless) {
             if (animate) strip.animateScrollToItem(page) else strip.scrollToItem(page)
+            rememberLayout(strip.layoutInfo)
             stripPage = page
             saved.intValue = page
         } else if (animate) pager.animateScrollToPage(page) else pager.scrollToPage(page)
