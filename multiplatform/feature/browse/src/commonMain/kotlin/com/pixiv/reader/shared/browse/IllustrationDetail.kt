@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
+import com.pixiv.reader.core.common.config.coverAspectRatio
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.database.entity.ExportFormat
 import com.pixiv.reader.core.ui.component.detail.*
@@ -139,7 +140,7 @@ internal fun IllustrationDetail(
                     val index = pager.currentPage.coerceIn(0, count - 1)
                     val current = ViewerPage(work, index, count).image(original)
                     val ratio = current?.let(ratios::get)
-                    val fallback = if (work.width > 0 && work.height > 0) work.width.toFloat() / work.height else 1.5f
+                    val fallback = coverAspectRatio(work.width, work.height) ?: 1.5f
                     IllustPagerFrame(
                         illustId = work.id,
                         pager = pager,

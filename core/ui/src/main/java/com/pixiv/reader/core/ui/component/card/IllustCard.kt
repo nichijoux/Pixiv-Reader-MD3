@@ -12,7 +12,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.google.gson.Gson
 import com.pixiv.api.model.Illust
+import com.pixiv.reader.core.common.config.coverAspectRatio
 import com.pixiv.reader.core.common.format.formatCount
+import com.pixiv.reader.core.common.model.cardFields
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import com.pixiv.reader.core.ui.component.actions.CardBlockRules
 import com.pixiv.reader.core.ui.component.actions.LocalCardActionsHost
@@ -26,7 +28,6 @@ import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.heroBoundsModifier
 import com.pixiv.reader.core.ui.component.detail.illustCoverKey
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
-import com.pixiv.reader.core.ui.component.grid.cardCoverUrl
 import com.pixiv.reader.core.ui.component.image.UgoiraCardPlayer
 import com.pixiv.reader.core.ui.component.layout.workDetailSelection
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -67,20 +68,18 @@ fun IllustCard(
     }
     val bookmarkKnown = favoriteOverride != null || onBookmarkUnknown == null
     val favorite = favoriteOverride ?: (bookmarkKnown && localFavorite)
-    val tagNames = remember(illust.tags) {
-        illust.tags.orEmpty().mapNotNull { it.name?.trim() }.filter { it.isNotEmpty() }
-    }
     val gson = PAYLOAD_GSON
     val actions = LocalCardActionsHost.current
     val heroMorphEnabled = LocalHeroMorphEnabled.current
     val displayConfig = LocalIllustDisplayConfig.current
-    val coverUrl = illust.cardCoverUrl(displayConfig.thumbQuality)
+    val card = remember(illust, displayConfig.thumbQuality) { illust.cardFields(displayConfig.thumbQuality) }
+    val ratio = coverAspectRatio(illust.width, illust.height)
     val block = rememberCardBlockGesture(
         targetType = "illust",
         targetId = illust.id,
         title = { illust.title },
         payload = { gson.toJson(illust.copy(is_bookmarked = null)) },
-        coverUrl = { coverUrl },
+        coverUrl = { card.cover },
         authorId = illust.user?.id,
         authorName = { illust.user?.name },
         onClick = {
@@ -92,19 +91,15 @@ fun IllustCard(
                 HeroSeedStore.seed(
                     key = illustCoverKey(illust.id),
                     value = HeroSeed(
-                        coverUrl = coverUrl.orEmpty(),
-                        aspectRatio = if (illust.width > 0 && illust.height > 0) {
-                            illust.width.toFloat() / illust.height.toFloat()
-                        } else {
-                            null
-                        },
+                        coverUrl = card.cover.orEmpty(),
+                        aspectRatio = ratio,
                     ),
                     activateHero = heroMorphEnabled,
                 )
             }
             onClick()
         },
-        tags = tagNames,
+        tags = card.tags,
         serverMuted = illust.is_muted == true,
         illust = illust,
         isBookmarked = favorite.takeIf { bookmarkKnown },
@@ -127,17 +122,17 @@ fun IllustCard(
             },
         )
     }
-    val count = (illust.total_bookmarks ?: 0).toLong()
+    val count = card.bookmarks.toLong()
     IllustCardLayout(
         resources = pixivCardResources,
-        title = illust.title.orEmpty(),
-        coverUrl = if (coverPreview == null) coverUrl else coverPreview(),
-        aspectRatio = if (illust.width > 0 && illust.height > 0) illust.width.toFloat() / illust.height else null,
+        title = card.title,
+        coverUrl = if (coverPreview == null) card.cover else coverPreview(),
+        aspectRatio = ratio,
         coverHeight = coverHeight,
-        author = illust.user?.let { CardAuthor(it.name, it.profile_image_urls?.best()) },
-        tags = tagNames,
-        isAi = illust.isAi(),
-        pageCount = illust.page_count,
+        author = illust.user?.let { CardAuthor(it.name, card.authorAvatar) },
+        tags = card.tags,
+        isAi = card.isAi,
+        pageCount = card.pageCount,
         bookmarkCount = if (count > 0) formatCount(count, LocalLocale.current.platformLocale) else null,
         block = block,
         bookmark = bookmark,

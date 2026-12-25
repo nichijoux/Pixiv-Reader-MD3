@@ -28,6 +28,26 @@ import java.sql.ResultSet
 
 private val Work.recordKind get() = if (isImage) Kind.ILLUST.name else kind.name
 
+// Gson 读取老快照时可能跳过非空字段的默认值，只修复读取到的展示副本。
+internal fun Work?.restoredCard(): Work? {
+    if (this == null || id <= 0L) return null
+    val storedKind: Kind? = kind
+    val owner: Creator? = creator
+    return copy(
+        kind = storedKind ?: return null,
+        title = title.orEmpty(),
+        creator = owner?.copy(name = owner.name.orEmpty(), about = owner.about.orEmpty()) ?: Creator(0, ""),
+        caption = caption.orEmpty(),
+        tags = tags.orEmpty().filterNotNull(),
+        cardTags = cardTags?.filterNotNull(),
+        date = date.orEmpty(),
+        pages = pages.orEmpty().filterNotNull(),
+        originals = originals.orEmpty().filterNotNull(),
+        pageCount = pageCount.coerceAtLeast(1),
+        previews = previews?.mapNotNull { it.restoredCard() },
+    )
+}
+
 private val pageType = object : TypeToken<Page<Work>>() {}.type
 
 private const val READING_BATCH = 32
@@ -245,7 +265,9 @@ class DesktopLibrary internal constructor(
 
     override suspend fun restore(query: Query, rules: FeedFilter): Page<Work>? = access {
         val name = "snapshot:${gson.toJson(query)}:${rules.snapshotKey()}"
-        value(name)?.let { gson.fromJson<Page<Work>>(it, pageType) }
+        val raw = value(name) ?: return@access null
+        val page = runCatching { gson.fromJson<Page<Work>>(raw, pageType) }.getOrNull() ?: return@access null
+        page.copy(items = page.items.orEmpty().mapNotNull { it.restoredCard() }, series = page.series.restoredCard())
     }
 
     override suspend fun snapshot(query: Query, content: Page<Work>, rules: FeedFilter) {
@@ -305,7 +327,7 @@ class DesktopLibrary internal constructor(
         val rows = query("SELECT payload FROM cards WHERE later=?${query.storedTypeClause()} ORDER BY stamp DESC, rowid DESC LIMIT 41 OFFSET ?",
             if (query.feed == Feed.LATER) 1 else 0, offset) { it.getString(1) }
         Page(rows.take(40).mapNotNull { raw ->
-            runCatching { gson.fromJson(raw, Work::class.java) }.getOrNull()
+            runCatching { gson.fromJson(raw, Work::class.java) }.getOrNull().restoredCard()
         }, (offset + 40).toString().takeIf { rows.size > 40 })
     }
 

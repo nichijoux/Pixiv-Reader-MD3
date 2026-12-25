@@ -21,3 +21,13 @@ data class IllustDisplayConfig(
         DetailImageQuality.ORIGINAL_WIFI -> isUnmeteredNetwork
     }
 }
+
+// 旧快照可能只有一边的尺寸，不能与另一来源的单边拼接。
+fun coverAspectRatio(width: Int, height: Int): Float? =
+    if (width > 0 && height > 0) width.toFloat() / height else null
+
+fun ThumbImageQuality.chooseCover(medium: String?, large: String?): String? {
+    val primary = if (this == ThumbImageQuality.LARGE) large else medium
+    val fallback = if (this == ThumbImageQuality.LARGE) medium else large
+    return primary?.takeIf(String::isNotBlank) ?: fallback?.takeIf(String::isNotBlank)
+}

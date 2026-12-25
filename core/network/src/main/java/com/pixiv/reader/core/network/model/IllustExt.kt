@@ -1,10 +1,11 @@
 package com.pixiv.reader.core.network.model
 
 import com.pixiv.api.model.Illust
+import com.pixiv.api.model.MetaPage
+import com.pixiv.reader.core.common.model.cardCoverUrl
 
-/** 封面 URL 的唯一取值口径：medium 回退 square_medium。 */
 val Illust.bestCoverUrl: String?
-    get() = image_urls?.medium ?: image_urls?.square_medium
+    get() = cardCoverUrl()
 
 /** 卡片快照 JSON：浏览历史与下载索引的 payloadJson 共用同一 schema。 */
 fun Illust.snapshotPayload(includeBookmarkState: Boolean = true): String = org.json.JSONObject().apply {
@@ -34,8 +35,9 @@ fun Illust.toPages(): List<IllustPageInfo> {
     val coverWidth = width.coerceAtLeast(0)
     val coverHeight = height.coerceAtLeast(0)
     return if (page_count > 1) {
-        meta_pages.orEmpty().mapIndexed { index, mp ->
-            val urls = mp.image_urls
+        val pages: List<MetaPage?> = meta_pages.orEmpty()
+        pages.mapIndexed { index, mp ->
+            val urls = mp?.image_urls
             IllustPageInfo(
                 displayUrl = urls?.large ?: urls?.medium,
                 originalUrl = urls?.original,

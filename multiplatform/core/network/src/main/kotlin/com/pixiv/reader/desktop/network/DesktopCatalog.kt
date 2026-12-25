@@ -6,6 +6,8 @@ import com.pixiv.api.model.Novel
 import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.common.model.previewIllusts
+import com.pixiv.reader.core.common.model.squareCover
 import com.pixiv.reader.core.data.SeriesDetailLoader
 import com.pixiv.reader.core.data.toDetailInfo
 import com.pixiv.reader.core.data.authorInfo
@@ -47,9 +49,9 @@ private fun Pageable<Novel>.books() = page { it.work() }
 private fun Pageable<UserPreview>.people() = page { p ->
     p.user?.work()?.copy(
         muted = p.is_muted == true,
-        date = p.illusts.firstOrNull()?.create_date.orEmpty(),
-        previews = p.illusts.take(3).map { item ->
-            item.work().copy(cardCover = item.image_urls?.square_medium ?: item.image_urls?.medium)
+        date = p.illusts.orEmpty().firstOrNull()?.create_date.orEmpty(),
+        previews = p.previewIllusts().map { item ->
+            item.work().copy(cardCover = item.image_urls?.squareCover())
         },
     )
 }

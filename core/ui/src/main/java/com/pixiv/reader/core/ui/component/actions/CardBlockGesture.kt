@@ -15,7 +15,9 @@ internal class CardBlockRules(
     private val mutedTags: Set<String> = emptySet(),
 ) {
     fun blocks(illust: Illust): Boolean =
-        blocks("illust", illust.id, illust.user?.id, illust.is_muted == true, illust.tags.orEmpty()) { it.name }
+        blocks<com.pixiv.api.model.Tag?>("illust", illust.id, illust.user?.id, illust.is_muted == true, illust.tags.orEmpty()) {
+            it?.name?.takeIf(String::isNotBlank) ?: it?.translated_name
+        }
 
     inline fun <T> blocks(
         type: String,

@@ -63,6 +63,31 @@ class LibraryTest {
         }
     }
 
+    @Test fun oldCardsMissingOwnerAndTagsCanReopenOfflineWithoutReplacingThePayload() = runBlocking {
+        val raw = """{"id":11,"kind":"ILLUST","width":720,"height":960,"pages":[null,"large"],"tags":null}"""
+        library().use { db ->
+            db.snapshot(home, Page(listOf(work), "next"))
+            db.remember(work)
+        }
+        database {
+            update("UPDATE cards SET payload=?", raw)
+            update("UPDATE config SET payload=? WHERE name LIKE 'snapshot:%'",
+                """{"items":[null,{},$raw],"cursor":"next"}""")
+        }
+        library().use { db ->
+            val stored = db.list(history, null).items.single()
+            assertEquals(Kind.ILLUST, stored.kind)
+            assertEquals(Creator(0, ""), stored.creator)
+            assertEquals(listOf("large"), stored.pages)
+            assertEquals(720, stored.width)
+            assertEquals(960, stored.height)
+            assertTrue(stored.allowedBy(Preferences()))
+            assertEquals(Page(listOf(stored), "next"), db.restore(home))
+            assertTrue(db.exportJson().contains("960"))
+        }
+        database { assertEquals(raw, query("SELECT payload FROM cards") { it.getString(1) }.single()) }
+    }
+
     @Test fun unmarkedDesktopSnapshotCannotSupplyItemsOrACursor() = runBlocking {
         val gson = com.google.gson.Gson()
         library().use { db ->

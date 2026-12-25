@@ -6,7 +6,9 @@ import com.pixiv.api.model.ImageUrls
 import com.pixiv.api.model.Series
 import com.pixiv.api.model.Tag
 import com.pixiv.api.model.User
+import com.pixiv.reader.core.common.config.coverAspectRatio
 import com.pixiv.reader.core.common.model.BackupCard
+import com.pixiv.reader.core.common.model.cardCoverUrl
 import com.pixiv.reader.core.common.model.NovelCardData
 
 /** Gson 线程安全但创建有开销，整个模块共享一个实例。 */
@@ -19,7 +21,7 @@ private fun String?.desktopIllust(gson: Gson, id: Long, title: String?, cover: S
     val type = card.kind?.lowercase() ?: return null
     return Illust(
         id = id, title = card.title ?: title, type = type,
-        image_urls = ImageUrls(medium = card.coverUrl ?: cover),
+        image_urls = ImageUrls(medium = card.coverUrl?.takeIf(String::isNotBlank) ?: cover),
         user = User(id = card.authorId, name = card.authorName, profile_image_urls = ImageUrls(medium = card.authorAvatarUrl)),
         tags = card.tags.orEmpty().filterNotNull().map { Tag(it) },
         series = card.seriesId?.let { Series(it, card.seriesTitle) },
@@ -42,17 +44,24 @@ internal fun restoreIllust(
     fallbackHeight: Int = 0,
     includeAccountState: Boolean = true,
 ): Illust {
-    payloadJson.desktopIllust(USER_PAYLOAD_GSON, fallbackId, fallbackTitle, fallbackCoverUrl)?.let { return it }
+    payloadJson.desktopIllust(USER_PAYLOAD_GSON, fallbackId, fallbackTitle, fallbackCoverUrl)?.let {
+        return if (coverAspectRatio(it.width, it.height) == null && coverAspectRatio(fallbackWidth, fallbackHeight) != null) {
+            it.copy(width = fallbackWidth, height = fallbackHeight)
+        } else it
+    }
     val parsed = payloadJson?.let {
         runCatching { org.json.JSONObject(it) }.getOrNull()
     }
     if (parsed != null) {
+        val width = parsed.optInt("width")
+        val height = parsed.optInt("height")
+        val useSnapshotSize = coverAspectRatio(width, height) != null
         return Illust(
             id = parsed.optLong("id", fallbackId),
             title = parsed.optString("title").ifEmpty { fallbackTitle.orEmpty() },
             image_urls = ImageUrls(medium = parsed.optString("coverUrl").ifEmpty { fallbackCoverUrl.orEmpty() }),
-            width = parsed.optInt("width").takeIf { it > 0 } ?: fallbackWidth,
-            height = parsed.optInt("height").takeIf { it > 0 } ?: fallbackHeight,
+            width = if (useSnapshotSize) width else fallbackWidth,
+            height = if (useSnapshotSize) height else fallbackHeight,
             total_bookmarks = parsed.optInt("bookmarks").takeIf { it != 0 },
             page_count = parsed.optInt("pageCount"),
             is_bookmarked = if (includeAccountState && parsed.has("isBookmarked")) parsed.optBoolean("isBookmarked") else null,
@@ -78,7 +87,14 @@ internal fun restoreIllust(
     val parsed = payloadJson?.let {
         runCatching { gson.fromJson(it, Illust::class.java) }.getOrNull()
     }
-    if (parsed != null && parsed.id != 0L) return parsed.copy(is_bookmarked = null)
+    if (parsed != null && parsed.id != 0L) return parsed.copy(
+        title = parsed.title?.takeIf(String::isNotBlank) ?: fallbackTitle,
+        image_urls = if (parsed.cardCoverUrl() == null && !fallbackCoverUrl.isNullOrBlank()) {
+            (parsed.image_urls ?: ImageUrls()).copy(medium = fallbackCoverUrl)
+        } else parsed.image_urls,
+        tags = parsed.tags?.filterNotNull(),
+        is_bookmarked = null,
+    )
     return Illust(id = fallbackId, title = fallbackTitle, image_urls = ImageUrls(medium = fallbackCoverUrl))
 }
 
@@ -110,7 +126,7 @@ internal fun restoreNovelCardData(
         return NovelCardData(
             id = if (parsed.id != 0L) parsed.id else fallbackId,
             title = parsed.title.orEmpty().ifBlank { fallbackTitle.orEmpty() },
-            coverUrl = parsed.coverUrl ?: fallbackCoverUrl,
+            coverUrl = parsed.coverUrl?.takeIf(String::isNotBlank) ?: fallbackCoverUrl,
             authorId = parsed.authorId,
             authorName = authorName ?: fallbackAuthorName ?: "",
             authorAvatarUrl = parsed.authorAvatarUrl ?: fallbackAuthorAvatarUrl,

@@ -7,6 +7,17 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class IllustDisplayConfigTest {
+    @Test fun changingThumbnailsDoesNotChangeTheIntrinsicRatio() {
+        assertEquals("medium", ThumbImageQuality.MEDIUM.chooseCover("medium", "large"))
+        assertEquals("large", ThumbImageQuality.LARGE.chooseCover("medium", "large"))
+        assertEquals("medium", ThumbImageQuality.LARGE.chooseCover("medium", " "))
+        assertEquals("large", ThumbImageQuality.MEDIUM.chooseCover(null, "large"))
+        assertNull(ThumbImageQuality.LARGE.chooseCover("", null))
+        assertEquals(0.75f, coverAspectRatio(720, 960))
+        assertEquals(0.75f, coverAspectRatio(1440, 1920))
+        assertNull(coverAspectRatio(0, 100))
+        assertNull(coverAspectRatio(100, -1))
+    }
 
     @Test
     fun resolvedColumns_returnsNullForAutoOrInvalidValues() {

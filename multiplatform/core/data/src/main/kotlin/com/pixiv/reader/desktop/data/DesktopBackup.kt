@@ -45,7 +45,7 @@ internal class DesktopBackup(private val gson: Gson) {
         val history = mutableListOf<BackupHistoryItem>()
         val later = mutableListOf<BackupReadLaterItem>()
         db.query("SELECT later, stamp, payload FROM cards ORDER BY stamp DESC") { row ->
-            val work = gson.fromJson(row.getString(3), Work::class.java)
+            val work = gson.fromJson(row.getString(3), Work::class.java).restoredCard() ?: return@query
             val type = when {
                 work.isNovel -> "novel"
                 work.isImage -> "illust"

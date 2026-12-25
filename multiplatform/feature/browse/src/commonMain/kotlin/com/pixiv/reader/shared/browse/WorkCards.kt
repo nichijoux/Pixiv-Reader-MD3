@@ -19,7 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.common.config.ThumbImageQuality
+import com.pixiv.reader.core.common.config.chooseCover
+import com.pixiv.reader.core.common.config.coverAspectRatio
 import com.pixiv.reader.core.common.model.NovelCardData
 import com.pixiv.reader.core.ui.component.actions.rememberBlockedCard
 import com.pixiv.reader.core.ui.component.card.*
@@ -124,9 +125,8 @@ internal fun WorkCard(
         IllustCardLayout(
             resources = pixivCardResources,
             title = work.title,
-            coverUrl = if (LocalIllustDisplayConfig.current.thumbQuality == ThumbImageQuality.LARGE)
-                work.pages.firstOrNull() ?: work.cover else work.cover,
-            aspectRatio = if (work.width > 0 && work.height > 0) work.width.toFloat() / work.height else null,
+            coverUrl = LocalIllustDisplayConfig.current.thumbQuality.chooseCover(work.cover, work.pages.firstOrNull()),
+            aspectRatio = coverAspectRatio(work.width, work.height),
             coverHeight = fallbackCoverHeight(work.id),
             cover = if (downloaded == null) null else { image ->
                 PixivImage(null, image, work.title, downloaded = downloaded)

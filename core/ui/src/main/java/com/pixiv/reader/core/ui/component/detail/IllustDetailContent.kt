@@ -28,7 +28,8 @@ import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
-import com.pixiv.reader.core.ui.component.grid.cardCoverUrl
+import com.pixiv.reader.core.common.model.cardCoverUrl
+import com.pixiv.reader.core.common.config.coverAspectRatio
 import com.pixiv.reader.core.ui.component.layout.DetailActionOverlay
 
 /** 通用以图搜图菜单项（SauceNAO / Ascii2D），供作品详情与全屏查看器复用。 */
@@ -169,9 +170,7 @@ fun IllustDetailContent(
                     illustId = illust?.id ?: heroIllustId,
                     placeholderUrl = illust?.cardCoverUrl(displayConfig.thumbQuality),
                     // 用 illust 宽高兜底首页比例，避免 pages 补齐尺寸前落到 1.5f 导致接棒跳变
-                    fallbackRatio = illust
-                        ?.takeIf { it.width > 0 && it.height > 0 }
-                        ?.let { it.width.toFloat() / it.height.toFloat() },
+                    fallbackRatio = illust?.let { coverAspectRatio(it.width, it.height) },
                     seed = seed,
                     state = paging.pagerState,
                     onDoubleTapFavorite = if (illust != null && displayConfig.doubleTapBookmark) {

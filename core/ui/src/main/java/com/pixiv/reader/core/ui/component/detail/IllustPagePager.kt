@@ -9,6 +9,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import com.pixiv.reader.core.common.config.coverAspectRatio
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -88,9 +89,7 @@ fun IllustPagePager(
     }
 
     val imageRatio = (imageState as? PageImageState.Loaded)?.ratio
-    val webRatio = current
-        ?.takeIf { it.width > 0 && it.height > 0 }
-        ?.let { it.width.toFloat() / it.height.toFloat() }
+    val webRatio = current?.let { coverAspectRatio(it.width, it.height) }
     val effectiveRatio = if (placeholderOnly) {
         placeholderRatio
     } else {
