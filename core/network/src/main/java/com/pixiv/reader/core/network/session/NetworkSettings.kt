@@ -4,6 +4,8 @@ import androidx.annotation.Keep
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.network.ImageInterceptor
 import com.pixiv.api.network.PixivNetwork
+import com.pixiv.reader.core.network.download.executeCancellable
+import okhttp3.Call
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
@@ -27,49 +29,61 @@ data class NetworkSettings(
     val proxyHost: String = "",
     val proxyPort: String = "",
 ) {
-    val usesExplicitProxy: Boolean get() = proxyMode == "http" || proxyMode == "socks"
+    constructor(form: NetworkForm) : this(form.imageHost, form.proxyMode, form.proxyHost, form.proxyPort)
 
-    fun build(): PixivNetwork {
-        val proxy = when (proxyMode) {
-            "system" -> null
-            "http" -> PixivNetwork.proxy(Proxy.Type.HTTP, proxyHost.trim(), proxyPort.toInt())
-            "socks" -> PixivNetwork.proxy(Proxy.Type.SOCKS, proxyHost.trim(), proxyPort.toInt())
-            else -> error("proxyMode")
-        }
-        return PixivNetwork(imageHost = imageHost.trim(), proxy = proxy)
+    fun form() = NetworkForm(imageHost, proxyMode, proxyHost, proxyPort)
+
+    fun normalized(): NetworkSettings {
+        val canonical = form().normalized()
+        // Android 旧设置会在回到系统代理后保留上次手填的地址，停用时不参与建连。
+        return if (canonical.usesExplicitProxy) NetworkSettings(canonical) else copy(imageHost = canonical.imageHost)
     }
 
-    suspend fun probeTargets(): List<NetworkProbeResult> = withContext(Dispatchers.IO) {
+    fun build(): PixivNetwork {
+        val value = form().normalized()
+        val proxy = when (value.proxyMode) {
+            "http" -> PixivNetwork.proxy(Proxy.Type.HTTP, value.proxyHost, value.proxyPort.toInt())
+            "socks" -> PixivNetwork.proxy(Proxy.Type.SOCKS, value.proxyHost, value.proxyPort.toInt())
+            else -> null
+        }
+        return PixivNetwork(imageHost = value.imageHost, proxy = proxy)
+    }
+
+    suspend fun probeTargets(): List<NetworkProbeResult> {
         val config = build()
         val client = config.configure(OkHttpClient.Builder())
             .addInterceptor(ImageInterceptor(config.imageHost))
             .followRedirects(false)
             .callTimeout(10, TimeUnit.SECONDS)
             .build()
-        val targets = listOf(
-            NetworkProbeTarget.API to PixivConstants.APP_API_HOST,
-            NetworkProbeTarget.OAUTH to PixivConstants.OAUTH_HOST,
-            NetworkProbeTarget.IMAGE to PixivConstants.IMAGE_CDN_HOST,
-        )
-        targets.map { (target, url) ->
-            async {
-                val request = Request.Builder().url(url).head().build()
-                val startNs = System.nanoTime()
-                try {
-                    val code = client.newCall(request).execute().use { it.code }
-                    val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
-                    NetworkProbeResult(target = target, statusCode = code, latencyMs = elapsedMs)
-                } catch (e: IOException) {
-                    val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
-                    NetworkProbeResult(
-                        target = target,
-                        latencyMs = elapsedMs,
-                        error = classifyProbeFailure(e),
-                    )
-                }
-            }
-        }.awaitAll()
+        return probeTargets(client)
     }
+}
+
+internal suspend fun probeTargets(client: Call.Factory): List<NetworkProbeResult> = withContext(Dispatchers.IO) {
+    val targets = listOf(
+        NetworkProbeTarget.API to PixivConstants.APP_API_HOST,
+        NetworkProbeTarget.OAUTH to PixivConstants.OAUTH_HOST,
+        NetworkProbeTarget.IMAGE to PixivConstants.IMAGE_CDN_HOST,
+    )
+    targets.map { (target, url) ->
+        async {
+            val request = Request.Builder().url(url).head().build()
+            val startNs = System.nanoTime()
+            try {
+                val code = client.newCall(request).executeCancellable { it.code }
+                val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
+                NetworkProbeResult(target = target, statusCode = code, latencyMs = elapsedMs)
+            } catch (e: IOException) {
+                val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
+                NetworkProbeResult(
+                    target = target,
+                    latencyMs = elapsedMs,
+                    error = classifyProbeFailure(e),
+                )
+            }
+        }
+    }.awaitAll()
 }
 
 internal fun classifyProbeFailure(error: IOException): NetworkProbeError {

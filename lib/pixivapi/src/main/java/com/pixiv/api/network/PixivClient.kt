@@ -51,7 +51,11 @@ object PixivClient {
         onInvalidRefreshToken: () -> Unit,
         oauthFactory: (OkHttpClient.Builder) -> PixivOAuthClient,
     ): PixivClientBundle {
-        val oauthClient = oauthFactory(network.configure(baseClient()).retryOnConnectionFailure(false))
+        val auth = Dispatcher()
+        val web = Dispatcher()
+        val oauthClient = oauthFactory(network.configure(baseClient()).dispatcher(auth)
+            .retryOnConnectionFailure(false)
+            .addInterceptor { it.proceed(it.request().onceForWrite()) })
         val refresher = AuthRefresher(
             oauthClient = oauthClient,
             session = session,
@@ -81,15 +85,25 @@ object PixivClient {
                 // 请求可能在 Dispatcher 队列里跨过一次账号切换，入队时就固定会话。
                 appOkHttp.newCall(request.withEnqueueSession(session).onceForWrite())
             }).create(AppApi::class.java),
-            webApi = buildWebApi(network, debug, session::cookie),
+            webApi = buildWebApi(network, debug, web, session::cookie),
             oauthClient = oauthClient,
             refresher = refresher,
             imageClient = imageClient,
+            cancelRequests = {
+                appOkHttp.dispatcher.cancelAll()
+                web.cancelAll()
+                auth.cancelAll()
+            },
         )
     }
 
-    fun buildWebApi(network: PixivNetwork, debug: Boolean = false, cookie: () -> String): PixivWebApi {
-        val client = network.configure(baseClient())
+    fun buildWebApi(
+        network: PixivNetwork,
+        debug: Boolean = false,
+        dispatcher: Dispatcher = Dispatcher(),
+        cookie: () -> String,
+    ): PixivWebApi {
+        val client = network.configure(baseClient()).dispatcher(dispatcher)
             .protocols(listOf(Protocol.HTTP_1_1))
             .addInterceptor(WebHeaderInterceptor(cookie))
             .apply { if (debug) addLogging() }
@@ -144,4 +158,5 @@ data class PixivClientBundle(
     val oauthClient: PixivOAuthClient,
     val refresher: AuthRefresher,
     val imageClient: OkHttpClient,
+    val cancelRequests: () -> Unit,
 )

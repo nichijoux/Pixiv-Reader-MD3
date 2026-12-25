@@ -397,6 +397,24 @@ class DesktopNetworkTest {
         assertEquals(clear, requireNotNull(secretStorage(path)?.read()).decodeToString())
     }
 
+    @Test fun invalidConfigurationCannotChangeLanguageOrConnection() {
+        val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("invalid"))
+        val network = DesktopNetwork(store) {}
+        val before = com.pixiv.api.network.PixivLang.code
+        try {
+            network.applyNetwork(Preferences(language = "en"))
+            val original = network.connection.value
+            assertThrows(IllegalArgumentException::class.java) {
+                network.applyNetwork(Preferences(language = "ja", mirror = "https://invalid.example/"))
+            }
+            assertSame(original, network.connection.value)
+            assertEquals("en", com.pixiv.api.network.PixivLang.code)
+        } finally {
+            com.pixiv.api.network.PixivLang.code = before
+            network.connection.value.close()
+        }
+    }
+
     @Test fun restoredAccountsAndConnectionsFollowCommonSequence() = runBlocking {
         val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("invalid"))
         store.saveAccount(ConnectionSamples.account(41))

@@ -25,6 +25,7 @@ class PixivApi(
     val oauthClient: PixivOAuthClient,
     val refresher: AuthRefresher,
     val imageClient: OkHttpClient,
+    val cancelRequests: () -> Unit,
 ) {
     companion object {
 
@@ -56,6 +57,7 @@ class PixivApi(
                 oauthClient = bundle.oauthClient,
                 refresher = bundle.refresher,
                 imageClient = bundle.imageClient,
+                cancelRequests = bundle.cancelRequests,
             )
         }
     }

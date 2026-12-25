@@ -122,8 +122,9 @@ class DesktopNetwork internal constructor(
         old.close()
     }
 
-    @Synchronized fun applyNetwork(preferences: Preferences, generation: Long = state.value.generation) {
+    @Synchronized override fun applyNetwork(preferences: Preferences, generation: Long) {
         if (generation != session.snapshot().generation) return
+        val next = configuration(preferences)
         PixivLang.code = when (preferences.language) {
             "zh" -> "zh-CN"
             "zh-TW" -> "zh-TW"
@@ -131,7 +132,6 @@ class DesktopNetwork internal constructor(
             "en" -> "en"
             else -> systemLanguage
         }
-        val next = configuration(preferences)
         if (next != network) {
             network = next
             publish()
@@ -268,15 +268,7 @@ class DesktopNetwork internal constructor(
 
         suspend fun probe(preferences: Preferences) = settings(preferences).probeTargets()
 
-        private fun settings(preferences: Preferences) = NetworkSettings(
-            imageHost = preferences.mirror.trim().lowercase(),
-            proxyMode = when {
-                preferences.proxyHost.isBlank() -> "system"
-                preferences.socks -> "socks"
-                else -> "http"
-            },
-            proxyHost = preferences.proxyHost.trim(), proxyPort = preferences.proxyPort.toString(),
-        )
+        private fun settings(preferences: Preferences) = NetworkSettings(preferences.networkForm())
     }
 }
 
@@ -376,6 +368,7 @@ class DesktopConnection internal constructor(
         web.lifetime.close()
         if (searchClient.isInitialized()) search.close()
         if (translator.isInitialized()) translations.close()
+        clients.cancelRequests()
         clients.imageClient.dispatcher.cancelAll()
         clients.imageClient.connectionPool.evictAll()
     }

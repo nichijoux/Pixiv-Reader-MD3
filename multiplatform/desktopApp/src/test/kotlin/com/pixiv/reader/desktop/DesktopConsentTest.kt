@@ -137,6 +137,34 @@ class DesktopConsentTest {
         }
     }
 
+    @Test fun networkSaveAppliesBeforeReturningAndFailureKeepsTheDraft() = runBlocking {
+        val root = folder.root.toPath()
+        val network = DesktopNetwork(root) { error("Unexpected browser") }
+        val session = DesktopSession(root, network, null)
+        val job = launch { session.run() }
+        try {
+            val services = withTimeout(10_000) {
+                session.status.filterIsInstance<DesktopSession.Status.Ready>().first().services
+            }
+            val app = AppUi(network, services.library, services.catalog, services.downloads, services.actions,
+                {}, {}, {}, this)
+            app.editDraft("test", "unsent")
+            val original = network.connection.value
+            app.changePreferences { it.copy(mirror = " One.EXAMPLE ") }
+            assertNotSame(original, network.connection.value)
+            assertEquals("one.example", services.library.preferences.value.mirror)
+            val active = network.connection.value
+            val saved = services.library.preferences.value
+            assertTrue(runCatching { app.changePreferences { it.copy(mirror = "http://bad.invalid") } }.isFailure)
+            assertSame(active, network.connection.value)
+            assertEquals(saved, services.library.preferences.value)
+            assertEquals("unsent", app.draft("test"))
+        } finally {
+            job.cancelAndJoin()
+            network.connection.value.close()
+        }
+    }
+
     @Test fun proxyAndMirrorChangesKeepLibraryQueueAndPendingPosition() = runBlocking {
         val root = folder.root.toPath()
         DesktopConsent(root).accept()

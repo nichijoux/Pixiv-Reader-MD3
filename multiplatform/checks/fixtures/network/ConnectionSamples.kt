@@ -41,6 +41,8 @@ internal object ConnectionSamples {
         assertEquals(0L, start.connection)
         apply(http)
         assertEquals(SessionVersion(start.generation, 1), version())
+        apply(http.copy(imageHost = " ONE.EXAMPLE.ORG ", proxyHost = " LOCALHOST ", proxyPort = "08080"))
+        assertEquals(SessionVersion(start.generation, 1), version())
         apply(socks)
         assertEquals(SessionVersion(start.generation, 2), version())
         assertThrows(IllegalArgumentException::class.java) { apply(socks.copy(proxyPort = "65536")) }

@@ -123,7 +123,13 @@ class AppUi(
             if (accounts.state.value.generation != ownerGeneration) throw CancellationException("Session changed")
             val previous = library.preferences.value
             val next = transform(previous)
-            if (next != previous) library.save(next)
+            if (next == previous) return
+            val networkChanged = next.networkForm() != previous.networkForm()
+            if (networkChanged) actions.validateNetwork(next)
+            library.save(next)
+            if (networkChanged || next.language != previous.language) {
+                accounts.applyNetwork(library.preferences.value, ownerGeneration)
+            }
         }
     }
 

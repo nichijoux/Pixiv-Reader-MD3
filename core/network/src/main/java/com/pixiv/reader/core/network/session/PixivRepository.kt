@@ -40,7 +40,7 @@ class PixivRepository @Inject constructor(
     @Volatile
     private var active = connect(
         runCatching {
-            gson.fromJson(mmkv.decodeString(settingsKey), NetworkSettings::class.java)?.also { it.build() }
+            gson.fromJson(mmkv.decodeString(settingsKey), NetworkSettings::class.java)?.normalized()?.also { it.build() }
         }.getOrNull() ?: NetworkSettings(),
         SessionVersion(session.snapshot().generation),
     )
@@ -73,14 +73,21 @@ class PixivRepository @Inject constructor(
 
     @Synchronized
     fun applyNetwork(value: NetworkSettings) {
-        val next = connect(value, revision.reconnect(session.snapshot().generation))
-        check(mmkv.encode(settingsKey, gson.toJson(value)))
-        replace(next)
+        val normalized = value.normalized()
+        if (normalized == settings) return
+        val next = if (normalized.form().changedFrom(settings.form())) {
+            connect(normalized, revision.reconnect(session.snapshot().generation))
+        } else {
+            Connection(revision, normalized, active.api, active.images)
+        }
+        check(mmkv.encode(settingsKey, gson.toJson(normalized)))
+        if (next.api === active.api) active = next else replace(next)
     }
 
     private fun replace(next: Connection) {
         val previous = active
         active = next
+        previous.api.cancelRequests()
         previous.images.dispatcher.cancelAll()
         previous.images.connectionPool.evictAll()
     }

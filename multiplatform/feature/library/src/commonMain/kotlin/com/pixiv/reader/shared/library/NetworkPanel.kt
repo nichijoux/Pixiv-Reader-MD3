@@ -13,27 +13,6 @@ import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-internal fun Preferences.networkForm() = NetworkForm(
-    imageHost = mirror,
-    proxyMode = when {
-        proxyHost.isBlank() -> "system"
-        socks -> "socks"
-        else -> "http"
-    },
-    proxyHost = proxyHost,
-    proxyPort = proxyPort.takeIf { it > 0 }?.toString().orEmpty(),
-)
-
-private fun NetworkForm.applyTo(prefs: Preferences): Preferences {
-    require(!usesExplicitProxy || proxyHost.isNotBlank())
-    return prefs.copy(
-        proxyHost = if (usesExplicitProxy) proxyHost.trim() else "",
-        proxyPort = if (usesExplicitProxy) proxyPort.toInt() else 0,
-        socks = proxyMode == "socks",
-        mirror = imageHost.trim().lowercase(),
-    )
-}
-
 @Composable
 internal fun NetworkPanel(
     saved: Preferences,
@@ -61,11 +40,10 @@ internal fun NetworkPanel(
             draft = draft,
             onDraftChange = edit,
             save = { value ->
-                app.actions.validateNetwork(value.applyTo(saved))
-                app.changePreferences(value::applyTo)
-                edit(value.applyTo(saved).networkForm())
+                app.changePreferences { it.withNetwork(value) }
+                edit(app.library.preferences.value.networkForm())
             },
-            probe = { app.actions.probe(it.applyTo(saved)) },
+            probe = { app.actions.probe(saved.withNetwork(it)) },
         )
         TextButton(onClick = {
             app.runTask {

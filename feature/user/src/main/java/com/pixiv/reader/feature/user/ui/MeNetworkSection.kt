@@ -14,12 +14,8 @@ internal fun MeNetworkSection(
     MeNetworkLayout(
         initial = initial.form(),
         draft = draft.form(),
-        onDraftChange = { onDraftChange(it.settings()) },
-        save = { save(it.settings()) },
-        probe = { it.settings().probeTargets() },
+        onDraftChange = { onDraftChange(NetworkSettings(it)) },
+        save = { save(NetworkSettings(it)) },
+        probe = { NetworkSettings(it).probeTargets() },
     )
 }
-
-private fun NetworkSettings.form() = NetworkForm(imageHost, proxyMode, proxyHost, proxyPort)
-
-private fun NetworkForm.settings() = NetworkSettings(imageHost, proxyMode, proxyHost, proxyPort)

@@ -86,32 +86,34 @@ fun MeNetworkLayout(
     var feedback by remember { mutableStateOf<MeDraftFeedback?>(null) }
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
-    var testing by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf<NetworkForm?>(null) }
     var probeResults by remember { mutableStateOf<List<NetworkProbeResult>?>(null) }
 
-    val hasUnsavedChanges = draft != initial
+    val hasUnsavedChanges = draft.changedFrom(initial)
     val isDefaultDraft = draft == NetworkForm()
 
     fun updateDraft(next: NetworkForm) {
-        testing = false
+        testing = null
         onDraftChange(next)
         probeResults = null
         feedback = null
     }
 
     LaunchedEffect(testing) {
-        if (!testing) return@LaunchedEffect
+        val request = testing ?: return@LaunchedEffect
         feedback = null
         probeResults = null
         try {
-            probeResults = probe(draft)
+            val results = probe(request)
+            if (testing === request) probeResults = results
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            if (testing !== request) return@LaunchedEffect
             haptic(PixivHaptics.HapticCue.REJECT)
             feedback = MeDraftFeedback(Res.string.network_invalid, MeDraftFeedbackKind.ERROR)
         } finally {
-            testing = false
+            if (testing === request) testing = null
         }
     }
 
@@ -188,9 +190,9 @@ fun MeNetworkLayout(
         MeGroupCard {
             ProbeDiagnosticsCard(
                 draft = draft,
-                testing = testing,
+                testing = testing != null,
                 results = probeResults,
-                onTest = { testing = true },
+                onTest = { testing = draft }
             )
         }
 

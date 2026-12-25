@@ -32,4 +32,23 @@ data class NetworkForm(
     val proxyPort: String = "",
 ) {
     val usesExplicitProxy: Boolean get() = proxyMode == "http" || proxyMode == "socks"
+
+    fun normalized(): NetworkForm {
+        require(usesExplicitProxy || proxyMode == "system")
+        val image = imageHost.trim().lowercase()
+        if (!usesExplicitProxy) return NetworkForm(imageHost = image)
+        val host = proxyHost.trim().lowercase()
+        val port = proxyPort.trim().toIntOrNull()
+        require(host.isNotEmpty() && port != null && port in 1..65535)
+        return NetworkForm(image, proxyMode, host, port.toString())
+    }
+
+    fun changedFrom(other: NetworkForm): Boolean {
+        if (this == other) return false
+        return try {
+            normalized() != other.normalized()
+        } catch (_: IllegalArgumentException) {
+            true
+        }
+    }
 }

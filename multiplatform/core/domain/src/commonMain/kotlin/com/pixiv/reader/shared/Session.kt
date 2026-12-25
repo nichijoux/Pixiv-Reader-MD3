@@ -18,6 +18,7 @@ import com.pixiv.reader.core.common.model.StorageUsage
 import com.pixiv.reader.core.common.model.BatchProgress
 import com.pixiv.reader.core.common.model.UserBatchOptions
 import com.pixiv.reader.core.network.session.NetworkProbeResult
+import com.pixiv.reader.core.network.session.NetworkForm
 import com.pixiv.reader.core.network.update.ReleaseArchive
 import kotlinx.coroutines.flow.StateFlow
 
@@ -52,6 +53,7 @@ interface Accounts {
     fun sourceKey(uid: Long): String
     suspend fun saveSourceKey(uid: Long, value: String)
     suspend fun setWebCookie(value: String, fanbox: Boolean)
+    fun applyNetwork(preferences: Preferences, generation: Long = state.value.generation)
     suspend fun activate(uid: Long)
     suspend fun logout()
 }
@@ -122,6 +124,27 @@ data class Preferences(
     val importedReaderSize: Float? = null,
     val importedLineSpacing: Float? = null,
 ) {
+    fun networkForm() = NetworkForm(
+        imageHost = mirror,
+        proxyMode = when {
+            proxyHost.isBlank() -> "system"
+            socks -> "socks"
+            else -> "http"
+        },
+        proxyHost = proxyHost,
+        proxyPort = proxyPort.takeIf { it > 0 }?.toString().orEmpty(),
+    )
+
+    fun withNetwork(form: NetworkForm): Preferences {
+        val draft = form.normalized()
+        return copy(
+            proxyHost = draft.proxyHost,
+            proxyPort = draft.proxyPort.toIntOrNull() ?: 0,
+            socks = draft.proxyMode == "socks",
+            mirror = draft.imageHost,
+        )
+    }
+
     fun editFilters(edit: (LocalFilters) -> LocalFilters): Preferences {
         val before = LocalFilters(blockedWorks, blockedUsers.associateWith { blockedNames[it].orEmpty() },
             mutedTags, commentFilterRules)
