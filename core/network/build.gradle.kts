@@ -15,6 +15,7 @@ extensions.configure<com.android.build.api.dsl.LibraryExtension> {
 dependencies {
     api(project(":lib:pixivapi"))
     implementation(project(":core:common"))
+    implementation(project(":core:interaction"))
     implementation(project(":core:novel"))
     implementation(project(":core:database"))
 

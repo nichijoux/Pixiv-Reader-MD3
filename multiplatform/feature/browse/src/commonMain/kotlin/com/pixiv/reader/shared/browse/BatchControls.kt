@@ -1,5 +1,9 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.interaction.BatchOperation
+import com.pixiv.reader.core.interaction.BookmarkDraft
+import com.pixiv.reader.core.interaction.SelectionBatch
+import com.pixiv.reader.core.interaction.toggleSelection
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,7 +22,6 @@ import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 @Composable
@@ -30,16 +33,14 @@ internal fun rememberWorkSelection(enabled: Boolean, query: Query, results: Resu
 }
 
 internal class WorkSelection(val controller: FeedController) {
-    val keys = mutableStateMapOf<String, Boolean>()
+    var keys by mutableStateOf(emptySet<String>())
     var running by mutableStateOf(false)
 
     fun toggle(work: Work) {
         if (running) return
-        if (keys.remove(work.key) == null) keys[work.key] = true
+        keys = keys.toggleSelection(work.key)
     }
 }
-
-private enum class Operation { ADD, EDIT, REMOVE, DOWNLOAD }
 
 @Composable
 internal fun BatchControls(
@@ -56,41 +57,46 @@ internal fun BatchControls(
     val items = feed.items
     val selected = items.filter { it.key in selection.keys }
     val all = items.isNotEmpty() && selected.size == items.size
-    var operation by remember { mutableStateOf<Operation?>(null) }
-    var tags by remember { mutableStateOf(emptyList<String>()) }
-    var privateOnly by remember { mutableStateOf(if (saved) query.privateOnly else library.privateFavorites) }
+    var operation by remember(selection) { mutableStateOf<BatchOperation?>(null) }
+    var draft by remember(selection) { mutableStateOf(BookmarkDraft(if (saved) query.privateOnly else library.privateFavorites)) }
+    var needsRefresh by remember(selection) { mutableStateOf(false) }
+    DisposableEffect(selection) {
+        onDispose { if (needsRefresh) refresh() }
+    }
     var job by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
 
-    fun confirm(action: Operation) {
+    fun confirm(action: BatchOperation) {
         if (selection.running || selected.isEmpty()) return
         operation = null
         selection.running = true
         progress = 0f
-        val labels = tags
+        val targets = selected.associateBy { it.key }
+        val batch = SelectionBatch(targets.keys, action, app::interactionVersion)
+        val submitted = draft
         job = scope.launch {
-            var failures = 0
+            val finished = mutableSetOf<String>()
             try {
-                selected.forEachIndexed { index, seed ->
-                    ensureActive()
-                    try {
-                        val work = app.shown(seed)
-                        when (action) {
-                            Operation.DOWNLOAD -> app.downloads.enqueue(work, if (work.isNovel) "pixiv" else "original")
-                            Operation.REMOVE -> app.saveBookmark(work, false, false, emptyList())
-                            Operation.EDIT -> app.saveBookmark(work, true, privateOnly, labels)
-                            Operation.ADD -> if (!work.bookmarked) app.saveBookmark(work, true, privateOnly, labels)
-                        }
-                        selection.keys.remove(seed.key)
-                    } catch (e: CancellationException) { throw e } catch (_: Exception) {
-                        failures++
+                val result = batch.run(
+                    bookmarked = { app.shown(targets.getValue(it)).bookmarked },
+                    onProgress = { key, retry, done, total ->
+                        if (!retry) finished += key
+                        progress = done.toFloat() / total
+                    },
+                ) { key, enabled ->
+                    val work = app.shown(targets.getValue(key))
+                    if (enabled == null) {
+                        app.downloads.enqueue(work, if (work.isNovel) "pixiv" else "original")
+                    } else {
+                        app.saveBookmark(work, enabled, enabled && submitted.privateOnly, if (enabled) submitted.tags else emptyList())
+                        if (saved) needsRefresh = true
                     }
-                    progress = (index + 1f) / selected.size
                 }
-                app.message(if (failures == 0) Res.string.desktop_batch_done else Res.string.desktop_batch_remaining)
-                if (failures == 0) leave()
+                val complete = result.failed.isEmpty()
+                app.message(if (complete) Res.string.desktop_batch_done else Res.string.desktop_batch_remaining)
+                if (complete) leave()
             } finally {
-                if (saved && action != Operation.DOWNLOAD) refresh()
+                selection.keys -= finished
                 selection.running = false
                 job = null
             }
@@ -104,14 +110,14 @@ internal fun BatchControls(
         return
     }
     SelectionBatchBar(selected.size, all, {
-        selection.keys.clear()
-        if (!all) items.forEach { selection.keys[it.key] = true }
-    }, leave, onDownload = { operation = Operation.DOWNLOAD },
-        onAddBookmarks = if (saved) null else ({ operation = Operation.ADD }),
-        onEditBookmarks = if (saved) ({ operation = Operation.EDIT }) else null,
-        onRemoveBookmarks = if (saved) ({ operation = Operation.REMOVE }) else null)
+        selection.keys = if (all) emptySet() else items.mapTo(linkedSetOf()) { it.key }
+    }, leave, onDownload = { operation = BatchOperation.DOWNLOAD },
+        onAddBookmarks = if (saved) null else ({ operation = BatchOperation.ADD }),
+        onEditBookmarks = if (saved) ({ operation = BatchOperation.EDIT }) else null,
+        onRemoveBookmarks = if (saved) ({ operation = BatchOperation.REMOVE }) else null)
     operation?.let { action ->
-        if (action == Operation.EDIT || action == Operation.ADD) {
+        if (action == BatchOperation.EDIT || action == BatchOperation.ADD) {
+            val privateOnly = draft.privateOnly
             var choices by remember(privateOnly) { mutableStateOf(emptyList<String>()) }
             var loading by remember(privateOnly) { mutableStateOf(true) }
             LaunchedEffect(privateOnly) {
@@ -126,19 +132,16 @@ internal fun BatchControls(
                 }
             }
             BookmarkEditorLayout(
-                visible = true, privateOnly = privateOnly, savedTags = tags,
-                allTags = (choices + tags).distinct(), tagsLoading = loading, saving = selection.running,
+                visible = true, privateOnly = privateOnly, savedTags = draft.tags,
+                allTags = (choices + draft.tags).distinct(), tagsLoading = loading, saving = selection.running,
                 onDismiss = { operation = null },
-                onRestrictChange = { privateOnly = it },
-                onToggleTag = { tags = if (it in tags) tags - it else tags + it },
-                onCreateTag = { label ->
-                    val name = label.trim()
-                    if (name.isNotBlank() && name !in tags) tags = tags + name
-                },
+                onRestrictChange = { draft = draft.copy(privateOnly = it) },
+                onToggleTag = { draft = draft.toggle(it) },
+                onCreateTag = { draft = draft.create(it) },
                 onConfirm = { confirm(action) },
-                warningHint = if (action == Operation.EDIT) stringResource(Res.string.bookmark_batch_overwrite_hint) else null,
+                warningHint = if (action == BatchOperation.EDIT) stringResource(Res.string.bookmark_batch_overwrite_hint) else null,
             )
-        } else if (action == Operation.REMOVE) {
+        } else if (action == BatchOperation.REMOVE) {
             RemoveBookmarksDialog(
                 count = selected.size,
                 onDismiss = { operation = null },

@@ -78,7 +78,7 @@
 
 各功能模块独立声明依赖，禁止相互引用。Android 的 `core/data`、`core/detail`、`core/download` 分别负责业务仓库、详情状态和下载调度，`core/novel` 负责文档解析，`core/datastore` 管理偏好与备份。`core/ui`、`core/comment` 和 `core/ranking` 把共享界面接到 Android 的状态、图片加载和原生输入。`app` 装配导航、应用锁、桌面小组件与自动壁纸。
 
-Android 和桌面工程直接编译同一套[六个共享模块](./multiplatform/README.md#三端共用的源码)。`models`、`labels` 提供模型与多语言文案，`components` 提供主题、自适应导航、卡片和弹窗。`browseui`、`libraryui`、`readerui` 分别承载浏览、个人中心与设置、阅读器等业务界面。Android 保留原有 Activity、ViewModel、账号、存储与后台任务。
+Android 和桌面工程直接编译同一套[七个共享模块](./multiplatform/README.md#三端共用的源码)。`models`、`labels` 提供模型与多语言文案，`interaction` 管理跨页写操作和草稿，`components` 提供主题、自适应导航、卡片和弹窗。`browseui`、`libraryui`、`readerui` 分别承载浏览、个人中心与设置、阅读器等业务界面。Android 保留原有 Activity、ViewModel、账号、存储与后台任务。
 
 ## 构建
 
@@ -100,7 +100,7 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 .\gradlew.bat :app:assembleDebug -Pv7aOnly=true --console=plain
 
 # Android 单测及共享模块宿主测试
-.\gradlew.bat testDebugUnitTest :core:models:testAndroidHostTest :core:components:testAndroidHostTest `
+.\gradlew.bat testDebugUnitTest :core:models:testAndroidHostTest :core:interaction:testAndroidHostTest :core:components:testAndroidHostTest `
     :core:browseui:testAndroidHostTest :core:libraryui:testAndroidHostTest :core:readerui:testAndroidHostTest --console=plain
 
 # 源码检查和 Android Lint

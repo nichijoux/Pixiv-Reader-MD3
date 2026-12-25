@@ -57,11 +57,11 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0"
           bash gradlew -p multiplatform -PandroidTarget=true -PverifyPortable=true \
-            checkModuleDependencies :core:components:compileCommonMainKotlinMetadata :core:models:compileCommonMainKotlinMetadata \
+            checkModuleDependencies :core:components:compileCommonMainKotlinMetadata :core:models:compileCommonMainKotlinMetadata :core:interaction:compileCommonMainKotlinMetadata \
             :core:labels:compileCommonMainKotlinMetadata :core:readerui:compileCommonMainKotlinMetadata :core:libraryui:compileCommonMainKotlinMetadata :core:browseui:compileCommonMainKotlinMetadata \
-            :sharedApp:assembleAndroidMain :core:models:testAndroidHostTest \
+            :sharedApp:assembleAndroidMain :core:models:testAndroidHostTest :core:interaction:testAndroidHostTest \
             :core:readerui:testAndroidHostTest :core:libraryui:testAndroidHostTest :core:browseui:testAndroidHostTest \
-            :core:components:testAndroidHostTest :core:design:testAndroidHostTest :core:domain:compileKotlinJs --console=plain
+            :core:components:testAndroidHostTest :core:design:testAndroidHostTest :core:domain:compileKotlinJs :core:interaction:compileKotlinJs --console=plain
 
   native:
     strategy:

@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.discover.ui
 
+import com.pixiv.reader.core.interaction.toggleSelection
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,8 +72,9 @@ internal fun SearchResultPager(
         SearchType.NOVEL -> visibleNovelIds
         else -> emptySet()
     }
-    var selectionMode by remember { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    val saving by viewModel.batchSaving.collectAsStateWithLifecycle()
+    var selectionMode by remember(currentTab, submittedSearch, isCurrentPopularPreview) { mutableStateOf(false) }
+    var selectedIds by remember(currentTab, submittedSearch, isCurrentPopularPreview) { mutableStateOf<Set<Long>>(emptySet()) }
     fun exitSelection() {
         selectionMode = false
         selectedIds = emptySet()
@@ -114,7 +116,7 @@ internal fun SearchResultPager(
 
     Column(modifier = Modifier.fillMaxSize()) {
         val toggleSelect: (Long) -> Unit = { id ->
-            selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+            if (!saving) selectedIds = selectedIds.toggleSelection(id)
         }
         SearchResultPages(
             state = pagerState,
@@ -148,11 +150,14 @@ internal fun SearchResultPager(
                         selectedCount = activeSelected.size,
                         allSelected = allSelected,
                         onToggleSelectAll = {
-                            selectedIds = if (allSelected) emptySet() else visibleIds
+                            if (!saving) selectedIds = if (allSelected) emptySet() else visibleIds
                         },
                         onAddBookmarks = {
-                            viewModel.batchBookmarkSelected(currentTab, activeSelected)
-                            exitSelection()
+                            viewModel.batchBookmarkSelected(currentTab, activeSelected) { remaining ->
+                                if (selectionMode) {
+                                    if (remaining.isEmpty()) exitSelection() else selectedIds = remaining
+                                }
+                            }
                         },
                         onDownload = if (currentTab == SearchType.ILLUST) {
                             {

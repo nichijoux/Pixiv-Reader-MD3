@@ -16,6 +16,43 @@ class InteractionTest {
     @get:Rule val temporary = TemporaryFolder()
     private val work = Work(42, Kind.ILLUST, "sample", Creator(66, "Studio"))
 
+    @Test fun repeatedIllustrationWriteSharesOneRequestAcrossPages() = runBlocking {
+        val root = temporary.root.toPath()
+        val accounts = DesktopNetwork(root) {}
+        val gate = CompletableDeferred<Unit>()
+        val requests = mutableListOf<Triple<Long, String, List<String>>>()
+        accounts.connection.value.use { connection ->
+            val fake = object : Catalog by connection.catalog {
+                override suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) {
+                    requests += Triple(work.id, if (privateOnly) "private" else "public", tags)
+                    gate.await()
+                }
+            }
+            DesktopLibrary(root, 1).use { db ->
+                val queue = DesktopQueue(1, db, db, fake, connection.books, connection.media, root) { true }
+                try {
+                    val app = AppUi(accounts, db, fake, queue, HostActions(db, null), {}, {}, {}, this)
+                    repeat(2) { app.bookmark(work, true, true, listOf("海")) }
+                    assertTrue(app.shown(work.copy(title = "详情")).bookmarked)
+                    assertTrue(app.busy(work.copy(kind = Kind.MANGA)))
+                    assertFalse(app.shown(work.copy(kind = Kind.NOVEL)).bookmarked)
+                    assertFalse(app.shown(work.copy(id = 43)).bookmarked)
+                    gate.complete(Unit)
+                    yield()
+                    assertTrue(app.privateBookmark(app.shown(work)))
+                    app.update(work.copy(title = "迟到的详情"))
+                    assertEquals("迟到的详情", app.shown(work).title)
+                    assertTrue(app.shown(work).bookmarked)
+                    assertTrue(app.privateBookmark(app.shown(work.copy(notificationId = 3L))))
+                    assertEquals(listOf(Triple(42L, "private", listOf("海"))), requests)
+                } finally {
+                    gate.complete(Unit)
+                    queue.stop()
+                }
+            }
+        }
+    }
+
     @Test fun lateWritesDoNotClearDraftConfirmBookmarkOrReplay() = runBlocking {
         val root = temporary.root.toPath()
         val network = DesktopNetwork(root) { error("Unexpected browser") }

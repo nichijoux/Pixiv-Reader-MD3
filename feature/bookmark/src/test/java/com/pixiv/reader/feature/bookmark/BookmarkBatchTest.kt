@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.bookmark
 
+import com.pixiv.reader.core.interaction.BatchOperation
+import com.pixiv.reader.core.interaction.InteractionVersion
+import com.pixiv.reader.core.interaction.SelectionBatch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -8,24 +11,31 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class BookmarkBatchTest {
+    private fun batch(ids: Set<Long>, operation: BatchOperation) =
+        SelectionBatch(ids, operation) { InteractionVersion(1, 1) }
+
     @Test
     fun `批量取消只传 false 并统计部分成功`() = runTest {
         val calls = mutableListOf<Pair<Long, Boolean>>()
-        val succeeded = unbookmarkIllusts(linkedSetOf(1L, 2L, 3L)) { id, target ->
-            calls += id to target
-            if (id == 2L) Result.failure(IllegalStateException("failed")) else Result.success(Unit)
+        val result = batch(linkedSetOf(1L, 2L, 3L), BatchOperation.REMOVE).run({ true }) { id, target ->
+            calls += id to requireNotNull(target)
+            if (id == 2L) Result.failure<Unit>(IllegalStateException("failed")).getOrThrow()
         }
 
         assertEquals(listOf(1L to false, 2L to false, 3L to false), calls)
-        assertEquals(2, succeeded)
+        assertEquals(2, result.succeeded.size)
+        assertEquals(setOf(2L), result.failed)
     }
 
     @Test
     fun `全部失败返回零且空选择不调用动作`() = runTest {
-        assertEquals(0, unbookmarkIllusts(setOf(1L, 2L)) { _, _ ->
-            Result.failure(IllegalStateException("failed"))
-        })
-        assertEquals(0, unbookmarkIllusts(emptySet()) { _, _ -> error("unexpected call") })
+        val failed = batch(setOf(1L, 2L), BatchOperation.REMOVE).run({ true }) { _, _ ->
+            Result.failure<Unit>(IllegalStateException("failed")).getOrThrow()
+        }
+        assertEquals(0, failed.succeeded.size)
+        assertEquals(setOf(1L, 2L), failed.failed)
+        val empty = batch(emptySet(), BatchOperation.REMOVE).run({ true }) { _, _ -> error("unexpected call") }
+        assertEquals(0, empty.succeeded.size)
     }
 
     @Test
@@ -33,7 +43,7 @@ class BookmarkBatchTest {
         val calls = mutableListOf<Long>()
         val cancellation = CancellationException("cancelled")
         try {
-            unbookmarkIllusts(linkedSetOf(1L, 2L)) { id, _ ->
+            batch(linkedSetOf(1L, 2L), BatchOperation.REMOVE).run({ true }) { id, _ ->
                 calls += id
                 throw cancellation
             }
@@ -47,13 +57,15 @@ class BookmarkBatchTest {
     @Test
     fun `批量编辑容忍单项失败并统计成功数`() = runTest {
         val calls = mutableListOf<Long>()
-        val succeeded = editBookmarksBatch(linkedSetOf(10L, 20L, 30L)) { id ->
+        val result = batch(linkedSetOf(10L, 20L, 30L), BatchOperation.EDIT).run({ true }) { id, target ->
+            assertEquals(true, target)
             calls += id
             if (id == 20L) throw IllegalStateException("network error")
         }
 
         assertEquals(listOf(10L, 20L, 30L), calls)
-        assertEquals(2, succeeded)
+        assertEquals(2, result.succeeded.size)
+        assertEquals(setOf(20L), result.failed)
     }
 
     @Test
@@ -61,7 +73,7 @@ class BookmarkBatchTest {
         val calls = mutableListOf<Long>()
         val cancellation = CancellationException("cancelled")
         try {
-            editBookmarksBatch(linkedSetOf(10L, 20L)) { id ->
+            batch(linkedSetOf(10L, 20L), BatchOperation.EDIT).run({ true }) { id, _ ->
                 calls += id
                 throw cancellation
             }

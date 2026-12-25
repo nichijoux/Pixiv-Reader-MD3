@@ -13,7 +13,7 @@ plugins {
 }
 
 val screenModules = setOf(":core:readerui", ":core:libraryui", ":core:browseui")
-val shared = screenModules + setOf(":core:models", ":core:labels", ":core:domain", ":core:novel", ":core:components", ":core:design", ":feature:browse", ":feature:reader", ":feature:library", ":sharedApp")
+val shared = screenModules + setOf(":core:models", ":core:interaction", ":core:labels", ":core:domain", ":core:novel", ":core:components", ":core:design", ":feature:browse", ":feature:reader", ":feature:library", ":sharedApp")
 val withAndroid = providers.gradleProperty("androidTarget").map(String::toBooleanStrict).orElse(false)
 val checkModuleDependencies = tasks.register("checkModuleDependencies") {
     group = "verification"
@@ -37,7 +37,7 @@ val checkModuleDependencies = tasks.register("checkModuleDependencies") {
                     from == ":sharedApp" -> dest.startsWith(":feature:") || dest.startsWith(":core:")
                     from.startsWith(":feature:") -> dest.startsWith(":core:")
                     from in setOf(":core:models", ":core:labels") -> false
-                    from == ":core:domain" -> dest == ":core:models"
+                    from in setOf(":core:domain", ":core:interaction") -> dest == ":core:models"
                     from == ":core:components" -> dest in setOf(":core:models", ":core:labels")
                     from in screenModules -> dest == ":core:components"
                     from.startsWith(":core:") -> dest.startsWith(":core:") || dest.startsWith(":lib:")
@@ -57,7 +57,7 @@ subprojects {
     tasks.matching { it.name == "check" }.configureEach { dependsOn(checkModuleDependencies) }
     if (path in shared) {
         apply(plugin = "org.jetbrains.kotlin.multiplatform")
-        val composeModule = path !in setOf(":core:models", ":core:domain", ":core:novel")
+        val composeModule = path !in setOf(":core:models", ":core:interaction", ":core:domain", ":core:novel")
         if (composeModule) {
             apply(plugin = "org.jetbrains.kotlin.plugin.compose")
             apply(plugin = "org.jetbrains.compose")
@@ -87,7 +87,7 @@ subprojects {
                     compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
                 }
             }
-            if (modulePath in setOf(":core:models", ":core:domain") && providers.gradleProperty("verifyPortable").isPresent) js { nodejs() }
+            if (modulePath in setOf(":core:models", ":core:interaction", ":core:domain") && providers.gradleProperty("verifyPortable").isPresent) js { nodejs() }
             sourceSets.commonTest.dependencies { implementation(kotlin("test")) }
         }
     }

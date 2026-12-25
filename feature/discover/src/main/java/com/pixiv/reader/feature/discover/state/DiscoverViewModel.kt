@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.discover.state
 
+import com.pixiv.reader.core.interaction.BatchOperation
+import com.pixiv.reader.core.interaction.SelectionBatch
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -72,6 +74,8 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 
+    private val _batchSaving = MutableStateFlow(false)
+    val batchSaving = _batchSaving.asStateFlow()
     val query = MutableStateFlow("")
     val type = MutableStateFlow(SearchType.ILLUST)
     val filters = MutableStateFlow(SearchFilters())
@@ -573,28 +577,37 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 
-    fun batchBookmarkSelected(type: SearchType, selectedIds: Set<Long>) {
-        if (selectedIds.isEmpty() || type == SearchType.USER) return
+    fun batchBookmarkSelected(type: SearchType, selectedIds: Set<Long>, onRemaining: (Set<Long>) -> Unit) {
+        if (selectedIds.isEmpty() || type == SearchType.USER || !_batchSaving.compareAndSet(false, true)) return
+        val batch = SelectionBatch(selectedIds, BatchOperation.ADD, favoriteActions::interactionVersion)
+        val illust = type == SearchType.ILLUST
+        val overrides = if (illust) favoriteActions.illustBookmarks else favoriteActions.novelBookmarks
+        val initial = if (illust) illustPaged.items.value.associate { it.id to it.is_bookmarked }
+        else novelPaged.items.value.associate { it.id to it.is_bookmarked }
+        val restrict = favoriteActions.defaultBookmarkRestrict
         viewModelScope.launch {
-            var succeeded = 0
-            for (id in selectedIds) {
-                val result = when (type) {
-                    SearchType.ILLUST -> favoriteActions.toggleIllustFavorite(id, nowFavorite = true)
-                    SearchType.NOVEL -> favoriteActions.toggleNovelFavorite(id, nowFavorite = true)
-                    SearchType.USER -> Result.failure(IllegalArgumentException())
+            try {
+                val result = batch.run(bookmarked = { id ->
+                    overrides.value[id] ?: initial[id] ?: run {
+                        val response = if (illust) pixivRepository.api.getIllustBookmarkDetail(id)
+                        else pixivRepository.api.getNovelBookmarkDetail(id)
+                        overrides.value[id] ?: requireNotNull(response.bookmark_detail).is_bookmarked
+                    }
+                }) { id, value ->
+                    val target = requireNotNull(value)
+                    val write = if (illust) favoriteActions.toggleIllustFavorite(id, target, restrict)
+                    else favoriteActions.toggleNovelFavorite(id, target, restrict)
+                    write.getOrThrow()
                 }
-                if (result.isSuccess) succeeded++
-            }
-            if (succeeded > 0) {
-                sendMessage(
-                    UiMessage(
-                        R.string.search_batch_bookmarked,
-                        listOf(succeeded),
-                        MessageType.SUCCESS,
-                    ),
-                )
-            } else {
-                sendMessage(UiMessage(R.string.search_batch_bookmark_failed, type = MessageType.ERROR))
+                onRemaining(result.failed)
+                if (result.succeeded.isNotEmpty()) {
+                    sendMessage(UiMessage(R.string.search_batch_bookmarked, listOf(result.succeeded.size), MessageType.SUCCESS))
+                }
+                if (result.failed.isNotEmpty()) {
+                    sendMessage(UiMessage(R.string.search_batch_bookmark_failed, type = MessageType.ERROR))
+                }
+            } finally {
+                _batchSaving.value = false
             }
         }
     }

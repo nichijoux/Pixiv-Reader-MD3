@@ -1,5 +1,8 @@
 package com.pixiv.reader.shared.design
 
+import com.pixiv.reader.core.interaction.BookmarkDraft
+import com.pixiv.reader.core.interaction.BookmarkWrites
+import com.pixiv.reader.core.interaction.InteractionVersion
 import androidx.compose.runtime.*
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.resources.*
@@ -28,9 +31,16 @@ class AppUi(
     private val creators = mutableStateMapOf<Long, Boolean>()
     private val pending = mutableStateMapOf<String, Boolean>()
     private val drafts = mutableStateMapOf<String, String>()
+    private val bookmarks = mutableStateMapOf<String, Boolean>()
     private val privateBookmarks = mutableStateMapOf<String, Boolean>()
     private val settingsLock = Mutex()
+    val bookmarkWrites = BookmarkWrites(::interactionVersion)
     private val ownerGeneration = accounts.state.value.generation
+
+    fun interactionVersion(): InteractionVersion {
+        val session = accounts.state.value
+        return InteractionVersion(session.generation, session.connectionVersion)
+    }
 
     val translations: Translations
         @Composable get() {
@@ -146,24 +156,30 @@ class AppUi(
             ),
             previews = seed.previews ?: latest.previews,
         ) else latest
-        val follow = creators[work.creator.id] ?: return work
-        return work.copy(creator = work.creator.copy(followed = follow))
+        val follow = creators[work.creator.id]
+        val bookmarked = if (work.isNovel || work.isImage) bookmarks[work.blockKey] else null
+        if (follow == null && bookmarked == null) return work
+        return work.copy(
+            creator = if (follow == null) work.creator else work.creator.copy(followed = follow),
+            bookmarked = bookmarked ?: work.bookmarked,
+        )
     }
 
     fun update(work: Work) {
-        if (work.key in pending) return
         if (updates.size >= 512 && work.key !in updates) {
-            updates.keys.firstOrNull { it !in pending }?.let { updates.remove(it); privateBookmarks.remove(it) }
+            updates.keys.firstOrNull { it !in pending }?.let { updates.remove(it) }
         }
         updates[work.key] = work
     }
 
     fun busy(key: String) = key in pending
 
-    fun privateBookmark(work: Work) = work.bookmarked && privateBookmarks[work.key] == true
+    fun busy(work: Work) = busy(work.blockKey)
+
+    fun privateBookmark(work: Work) = work.bookmarked && privateBookmarks[work.blockKey] == true
 
     suspend fun loadBookmarkPrivacy(work: Work) {
-        val key = work.key
+        val key = work.blockKey
         if (!work.bookmarked || busy(key) || key in privateBookmarks) return
         val session = accounts.state.value
         try {
@@ -178,7 +194,7 @@ class AppUi(
     }
 
     fun bookmark(seed: Work, value: Boolean, privateOnly: Boolean = false, tags: List<String> = emptyList()) {
-        if (busy(seed.key)) return
+        if (busy(seed) || accounts.state.value.generation != ownerGeneration) return
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 saveBookmark(seed, value, privateOnly, tags)
@@ -190,20 +206,31 @@ class AppUi(
 
     suspend fun saveBookmark(seed: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) {
         val work = shown(seed)
-        check(!busy(work.key))
+        val key = work.blockKey
         val session = accounts.state.value
-        update(work.copy(bookmarked = value))
-        pending[work.key] = true
-        try {
-            catalog.bookmark(work, value, privateOnly, tags)
-            session.requireCurrent()
-            if (value) privateBookmarks[work.key] = privateOnly else privateBookmarks.remove(work.key)
-        } catch (e: Exception) {
-            updates[work.key] = work
-            throw e
-        } finally {
-            pending.remove(work.key)
-        }
+        if (session.generation != ownerGeneration) throw CancellationException("Session changed")
+        bookmarkWrites.submit(
+            key, value, BookmarkDraft(privateOnly, tags),
+            current = { shown(seed).bookmarked },
+            publish = { enabled, busy ->
+                if (bookmarks.size >= 512 && key !in bookmarks) {
+                    bookmarks.keys.firstOrNull { it !in pending }?.let {
+                        bookmarks.remove(it)
+                        privateBookmarks.remove(it)
+                    }
+                }
+                bookmarks[key] = enabled
+                if (busy) {
+                    pending[key] = true
+                    pending[work.key] = true
+                } else {
+                    pending.remove(key)
+                    pending.remove(work.key)
+                }
+            },
+        ) { catalog.bookmark(work, value, privateOnly, tags) }.getOrThrow()
+        session.requireCurrent()
+        if (value) privateBookmarks[key] = privateOnly else privateBookmarks.remove(key)
     }
 
     fun follow(creator: Creator, privateOnly: Boolean = false) {

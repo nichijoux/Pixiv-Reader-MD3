@@ -174,7 +174,7 @@ class ViewerViewModel @Inject constructor(
             _illust.value = ill
             _pages.value = pages.ifEmpty { previousPages }
             _isLoading.value = false
-            val bookmarked = ill.is_bookmarked == true
+            val bookmarked = favoriteActions.illustBookmarks.value[ill.id] ?: (ill.is_bookmarked == true)
             _bookmarkState.value = ToggleUiState.from(bookmarked)
             favoriteActions.setIllustBookmarkState(ill.id, bookmarked)
             bookmarkEditor.onTargetLoaded(bookmarked)
@@ -264,7 +264,6 @@ class ViewerViewModel @Inject constructor(
             CoreR.string.core_msg_bookmark_updated,
             {
                 _bookmarkState.value = ToggleUiState.ON
-                favoriteActions.setIllustBookmarkState(illustId, true)
                 bookmarkEditor.close()
             },
         ) { bookmarkEditor.save() }

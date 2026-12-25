@@ -53,7 +53,7 @@ include(":core:download")
 include(":core:database")
 include(":core:datastore")
 include(":core:ui")
-listOf("models", "labels", "components", "readerui", "libraryui", "browseui").forEach { module ->
+listOf("models", "interaction", "labels", "components", "readerui", "libraryui", "browseui").forEach { module ->
     include(":core:$module")
     project(":core:$module").projectDir = file("multiplatform/core/$module")
 }

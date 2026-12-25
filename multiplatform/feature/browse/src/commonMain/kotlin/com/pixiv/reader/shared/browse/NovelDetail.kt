@@ -138,7 +138,7 @@ internal fun NovelDetail(
                 work.bookmarked -> BookmarkPrivacy.PUBLIC
                 else -> BookmarkPrivacy.NONE
             },
-            isBookmarking = app.busy(work.key),
+            isBookmarking = app.busy(work),
             isWatchlisted = watched,
             isWatchlisting = watching,
             downloading = inProgress,

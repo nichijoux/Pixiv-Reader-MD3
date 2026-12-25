@@ -114,7 +114,7 @@ internal fun WorkCard(
         checked = work.bookmarked,
         toggle = { app.bookmark(work, !work.bookmarked, app.library.preferences.value.privateFavorites) },
         edit = { menu.bookmark = work },
-        enabled = !app.busy(work.key),
+        enabled = !app.busy(work),
     )
     val author = work.creator
     val openAuthor = {

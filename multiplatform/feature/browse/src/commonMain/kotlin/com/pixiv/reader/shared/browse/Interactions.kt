@@ -1,5 +1,8 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.interaction.BookmarkDraft
+import com.pixiv.reader.core.interaction.BookmarkEdits
+import kotlinx.coroutines.launch
 import com.pixiv.reader.core.novel.export.planExportChapters
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,29 +30,36 @@ internal fun BookmarkDialog(work: Work, close: () -> Unit) {
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
     val current = app.shown(work)
-    var draft by remember(work.key) { mutableStateOf(BookmarkDetails(prefs.privateFavorites, emptyList())) }
-    var ready by remember(work.key) { mutableStateOf(!current.bookmarked) }
-    var tags by remember(work.key, draft.privateOnly) { mutableStateOf(emptyList<String>()) }
-    var loading by remember(work.key, draft.privateOnly) { mutableStateOf(true) }
-    var saving by remember(work.key) { mutableStateOf(false) }
-    LaunchedEffect(work.key) {
-        if (!ready) {
-            try {
-                draft = app.catalog.bookmarkDetails(current)
-                ready = true
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                // 旧标签未能回填时禁止用空草稿覆盖原收藏。
-                app.message(Res.string.desktop_failed)
-                close()
-            }
+    val edits = remember(app, work.blockKey) {
+        BookmarkEdits({ work.blockKey }, app::interactionVersion).apply {
+            begin(current.bookmarked, prefs.privateFavorites, app.bookmarkWrites.confirmed.value[work.blockKey])
         }
     }
-    LaunchedEffect(work.key, draft.privateOnly, ready) {
-        if (!ready) return@LaunchedEffect
+    val session by app.accounts.state.collectAsState()
+    val state by edits.state.collectAsState()
+    val draft = state.draft
+    var tags by remember(edits, draft.privateOnly) { mutableStateOf(emptyList<String>()) }
+    var loading by remember(edits, draft.privateOnly) { mutableStateOf(true) }
+    LaunchedEffect(edits, session.connectionVersion) {
         try {
-            tags = app.catalog.bookmarkTags(current.isNovel, draft.privateOnly)
+            edits.restore {
+                val details = app.catalog.bookmarkDetails(current)
+                BookmarkDraft(details.privateOnly, details.tags)
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            app.message(Res.string.desktop_failed)
+            close()
+        }
+    }
+    LaunchedEffect(edits, draft.privateOnly, state.ready, session.connectionVersion) {
+        if (!state.ready) return@LaunchedEffect
+        val version = app.interactionVersion()
+        loading = true
+        try {
+            val loaded = app.catalog.bookmarkTags(current.isNovel, draft.privateOnly)
+            if (edits.current && app.interactionVersion() == version) tags = loaded
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
@@ -58,38 +68,33 @@ internal fun BookmarkDialog(work: Work, close: () -> Unit) {
             loading = false
         }
     }
-    BookmarkEditorLayout(
-        visible = true,
-        privateOnly = draft.privateOnly,
-        savedTags = draft.tags,
-        allTags = (tags + draft.tags).distinct(),
-        tagsLoading = !ready || loading,
-        saving = saving || !ready,
-        onDismiss = { if (!saving) close() },
-        onRestrictChange = { if (ready && !saving) draft = draft.copy(privateOnly = it) },
-        onToggleTag = {
-            if (!saving) draft = draft.copy(tags = if (it in draft.tags) draft.tags - it else draft.tags + it)
-        },
-        onCreateTag = { tag ->
-            val value = tag.trim()
-            if (ready && !saving && value.isNotEmpty() && value !in draft.tags) {
-                draft = draft.copy(tags = draft.tags + value)
-            }
-        },
-        onConfirm = {
-            if (ready && !saving) {
-                saving = true
-                app.runTask {
+    key(edits) {
+        val scope = rememberCoroutineScope()
+        BookmarkEditorLayout(
+            visible = true,
+            privateOnly = draft.privateOnly,
+            savedTags = draft.tags,
+            allTags = (tags + draft.tags).distinct(),
+            tagsLoading = !state.ready || loading,
+            saving = state.saving || !state.ready,
+            onDismiss = { if (!state.saving) close() },
+            onRestrictChange = { privateOnly -> edits.change { it.copy(privateOnly = privateOnly) } },
+            onToggleTag = { name -> edits.change { it.toggle(name) } },
+            onCreateTag = { name -> edits.change { it.create(name) } },
+            onConfirm = {
+                scope.launch {
                     try {
-                        app.saveBookmark(current, true, draft.privateOnly, draft.tags)
-                        close()
-                    } finally {
-                        saving = false
+                        val consume = edits.save { app.saveBookmark(current, true, it.privateOnly, it.tags) }
+                        if (consume) close()
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        app.message(Res.string.desktop_failed)
                     }
                 }
-            }
-        },
-    )
+            },
+        )
+    }
 }
 
 @Composable

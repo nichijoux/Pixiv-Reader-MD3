@@ -73,15 +73,15 @@ python3 -B scripts/check_multiplatform_sources.py
 python3 -B -m unittest discover -s multiplatform/checks
 bash gradlew -p multiplatform checkModuleDependencies check
 bash gradlew -p multiplatform -PandroidTarget=true -PverifyPortable=true \
-  :core:models:compileCommonMainKotlinMetadata :core:labels:compileCommonMainKotlinMetadata \
+  :core:models:compileCommonMainKotlinMetadata :core:interaction:compileCommonMainKotlinMetadata :core:labels:compileCommonMainKotlinMetadata \
   :core:components:compileCommonMainKotlinMetadata :core:browseui:compileCommonMainKotlinMetadata \
   :core:libraryui:compileCommonMainKotlinMetadata :core:readerui:compileCommonMainKotlinMetadata \
-  :sharedApp:assembleAndroidMain :core:models:testAndroidHostTest :core:components:testAndroidHostTest \
+  :sharedApp:assembleAndroidMain :core:models:testAndroidHostTest :core:interaction:testAndroidHostTest :core:components:testAndroidHostTest \
   :core:browseui:testAndroidHostTest :core:libraryui:testAndroidHostTest :core:readerui:testAndroidHostTest \
-  :core:design:testAndroidHostTest :core:domain:compileKotlinJs
+  :core:design:testAndroidHostTest :core:domain:compileKotlinJs :core:interaction:compileKotlinJs
 ```
 
-最后一条命令需要 Android SDK Platform 37。它验证六个模块的共享元数据、独立工程的 Android 目标和宿主测试。JS 仅用于检查 `models` 和 `domain` 的可移植性，当前未生成浏览器应用。给 `:desktopApp:test` 加 `-PliveImage=true` 可额外访问 Pixiv 的公开默认头像。常规测试用固定数据，不使用真实用户账号，界面截图输出到 `multiplatform/desktopApp/build/reports/previews/`。
+最后一条命令需要 Android SDK Platform 37。它验证七个模块的共享元数据、独立工程的 Android 目标和宿主测试。JS 仅用于检查 `models`、`interaction` 和 `domain` 的可移植性，当前未生成浏览器应用。给 `:desktopApp:test` 加 `-PliveImage=true` 可额外访问 Pixiv 的公开默认头像。常规测试用固定数据，不使用真实用户账号，界面截图输出到 `multiplatform/desktopApp/build/reports/previews/`。
 
 运行已打包的启动器并附加 `--smoke-test` 会使用临时目录检查数据库初始化和窗口显示，随后退出。检查时可以移除子进程的 JAVA_HOME，并将其 PATH 限制到系统目录。Windows 的 `WindowsHostCheck` 使用临时配置验证凭据与跨进程回调，常规本地运行不会写协议注册表。Linux 的 `LinuxHostCheck` 仅适用于隔离的 HOME、桌面总线和密钥环。具体命令见 [桌面检查流程](../.github/workflows/desktop-checks.yml)。
 
@@ -132,7 +132,7 @@ bash gradlew -p multiplatform :desktopApp:test --tests '*WindowFlowTest' --tests
 
 ## 三端共用的源码
 
-[Android 根工程](../settings.gradle.kts)和[独立跨平台工程](settings.gradle.kts)直接编译 `multiplatform/core` 下的六个模块。手机和宽窗布局都由同一套组件实现。图中实线指向界面依赖，虚线表示宿主调用的平台能力。
+[Android 根工程](../settings.gradle.kts)和[独立跨平台工程](settings.gradle.kts)直接编译 `multiplatform/core` 下的七个模块。手机和宽窗布局都由同一套组件实现。图中实线指向界面依赖，虚线表示宿主调用的平台能力。
 
 ```mermaid
 flowchart TB
@@ -148,16 +148,19 @@ flowchart TB
         D -.-> W["Windows 专用<br/>DPAPI、协议注册、MSI / EXE"]
         D -.-> L["Linux 专用<br/>Secret Service、GIO、DEB"]
     end
-    subgraph Shared["三端共用的 Compose Multiplatform 源码"]
+    subgraph Shared["三端共用的 Kotlin Multiplatform 源码"]
         P["core:browseui · 浏览与详情<br/>core:libraryui · 账号、设置与下载<br/>core:readerui · 阅读器"]
         P --> K["core:components · 主题、导航、卡片、弹窗与交互"]
         K --> M["core:models · 模型与规则"]
+        I["core:interaction · 写入与草稿"] --> M
         K --> R["core:labels · 四语资源"]
     end
     A --> P
     S --> P
     U --> K
+    U --> I
     T --> K
+    T --> I
     C --> M
     B --> M
 ```
@@ -165,13 +168,14 @@ flowchart TB
 | 共享模块 | 主要内容 |
 | --- | --- |
 | [models](core/models/src/commonMain/kotlin) | 窗口分级、过滤与搜索条件、翻译配置、小说文档、卡片与下载模型。保留旧快照使用的包名和字段 |
+| [interaction](core/interaction/src/commonMain/kotlin) | 请求与会话归属、乐观回滚、收藏编辑、批量重试和评论线程 |
 | [labels](core/labels/build.gradle.kts) | 读取四套 Android 字符串，生成 Compose 资源与 Android 原生资源 ID 的映射 |
 | [components](core/components/src/commonMain/kotlin) | 主题、动效、手机底栏、平板侧栏、列表与详情分栏、卡片、网格、分页、对话框、通知和通用手势 |
 | [browseui](core/browseui/src/commonMain/kotlin) | 首页、排行、搜索、关注、收藏、评论、用户资料、作品详情、系列、看图、FANBOX 与 COMIC 页面 |
 | [libraryui](core/libraryui/src/commonMain/kotlin) | 首次启动、声明、登录、外观引导、个人中心、设置、屏蔽、存储和下载界面 |
 | [readerui](core/readerui/src/commonMain/kotlin) | 章节布局、滚动、分页、仿真翻页、正文手势、目录、搜索、翻译、阅读位置和设置面板 |
 
-三个业务界面模块各自只依赖 `:core:components` 这一项目模块。通用组件只依赖 `:core:models` 和 `:core:labels`。两套构建都通过 `checkModuleDependencies` 检查依赖方向和循环。根工程将六个共享模块的产物写入 `build/android-<模块名>`，跨平台工程使用各模块自己的 `build/`。
+`interaction` 只依赖 `models` 和协程。三个业务界面模块各自只依赖 `:core:components` 这一项目模块。通用组件只依赖 `:core:models` 和 `:core:labels`。两套构建都通过 `checkModuleDependencies` 检查依赖方向和循环。根工程将七个共享模块的产物写入 `build/android-<模块名>`，跨平台工程使用各模块自己的 `build/`。
 
 ### 添加或修改界面
 
@@ -201,7 +205,7 @@ flowchart TB
 
 ## Android 保护与放行
 
-根工程仅为六个共享模块配置 Android 目标。原 `:app` 保留入口、版本规则、签名、Room 迁移、MMKV、多账号逻辑和 WorkManager 路径。`-PandroidTarget=true` 只用于独立跨平台工程验证，正常构建 APK 无需启用。
+根工程仅为七个共享模块配置 Android 目标。原 `:app` 保留入口、版本规则、签名、Room 迁移、MMKV、多账号逻辑和 WorkManager 路径。`-PandroidTarget=true` 只用于独立跨平台工程验证，正常构建 APK 无需启用。
 
 - 在仓库根目录运行[Android 构建与测试](../README.md#构建)，包括源码检查、模块依赖、编译、Android 单测、共享模块宿主测试和 Lint。两次 Release 构建完成后，运行 `python -B scripts/check_android_compat.py --release`。该检查核对应用 ID、持久化 Worker 全名、常用搜索和翻译设置的类名、字段与枚举名，标签发布也会执行。
 - [Android 检查](../.github/workflows/android-checks.yml) 包含 16 KB 系统镜像上的数据库、网络切换、阅读器、应用、发现页和个人页测试。覆盖演练和未签名 APK 校验只在手动启动时运行。升级脚本限于没有个人数据的全新 CI 模拟器。

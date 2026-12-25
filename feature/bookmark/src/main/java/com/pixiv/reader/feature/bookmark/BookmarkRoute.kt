@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.bookmark
 
+import com.pixiv.reader.core.interaction.BookmarkDraft
+import com.pixiv.reader.core.interaction.toggleSelection
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -13,11 +16,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.api.PixivConstants
 import com.pixiv.reader.core.common.model.toCardData
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
-import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
+import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditorLayout
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
@@ -66,20 +68,26 @@ fun BookmarkRoute(
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var batchRemoveConfirm by remember { mutableStateOf(false) }
     var batchEditOpen by remember { mutableStateOf(false) }
-    var batchEditRestrict by remember { mutableStateOf(PixivConstants.RESTRICT_PUBLIC) }
-    var batchEditTags by remember { mutableStateOf<List<String>>(emptyList()) }
-    var batchExtraTags by remember { mutableStateOf<List<com.pixiv.api.model.BookmarkTag>>(emptyList()) }
+    var batchDraft by remember { mutableStateOf(BookmarkDraft(restrict == BookmarkRestrict.PRIVATE)) }
 
     fun exitSelection() {
         selectionMode = false
         selectedIds = emptySet()
+        batchRemoveConfirm = false
+        batchEditOpen = false
+        batchDraft = BookmarkDraft(restrict == BookmarkRestrict.PRIVATE)
+    }
+
+    fun keepRemaining(failed: Set<Long>) {
+        if (!selectionMode) return
+        if (failed.isEmpty()) exitSelection() else selectedIds = failed
     }
 
     LaunchedEffect(detail.selected, visibleIds) {
         detail.closeIfMissing(visibleIds)
     }
     LaunchedEffect(type, restrict, selectedTag) {
-        if (selectionMode) exitSelection()
+        exitSelection()
     }
 
     val notificationHostState = rememberNotificationHostState()
@@ -112,7 +120,7 @@ fun BookmarkRoute(
                     selectedCount = activeSelected.size,
                     allSelected = allSelected,
                     onToggleSelectAll = {
-                        selectedIds = if (allSelected) emptySet() else visibleIds
+                        if (!isBatchOperating) selectedIds = if (allSelected) emptySet() else visibleIds
                     },
                     onDownload = if (type == BookmarkType.ILLUST) {
                         {
@@ -123,13 +131,10 @@ fun BookmarkRoute(
                         null
                     },
                     onEditBookmarks = {
-                        batchEditRestrict = restrict.apiValue
-                        batchEditTags = emptyList()
-                        batchExtraTags = emptyList()
-                        batchEditOpen = true
+                        if (!isBatchOperating) batchEditOpen = true
                     },
                     onRemoveBookmarks = {
-                        batchRemoveConfirm = true
+                        if (!isBatchOperating) batchRemoveConfirm = true
                     },
                     onExit = ::exitSelection,
                 )
@@ -150,7 +155,7 @@ fun BookmarkRoute(
                     selectionMode = selectionMode && current,
                     selectedIds = selectedIds,
                     onToggleSelect = { id ->
-                        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                        if (!isBatchOperating) selectedIds = selectedIds.toggleSelection(id)
                     },
                 )
                 BookmarkType.NOVEL -> BookmarkNovelList(
@@ -168,7 +173,7 @@ fun BookmarkRoute(
                     selectionMode = selectionMode && current,
                     selectedIds = selectedIds,
                     onToggleSelect = { id ->
-                        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                        if (!isBatchOperating) selectedIds = selectedIds.toggleSelection(id)
                     },
                 )
             }
@@ -181,49 +186,42 @@ fun BookmarkRoute(
             count = activeBatchTargets.size,
             onConfirm = {
                 batchRemoveConfirm = false
-                viewModel.batchUnbookmark(type, activeBatchTargets, ::exitSelection)
+                viewModel.batchBookmarks(type, activeBatchTargets, null, ::keepRemaining)
             },
             onDismiss = { batchRemoveConfirm = false },
         )
     }
 
-    BookmarkEditSheet(
-        visible = batchEditOpen,
-        restrict = batchEditRestrict,
-        savedTags = batchEditTags,
-        allTags = remember(tags, batchExtraTags) {
-            val existing = tags.mapNotNull { it.name }.toSet()
-            tags + batchExtraTags.filter { it.name !in existing }
-        },
-        tagsLoading = false,
-        saving = isBatchOperating,
-        onDismiss = { if (!isBatchOperating) batchEditOpen = false },
-        onRestrictChange = { batchEditRestrict = it },
-        onToggleTag = { tag ->
-            batchEditTags = if (tag in batchEditTags) batchEditTags - tag else batchEditTags + tag
-        },
-        onCreateTag = { raw ->
-            val trimmed = raw.trim()
-            if (trimmed.isNotEmpty()) {
-                if (trimmed !in batchEditTags) batchEditTags = batchEditTags + trimmed
-                if (batchExtraTags.none { it.name == trimmed }) {
-                    batchExtraTags = batchExtraTags + com.pixiv.api.model.BookmarkTag(name = trimmed, is_registered = true)
-                }
+    if (batchEditOpen) {
+        val visibility = if (batchDraft.privateOnly) BookmarkRestrict.PRIVATE else BookmarkRestrict.PUBLIC
+        var choices by remember(visibility) { mutableStateOf(emptyList<String>()) }
+        var loading by remember(visibility) { mutableStateOf(true) }
+        LaunchedEffect(type, visibility, tags) {
+            try {
+                choices = (if (visibility == restrict) tags else viewModel.tagsFor(type, visibility)).mapNotNull { it.name }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // 切换目录失败时仍可手工输入。
+            } finally {
+                loading = false
             }
-        },
-        onConfirm = {
-            viewModel.batchEditBookmarks(
-                type = type,
-                selectedIds = activeBatchTargets,
-                restrict = batchEditRestrict,
-                tags = batchEditTags,
-            ) {
-                batchEditOpen = false
-                exitSelection()
-            }
-        },
-        warningHint = stringResource(R.string.bookmark_batch_overwrite_hint),
-    )
+        }
+        BookmarkEditorLayout(
+            visible = true,
+            privateOnly = batchDraft.privateOnly,
+            savedTags = batchDraft.tags,
+            allTags = (choices + batchDraft.tags).distinct(),
+            tagsLoading = loading,
+            saving = isBatchOperating,
+            onDismiss = { if (!isBatchOperating) batchEditOpen = false },
+            onRestrictChange = { batchDraft = batchDraft.copy(privateOnly = it) },
+            onToggleTag = { batchDraft = batchDraft.toggle(it) },
+            onCreateTag = { batchDraft = batchDraft.create(it) },
+            onConfirm = { viewModel.batchBookmarks(type, activeBatchTargets, batchDraft, ::keepRemaining) },
+            warningHint = stringResource(R.string.bookmark_batch_overwrite_hint),
+        )
+    }
 }
 
 /** 插画收藏：三态门槛 + 瀑布流。 */

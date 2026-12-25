@@ -1,5 +1,9 @@
 package com.pixiv.reader.feature.bookmark
 
+import com.pixiv.reader.core.interaction.BatchOperation
+import com.pixiv.reader.core.interaction.BookmarkDraft
+import com.pixiv.reader.core.interaction.SelectionBatch
+import com.pixiv.api.PixivConstants
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.BookmarkTag
@@ -22,30 +26,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-
-internal suspend fun unbookmarkIllusts(
-    ids: Set<Long>,
-    toggle: suspend (Long, Boolean) -> Result<Unit>,
-): Int = ids.count { toggle(it, false).isSuccess }
-
-internal suspend fun editBookmarksBatch(
-    ids: Set<Long>,
-    edit: suspend (Long) -> Unit,
-): Int {
-    var succeeded = 0
-    for (id in ids) {
-        val ok = try {
-            edit(id)
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            false
-        }
-        if (ok) succeeded++
-    }
-    return succeeded
-}
 
 /**
  * 收藏列表：插画/小说 + 公开/私密 + 标签筛选 + 分页，数据源为当前登录用户。
@@ -119,17 +99,24 @@ class BookmarkViewModel @Inject constructor(
         loadList(_type.value)
     }
 
+    suspend fun tagsFor(type: BookmarkType, restrict: BookmarkRestrict): List<BookmarkTag> {
+        val version = favoriteActions.interactionVersion()
+        val result = when (type) {
+            BookmarkType.ILLUST -> pixivRepository.api.getIllustBookmarkTags(uid, restrict.apiValue)
+            BookmarkType.NOVEL -> pixivRepository.api.getNovelBookmarkTags(uid, restrict.apiValue)
+        }
+        if (version != favoriteActions.interactionVersion()) throw CancellationException("Session changed")
+        return result.tags
+    }
+
     private fun loadTags() {
         // 保存请求所属的类型与可见性，旧请求完成时不得覆盖新标签。
         tagsJob?.cancel()
         val type = _type.value
-        val restrict = _restrict.value.apiValue
+        val restrict = _restrict.value
         tagsJob = viewModelScope.launch {
             try {
-                val tags = when (type) {
-                    BookmarkType.ILLUST -> pixivRepository.api.getIllustBookmarkTags(uid, restrict).tags
-                    BookmarkType.NOVEL -> pixivRepository.api.getNovelBookmarkTags(uid, restrict).tags
-                }
+                val tags = tagsFor(type, restrict)
                 ensureActive()
                 _tags.value = tags
             } catch (e: CancellationException) {
@@ -210,70 +197,43 @@ class BookmarkViewModel @Inject constructor(
         }
     }
 
-    fun batchUnbookmark(
+    fun batchBookmarks(
         type: BookmarkType,
         selectedIds: Set<Long>,
-        onDone: () -> Unit = {},
+        draft: BookmarkDraft?,
+        onRemaining: (Set<Long>) -> Unit,
     ) {
-        if (selectedIds.isEmpty() || _isBatchOperating.value) return
+        if (selectedIds.isEmpty() || !_isBatchOperating.compareAndSet(false, true)) return
+        val operation = if (draft == null) BatchOperation.REMOVE else BatchOperation.EDIT
+        val batch = SelectionBatch(selectedIds, operation, favoriteActions::interactionVersion)
+        val privacy = _restrict.value
+        val tag = _selectedTag.value
+        val restrict = if (draft?.privateOnly == true) PixivConstants.RESTRICT_PRIVATE else PixivConstants.RESTRICT_PUBLIC
+        val tags = draft?.tags.orEmpty()
         viewModelScope.launch {
-            _isBatchOperating.value = true
             try {
-                val succeeded = unbookmarkIllusts(selectedIds) { id, target ->
+                val result = batch.run(bookmarked = { true }) { id, enabled ->
+                    val target = requireNotNull(enabled)
                     when (type) {
-                        BookmarkType.ILLUST -> favoriteActions.toggleIllustFavorite(id, nowFavorite = target)
-                        BookmarkType.NOVEL -> favoriteActions.toggleNovelFavorite(id, nowFavorite = target)
-                    }
+                        BookmarkType.ILLUST -> favoriteActions.toggleIllustFavorite(id, target, restrict, tags, previous = true)
+                        BookmarkType.NOVEL -> favoriteActions.toggleNovelFavorite(id, target, restrict, tags, previous = true)
+                    }.getOrThrow()
                 }
-                if (succeeded > 0) {
+                if (_type.value != type || _restrict.value != privacy || _selectedTag.value != tag) return@launch
+                onRemaining(result.failed)
+                if (result.succeeded.isNotEmpty()) {
                     loadTags()
-                    loadList(type)
-                    sendMessage(
-                        UiMessage(
-                            R.string.bookmark_batch_removed,
-                            listOf(succeeded),
-                            MessageType.SUCCESS,
-                        ),
-                    )
-                    onDone()
-                } else {
-                    sendMessage(UiMessage(R.string.bookmark_batch_failed, type = MessageType.ERROR))
-                }
-            } finally {
-                _isBatchOperating.value = false
-            }
-        }
-    }
-
-    fun batchEditBookmarks(
-        type: BookmarkType,
-        selectedIds: Set<Long>,
-        restrict: String,
-        tags: List<String>,
-        onDone: () -> Unit = {},
-    ) {
-        if (selectedIds.isEmpty() || _isBatchOperating.value) return
-        viewModelScope.launch {
-            _isBatchOperating.value = true
-            try {
-                val succeeded = editBookmarksBatch(selectedIds) { id ->
-                    when (type) {
-                        BookmarkType.ILLUST -> pixivRepository.api.bookmarkIllust(id, restrict, tags)
-                        BookmarkType.NOVEL -> pixivRepository.api.bookmarkNovel(id, restrict, tags)
+                    if (result.failed.isEmpty()) {
+                        loadList(type, preserveItems = true)
+                    } else if (draft == null || privacy.apiValue != restrict || tag != null && tag !in tags) {
+                        // 失败项可能来自后续页，部分成功时不能刷新回第一页丢掉重试目标。
+                        val paged = if (type == BookmarkType.ILLUST) illustPaged else novelPaged
+                        result.succeeded.forEach { paged.removeByKey(it) }
                     }
+                    val message = if (draft == null) R.string.bookmark_batch_removed else R.string.bookmark_batch_updated
+                    sendMessage(UiMessage(message, listOf(result.succeeded.size), MessageType.SUCCESS))
                 }
-                if (succeeded > 0) {
-                    loadTags()
-                    loadList(type)
-                    sendMessage(
-                        UiMessage(
-                            R.string.bookmark_batch_updated,
-                            listOf(succeeded),
-                            MessageType.SUCCESS,
-                        ),
-                    )
-                    onDone()
-                } else {
+                if (result.failed.isNotEmpty()) {
                     sendMessage(UiMessage(R.string.bookmark_batch_failed, type = MessageType.ERROR))
                 }
             } finally {

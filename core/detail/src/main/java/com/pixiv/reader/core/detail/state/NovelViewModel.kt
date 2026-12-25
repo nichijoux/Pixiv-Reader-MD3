@@ -143,7 +143,7 @@ class NovelViewModel @Inject constructor(
                     return@launch
                 }
                 _uiState.update { it.copy(novel = detail) }
-                val bookmarked = detail.is_bookmarked == true
+                val bookmarked = favoriteActions.novelBookmarks.value[detail.id] ?: (detail.is_bookmarked == true)
                 _bookmarkState.value = ToggleUiState.from(bookmarked)
                 favoriteActions.setNovelBookmarkState(detail.id, bookmarked)
                 bookmarkEditor.onTargetLoaded(bookmarked)
@@ -208,7 +208,6 @@ class NovelViewModel @Inject constructor(
             CoreR.string.core_msg_bookmark_updated,
             {
                 _bookmarkState.value = ToggleUiState.ON
-                favoriteActions.setNovelBookmarkState(_uiState.value.novel?.id ?: requestedId, true)
                 bookmarkEditor.close()
             },
             isCurrent = selection.currentCheck(),

@@ -11,6 +11,7 @@ dependencies {
     api(project(":core:common"))
     api(project(":core:components"))
     implementation(project(":core:network"))
+    implementation(project(":core:interaction"))
 
     api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.ui)

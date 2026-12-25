@@ -196,7 +196,7 @@ class IllustViewModel @Inject constructor(
                 val resolvedPages = ill.toPages()
                 _uiState.value = IllustDetailUiState(requestedId, ill, resolvedPages, isLoading = false)
                 detailCache[ill.id] = CachedIllustDetail(ill, resolvedPages)
-                val bookmarked = ill.is_bookmarked == true
+                val bookmarked = favoriteActions.illustBookmarks.value[ill.id] ?: (ill.is_bookmarked == true)
                 _bookmarkState.value = ToggleUiState.from(bookmarked)
                 favoriteActions.setIllustBookmarkState(ill.id, bookmarked)
                 bookmarkEditor.onTargetLoaded(bookmarked)
@@ -368,7 +368,6 @@ class IllustViewModel @Inject constructor(
             CoreR.string.core_msg_bookmark_updated,
             {
                 _bookmarkState.value = ToggleUiState.ON
-                favoriteActions.setIllustBookmarkState(illustIdFlow.value, true)
                 bookmarkEditor.close()
             },
             isCurrent = selection.currentCheck(),

@@ -18,15 +18,16 @@ plugins {
 }
 
 // 两个构建共用源码模块。正式 APK 只配置 Android 目标，输出与独立桌面构建隔离。
-configure(listOf("models", "labels", "components", "readerui", "libraryui", "browseui").map { project(":core:$it") }) {
+configure(listOf("models", "interaction", "labels", "components", "readerui", "libraryui", "browseui").map { project(":core:$it") }) {
     val module = name
     layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("android-$module"))
     apply(plugin = "org.jetbrains.kotlin.multiplatform")
-    if (module != "models") {
+    val composeModule = module != "models" && module != "interaction"
+    if (composeModule) {
         apply(plugin = "org.jetbrains.kotlin.plugin.compose")
         apply(plugin = "org.jetbrains.compose")
     }
-    if (module != "models" && module != "labels") {
+    if (composeModule && module != "labels") {
         // 编译插件把稳定性配置路径标记为内部选项。显式跟踪内容，防止缓存沿用旧的卡片重组规则。
         val stabilityConfig = rootProject.layout.projectDirectory.file("compose_stability.conf")
         extensions.configure<ComposeCompilerGradlePluginExtension> {
@@ -75,6 +76,7 @@ val checkModuleDependencies = tasks.register("checkModuleDependencies") {
                 val allowed = when {
                     source == ":app" -> true
                     source in setOf(":core:models", ":core:labels") -> false
+                    source == ":core:interaction" -> target == ":core:models"
                     source == ":core:components" -> target in setOf(":core:models", ":core:labels")
                     source in setOf(":core:readerui", ":core:libraryui", ":core:browseui") -> target == ":core:components"
                     source.startsWith(":feature:") -> target.startsWith(":core:")

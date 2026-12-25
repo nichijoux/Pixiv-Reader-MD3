@@ -54,7 +54,7 @@ Android, Windows and Linux use the same Compose Multiplatform screens. The [desk
 
 Features declare their dependencies directly and cannot depend on one another. The Android modules `core/data`, `core/detail` and `core/download` manage repositories, detail state and downloads. `core/novel` parses documents. `core/datastore` manages preferences and backup snapshots. `core/ui`, `core/comment` and `core/ranking` connect the shared UI to Android state, image loading and native input. The `app` module owns navigation, App Lock, widgets and wallpaper scheduling.
 
-The Android and desktop builds compile [six shared modules](./multiplatform/README.md#三端共用的源码) directly. `models` and `labels` supply data and localized strings. `components` contains the theme, adaptive navigation, cards and dialogs. `browseui`, `libraryui` and `readerui` contain screens for browsing, account management, settings, downloads and reading. Android retains its activity, ViewModels, accounts, storage and background work.
+The Android and desktop builds compile [seven shared modules](./multiplatform/README.md#三端共用的源码) directly. `models` and `labels` supply data and localized strings. `interaction` coordinates writes and drafts across screens. `components` contains the theme, adaptive navigation, cards and dialogs. `browseui`, `libraryui` and `readerui` contain screens for browsing, account management, settings, downloads and reading. Android retains its activity, ViewModels, accounts, storage and background work.
 
 ## Build
 
@@ -76,7 +76,7 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 .\gradlew.bat :app:assembleDebug -Pv7aOnly=true --console=plain
 
 # Android unit tests and shared module host tests
-.\gradlew.bat testDebugUnitTest :core:models:testAndroidHostTest :core:components:testAndroidHostTest `
+.\gradlew.bat testDebugUnitTest :core:models:testAndroidHostTest :core:interaction:testAndroidHostTest :core:components:testAndroidHostTest `
     :core:browseui:testAndroidHostTest :core:libraryui:testAndroidHostTest :core:readerui:testAndroidHostTest --console=plain
 
 # Source checks and Android Lint

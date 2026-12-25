@@ -1,5 +1,10 @@
 package com.pixiv.reader.core.network.favorite
 
+import com.pixiv.reader.core.interaction.BookmarkDraft
+import com.pixiv.reader.core.interaction.BookmarkWrites
+import com.pixiv.reader.core.interaction.InteractionVersion
+import com.pixiv.reader.core.interaction.RelationChange
+import com.pixiv.reader.core.interaction.RelationWrites
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.network.AppApi
 import kotlinx.coroutines.CancellationException
@@ -20,10 +25,19 @@ import javax.inject.Singleton
 @Singleton
 class FavoriteActions private constructor(
     private val currentApi: () -> AppApi,
+    private val version: () -> InteractionVersion,
 ) {
-    internal constructor(api: AppApi) : this({ api })
-    @Inject constructor(pixivRepository: PixivRepository) : this({ pixivRepository.api })
+    internal constructor(api: AppApi) : this({ api }, { InteractionVersion(0, Unit) })
+    @Inject constructor(pixivRepository: PixivRepository) : this({ pixivRepository.api }, {
+        val client = pixivRepository.pixivApi
+        InteractionVersion(client.session.snapshot().generation, client)
+    })
+
+    internal val bookmarks = BookmarkWrites(version)
+    private val _sessionResets = MutableStateFlow(0L)
+    val sessionResets = _sessionResets.asStateFlow()
     private val api get() = currentApi()
+    fun interactionVersion() = version()
 
     /** 全局一键收藏默认可见性（由应用层随 UserPreferences 同步更新）。 */
     @Volatile
@@ -59,6 +73,8 @@ class FavoriteActions private constructor(
 
     fun clearSessionOverrides() = synchronized(toggleLocks) {
         // 旧会话排队中的操作不得在新账号下发出，迟到的失败也不能覆盖新账号状态。
+        bookmarks.clear()
+        _sessionResets.update { it + 1 }
         toggleLocks.clear()
         _illustBookmarks.value = emptyMap()
         _novelBookmarks.value = emptyMap()
@@ -70,7 +86,12 @@ class FavoriteActions private constructor(
         nowFavorite: Boolean,
         restrict: String = defaultBookmarkRestrict,
         tags: List<String> = emptyList(),
-    ): Result<Unit> = runOptimisticToggle(_illustBookmarks, illustId, nowFavorite) {
+        previous: Boolean = !nowFavorite,
+    ): Result<Unit> = bookmarks.submit(
+        "illust:$illustId", nowFavorite, BookmarkDraft(restrict == PixivConstants.RESTRICT_PRIVATE, tags),
+        current = { _illustBookmarks.value[illustId] ?: previous },
+        publish = { enabled, _ -> setIllustBookmarkState(illustId, enabled) },
+    ) {
         if (nowFavorite) api.bookmarkIllust(illustId, restrict, tags)
         else api.unbookmarkIllust(illustId)
     }
@@ -80,7 +101,12 @@ class FavoriteActions private constructor(
         nowFavorite: Boolean,
         restrict: String = defaultBookmarkRestrict,
         tags: List<String> = emptyList(),
-    ): Result<Unit> = runOptimisticToggle(_novelBookmarks, novelId, nowFavorite) {
+        previous: Boolean = !nowFavorite,
+    ): Result<Unit> = bookmarks.submit(
+        "novel:$novelId", nowFavorite, BookmarkDraft(restrict == PixivConstants.RESTRICT_PRIVATE, tags),
+        current = { _novelBookmarks.value[novelId] ?: previous },
+        publish = { enabled, _ -> setNovelBookmarkState(novelId, enabled) },
+    ) {
         if (nowFavorite) api.bookmarkNovel(novelId, restrict, tags)
         else api.unbookmarkNovel(novelId)
     }
@@ -156,7 +182,8 @@ class FavoriteActions private constructor(
         restrict: String = defaultBookmarkRestrict,
         tags: List<String> = emptyList(),
     ) {
-        scope.launch { toggleIllustFavorite(illustId, nowFavorite, restrict, tags) }
+        val submitted = version()
+        scope.launch { if (submitted == version()) toggleIllustFavorite(illustId, nowFavorite, restrict, tags) }
     }
 
     fun toggleNovelFavoriteSilent(
@@ -166,7 +193,8 @@ class FavoriteActions private constructor(
         restrict: String = defaultBookmarkRestrict,
         tags: List<String> = emptyList(),
     ) {
-        scope.launch { toggleNovelFavorite(novelId, nowFavorite, restrict, tags) }
+        val submitted = version()
+        scope.launch { if (submitted == version()) toggleNovelFavorite(novelId, nowFavorite, restrict, tags) }
     }
 
     fun toggleFollowUserSilent(

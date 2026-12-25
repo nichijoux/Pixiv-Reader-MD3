@@ -79,6 +79,8 @@ class WindowFlowTest {
     @get:Rule val folder = TemporaryFolder()
     private val out = File("build/reports/previews")
     private val translated = mutableListOf<String>()
+    private val bookmarkEdits = mutableListOf<Triple<Long, Boolean, List<String>>>()
+    private var editingBookmarks = false
     private val markers = mutableMapOf<Long, Int>()
     private val wallpaperCalls = mutableListOf<String>()
     private var clipboardReads = 0
@@ -355,6 +357,7 @@ class WindowFlowTest {
                     series = if (query.feed == Feed.SERIES) Work(9, Kind.SERIES, "沿岸故事", person,
                         novelSeries = true, pageCount = works.size, wordCount = works.size * 1200,
                         caption = "灯塔、潮汐与沿海小镇。") else null)
+                Feed.BOOKMARKS -> Page(works.map { it.copy(bookmarked = true) })
                 Feed.ARTICLES -> Page(listOf(Work(81, Kind.ARTICLE, "星空特辑", person, "fixture",
                     tags = listOf("插画"), date = "2026-08-06")))
                 Feed.NOTIFICATIONS -> {
@@ -381,8 +384,11 @@ class WindowFlowTest {
             override suspend fun bookmarkTags(novel: Boolean, privateOnly: Boolean) =
                 if (privateOnly) listOf("夜读", "笔记") else listOf("星空", "风景")
             override suspend fun bookmarkDetails(work: Work) = BookmarkDetails(false, listOf("星空"))
-            override suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) =
-                error("Unexpected bookmark write")
+            override suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) {
+                assertTrue("Unexpected bookmark write", editingBookmarks && value)
+                bookmarkEdits += Triple(work.id, privateOnly, tags)
+                if (work.id == 2L && bookmarkEdits.count { it.first == 2L } == 1) error("offline")
+            }
             override suspend fun searchOptions() = SearchOptions(tools = listOf("鉛筆"))
             override suspend fun marker(novelId: Long) = markers[novelId]
             override suspend fun mark(novelId: Long, page: Int?) {
@@ -1412,6 +1418,27 @@ class WindowFlowTest {
         scene.preview()
         assertTrue(back.back())
         scene.preview()
+        editingBookmarks = true
+        scene.click("批量管理收藏")
+        scene.preview()
+        for (id in 2..3) {
+            scene.click("星空与海 · $id")
+            scene.preview()
+        }
+        scene.assertVisible("已选 2 项")
+        scene.click("批量编辑收藏")
+        scene.preview()
+        scene.click("#夜读")
+        scene.preview()
+        scene.click("保存")
+        scene.preview()
+        scene.assertVisible("已选 1 项")
+        scene.click("批量编辑收藏")
+        scene.preview()
+        scene.click("保存")
+        scene.preview()
+        editingBookmarks = false
+        assertEquals(listOf(2L, 3L, 2L).map { Triple(it, true, listOf("夜读")) }, bookmarkEdits)
         assertTrue(back.back())
         scene.preview()
         db.remember(works.first())

@@ -1,5 +1,8 @@
 package com.pixiv.reader.core.network.favorite
 
+import com.pixiv.api.model.BookmarkDetail
+import com.pixiv.api.model.BookmarkTag
+import com.pixiv.api.model.ListBookmarkTag
 import com.pixiv.api.model.NullResponse
 import com.pixiv.api.network.AppApi
 import java.lang.reflect.Proxy
@@ -259,6 +262,92 @@ class FavoriteActionsTest {
         assertTrue(actions.toggleMangaWatchlist(1L, true).isSuccess)
         assertTrue(actions.toggleNovelWatchlist(2L, false).isFailure)
         assertEquals(listOf(1L, 2L), calls)
+    }
+
+    @Test fun repeatedIllustrationWriteSharesOneRequestAndResult() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val requests = mutableListOf<Triple<Long, String, List<String>>>()
+        val actions = FavoriteActions(object : AppApi by unsupportedApi() {
+            override suspend fun bookmarkIllust(illustId: Long, restrict: String, tags: List<String>): NullResponse {
+                requests += Triple(illustId, restrict, tags)
+                gate.await()
+                return NullResponse()
+            }
+        })
+        val submissions = List(2) { async { actions.toggleIllustFavorite(42, true, "private", listOf("海")) } }
+        runCurrent()
+        assertEquals(true, actions.illustBookmarks.value[42L])
+        gate.complete(Unit)
+        submissions.forEach { assertTrue(it.await().isSuccess) }
+        assertEquals(listOf(Triple(42L, "private", listOf("海"))), requests)
+    }
+
+    @Test fun novelEditorKeepsFailedPrivateDraftAndCannotConsumeAnotherTarget() = runTest {
+        var selectedId = 42L
+        val gate = CompletableDeferred<Unit>()
+        val requests = mutableListOf<Triple<Long, String, List<String>>>()
+        val api = object : AppApi by unsupportedApi() {
+            override suspend fun getNovelBookmarkDetail(novelId: Long) =
+                ListBookmarkTag(BookmarkDetail(true, "private", listOf(BookmarkTag("海"))))
+
+            override suspend fun bookmarkNovel(novelId: Long, restrict: String, tags: List<String>): NullResponse {
+                requests += Triple(novelId, restrict, tags)
+                if (requests.size == 1) error("offline")
+                gate.await()
+                return NullResponse()
+            }
+        }
+        val actions = FavoriteActions(api)
+        val editor = BookmarkEditor(this, { api }, actions, "novel", { selectedId }, { 0L })
+        editor.onTargetLoaded(true)
+        runCurrent()
+        editor.open()
+        editor.createTag(" 夜 ")
+        assertTrue(editor.save().isFailure)
+        assertEquals(true, actions.novelBookmarks.value[42L])
+        assertEquals(listOf("海", "夜"), editor.state.value.draft.tags)
+        val old = async { editor.save() }
+        runCurrent()
+        editor.close()
+        selectedId = 7L
+        editor.onTargetLoaded(false)
+        editor.open()
+        editor.createTag("新")
+        gate.complete(Unit)
+        old.join()
+        assertTrue(old.isCancelled)
+        assertTrue(editor.isOpen.value)
+        assertEquals(listOf("新"), editor.state.value.draft.tags)
+        assertEquals("public", editor.committedRestrict.value)
+        assertFalse(7L in actions.novelBookmarks.value)
+        assertEquals(List(2) { Triple(42L, "private", listOf("海", "夜")) }, requests)
+    }
+
+    @Test fun confirmedEditsSyncPrivateTagsWithoutOverwritingAnotherOpenDraft() = runTest {
+        var writes = 0
+        val api = object : AppApi by unsupportedApi() {
+            override suspend fun bookmarkIllust(illustId: Long, restrict: String, tags: List<String>): NullResponse {
+                writes++
+                return NullResponse()
+            }
+        }
+        val actions = FavoriteActions(api)
+        val detail = BookmarkEditor(backgroundScope, { api }, actions, "illust", { 5L }, { 0L })
+        detail.observeConfirmedEdits()
+        detail.onTargetLoaded(false)
+        actions.toggleIllustFavorite(5, true, "private", listOf("星"))
+        runCurrent()
+        assertEquals("private", detail.committedRestrict.value)
+        assertEquals(listOf("星"), detail.state.value.draft.tags)
+        detail.open()
+        detail.createTag("光")
+        actions.toggleIllustFavorite(5, true, "public", listOf("月"))
+        runCurrent()
+        assertEquals("public", detail.committedRestrict.value)
+        assertEquals(listOf("星", "光"), detail.state.value.draft.tags)
+        assertEquals(2, writes)
+        actions.clearSessionOverrides()
+        assertTrue(actions.bookmarks.confirmed.value.isEmpty())
     }
 
     private fun followApi(

@@ -111,7 +111,7 @@ internal fun IllustrationDetail(
     val paneActions = if (inline && loaded) {
         illustDetailActions(
             isBookmarked = work.bookmarked,
-            isBookmarking = app.busy(work.key),
+            isBookmarking = app.busy(work),
             isPrivateBookmark = app.privateBookmark(work),
             favoriteScale = favoriteScale,
             seriesWatchlistState = watching,
@@ -161,7 +161,7 @@ internal fun IllustrationDetail(
                         strings = strings,
                         onOpenViewer = openViewer,
                         onDoubleTapFavorite = if (display.doubleTapBookmark) ({
-                            if (!work.bookmarked && !app.busy(work.key)) bookmark()
+                            if (!work.bookmarked && !app.busy(work)) bookmark()
                         }) else null,
                         pagerModifier = Modifier.contextMenu(loaded && !animated) { menu.actions = work },
                         placeholder = {
@@ -255,7 +255,7 @@ internal fun IllustrationDetail(
         AdaptiveContentBox { body(detailPadding) }
         if (loaded) IllustActionBar(
             isBookmarked = work.bookmarked,
-            isBookmarking = app.busy(work.key),
+            isBookmarking = app.busy(work),
             isPrivateBookmark = app.privateBookmark(work),
             favoriteScale = favoriteScale,
             seriesId = series,

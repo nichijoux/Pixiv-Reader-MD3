@@ -42,7 +42,7 @@ jobs:
       - name: Compile and test
         run: |
           bash gradlew checkModuleDependencies :app:compileDebugKotlin testDebugUnitTest \
-            :core:models:testAndroidHostTest :core:components:testAndroidHostTest \
+            :core:models:testAndroidHostTest :core:interaction:testAndroidHostTest :core:components:testAndroidHostTest \
             :core:readerui:testAndroidHostTest :core:libraryui:testAndroidHostTest :core:browseui:testAndroidHostTest --console=plain
       - name: Check Room schemas
         run: |

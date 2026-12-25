@@ -1,5 +1,9 @@
 package com.pixiv.reader.core.network.favorite
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.pixiv.reader.core.interaction.BookmarkDraft
+import com.pixiv.reader.core.interaction.BookmarkEdits
 import com.pixiv.api.network.AppApi
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.BookmarkTag
@@ -18,19 +22,16 @@ import kotlinx.coroutines.launch
 class BookmarkEditor(
     private val scope: CoroutineScope,
     private val currentApi: () -> AppApi,
-    private val targetTypeProvider: () -> String,
+    private val favorites: FavoriteActions,
+    private val targetType: String,
     private val targetId: () -> Long,
     private val uid: () -> Long,
     private val defaultRestrict: () -> String = { PixivConstants.RESTRICT_PUBLIC },
 ) {
-    constructor(
-        scope: CoroutineScope,
-        currentApi: () -> AppApi,
-        targetType: String,
-        targetId: () -> Long,
-        uid: () -> Long,
-        defaultRestrict: () -> String = { PixivConstants.RESTRICT_PUBLIC },
-    ) : this(scope, currentApi, { targetType }, targetId, uid, defaultRestrict)
+    private val targetKey get() = "$targetType:${targetId()}"
+    private val edits = BookmarkEdits({ targetKey }, favorites::interactionVersion)
+    val state = edits.state
+    private var wasBookmarked = false
 
     private val api get() = currentApi()
 
@@ -41,12 +42,6 @@ class BookmarkEditor(
     private val _committedRestrict = MutableStateFlow(PixivConstants.RESTRICT_PUBLIC)
     val committedRestrict: StateFlow<String> = _committedRestrict.asStateFlow()
 
-    private val _restrict = MutableStateFlow(PixivConstants.RESTRICT_PUBLIC)
-    val restrict: StateFlow<String> = _restrict.asStateFlow()
-
-    private val _savedTags = MutableStateFlow<List<String>>(emptyList())
-    val savedTags: StateFlow<List<String>> = _savedTags.asStateFlow()
-
     private val _allTags = MutableStateFlow<List<BookmarkTag>>(emptyList())
     val allTags: StateFlow<List<BookmarkTag>> = _allTags.asStateFlow()
 
@@ -54,116 +49,129 @@ class BookmarkEditor(
     val tagsLoading: StateFlow<Boolean> = _tagsLoading.asStateFlow()
 
     private var targetLoadJob: Job? = null
-    private var targetLoadGeneration = 0L
+    private val _loadFailed = MutableStateFlow(false)
+    val loadFailed = _loadFailed.asStateFlow()
     private var tagsJob: Job? = null
     private var tagsGeneration = 0L
 
+    internal fun observeConfirmedEdits() {
+        scope.launch {
+            favorites.bookmarks.confirmed.map { it[targetKey] }.distinctUntilChanged().collect { confirmed ->
+                if (confirmed == null || !edits.current) return@collect
+                _committedRestrict.value = confirmed.restrict
+                if (!state.value.saving && (!_isOpen.value || state.value.revision == 0L)) {
+                    onTargetLoaded(true)
+                }
+            }
+        }
+    }
+
     fun open() {
+        if (!edits.current) return
         _isOpen.value = true
-        if (_allTags.value.isEmpty()) loadTags()
+        if (_loadFailed.value) retry()
+        else if (state.value.ready && _allTags.value.isEmpty()) loadTags()
     }
 
     fun close() {
         _isOpen.value = false
     }
 
-    fun setRestrict(value: String) {
-        if (value == _restrict.value) return
-        _restrict.value = value
+    fun setRestrict(privateOnly: Boolean) {
+        if (privateOnly == state.value.draft.privateOnly || !state.value.ready) return
+        edits.change { it.copy(privateOnly = privateOnly) }
         _allTags.value = emptyList()
         loadTags()
     }
 
-    fun toggleTag(name: String) {
-        _savedTags.value = if (name in _savedTags.value) _savedTags.value - name else _savedTags.value + name
-    }
+    fun toggleTag(name: String) = edits.change { it.toggle(name) }
 
-    fun createTag(name: String) {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty() || trimmed in _savedTags.value) return
-        _savedTags.value += trimmed
-        if (_allTags.value.none { it.name == trimmed }) {
-            _allTags.value += BookmarkTag(name = trimmed, count = 0, is_registered = true)
-        }
-    }
+    fun createTag(name: String) = edits.change { it.create(name) }
 
-    /** 详情加载或切换作品后重置并回填已收藏状态；用代次与目标 id 双重校验防旧响应覆盖。 */
     fun onTargetLoaded(isBookmarked: Boolean) {
+        // 同页心形在网络成功前已经点亮，不可用乐观值覆盖当前编辑。
+        if (edits.current && (state.value.saving || _isOpen.value && state.value.revision > 0)) return
         targetLoadJob?.cancel()
         tagsJob?.cancel()
-        val gen = ++targetLoadGeneration
         ++tagsGeneration
+        wasBookmarked = isBookmarked
         val fallbackRestrict = defaultRestrict()
+        val confirmed = if (isBookmarked) favorites.bookmarks.confirmed.value[targetKey] else null
+        edits.begin(isBookmarked, fallbackRestrict == PixivConstants.RESTRICT_PRIVATE, confirmed)
         _tagsLoading.value = false
-        _savedTags.value = emptyList()
-        _committedRestrict.value = fallbackRestrict
-        _restrict.value = fallbackRestrict
+        _loadFailed.value = false
+        _committedRestrict.value = confirmed?.restrict ?: fallbackRestrict
         _allTags.value = emptyList()
-        if (!isBookmarked) return
+        if (!state.value.ready) retry() else if (_isOpen.value) loadTags()
+    }
+
+    fun retry() {
+        if (!edits.current || state.value.ready) return
+        targetLoadJob?.cancel()
         val requestedId = targetId()
-        val requestedType = targetTypeProvider()
+        val opening = state.value.opening
+        _loadFailed.value = false
         targetLoadJob = scope.launch {
             try {
-                val resp = if (requestedType == "illust") {
-                    api.getIllustBookmarkDetail(requestedId)
-                } else {
-                    api.getNovelBookmarkDetail(requestedId)
+                edits.restore {
+                    val resp = if (targetType == "illust") api.getIllustBookmarkDetail(requestedId)
+                    else api.getNovelBookmarkDetail(requestedId)
+                    val detail = requireNotNull(resp.bookmark_detail)
+                    BookmarkDraft(detail.restrict == PixivConstants.RESTRICT_PRIVATE, detail.tags.mapNotNull { it.name })
                 }
-                if (gen != targetLoadGeneration || targetId() != requestedId || targetTypeProvider() != requestedType) {
-                    return@launch
-                }
-                val detail = resp.bookmark_detail ?: return@launch
-                val restrictValue = detail.restrict ?: PixivConstants.RESTRICT_PUBLIC
-                _committedRestrict.value = restrictValue
-                _restrict.value = restrictValue
-                _savedTags.value = detail.tags.mapNotNull { it.name }
+                _committedRestrict.value = state.value.draft.restrict
+                if (_isOpen.value) loadTags()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // 回显失败静默，编辑器仍可用于保存新设置
+                // 旧标签未读到时不能用默认值覆盖现有收藏。
+            } finally {
+                if (opening == state.value.opening) _loadFailed.value = !state.value.ready
             }
         }
     }
 
-    /** 提交收藏设置，成功后更新 [committedRestrict]；协程取消原样上抛。 */
     suspend fun save(): Result<Unit> {
         val requestedId = targetId()
-        val requestedType = targetTypeProvider()
-        val generation = targetLoadGeneration
-        val draftRestrict = _restrict.value
-        val draftTags = _savedTags.value
-        val result = runCatching<Unit> {
-            if (requestedType == "illust") {
-                api.bookmarkIllust(requestedId, draftRestrict, draftTags)
-            } else {
-                api.bookmarkNovel(requestedId, draftRestrict, draftTags)
+        val submitted = state.value.draft
+        return try {
+            val consume = edits.save { draft ->
+                if (targetType == "illust") {
+                    favorites.toggleIllustFavorite(requestedId, true, draft.restrict, draft.tags, wasBookmarked)
+                } else {
+                    favorites.toggleNovelFavorite(requestedId, true, draft.restrict, draft.tags, wasBookmarked)
+                }.getOrThrow()
             }
+            if (!consume) throw CancellationException("Bookmark draft changed")
+            _committedRestrict.value = submitted.restrict
+            wasBookmarked = true
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (failure: Exception) {
+            Result.failure(failure)
         }
-        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-        if (result.isSuccess && generation == targetLoadGeneration &&
-            targetId() == requestedId && targetTypeProvider() == requestedType
-        ) {
-            _committedRestrict.value = draftRestrict
-        }
-        return result
     }
+
+    private val BookmarkDraft.restrict: String
+        get() = if (privateOnly) PixivConstants.RESTRICT_PRIVATE else PixivConstants.RESTRICT_PUBLIC
 
     private fun loadTags() {
         val owner = uid()
-        val restrict = _restrict.value
-        val requestedType = targetTypeProvider()
+        val restrict = state.value.draft.restrict
+        val source = favorites.interactionVersion()
         if (owner <= 0L) return
         tagsJob?.cancel()
         val gen = ++tagsGeneration
         tagsJob = scope.launch {
             _tagsLoading.value = true
             try {
-                val resp = if (requestedType == "illust") {
+                val resp = if (targetType == "illust") {
                     api.getIllustBookmarkTags(owner, restrict)
                 } else {
                     api.getNovelBookmarkTags(owner, restrict)
                 }
-                if (gen == tagsGeneration && restrict == _restrict.value && requestedType == targetTypeProvider()) {
+                if (gen == tagsGeneration && edits.current && source == favorites.interactionVersion()) {
                     _allTags.value = resp.tags
                 }
             } catch (e: CancellationException) {
