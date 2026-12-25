@@ -3,7 +3,6 @@ package com.pixiv.reader.desktop.download
 import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
-import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -244,14 +243,14 @@ internal fun buildMarkdown(
     }
 }
 
-/** 卷用 Heading1、卷下章用 Heading2（无卷章用 Heading1）以匹配 Word 导航窗格；[images] 按全局块序对齐，null 占位防错位。 */
-internal fun buildDocx(
+/** 直接封装到队列的临时文件并关闭输出流。卷和分章按层级写入 Word 导航窗格。 */
+internal fun writeDocx(
+    out: OutputStream,
     chapters: List<Pair<Work, NovelDocument>>,
     seriesTitle: String?,
-    images: List<ExportImage?> = emptyList(),
-): ByteArray {
-    // 图片 relId：rId2 起（文档级 rId1=styles）；null 占位不分配 relId，
-    // 保证「某张图下载失败」不会让后续插图的 relId / 位置整体错位
+    images: List<ExportImage?>,
+) {
+    // rId1 留给样式表。缺失插图保留空槽但不占关系编号，避免后续章节图文错位。
     var nextRelId = 2
     val imageRels: List<Pair<ExportImage, String>?> = images.map { img ->
         if (img == null) null else img to "rId${nextRelId++}"
@@ -316,8 +315,7 @@ internal fun buildDocx(
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 $imageRelsXml</Relationships>"""
-    val bytes = ByteArrayOutputStream()
-    ZipOutputStream(bytes).use { zip ->
+    ZipOutputStream(out).use { zip ->
         zip.writeEntry("[Content_Types].xml", contentTypes)
         zip.writeEntry("_rels/.rels", DOCX_RELS)
         zip.writeEntry("word/document.xml", docXml)
@@ -325,7 +323,6 @@ $imageRelsXml</Relationships>"""
         zip.writeEntry("word/styles.xml", DOCX_STYLES)
         validImages.forEach { (img, _) -> zip.writeEntry("word/media/${img.ref}", img.bytes) }
     }
-    return bytes.toByteArray()
 }
 
 /** 可用页宽 11906 - 1440×2 = 9026 twips（1 twip = 635 EMU），96dpi 下 1px = 9525 EMU。 */

@@ -63,7 +63,7 @@ internal suspend fun writeChapters(
     }
     when (format) {
         "md" -> target.write(buildMarkdown(chapters, series, images).toByteArray())
-        "docx" -> target.write(buildDocx(chapters, series, images))
+        "docx" -> writeDocx(target, chapters, series, images)
         "pdf" -> writePdf(work, Book(work.title, work.creator.name, combined()), images, target) { context.ensureActive() }
         "epub" -> {
             val css = requireNotNull(ExportImage::class.java.getResourceAsStream("/epub/Main.css"))

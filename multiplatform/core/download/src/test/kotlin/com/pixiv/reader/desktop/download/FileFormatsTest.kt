@@ -1,6 +1,7 @@
 package com.pixiv.reader.desktop.download
 
 import com.pixiv.reader.core.novel.codec.NovelDocumentCodec
+import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.parser.EpubNovelParser
 import com.pixiv.reader.core.novel.parser.MarkdownNovelParser
 import com.pixiv.reader.shared.*
@@ -15,6 +16,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.io.FilterOutputStream
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import javax.imageio.ImageIO
@@ -75,6 +77,48 @@ class FileFormatsTest {
             assertTrue(format, text.contains("海边的灯塔"))
             assertTrue(format, text.indexOf("森林的早晨") > text.indexOf("海边的灯塔"))
         }
+    }
+
+    @Test fun docxWritesIncrementallyAndKeepsImageSlotsAcrossChapters() = runBlocking {
+        val work = Work(55, Kind.NOVEL, "A & B", Creator(3, "Studio"))
+        val first = frame(0x0000ff)
+        val last = frame(0x00ff00)
+        val images = object : MediaSource by media {
+            override suspend fun read(url: String, maxBytes: Int) = when (url) {
+                "https://example.invalid/1.png" -> first
+                "https://example.invalid/3.png" -> last
+                else -> throw java.io.IOException("missing")
+            }
+        }
+        val chapters = listOf("开头" to listOf(1, 2), "结尾" to listOf(3)).mapIndexed { index, (text, ids) ->
+            val doc = MarkdownNovelParser.parse(text)
+            val blocks = doc.blocks + ids.map { NovelBlock.Image("https://example.invalid/$it.png") }
+            work.copy(id = index + 1L, title = "章 ${index + 1}") to doc.copy(blocks = blocks)
+        }
+        val file = folder.newFile("illustrated.docx")
+        var largestWrite = 0
+        val target = object : FilterOutputStream(file.outputStream()) {
+            override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                largestWrite = maxOf(largestWrite, length)
+                out.write(bytes, offset, length)
+            }
+        }
+        target.use { writeChapters(work, chapters, work.title, "docx", it, images) }
+        ZipFile(file).use { book ->
+            fun entry(path: String) = book.getInputStream(book.getEntry(path)).use { it.readBytes() }
+            val xml = entry("word/document.xml").decodeToString()
+            val rels = entry("word/_rels/document.xml.rels").decodeToString()
+            assertTrue(xml.contains("A &amp; B"))
+            val markers = listOf("开头", "r:embed=\"rId2\"", "结尾", "r:embed=\"rId3\"").map(xml::indexOf)
+            assertTrue(markers.first() >= 0 && markers.zipWithNext().all { (a, b) -> a < b })
+            assertFalse(xml.contains("rId4"))
+            assertFalse(rels.contains("image2.png"))
+            assertTrue(rels.contains("media/image1.png") && rels.contains("media/image3.png"))
+            assertArrayEquals(first, entry("word/media/image1.png"))
+            assertArrayEquals(last, entry("word/media/image3.png"))
+            assertEquals(7, book.size())
+        }
+        assertTrue("DOCX 不应整包写回", largestWrite < file.length())
     }
 
     private fun frame(rgb: Int): ByteArray {
