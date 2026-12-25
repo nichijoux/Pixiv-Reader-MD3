@@ -30,6 +30,57 @@ class TextTranslatorCancellationTest {
         .body(content.toResponseBody("application/json".toMediaType()))
         .build()
 
+    @Test fun lateModelSuccessAndFailureAreDiscardedAcrossConnections() = runBlocking {
+        for (fail in listOf(false, true)) {
+            val version = AtomicInteger(1)
+            val started = CompletableDeferred<Unit>()
+            val resume = CountDownLatch(1)
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                started.complete(Unit)
+                check(resume.await(5, TimeUnit.SECONDS))
+                if (fail) throw IOException("old")
+                chain.request().reply("""{"data":[{"id":"old"}]}""")
+            }.build()
+            val translator = TextTranslator(client = client, connection = { version.get().toLong() })
+            val result = async { translator.fetchLlmModels("https://fixture.invalid/v1", "") }
+            try {
+                withTimeout(5_000) { started.await() }
+                version.addAndGet(2)
+            } finally {
+                resume.countDown()
+            }
+            assertTrue(runCatching { result.await() }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        }
+    }
+
+    @Test fun cancelledDraftTestDoesNotPersistOrPrimeTheCache() = runBlocking {
+        val entered = CompletableDeferred<Call>()
+        val resume = CountDownLatch(1)
+        val writes = AtomicInteger()
+        val calls = AtomicInteger()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            calls.incrementAndGet()
+            entered.complete(chain.call())
+            check(resume.await(5, TimeUnit.SECONDS))
+            chain.request().reply("""[[["ok","source",null,null,1]]]""")
+        }.build()
+        val translator = TextTranslator(client = client, persistSettings = { writes.incrementAndGet() })
+        val original = translator.settings.value
+        val task = async { translator.testTranslation(original.copy(llmModel = "draft"), "source") }
+        try {
+            val call = withTimeout(5_000) { entered.await() }
+            task.cancel()
+            withTimeout(5_000) { while (!call.isCanceled()) delay(10) }
+        } finally {
+            resume.countDown()
+            task.cancelAndJoin()
+        }
+        assertEquals(original, translator.settings.value)
+        assertEquals(0, writes.get())
+        assertEquals("ok", translator.translate("source").getOrThrow())
+        assertEquals(2, calls.get())
+    }
+
     @Test
     fun cancellationStopsActiveCallWithoutWaitingForResponse() = runBlocking {
         val entered = CompletableDeferred<Call>()

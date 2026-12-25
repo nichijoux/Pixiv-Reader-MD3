@@ -180,7 +180,7 @@ class MainActivity : ComponentActivity() {
     lateinit var favoriteActions: FavoriteActions
 
     @Inject
-    lateinit var textTranslator: TextTranslator
+    lateinit var textTranslator: javax.inject.Provider<TextTranslator>
 
     private var pendingDeepLink by mutableStateOf<Intent?>(null)
     private var pendingInvalidShare by mutableStateOf(false)
@@ -605,7 +605,9 @@ class MainActivity : ComponentActivity() {
                                     LocalCaptionLinks provides remember(navigator) {
                                         CaptionLinks(navigator::openIllust, navigator::openNovel, navigator::openUser)
                                     },
-                                    LocalTextTranslator provides rememberCaptionTranslation(textTranslator, sessionRepository, activeUid),
+                                    LocalTextTranslator provides rememberCaptionTranslation(
+                                        remember(generation) { textTranslator.get() }, sessionRepository, activeUid,
+                                    ),
                                     LocalNotificationHostState provides notificationHostState,
                                 ) {
                                     CardActionsHost(

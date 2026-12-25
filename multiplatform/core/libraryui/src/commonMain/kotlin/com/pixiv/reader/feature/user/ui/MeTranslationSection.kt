@@ -99,6 +99,8 @@ import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.extendedColors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
@@ -130,7 +132,8 @@ fun MeTranslationSection(
     val saved = remember(settings) { settings.form() }
     var feedback by remember { mutableStateOf<MeDraftFeedback?>(null) }
     var sampleText by remember { mutableStateOf(DEFAULT_TEST_SAMPLE) }
-    var testing by remember { mutableStateOf(false) }
+    var testRequest by remember { mutableStateOf<Any?>(null) }
+    val testing = testRequest != null
     var testResult by remember { mutableStateOf<TranslationTestResult?>(null) }
 
     var presetMenuOpen by remember { mutableStateOf(false) }
@@ -139,7 +142,8 @@ fun MeTranslationSection(
     var presetNameDraft by remember { mutableStateOf("") }
     var showLlmAdvanced by remember { mutableStateOf(draft.llmSystemPrompt.isNotBlank()) }
 
-    var fetchingModels by remember { mutableStateOf(false) }
+    var modelRequest by remember { mutableStateOf<Any?>(null) }
+    val fetchingModels = modelRequest != null
     var fetchedModels by remember { mutableStateOf<List<String>>(emptyList()) }
     var modelsError by remember { mutableStateOf<String?>(null) }
     var showModelPicker by remember { mutableStateOf(false) }
@@ -168,9 +172,9 @@ fun MeTranslationSection(
     }
 
     fun updateDraft(next: TranslationSettings) {
-        testing = false
+        testRequest = null
         if (next.llmBaseUrl != draft.llmBaseUrl || next.llmApiKey != draft.llmApiKey || next.provider != draft.provider) {
-            fetchingModels = false
+            modelRequest = null
             showModelPicker = false
             fetchedModels = emptyList()
             modelsError = null
@@ -180,36 +184,44 @@ fun MeTranslationSection(
         testResult = null
     }
 
-    LaunchedEffect(testing) {
-        if (!testing) return@LaunchedEffect
+    LaunchedEffect(testRequest) {
+        val request = testRequest ?: return@LaunchedEffect
         feedback = null
         testResult = null
         try {
-            testResult = onTest(draft, sampleText.trim().ifEmpty { DEFAULT_TEST_SAMPLE })
+            val result = onTest(draft, sampleText.trim().ifEmpty { DEFAULT_TEST_SAMPLE })
+            currentCoroutineContext().ensureActive()
+            if (testRequest === request) testResult = result
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            testResult = TranslationTestResult(errorMessage = e.message ?: e::class.simpleName.orEmpty())
+            if (testRequest === request) {
+                testResult = TranslationTestResult(errorMessage = e.message ?: e::class.simpleName.orEmpty())
+            }
         } finally {
-            testing = false
+            if (testRequest === request) testRequest = null
         }
     }
 
-    LaunchedEffect(fetchingModels) {
-        if (!fetchingModels) return@LaunchedEffect
+    LaunchedEffect(modelRequest) {
+        val request = modelRequest ?: return@LaunchedEffect
         modelsError = null
         try {
-            onFetchModels(draft.llmBaseUrl, draft.llmApiKey)
-                .onSuccess { list ->
-                    fetchedModels = list
-                    showModelPicker = true
-                }
-                .onFailure { err ->
-                    haptic(PixivHaptics.HapticCue.REJECT)
-                    modelsError = err.message?.takeIf { it.isNotBlank() } ?: err::class.simpleName.orEmpty()
-                }
+            val models = onFetchModels(draft.llmBaseUrl, draft.llmApiKey).getOrThrow()
+            currentCoroutineContext().ensureActive()
+            if (modelRequest === request) {
+                fetchedModels = models
+                showModelPicker = true
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (modelRequest === request) {
+                haptic(PixivHaptics.HapticCue.REJECT)
+                modelsError = e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName.orEmpty()
+            }
         } finally {
-            fetchingModels = false
+            if (modelRequest === request) modelRequest = null
         }
     }
 
@@ -414,7 +426,7 @@ fun MeTranslationSection(
                                 OutlinedButton(
                                     onClick = {
                                         haptic(PixivHaptics.HapticCue.SELECT)
-                                        fetchingModels = true
+                                        modelRequest = Any()
                                     },
                                     enabled = !fetchingModels && trimmedUrl.isNotEmpty(),
                                     interactionSource = fetchInteraction,
@@ -583,7 +595,11 @@ fun MeTranslationSection(
                 ) {
                     PixivTextField(
                         value = sampleText,
-                        onValueChange = { sampleText = it; testing = false; testResult = null },
+                        onValueChange = {
+                            sampleText = it
+                            testRequest = null
+                            testResult = null
+                        },
                         modifier = Modifier.weight(1f),
                         singleLine = false,
                         maxLines = 2,
@@ -591,7 +607,7 @@ fun MeTranslationSection(
                     OutlinedButton(
                         onClick = {
                             haptic(PixivHaptics.HapticCue.SELECT)
-                            testing = true
+                            testRequest = Any()
                         },
                         enabled = !testing,
                         interactionSource = testInteraction,

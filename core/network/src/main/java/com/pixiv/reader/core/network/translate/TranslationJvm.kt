@@ -2,6 +2,7 @@ package com.pixiv.reader.core.network.translate
 
 import com.google.gson.Gson
 import java.util.Locale
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 fun TranslationSettings.effectiveTargetLang(locale: Locale = Locale.getDefault()): String =
@@ -34,44 +35,51 @@ fun TranslationSettings.Companion.fromJson(raw: String?): TranslationSettings =
 
 fun TranslationSettings.Companion.toJson(settings: TranslationSettings): String = gson.toJson(settings.sanitized())
 
-internal fun TranslationSettings.Companion.resolveLibreUrl(raw: String): String? {
-    val trimmed = raw.trim().trimEnd('/')
-    if (trimmed.isEmpty()) return null
-    val url = if (trimmed.endsWith("/translate", ignoreCase = true)) trimmed else "$trimmed/translate"
-    return url.toHttpUrlOrNull()?.takeIf { it.scheme == "http" || it.scheme == "https" }?.toString()
+private fun endpoint(raw: String): HttpUrl? {
+    if (raw.any(Char::isISOControl)) return null
+    return raw.trim().toHttpUrlOrNull()?.takeIf {
+        it.username.isEmpty() && it.password.isEmpty() && it.fragment == null
+    }
 }
 
-/** 末尾 `#` 强制原样；已含 `/chat/completions` 原样；空路径补 `/v1/chat/completions`；其余补 `/chat/completions`。 */
+// 只改路径，保留自托管服务的查询参数和已编码的路径段。
+private fun HttpUrl.withPath(path: String) = newBuilder().encodedPath(path).build().toString()
+
+internal fun TranslationSettings.Companion.resolveLibreUrl(raw: String): String? {
+    val url = endpoint(raw) ?: return null
+    val path = url.encodedPath.trimEnd('/')
+    return url.withPath(if (path.endsWith("/translate", true)) path else "$path/translate")
+}
+
 internal fun TranslationSettings.Companion.resolveLlmUrl(raw: String): String? {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty()) return null
-    val forceExact = trimmed.endsWith("#")
-    val cleaned = if (forceExact) trimmed.dropLast(1).trim() else trimmed.trimEnd('/')
-    val parsed = cleaned.toHttpUrlOrNull()?.takeIf { it.scheme == "http" || it.scheme == "https" } ?: return null
-    if (forceExact || cleaned.endsWith("/chat/completions", ignoreCase = true)) return parsed.toString()
-    val suffix = if (parsed.pathSegments.any { it.isNotEmpty() }) "/chat/completions" else "/v1/chat/completions"
-    return "$cleaned$suffix".toHttpUrlOrNull()?.toString()
+    val base = raw.trim()
+    val url = endpoint(base.removeSuffix("#")) ?: return null
+    if (base.endsWith('#')) return url.toString()
+    val path = url.encodedPath.trimEnd('/')
+    return url.withPath(when {
+        path.endsWith("/chat/completions", true) -> path
+        path.isEmpty() -> "/v1/chat/completions"
+        else -> "$path/chat/completions"
+    })
 }
 
 internal fun TranslationSettings.Companion.resolveLlmModelsUrl(raw: String): String? {
-    val cleaned = raw.trim().removeSuffix("#").trim().trimEnd('/')
-    if (cleaned.isEmpty()) return null
-    val parsed = cleaned.toHttpUrlOrNull()?.takeIf { it.scheme == "http" || it.scheme == "https" } ?: return null
-    val target = when {
-        cleaned.endsWith("/models", ignoreCase = true) -> cleaned
-        cleaned.endsWith("/chat/completions", ignoreCase = true) ->
-            cleaned.dropLast("/chat/completions".length) + "/models"
-        parsed.pathSegments.any { it.isNotEmpty() } -> "$cleaned/models"
-        else -> "$cleaned/v1/models"
-    }
-    return target.toHttpUrlOrNull()?.toString()
+    val url = endpoint(raw.trim().removeSuffix("#")) ?: return null
+    val path = url.encodedPath.trimEnd('/')
+    return url.withPath(when {
+        path.endsWith("/models", true) -> path
+        path.endsWith("/chat/completions", true) -> path.dropLast("/chat/completions".length) + "/models"
+        path.isEmpty() -> "/v1/models"
+        else -> "$path/models"
+    })
 }
 
+// 旧配置即使已不能用来发请求，确认框仍应显示去除登录字段和查询参数的主机名。
 fun TranslationSettings.translationHost(): String? {
-    val endpoint = when (providerEnum) {
+    val address = when (providerEnum) {
         TranslationProvider.CUSTOM_LLM -> llmBaseUrl
         TranslationProvider.LIBRE_TRANSLATE -> libreEndpoint
         else -> return null
     }
-    return endpoint.trim().removeSuffix("#").toHttpUrlOrNull()?.host
+    return address.trim().removeSuffix("#").toHttpUrlOrNull()?.host
 }

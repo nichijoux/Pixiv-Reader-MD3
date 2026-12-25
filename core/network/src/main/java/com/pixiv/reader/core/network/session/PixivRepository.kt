@@ -7,7 +7,12 @@ import com.pixiv.api.PixivApi
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.api.network.AppApi
 import com.pixiv.api.network.PixivWebApi
+import com.pixiv.reader.core.network.translate.TextTranslator
+import com.pixiv.reader.core.network.translate.TranslationSettings
+import com.pixiv.reader.core.network.translate.fromJson
+import com.pixiv.reader.core.network.translate.toJson
 import com.tencent.mmkv.MMKV
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
 import okhttp3.Call
@@ -35,7 +40,9 @@ class PixivRepository @Inject constructor(
         val settings: NetworkSettings,
         val api: PixivApi,
         val images: OkHttpClient,
-    )
+    ) {
+        val proxy by lazy { settings.build().proxy }
+    }
 
     @Volatile
     private var active = connect(
@@ -44,6 +51,37 @@ class PixivRepository @Inject constructor(
         }.getOrNull() ?: NetworkSettings(),
         SessionVersion(session.snapshot().generation),
     )
+
+    // 旧键只归升级时已登录的账号。没有归属时保留原值，后续登录不继承未知密钥。
+    private val translationKey = "pixiv_translation_v1"
+    private val legacyOwner = mmkv.decodeLong("${translationKey}_owner", -1L).let { stored ->
+        if (stored >= 0L || !mmkv.containsKey(translationKey)) stored
+        else session.loggedInUid.also { check(mmkv.encode("${translationKey}_owner", it)) }
+    }
+    private var translator: TextTranslator? = null
+
+    @Synchronized
+    internal fun translator(): TextTranslator {
+        translator?.let { return it }
+        val snapshot = session.snapshot()
+        val generation = snapshot.generation
+        val uid = snapshot.account?.user?.id ?: 0L
+        val key = if (uid > 0 && uid == legacyOwner) translationKey else "${translationKey}_$uid"
+        fun current() = generation == session.snapshot().generation && revision.generation == generation
+        return TextTranslator(
+            initialSettings = TranslationSettings.fromJson(if (uid > 0) mmkv.decodeString(key) else null),
+            persistSettings = { settings ->
+                synchronized(this) {
+                    if (!current()) throw CancellationException("Translation session changed")
+                    if (uid > 0) check(mmkv.encode(key, TranslationSettings.toJson(settings)))
+                }
+            },
+            resolveProxy = { active.proxy },
+            baseClient = TextTranslator.httpClient(::current),
+            nowMs = System::currentTimeMillis,
+            connection = { revision.connection.takeIf { current() } },
+        ).also { translator = it }
+    }
 
     internal val revision get() = active.revision
     val settings get() = active.settings
@@ -87,6 +125,8 @@ class PixivRepository @Inject constructor(
     private fun replace(next: Connection) {
         val previous = active
         active = next
+        translator?.cancelRequests()
+        if (previous.revision.generation != next.revision.generation) translator = null
         previous.api.cancelRequests()
         previous.images.dispatcher.cancelAll()
         previous.images.connectionPool.evictAll()

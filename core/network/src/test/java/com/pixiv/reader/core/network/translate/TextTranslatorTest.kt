@@ -14,6 +14,43 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TextTranslatorTest {
+    @Test fun oldNullPresetsKeepOtherSettingsAndTheLastNamedPresetWins() {
+        val saved = TranslationSettings.fromJson(
+            """{"provider":"custom_llm","targetLanguage":"ja","llmPresets":[
+              {"name":" Demo ","baseUrl":"https://one.invalid","model":"first"},null,
+              {"name":"local","baseUrl":"http://127.0.0.1:11434/v1"},
+              {"name":"DEMO","baseUrl":"https://two.invalid","model":"last"}]}""",
+        )
+        assertEquals("ja", saved.targetLanguage)
+        assertEquals(listOf("local", "DEMO"), saved.llmPresets.map { it.name })
+        assertEquals("last", saved.llmPresets.last().model)
+        assertEquals(saved, TranslationSettings.fromJson(TranslationSettings.toJson(saved)))
+    }
+
+    @Test fun credentialedFailuresNeverEchoServiceTextInSettings() = runTest {
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).code(403).protocol(Protocol.HTTP_1_1)
+                .message("denied")
+                .body("""{"error":{"message":"fake-secret"}}""".toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+        val translator = TextTranslator(client = http)
+        val draft = TranslationSettings(provider = "custom_llm", llmBaseUrl = "https://model.invalid", llmApiKey = "fake-secret")
+        assertEquals("HTTP 403", translator.fetchLlmModels(draft.llmBaseUrl, draft.llmApiKey).exceptionOrNull()?.message)
+        assertEquals("HTTP 403", translator.testTranslation(draft, "hello").errorMessage)
+    }
+
+    @Test fun endpointPathsNeverMoveIntoQueriesAndDoNotContainLoginFields() {
+        val base = "https://model.invalid/compat/v1?version=1"
+        assertEquals("https://model.invalid/compat/v1/chat/completions?version=1", TranslationSettings.resolveLlmUrl(base))
+        assertEquals("https://model.invalid/compat/v1/models?version=1", TranslationSettings.resolveLlmModelsUrl(base))
+        assertEquals("https://model.invalid/compat/v1/translate?version=1", TranslationSettings.resolveLibreUrl(base))
+        assertEquals(base, TranslationSettings.resolveLlmUrl("$base#"))
+        assertNull(TranslationSettings.resolveLlmUrl("https://user@model.invalid/v1"))
+        assertNull(TranslationSettings.resolveLlmModelsUrl("https://model.invalid/v1#wrong"))
+        assertNull(TranslationSettings.resolveLibreUrl("https://model.invalid/\npath"))
+    }
+
 
     @Test
     fun `parsers handle google microsoft mymemory libre and llm payloads`() {

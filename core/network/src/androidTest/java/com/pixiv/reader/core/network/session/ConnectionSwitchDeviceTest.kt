@@ -2,6 +2,8 @@ package com.pixiv.reader.core.network.session
 
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pixiv.reader.core.network.di.NetworkModule
+import com.pixiv.reader.core.network.translate.TranslationSettings
+import com.pixiv.reader.core.network.translate.toJson
 import com.pixiv.reader.testing.ConnectionSamples
 import com.tencent.mmkv.MMKV
 import java.io.IOException
@@ -20,6 +22,63 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ConnectionSwitchDeviceTest {
+    @Test fun legacyTranslationFollowsItsOriginalOwnerAndOldSavesAreRejected() {
+        MMKV.initialize(InstrumentationRegistry.getInstrumentation().targetContext)
+        val id = "translation-test-${UUID.randomUUID()}"
+        val storage = MMKV.mmkvWithID(id)
+        try {
+            val old = TranslationSettings(llmApiKey = "synthetic-82", llmModel = "a")
+            storage.encode("pixiv_translation_v1", TranslationSettings.toJson(old))
+            val store = NetworkModule.provideSessionStore(storage)
+            store.saveAccount(ConnectionSamples.account(41))
+            store.saveAccount(ConnectionSamples.account(82))
+            val session = NetworkModule.provideSessionManager(store)
+            val repository = PixivRepository(session, MmkvVerifierStore(storage), SessionEvents(), storage)
+            val original = NetworkModule.provideTextTranslator(repository)
+            assertEquals(old, original.settings.value)
+            check(session.switchAccount(41))
+            repository.accountChanged()
+            val second = NetworkModule.provideTextTranslator(repository)
+            assertEquals(TranslationSettings(), second.settings.value)
+            second.applySettings(TranslationSettings(llmModel = "b"))
+            check(session.switchAccount(82))
+            repository.accountChanged()
+            val restored = NetworkModule.provideTextTranslator(repository)
+            assertNotSame(original, restored)
+            assertEquals(old, restored.settings.value)
+            assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+                original.applySettings(TranslationSettings(llmModel = "stale"))
+            }
+            val reopened = PixivRepository(NetworkModule.provideSessionManager(store),
+                MmkvVerifierStore(storage), SessionEvents(), storage)
+            assertEquals(old, NetworkModule.provideTextTranslator(reopened).settings.value)
+        } finally {
+            storage.close()
+            MMKV.removeStorage(id)
+        }
+    }
+
+    @Test fun unaffiliatedLegacyKeysCannotBeClaimedByTheNextLogin() {
+        MMKV.initialize(InstrumentationRegistry.getInstrumentation().targetContext)
+        val id = "translation-guest-${UUID.randomUUID()}"
+        val storage = MMKV.mmkvWithID(id)
+        try {
+            val data = TranslationSettings.toJson(TranslationSettings(llmModel = "previous"))
+            storage.encode("pixiv_translation_v1", data)
+            val store = NetworkModule.provideSessionStore(storage)
+            fun reopen() = NetworkModule.provideTextTranslator(PixivRepository(
+                NetworkModule.provideSessionManager(store), MmkvVerifierStore(storage), SessionEvents(), storage,
+            ))
+            assertEquals(TranslationSettings(), reopen().settings.value)
+            store.saveAccount(ConnectionSamples.account(41))
+            assertEquals(TranslationSettings(), reopen().settings.value)
+            assertEquals(data, storage.decodeString("pixiv_translation_v1"))
+        } finally {
+            storage.close()
+            MMKV.removeStorage(id)
+        }
+    }
+
     @Test fun restoredProfileSharesAccountChangesAndVerifierSurvivesOnce() {
         MMKV.initialize(InstrumentationRegistry.getInstrumentation().targetContext)
         val id = "profile-test-${UUID.randomUUID()}"

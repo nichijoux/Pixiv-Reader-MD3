@@ -10,6 +10,8 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +36,7 @@ class TextTranslator internal constructor(
     private val resolveProxy: () -> Proxy?,
     private val baseClient: OkHttpClient,
     private val nowMs: () -> Long,
+    private val connection: () -> Long? = { 0L },
 ) {
 
     internal constructor(
@@ -41,7 +44,8 @@ class TextTranslator internal constructor(
         client: OkHttpClient,
         persistSettings: (TranslationSettings) -> Unit = {},
         nowMs: () -> Long = System::currentTimeMillis,
-    ) : this(initialSettings.sanitized(), persistSettings, { null }, client, nowMs)
+        connection: () -> Long? = { 0L },
+    ) : this(initialSettings, persistSettings, { null }, client, nowMs, connection)
 
     private val _settings = MutableStateFlow(initialSettings.sanitized())
     val settings: StateFlow<TranslationSettings> = _settings.asStateFlow()
@@ -56,11 +60,39 @@ class TextTranslator internal constructor(
     private var msToken: String? = null
     private var msTokenExpireAtMs: Long = 0L
 
+    private fun currentVersion(): Long = connection() ?: throw CancellationException("Translation session changed")
+
+    private suspend fun <T> request(action: suspend (Long) -> T): T {
+        val owner = currentVersion()
+        return withContext(Dispatchers.IO) {
+            if (owner != connection()) throw CancellationException("Translation connection changed")
+            try {
+                action(owner)
+            } finally {
+                currentCoroutineContext().ensureActive()
+                if (owner != connection()) throw CancellationException("Translation connection changed")
+            }
+        }
+    }
+
+    internal fun cancelRequests() {
+        baseClient.dispatcher.cancelAll()
+        baseClient.connectionPool.evictAll()
+        synchronized(clientCache) { clientCache.clear() }
+        synchronized(cache) { cache.clear() }
+    }
+
+    private fun save(next: TranslationSettings) {
+        currentVersion()
+        persistSettings(next)
+        currentVersion()
+        _settings.value = next
+    }
+
     @Synchronized
     fun applySettings(value: TranslationSettings) {
         val validated = value.validate().getOrThrow().copy(llmPresets = _settings.value.llmPresets)
-        persistSettings(validated)
-        _settings.value = validated
+        save(validated)
         synchronized(cache) { cache.clear() }
     }
 
@@ -68,21 +100,15 @@ class TextTranslator internal constructor(
     fun saveLlmPreset(preset: LlmPreset) {
         val clean = preset.sanitizedOrNull() ?: error("Invalid preset")
         require(TranslationSettings.resolveLlmUrl(clean.baseUrl) != null) { "Invalid LLM API URL" }
-        val updated = _settings.value.llmPresets.filterNot { it.name.equals(clean.name, ignoreCase = true) } + clean
-        val next = _settings.value.copy(llmPresets = updated)
-        persistSettings(next)
-        _settings.value = next
+        save(_settings.value.withPreset(clean))
     }
 
     @Synchronized
     fun deleteLlmPreset(name: String) {
-        val updated = _settings.value.llmPresets.filterNot { it.name.equals(name.trim(), ignoreCase = true) }
-        val next = _settings.value.copy(llmPresets = updated)
-        persistSettings(next)
-        _settings.value = next
+        save(_settings.value.withoutPreset(name))
     }
 
-    suspend fun fetchLlmModels(baseUrl: String, apiKey: String): Result<List<String>> = withContext(Dispatchers.IO) {
+    suspend fun fetchLlmModels(baseUrl: String, apiKey: String): Result<List<String>> = request {
         try {
             val url = TranslationSettings.resolveLlmModelsUrl(baseUrl) ?: error("Invalid LLM API URL")
             val trimmedKey = apiKey.trim()
@@ -104,14 +130,14 @@ class TextTranslator internal constructor(
         text: String,
         targetLang: String? = null,
         overrideSettings: TranslationSettings? = null,
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<String> = request { owner ->
         val cleaned = text.trim()
-        if (cleaned.isEmpty()) return@withContext Result.success("")
+        if (cleaned.isEmpty()) return@request Result.success("")
         val active = overrideSettings ?: _settings.value
         val resolvedTarget = targetLang?.takeIf { it.isNotBlank() } ?: active.effectiveTargetLang()
         val cacheKey = if (overrideSettings == null) "${active.cacheKeyPrefix(resolvedTarget)}::$cleaned" else null
         if (cacheKey != null) {
-            synchronized(cache) { cache[cacheKey] }?.let { return@withContext Result.success(it) }
+            synchronized(cache) { cache[cacheKey] }?.let { return@request Result.success(it) }
         }
         try {
             val cfg = if (overrideSettings != null) active.validate().getOrThrow() else active
@@ -123,7 +149,10 @@ class TextTranslator internal constructor(
                 TranslationProvider.LIBRE_TRANSLATE -> translateLibre(bounded, resolvedTarget, cfg)
                 TranslationProvider.CUSTOM_LLM -> translateLlm(bounded, resolvedTarget, cfg)
             }
-            if (cacheKey != null) synchronized(cache) { cache[cacheKey] = translated }
+            currentCoroutineContext().ensureActive()
+            if (cacheKey != null) synchronized(cache) {
+                if (owner == connection() && _settings.value === active) cache[cacheKey] = translated
+            }
             Result.success(translated)
         } catch (e: CancellationException) {
             throw e
@@ -133,7 +162,7 @@ class TextTranslator internal constructor(
     }
 
     suspend fun testTranslation(draft: TranslationSettings, sampleText: String): TranslationTestResult =
-        withContext(Dispatchers.IO) {
+        request {
             val startNs = System.nanoTime()
             val result = translate(sampleText, overrideSettings = draft)
             val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
@@ -165,7 +194,7 @@ class TextTranslator internal constructor(
         clientFor(request.url.toString(), isLlm).newCall(request).executeCancellable { resp ->
             val body = resp.body.string()
             if (!resp.isSuccessful) {
-                val detail = extractErrorMessage(body)
+                val detail = if (request.method == "POST" || request.header("Authorization") != null) null else extractErrorMessage(body)
                 error(if (detail != null) "HTTP ${resp.code}: $detail" else "HTTP ${resp.code}")
             }
             body
@@ -289,6 +318,15 @@ class TextTranslator internal constructor(
     }
 
     companion object {
+        internal fun httpClient(current: () -> Boolean) = OkHttpClient.Builder()
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .addInterceptor { chain ->
+                if (!current()) throw java.io.IOException("Translation session changed")
+                chain.proceed(chain.request())
+            }.build()
+
         private const val CACHE_CAPACITY = 128
         private const val MAX_TEXT_CHARS = 5_000
         private const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36"

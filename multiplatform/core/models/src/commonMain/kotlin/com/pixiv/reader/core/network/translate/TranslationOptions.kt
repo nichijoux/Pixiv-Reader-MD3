@@ -58,6 +58,18 @@ data class LlmPreset(
     }
 }
 
+private fun cleanPresets(raw: List<LlmPreset?>?): List<LlmPreset> {
+    if (raw.isNullOrEmpty()) return emptyList()
+    val presets = linkedMapOf<String, LlmPreset>()
+    for (preset in raw) {
+        val clean = preset?.sanitizedOrNull() ?: continue
+        val key = clean.name.lowercase()
+        presets.remove(key)
+        presets[key] = clean
+    }
+    return presets.values.toList()
+}
+
 data class TranslationSettings(
     val provider: String = TranslationProvider.GOOGLE.id,
     val targetLanguage: String = TranslationTargetLanguage.AUTO.code,
@@ -73,7 +85,14 @@ data class TranslationSettings(
     val targetLanguageEnum: TranslationTargetLanguage get() = TranslationTargetLanguage.fromCode(targetLanguage)
 
     // 预设是独立保存的列表，编辑表单和放弃判定只比较正在使用的配置。
-    fun form(): TranslationSettings = if ((llmPresets as List<LlmPreset>?).isNullOrEmpty()) this else copy(llmPresets = emptyList())
+    fun form(): TranslationSettings = if (llmPresets.isEmpty()) this else copy(llmPresets = emptyList())
+
+    fun withPreset(preset: LlmPreset) = copy(llmPresets = cleanPresets(llmPresets + preset))
+
+    fun withoutPreset(name: String): TranslationSettings {
+        val key = name.trim().lowercase()
+        return copy(llmPresets = llmPresets.filterNot { it.name.lowercase() == key })
+    }
 
     fun changedFrom(saved: TranslationSettings): Boolean =
         this != saved && form().sanitized() != saved.form().sanitized()
@@ -88,7 +107,7 @@ data class TranslationSettings(
         llmApiKey = (llmApiKey as String?).orEmpty().trim(),
         llmModel = (llmModel as String?).orEmpty().trim(),
         llmSystemPrompt = (llmSystemPrompt as String?).orEmpty().trim(),
-        llmPresets = (llmPresets as List<LlmPreset>?).orEmpty().mapNotNull { it.sanitizedOrNull() },
+        llmPresets = cleanPresets(llmPresets),
     )
 
     fun cacheKeyPrefix(targetLang: String): String = when (providerEnum) {

@@ -29,6 +29,8 @@ import com.pixiv.reader.shared.Work
 import com.pixiv.reader.testing.ConnectionSamples
 import com.pixiv.reader.core.network.session.WebSite
 import com.pixiv.reader.testing.DocumentSamples
+import com.pixiv.reader.core.network.translate.LlmPreset
+import com.pixiv.reader.core.network.translate.TranslationSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -338,6 +340,30 @@ class DesktopNetworkTest {
             checkFailure(SignInProblem.NO_PENDING) { net.completeAuthorization("pixiv://account/login?code=private") }
         } finally {
             net.connection.value.close()
+        }
+    }
+
+    @Test fun translationActionsCannotResumeAfterReturningToTheSameAccount() = runBlocking {
+        val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("model"))
+        store.saveAccount(account(41))
+        store.saveAccount(account(82))
+        val network = DesktopNetwork(store) {}
+        try {
+            val old = network.connection.value.translations
+            old.savePreset(LlmPreset(" Demo ", "https://one.invalid", model = "first"))
+            old.savePreset(LlmPreset("DEMO", "https://two.invalid", model = "last"))
+            assertEquals(listOf("last"), old.settings.value.llmPresets.map { it.model })
+            network.activate(41)
+            assertEquals(TranslationSettings(), network.connection.value.translations.settings.value)
+            network.activate(82)
+            assertTrue(runCatching { old.listModels("invalid", "") }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            assertTrue(runCatching { old.deletePreset("demo") }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            val restored = network.connection.value.translations
+            assertEquals("last", restored.settings.value.llmPresets.single().model)
+            restored.deletePreset(" demo ")
+            assertTrue(restored.settings.value.llmPresets.isEmpty())
+        } finally {
+            network.connection.value.close()
         }
     }
 
