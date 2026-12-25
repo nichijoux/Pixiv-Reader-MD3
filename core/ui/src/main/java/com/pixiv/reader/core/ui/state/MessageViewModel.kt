@@ -9,6 +9,9 @@ import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.common.feedbackFailure
+import com.pixiv.reader.core.ui.component.feedback.messageId
+import com.pixiv.reader.shared.design.androidResourceId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -32,7 +35,14 @@ abstract class MessageViewModel : ViewModel() {
     /** 非挂起，缓冲满则丢弃（不可挂起的回调里用）。 */
     protected fun trySendMessage(message: UiMessage) = _message.trySend(message)
 
-    /** 单次动作骨架：防连点 → 动作 → 成功钩子与文案（null 静默）、失败发 action_failed（附原因）。 */
+    private suspend fun notifyFailure(failure: Throwable, custom: ((Throwable) -> UiMessage)? = null) {
+        val kind = failure.feedbackFailure() ?: return
+        val message = custom?.invoke(failure)
+            ?: kind.messageId()?.let { UiMessage(it.androidResourceId(), type = MessageType.ERROR) }
+            ?: UiMessage(CoreR.string.core_msg_action_failed, listOf(failure.message.orEmpty()), MessageType.ERROR)
+        sendMessage(message)
+    }
+
     protected fun runActionNotified(
         inFlight: MutableStateFlow<Boolean>,
         successRes: Int?,
@@ -56,15 +66,7 @@ abstract class MessageViewModel : ViewModel() {
                 result.onSuccess {
                     onSuccess()
                     successRes?.let { sendMessage(UiMessage(it, type = MessageType.SUCCESS)) }
-                }.onFailure {
-                    sendMessage(
-                        UiMessage(
-                            CoreR.string.core_msg_action_failed,
-                            listOf(it.message ?: ""),
-                            type = MessageType.ERROR,
-                        ),
-                    )
-                }
+                }.onFailure { notifyFailure(it) }
             } finally {
                 if (isCurrent()) inFlight.value = false
             }
@@ -115,14 +117,7 @@ abstract class MessageViewModel : ViewModel() {
                 successRes?.let { sendMessage(UiMessage(it, type = MessageType.SUCCESS)) }
             }.onFailure {
                 state.value = if (target) ToggleUiState.OFF else ToggleUiState.ON
-                sendMessage(
-                    failedMessage?.invoke(it)
-                        ?: UiMessage(
-                            CoreR.string.core_msg_action_failed,
-                            listOf(it.message ?: ""),
-                            type = MessageType.ERROR,
-                        ),
-                )
+                notifyFailure(it, failedMessage)
             }
         }
     }

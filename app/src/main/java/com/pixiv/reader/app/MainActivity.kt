@@ -328,7 +328,7 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
                 else -> isSystemDark
             }
-            val notificationHostState = rememberNotificationHostState()
+            val notificationHostState = androidx.compose.runtime.key(generation) { rememberNotificationHostState() }
             val updateRelease = remember { mutableStateOf<AppRelease?>(null) }
             val context = LocalContext.current
             val resources = LocalResources.current
@@ -356,7 +356,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             // 仅 STARTED 前台且已完成前置门控时订阅应用内提示，退后台自动取消以交由系统通知栏避免双响
-            LaunchedEffect(lifecycleOwner, startupReady) {
+            LaunchedEffect(lifecycleOwner, startupReady, notificationHostState) {
                 if (!startupReady) return@LaunchedEffect
                 lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     downloadCompletionNotifier.events.collect { msg ->

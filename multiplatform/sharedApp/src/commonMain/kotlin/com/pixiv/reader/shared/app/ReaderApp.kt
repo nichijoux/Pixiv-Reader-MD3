@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.Density
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
+import com.pixiv.reader.core.ui.component.feedback.toNotificationType
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.ui.component.grid.LocalOnCompactCardChange
 import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
@@ -123,7 +124,9 @@ fun ReaderApp(
                                 services.actions, { target ->
                                     nav.push(target)?.let { holder.removeState(it) }
                                 }, back,
-                                { text -> messages.launch { notices.show(getString(text)) } }, scope)
+                                { notice -> scope.launch {
+                                    notices.show(getString(notice.text), notice.type.toNotificationType())
+                                } }, scope)
                         }
                         BackHandler(nav.stack.isNotEmpty() || nav.tab != "home_tab" || nav.offline) { back() }
                         val window = LocalWindowInfo.current

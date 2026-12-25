@@ -9,6 +9,9 @@ import com.pixiv.reader.core.interaction.RemoteBlocks
 import com.pixiv.reader.core.interaction.LocalActions
 import com.pixiv.reader.core.interaction.ToggleWrites
 import com.pixiv.reader.core.common.ToggleUiState
+import com.pixiv.reader.core.common.MessageType
+import com.pixiv.reader.core.common.feedbackFailure
+import com.pixiv.reader.core.ui.component.feedback.messageId
 import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.interaction.BookmarkWrites
 import com.pixiv.reader.core.interaction.InteractionVersion
@@ -24,6 +27,25 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.StringResource
 
+data class AppNotice(val text: StringResource, val type: MessageType)
+
+// 旧桌面调用只传资源键。在解析四语文案前确定语义，不依赖翻译文本。
+private fun StringResource.messageType() = when (this) {
+    Res.string.desktop_failed, Res.string.reader_error_load_failed, Res.string.offline_image_missing,
+    Res.string.downloads_export_links_failed, Res.string.core_msg_refresh_failed,
+    Res.string.desktop_batch_remaining -> MessageType.ERROR
+
+    Res.string.reader_msg_mark_added, Res.string.reader_msg_mark_removed, Res.string.viewer_msg_wallpaper_set,
+    Res.string.me_cache_cleared, Res.string.desktop_export_done, Res.string.desktop_import_done,
+    Res.string.network_saved, Res.string.desktop_registered, Res.string.card_msg_link_copied,
+    Res.string.desktop_copy_ok, Res.string.desktop_queue_added, Res.string.core_msg_watching_removed,
+    Res.string.core_msg_watching_added, Res.string.novel_continue_reading_cleared,
+    Res.string.novel_continue_reading_removed, Res.string.core_comment_deleted,
+    Res.string.desktop_batch_done -> MessageType.SUCCESS
+
+    else -> MessageType.INFO
+}
+
 /** 草稿、操作状态和卡片覆盖值随登录代次保留。换连接后，未确认的写操作只能由用户重新发起。 */
 class AppUi(
     val accounts: Accounts,
@@ -33,7 +55,7 @@ class AppUi(
     val actions: PlatformActions,
     val navigate: (Destination) -> Unit,
     val back: () -> Unit,
-    val message: (StringResource) -> Unit,
+    private val publish: (AppNotice) -> Unit,
     private val scope: CoroutineScope,
 ) {
     private val updates = mutableStateMapOf<String, Work>()
@@ -81,6 +103,16 @@ class AppUi(
     var signInError by mutableStateOf<StringResource?>(null)
         private set
 
+    fun message(text: StringResource, type: MessageType = text.messageType()) {
+        if (accounts.state.value.generation == ownerGeneration) publish(AppNotice(text, type))
+    }
+
+    fun failure(error: Throwable, fallback: StringResource = Res.string.desktop_failed) {
+        val reason = error.feedbackFailure() ?: return
+        val label = if (reason.retryable || fallback == Res.string.desktop_failed) reason.messageId() else null
+        message(label ?: fallback, MessageType.ERROR)
+    }
+
     fun clearSignInError() {
         signInError = null
     }
@@ -111,8 +143,10 @@ class AppUi(
                     SignInProblem.SESSION -> Res.string.auth_desktop_session
                     SignInProblem.STORAGE -> Res.string.auth_desktop_storage
                 }
-            } catch (_: Exception) {
-                signInError = Res.string.desktop_sign_in_error
+            } catch (error: Exception) {
+                if (error.feedbackFailure() != null && accounts.state.value.generation == ownerGeneration) {
+                    signInError = Res.string.desktop_sign_in_error
+                }
             } finally {
                 signingIn = false
             }
@@ -157,11 +191,11 @@ class AppUi(
                     catalog.post(work, text, parent, sticker)
                 } ?: return@launch
                 success(consumed)
-                message(Res.string.core_comment_published)
+                message(Res.string.core_comment_published, MessageType.SUCCESS)
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (_: Exception) {
-                message(Res.string.core_comment_failed)
+            } catch (error: Exception) {
+                failure(error, Res.string.core_comment_failed)
             }
         }
     }
@@ -174,8 +208,8 @@ class AppUi(
                 block()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                message(error)
+            } catch (e: Exception) {
+                failure(e, error)
             }
         }
 
@@ -283,8 +317,8 @@ class AppUi(
                 block()
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (_: Exception) {
-                if (owner == interactionVersion()) message(Res.string.desktop_failed)
+            } catch (error: Exception) {
+                if (owner == interactionVersion()) failure(error)
             }
         }
     }

@@ -17,9 +17,3 @@ fun NotificationHost(
     val activeItems by state.items.collectAsStateWithLifecycle()
     NotificationStack(state, modifier, contentModifier, activeItems)
 }
-
-fun com.pixiv.reader.core.common.MessageType.toNotificationType(): NotificationType = when (this) {
-    com.pixiv.reader.core.common.MessageType.INFO -> NotificationType.Info
-    com.pixiv.reader.core.common.MessageType.SUCCESS -> NotificationType.Success
-    com.pixiv.reader.core.common.MessageType.ERROR -> NotificationType.Error
-}

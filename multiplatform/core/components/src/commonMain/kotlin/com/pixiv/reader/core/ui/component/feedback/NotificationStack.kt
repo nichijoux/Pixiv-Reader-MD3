@@ -62,6 +62,7 @@ import com.pixiv.reader.core.ui.theme.extendedColors
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import com.pixiv.reader.core.common.MessageType
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -71,6 +72,12 @@ import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
 enum class NotificationType { Info, Success, Error }
+
+fun MessageType.toNotificationType(): NotificationType = when (this) {
+    MessageType.INFO -> NotificationType.Info
+    MessageType.SUCCESS -> NotificationType.Success
+    MessageType.ERROR -> NotificationType.Error
+}
 
 /** 单条通知数据；单调递增 [id] 保证同文案重推也能重置计时与入场动画。 */
 data class NotificationData(

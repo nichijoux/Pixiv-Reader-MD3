@@ -2,8 +2,6 @@ package com.pixiv.reader.core.common
 
 import androidx.annotation.StringRes
 
-enum class MessageType { INFO, SUCCESS, ERROR }
-
 data class UiMessage(
     @param:StringRes val res: Int,
     val args: List<Any> = emptyList(),
@@ -16,6 +14,9 @@ fun loadFailureMessage(
     failure: Throwable,
     @StringRes reasonRes: Int,
     @StringRes fallbackRes: Int,
-): UiMessage = failure.message?.takeIf { it.isNotBlank() }
-    ?.let { UiMessage(reasonRes, listOf(it), MessageType.ERROR) }
-    ?: UiMessage(fallbackRes, type = MessageType.ERROR)
+): UiMessage {
+    failure.cancellationCause()?.let { throw it }
+    return failure.message?.takeIf { it.isNotBlank() }
+        ?.let { UiMessage(reasonRes, listOf(it), MessageType.ERROR) }
+        ?: UiMessage(fallbackRes, type = MessageType.ERROR)
+}

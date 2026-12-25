@@ -48,8 +48,8 @@ internal fun BookmarkDialog(work: Work, close: () -> Unit) {
             }
         } catch (cancel: CancellationException) {
             throw cancel
-        } catch (_: Exception) {
-            app.message(Res.string.desktop_failed)
+        } catch (error: Exception) {
+            app.failure(error)
             close()
         }
     }
@@ -88,8 +88,8 @@ internal fun BookmarkDialog(work: Work, close: () -> Unit) {
                         if (consume) close()
                     } catch (cancel: CancellationException) {
                         throw cancel
-                    } catch (_: Exception) {
-                        app.message(Res.string.desktop_failed)
+                    } catch (error: Exception) {
+                        app.failure(error)
                     }
                 }
             },

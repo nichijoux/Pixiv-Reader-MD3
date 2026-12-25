@@ -87,8 +87,8 @@ private fun ReaderPaper(
     LaunchedEffect(fonts) {
         try {
             font = fonts?.currentFont()
-        } catch (e: CancellationException) { throw e } catch (_: Exception) {
-            app.message(Res.string.desktop_failed)
+        } catch (e: CancellationException) { throw e } catch (error: Exception) {
+            app.failure(error)
         }
     }
     var gestureSize by remember(settings.readerSize) { mutableFloatStateOf(settings.readerSize.toFloat()) }

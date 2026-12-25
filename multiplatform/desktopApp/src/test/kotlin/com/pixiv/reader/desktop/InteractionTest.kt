@@ -8,6 +8,9 @@ import com.pixiv.reader.desktop.download.DesktopQueue
 import com.pixiv.reader.desktop.network.DesktopNetwork
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.AppUi
+import com.pixiv.reader.shared.design.AppNotice
+import com.pixiv.reader.shared.resources.*
+import com.pixiv.reader.core.common.MessageType
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -21,6 +24,7 @@ class InteractionTest {
 
     private suspend fun CoroutineScope.withApp(
         catalog: (Catalog) -> Catalog,
+        notify: (AppNotice) -> Unit = {},
         verify: suspend (AppUi, MutableStateFlow<SessionState>, DesktopLibrary) -> Unit,
     ) {
         val root = temporary.root.toPath()
@@ -32,12 +36,47 @@ class InteractionTest {
             DesktopLibrary(root, 1).use { db ->
                 val queue = DesktopQueue(1, db, db, fake, connection.books, connection.media, root) { true }
                 try {
-                    val app = AppUi(accounts, db, fake, queue, HostActions(db, null), {}, {}, {}, this)
+                    val app = AppUi(accounts, db, fake, queue, HostActions(db, null), {}, {}, notify, this)
                     verify(app, session, db)
                 } finally {
                     queue.stop()
                 }
             }
+        }
+    }
+
+    @Test fun resourceOnlyNoticesHaveTheSameMeaningAfterLanguageChanges() = runBlocking {
+        val events = mutableListOf<AppNotice>()
+        withApp({ it }, { events += it }) { app, _, _ ->
+            app.message(Res.string.desktop_manual)
+            app.message(Res.string.desktop_failed)
+            app.message(Res.string.desktop_queue_added)
+            assertEquals(listOf(MessageType.INFO, MessageType.ERROR, MessageType.SUCCESS), events.map { it.type })
+        }
+    }
+
+    @Test fun onlyTheFailureIsReportedWithoutReplayingTheAction() = runBlocking {
+        val events = mutableListOf<AppNotice>()
+        var attempts = 0
+        withApp({ it }, { events += it }) { app, _, _ ->
+            app.runTask {
+                attempts++
+                throw IOException("HTTP 429")
+            }.join()
+        }
+        assertEquals(1, attempts)
+        assertEquals(MessageType.ERROR, events.single().type)
+    }
+
+    @Test fun cancelledTaskAndLateFailureDoNotShowAnErrorForTheNextLogin() = runBlocking {
+        var count = 0
+        withApp({ it }, { count++ }) { app, session, _ ->
+            app.runTask { throw IOException("interrupted", CancellationException("cancelled")) }.join()
+            app.runTask {
+                session.value = session.value.copy(generation = 2)
+                throw IOException("obsolete")
+            }.join()
+            assertEquals(0, count)
         }
     }
 

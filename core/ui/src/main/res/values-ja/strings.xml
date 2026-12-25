@@ -146,4 +146,5 @@
     <string name="illust_card_mode_compact">画像のみのコンパクトカードに切り替えました</string>
     <string name="illust_card_mode_full">情報付きのフルカードに切り替えました</string>
     <string name="gesture_hint_got_it">了解</string>
+    <string name="error_service_temporary">現在サービスを利用できません。しばらくしてから再試行してください。</string>
 </resources>

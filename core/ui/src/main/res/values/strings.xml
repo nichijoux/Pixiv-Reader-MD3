@@ -157,4 +157,5 @@
     <string name="illust_card_mode_compact">已切换为纯图紧凑卡片</string>
     <string name="illust_card_mode_full">已切换为完整信息卡片</string>
     <string name="gesture_hint_got_it">知道了</string>
+    <string name="error_service_temporary">服务暂时不可用，请稍后重试</string>
 </resources>

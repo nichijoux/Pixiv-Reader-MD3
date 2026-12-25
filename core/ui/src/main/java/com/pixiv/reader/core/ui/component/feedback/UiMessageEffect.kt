@@ -13,7 +13,7 @@ fun UiMessageEffect(
     hostState: NotificationHostState,
 ) {
     val resources = LocalResources.current
-    LaunchedEffect(messages) {
+    LaunchedEffect(messages, hostState, resources) {
         messages.collect { msg ->
             hostState.show(
                 text = resources.getString(msg.res, *msg.args.toTypedArray()),

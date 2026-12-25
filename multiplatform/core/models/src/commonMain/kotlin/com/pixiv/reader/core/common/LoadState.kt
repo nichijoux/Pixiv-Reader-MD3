@@ -1,5 +1,43 @@
 package com.pixiv.reader.core.common
 
+import kotlinx.coroutines.CancellationException
+
+enum class MessageType { INFO, SUCCESS, ERROR }
+
+enum class FailureKind(val retryable: Boolean = false) {
+    OFFLINE(true), CONNECTION(true), TIMEOUT(true), RATE_LIMIT(true), SERVER(true),
+    AUTH, FORBIDDEN, NOT_FOUND, OTHER,
+}
+
+private val responseCode = Regex("""\bhttp(?:/\d(?:\.\d)?)?\s+(\d{3})\b""")
+
+fun failureKind(message: String?, online: Boolean = true): FailureKind {
+    if (!online) return FailureKind.OFFLINE
+    val text = message?.lowercase() ?: return FailureKind.OTHER
+    val code = responseCode.find(text)?.groupValues?.get(1)?.toIntOrNull()
+    return when {
+        code == 401 || "invalid_grant" in text -> FailureKind.AUTH
+        code == 403 -> FailureKind.FORBIDDEN
+        code == 404 -> FailureKind.NOT_FOUND
+        code == 429 || "rate limit" in text -> FailureKind.RATE_LIMIT
+        code == 408 || "timeout" in text || "timed out" in text -> FailureKind.TIMEOUT
+        code != null && code in 500..599 -> FailureKind.SERVER
+        "unable to resolve host" in text || "failed to connect" in text ||
+            "network is unreachable" in text || "connection reset" in text -> FailureKind.CONNECTION
+        else -> FailureKind.OTHER
+    }
+}
+
+// 取消有时被包装在 Result 或 I/O 异常里，不能按普通失败展示或触发重试。
+fun Throwable.cancellationCause(): CancellationException? =
+    generateSequence(this) { it.cause }.take(16).filterIsInstance<CancellationException>().firstOrNull()
+
+fun Throwable.feedbackFailure(): FailureKind? {
+    if (cancellationCause() != null) return null
+    return generateSequence(this) { it.cause }.take(16)
+        .map { failureKind(it.message) }.firstOrNull { it != FailureKind.OTHER } ?: FailureKind.OTHER
+}
+
 sealed interface LoadState<out T> {
     data object Loading : LoadState<Nothing>
 

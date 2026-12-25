@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.ui.component.feedback
 
+import com.pixiv.reader.core.common.FailureKind
+import com.pixiv.reader.core.common.failureKind
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,27 +80,16 @@ private fun StateIllustration(icon: ImageVector, accent: Color = Color.Unspecifi
     }
 }
 
-@Composable
-private fun resolveFriendlyError(raw: String?, isOnline: Boolean): String {
-    if (!isOnline) return stringResource(Res.string.error_offline_hint)
-    val msg = raw?.trim().orEmpty()
-    if (msg.isEmpty()) return stringResource(Res.string.load_failed)
-    val lower = msg.lowercase()
-    return when {
-        "unable to resolve host" in lower || "failed to connect" in lower || "network is unreachable" in lower ->
-            stringResource(Res.string.error_network_unreachable)
-        "timeout" in lower || "timed out" in lower ->
-            stringResource(Res.string.error_network_timeout)
-        "http 401" in lower || "invalid_grant" in lower ->
-            stringResource(Res.string.error_auth_expired)
-        "http 403" in lower ->
-            stringResource(Res.string.error_forbidden)
-        "http 404" in lower ->
-            stringResource(Res.string.error_not_found)
-        "http 429" in lower || "rate limit" in lower ->
-            stringResource(Res.string.error_rate_limited)
-        else -> msg
-    }
+fun FailureKind.messageId() = when (this) {
+    FailureKind.OFFLINE -> Res.string.error_offline_hint
+    FailureKind.CONNECTION -> Res.string.error_network_unreachable
+    FailureKind.TIMEOUT -> Res.string.error_network_timeout
+    FailureKind.AUTH -> Res.string.error_auth_expired
+    FailureKind.FORBIDDEN -> Res.string.error_forbidden
+    FailureKind.NOT_FOUND -> Res.string.error_not_found
+    FailureKind.RATE_LIMIT -> Res.string.error_rate_limited
+    FailureKind.SERVER -> Res.string.error_service_temporary
+    FailureKind.OTHER -> null
 }
 
 @Composable
@@ -111,7 +102,9 @@ fun ErrorBox(
 ) {
     val isOnline = LocalIsOnline.current
     val openDownloads = LocalOpenDownloads.current
-    val text = resolveFriendlyError(message, isOnline)
+    val reason = failureKind(message, isOnline)
+    val text = reason.messageId()?.let { stringResource(it) }
+        ?: message?.trim()?.takeIf { it.isNotEmpty() } ?: stringResource(Res.string.load_failed)
     val altLabel = secondaryActionLabel ?: if (!isOnline && openDownloads != null) {
         stringResource(Res.string.offline_open_downloads)
     } else {

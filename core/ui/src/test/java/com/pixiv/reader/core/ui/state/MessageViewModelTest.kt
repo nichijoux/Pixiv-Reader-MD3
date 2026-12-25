@@ -2,11 +2,14 @@ package com.pixiv.reader.core.ui.state
 
 import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.common.ToggleUiState
+import com.pixiv.reader.core.common.MessageType
+import com.pixiv.reader.core.common.UiMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -107,6 +110,32 @@ class MessageViewModelTest {
         viewModel.toggle { throw IllegalStateException("failed") }
         runCurrent()
         assertEquals(ToggleUiState.OFF, viewModel.state.value)
+    }
+
+    @Test fun transientFailureSendsOneLocalizedNoticeWithoutReplaying() = runTest(dispatcher) {
+        val events = mutableListOf<UiMessage>()
+        var attempts = 0
+        backgroundScope.launch { viewModel.message.collect { events += it } }
+        viewModel.save {
+            attempts++
+            Result.failure(java.io.IOException("HTTP 503"))
+        }
+        runCurrent()
+        assertEquals(1, attempts)
+        assertEquals(MessageType.ERROR, events.single().type)
+        assertEquals(emptyList<Any>(), events.single().args)
+        assertEquals(null, events.single().onAction)
+    }
+
+    @Test fun returnedOrWrappedCancellationDoesNotNotify() = runTest(dispatcher) {
+        var count = 0
+        backgroundScope.launch { viewModel.message.collect { count++ } }
+        viewModel.save { Result.failure(CancellationException("cancelled")) }
+        viewModel.toggle { Result.failure(java.io.IOException("stopped", CancellationException("cancelled"))) }
+        runCurrent()
+        assertEquals(false, viewModel.saving.value)
+        assertEquals(ToggleUiState.OFF, viewModel.state.value)
+        assertEquals(0, count)
     }
 
     @Test

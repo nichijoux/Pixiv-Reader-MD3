@@ -1,11 +1,28 @@
 package com.pixiv.reader.core.ui.component.feedback
 
+import com.pixiv.reader.core.common.MessageType
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.test.Test
 
 class NotificationHostStateTest {
+    @Test fun translatedEventsDeduplicateOnlyEquivalentMessagesAndDropOldCallbacks() {
+        val state = NotificationHostState()
+        var calls = 0
+        state.show("x", MessageType.INFO.toNotificationType(), "open") { calls += 10 }
+        val stale = state.items.value.single().id
+        state.show("x", MessageType.INFO.toNotificationType(), "open") { calls++ }
+        state.show("x", MessageType.ERROR.toNotificationType())
+        state.show("x", MessageType.SUCCESS.toNotificationType())
+        assertEquals(listOf(NotificationType.Success, NotificationType.Error, NotificationType.Info),
+            state.items.value.map { it.type })
+        state.performAction(stale)
+        state.performAction(state.items.value.last().id)
+        assertEquals(1, calls)
+        assertEquals(2, state.items.value.size)
+    }
+
     @Test
     fun exitingNotificationCannotRepeatUndo() {
         val state = NotificationHostState()
