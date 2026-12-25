@@ -821,6 +821,91 @@ class LibraryTest {
         }
     }
 
+    @Test fun previewReplacementsAndReopenKeepExactBytesAndTieOrder() = runBlocking {
+        val path = folder.root.toPath().resolve("preview.db")
+        val base = "https://i.pximg.net/img-master"
+        suspend fun DesktopPreviews.put(id: Int, size: Int) =
+            write("$base/$id.jpg", ByteArray(size) { id.toByte() }, generation)
+        DesktopPreviews(path) { 1L }.use { db ->
+            db.resize(12)
+            db.put(1, 4)
+            db.put(2, 4)
+            db.put(3, 3)
+            db.put(2, 1)
+            db.put(4, 4)
+            assertNotNull(db.read("$base/1.jpg"))
+            // 时间戳相同时，替换后的 2 号排在 3 号之后。4 号变大只淘汰最早的两条。
+            db.put(4, 9)
+            assertNull(db.read("$base/1.jpg"))
+            assertNull(db.read("$base/3.jpg"))
+            assertArrayEquals(byteArrayOf(2), db.read("$base/2.jpg"))
+            assertEquals(10L, db.usage().first)
+        }
+        DesktopPreviews(path) { 2L }.use { db ->
+            db.resize(9)
+            assertNull(db.read("$base/2.jpg"))
+            assertArrayEquals(ByteArray(9) { 4 }, db.read("$base/4.jpg"))
+            db.put(5, 10)
+            assertNull(db.read("$base/5.jpg"))
+            db.put(6, 5)
+            assertNull(db.read("$base/4.jpg"))
+            assertEquals(5L, db.clear(onlyExpired = false))
+            db.put(7, 9)
+            assertArrayEquals(ByteArray(9) { 7 }, db.read("$base/7.jpg"))
+        }
+    }
+
+    @Test fun previewUsageSurvivesFailedEvictionAndAnotherConnection() = runBlocking {
+        val path = folder.root.toPath().resolve("preview.db")
+        val base = "https://i.pximg.net/img-master"
+        val raw = byteArrayOf(1, 2, 3, 4)
+        DesktopPreviews(path) { 1L }.use { first ->
+            first.resize(8)
+            first.write("$base/a.jpg", raw, first.generation)
+            DesktopPreviews(path) { 2L }.use { second ->
+                second.resize(8)
+                second.write("$base/b.jpg", raw, second.generation)
+                first.write("$base/c.jpg", raw, first.generation)
+                assertNull(first.read("$base/a.jpg"))
+                assertArrayEquals(raw, first.read("$base/b.jpg"))
+                assertArrayEquals(raw, first.read("$base/c.jpg"))
+            }
+            DriverManager.getConnection("jdbc:sqlite:$path").use {
+                it.update("""CREATE TRIGGER fail_trim BEFORE DELETE ON preview
+                    WHEN EXISTS(SELECT 1 FROM preview WHERE length(payload)=5)
+                    BEGIN SELECT RAISE(ABORT,'failed trim'); END""")
+            }
+            first.write("$base/d.jpg", ByteArray(5), first.generation)
+            assertNull(first.read("$base/d.jpg"))
+            assertArrayEquals(raw, first.read("$base/b.jpg"))
+            assertArrayEquals(raw, first.read("$base/c.jpg"))
+            first.write("$base/e.jpg", raw, first.generation)
+            assertNull(first.read("$base/b.jpg"))
+            assertArrayEquals(raw, first.read("$base/c.jpg"))
+            assertArrayEquals(raw, first.read("$base/e.jpg"))
+            assertEquals(8L, first.usage().first)
+        }
+    }
+
+    @Test fun previewCleanupAndConcurrentWritesRespectCapacity() = runBlocking {
+        var time = 0L
+        val base = "https://i.pximg.net/img-master"
+        val raw = byteArrayOf(1, 2, 3, 4)
+        DesktopPreviews(folder.root.toPath().resolve("preview.db")) { time }.use { db ->
+            db.resize(16)
+            (1..32).map { id -> async { db.write("$base/$id.jpg", raw, db.generation) } }.forEach { it.await() }
+            val live = (1..32).filter { db.read("$base/$it.jpg") != null }
+            assertEquals(4, live.size)
+            time += 31L * 86_400_000
+            val kept = "$base/${live.first()}.jpg"
+            assertArrayEquals(raw, db.read(kept))
+            assertEquals(12L, db.clear(onlyExpired = true))
+            db.write("$base/new.jpg", ByteArray(12), db.generation)
+            assertArrayEquals(raw, db.read(kept))
+            assertEquals(16L to 0L, db.usage())
+        }
+    }
+
     @Test fun downloadKeysAndPageBoundaries() = runBlocking {
         val key = DownloadKey("illust", 11, "jpg")
         val row = Download(key, work, 1, "queued", 0f)

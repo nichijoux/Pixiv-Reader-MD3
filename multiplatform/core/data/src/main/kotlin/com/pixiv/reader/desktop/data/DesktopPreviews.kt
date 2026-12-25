@@ -18,6 +18,8 @@ class DesktopPreviews internal constructor(
     private var db: Connection? = null
     private var closed = false
     private var quota = 0L
+    private var payloadBytes: Long? = null
+    private var dataVersion = -1L
 
     @Volatile
     var generation = 0L
@@ -56,6 +58,7 @@ class DesktopPreviews internal constructor(
         try {
             database().action()
         } catch (_: SQLException) {
+            payloadBytes = null
             null
         }
     }
@@ -78,9 +81,16 @@ class DesktopPreviews internal constructor(
         val id = key(url) ?: return
         withContext(Dispatchers.IO) {
             optional {
-                if (expectedGeneration == generation && bytes.size <= quota) transaction {
-                    update("INSERT OR REPLACE INTO preview VALUES(?,?,?)", id, bytes, now())
-                    trim()
+                if (expectedGeneration == generation && bytes.size <= quota) {
+                    // 先在同一快照中扣掉旧值，事务提交成功后再公布新总量。
+                    payloadBytes = transaction {
+                        val replaced = query("SELECT length(payload) FROM preview WHERE id=?", id) {
+                            it.getLong(1)
+                        }.firstOrNull() ?: 0L
+                        val total = totalBytes() - replaced + bytes.size
+                        update("INSERT OR REPLACE INTO preview VALUES(?,?,?)", id, bytes, now())
+                        trim(total)
+                    }
                 }
             }
         }
@@ -90,18 +100,37 @@ class DesktopPreviews internal constructor(
     internal fun resize(limit: Long) {
         require(limit > 0)
         quota = limit
-        if (db != null || Files.exists(file)) optional { transaction { trim() } }
+        if (db != null || Files.exists(file)) optional {
+            payloadBytes = transaction { trim(totalBytes()) }
+        }
     }
 
-    private fun Connection.trim() {
-        val total = query("SELECT coalesce(sum(length(payload)),0) FROM preview") { it.getLong(1) }.single()
-        if (total <= quota) return
-        // 一次删掉超额的最老项目，避免每删一张图就重算全表。
+    private fun Connection.totalBytes(): Long {
+        // SQLite 只在其他连接提交后改变本连接的 data_version。重开或外部写入后重新校准。
+        val version = query("PRAGMA data_version") { it.getLong(1) }.single()
+        if (version != dataVersion) {
+            dataVersion = version
+            payloadBytes = null
+        }
+        return payloadBytes ?: query("SELECT coalesce(sum(length(payload)),0) FROM preview") { it.getLong(1) }.single()
+    }
+
+    private fun Connection.trim(total: Long): Long {
+        if (total <= quota) return total
+        var remaining = total
+        var count = 0
+        // 沿时间索引只读到足够释放配额的位置。相同时间仍优先淘汰 rowid 较小的记录。
+        prepareStatement("SELECT length(payload) FROM preview ORDER BY used, rowid").use { statement ->
+            statement.executeQuery().use { rows ->
+                while (remaining > quota && rows.next()) {
+                    remaining -= rows.getLong(1)
+                    count++
+                }
+            }
+        }
         update("""DELETE FROM preview WHERE rowid IN (
-            SELECT rid FROM (
-                SELECT rowid AS rid, sum(length(payload)) OVER (ORDER BY used DESC, rowid DESC) AS running
-                FROM preview
-            ) WHERE running > ?)""", quota)
+            SELECT rowid FROM preview ORDER BY used, rowid LIMIT ?)""", count)
+        return remaining
     }
 
     @Synchronized
@@ -117,10 +146,13 @@ class DesktopPreviews internal constructor(
         if (!onlyExpired) generation++
         if (db == null && !Files.exists(file)) return 0L
         val before = usage().first
+        payloadBytes = null
         // 在持锁期间重查使用时间，保留扫描后被重新使用的图片。
         if (onlyExpired) database().update("DELETE FROM preview WHERE used < ?", now() - MAX_AGE)
         else database().update("DELETE FROM preview")
-        return before - usage().first
+        val after = usage().first
+        payloadBytes = after
+        return before - after
     }
 
     @Synchronized
