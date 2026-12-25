@@ -9,6 +9,9 @@ import com.pixiv.reader.core.data.SeriesDetailLoader
 import com.pixiv.reader.core.data.toDetailInfo
 import com.pixiv.reader.core.data.authorInfo
 import com.pixiv.reader.core.data.submitUserBlock
+import com.pixiv.reader.core.network.feed.HomeFeed
+import com.pixiv.reader.core.network.feed.homePage
+import com.pixiv.reader.core.network.feed.homeTags
 import com.pixiv.reader.core.network.model.toInboxItem
 import com.pixiv.reader.core.network.novel.findNovelMarkerPage
 import com.pixiv.reader.core.network.search.fetchIllustPage
@@ -100,12 +103,12 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
         val date = q.date.ifBlank { null }
         val sort = q.sort.ifBlank { null }
         return when (q.feed) {
-            Feed.HOME -> (next?.let { api.getNextIllusts(it) } ?: if (q.contentType == "ugoira") {
+            Feed.HOME -> (if (q.contentType == "ugoira" && next == null) {
                 api.searchIllusts(word = "動画", sort = "date_desc", contentType = "ugoira")
-            } else api.getRecommendedIllusts(true)).images()
+            } else api.homePage(HomeFeed.RECOMMEND, next)).images()
             Feed.MANGA -> (next?.let { api.getNextIllusts(it) } ?: api.getRecommendedManga()).images()
             Feed.NOVELS -> (next?.let { api.getNextNovels(it) } ?: api.getRecommendedNovels()).books()
-            Feed.FOLLOWING -> (next?.let { api.getNextIllusts(it) } ?: api.getFollowingIllusts("all")).images()
+            Feed.FOLLOWING -> api.homePage(HomeFeed.FOLLOW, next).images()
             Feed.NOVEL_FOLLOWING -> (next?.let { api.getNextNovels(it) } ?: api.getFollowingNovels("all")).books()
             Feed.FOLLOWING_USERS -> (next?.let { api.getNextUsers(it) } ?: api.getFollowingUsers(uid, restrict)).people()
             Feed.BOOKMARK_USERS -> (next?.let { api.getNextUsers(it) } ?: api.getIllustBookmarkUsers(q.id)).people()
@@ -205,10 +208,10 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
     override val comics: ComicSource get() = connection().comics
     override val fanbox: FanboxSource get() = connection().fanbox
 
-    override suspend fun trending() = request { api.getTrendingTags("illust") }.trend_tags.take(10).mapNotNull {
-        val term = it.tag?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
-        Trend(term, it.translated_name?.trim()?.takeIf(String::isNotEmpty) ?: term)
-    }.distinctBy { it.term }
+    override suspend fun trending() = request { api.homeTags() }.map {
+        val term = it.tag.orEmpty()
+        Trend(term, it.translated_name ?: term)
+    }
 
     override suspend fun suggestions(word: String) =
         request { api.searchAutocomplete(word) }.tags.take(8).mapNotNull { it.name }

@@ -16,6 +16,8 @@ class BrowseState(val initial: Query) {
     val isDiscover get() = initial.feed in searchFeeds
     internal var novelTabApplied = false
     var trending by mutableStateOf(emptyList<Trend>())
+    internal var tagsLoaded = false
+    internal var tagsRefresh = 0
     var text by mutableStateOf(initial.text)
     private val source = LinkedHashMap<Query, Results>()
 

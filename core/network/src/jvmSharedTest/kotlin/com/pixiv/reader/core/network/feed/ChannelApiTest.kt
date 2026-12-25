@@ -1,0 +1,49 @@
+package com.pixiv.reader.core.network.feed
+
+import com.pixiv.api.model.TrendingTag
+import com.pixiv.api.network.AppApi
+import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+
+class ChannelApiTest {
+    private val requests = mutableListOf<HttpUrl>()
+    private val replies = ArrayDeque<String>()
+    private val api = Retrofit.Builder()
+        .baseUrl("https://app-api.pixiv.net/")
+        .addConverterFactory(GsonConverterFactory.create())
+        .client(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            requests += request.url
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(replies.removeFirst().toResponseBody("application/json".toMediaType())).build()
+        }.build()).build().create(AppApi::class.java)
+
+    @Test fun homeKeepsIndependentCursorsAndOnlyPublishesUniqueTagNames() = runBlocking {
+        val cursor = "https://app-api.pixiv.net/v1/illust/recommended?offset=20&seed=x%2By"
+        replies += """{"illusts":[{"id":1}],"next_url":"$cursor"}"""
+        replies += """{"illusts":[{"id":2}]}"""
+        replies += """{"illusts":[{"id":3}]}"""
+        replies += """{"trend_tags":[null,{},{"tag":" sky ","translated_name":" 天空 ","illust":{"id":9}},
+            {"tag":"sky"},{"tag":"sea","translated_name":" "}]}"""
+        val page = api.homePage(HomeFeed.RECOMMEND)
+        assertEquals(1L, page.items.single().id)
+        assertEquals(2L, api.homePage(HomeFeed.FOLLOW).items.single().id)
+        assertEquals(3L, api.homePage(HomeFeed.RECOMMEND, page.nextPageUrl).items.single().id)
+        assertEquals(listOf(TrendingTag("sky", "天空"), TrendingTag("sea")), api.homeTags())
+        assertEquals("/v1/illust/recommended", requests[0].encodedPath)
+        assertEquals("true", requests[0].queryParameter("include_ranking_illusts"))
+        assertEquals("/v2/illust/follow", requests[1].encodedPath)
+        assertEquals("all", requests[1].queryParameter("restrict"))
+        assertEquals(cursor, requests[2].toString())
+        assertEquals("/v1/trending-tags/illust", requests[3].encodedPath)
+    }
+}

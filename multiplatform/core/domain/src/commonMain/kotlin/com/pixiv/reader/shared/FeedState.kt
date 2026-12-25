@@ -5,6 +5,7 @@ import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.matchesNovel
 import com.pixiv.reader.core.common.model.PageWindow
+import com.pixiv.reader.core.common.model.shouldLoadFeed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -61,6 +62,7 @@ class FeedController(
     private val snapshotLock = Mutex()
     private var pendingSave: Job? = null
     private var invalidated = false
+    private var stale = false
     private var usedCursors = mutableSetOf<String>()
     private var known = mutableSetOf<String>()
 
@@ -81,6 +83,12 @@ class FeedController(
         })
     }
 
+    suspend fun select(selected: Boolean, refresh: Boolean = false) {
+        val page = mutable.value
+        if (shouldLoadFeed(page.loaded, page.busy, selected, refresh, stale,
+                failedInitial = page.error && page.items.isEmpty() && page.cursor == null)) load()
+    }
+
     suspend fun load(more: Boolean = false) {
         if (invalidated) return
         val old = mutable.value
@@ -97,6 +105,7 @@ class FeedController(
                         val cached = PageWindow(keyOf = Work::key, accepts = ::visible)
                         cached.append(snapshot.items.filterNotNull(), snapshot.cursor)
                         known = cached.keys
+                        stale = true
                         usedCursors.clear()
                         mutable.value = FeedState(cached.items, cached.cursor, busy = true, loaded = true)
                     }
@@ -132,6 +141,7 @@ class FeedController(
             } else {
                 usedCursors = window.consumed
                 known = window.keys
+                stale = false
             }
             mutable.value = FeedState(result, window.cursor, loaded = true, ranks = ranks,
                 rankCount = if (ranked) rankOffset + window.rawCount else 0, series = heading)

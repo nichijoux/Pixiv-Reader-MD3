@@ -9,6 +9,7 @@ import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.loadFailureMessage
+import com.pixiv.reader.core.common.model.shouldLoadFeed
 import com.pixiv.reader.core.data.FeedRepository
 import com.pixiv.reader.core.data.HomeFeed
 import com.pixiv.reader.core.data.HomeFeedSource
@@ -50,6 +51,9 @@ class HomeViewModel internal constructor(
     val followingPaged = newPage()
 
     private val _trendingTags = MutableStateFlow<List<TrendingTag>>(emptyList())
+    private var tagsLoaded = false
+    private var tagRequest: Job? = null
+    private var tagRestore: Job? = null
     val trendingTags: StateFlow<List<TrendingTag>> = _trendingTags.asStateFlow()
 
     private val _tab = MutableStateFlow(HomeTab.RECOMMEND)
@@ -83,8 +87,10 @@ class HomeViewModel internal constructor(
     fun selectTab(tab: HomeTab) {
         _tab.value = tab
         val page = pagedFor(tab)
-        val failedInitial = page.items.value.isEmpty() && page.error.value != null
-        if (tab !in restoredTabs.value || page.isStale.value || failedInitial) retry(tab)
+        val failedInitial = page.items.value.isEmpty() && !page.hasMore.value && page.error.value != null
+        if (shouldLoadFeed(tab in restoredTabs.value, tab in inFlight, stale = page.isStale.value,
+                failedInitial = failedInitial)) retry(tab)
+        loadTrendingTags()
     }
 
     internal fun pagedFor(tab: HomeTab) = when (tab) {
@@ -98,7 +104,10 @@ class HomeViewModel internal constructor(
 
     fun retry(targetTab: HomeTab = _tab.value) = load(targetTab, refresh = false)
 
-    fun pullRefresh(targetTab: HomeTab = _tab.value) = load(targetTab, refresh = true)
+    fun pullRefresh(targetTab: HomeTab = _tab.value) {
+        load(targetTab, refresh = true)
+        if (targetTab == HomeTab.RECOMMEND) loadTrendingTags(refresh = true)
+    }
 
     private fun load(tab: HomeTab, refresh: Boolean) {
         // 下拉可复用本页在途首载，仍按用户刷新反馈结果。入队前占位，避免快速切页重复读盘。
@@ -144,15 +153,18 @@ class HomeViewModel internal constructor(
         job.start()
     }
 
-    private fun loadTrendingTags() {
-        val restore = viewModelScope.launch {
+    private fun loadTrendingTags(refresh: Boolean = false) {
+        if (!shouldLoadFeed(tagsLoaded, tagRequest?.isActive == true, refresh = refresh)) return
+        if (tagRestore == null) tagRestore = viewModelScope.launch {
             val tags = bestEffort { feeds.restoreTags() } ?: return@launch
             ensureActive()
             _trendingTags.value = tags
         }
-        viewModelScope.launch {
+        tagRequest = viewModelScope.launch {
             val tags = bestEffort { feeds.trendingTags() } ?: return@launch
-            restore.cancel()
+            ensureActive()
+            tagRestore?.cancel()
+            tagsLoaded = true
             _trendingTags.value = tags
         }
     }

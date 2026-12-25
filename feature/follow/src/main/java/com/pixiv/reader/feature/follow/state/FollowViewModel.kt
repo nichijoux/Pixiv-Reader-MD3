@@ -12,6 +12,7 @@ import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.data.UserRepository
 import com.pixiv.reader.core.data.FeedRepository
+import com.pixiv.reader.core.data.HomeFeed
 import com.pixiv.reader.feature.follow.data.FollowFeedItem
 import com.pixiv.reader.feature.follow.data.FollowFeedMerger
 import com.pixiv.reader.feature.follow.data.FollowType
@@ -81,7 +82,7 @@ class FollowViewModel @Inject constructor(
         authors::nextUsers
 
     private val fetchFollowIllust: suspend () -> Pageable<Illust> =
-        feeds::followingIllusts
+        { feeds.home(HomeFeed.FOLLOW) }
 
     private val fetchFollowIllustNext: suspend (String) -> Pageable<Illust> =
         feeds::nextIllusts

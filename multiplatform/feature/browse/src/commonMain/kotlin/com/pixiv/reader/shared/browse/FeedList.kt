@@ -74,10 +74,9 @@ internal fun FeedList(
     val state by controller.collectFeedState()
     val scope = rememberCoroutineScope()
     val reload = { scope.launch { controller.load() }; Unit }
-    LaunchedEffect(controller, results.refresh, if (local) revision else 0) {
-        if (!controller.state.value.loaded || results.refresh != results.applied ||
-            local && results.localRevision != revision) {
-            controller.load()
+    LaunchedEffect(controller, currentPage, results.refresh, if (local) revision else 0) {
+        if (currentPage) {
+            controller.select(true, results.refresh != results.applied || local && results.localRevision != revision)
             results.localRevision = revision
             results.applied = results.refresh
         }

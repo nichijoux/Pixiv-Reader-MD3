@@ -177,6 +177,29 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun successfulEmptyTabStaysLoadedAndFailedTagRefreshKeepsNamesAndPages() = runTest(dispatcher) {
+        var calls = 0
+        tags = { if (++calls == 1) listOf(TrendingTag("sky")) else error("offline") }
+        firstPage = { if (it == HomeTab.RECOMMEND) IllustResponse(listOf(Illust(9))) else IllustResponse() }
+        start()
+        runCurrent()
+        repeat(3) {
+            vm.selectTab(HomeTab.FOLLOW)
+            runCurrent()
+            vm.selectTab(HomeTab.RECOMMEND)
+            runCurrent()
+        }
+        assertEquals(listOf(HomeTab.RECOMMEND, HomeTab.FOLLOW), requests)
+        assertEquals(1, calls)
+        repeat(2) { vm.pullRefresh() }
+        runCurrent()
+        assertEquals(2, calls)
+        assertEquals(listOf(TrendingTag("sky")), vm.trendingTags.value)
+        assertEquals(listOf(Illust(9)), vm.recommendPaged.items.value)
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
     fun tagsCanFinishBeforeRecommendationAndLateSnapshotCannotReplaceFreshTags() = runTest(dispatcher) {
         val delayed = CompletableDeferred<List<TrendingTag>>()
         snapshot = { if (it == HomeTab.RECOMMEND) awaitCancellation() else null }

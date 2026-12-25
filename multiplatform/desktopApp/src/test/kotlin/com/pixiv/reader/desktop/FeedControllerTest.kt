@@ -25,6 +25,29 @@ class FeedControllerTest {
             creator = seed.creator.copy(id = it.author), tags = it.tags)
     }
 
+    @Test fun adjacentPageWaitsForSelectionAndEmptySuccessDoesNotReload() = scenario { library, delegate ->
+        val requested = mutableListOf<Feed>()
+        val source = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                requested += query.feed
+                return if (query.feed == Feed.HOME) Page(listOf(seed), "next") else Page(emptyList())
+            }
+        }
+        val first = FeedController(home, source, library, FeedFilter())
+        val other = FeedController(Query(Feed.FOLLOWING), source, library, FeedFilter())
+        first.select(true)
+        other.select(false)
+        assertEquals(listOf(Feed.HOME), requested)
+        repeat(3) {
+            other.select(true)
+            first.select(true)
+        }
+        assertEquals(listOf(Feed.HOME, Feed.FOLLOWING), requested)
+        other.select(true, refresh = true)
+        assertEquals(listOf(Feed.HOME, Feed.FOLLOWING, Feed.FOLLOWING), requested)
+        assertEquals("next", first.state.value.cursor)
+    }
+
     @Test fun sharedPagesKeepRawRanksAndTerminateCursorCycle() = scenario { library, delegate ->
         val requested = mutableListOf<String?>()
         val catalog = object : Catalog by delegate {

@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.model.shouldLoadFeed
 import com.pixiv.reader.core.ui.component.layout.FeedPager
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
@@ -120,10 +121,14 @@ fun BrowserScreen(
     BackHandler(selecting, leaveSelection)
     val results = state.results(q)
     fun openList(feed: Feed) = app.navigate(Destination.Listing(Query(feed)))
-    LaunchedEffect(home, q.feed in searchFeeds) {
-        if ((home || q.feed in searchFeeds) && state.trending.isEmpty()) {
+    val tagRefresh = if (home) state.results(Query(Feed.HOME)).refresh else 0
+    LaunchedEffect(state, home, q.feed in searchFeeds, tagRefresh) {
+        if (shouldLoadFeed(state.tagsLoaded, busy = false, selected = home || q.feed in searchFeeds,
+                refresh = tagRefresh != state.tagsRefresh)) {
             try {
                 state.trending = app.catalog.trending()
+                state.tagsLoaded = true
+                state.tagsRefresh = tagRefresh
             } catch (e: CancellationException) { throw e } catch (_: Exception) {
                 // 热门标签不可用时不阻断首页。
             }

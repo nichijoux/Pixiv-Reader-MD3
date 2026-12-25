@@ -2,6 +2,16 @@ package com.pixiv.reader.core.common.model
 
 const val MAX_FILTERED_PAGE_FILLS = 3
 
+/** 预组合相邻页不抢首载。成功空页也已加载，续页失败由页脚重试。 */
+fun shouldLoadFeed(
+    loaded: Boolean,
+    busy: Boolean,
+    selected: Boolean = true,
+    refresh: Boolean = false,
+    stale: Boolean = false,
+    failedInitial: Boolean = false,
+): Boolean = selected && !busy && (!loaded || refresh || stale || failedInitial)
+
 /** 一次首载或续页的临时结果。请求完成后才合并键和游标，失败、取消及过期请求都不消耗它们。 */
 class PageWindow<T, K : Any>(
     start: String? = null,
