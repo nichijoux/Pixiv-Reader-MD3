@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1, "appVersion": "android", "exportedAt": 100,
+  "preferences": {
+    "appFontScale": 0.60, "appFontFollowsSystem": false, "readerFontSize": 30, "readerLineSpacing": 2.0,
+    "mutedTags": ["cloud"], "blockedUsers": ["77|Artist"]
+  },
+  "browseHistory": [{
+    "targetType": "illust", "targetId": 41, "title": "海", "viewedAt": 10,
+    "payloadJson": "{\"id\":41,\"title\":\"海\",\"width\":720,\"height\":960,\"bookmarks\":7,\"pageCount\":1}"
+  }],
+  "readLater": [{
+    "targetType": "illust", "targetId": 52, "title": "空", "addedAt": 20,
+    "payloadJson": "{\"id\":52,\"title\":\"空\",\"type\":\"manga\",\"image_urls\":{\"medium\":\"https://i.pximg.net/52.jpg\"},\"user\":{\"id\":9,\"name\":\"Iris\",\"gender\":0},\"tags\":[{\"name\":\"sky\"}],\"page_count\":2,\"width\":600,\"height\":800,\"total_bookmarks\":5,\"illust_ai_type\":0}"
+  }],
+  "searchHistory": [{"keyword": "山", "searchedAt": 30}],
+  "readingProgress": [{
+    "novelId": 63, "seriesId": 3, "chapterOrder": 4, "charOffset": 700, "percentage": 60, "updatedAt": 40
+  }]
+}

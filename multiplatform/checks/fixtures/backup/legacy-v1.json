@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "preferences": {"appFontScale": null, "mutedTags": [null, "cloud"], "blockedUsers": ["77", null]},
+  "browseHistory": [null, {"targetType": "illust", "targetId": 41, "viewedAt": 9},
+    {"targetType": "illust", "targetId": 41, "viewedAt": 10, "title": "tie"},
+    {"targetType": "novel", "targetId": 41, "viewedAt": 15, "title": "new"},
+    {"targetType": "novel", "targetId": 41, "viewedAt": 12, "title": null}],
+  "readLater": [null, {"targetType": "illust", "targetId": 52}],
+  "searchHistory": [null, {"keyword": "  "}, {"keyword": " 山 ", "searchedAt": 15}],
+  "readingProgress": [null, {"novelId": 63, "charOffset": 5, "updatedAt": 39}]
+}

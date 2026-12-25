@@ -5,6 +5,7 @@ import com.google.gson.reflect.TypeToken
 import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.model.StorageUsage
+import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -47,6 +48,17 @@ private fun documentModified(source: String): Long? = try {
     null
 }
 
+private fun Float.desktopScale() = if (isFinite()) coerceIn(.75f, 2f) else 1f
+private fun Float.desktopLineSpacing() = if (isFinite()) coerceIn(-1f, 1f) else .45f
+private fun Int.desktopReaderSize() = coerceIn(14, 24)
+
+// 本机无法精确显示的导入值，在对应控件被改动前仍原样导出。
+private inline fun Float?.keepOriginal(
+    range: ClosedFloatingPointRange<Float>,
+    displayed: Float,
+    display: (Float) -> Float,
+) = this?.takeIf { it in range && it != displayed && display(it) == displayed }
+
 internal fun Preferences.normalized() = copy(
     language = language.takeIf { it in listOf("system", "zh", "zh-TW", "en", "ja") } ?: "system",
     theme = theme.takeIf { it in listOf("light", "dark") } ?: "system",
@@ -63,7 +75,7 @@ internal fun Preferences.normalized() = copy(
     fileTemplate = fileTemplate.orEmpty(),
     novelFileTemplate = novelFileTemplate.orEmpty().ifBlank { NovelFileNameTemplate.DEFAULT_SINGLE },
     seriesFileTemplate = seriesFileTemplate.orEmpty().ifBlank { NovelFileNameTemplate.DEFAULT_SERIES },
-    readerSize = readerSize.coerceIn(14, 24),
+    readerSize = readerSize.desktopReaderSize(),
     readerTheme = readerTheme.coerceIn(0, 3),
     readerMode = readerMode.coerceIn(0, 2),
     readerDualMode = readerDualMode?.takeIf { it in 0..3 },
@@ -72,10 +84,17 @@ internal fun Preferences.normalized() = copy(
     paragraphSpacing = if (paragraphSpacing.isFinite()) paragraphSpacing.coerceIn(0f, 2f) else 0.6f,
     readerBrightness = if (readerBrightness.isFinite()) readerBrightness.coerceIn(0.05f, 1f) else 1f,
     readerManualBrightness = if (readerManualBrightness.isFinite()) readerManualBrightness.coerceIn(0.05f, .99f) else .7f,
-    lineSpacing = if (lineSpacing.isFinite()) lineSpacing.coerceIn(-1f, 1f) else .45f,
+    lineSpacing = lineSpacing.desktopLineSpacing(),
     letterSpacing = if (letterSpacing.isFinite()) letterSpacing.coerceIn(-.5f, .5f) else 0f,
     convert = convert.coerceIn(0, 2),
-    scale = if (scale.isFinite()) scale.coerceIn(0.75f, 2f) else 1f,
+    scale = scale.desktopScale(),
+    importedScale = importedScale.keepOriginal(PreferencesBackupSnapshot.APP_FONT_SCALE, scale.desktopScale(), Float::desktopScale),
+    importedReaderSize = importedReaderSize.keepOriginal(PreferencesBackupSnapshot.READER_FONT_SIZE, readerSize.desktopReaderSize().toFloat()) {
+        it.toInt().desktopReaderSize().toFloat()
+    },
+    importedLineSpacing = importedLineSpacing.keepOriginal(
+        PreferencesBackupSnapshot.READER_LINE_SPACING, lineSpacing.desktopLineSpacing(), Float::desktopLineSpacing,
+    ),
     fontFamily = fontFamily.takeIf { it in listOf("serif", "sans", "mono", "custom") } ?: "serif",
     mirror = mirror.trim().lowercase(), proxyHost = proxyHost.trim(),
     mutedTags = mutedTags.orEmpty().filterNotNull().map(String::trim).filter(String::isNotBlank).distinct(),

@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop.data
 
+import com.google.gson.JsonParser
 import com.pixiv.reader.core.novel.parser.TxtNovelParser
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.shared.*
@@ -30,6 +31,82 @@ class LibraryTest {
         width = 720, height = 960, originals = listOf("https://i.pximg.net/original.jpg"), tags = listOf("花"))
     private val home = Query(Feed.HOME)
     private val history = Query(Feed.HISTORY)
+
+    private fun fixture(name: String) = requireNotNull(javaClass.getResource("/$name-v1.json")).readText()
+
+    @Test fun androidV1RestoresBothCardFormatsAndKeepsNewerRows() = runBlocking {
+        library().use { db ->
+            db.importJson(fixture("android"))
+            repeat(2) { db.importJson(fixture("legacy")) }
+            val rows = db.list(history, null).items
+            assertEquals(listOf("new", "海"), rows.map { it.title })
+            assertEquals(720 to 960, rows.last().let { it.width to it.height })
+            val later = db.list(Query(Feed.LATER), null).items.single()
+            assertEquals(600 to 800, later.width to later.height)
+            assertEquals(Kind.MANGA, later.kind)
+            assertEquals(2, later.pageCount)
+            assertEquals(Creator(9, "Iris"), later.creator)
+            assertEquals(listOf("sky"), later.tags)
+            assertEquals("https://i.pximg.net/52.jpg", later.cover)
+            assertEquals(700, db.position(63, ""))
+            assertEquals(listOf("山"), db.recentSearches())
+            assertEquals(listOf("cloud"), db.preferences.value.mutedTags)
+            assertEquals(mapOf(77L to "Artist"), db.preferences.value.blockedNames)
+        }
+    }
+
+    @Test fun desktopExportMatchesAndroidInputAfterRestart() = runBlocking {
+        library().use { db ->
+            db.save(Preferences(outputFolder = "private-directory", proxyHost = "private-proxy"))
+            db.savePosition(63, "private-path", 5, "private-file")
+            db.importJson(fixture("android"))
+            with(db.preferences.value) {
+                assertEquals(.75f, scale)
+                assertEquals(24, readerSize)
+                assertEquals(1f, lineSpacing)
+            }
+        }
+        library().use { db ->
+            val raw = db.exportJson()
+            assertFalse(raw.contains("private-"))
+            val actual = JsonParser.parseString(raw).asJsonObject
+            val expected = JsonParser.parseString(fixture("desktop")).asJsonObject
+            assertTrue(actual["exportedAt"].asLong > 100)
+            actual.add("exportedAt", expected["exportedAt"])
+            assertEquals(expected, actual)
+        }
+        library(2).use { db ->
+            db.importJson(fixture("desktop"))
+            assertEquals(700, db.position(63, ""))
+            assertEquals(0, db.position(63, "private-path"))
+            assertEquals("", db.preferences.value.outputFolder)
+        }
+    }
+
+    @Test fun backupRetainsOnlyUneditedPortableDisplayValues() = runBlocking {
+        library().use { db ->
+            db.importJson(fixture("android"))
+            db.importJson(fixture("legacy"))
+            db.save(db.preferences.value.copy(language = "ja", readerSize = 19))
+        }
+        library().use { db ->
+            fun prefs(json: String) = JsonParser.parseString(json).asJsonObject.getAsJsonObject("preferences")
+            val changed = prefs(db.exportJson())
+            assertEquals(.6f, changed["appFontScale"].asFloat)
+            assertEquals(19f, changed["readerFontSize"].asFloat)
+            assertEquals(2f, changed["readerLineSpacing"].asFloat)
+            db.save(db.preferences.value.copy(scale = 1.25f, lineSpacing = .75f))
+            val edited = prefs(db.exportJson())
+            assertEquals(1.25f, edited["appFontScale"].asFloat)
+            assertEquals(.75f, edited["readerLineSpacing"].asFloat)
+            db.importJson("""{"schemaVersion":1,"preferences":{"readerFontSize":17.5,"appFontScale":0.1,"readerLineSpacing":99}}""")
+            val bounded = prefs(db.exportJson())
+            assertEquals(17, db.preferences.value.readerSize)
+            assertEquals(17.5f, bounded["readerFontSize"].asFloat)
+            assertEquals(.75f, bounded["appFontScale"].asFloat)
+            assertEquals(1f, bounded["readerLineSpacing"].asFloat)
+        }
+    }
 
     @Test fun categoryUndoKeepsNewerVisitsOtherAccountsAndReadLater() = runBlocking {
         val art = Query(Feed.HISTORY, contentType = "illust")

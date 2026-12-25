@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1, "appVersion": "desktop", "exportedAt": 101,
+  "preferences": {
+    "themeMode": 0, "colorStyleEnabled": false, "bottomNavBarStyle": 0,
+    "appFontScale": 0.60, "appFontFollowsSystem": false, "appLanguage": "system",
+    "waterfallColumnsPortrait": 0, "waterfallColumnsLandscape": 0, "illustCompactCard": false,
+    "thumbImageQuality": 0, "detailImageQuality": 0, "imageCacheLimit": 0,
+    "hideR18": true, "hideAi": false, "defaultBookmarkPrivate": false, "doubleTapBookmark": true,
+    "viewerOrientation": 0, "viewerTapPaging": false, "followSortMode": 0, "novelDefaultTab": 0,
+    "novelDefaultLanguage": 0, "illustFolderByAuthor": true, "illustFileNameTemplate": "",
+    "novelFileNameTemplate": "{title}_{id}", "novelFileNameTemplateSeries": "{series}_{id}",
+    "filterSpamComments": true, "commentFilterRules": [], "mutedTags": ["cloud"],
+    "blockedTargets": [], "blockedUsers": ["77|Artist"], "autoWallpaperSource": 0, "autoWallpaperInterval": 2,
+    "readerFontSize": 30, "readerLineSpacing": 2.0, "readerFontFamily": "serif", "readerTheme": 1,
+    "readerPageMode": 0, "readerDualPageMode": 3, "readerFontWeight": 400, "readerChineseConvert": 0,
+    "readerParagraphIndent": 2, "readerParagraphSpacing": 0.6, "readerLetterSpacing": 0
+  },
+  "browseHistory": [{
+    "targetType": "illust", "targetId": 41, "title": "海", "viewedAt": 10,
+    "payloadJson": "{\"id\":41,\"title\":\"海\",\"kind\":\"ILLUST\",\"width\":720,\"height\":960,\"pageCount\":1,\"originalUrls\":[],\"authorId\":0,\"authorName\":\"\",\"publishDate\":\"\",\"favoriteCount\":7,\"bookmarks\":7,\"wordCount\":0,\"tags\":[],\"serverMuted\":false,\"isR18\":false,\"isAi\":false}"
+  }],
+  "readLater": [{
+    "targetType": "illust", "targetId": 52, "title": "空", "addedAt": 20, "coverUrl": "https://i.pximg.net/52.jpg",
+    "payloadJson": "{\"id\":52,\"title\":\"空\",\"coverUrl\":\"https://i.pximg.net/52.jpg\",\"kind\":\"MANGA\",\"width\":600,\"height\":800,\"pageCount\":2,\"originalUrls\":[],\"authorId\":9,\"authorName\":\"Iris\",\"publishDate\":\"\",\"favoriteCount\":5,\"bookmarks\":5,\"wordCount\":0,\"tags\":[\"sky\"],\"serverMuted\":false,\"isR18\":false,\"isAi\":false}"
+  }],
+  "searchHistory": [{"keyword": "山", "searchedAt": 30}],
+  "readingProgress": [{
+    "novelId": 63, "seriesId": 3, "title": "", "chapterOrder": 4, "charOffset": 700, "percentage": 60, "updatedAt": 40
+  }]
+}

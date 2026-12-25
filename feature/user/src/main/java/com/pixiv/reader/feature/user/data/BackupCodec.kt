@@ -1,65 +1,21 @@
 package com.pixiv.reader.feature.user.data
 
 import com.google.gson.GsonBuilder
+import com.pixiv.reader.core.common.model.BackupHistoryItem
+import com.pixiv.reader.core.common.model.BackupReadLaterItem
+import com.pixiv.reader.core.common.model.BackupReadingProgressItem
+import com.pixiv.reader.core.common.model.BackupSearchHistoryItem
+import com.pixiv.reader.core.common.model.LocalBackupDocument
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.database.entity.ReadLaterEntity
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.database.entity.SearchHistoryEntity
-import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
-
-data class BackupHistoryItem(
-    val targetType: String? = null,
-    val targetId: Long = 0L,
-    val title: String? = null,
-    val coverUrl: String? = null,
-    val payloadJson: String? = null,
-    val viewedAt: Long = 0L,
-)
-
-data class BackupReadLaterItem(
-    val targetType: String? = null,
-    val targetId: Long = 0L,
-    val title: String? = null,
-    val coverUrl: String? = null,
-    val payloadJson: String? = null,
-    val addedAt: Long = 0L,
-)
-
-data class BackupSearchHistoryItem(
-    val keyword: String? = null,
-    val searchedAt: Long = 0L,
-)
-
-data class BackupReadingProgressItem(
-    val novelId: Long = 0L,
-    val seriesId: Long = 0L,
-    val title: String? = null,
-    val coverUrl: String? = null,
-    val chapterOrder: Int = 0,
-    val charOffset: Int = 0,
-    val percentage: Int = 0,
-    val updatedAt: Long = 0L,
-)
-
-data class LocalBackupDocument(
-    val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
-    val appVersion: String? = null,
-    val exportedAt: Long = 0L,
-    val preferences: PreferencesBackupSnapshot? = null,
-    val browseHistory: List<BackupHistoryItem>? = null,
-    val readLater: List<BackupReadLaterItem>? = null,
-    val searchHistory: List<BackupSearchHistoryItem>? = null,
-    val readingProgress: List<BackupReadingProgressItem>? = null,
-) {
-    companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
-    }
-}
 
 object BackupCodec {
     private val gson = GsonBuilder().setPrettyPrinting().create()
 
-    fun encode(doc: LocalBackupDocument): String = gson.toJson(doc)
+    fun encode(doc: LocalBackupDocument): String =
+        gson.toJson(doc.copy(preferences = doc.preferences?.copy(saucenaoApiKey = null)))
 
     fun decode(json: String): LocalBackupDocument {
         val parsed = gson.fromJson(json, LocalBackupDocument::class.java)

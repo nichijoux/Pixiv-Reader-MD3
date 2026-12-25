@@ -1,13 +1,122 @@
 package com.pixiv.reader.feature.user.data
 
+import com.google.gson.Gson
+import com.google.gson.JsonParser
+import com.pixiv.api.model.Illust
+import com.pixiv.api.model.ImageUrls
+import com.pixiv.api.model.Tag
+import com.pixiv.api.model.User
+import com.pixiv.reader.core.common.model.BackupHistoryItem
+import com.pixiv.reader.core.common.model.BackupReadLaterItem
+import com.pixiv.reader.core.common.model.BackupReadingProgressItem
+import com.pixiv.reader.core.common.model.BackupSearchHistoryItem
+import com.pixiv.reader.core.common.model.LocalBackupDocument
+import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
+import com.pixiv.reader.core.database.entity.ReadLaterEntity
+import com.pixiv.reader.core.database.entity.ReadingProgressEntity
+import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
+import com.pixiv.reader.feature.user.data.BackupCodec.toBackupItem
 import com.pixiv.reader.feature.user.data.BackupCodec.toEntityOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackupCodecTest {
+    private fun fixture(name: String) = requireNotNull(javaClass.getResource("/$name-v1.json")).readText()
+
+    @Test
+    fun androidExportMatchesDesktopInput() {
+        val later = Illust(
+            id = 52, title = "空", type = "manga", image_urls = ImageUrls(medium = "https://i.pximg.net/52.jpg"),
+            user = User(id = 9, name = "Iris"), tags = listOf(Tag("sky")), page_count = 2,
+            width = 600, height = 800, total_bookmarks = 5,
+        )
+        val doc = LocalBackupDocument(
+            appVersion = "android", exportedAt = 100,
+            preferences = PreferencesBackupSnapshot(
+                appFontScale = .6f, appFontFollowsSystem = false, readerFontSize = 30f, readerLineSpacing = 2f,
+                mutedTags = listOf("cloud"), blockedUsers = listOf("77|Artist"),
+            ),
+            browseHistory = listOf(BrowseHistoryEntity(
+                targetType = "illust", targetId = 41, title = "海", viewedAt = 10,
+                payloadJson = """{"id":41,"title":"海","width":720,"height":960,"bookmarks":7,"pageCount":1}""",
+            ).toBackupItem()),
+            readLater = listOf(ReadLaterEntity(
+                targetType = "illust", targetId = 52, title = "空", addedAt = 20, payloadJson = Gson().toJson(later),
+            ).toBackupItem()),
+            searchHistory = listOf(SearchHistoryEntity(keyword = "山", searchedAt = 30).toBackupItem()),
+            readingProgress = listOf(ReadingProgressEntity(
+                novelId = 63, seriesId = 3, chapterOrder = 4, charOffset = 700, percentage = 60, updatedAt = 40,
+            ).toBackupItem()),
+        )
+        assertEquals(JsonParser.parseString(fixture("android")), JsonParser.parseString(BackupCodec.encode(doc)))
+    }
+
+    @Test
+    fun desktopExportRestoresCardGeometryAndOnlinePosition() {
+        val doc = BackupCodec.decode(fixture("desktop"))
+        val prefs = requireNotNull(doc.preferences)
+        assertEquals(.6f, prefs.appFontScale)
+        assertEquals(30f, prefs.readerFontSize)
+        assertEquals(2f, prefs.readerLineSpacing)
+        val history = doc.browseHistory!!.single().toEntityOrNull()!!
+        val art = restoreIllust(history.payloadJson, history.targetId, history.title, history.coverUrl)
+        assertEquals(720 to 960, art.width to art.height)
+        val row = doc.readLater!!.single().toEntityOrNull()!!
+        val later = restoreIllust(row.payloadJson, Gson(), row.targetId, row.title, row.coverUrl)
+        assertEquals(600 to 800, later.width to later.height)
+        assertEquals("manga", later.type)
+        assertEquals(2, later.page_count)
+        assertEquals("Iris", later.user?.name)
+        assertEquals("sky", later.tags?.single()?.name)
+        assertEquals("https://i.pximg.net/52.jpg", later.image_urls?.medium)
+        assertEquals("山", doc.searchHistory!!.single().toEntityOrNull()!!.keyword)
+        val position = doc.readingProgress!!.single().toEntityOrNull()!!
+        assertEquals("", position.sourceKey)
+        assertEquals(700, position.charOffset)
+        assertEquals(3L to 4, position.seriesId to position.chapterOrder)
+    }
+
+    @Test
+    fun legacyRowsCannotDisplaceNewerOrEqualCards() {
+        val doc = BackupCodec.decode(fixture("legacy"))
+        assertNull(doc.preferences?.appFontScale)
+        val history = doc.browseHistory!!.mapNotNull { it.toEntityOrNull() }
+        val changed = history.newerRecords(mapOf(("illust" to 41L) to 10L), { it.targetType to it.targetId }, { it.viewedAt })
+        assertEquals("new", changed.single().title)
+        assertEquals(0L, doc.readLater!!.single().toEntityOrNull()!!.addedAt)
+        assertEquals("山", doc.searchHistory!!.mapNotNull { it.toEntityOrNull() }.single().keyword)
+        assertEquals(39L, doc.readingProgress!!.single().toEntityOrNull()!!.updatedAt)
+    }
+
+    @Test
+    fun credentialsFromOlderPreferencesAreNeverReexported() {
+        val old = BackupCodec.decode("""{"schemaVersion":1,"preferences":{
+            "saucenaoApiKey":"fake-secret","proxyHost":"fake-server","outputFolder":"fake-path",
+            "refreshToken":"fake-token","cookie":"fake-cookie"}}""")
+        assertEquals("fake-secret", old.preferences?.saucenaoApiKey)
+        assertFalse(BackupCodec.encode(old).contains("fake-"))
+    }
+
+    @Test
+    fun desktopCardsKeepFilterMetadataButDropAccountState() {
+        val payload = """{"kind":"ILLUST","id":41,"authorId":9,"authorName":"Iris","tags":["sky",null],
+            "isR18":true,"isAi":true,"serverMuted":true,"isFavorite":true,"isBookmarked":true}"""
+        val art = restoreIllust(payload, 41, "海", null, includeAccountState = false)
+        assertTrue(art.isR18() && art.isAi() && art.is_muted == true)
+        assertEquals(9L, art.user?.id)
+        assertEquals("sky", art.tags?.single()?.name)
+        assertNull(art.is_bookmarked)
+        val book = restoreNovelCardData(payload, fallbackId = 41, fallbackTitle = "海", fallbackCoverUrl = null, includeAccountState = false)
+        assertTrue(book.isR18 && book.isAi && book.serverMuted)
+        assertEquals(listOf("sky"), book.tags)
+        assertFalse(book.isFavorite)
+    }
+
     @Test
     fun historyMergeKeepsNewestPerTypeAndIdRegardlessOfOrder() {
         val local = mapOf(("novel" to 1L) to 10L, ("novel" to 2L) to 20L)

@@ -3,6 +3,7 @@ package com.pixiv.reader.feature.user.data
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
+import com.pixiv.reader.core.common.model.LocalBackupDocument
 import com.pixiv.reader.core.database.PixivDatabase
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.dao.ReadLaterDao

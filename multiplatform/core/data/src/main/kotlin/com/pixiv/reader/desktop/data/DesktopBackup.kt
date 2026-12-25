@@ -2,7 +2,14 @@ package com.pixiv.reader.desktop.data
 
 import com.google.gson.Gson
 import com.google.gson.JsonParser
+import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.config.DetailImageQuality
+import com.pixiv.reader.core.common.model.BackupCard
+import com.pixiv.reader.core.common.model.BackupHistoryItem
+import com.pixiv.reader.core.common.model.BackupReadLaterItem
+import com.pixiv.reader.core.common.model.BackupReadingProgressItem
+import com.pixiv.reader.core.common.model.BackupSearchHistoryItem
+import com.pixiv.reader.core.common.model.LocalBackupDocument
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
 import com.pixiv.reader.shared.Creator
 import com.pixiv.reader.shared.Kind
@@ -46,7 +53,7 @@ internal class DesktopBackup(private val gson: Gson) {
                 else -> return@query
             }
             val cover = remoteImage(work.cover)
-            val payload = gson.toJson(Card(
+            val payload = gson.toJson(BackupCard(
                 id = work.id, title = work.title, coverUrl = cover,
                 width = work.width, height = work.height, pageCount = work.pageCount,
                 authorId = work.creator.id, authorName = work.creator.name, authorAvatarUrl = remoteImage(work.creator.avatar),
@@ -68,7 +75,7 @@ internal class DesktopBackup(private val gson: Gson) {
         val prefs = with(settings) {
             PreferencesBackupSnapshot(
                 themeMode = themes.indexOf(theme), appLanguage = language, colorStyleEnabled = colorful,
-                appFontScale = scale, appFontFollowsSystem = useSystemFontScale,
+                appFontScale = importedScale ?: scale, appFontFollowsSystem = useSystemFontScale,
                 bottomNavBarStyle = bottomNavBarStyle, hideR18 = hideAdult, hideAi = hideAi,
                 waterfallColumnsPortrait = effectivePortraitColumns, waterfallColumnsLandscape = columns,
                 illustCompactCard = compact, defaultBookmarkPrivate = privateFavorites,
@@ -82,10 +89,10 @@ internal class DesktopBackup(private val gson: Gson) {
                 imageCacheLimit = imageCacheLimit, novelFileNameTemplate = novelFileTemplate,
                 novelFileNameTemplateSeries = seriesFileTemplate,
                 mutedTags = mutedTags, illustFolderByAuthor = authorFolders, illustFileNameTemplate = fileTemplate,
-                readerTheme = readerTheme, readerFontSize = readerSize.toFloat(), readerFontFamily = fontFamily,
+                readerTheme = readerTheme, readerFontSize = importedReaderSize ?: readerSize.toFloat(), readerFontFamily = fontFamily,
                 readerPageMode = readerMode, readerDualPageMode = effectiveDualMode,
                 readerFontWeight = readerWeight, readerParagraphIndent = readerIndent, readerParagraphSpacing = paragraphSpacing,
-                readerLetterSpacing = letterSpacing, readerLineSpacing = lineSpacing, readerChineseConvert = convert,
+                readerLetterSpacing = letterSpacing, readerLineSpacing = importedLineSpacing ?: lineSpacing, readerChineseConvert = convert,
             )
         }
         return gson.toJson(LocalBackupDocument(appVersion = "desktop", exportedAt = System.currentTimeMillis(),
@@ -95,7 +102,7 @@ internal class DesktopBackup(private val gson: Gson) {
     fun decode(input: String, current: Preferences): Transfer {
         require(input.length in 1..(32 * 1024 * 1024))
         val tree = JsonParser.parseString(input).asJsonObject
-        require(tree.get("schemaVersion")?.asInt == 1)
+        require(tree.get("schemaVersion")?.asInt == LocalBackupDocument.CURRENT_SCHEMA_VERSION)
         val doc = gson.fromJson(tree, LocalBackupDocument::class.java)
         val cards = buildList {
             doc.browseHistory.orEmpty().filterNotNull().forEach {
@@ -141,6 +148,9 @@ internal class DesktopBackup(private val gson: Gson) {
     private fun Preferences.mergeSettings(p: PreferencesBackupSnapshot) = copy(
         theme = p.themeMode?.let(themes::getOrNull) ?: theme, language = p.appLanguage ?: language,
         colorful = p.colorStyleEnabled ?: colorful, scale = p.appFontScale ?: scale,
+        importedScale = p.appFontScale ?: importedScale,
+        importedReaderSize = p.readerFontSize ?: importedReaderSize,
+        importedLineSpacing = p.readerLineSpacing ?: importedLineSpacing,
         hideAdult = p.hideR18 ?: hideAdult, hideAi = p.hideAi ?: hideAi,
         bottomNavBarStyle = p.bottomNavBarStyle ?: bottomNavBarStyle,
         fontFollowsSystem = p.appFontFollowsSystem ?: fontFollowsSystem,
@@ -174,7 +184,7 @@ internal class DesktopBackup(private val gson: Gson) {
 
     private fun card(type: String?, id: Long, title: String?, cover: String?, payload: String?): Work? {
         if (id <= 0L) return null
-        val card = runCatching { gson.fromJson(payload, Card::class.java) }.getOrNull() ?: Card()
+        val card = payload?.let { runCatching { parseCard(it, type?.trim() == "illust") }.getOrNull() } ?: BackupCard()
         val kind = when (type?.trim()) {
             "user" -> Kind.USER
             "novel" -> Kind.NOVEL
@@ -196,12 +206,21 @@ internal class DesktopBackup(private val gson: Gson) {
             seriesId = card.seriesId, seriesTitle = card.seriesTitle, adult = card.isR18, ai = card.isAi, muted = card.serverMuted)
     }
 
-    private data class Card(
-        val id: Long = 0, val title: String? = null, val coverUrl: String? = null, val kind: String? = null,
-        val width: Int = 0, val height: Int = 0, val pageCount: Int = 1, val originalUrls: List<String>? = null,
-        val authorId: Long = 0, val authorName: String? = null, val authorAvatarUrl: String? = null,
-        val publishDate: String? = null, val seriesTitle: String? = null, val seriesId: Long? = null,
-        val favoriteCount: Int? = null, val bookmarks: Int = 0, val wordCount: Int = 0, val tags: List<String>? = null,
-        val serverMuted: Boolean = false, val isR18: Boolean = false, val isAi: Boolean = false,
-    )
+    private fun parseCard(payload: String, illust: Boolean): BackupCard {
+        val tree = JsonParser.parseString(payload).asJsonObject
+        if (!illust || tree.has("kind") || !(tree.has("page_count") || tree.has("image_urls") || tree.has("illust_ai_type"))) {
+            return gson.fromJson(tree, BackupCard::class.java)
+        }
+        val art = gson.fromJson(tree, Illust::class.java)
+        return BackupCard(
+            id = art.id, title = art.title, kind = art.type?.uppercase(), coverUrl = art.image_urls?.medium ?: art.image_urls?.best(),
+            width = art.width, height = art.height, pageCount = art.page_count, bookmarks = art.total_bookmarks ?: 0,
+            authorId = art.user?.id ?: 0, authorName = art.user?.name, authorAvatarUrl = art.user?.profile_image_urls?.best(),
+            publishDate = art.create_date, seriesId = art.series?.id, seriesTitle = art.series?.title,
+            tags = art.tags.orEmpty().filterNotNull().mapNotNull { it.displayName },
+            originalUrls = art.meta_pages.orEmpty().filterNotNull().mapNotNull { it.image_urls?.original }
+                .ifEmpty { listOfNotNull(art.meta_single_page?.original_image_url ?: art.image_urls?.original) },
+            isR18 = art.isR18(), isAi = art.isAi(), serverMuted = art.is_muted == true || art.visible == false,
+        )
+    }
 }

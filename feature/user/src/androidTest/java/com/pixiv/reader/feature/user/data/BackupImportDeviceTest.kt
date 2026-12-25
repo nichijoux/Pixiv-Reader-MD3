@@ -4,6 +4,10 @@ import android.util.Log
 import androidx.core.net.toUri
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
+import com.pixiv.reader.core.common.model.BackupHistoryItem
+import com.pixiv.reader.core.common.model.BackupReadLaterItem
+import com.pixiv.reader.core.common.model.BackupSearchHistoryItem
+import com.pixiv.reader.core.common.model.LocalBackupDocument
 import com.pixiv.reader.core.database.PixivDatabase
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.database.entity.ReadLaterEntity

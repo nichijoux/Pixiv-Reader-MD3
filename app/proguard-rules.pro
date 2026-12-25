@@ -11,7 +11,7 @@
 # 一旦混淆重命名，反序列化拿到全 null（Gson UnsafeAllocator 兜底还会直接 NPE）。
 -keep class com.pixiv.api.model.** { *; }
 
-# core:models 与 core:common 共用该包名，保留历史、稍后再看及下载快照的 Gson 字段。
+# core:models 与 core:common 共用该包名，保留备份 v1、历史、稍后再看及下载快照的 Gson 字段。
 -keep class com.pixiv.reader.core.common.model.** { *; }
 
 # 原 Android @Keep 模型已共享给桌面，旧版常用搜索和翻译配置仍依赖完整类名和字段。
@@ -24,8 +24,6 @@
 -keep class com.pixiv.reader.core.network.translate.TranslationSettings { *; }
 
 -keep class com.pixiv.reader.core.datastore.PreferencesBackupSnapshot { *; }
--keep class com.pixiv.reader.feature.user.data.LocalBackupDocument { *; }
--keep class com.pixiv.reader.feature.user.data.Backup*Item { *; }
 
 # ── 第三方可选路径（编译期可见、运行时不会触达，仅消除 R8 missing-class 报错）──
 # pdfbox 的 JPEG2000 滤镜（JPXFilter）引用的可选解码库，项目未打包：

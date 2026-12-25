@@ -38,6 +38,7 @@ data class PreferencesBackupSnapshot(
     val blockedTargets: List<String>? = null,
     val blockedUsers: List<String>? = null,
     val savedSearchesJson: String? = null,
+    // 仅供读取旧版备份，禁止再次导出。
     val saucenaoApiKey: String? = null,
     val widgetSource: Int? = null,
     val widgetShowInfo: Boolean? = null,
@@ -57,4 +58,10 @@ data class PreferencesBackupSnapshot(
     val readerParagraphIndent: Int? = null,
     val readerParagraphSpacing: Float? = null,
     val readerLetterSpacing: Float? = null,
-)
+) {
+    companion object {
+        val APP_FONT_SCALE = .5f..2f
+        val READER_FONT_SIZE = 10f..40f
+        val READER_LINE_SPACING = -1f..3f
+    }
+}

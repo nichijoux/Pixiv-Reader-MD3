@@ -108,6 +108,10 @@ data class Preferences(
     val readerFollowSystem: Boolean = false,
     val commentFilterRules: List<String> = emptyList(),
     val blockedNames: Map<Long, String> = emptyMap(),
+    // v1 可携带的范围比桌面控件大。仅为本机无法原样表示的值保留导入原值。
+    val importedScale: Float? = null,
+    val importedReaderSize: Float? = null,
+    val importedLineSpacing: Float? = null,
 ) {
     fun withUserBlock(id: Long, name: String, enabled: Boolean) = copy(
         blockedUsers = if (enabled) (blockedUsers + id).distinct() else blockedUsers - id,

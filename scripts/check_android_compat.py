@@ -17,7 +17,22 @@ WORKERS = (
 # 迁移前由 @Keep 保护。Gson 读取已保存的搜索和翻译设置时，字段与枚举名仍是原始键。
 SEARCH = "com.pixiv.reader.feature.discover.state."
 TRANSLATE = "com.pixiv.reader.core.network.translate."
+BACKUP = "com.pixiv.reader.core.common.model."
 MODEL_FIELDS = {
+    BACKUP + "LocalBackupDocument": (
+        "schemaVersion appVersion exportedAt preferences browseHistory readLater searchHistory readingProgress"
+    ),
+    BACKUP + "BackupHistoryItem": "targetType targetId title coverUrl payloadJson viewedAt",
+    BACKUP + "BackupReadLaterItem": "targetType targetId title coverUrl payloadJson addedAt",
+    BACKUP + "BackupSearchHistoryItem": "keyword searchedAt",
+    BACKUP + "BackupReadingProgressItem": "novelId seriesId title coverUrl chapterOrder charOffset percentage updatedAt",
+    BACKUP + "BackupCard": (
+        "id title coverUrl kind width height pageCount originalUrls authorId authorName authorAvatarUrl publishDate "
+        "seriesTitle seriesId favoriteCount bookmarks wordCount tags serverMuted isR18 isAi"
+    ),
+    "com.pixiv.reader.core.datastore.PreferencesBackupSnapshot": (
+        "appFontScale appFontFollowsSystem readerFontSize readerLineSpacing mutedTags blockedTargets blockedUsers"
+    ),
     SEARCH + "SearchType": "ILLUST NOVEL USER",
     SEARCH + "AiFilter": "ALL HUMAN_ONLY AI_ONLY",
     SEARCH + "R18Filter": "ALL SAFE_ONLY R18_ONLY",

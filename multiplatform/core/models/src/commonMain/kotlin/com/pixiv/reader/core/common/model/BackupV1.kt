@@ -1,7 +1,8 @@
-package com.pixiv.reader.desktop.data
+package com.pixiv.reader.core.common.model
 
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
 
+// v1 的字段名直接作为 JSON 键。旧文档可缺字段，空记录在各端入库前过滤。
 data class BackupHistoryItem(
     val targetType: String? = null,
     val targetId: Long = 0L,
@@ -50,3 +51,13 @@ data class LocalBackupDocument(
         const val CURRENT_SCHEMA_VERSION = 1
     }
 }
+
+// 桌面 v1 和 Android 浏览历史使用扁平字段，Android 稍后再看的插画则是完整 Illust。
+data class BackupCard(
+    val id: Long = 0, val title: String? = null, val coverUrl: String? = null, val kind: String? = null,
+    val width: Int = 0, val height: Int = 0, val pageCount: Int = 1, val originalUrls: List<String>? = null,
+    val authorId: Long = 0, val authorName: String? = null, val authorAvatarUrl: String? = null,
+    val publishDate: String? = null, val seriesTitle: String? = null, val seriesId: Long? = null,
+    val favoriteCount: Int? = null, val bookmarks: Int = 0, val wordCount: Int = 0, val tags: List<String>? = null,
+    val serverMuted: Boolean = false, val isR18: Boolean = false, val isAi: Boolean = false,
+)

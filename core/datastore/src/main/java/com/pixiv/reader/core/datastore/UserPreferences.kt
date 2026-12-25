@@ -442,7 +442,6 @@ class UserPreferences @Inject constructor(
             blockedTargets = prefs[KEY_BLOCKED_TARGETS]?.toList().orEmpty(),
             blockedUsers = prefs[KEY_BLOCKED_USERS]?.toList().orEmpty(),
             savedSearchesJson = prefs[KEY_SAVED_SEARCHES],
-            saucenaoApiKey = prefs[KEY_SAUCENAO_API_KEY],
             widgetSource = prefs[KEY_WIDGET_SOURCE],
             widgetShowInfo = prefs[KEY_WIDGET_SHOW_INFO],
             autoWallpaperEnabled = prefs[KEY_AUTO_WALLPAPER_ENABLED],
@@ -486,7 +485,7 @@ class UserPreferences @Inject constructor(
                 prefs[KEY_BOTTOM_NAV_BAR_STYLE] = safe
                 kv?.encode(KEY_BOTTOM_NAV_BAR_STYLE.name, safe)
             }
-            snapshot.appFontScale?.takeIf { it.isFinite() && it in 0.5f..2.0f }?.let {
+            snapshot.appFontScale?.takeIf { it in PreferencesBackupSnapshot.APP_FONT_SCALE }?.let {
                 prefs[KEY_APP_FONT_SCALE] = it
                 kv?.encode(KEY_APP_FONT_SCALE.name, it)
             }
@@ -559,8 +558,8 @@ class UserPreferences @Inject constructor(
             snapshot.autoWallpaperTarget?.let { prefs[KEY_AUTO_WALLPAPER_TARGET] = AutoWallpaperTarget.from(it).value }
             snapshot.autoWallpaperInterval?.let { prefs[KEY_AUTO_WALLPAPER_INTERVAL] = AutoWallpaperInterval.from(it).value }
             snapshot.autoWallpaperWifiOnly?.let { prefs[KEY_AUTO_WALLPAPER_WIFI_ONLY] = it }
-            snapshot.readerFontSize?.takeIf { it.isFinite() && it in 10f..40f }?.let { prefs[KEY_FONT_SIZE] = it }
-            snapshot.readerLineSpacing?.takeIf { it.isFinite() && it in -1f..3f }?.let { prefs[KEY_LINE_HEIGHT] = it }
+            snapshot.readerFontSize?.takeIf { it in PreferencesBackupSnapshot.READER_FONT_SIZE }?.let { prefs[KEY_FONT_SIZE] = it }
+            snapshot.readerLineSpacing?.takeIf { it in PreferencesBackupSnapshot.READER_LINE_SPACING }?.let { prefs[KEY_LINE_HEIGHT] = it }
             snapshot.readerFontFamily?.takeIf { it.isNotBlank() }?.let { prefs[KEY_FONT_FAMILY] = it }
             snapshot.readerTheme?.let { prefs[KEY_READER_THEME] = ReaderThemeMode.from(it).value }
             snapshot.readerPageMode?.let { prefs[KEY_PAGE_MODE] = ReaderPageMode.from(it).value }
