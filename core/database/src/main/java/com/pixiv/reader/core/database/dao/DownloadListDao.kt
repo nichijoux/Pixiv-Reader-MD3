@@ -2,6 +2,10 @@ package com.pixiv.reader.core.database.dao
 
 import androidx.room.Dao
 import androidx.room.Query
+import com.pixiv.reader.core.common.download.DownloadTarget
+import com.pixiv.reader.core.common.download.LEGACY_PARTIAL_SCOPE
+import com.pixiv.reader.core.common.download.novelScopeKey
+import com.pixiv.reader.core.common.download.retryChapterIds
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.database.entity.DownloadProgressEntity
 import kotlinx.coroutines.flow.Flow
@@ -15,7 +19,18 @@ data class NovelExportRow(
     val scopeKey: String,
     val status: String,
     val legacySelection: String?,
-)
+) {
+    fun exportTarget(): DownloadTarget? {
+        if (scopeKey.isEmpty()) return DownloadTarget("novel", targetId, format, "")
+        val id = seriesId ?: return null
+        val range = when (scopeKey) {
+            "series" -> ""
+            LEGACY_PARTIAL_SCOPE -> retryChapterIds(legacySelection)?.let { novelScopeKey(id, it) } ?: return null
+            else -> scopeKey
+        }
+        return DownloadTarget("series", id, format, range)
+    }
+}
 
 // 先用覆盖索引选出窗口内的 rowid，避免排序时读出所有作品的大图和章节快照。
 private const val PAGE_QUERY = """

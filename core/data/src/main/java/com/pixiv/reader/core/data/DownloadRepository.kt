@@ -3,12 +3,8 @@ package com.pixiv.reader.core.data
 import com.google.gson.JsonParser
 import com.pixiv.reader.core.common.download.DownloadPageScope
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
-import com.pixiv.reader.core.common.download.DownloadTarget
-import com.pixiv.reader.core.common.download.LEGACY_PARTIAL_SCOPE
 import com.pixiv.reader.core.common.download.NovelExports
 import com.pixiv.reader.core.common.download.novelExports
-import com.pixiv.reader.core.common.download.novelScopeKey
-import com.pixiv.reader.core.common.download.retryChapterIds
 import com.pixiv.reader.core.database.dao.NovelExportRow
 import com.pixiv.reader.core.database.dao.DownloadListDao
 import com.pixiv.reader.core.database.dao.DownloadTaskKey
@@ -93,17 +89,6 @@ class DownloadRepository @Inject constructor(
             }
         }
     }
-}
-
-internal fun NovelExportRow.exportTarget(): DownloadTarget? {
-    if (scopeKey.isEmpty()) return DownloadTarget("novel", targetId, format, "")
-    val id = seriesId ?: return null
-    val range = when (scopeKey) {
-        "series" -> ""
-        LEGACY_PARTIAL_SCOPE -> retryChapterIds(legacySelection)?.let { novelScopeKey(id, it) } ?: return null
-        else -> scopeKey
-    }
-    return DownloadTarget("series", id, format, range)
 }
 
 internal suspend fun resolveDownloadLinks(

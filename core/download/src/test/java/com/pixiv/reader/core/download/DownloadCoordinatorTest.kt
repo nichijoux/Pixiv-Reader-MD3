@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.download
 
+import com.pixiv.reader.core.common.download.novelScopeKey
+import com.pixiv.reader.core.database.dao.NovelExportRow
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -16,6 +18,27 @@ class DownloadCoordinatorTest {
             assertEquals(Submission.BUSY, submitDownload(
                 previous, claims, { false }, { previous }, { error("invalid write") }, { false }, { error("invalid retry") },
             ))
+        }
+    }
+
+    @Test fun seriesRetryPreservesTheRealAnchorAndDoesNotRequeueAnActiveSibling() = runTest {
+        val payload = """{"chapterIds":[8,9]}"""
+        val pending = entry.copy(seriesId = 3, scopeKey = novelScopeKey(3, listOf(9L, 8L)), payloadJson = payload)
+        val legacy = pending.copy(targetId = 8, scopeKey = "partial", status = "failed")
+        val failed = NovelExportRow(8, 3, "TXT", "partial", "failed", payload)
+        val active = failed.copy(targetId = 9, scopeKey = pending.scopeKey, status = "pending")
+        for (request in listOf(pending, pending.copy(status = "failed"))) {
+            assertNull(selectNovelSubmission(request, listOf(failed, active)) { error("active duplicate") })
+        }
+        val unrelated = listOf(active.copy(format = "EPUB"), active.copy(seriesId = 4),
+            active.copy(scopeKey = "series"), active.copy(scopeKey = novelScopeKey(3, listOf(9L))))
+        assertSame(pending, selectNovelSubmission(pending, unrelated) { error("different work") })
+        assertSame(legacy, selectNovelSubmission(pending, listOf(failed)) { assertEquals(failed, it); legacy })
+        val explicit = pending.copy(status = "failed")
+        assertSame(explicit, selectNovelSubmission(explicit, listOf(failed)) { error("explicit key") })
+        for (changed in listOf(null, legacy.copy(activeBatchId = 2), legacy.copy(status = "done"),
+            legacy.copy(payloadJson = """{"chapterIds":[8]}"""))) {
+            assertNull(selectNovelSubmission(pending, listOf(failed)) { changed })
         }
     }
 

@@ -9,6 +9,9 @@ import androidx.work.await
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.common.download.mayEnqueue
 import com.pixiv.reader.core.common.download.ownsDownload
+import com.pixiv.reader.core.database.dao.DownloadListDao
+import com.pixiv.reader.core.database.dao.NovelExportRow
+import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.database.entity.target
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
@@ -37,6 +40,7 @@ internal enum class Submission { ENQUEUED, COMPLETE, BUSY }
 class DownloadCoordinator @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val dao: DownloadEntryDao,
+    private val lists: DownloadListDao,
     private val claims: DownloadClaimRegistry,
     private val session: SessionManager,
     private val novelRetries: NovelRetryRequestFactory,
@@ -49,8 +53,20 @@ class DownloadCoordinator @Inject constructor(
             operations[(targetId % operations.size).toInt().coerceAtLeast(0)].withLock { block() }
         }
 
-    suspend fun enqueue(entry: DownloadEntryEntity, request: OneTimeWorkRequest): Boolean =
-        enqueueIfNeeded(entry, request) { false } == Submission.ENQUEUED
+    // 详情和系列页可能从不同分册发起同一次导出。只串行化选键和提交，执行仍由各自的 Worker 负责。
+    private val novelSubmissions = Mutex()
+
+    suspend fun enqueueNovel(entry: DownloadEntryEntity, ownerUid: Long): String? = withContext(Dispatchers.IO) {
+        novelSubmissions.withLock {
+            if (!ownsDownload(ownerUid, session.loggedInUid)) return@withLock null
+            val rows = lists.observeNovelExports(entry.targetId, entry.seriesId).first()
+            val selected = selectNovelSubmission(entry, rows) {
+                dao.get("novel", it.targetId, it.format, it.scopeKey)
+            } ?: return@withLock null
+            val request = novelRetries.build(selected, ownerUid) ?: return@withLock null
+            selected.scopeKey.takeIf { enqueueIfNeeded(selected, request) { false } == Submission.ENQUEUED }
+        }
+    }
 
     internal suspend fun enqueueIfNeeded(
         entry: DownloadEntryEntity,
@@ -115,10 +131,10 @@ class DownloadCoordinator @Inject constructor(
                 pageIndex = if (entry.targetType == "illust") DownloadQueue.retryPageIndex(entry.payloadJson, entry.scopeKey) else null,
                 scopeKey = entry.scopeKey,
             )
-            "novel" -> novelRetries.build(entry, uid) ?: return false
+            "novel" -> return enqueueNovel(entry, uid) != null
             else -> return false
         }
-        return enqueue(entry, request)
+        return enqueueIfNeeded(entry, request) { false } == Submission.ENQUEUED
     }
 
     suspend fun delete(entry: DownloadEntryEntity): DownloadDeleteResult = remove(entry, deleteFiles = true)
@@ -186,6 +202,26 @@ class DownloadCoordinator @Inject constructor(
             DownloadDeleteResult.FAILED
         }
     }
+}
+
+internal suspend fun selectNovelSubmission(
+    entry: DownloadEntryEntity,
+    rows: List<NovelExportRow>,
+    read: suspend (NovelExportRow) -> DownloadEntryEntity?,
+): DownloadEntryEntity? {
+    if (entry.targetType != "novel" || !entry.target.supported) return null
+    fun DownloadEntryEntity.selection() =
+        NovelExportRow(targetId, seriesId, format, scopeKey, status, payloadJson).exportTarget()
+    val target = entry.selection() ?: return null
+    var failed: NovelExportRow? = null
+    for (row in rows) {
+        if (row.format != entry.format || row.exportTarget() != target) continue
+        if (DownloadStatus.read(row.status) != DownloadStatus.FAILED) return null
+        if (failed == null) failed = row
+    }
+    // 列表重试保留用户选中的完整键。详情重试复用最近一次失败的旧键与断点。
+    if (entry.status == DownloadEntryEntity.STATUS_FAILED || failed == null) return entry
+    return read(failed)?.takeIf { it.selection() == target && it.retryable() }
 }
 
 internal fun DownloadEntryEntity.canCancelFromNotification(): Boolean =

@@ -40,7 +40,6 @@ object NovelDownloadModule {
             favoriteCount = novel.total_bookmarks ?: 0,
             publishDate = novel.create_date,
         )
-        val request = NovelExportQueue.buildRequest(ownerUid, novel.id, seriesId, ids, format)
-        entry.scopeKey.takeIf { downloads.enqueue(entry, request) }
+        downloads.enqueueNovel(entry, ownerUid)
     }
 }

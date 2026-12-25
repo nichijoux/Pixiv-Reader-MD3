@@ -61,15 +61,6 @@ internal object NovelExportQueue : NovelRetryRequestFactory {
         payloadJson = chapterIds.takeIf { it.isNotEmpty() }?.let(::partialChaptersPayload),
     )
 
-    /** 复合主键 tag 与下载管理页取消逻辑共用，须保持一致。 */
-    fun buildRequest(
-        ownerUid: Long,
-        novelId: Long,
-        seriesId: Long?,
-        chapterIds: List<Long>,
-        format: NovelExportFormat,
-    ): OneTimeWorkRequest = requestForScope(ownerUid, novelId, seriesId, novelScopeKey(seriesId, chapterIds), format)
-
     private fun requestForScope(
         ownerUid: Long,
         novelId: Long,
