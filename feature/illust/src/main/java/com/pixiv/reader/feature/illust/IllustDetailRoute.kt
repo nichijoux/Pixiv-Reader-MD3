@@ -29,6 +29,7 @@ import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.detail.state.IllustViewModel
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
 import com.pixiv.reader.core.ui.component.detail.IllustBrowsePages
 import com.pixiv.reader.core.ui.component.detail.IllustDetailContent
@@ -62,6 +63,8 @@ fun IllustDetailRoute(
     onSearchTag: (String) -> Unit,
     viewModel: IllustViewModel = hiltViewModel(),
 ) {
+    val filter = LocalContentFilter.current
+    LaunchedEffect(viewModel, filter) { viewModel.updateRelatedFilter(filter) }
     val detailState by viewModel.uiState.collectAsStateWithLifecycle()
     val illust = detailState.illust
     // 取路由参数而非 illust.id：数据未到时也要能定位 hero key

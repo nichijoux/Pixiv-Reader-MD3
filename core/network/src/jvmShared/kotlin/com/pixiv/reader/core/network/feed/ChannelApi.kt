@@ -10,8 +10,15 @@ import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.model.ArticlePreview
 import com.pixiv.reader.core.common.model.RankingBoard
 import com.pixiv.reader.core.common.model.RankingQuery
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.Jsoup
+
+// 续页 URL 会由当前客户端附带对应站点会话，校验后仍原样传递游标。
+internal fun pageAddress(value: String, host: String = "app-api.pixiv.net") = value.toHttpUrl().also {
+    require(it.isHttps && it.host == host && it.port == 443 &&
+        it.username.isEmpty() && it.password.isEmpty() && it.fragment == null)
+}
 
 internal inline fun <A, B : Any> Pageable<A>.projectItems(mapper: (A) -> B?): Pageable<B> {
     val projected = items.orEmpty().filterNotNull().mapNotNull(mapper)

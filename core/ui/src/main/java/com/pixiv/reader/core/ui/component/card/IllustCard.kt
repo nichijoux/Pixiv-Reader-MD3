@@ -93,6 +93,8 @@ fun IllustCard(
                     value = HeroSeed(
                         coverUrl = card.cover.orEmpty(),
                         aspectRatio = ratio,
+                        title = card.title,
+                        author = illust.user?.name,
                     ),
                     activateHero = heroMorphEnabled,
                 )

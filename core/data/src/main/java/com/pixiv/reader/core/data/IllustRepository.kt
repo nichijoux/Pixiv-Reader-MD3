@@ -5,6 +5,8 @@ import com.pixiv.api.model.WebIllustPage
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.network.download.executeCancellable
+import com.pixiv.reader.core.network.feed.artworkDetail
+import com.pixiv.reader.core.network.feed.relatedArtwork
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.model.bestCoverUrl
 import com.pixiv.reader.core.network.model.snapshotPayload
@@ -19,10 +21,9 @@ class IllustRepository @Inject constructor(
     private val client: PixivRepository,
     private val history: BrowseHistoryDao,
 ) {
-    suspend fun detail(id: Long) = client.api.getIllust(id).illust
+    suspend fun detail(id: Long) = client.api.artworkDetail(id)
     suspend fun pageSizes(id: Long) = client.webApi.getIllustPages(id).body.orEmpty()
-    suspend fun related(id: Long) = client.api.getRelatedIllusts(id)
-    suspend fun nextRelated(url: String) = client.api.getNextIllusts(url)
+    suspend fun related(id: Long, cursor: String? = null) = client.api.relatedArtwork(id, cursor)
 
     suspend fun recordVisit(illust: Illust) = history.replaceTop(
         BrowseHistoryEntity(

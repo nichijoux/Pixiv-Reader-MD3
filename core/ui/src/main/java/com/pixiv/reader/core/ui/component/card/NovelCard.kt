@@ -70,7 +70,7 @@ fun NovelCard(
             // 点击瞬间写入 3:4 封面快照供详情加载期占位衔接 morph
             HeroSeedStore.seed(
                 key = novelCoverKey(novel.id),
-                value = HeroSeed(coverUrl = novel.coverUrl.orEmpty(), aspectRatio = 3f / 4f),
+                value = HeroSeed(novel.coverUrl.orEmpty(), 3f / 4f, novel.title, novel.authorName),
                 activateHero = heroMorphEnabled,
             )
             onClick()

@@ -36,6 +36,27 @@ class ChannelApiTest {
                 .body(replies.removeFirst().toResponseBody("application/json".toMediaType())).build()
         }.build()).build().create(AppApi::class.java)
 
+    @Test fun detailAndRelatedResultsBelongToTheRequestedKindAndWork() = runBlocking {
+        replies += """{"illust":{"id":1,"title":"image"}}"""
+        replies += """{"novel":{"id":1,"title":"book"}}"""
+        replies += """{"illust":{"id":2,"title":"wrong"}}"""
+        replies += """{"novel":{"id":1,"visible":false,"title":"unavailable"}}"""
+        assertEquals("image", api.artworkDetail(1)?.title)
+        assertEquals("book", api.novelDetail(1)?.title)
+        assertEquals(null, api.artworkDetail(1))
+        assertEquals(null, api.novelDetail(1))
+        val cursor = "https://app-api.pixiv.net/v2/illust/related?illust_id=1&offset=20"
+        replies += """{"illusts":[{"id":1},null,{"id":2,"visible":false},{"id":3},{"id":4,"is_muted":true}],
+            "next_url":"$cursor"}"""
+        replies += """{"illusts":[{"id":5}]}"""
+        val first = api.relatedArtwork(1)
+        assertEquals(listOf(3L), first.items.map { it.id })
+        assertTrue(runCatching { api.relatedArtwork(3, first.nextPageUrl) }.isFailure)
+        assertEquals(listOf(5L), api.relatedArtwork(1, first.nextPageUrl).items.map { it.id })
+        assertEquals(cursor, requests.last().toString())
+        assertEquals(6, requests.size)
+    }
+
     @Test fun personalListsBindVisibilityToTheViewerTargetAndKind() = runBlocking {
         val own = UserListRequest(UserList.BOOKMARKS, 8, 8, true, "星 空")
         val other = UserListRequest(UserList.BOOKMARKS, 7, 8, true)

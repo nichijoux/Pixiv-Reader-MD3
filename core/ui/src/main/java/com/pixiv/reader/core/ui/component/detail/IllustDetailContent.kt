@@ -182,7 +182,7 @@ fun IllustDetailContent(
             },
             info = {
                 if (illust == null) {
-                    IllustInfoSkeleton()
+                    IllustInfoSkeleton(title = seed?.title, author = seed?.author)
                 } else {
                     IllustInfoSection(
                         illust = illust,

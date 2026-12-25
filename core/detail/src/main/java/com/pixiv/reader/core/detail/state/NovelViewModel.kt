@@ -59,7 +59,7 @@ class NovelViewModel @Inject constructor(
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
 
-    private val selection = DetailSelection(savedStateHandle.get<Long>("novelId") ?: 0L)
+    private val selection = DetailSelection(savedStateHandle.get<Long>("novelId") ?: 0L, "novel")
     private val requestedId get() = selection.id.value
 
     private val _uiState = MutableStateFlow(NovelDetailUiState(requestedId))
@@ -83,6 +83,7 @@ class NovelViewModel @Inject constructor(
 
     val bookmarkEditor = editors.create(viewModelScope, "novel") { _uiState.value.novel?.id ?: requestedId }
 
+    private var loadJob: Job? = null
     private var exportObserverJob: Job? = null
 
     init {
@@ -122,43 +123,41 @@ class NovelViewModel @Inject constructor(
 
     fun load() {
         val id = requestedId
-        val current = selection.currentCheck()
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
-            try {
-                val detail = novels.detail(id)
-                // 响应到达时已切到其他小说：丢弃（旧数据不覆盖新目标状态）
-                if (!current()) return@launch
-                if (detail == null) {
-                    val error = UiMessage(CoreR.string.core_novel_load_failed)
+            selection.load(
+                fetch = novels::detail,
+                show = publish@{ detail, current ->
+                    if (detail == null) {
+                        val error = UiMessage(CoreR.string.core_novel_load_failed)
+                        _uiState.update { it.copy(isLoading = false, error = error) }
+                        return@publish
+                    }
+                    _uiState.update { it.copy(novel = detail) }
+                    val bookmarked = favoriteActions.novelBookmarks.value[detail.id] ?: (detail.is_bookmarked == true)
+                    _bookmarkState.value = ToggleUiState.from(bookmarked)
+                    favoriteActions.setNovelBookmarkState(detail.id, bookmarked)
+                    bookmarkEditor.onTargetLoaded(bookmarked)
+                    // 详情内嵌 user.is_followed 可能缺失，用 user/detail 权威刷新关注态（失败保留内嵌值）
+                    _authorFollowState.value = favoriteActions.followStates.value[detail.user?.id]
+                        ?: ToggleUiState.from(detail.user?.is_followed == true)
+                    detail.user?.id?.let { loadAuthorFollowState(it, current) }
+                    recordHistory(detail)
+                    val progress = novels.onlineProgress(id)
+                    if (!current()) return@publish
+                    _uiState.update { it.copy(progress = progress, isLoading = false) }
+                    loadSeries(detail, current)
+                },
+                failed = { e ->
+                    val error = loadFailureMessage(
+                        e,
+                        CoreR.string.core_novel_load_failed_reason,
+                        CoreR.string.core_novel_load_failed,
+                    )
                     _uiState.update { it.copy(isLoading = false, error = error) }
-                    return@launch
-                }
-                _uiState.update { it.copy(novel = detail) }
-                val bookmarked = favoriteActions.novelBookmarks.value[detail.id] ?: (detail.is_bookmarked == true)
-                _bookmarkState.value = ToggleUiState.from(bookmarked)
-                favoriteActions.setNovelBookmarkState(detail.id, bookmarked)
-                bookmarkEditor.onTargetLoaded(bookmarked)
-                // 详情内嵌 user.is_followed 可能缺失，用 user/detail 权威刷新关注态（失败保留内嵌值）
-                _authorFollowState.value = favoriteActions.followStates.value[detail.user?.id]
-                    ?: ToggleUiState.from(detail.user?.is_followed == true)
-                detail.user?.id?.let { loadAuthorFollowState(it, current) }
-                recordHistory(detail)
-                val progress = novels.onlineProgress(id)
-                if (!current()) return@launch
-                _uiState.update { it.copy(progress = progress, isLoading = false) }
-                loadSeries(detail)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!current()) return@launch
-                val error = loadFailureMessage(
-                    e,
-                    CoreR.string.core_novel_load_failed_reason,
-                    CoreR.string.core_novel_load_failed,
-                )
-                _uiState.update { it.copy(isLoading = false, error = error) }
-            }
+                },
+            )
         }
     }
 
@@ -166,9 +165,8 @@ class NovelViewModel @Inject constructor(
         viewModelScope.launch { runCatching { novels.recordVisit(detail) } }
     }
 
-    private fun loadSeries(detail: Novel) {
+    private fun loadSeries(detail: Novel, current: () -> Boolean) {
         val seriesId = detail.series?.id ?: return
-        val current = selection.currentCheck()
         viewModelScope.launch {
             runCatching { series.novel(seriesId) }
                 .onSuccess { resp ->

@@ -99,7 +99,7 @@ internal fun NovelDetail(
             },
         ) { expandable ->
             if (!loaded) {
-                NovelInfoSkeleton()
+                NovelInfoSkeleton(title = work.title, author = author.name)
             } else {
                 NovelHeaderLayout(
                     id = work.id,

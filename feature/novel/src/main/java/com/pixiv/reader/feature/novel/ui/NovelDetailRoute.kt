@@ -223,7 +223,7 @@ internal fun NovelDetailContent(
         banner = { height -> NovelBanner(detail, seed, novelIdForHero, height) },
     ) { expandableIntro ->
         if (detail == null) {
-            NovelInfoSkeleton()
+            NovelInfoSkeleton(title = seed?.title, author = seed?.author)
         } else {
             NovelHeader(
                 detail,

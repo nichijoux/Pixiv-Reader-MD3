@@ -71,6 +71,6 @@ fun IllustSwipePreviewPage(previewSeed: HeroSeed?, title: String?) {
                 .fillMaxWidth()
                 .aspectRatio((previewSeed.aspectRatio ?: 1.5f).coerceIn(0.4f, 2.5f)),
         )
-        IllustInfoSkeleton()
+        IllustInfoSkeleton(title = previewSeed.title ?: title, author = previewSeed.author)
     }
 }

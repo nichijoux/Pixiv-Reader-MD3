@@ -28,7 +28,7 @@ import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
-import kotlinx.coroutines.CancellationException
+import com.pixiv.reader.core.detail.state.DetailSelection
 
 @Composable
 fun WorkDetail(
@@ -58,27 +58,34 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
     val session by app.accounts.state.collectAsState()
-    var loaded by remember(seed.key) { mutableStateOf<Work?>(null) }
+    val selection = remember(session.generation) { DetailSelection(seed.id, seed.kind.name) }
+    var loaded by remember(seed.key, session.generation) { mutableStateOf<Work?>(null) }
     var failed by remember(seed.key) { mutableStateOf(false) }
     var retry by remember(seed.key) { mutableIntStateOf(0) }
     var comments by remember(seed.key) { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
-    var favorite by remember { mutableStateOf(false) }
-    var download by remember { mutableStateOf(false) }
+    var menu by remember(seed.key, session.generation) { mutableStateOf(false) }
+    var favorite by remember(seed.key, session.generation) { mutableStateOf(false) }
+    var download by remember(seed.key, session.generation) { mutableStateOf(false) }
     val work = app.shown(loaded ?: seed)
     val blocked = !work.allowedBy(prefs)
     val book = work.isNovel
     val content = book || work.isImage
     val inPane = onRelated != null && content
-    LaunchedEffect(seed.key, retry, app.catalog) {
+    LaunchedEffect(selection, seed.key, retry, app.catalog, session.connectionVersion) {
+        selection.switchTo(seed.id, seed.kind.name)
         failed = false
-        try {
-            loaded = app.catalog.detail(seed).also(app::update)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            failed = true
-        }
+        selection.load(
+            fetch = { id ->
+                app.catalog.detail(seed).also {
+                    require(it.id == id && (it.kind == seed.kind || it.isImage && seed.isImage))
+                }
+            },
+            show = { detail, _ ->
+                loaded = detail
+                app.update(detail)
+            },
+            failed = { failed = true },
+        )
     }
     LaunchedEffect(loaded, blocked) {
         val item = loaded ?: return@LaunchedEffect

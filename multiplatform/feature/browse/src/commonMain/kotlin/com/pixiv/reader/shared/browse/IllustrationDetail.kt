@@ -46,7 +46,7 @@ internal fun IllustrationDetail(
     val pager = rememberPagerState { count }
     val hasPager = animated || work.cover != null || work.pages.isNotEmpty() || work.originals.isNotEmpty()
     val scope = rememberCoroutineScope()
-    val related = remember(work.id, app.catalog, prefs.hideAdult, prefs.hideAi, prefs.mutedTags, prefs.blockedUsers) {
+    val related = remember(work.id, app.catalog, prefs.hideAdult, prefs.hideAi, prefs.mutedTags, prefs.blockedUsers, prefs.blockedWorks) {
         newController(app, Query(Feed.RELATED, id = work.id), prefs)
     }
     val state by related.collectFeedState()
@@ -177,7 +177,7 @@ internal fun IllustrationDetail(
                 },
                 info = {
                     if (!loaded) {
-                        IllustInfoSkeleton()
+                        IllustInfoSkeleton(title = work.title, author = author.name)
                     } else {
                         IllustInfoLayout(
                             illustId = work.id,

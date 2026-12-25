@@ -1,12 +1,14 @@
 package com.pixiv.reader.core.ui.component.detail
 
 import com.pixiv.api.model.Illust
+import com.pixiv.reader.core.common.config.ThumbImageQuality
+import com.pixiv.reader.core.common.config.coverAspectRatio
+import com.pixiv.reader.core.common.model.cardCoverUrl
 import com.pixiv.reader.core.ui.component.actions.CardBlockRules
 
 fun Illust.previewHeroSeed(): HeroSeed? {
-    val cover = image_urls?.large ?: image_urls?.medium ?: image_urls?.square_medium ?: return null
-    val ratio = if (width > 0 && height > 0) width.toFloat() / height.toFloat() else null
-    return HeroSeed(coverUrl = cover, aspectRatio = ratio)
+    val cover = cardCoverUrl(ThumbImageQuality.LARGE) ?: return null
+    return HeroSeed(cover, coverAspectRatio(width, height), title, user?.name)
 }
 
 /**

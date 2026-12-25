@@ -7,6 +7,7 @@ import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
+import com.pixiv.reader.core.network.feed.novelDetail
 import com.pixiv.reader.core.network.session.PixivRepository
 import javax.inject.Inject
 
@@ -15,7 +16,9 @@ class NovelRepository @Inject constructor(
     private val progress: ReadingProgressDao,
     private val history: BrowseHistoryDao,
 ) {
-    suspend fun detail(id: Long) = client.api.getNovel(id).novel
+    private val gson = Gson()
+
+    suspend fun detail(id: Long) = client.api.novelDetail(id)
 
     suspend fun recordVisit(novel: Novel) = history.replaceTop(
         BrowseHistoryEntity(
@@ -23,7 +26,7 @@ class NovelRepository @Inject constructor(
             targetId = novel.id,
             title = novel.title,
             coverUrl = novel.image_urls?.medium ?: novel.image_urls?.square_medium,
-            payloadJson = Gson().toJson(novel.toCardData().copy(isFavorite = false)),
+            payloadJson = gson.toJson(novel.toCardData().copy(isFavorite = false)),
         ),
     )
 

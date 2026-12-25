@@ -4,7 +4,6 @@ import com.pixiv.api.model.UserResponse
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.common.model.UserList
 import com.pixiv.reader.core.common.model.UserListRequest
-import okhttp3.HttpUrl.Companion.toHttpUrl
 
 suspend fun AppApi.userProfile(id: Long): UserResponse {
     require(id > 0)
@@ -19,9 +18,7 @@ suspend fun AppApi.userProfile(id: Long): UserResponse {
 private fun UserListRequest.verify(cursor: String?) {
     require(target > 0)
     if (cursor == null) return
-    val url = cursor.toHttpUrl()
-    require(url.isHttps && url.host == "app-api.pixiv.net" && url.port == 443 &&
-        url.username.isEmpty() && url.password.isEmpty() && url.fragment == null)
+    val url = pageAddress(cursor)
     val path = when (list) {
         UserList.ILLUSTRATIONS, UserList.MANGA -> "user/illusts"
         UserList.NOVELS -> "user/novels"

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.CoroutineStart
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
+import com.pixiv.reader.core.detail.state.DetailSelection
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Comment
 import com.pixiv.api.model.Stamp
@@ -70,7 +71,7 @@ class CommentListViewModel @Inject constructor(
     /** 当前登录用户 id（未登录为 0），用于判定「自己的评论」以暴露删除入口。 */
     val ownUid: Long get() = sessionRepository.session.loggedInUid
 
-    private var targetGeneration = 0
+    private val selection = DetailSelection(targetId, target.apiValue)
     private val workKey get() = "${target.apiValue}:$targetId"
     private val drafts = CommentDrafts(pixivRepository::interactionVersion)
     internal val composer = CommentComposer(workKey, AndroidCommentData, drafts)
@@ -108,8 +109,7 @@ class CommentListViewModel @Inject constructor(
      * 排行右栏选中项变化时调用：清空旧评论状态后重新加载；排序方向属用户偏好，不在切换时重置。
      */
     fun switchTo(newTarget: CommentTarget, newTargetId: Long) {
-        if (newTargetId <= 0L || (newTarget == target && newTargetId == targetId)) return
-        targetGeneration++
+        if (!selection.switchTo(newTargetId, newTarget.apiValue)) return
         target = newTarget
         targetId = newTargetId
         thread.clear()
@@ -129,23 +129,23 @@ class CommentListViewModel @Inject constructor(
         }
         val text = rawText.trim()
         if (text.isEmpty() || commentId in _translatingIds.value) return
-        val gen = targetGeneration
+        val current = selection.currentCheck()
         _translatingIds.value = _translatingIds.value + commentId
         viewModelScope.launch {
             try {
                 textTranslator.translate(text)
                     .onSuccess { translated ->
-                        if (gen == targetGeneration) {
+                        if (current()) {
                             _translations.value = _translations.value + (commentId to translated)
                         }
                     }
                     .onFailure {
-                        if (gen == targetGeneration) {
+                        if (current()) {
                             trySendMessage(UiMessage(R.string.comment_translate_failed, type = MessageType.ERROR))
                         }
                     }
             } finally {
-                if (gen == targetGeneration) _translatingIds.value = _translatingIds.value - commentId
+                if (current()) _translatingIds.value = _translatingIds.value - commentId
             }
         }
     }
@@ -191,25 +191,25 @@ class CommentListViewModel @Inject constructor(
 
     fun postComment(stampId: Long? = null) {
         if (ownUid <= 0L || targetId <= 0L) return
-        val generation = targetGeneration
+        val current = selection.currentCheck()
         val type = target
         val id = targetId
         val address = composer.target.value
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 val consumed = drafts.submit(address.work, address.parent, stampId) { text, parent, stamp ->
-                    if (generation != targetGeneration) throw CancellationException("Comment target changed")
+                    if (!current()) throw CancellationException("Comment target changed")
                     if (type == CommentTarget.ILLUST) pixivRepository.api.postIllustComment(id, text, parent, stamp)
                     else pixivRepository.api.postNovelComment(id, text, parent, stamp)
                 } ?: return@launch
-                if (generation != targetGeneration) return@launch
+                if (!current()) return@launch
                 composer.published(address, consumed)
                 thread.published(address.root)
                 trySendMessage(UiMessage(CoreR.string.core_comment_published, type = MessageType.SUCCESS))
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
-                if (generation == targetGeneration) {
+                if (current()) {
                     trySendMessage(UiMessage(CoreR.string.core_comment_failed, listOf(error.message.orEmpty()), MessageType.ERROR))
                 }
             }
@@ -217,7 +217,7 @@ class CommentListViewModel @Inject constructor(
     }
 
     fun deleteComment(commentId: Long) {
-        val generation = targetGeneration
+        val current = selection.currentCheck()
         val type = target.apiValue
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -228,7 +228,7 @@ class CommentListViewModel @Inject constructor(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
-                if (generation == targetGeneration) {
+                if (current()) {
                     sendMessage(UiMessage(CoreR.string.core_comment_delete_failed, listOf(error.message.orEmpty()), MessageType.ERROR))
                 }
             }

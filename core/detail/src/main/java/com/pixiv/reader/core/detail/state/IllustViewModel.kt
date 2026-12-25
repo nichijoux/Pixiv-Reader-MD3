@@ -21,7 +21,9 @@ import com.pixiv.reader.core.network.model.toPages
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.data.IllustRepository
+import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.data.withPageSizes
+import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.data.UserRepository
 import com.pixiv.reader.core.data.SeriesRepository
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
@@ -94,7 +96,8 @@ class IllustViewModel @Inject constructor(
     private val _seriesWatchlistState = MutableStateFlow(ToggleUiState.OFF)
     val seriesWatchlistState: StateFlow<ToggleUiState> = _seriesWatchlistState.asStateFlow()
 
-    val relatedPaged = PagedState<Illust>(keySelector = { it.id })
+    private var relatedFilter = ContentFilterConfig()
+    val relatedPaged = PagedState<Illust>(accepts = { relatedFilter.accepts(it) }, keySelector = { it.id })
 
     val bookmarkEditor = editors.create(viewModelScope, "illust") { illustIdFlow.value }
 
@@ -178,43 +181,42 @@ class IllustViewModel @Inject constructor(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
-            try {
-                val ill = illustrations.detail(requestedId)
-                ensureActive()
-                if (ill == null) {
-                    val error = UiMessage(CoreR.string.core_illust_load_failed)
+            selection.load(
+                fetch = illustrations::detail,
+                show = publish@{ ill, _ ->
+                    if (ill == null) {
+                        val error = UiMessage(CoreR.string.core_illust_load_failed)
+                        _uiState.update { it.copy(isLoading = false, error = error) }
+                        return@publish
+                    }
+                    val resolvedPages = ill.toPages()
+                    _uiState.value = IllustDetailUiState(requestedId, ill, resolvedPages, isLoading = false)
+                    detailCache[ill.id] = CachedIllustDetail(ill, resolvedPages)
+                    val bookmarked = favoriteActions.illustBookmarks.value[ill.id] ?: (ill.is_bookmarked == true)
+                    _bookmarkState.value = ToggleUiState.from(bookmarked)
+                    favoriteActions.setIllustBookmarkState(ill.id, bookmarked)
+                    bookmarkEditor.onTargetLoaded(bookmarked)
+                    // 先展示详情随附的关注态，再用对应作者和系列的详情各自校正。
+                    _authorFollowState.value = favoriteActions.followStates.value[ill.user?.id]
+                        ?: ToggleUiState.from(ill.user?.is_followed == true)
+                    ill.user?.id?.let { userId -> launch { loadAuthorFollowState(userId) } }
+                    ill.series?.id?.takeIf { it > 0L }?.let { seriesId ->
+                        launch { loadSeriesWatchlistState(seriesId) }
+                    }
+                    recordHistory(ill)
+                    loadRelated()
+                    launch { loadRealSizes(requestedId) }
+                    if (ill.isGif()) launch { loadUgoira(requestedId) }
+                },
+                failed = { e ->
+                    val error = loadFailureMessage(
+                        e,
+                        CoreR.string.core_illust_load_failed_reason,
+                        CoreR.string.core_illust_load_failed,
+                    )
                     _uiState.update { it.copy(isLoading = false, error = error) }
-                    return@launch
-                }
-                val resolvedPages = ill.toPages()
-                _uiState.value = IllustDetailUiState(requestedId, ill, resolvedPages, isLoading = false)
-                detailCache[ill.id] = CachedIllustDetail(ill, resolvedPages)
-                val bookmarked = favoriteActions.illustBookmarks.value[ill.id] ?: (ill.is_bookmarked == true)
-                _bookmarkState.value = ToggleUiState.from(bookmarked)
-                favoriteActions.setIllustBookmarkState(ill.id, bookmarked)
-                bookmarkEditor.onTargetLoaded(bookmarked)
-                // 先展示详情随附的关注态，再用对应作者和系列的详情各自校正。
-                _authorFollowState.value = favoriteActions.followStates.value[ill.user?.id]
-                    ?: ToggleUiState.from(ill.user?.is_followed == true)
-                ill.user?.id?.let { userId -> launch { loadAuthorFollowState(userId) } }
-                ill.series?.id?.takeIf { it > 0L }?.let { seriesId ->
-                    launch { loadSeriesWatchlistState(seriesId) }
-                }
-                recordHistory(ill)
-                loadRelated()
-                launch { loadRealSizes(requestedId) }
-                if (ill.isGif()) launch { loadUgoira(requestedId) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ensureActive()
-                val error = loadFailureMessage(
-                    e,
-                    CoreR.string.core_illust_load_failed_reason,
-                    CoreR.string.core_illust_load_failed,
-                )
-                _uiState.update { it.copy(isLoading = false, error = error) }
-            }
+                },
+            )
         }
     }
 
@@ -319,14 +321,26 @@ class IllustViewModel @Inject constructor(
         }
     }
 
+    fun updateRelatedFilter(filter: ContentFilterConfig) {
+        if (filter == relatedFilter) return
+        relatedFilter = filter
+        relatedLoadJob?.cancel()
+        relatedPaged.reset()
+        if (_uiState.value.illust != null) loadRelated()
+    }
+
     fun loadRelated() {
         if (relatedLoadJob?.isActive == true) return
+        if (relatedPaged.hasPage.value && relatedPaged.error.value != null) {
+            loadMoreRelated()
+            return
+        }
         val requestedId = illustIdFlow.value
         relatedLoadJob = viewModelScope.launch {
             // 请求固定使用发起时的 ID，切换时同时重置分页的游标代次。
             relatedPaged.loadInitial(
                 fetch = { illustrations.related(requestedId) },
-                fetchNext = illustrations::nextRelated,
+                fetchNext = { illustrations.related(requestedId, it) },
             )
         }
     }

@@ -21,6 +21,7 @@ import com.pixiv.api.PixivConstants
 import com.pixiv.reader.core.detail.state.IllustViewModel
 import com.pixiv.reader.core.network.ugoira.UgoiraState
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
 import com.pixiv.reader.core.ui.component.detail.IllustDetailContent
 import com.pixiv.reader.core.ui.component.detail.IllustDetailSkeleton
@@ -75,6 +76,8 @@ fun IllustDetailPane(
     }
     var showComments by remember(activeId) { mutableStateOf(false) }
 
+    val filter = LocalContentFilter.current
+    LaunchedEffect(viewModel, filter) { viewModel.updateRelatedFilter(filter) }
     val detailState by viewModel.uiState.collectAsStateWithLifecycle()
     val illust = detailState.illust
     val pages = detailState.pages

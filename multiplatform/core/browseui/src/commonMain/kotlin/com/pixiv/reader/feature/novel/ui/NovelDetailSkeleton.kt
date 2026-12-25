@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.ui.component.detail.DetailPreviewText
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -50,7 +51,7 @@ fun NovelDetailSkeleton(modifier: Modifier = Modifier) {
  * 供详情路由在 banner 已由 seed 占位时单独拼接。
  */
 @Composable
-fun NovelInfoSkeleton(modifier: Modifier = Modifier) {
+fun NovelInfoSkeleton(modifier: Modifier = Modifier, title: String? = null, author: String? = null) {
     val color = skeletonPulseColor(label = "novelInfoSkeleton")
     // 居中限宽，避免平板下统计/标签被拉得过散
     Box(
@@ -63,41 +64,43 @@ fun NovelInfoSkeleton(modifier: Modifier = Modifier) {
                 .widthIn(max = SKELETON_CONTENT_MAX_WIDTH)
                 .padding(Spacing.lg),
         ) {
-            SkeletonBlock(
-                modifier = Modifier.fillMaxWidth(0.9f).height(18.dp).clip(AppShapes.tiny),
-                color = color,
-            )
-            SkeletonBlock(
-                modifier = Modifier
-                    .padding(top = Spacing.sm)
-                    .fillMaxWidth(0.6f)
-                    .height(18.dp)
-                    .clip(AppShapes.tiny),
-                color = color,
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Spacing.md),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            DetailPreviewText(title, author) {
                 SkeletonBlock(
-                    modifier = Modifier.size(Sizes.s36).clip(AppShapes.circle),
+                    modifier = Modifier.fillMaxWidth(0.9f).height(18.dp).clip(AppShapes.tiny),
                     color = color,
                 )
                 SkeletonBlock(
                     modifier = Modifier
-                        .padding(start = Spacing.smPlus)
-                        .width(120.dp)
-                        .height(12.dp)
+                        .padding(top = Spacing.sm)
+                        .fillMaxWidth(0.6f)
+                        .height(18.dp)
                         .clip(AppShapes.tiny),
                     color = color,
                 )
-                Box(Modifier.weight(1f))
-                SkeletonBlock(
-                    modifier = Modifier.width(72.dp).height(28.dp).clip(AppShapes.pill),
-                    color = color,
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = Spacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SkeletonBlock(
+                        modifier = Modifier.size(Sizes.s36).clip(AppShapes.circle),
+                        color = color,
+                    )
+                    SkeletonBlock(
+                        modifier = Modifier
+                            .padding(start = Spacing.smPlus)
+                            .width(120.dp)
+                            .height(12.dp)
+                            .clip(AppShapes.tiny),
+                        color = color,
+                    )
+                    Box(Modifier.weight(1f))
+                    SkeletonBlock(
+                        modifier = Modifier.width(72.dp).height(28.dp).clip(AppShapes.pill),
+                        color = color,
+                    )
+                }
             }
             Row(
                 modifier = Modifier

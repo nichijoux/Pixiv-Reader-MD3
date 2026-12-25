@@ -16,12 +16,16 @@ import com.pixiv.reader.core.data.authorInfo
 import com.pixiv.reader.core.data.submitUserBlock
 import com.pixiv.reader.core.network.feed.HomeFeed
 import com.pixiv.reader.core.network.feed.articlePage
+import com.pixiv.reader.core.network.feed.artworkDetail
 import com.pixiv.reader.core.network.feed.artworkPage
 import com.pixiv.reader.core.network.feed.artworkRanking
 import com.pixiv.reader.core.network.feed.creatorRanking
 import com.pixiv.reader.core.network.feed.homePage
 import com.pixiv.reader.core.network.feed.homeTags
+import com.pixiv.reader.core.network.feed.novelDetail
 import com.pixiv.reader.core.network.feed.novelPage
+import com.pixiv.reader.core.network.feed.pageAddress
+import com.pixiv.reader.core.network.feed.relatedArtwork
 import com.pixiv.reader.core.network.feed.novelRanking
 import com.pixiv.reader.core.network.feed.userArtwork
 import com.pixiv.reader.core.network.feed.userBooks
@@ -39,13 +43,10 @@ import com.pixiv.reader.core.network.search.suggestTagNames
 import com.pixiv.reader.core.network.session.webSessionToken
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.flow.MutableStateFlow
-import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /** App API 的下一页会自动附带当前会话，连同本地快照恢复的游标一起校验。 */
 internal fun trustedCursor(value: String, host: String = "app-api.pixiv.net"): String {
-    val url = value.toHttpUrl()
-    require(url.isHttps && url.host == host && url.port == 443 &&
-        url.username.isEmpty() && url.password.isEmpty() && url.fragment == null)
+    pageAddress(value, host)
     return value
 }
 
@@ -126,7 +127,7 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
                 api.userArtwork(userList(list), next).images()
             }
             Feed.USER_NOVELS -> api.userBooks(userList(UserList.NOVELS), next).books()
-            Feed.RELATED -> (next?.let { api.getNextIllusts(it) } ?: api.getRelatedIllusts(q.id)).images()
+            Feed.RELATED -> api.relatedArtwork(q.id, next).images()
             Feed.SERIES -> (next?.let { api.getNextNovelSeriesDetail(it) } ?: api.getNovelSeries(q.id)).let {
                 if (next == null) novelSeries.put(q.id, it.toDetailInfo())
                 val info = it.novel_series_detail
@@ -182,8 +183,8 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
 
     override suspend fun detail(work: Work) = request {
         when {
-            work.isNovel -> requireNotNull(api.getNovel(work.id).novel).let { it.work().copy(captionHtml = it.caption) }
-            work.isImage -> requireNotNull(api.getIllust(work.id).illust).let { it.work().copy(captionHtml = it.caption) }
+            work.isNovel -> requireNotNull(api.novelDetail(work.id)).let { it.work().copy(captionHtml = it.caption) }
+            work.isImage -> requireNotNull(api.artworkDetail(work.id)).let { it.work().copy(captionHtml = it.caption) }
             work.kind == Kind.USER -> api.userProfile(work.id).let { detail ->
                 val user = requireNotNull(detail.user)
                 user.work().copy(authorInfo = user.authorInfo(detail.profile))

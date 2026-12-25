@@ -29,6 +29,8 @@ private const val SEARCH_BAR_HERO_Z_INDEX = 2f
 data class HeroSeed(
     val coverUrl: String,
     val aspectRatio: Float?,
+    val title: String? = null,
+    val author: String? = null,
 )
 
 /**

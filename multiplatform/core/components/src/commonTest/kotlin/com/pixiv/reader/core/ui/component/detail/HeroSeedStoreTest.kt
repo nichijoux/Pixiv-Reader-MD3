@@ -18,6 +18,17 @@ class HeroSeedStoreTest {
         assertNull(HeroSeedStore.consume(key))
     }
 
+    @Test fun equalIdsKeepThePreviewTextAndImageOfEachKindUntilConsumed() {
+        val illust = HeroSeed("image", 1.5f, "画", "甲")
+        val novel = HeroSeed("novel", 0.75f, "书", "乙")
+        HeroSeedStore.seed(illustCoverKey(91), illust)
+        HeroSeedStore.seed(novelCoverKey(91), novel, activateHero = false)
+        assertEquals(novel, HeroSeedStore.consume(novelCoverKey(91)))
+        assertEquals(illust, HeroSeedStore.consume(illustCoverKey(91)))
+        assertNull(HeroSeedStore.consume(novelCoverKey(91)))
+        HeroSeedStore.clear(illustCoverKey(91))
+    }
+
     @Test
     fun seedWithoutActivateHeroPreservesPreviousActiveKey() {
         val firstKey = illustCoverKey(201L)
