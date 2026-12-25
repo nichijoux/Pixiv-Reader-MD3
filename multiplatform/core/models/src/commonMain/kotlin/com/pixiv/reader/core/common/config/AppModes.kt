@@ -35,6 +35,20 @@ enum class NovelDefaultTab(val value: Int) {
     }
 }
 
+enum class NovelChannel {
+    RECOMMEND, FOLLOW, WATCHLIST;
+
+    fun filter(rules: FeedFilter) = if (this == RECOMMEND) rules else rules.withoutNovelLanguage()
+
+    companion object {
+        // 追更可在返回时恢复，旧偏好只定义了推荐和关注两种启动页。
+        fun initial(saved: Int) = when (NovelDefaultTab.from(saved)) {
+            NovelDefaultTab.RECOMMEND -> RECOMMEND
+            NovelDefaultTab.FOLLOW -> FOLLOW
+        }
+    }
+}
+
 enum class NovelLanguageFilter(val value: Int) {
     ALL(0),
     CHINESE(1),

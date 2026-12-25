@@ -160,6 +160,34 @@ class FeedControllerTest {
         }
     }
 
+    @Test fun novelLanguageChangeLeavesFollowAndWatchRetryIndependent() = scenario { library, delegate ->
+        val old = Preferences(novelDefaultLanguage = 1)
+        val updated = old.copy(novelDefaultLanguage = 2)
+        val watch = Query(Feed.WATCH_NOVELS)
+        val follow = Query(Feed.NOVEL_FOLLOWING, target = "public")
+        for (q in listOf(follow, watch, home, Query(Feed.MANGA))) assertEquals(old.feedFilter(q), updated.feedFilter(q))
+        assertNotEquals(old.feedFilter(Query(Feed.NOVELS)), updated.feedFilter(Query(Feed.NOVELS)))
+        val calls = mutableListOf<Feed>()
+        val catalog = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                calls += query.feed
+                if (query == watch && calls.count { it == watch.feed } == 1) throw IOException()
+                return Page(listOf(seed.copy(kind = if (query == watch) Kind.SERIES else Kind.NOVEL)), "next")
+            }
+        }
+        val followed = FeedController(follow, catalog, library, old.feedFilter(follow))
+        val watched = FeedController(watch, catalog, library, updated.feedFilter(watch))
+        followed.select(true)
+        watched.select(false)
+        watched.select(true)
+        assertTrue(watched.state.value.error)
+        followed.select(true)
+        watched.select(true)
+        assertFalse(watched.state.value.error)
+        assertEquals("next", followed.state.value.cursor)
+        assertEquals(listOf(follow.feed, watch.feed, watch.feed), calls)
+    }
+
     @Test fun changingNovelLanguageInvalidatesEvenStillVisibleRowsAndCursor() = scenario { library, delegate ->
         val query = Query(Feed.NOVELS)
         val book = seed.copy(kind = Kind.NOVEL, language = "ja")

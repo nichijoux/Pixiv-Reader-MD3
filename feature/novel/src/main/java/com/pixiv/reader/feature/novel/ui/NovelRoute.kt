@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.comment.state.CommentListViewModel
+import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.detail.state.NovelViewModel
@@ -54,7 +55,7 @@ fun NovelRoute(
     onOpenCover: (String) -> Unit,
     viewModel: NovelFeedViewModel = hiltViewModel(),
 ) {
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { NovelChannel.entries.size })
     val recentReading by viewModel.recentReading.collectAsStateWithLifecycle()
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onOpenDocument(uri.toString())
@@ -94,21 +95,17 @@ fun NovelRoute(
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
-    // 首帧定位默认页（进程重建回偏好页；旋转保留当前页）
+    // 等待偏好定位，避免默认关注时多拉一次推荐。已保存的页签优先。
     var defaultTabApplied by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (!defaultTabApplied) {
+            pagerState.scrollToPage(viewModel.loadDefaultTab().ordinal)
             defaultTabApplied = true
-            pagerState.scrollToPage(viewModel.loadDefaultTab().value.coerceIn(0, 1))
         }
     }
 
-    // 首次进入才加载（数据已驻留则不重复请求）
-    LaunchedEffect(pagerState.currentPage) {
-        when (pagerState.currentPage) {
-            1 -> viewModel.ensureFollowLoaded()
-            2 -> viewModel.ensureWatchlistLoaded()
-        }
+    LaunchedEffect(defaultTabApplied, pagerState.currentPage) {
+        if (defaultTabApplied) viewModel.select(NovelChannel.entries[pagerState.currentPage])
     }
 
     ListDetailScaffold(
@@ -164,10 +161,11 @@ fun NovelRoute(
                         onRemoveEntry = viewModel::removeContinueReading,
                         onClearAll = viewModel::clearContinueReading,
                     )
-                }) { page, _ ->
-                    when (page) {
-                        0, 1 -> NovelFeedTab(
-                            kind = if (page == 0) NovelFeedTabKind.RECOMMEND else NovelFeedTabKind.FOLLOW,
+                }) { page, current ->
+                    when (val channel = NovelChannel.entries[page]) {
+                        NovelChannel.RECOMMEND, NovelChannel.FOLLOW -> NovelFeedTab(
+                            isRecommend = channel == NovelChannel.RECOMMEND,
+                            current = current,
                             scrollToTopKey = reselectKey,
                             onOpenNovelRanking = onOpenNovelRanking,
                             onOpenNovel = openNovelInPaneOrRoute,
@@ -177,7 +175,8 @@ fun NovelRoute(
                             onToggleFavorite = viewModel::toggleNovelFavorite,
                             viewModel = viewModel,
                         )
-                        else -> NovelWatchlistTab(
+                        NovelChannel.WATCHLIST -> NovelWatchlistTab(
+                            current = current,
                             scrollToTopKey = reselectKey,
                             onOpenSeries = openSeriesInPaneOrRoute,
                             onOpenUser = onOpenUser,
@@ -241,15 +240,10 @@ fun NovelRoute(
     )
 }
 
-private enum class NovelFeedTabKind { RECOMMEND, FOLLOW }
-
-/**
- * 推荐 / 关注共用 tab，按 [kind] 收敛数据源、刷新/重试/加载更多回调、空态文案差异
- * （推荐页列表头额外有排行榜入口 banner）。
- */
 @Composable
 private fun NovelFeedTab(
-    kind: NovelFeedTabKind,
+    isRecommend: Boolean,
+    current: Boolean,
     scrollToTopKey: Int = 0,
     onOpenNovelRanking: () -> Unit = {},
     onOpenNovel: (Long) -> Unit,
@@ -259,18 +253,11 @@ private fun NovelFeedTab(
     onToggleFavorite: (Long, Boolean) -> Unit,
     viewModel: NovelFeedViewModel,
 ) {
-    val paged = when (kind) {
-        NovelFeedTabKind.RECOMMEND -> viewModel.feed
-        NovelFeedTabKind.FOLLOW -> viewModel.follow
-    }
-    val refreshingState = when (kind) {
-        NovelFeedTabKind.RECOMMEND -> viewModel.isRefreshing
-        NovelFeedTabKind.FOLLOW -> viewModel.isFollowRefreshing
-    }
+    val paged = if (isRecommend) viewModel.feed else viewModel.follow
+    val refreshingState = if (isRecommend) viewModel.isRefreshing else viewModel.isFollowRefreshing
     val pagedState = paged.collectAsPagedUiState()
     val isRefreshing by refreshingState.collectAsStateWithLifecycle()
     val defaultLanguage by viewModel.novelDefaultLanguage.collectAsStateWithLifecycle()
-    val isRecommend = kind == NovelFeedTabKind.RECOMMEND
     val activeFilter: ((com.pixiv.api.model.Novel) -> Boolean)? =
         if (isRecommend && defaultLanguage != NovelLanguageFilter.ALL) {
             { novel -> novel.matchesLanguageFilter(defaultLanguage) }
@@ -293,7 +280,7 @@ private fun NovelFeedTab(
         items = pagedState.items,
         isLoading = pagedState.isLoading,
         isLoadingMore = pagedState.isLoadingMore,
-        hasMore = pagedState.hasMore,
+        hasMore = current && pagedState.hasMore,
         error = pagedState.error,
         emptyText = stringResource(if (isRecommend) R.string.novel_feed_empty else R.string.novel_follow_empty),
         isRefreshing = isRefreshing,
@@ -315,6 +302,7 @@ private fun NovelFeedTab(
 
 @Composable
 private fun NovelWatchlistTab(
+    current: Boolean,
     scrollToTopKey: Int = 0,
     onOpenSeries: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
@@ -325,7 +313,7 @@ private fun NovelWatchlistTab(
     val page = viewModel.watchlist.collectAsPagedUiState()
     val overrides by viewModel.watchStates.collectAsStateWithLifecycle()
     NovelWatchlistFeed(
-        page = page.copy(items = page.items.filter { overrides[it.id]?.isOn != false }),
+        page = page.copy(items = page.items.filter { overrides[it.id]?.isOn != false }, hasMore = current && page.hasMore),
         key = { it.id },
         data = { it.toSeriesCardData(infos[it.id], stringResource(R.string.novel_watchlist_masked)) },
         formatCharacters = { formatCountForNovel(it) },

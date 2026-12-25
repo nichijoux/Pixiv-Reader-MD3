@@ -4,6 +4,7 @@ import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.UserPreview
+import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.data.SeriesDetailLoader
 import com.pixiv.reader.core.data.toDetailInfo
@@ -13,6 +14,8 @@ import com.pixiv.reader.core.network.feed.HomeFeed
 import com.pixiv.reader.core.network.feed.artworkPage
 import com.pixiv.reader.core.network.feed.homePage
 import com.pixiv.reader.core.network.feed.homeTags
+import com.pixiv.reader.core.network.feed.novelPage
+import com.pixiv.reader.core.network.feed.watchPage
 import com.pixiv.reader.core.network.model.toInboxItem
 import com.pixiv.reader.core.network.novel.findNovelMarkerPage
 import com.pixiv.reader.core.network.search.fetchIllustPage
@@ -105,9 +108,9 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
         val sort = q.sort.ifBlank { null }
         return when (q.feed) {
             Feed.HOME, Feed.MANGA -> api.artworkPage(q.artworkType, next).images()
-            Feed.NOVELS -> (next?.let { api.getNextNovels(it) } ?: api.getRecommendedNovels()).books()
+            Feed.NOVELS -> api.novelPage(NovelChannel.RECOMMEND, next).books()
             Feed.FOLLOWING -> api.homePage(HomeFeed.FOLLOW, next).images()
-            Feed.NOVEL_FOLLOWING -> (next?.let { api.getNextNovels(it) } ?: api.getFollowingNovels("all")).books()
+            Feed.NOVEL_FOLLOWING -> api.novelPage(NovelChannel.FOLLOW, next, includePrivate = q.target.isEmpty()).books()
             Feed.FOLLOWING_USERS -> (next?.let { api.getNextUsers(it) } ?: api.getFollowingUsers(uid, restrict)).people()
             Feed.BOOKMARK_USERS -> (next?.let { api.getNextUsers(it) } ?: api.getIllustBookmarkUsers(q.id)).people()
             Feed.RELATED_USERS -> (next?.let { api.getNextUsers(it) } ?: api.getRelatedUsers(uid)).people()
@@ -165,8 +168,7 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
             }
             Feed.WATCH_NOVELS, Feed.WATCH_MANGA -> {
                 val novels = q.feed == Feed.WATCH_NOVELS
-                val result = next?.let { api.getNextWatchlist(it) }
-                    ?: if (novels) api.getWatchlistNovel() else api.getWatchlistManga()
+                val result = api.watchPage(novels, next)
                 result.page {
                     if (it.isMasked) null else Work(it.id, Kind.SERIES, it.title.orEmpty(), it.user.creator(),
                         date = it.last_published_content_datetime.orEmpty(), link = it.url,

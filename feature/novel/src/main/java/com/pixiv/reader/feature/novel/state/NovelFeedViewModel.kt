@@ -4,7 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.WatchlistSeries
 import com.pixiv.reader.core.common.config.FeedFilter
-import com.pixiv.reader.core.common.config.NovelDefaultTab
+import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
@@ -34,7 +34,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** 冷启动先恢复推荐流快照再联网替换：秒开，且弱网/离线时快照内容仍保留。 */
 @HiltViewModel
 class NovelFeedViewModel @Inject constructor(
     private val feeds: FeedRepository,
@@ -44,11 +43,13 @@ class NovelFeedViewModel @Inject constructor(
     private val novels: NovelRepository,
 ) : MessageViewModel() {
 
-    private val fetchFeedPage = feeds::recommendedNovels
     private val fetchNextFeedPage = feeds::nextNovels
 
     private var rules: FeedFilter? = null
+    private var followRules: FeedFilter? = null
+    private var selected: NovelChannel? = null
     private var initialFeed: Job? = null
+    private var restored = false
     val feed = PagedState<Novel>(accepts = { rules?.accepts(it) == true }, keySelector = Novel::id)
     val recentReading = novels.recentReading()
         .combine(userPreferences.blockedTargets) { entries, blocked ->
@@ -56,17 +57,12 @@ class NovelFeedViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 数据驻留 VM，切回 Tab 不重复请求。 */
-    val follow = PagedState<Novel>(keySelector = { it.id })
-
-    private var followInitialized = false
+    val follow = PagedState<Novel>(accepts = { followRules?.accepts(it) == true }, keySelector = Novel::id)
 
     val watchStates = favoriteActions.novelWatchlist
     val watchlist = PagedState<WatchlistSeries>(keySelector = { it.id })
 
     private val pendingFavorites = mutableSetOf<Long>()
-
-    private var watchlistInitialized = false
 
     private val _watchlistInfos = MutableStateFlow<Map<Long, SeriesDetailInfo>>(emptyMap())
     val watchlistInfos: StateFlow<Map<Long, SeriesDetailInfo>> = _watchlistInfos.asStateFlow()
@@ -87,31 +83,51 @@ class NovelFeedViewModel @Inject constructor(
         viewModelScope.launch {
             userPreferences.feedFilter.collect { filter ->
                 initialFeed?.cancel()
-                rules = filter
+                rules = NovelChannel.RECOMMEND.filter(filter)
+                restored = false
                 feed.reset()
-                initialFeed = launch {
-                    val snapshot = try {
-                        feeds.restoreNovels(filter)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
-                    ensureActive()
-                    snapshot?.let { (items, nextUrl) -> feed.restoreSnapshot(items, nextUrl, fetchNextFeedPage) }
-                    loadFeedInitial(filter)
+                val next = NovelChannel.FOLLOW.filter(filter)
+                if (next != followRules) {
+                    followRules = next
+                    follow.reset()
+                    if (selected == NovelChannel.FOLLOW) refreshFollow()
                 }
+                if (selected == NovelChannel.RECOMMEND) refresh()
             }
         }
     }
 
+    fun select(channel: NovelChannel) {
+        selected = channel
+        when (channel) {
+            NovelChannel.RECOMMEND -> if (feed.needsInitialLoad()) refresh()
+            NovelChannel.FOLLOW -> if (follow.needsInitialLoad()) refreshFollow()
+            NovelChannel.WATCHLIST -> if (watchlist.needsInitialLoad()) refreshWatchlist()
+        }
+    }
+
     fun refresh() {
-        initialFeed?.cancel()
-        viewModelScope.launch { rules?.let { loadFeedInitial(it) } }
+        val filter = rules ?: return
+        if (initialFeed?.isActive == true) return
+        initialFeed = viewModelScope.launch {
+            if (!restored) {
+                val snapshot = try {
+                    feeds.restoreNovels(filter)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                ensureActive()
+                snapshot?.let { (items, nextUrl) -> feed.restoreSnapshot(items, nextUrl, fetchNextFeedPage) }
+                restored = true
+            }
+            loadFeedInitial(filter)
+        }
     }
 
     private suspend fun loadFeedInitial(filter: FeedFilter) =
-        feed.refreshPreserving(fetchFeedPage, fetchNextFeedPage) { items, next ->
+        feed.refreshPreserving({ feeds.novels(NovelChannel.RECOMMEND) }, fetchNextFeedPage) { items, next ->
             feeds.saveNovels(filter, items, next)
         }
 
@@ -132,29 +148,19 @@ class NovelFeedViewModel @Inject constructor(
     }
 
     fun pullRefresh() = runRefreshing(_isRefreshing) {
-        initialFeed?.cancel()
+        if (initialFeed?.isActive == true || !feed.needsInitialLoad(refresh = true)) return@runRefreshing
         loadFeedInitial(rules ?: return@runRefreshing).onFailure {
             sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
         }
     }
 
-    private suspend fun loadFollowPage(reset: Boolean) {
-        if (reset) follow.reset()
-        follow.loadInitial(
-            fetch = { feeds.followingNovels("public") },
-            fetchNext = fetchNextFeedPage,
-        )
-    }
-
-    fun ensureFollowLoaded() {
-        if (followInitialized) return
-        followInitialized = true
-        viewModelScope.launch { loadFollowPage(reset = false) }
-    }
-
     fun refreshFollow() {
-        followInitialized = true
-        viewModelScope.launch { loadFollowPage(reset = true) }
+        val filter = followRules ?: return
+        viewModelScope.launch {
+            if (filter === followRules && follow.needsInitialLoad()) {
+                follow.loadInitial({ feeds.novels(NovelChannel.FOLLOW) }, fetchNextFeedPage)
+            }
+        }
     }
 
     fun loadMoreFollow() {
@@ -162,35 +168,25 @@ class NovelFeedViewModel @Inject constructor(
     }
 
     fun pullRefreshFollow() = runRefreshing(_isFollowRefreshing) {
+        if (followRules == null || !follow.needsInitialLoad(refresh = true)) return@runRefreshing
         follow.refreshPreserving(
-            fetch = { feeds.followingNovels("public") },
+            fetch = { feeds.novels(NovelChannel.FOLLOW) },
             fetchNext = fetchNextFeedPage,
         ).onFailure {
             sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
         }
     }
 
-    private suspend fun loadWatchlistPage(reset: Boolean) {
-        if (reset) watchlist.reset()
-        watchlist.loadInitial(
-            fetch = feeds::novelWatchlist,
-            fetchNext = feeds::nextWatchlist,
-        )
-        loadWatchlistInfos()
-    }
-
-    fun ensureWatchlistLoaded() {
-        if (watchlistInitialized) return
-        watchlistInitialized = true
-        viewModelScope.launch { loadWatchlistPage(reset = false) }
-    }
-
     fun refreshWatchlist() {
-        watchlistInitialized = true
-        viewModelScope.launch { loadWatchlistPage(reset = true) }
+        viewModelScope.launch {
+            if (!watchlist.needsInitialLoad()) return@launch
+            watchlist.loadInitial(feeds::novelWatchlist, feeds::nextWatchlist)
+            loadWatchlistInfos()
+        }
     }
 
     fun pullRefreshWatchlist() = runRefreshing(_isWatchlistRefreshing) {
+        if (!watchlist.needsInitialLoad(refresh = true)) return@runRefreshing
         watchlist.refreshPreserving(
             fetch = feeds::novelWatchlist,
             fetchNext = feeds::nextWatchlist,
@@ -215,7 +211,7 @@ class NovelFeedViewModel @Inject constructor(
     }
 
     /** 取真实落盘值而非 stateIn 占位（首帧定位用）。 */
-    suspend fun loadDefaultTab(): NovelDefaultTab = userPreferences.novelDefaultTab.first()
+    suspend fun loadDefaultTab() = NovelChannel.initial(userPreferences.novelDefaultTab.first().value)
 
     /** 移除单条继续阅读记录；仅在线系列按 seriesId 清理，本地按格式与分册单独处理。 */
     fun removeContinueReading(entry: ReadingProgressEntity) {

@@ -7,6 +7,7 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.config.FollowSortMode
+import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.ui.state.PagedState
@@ -88,7 +89,7 @@ class FollowViewModel @Inject constructor(
         feeds::nextIllusts
 
     private val fetchFollowNovel: suspend () -> Pageable<Novel> =
-        { feeds.followingNovels("all") }
+        { feeds.novels(NovelChannel.FOLLOW, includePrivate = true) }
 
     private val fetchFollowNovelNext: suspend (String) -> Pageable<Novel> =
         feeds::nextNovels

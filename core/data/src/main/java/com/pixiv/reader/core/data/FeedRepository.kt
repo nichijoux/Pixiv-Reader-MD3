@@ -8,11 +8,14 @@ import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.MangaContentType
+import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.config.matchesNovel
 import com.pixiv.reader.core.network.feed.FeedSnapshotStore
 import com.pixiv.reader.core.network.feed.artworkPage
 import com.pixiv.reader.core.network.feed.homePage
 import com.pixiv.reader.core.network.feed.homeTags
+import com.pixiv.reader.core.network.feed.novelPage
+import com.pixiv.reader.core.network.feed.watchPage
 import com.pixiv.reader.core.network.session.PixivRepository
 import javax.inject.Inject
 
@@ -76,14 +79,14 @@ class FeedRepository internal constructor(
         snapshots.save(FeedSnapshotStore.KEY_NOVEL_FEED, visible, novelType, nextUrl, rules)
     }
 
-    suspend fun recommendedNovels(): Pageable<Novel> = api().getRecommendedNovels()
+    suspend fun novels(channel: NovelChannel, includePrivate: Boolean = false) =
+        api().novelPage(channel, includePrivate = includePrivate)
     suspend fun artwork(type: MangaContentType, cursor: String? = null) = api().artworkPage(type, cursor)
 
-    suspend fun followingNovels(restrict: String): Pageable<Novel> = api().getFollowingNovels(restrict)
     override suspend fun nextIllusts(url: String): Pageable<Illust> = api().getNextIllusts(url)
     suspend fun nextNovels(url: String): Pageable<Novel> = api().getNextNovels(url)
 
-    suspend fun novelWatchlist() = api().getWatchlistNovel()
-    suspend fun mangaWatchlist() = api().getWatchlistManga()
+    suspend fun novelWatchlist() = api().watchPage(novels = true)
+    suspend fun mangaWatchlist() = api().watchPage(novels = false)
     suspend fun nextWatchlist(url: String) = api().getNextWatchlist(url)
 }

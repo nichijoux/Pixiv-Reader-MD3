@@ -3,6 +3,7 @@ package com.pixiv.reader.core.network.feed
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.common.config.MangaContentType
+import com.pixiv.reader.core.common.config.NovelChannel
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -27,6 +28,23 @@ class ChannelApiTest {
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body(replies.removeFirst().toResponseBody("application/json".toMediaType())).build()
         }.build()).build().create(AppApi::class.java)
+
+    @Test fun novelTabAndCombinedFollowKeepTheirVisibilityAndDifferentPageTypes() = runBlocking {
+        replies += """{"novels":[{"id":11}]}"""
+        replies += """{"novels":[{"id":12}]}"""
+        replies += """{"novels":[{"id":13}]}"""
+        replies += """{"series":[{"id":14}]}"""
+        assertEquals(11L, api.novelPage(NovelChannel.RECOMMEND).items.single().id)
+        assertEquals(12L, api.novelPage(NovelChannel.FOLLOW).items.single().id)
+        assertEquals(13L, api.novelPage(NovelChannel.FOLLOW, includePrivate = true).items.single().id)
+        assertEquals(14L, api.watchPage(true).items.single().id)
+        assertEquals("/v1/novel/recommended", requests[0].encodedPath)
+        assertEquals("public", requests[1].queryParameter("restrict"))
+        assertEquals("all", requests[2].queryParameter("restrict"))
+        assertEquals("/v1/watchlist/novel", requests[3].encodedPath)
+        assertEquals(true, runCatching { api.novelPage(NovelChannel.WATCHLIST) }.isFailure)
+        assertEquals(4, requests.size)
+    }
 
     @Test fun artworkChannelsUseTheirOwnEndpointAndCursor() = runBlocking {
         val animated = "https://app-api.pixiv.net/v1/search/illust?offset=1&content_type=ugoira"

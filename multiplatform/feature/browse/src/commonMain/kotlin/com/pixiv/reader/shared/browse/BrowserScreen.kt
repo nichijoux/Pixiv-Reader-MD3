@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.model.shouldLoadFeed
+import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.ui.component.layout.FeedPager
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
@@ -96,7 +97,7 @@ fun BrowserScreen(
         NotificationScreen(state)
         return
     }
-    if (state.query.feed == Feed.WATCH_NOVELS || state.query.feed == Feed.WATCH_MANGA) {
+    if (rootTab != "novel_tab" && (state.query.feed == Feed.WATCH_NOVELS || state.query.feed == Feed.WATCH_MANGA)) {
         WatchlistScreen(state)
         return
     }
@@ -141,7 +142,7 @@ fun BrowserScreen(
         leading = { if (follow) FollowUsers(state) },
         topBar = {
             if (home) HomeTopBar(
-                activePage = homeFeeds.indexOf(q.feed).coerceAtLeast(0),
+                activePage = homeFeeds.indexOf(q).coerceAtLeast(0),
                 onOpenNotifications = { openList(Feed.NOTIFICATIONS) },
             ) {
                 HomeSearchBar({ openList(Feed.SEARCH) }, Modifier.fillMaxWidth())
@@ -242,19 +243,25 @@ fun BrowserScreen(
     )
 }
 
-private val homeFeeds = listOf(Feed.HOME, Feed.FOLLOWING)
-private val novelFeeds = listOf(Feed.NOVELS, Feed.NOVEL_FOLLOWING, Feed.WATCH_NOVELS)
+private val homeFeeds = listOf(Query(Feed.HOME), Query(Feed.FOLLOWING))
+private val novelFeeds = NovelChannel.entries.map {
+    when (it) {
+        NovelChannel.RECOMMEND -> Query(Feed.NOVELS)
+        NovelChannel.FOLLOW -> Query(Feed.NOVEL_FOLLOWING, target = "public")
+        NovelChannel.WATCHLIST -> Query(Feed.WATCH_NOVELS)
+    }
+}
 
 @Composable
 private fun ColumnScope.RootPager(state: BrowseState, novel: Boolean, onOpen: (Work) -> Unit) {
     val app = LocalApp.current
     val pages = if (novel) novelFeeds else homeFeeds
-    val initial = if (novel && !state.novelTabApplied) app.library.preferences.value.novelDefaultTab
-        else pages.indexOf(state.query.feed).coerceAtLeast(0)
+    val initial = if (novel && !state.novelTabApplied) NovelChannel.initial(app.library.preferences.value.novelDefaultTab).ordinal
+        else pages.indexOf(state.query).coerceAtLeast(0)
     val pager = rememberPagerState(initialPage = initial.coerceIn(pages.indices)) { pages.size }
     SideEffect { if (novel) state.novelTabApplied = true }
     LaunchedEffect(pager.currentPage) {
-        state.choose(Query(pages[pager.currentPage]))
+        state.choose(pages[pager.currentPage])
     }
     FeedPager(pager, header = { select ->
         if (novel) {
@@ -271,9 +278,9 @@ private fun ColumnScope.RootPager(state: BrowseState, novel: Boolean, onOpen: (W
             )
         }
     }) { page, current ->
-        val query = Query(pages[page])
+        val query = pages[page]
         if (query.feed == Feed.WATCH_NOVELS) {
-            WatchlistContent(state, query, true)
+            WatchlistContent(state, query, true, current)
             return@FeedPager
         }
         val empty = when (query.feed) {

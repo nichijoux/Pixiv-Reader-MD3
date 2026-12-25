@@ -49,10 +49,10 @@ internal fun WatchlistScreen(state: BrowseState) {
 }
 
 @Composable
-internal fun WatchlistContent(state: BrowseState, query: Query, inNovelTab: Boolean) {
+internal fun WatchlistContent(state: BrowseState, query: Query, inNovelTab: Boolean, current: Boolean = true) {
     val app = LocalApp.current
     val manga = query.feed == Feed.WATCH_MANGA
-    val page = catalogPage(query, state.results(query))
+    val page = catalogPage(query, state.results(query), current)
     val notices = LocalNotificationHostState.current
     val removed = stringResource(Res.string.core_msg_watching_removed)
     val undo = stringResource(Res.string.action_undo)

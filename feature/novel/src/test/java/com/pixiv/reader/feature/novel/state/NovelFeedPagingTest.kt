@@ -1,6 +1,9 @@
 package com.pixiv.reader.feature.novel.state
 
 import com.pixiv.api.Pageable
+import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.config.NovelChannel
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.ui.state.PagedState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -14,6 +17,15 @@ private data class NovelTestPage<T>(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NovelFeedPagingTest {
+    @Test fun savedTabAndLanguageOnlyChangeTheIntendedPage() {
+        assertEquals(NovelChannel.FOLLOW, NovelChannel.initial(1))
+        assertEquals(NovelChannel.RECOMMEND, NovelChannel.initial(2))
+        val rules = FeedFilter(mutedTags = setOf("sky"), blockedUsers = setOf(6), blockedWorks = setOf("novel:7"))
+        val changed = rules.copy(language = NovelLanguageFilter.JAPANESE)
+        assertEquals(changed, NovelChannel.RECOMMEND.filter(changed))
+        assertEquals(rules, NovelChannel.FOLLOW.filter(changed))
+        assertEquals(rules, NovelChannel.WATCHLIST.filter(changed))
+    }
 
     @Test
     fun `首载与刷新走同一首页加载路径并替换旧分页`() = runTest {

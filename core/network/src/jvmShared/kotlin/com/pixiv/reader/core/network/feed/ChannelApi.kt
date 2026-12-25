@@ -2,9 +2,11 @@ package com.pixiv.reader.core.network.feed
 
 import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
+import com.pixiv.api.model.Novel
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.common.config.MangaContentType
+import com.pixiv.reader.core.common.config.NovelChannel
 
 enum class HomeFeed { RECOMMEND, FOLLOW }
 
@@ -20,6 +22,21 @@ suspend fun AppApi.artworkPage(type: MangaContentType, cursor: String? = null): 
     // 没有独立动图推荐接口，保留带内容类型的最新搜索。
     type == MangaContentType.UGOIRA -> searchIllusts(word = "動画", sort = "date_desc", contentType = "ugoira")
     else -> homePage(HomeFeed.RECOMMEND)
+}
+
+suspend fun AppApi.novelPage(
+    channel: NovelChannel, cursor: String? = null, includePrivate: Boolean = false,
+): Pageable<Novel> {
+    require(channel != NovelChannel.WATCHLIST)
+    if (cursor != null) return getNextNovels(cursor)
+    return if (channel == NovelChannel.RECOMMEND) getRecommendedNovels()
+    else getFollowingNovels(if (includePrivate) "all" else "public")
+}
+
+suspend fun AppApi.watchPage(novels: Boolean, cursor: String? = null) = when {
+    cursor != null -> getNextWatchlist(cursor)
+    novels -> getWatchlistNovel()
+    else -> getWatchlistManga()
 }
 
 // 热词只展示名称，旧快照与在线响应都不能借标签携带未过滤的插画。

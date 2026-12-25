@@ -2,6 +2,7 @@ package com.pixiv.reader.shared
 
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.matchesNovel
 import com.pixiv.reader.core.common.model.PageWindow
@@ -21,9 +22,16 @@ fun Preferences.feedFilter(query: Query) = FeedFilter(
     content = ContentFilterConfig(hideAdult, hideAi),
     mutedTags = mutedTags.mapTo(mutableSetOf()) { it.trim().lowercase() },
     blockedUsers = blockedUsers.toSet(),
-    language = if (query.feed == Feed.NOVELS) NovelLanguageFilter.from(novelDefaultLanguage) else NovelLanguageFilter.ALL,
+    language = NovelLanguageFilter.from(novelDefaultLanguage),
     blockedWorks = blockedWorks,
-)
+).let { rules ->
+    when (query.feed) {
+        Feed.NOVELS -> NovelChannel.RECOMMEND.filter(rules)
+        Feed.NOVEL_FOLLOWING -> NovelChannel.FOLLOW.filter(rules)
+        Feed.WATCH_NOVELS -> NovelChannel.WATCHLIST.filter(rules)
+        else -> rules.withoutNovelLanguage()
+    }
+}
 
 fun FeedFilter.accepts(query: Query, work: Work): Boolean =
     accepts(work.adult, work.ai, work.muted, work.creator.id, work.tags) { it } &&
