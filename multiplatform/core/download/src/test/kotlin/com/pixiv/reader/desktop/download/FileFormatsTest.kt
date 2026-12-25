@@ -5,6 +5,7 @@ import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.parser.EpubNovelParser
 import com.pixiv.reader.core.novel.parser.MarkdownNovelParser
 import com.pixiv.reader.shared.*
+import com.pixiv.reader.testing.ExportSamples
 import kotlinx.coroutines.runBlocking
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.text.PDFTextStripper
@@ -28,6 +29,26 @@ class FileFormatsTest {
         override suspend fun read(url: String, maxBytes: Int): ByteArray = error("Unexpected network")
         override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) =
             error("Unexpected network")
+    }
+
+    @Test fun sharedSeriesPreservesTextAndMissingImageSlot() = runBlocking {
+        with(ExportSamples) {
+            val works = chapters.mapIndexed { index, (title, document) ->
+                Work(index + 1L, Kind.NOVEL, title, Creator(1, author), caption = caption) to document
+            }
+            val images = object : MediaSource by media {
+                override suspend fun read(url: String, maxBytes: Int): ByteArray =
+                    if (url == imageUrl) png else throw java.io.IOException("missing")
+            }
+            suspend fun export(format: String): ByteArray {
+                val file = folder.newFile("sample.$format")
+                file.outputStream().use { writeChapters(works.first().first, works, series, format, it, images) }
+                return file.readBytes()
+            }
+            assertText("海 & 空", export("txt").decodeToString(), export("md").decodeToString())
+            assertDocx(export("docx"), "image2.png")
+            assertEpub(export("epub"))
+        }
     }
 
     @Test fun documentRoundTrip() = runBlocking {

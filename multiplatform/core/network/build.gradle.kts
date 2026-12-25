@@ -19,6 +19,8 @@ kotlin {
     sourceSets.test {
         kotlin.srcDir(parserTests)
         kotlin.srcDir(rootProject.file("../core/network/src/jvmSharedTest/kotlin"))
+        kotlin.srcDir(rootProject.file("checks/fixtures/reading"))
+        kotlin.srcDir(rootProject.file("checks/fixtures/network"))
     }
     sourceSets.main {
         kotlin.srcDir(desktopLinks)

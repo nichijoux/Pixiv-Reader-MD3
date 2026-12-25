@@ -2,9 +2,12 @@ plugins {
     id("pixiv.android.feature")
 }
 
-android {
+extensions.configure<com.android.build.api.dsl.LibraryExtension> {
     namespace = "com.pixiv.reader.feature.reader"
     defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    for (name in listOf("test", "androidTest")) {
+        sourceSets[name].kotlin.directories.add(rootProject.file("multiplatform/checks/fixtures/reading").path)
+    }
 }
 
 dependencies {
@@ -18,6 +21,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.androidx.core.ktx)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

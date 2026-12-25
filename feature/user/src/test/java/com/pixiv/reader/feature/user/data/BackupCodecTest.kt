@@ -95,11 +95,12 @@ class BackupCodecTest {
 
     @Test
     fun credentialsFromOlderPreferencesAreNeverReexported() {
-        val old = BackupCodec.decode("""{"schemaVersion":1,"preferences":{
-            "saucenaoApiKey":"fake-secret","proxyHost":"fake-server","outputFolder":"fake-path",
-            "refreshToken":"fake-token","cookie":"fake-cookie"}}""")
+        val old = BackupCodec.decode(fixture("credentials"))
         assertEquals("fake-secret", old.preferences?.saucenaoApiKey)
-        assertFalse(BackupCodec.encode(old).contains("fake-"))
+        val exported = BackupCodec.encode(old)
+        assertFalse(exported.contains("fake-"))
+        assertFalse(exported.contains("saucenaoApiKey"))
+        assertEquals("ja", BackupCodec.decode(exported).preferences?.appLanguage)
     }
 
     @Test

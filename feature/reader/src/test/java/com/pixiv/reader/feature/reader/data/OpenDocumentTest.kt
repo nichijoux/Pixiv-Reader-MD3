@@ -1,6 +1,7 @@
 package com.pixiv.reader.feature.reader.data
 
 import com.pixiv.reader.core.database.entity.ExportFormat
+import com.pixiv.reader.testing.DocumentSamples
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.nio.charset.CharacterCodingException
@@ -12,6 +13,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpenDocumentTest {
+    @Test fun sharedTextBytesUseStrictDecoding() {
+        with(DocumentSamples) {
+            for (bytes in listOf(utf8, bom, gb18030)) assertEquals(text, decodeDocumentText(bytes))
+            assertThrows(CharacterCodingException::class.java) { decodeDocumentText(truncated) }
+        }
+    }
+
     @Test fun decodesUtf8AndGb18030ButRejectsTruncatedInput() {
         val text = "章节𠀀"
         assertEquals(text, decodeDocumentText(("\uFEFF" + text).encodeToByteArray()))

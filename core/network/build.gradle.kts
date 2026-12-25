@@ -5,9 +5,11 @@ plugins {
 
 extensions.configure<com.android.build.api.dsl.LibraryExtension> {
     namespace = "com.pixiv.reader.core.network"
+    defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildFeatures { buildConfig = true }
     sourceSets["main"].kotlin.directories.add("src/jvmShared/kotlin")
     sourceSets["test"].kotlin.directories.add("src/jvmSharedTest/kotlin")
+    sourceSets["androidTest"].kotlin.directories.add(rootProject.file("multiplatform/checks/fixtures/network").path)
 }
 
 dependencies {
@@ -24,4 +26,5 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.retrofit)
     testImplementation(libs.okhttp)
+    androidTestImplementation(libs.androidx.test.runner)
 }

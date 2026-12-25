@@ -20,6 +20,8 @@ import com.pixiv.reader.shared.Preferences
 import com.pixiv.reader.shared.SignInFailure
 import com.pixiv.reader.shared.SignInProblem
 import com.pixiv.reader.shared.Work
+import com.pixiv.reader.testing.ConnectionSamples
+import com.pixiv.reader.testing.DocumentSamples
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -62,6 +64,26 @@ class DesktopNetworkTest {
     private fun account(id: Long) = AccountResponse(
         user = User(id, name = "test-$id"), access_token = "sample", refresh_token = "rotating",
     )
+
+    @Test fun localTextBaselineRecordsLossyDecodingBeforeMigration() = runBlocking {
+        val network = DesktopNetwork(AccountStore(null, folder.root.resolve("invalid").toPath())) {}
+        network.connection.value.use {
+            for (extension in listOf("txt", "md")) {
+                val file = folder.newFile("sample.$extension")
+                suspend fun read(bytes: ByteArray): String {
+                    file.writeBytes(bytes)
+                    return network.sources.books.read(0, file.absolutePath, 0).document.fullText
+                }
+                with(DocumentSamples) {
+                    assertEquals(text, read(utf8))
+                    assertEquals(text, read(bom))
+                    // 6d5dcd37 的失败样例，迁移解码器时应改为原文和明确失败。
+                    assertEquals(12, read(gb18030).count { it == '\uFFFD' })
+                    assertEquals("A\uFFFD", read(truncated))
+                }
+            }
+        }
+    }
 
     @Test fun desktopLinksKeepReaderDownloadsAndLoginSeparate() {
         assertEquals(com.pixiv.reader.shared.Destination.Reader(42), resolvePixivLink("pixiv://reader/42"))
@@ -316,9 +338,18 @@ class DesktopNetworkTest {
             val post = async { runCatching { catalog.post(work, "fixture", null) } }
             val bookmark = async { runCatching { catalog.bookmark(work, true) } }
             withContext(kotlinx.coroutines.Dispatchers.IO) { assertTrue(started.await(5, TimeUnit.SECONDS)) }
-            val prefs = Preferences(proxyHost = "localhost", proxyPort = 8080, mirror = "one.example.org")
-            network.applyNetwork(prefs)
-            network.applyNetwork(prefs.copy(socks = true, mirror = "two.example.org"))
+            for (settings in listOf(ConnectionSamples.http, ConnectionSamples.socks)) {
+                network.applyNetwork(Preferences(
+                    proxyHost = settings.proxyHost, proxyPort = settings.proxyPort.toInt(),
+                    mirror = settings.imageHost, socks = settings.proxyMode == "socks",
+                ))
+                assertEquals(settings.build(), sources.connection.network)
+            }
+            val active = sources.connection
+            assertThrows(IllegalArgumentException::class.java) {
+                network.applyNetwork(Preferences(proxyHost = "localhost", proxyPort = 65536))
+            }
+            assertSame(active, sources.connection)
             release.countDown()
             assertTrue(read.await().isFailure)
             series.await()

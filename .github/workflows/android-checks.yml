@@ -79,7 +79,7 @@ jobs:
             test "$(adb shell getconf PAGE_SIZE)" = 16384
             adb shell setprop bionic.linker.16kb.app_compat.enabled false
             adb shell setprop pm.16kb.app_compat.disabled true
-            bash gradlew :core:database:connectedDebugAndroidTest :feature:reader:connectedDebugAndroidTest --no-parallel --console=plain
+            bash gradlew :core:database:connectedDebugAndroidTest :core:network:connectedDebugAndroidTest :feature:reader:connectedDebugAndroidTest --no-parallel --console=plain
             bash gradlew :app:connectedDebugAndroidTest :feature:discover:connectedDebugAndroidTest :feature:user:connectedDebugAndroidTest --no-parallel --console=plain
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -87,6 +87,7 @@ jobs:
           name: migration-reports
           path: |
             core/database/build/reports/androidTests/
+            core/network/build/reports/androidTests/
             feature/reader/build/reports/androidTests/
             app/build/reports/androidTests/
             feature/discover/build/reports/androidTests/

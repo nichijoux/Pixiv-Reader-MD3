@@ -4,8 +4,9 @@ plugins {
     id("pixiv.android.feature")
 }
 
-android {
+extensions.configure<com.android.build.api.dsl.LibraryExtension> {
     namespace = "com.pixiv.reader.feature.novel"
+    sourceSets["test"].kotlin.directories.add(rootProject.file("multiplatform/checks/fixtures/export").path)
     // pdfbox 内部会调 android.util.Log（JVM 单测 stub 默认抛异常），放行返回默认值
     testOptions {
         unitTests.isReturnDefaultValues = true

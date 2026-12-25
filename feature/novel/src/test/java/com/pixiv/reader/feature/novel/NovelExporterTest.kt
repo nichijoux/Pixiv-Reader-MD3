@@ -1,6 +1,7 @@
 package com.pixiv.reader.feature.novel
 
 import com.pixiv.api.model.Novel
+import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.format.renderNovelFileName
 import com.pixiv.reader.core.common.format.sanitizeFileName
@@ -20,6 +21,7 @@ import com.pixiv.reader.feature.novel.data.imageDimensions
 import com.pixiv.reader.feature.novel.data.mimeFromUrl
 import com.pixiv.reader.feature.novel.data.writeEntry
 import com.pixiv.reader.feature.novel.data.writeEpub
+import com.pixiv.reader.testing.ExportSamples
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipInputStream
@@ -29,6 +31,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NovelExporterTest {
+
+    @Test fun sharedSeriesPreservesTextAndMissingImageSlot() = with(ExportSamples) {
+        val works = chapters.mapIndexed { index, (title, document) ->
+            Novel(index + 1L, title, "<b>A &lt; B</b>", user = User(1, name = author)) to document
+        }
+        val image = ExportImage("image1.png", png, "image/png", 1, 1)
+        val images = listOf(null, image)
+        assertText("第一卷 潮", buildTxt(works, series), buildMarkdown(works, series, images))
+        assertDocx(buildDocx(works, series, images), "image1.png")
+        val css = requireNotNull(NovelExporterTest::class.java.getResource("/epub/Main.css")).readText()
+        assertEpub(buildEpub(works, series, listOf(image.copy(ref = "img_0_1.png")), css))
+    }
 
     private fun sampleNovel(id: Long = 123L, title: String = "测试小说"): Novel =
         Novel(id = id, title = title)

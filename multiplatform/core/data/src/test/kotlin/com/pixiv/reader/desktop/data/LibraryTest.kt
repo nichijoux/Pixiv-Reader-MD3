@@ -80,6 +80,20 @@ class LibraryTest {
 
     private fun fixture(name: String) = requireNotNull(javaClass.getResource("/$name-v1.json")).readText()
 
+    @Test fun legacyCredentialsAreExcludedAfterReopening() = runBlocking {
+        library().use { it.importJson(fixture("credentials")) }
+        library().use { db ->
+            assertEquals("ja", db.preferences.value.language)
+            assertEquals("", db.preferences.value.proxyHost)
+            assertEquals("", db.preferences.value.outputFolder)
+            val exported = db.exportJson()
+            assertFalse(exported.contains("fake-"))
+            assertFalse(exported.contains("saucenaoApiKey"))
+            val prefs = JsonParser.parseString(exported).asJsonObject.getAsJsonObject("preferences")
+            assertEquals("ja", prefs["appLanguage"].asString)
+        }
+    }
+
     @Test fun androidV1RestoresBothCardFormatsAndKeepsNewerRows() = runBlocking {
         library().use { db ->
             db.importJson(fixture("android"))

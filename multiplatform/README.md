@@ -66,6 +66,8 @@ bash gradlew -p multiplatform checkModuleDependencies check :desktopApp:packageP
 
 ### 复验
 
+双端共用输入、旧版差异及回读条件见[行为基线](checks/BASELINE.md)。
+
 ```bash
 python3 -B scripts/check_multiplatform_sources.py
 python3 -B -m unittest discover -s multiplatform/checks
@@ -202,7 +204,7 @@ flowchart TB
 根工程仅为六个共享模块配置 Android 目标。原 `:app` 保留入口、版本规则、签名、Room 迁移、MMKV、多账号逻辑和 WorkManager 路径。`-PandroidTarget=true` 只用于独立跨平台工程验证，正常构建 APK 无需启用。
 
 - 在仓库根目录运行[Android 构建与测试](../README.md#构建)，包括源码检查、模块依赖、编译、Android 单测、共享模块宿主测试和 Lint。两次 Release 构建完成后，运行 `python -B scripts/check_android_compat.py --release`。该检查核对应用 ID、持久化 Worker 全名、常用搜索和翻译设置的类名、字段与枚举名，标签发布也会执行。
-- [Android 检查](../.github/workflows/android-checks.yml) 包含 16 KB 系统镜像上的数据库、阅读器、应用、发现页和个人页测试。覆盖演练和未签名 APK 校验只在手动启动时运行。升级脚本限于没有个人数据的全新 CI 模拟器。
+- [Android 检查](../.github/workflows/android-checks.yml) 包含 16 KB 系统镜像上的数据库、网络切换、阅读器、应用、发现页和个人页测试。覆盖演练和未签名 APK 校验只在手动启动时运行。升级脚本限于没有个人数据的全新 CI 模拟器。
 - 手动运行 [Desktop checks](../.github/workflows/desktop-checks.yml) 可下载桌面测试附件。推送[版本标签](../README.md#发布)时，[发布工作流](../.github/workflows/release-apk.yml) 会复用这些构建和启动检查，确认三端所有包齐全后再发布。
 - 标签构建用 `desktopVersion` 指定应用版本和便携包版本。Windows 安装器的内部版本 `windowsPackageVersion` 为 `X.Y.(Z × 300 + S)`，Alpha、Beta、RC 的 `S` 分别为 `N`、`100 + N`、`200 + N`，正式版为 `300`。DEB 内部将预发布分隔符 `-` 换为 `~`，保证同版本的预发布包排在正式版之前。Release 附件名保留标签中的版本号。
 - 涉及账号、数据或后台任务的改动，单独验证原版写入、升级读取、恢复版回读。使用测试账号数据和隔离目录，保持每份数据只有一个写入入口。
