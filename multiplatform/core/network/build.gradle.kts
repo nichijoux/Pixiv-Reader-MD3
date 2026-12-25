@@ -1,35 +1,14 @@
 plugins { alias(libs.plugins.kotlin.jvm) }
 
-val desktopLinks = tasks.register<Sync>("desktopLinks") {
-    from(rootProject.file("../core/network/src/main/java")) {
-        include(
-            "**/translate/TranslationJvm.kt",
-            "**/translate/TextTranslator.kt",
-            "**/session/NetworkSettings.kt",
-        )
-    }
-    into(layout.buildDirectory.dir("generated/links"))
-}
-val parserTests = tasks.register<Sync>("parserTests") {
-    from(rootProject.file("../core/network/src/test/java")) {
-        include(
-            "**/translate/TextTranslatorTest.kt",
-            "**/translate/TextTranslatorCancellationTest.kt",
-        )
-    }
-    into(layout.buildDirectory.dir("generated/parserTests"))
-}
 kotlin {
     jvmToolchain(21)
     sourceSets.test {
         kotlin.srcDir(rootProject.file("checks/fixtures/download"))
-        kotlin.srcDir(parserTests)
         kotlin.srcDir(rootProject.file("../core/network/src/jvmSharedTest/kotlin"))
         kotlin.srcDir(rootProject.file("checks/fixtures/reading"))
         kotlin.srcDir(rootProject.file("checks/fixtures/network"))
     }
     sourceSets.main {
-        kotlin.srcDir(desktopLinks)
         kotlin.srcDir(rootProject.file("../core/common/src/jvmShared/kotlin"))
         kotlin.srcDir(rootProject.file("../core/data/src/jvmShared/kotlin"))
         kotlin.srcDir(rootProject.file("../core/network/src/jvmShared/kotlin"))

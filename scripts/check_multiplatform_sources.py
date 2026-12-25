@@ -47,13 +47,18 @@ JVM_ROOTS = {
         "novel/NovelMarkerLookup",
         "search/SauceNaoParser",
         "search/SearchApi",
+        "session/NetworkSettings",
         "session/WebSessionToken",
+        "translate/TextTranslator",
+        "translate/TranslationJvm",
         "update/ReleaseHistory",
     ),
     ("core/network", "core/network", "test"): (
         "fanbox/FanboxParsingTest",
         "search/SauceNaoParserTest",
         "search/SearchApiTest",
+        "translate/TextTranslatorCancellationTest",
+        "translate/TextTranslatorTest",
         "update/ReleaseHistoryTest",
     ),
 }
