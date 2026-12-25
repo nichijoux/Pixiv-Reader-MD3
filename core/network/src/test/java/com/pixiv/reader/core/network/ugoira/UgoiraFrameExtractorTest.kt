@@ -97,6 +97,21 @@ class UgoiraFrameExtractorTest {
         assertNoTemporaryFrames(dir)
     }
 
+    @Test fun intactPreviousFrameCannotHideADamagedOriginalArchive() {
+        val content = "previous frame".toByteArray()
+        val zip = zip(content)
+        val dir = temporary.newFolder()
+        val frame = File(dir, NAME).apply { writeBytes(content) }
+        val bytes = zip.readBytes()
+        val offset = 30 + littleEndianShort(bytes, 26) + littleEndianShort(bytes, 28)
+        bytes[offset] = (bytes[offset].toInt() xor 1).toByte()
+        zip.writeBytes(bytes)
+        val result = runCatching { UgoiraFrameExtractor.unzip(zip, dir, listOf(GifFrame(NAME, 80))) }
+        assertTrue(result.exceptionOrNull() is IOException)
+        assertArrayEquals(content, frame.readBytes())
+        assertNoTemporaryFrames(dir)
+    }
+
     @Test
     fun `ZIP 内容 CRC 不匹配时不得发布正式帧且清理本次临时文件`() {
         val zip = zip("complete frame".toByteArray())

@@ -29,7 +29,10 @@ object UgoiraFrameExtractor {
                 val entry = entries.nextElement()
                 archive.visit(entry) {
                     val out = File(destDir, entry.name.substringAfterLast('/'))
-                    if (matchesEntry(out, entry, active)) return@visit entry.size
+                    if (matchesEntry(out, entry, active)) {
+                        // 缓存帧匹配的只是目录中的 CRC，原始 ZIP 仍可能损坏，发布前也要读完条目。
+                        return@visit source.getInputStream(entry).use { archive.copy(entry, it, null) }
+                    }
                     val temporary = File.createTempFile("frame-", ".part", destDir)
                     try {
                         source.getInputStream(entry).use { input ->
