@@ -32,6 +32,12 @@ JVM_ROOTS = {
         "model/NovelCardData",
         "parse/PixivUrlParser",
     ),
+    ("core/data", "core/network", "main"): (
+        "SeriesDetailCache",
+        "SeriesDetailLoader",
+        "UserBlockActions",
+        "UserProfileMapper",
+    ),
     ("core/network", "core/network", "main"): (
         "download/CancellableCall",
         "fanbox/FanboxBodyParser",

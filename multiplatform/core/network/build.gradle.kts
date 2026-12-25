@@ -1,14 +1,6 @@
 plugins { alias(libs.plugins.kotlin.jvm) }
 
 val desktopLinks = tasks.register<Sync>("desktopLinks") {
-    from(rootProject.file("../core/data/src/main/java")) {
-        include(
-            "**/data/UserBlockActions.kt",
-            "**/data/UserProfileMapper.kt",
-            "**/data/SeriesDetailCache.kt",
-            "**/data/SeriesDetailLoader.kt",
-        )
-    }
     from(rootProject.file("../core/network/src/main/java")) {
         include(
             "**/translate/TranslationJvm.kt",
@@ -39,6 +31,7 @@ kotlin {
     sourceSets.main {
         kotlin.srcDir(desktopLinks)
         kotlin.srcDir(rootProject.file("../core/common/src/jvmShared/kotlin"))
+        kotlin.srcDir(rootProject.file("../core/data/src/jvmShared/kotlin"))
         kotlin.srcDir(rootProject.file("../core/network/src/jvmShared/kotlin"))
     }
 }
