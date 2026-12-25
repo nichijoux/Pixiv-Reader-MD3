@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.download
 
 import androidx.work.ListenableWorker.Result
+import com.pixiv.reader.core.common.download.ownsDownload
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.session.SessionRepository
@@ -14,6 +15,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 class DownloadAccountGuard @Inject constructor(
     private val sessions: SessionRepository,
@@ -29,11 +33,12 @@ class DownloadAccountGuard @Inject constructor(
         block: suspend () -> Result,
     ): Result {
         val owner = DownloadQueue.owner(tags) ?: sessions.activeUid.value
-        return whileAccountActive(sessions.activeUid, owner, block) ?: run {
+        val generation = sessions.session.snapshot().generation
+        return whileAccountActive(sessions.activeUid, owner, {
+            ownsDownload(owner, sessions.session.loggedInUid, sessions.session.snapshot().generation == generation)
+        }, block) ?: run {
             val entry = dao.get(type, id, format, scopeKey)
-            if (entry != null && entry.activeBatchId == null &&
-                entry.status in listOf(DownloadEntryEntity.STATUS_DOWNLOADING, DownloadEntryEntity.STATUS_PENDING)
-            ) {
+            if (entry?.canCancelFromNotification() == true) {
                 dao.upsert(entry.copy(status = DownloadEntryEntity.STATUS_FAILED, updatedAt = System.currentTimeMillis()))
             }
             Result.failure()
@@ -43,12 +48,24 @@ class DownloadAccountGuard @Inject constructor(
 
 private class OwnerChanged : CancellationException()
 
+private class DownloadSession(val current: () -> Boolean) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<DownloadSession>
+}
+
+// 阻塞写盘结束后，账号观察协程可能尚未运行。发布前同步复核会话代次。
+suspend fun ensureDownloadActive() {
+    val context = currentCoroutineContext()
+    context.ensureActive()
+    if (context[DownloadSession]?.current?.invoke() == false) throw OwnerChanged()
+}
+
 internal suspend fun <T : Any> whileAccountActive(
     activeUid: StateFlow<Long>,
     owner: Long,
+    current: () -> Boolean = { ownsDownload(owner, activeUid.value) },
     block: suspend () -> T,
 ): T? {
-    if (owner <= 0L || activeUid.value != owner) return null
+    if (!current()) return null
     return try {
         coroutineScope {
             val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -57,7 +74,10 @@ internal suspend fun <T : Any> whileAccountActive(
             }
             try {
                 ensureActive()
-                block()
+                withContext(DownloadSession(current)) {
+                    ensureDownloadActive()
+                    block().also { ensureDownloadActive() }
+                }
             } finally {
                 watcher.cancel()
             }

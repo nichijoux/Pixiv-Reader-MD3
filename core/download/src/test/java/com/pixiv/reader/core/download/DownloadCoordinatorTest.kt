@@ -6,6 +6,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DownloadCoordinatorTest {
+    @Test fun retryOfAnUnknownOrOwnedTargetCannotSchedule() = runTest {
+        for (invalid in listOf(
+            entry.copy(activeBatchId = 8L), entry.copy(targetType = "unknown"),
+            entry.copy(targetId = 0), entry.copy(targetType = "ugoira", format = "TXT", scopeKey = ""),
+            entry.copy(targetType = "illust", scopeKey = "page:1", format = "", payloadJson = """{"downloadPageIndex":0}"""),
+        )) {
+            val previous = invalid.copy(status = "failed")
+            assertEquals(Submission.BUSY, submitDownload(
+                previous, claims, { false }, { previous }, { error("invalid write") }, { false }, { error("invalid retry") },
+            ))
+        }
+    }
+
     @Test fun automaticRetriesStayPendingUntilExhausted() {
         for (attempt in 0..3) {
             val failure = DownloadFailure.forAttempt(attempt)

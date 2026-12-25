@@ -9,6 +9,9 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
 import androidx.work.await
 import com.pixiv.api.auth.SessionManager
+import com.pixiv.reader.core.common.download.mayEnqueue
+import com.pixiv.reader.core.common.download.ownsDownload
+import com.pixiv.reader.core.database.entity.target
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
@@ -61,12 +64,17 @@ class DownloadCoordinator @Inject constructor(
             val manager = WorkManager.getInstance(context)
             val tag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
             require(tag in request.tags)
+            val owner = DownloadQueue.owner(request.tags) ?: return@serialized Submission.BUSY
+            if (!ownsDownload(owner, session.loggedInUid)) return@serialized Submission.BUSY
             submitDownload(
                 entry, claims, complete,
                 read = { dao.get(entry.targetType, entry.targetId, entry.format, entry.scopeKey) },
                 write = { if (it == null) dao.delete(entry) else dao.upsert(it) },
                 scheduled = { manager.hasUnfinishedDownload(tag) },
-                schedule = { manager.enqueueUniqueWork(tag, ExistingWorkPolicy.KEEP, request).await() },
+                schedule = {
+                    check(ownsDownload(owner, session.loggedInUid))
+                    manager.enqueueUniqueWork(tag, ExistingWorkPolicy.KEEP, request).await()
+                },
             )
         }
 
@@ -99,7 +107,7 @@ class DownloadCoordinator @Inject constructor(
 
     suspend fun retry(entry: DownloadEntryEntity): Boolean {
         val uid = session.loggedInUid
-        if (uid <= 0L || entry.status != DownloadEntryEntity.STATUS_FAILED) return false
+        if (uid <= 0L || !entry.retryable()) return false
         val request = when (entry.targetType) {
             "illust", "ugoira" -> DownloadQueue.buildIllustOrUgoiraWorkRequest(
                 targetId = entry.targetId,
@@ -107,7 +115,7 @@ class DownloadCoordinator @Inject constructor(
                 ugoiraFormat = UgoiraExportFormat.from(entry.format),
                 workTag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey),
                 ownerUid = uid,
-                pageIndex = if (entry.targetType == "illust") DownloadQueue.retryPageIndex(entry.payloadJson) else null,
+                pageIndex = if (entry.targetType == "illust") DownloadQueue.retryPageIndex(entry.payloadJson, entry.scopeKey) else null,
             )
             "novel" -> novelRetries.build(entry, uid) ?: return false
             else -> return false
@@ -193,11 +201,19 @@ class DownloadCoordinator @Inject constructor(
     }
 }
 
-private fun String.isInFlightDownload(): Boolean =
-    this == DownloadEntryEntity.STATUS_DOWNLOADING || this == DownloadEntryEntity.STATUS_PENDING
-
 internal fun DownloadEntryEntity.canCancelFromNotification(): Boolean =
-    activeBatchId == null && status.isInFlightDownload()
+    target.canCancel(status, activeBatchId != null)
+
+private fun DownloadEntryEntity.retryable(): Boolean {
+    if (!target.canRetry(status, activeBatchId != null)) return false
+    if (targetType != "illust") return true
+    return try {
+        val page = DownloadQueue.retryPageIndex(payloadJson, scopeKey)
+        page == null || pageCount <= 0 || page < pageCount
+    } catch (_: RuntimeException) {
+        false
+    }
+}
 
 internal suspend fun markOrphanedStandaloneDownload(
     key: String,
@@ -255,10 +271,15 @@ internal suspend fun submitDownload(
     val key = ArtifactKey.fromEntry(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
     val outcome = claims.withClaim(key) {
         val previous = read()
-        if (entry.status == DownloadEntryEntity.STATUS_FAILED && previous != entry) return@withClaim Submission.BUSY
+        if (!entry.target.supported) return@withClaim Submission.BUSY
+        if (entry.status == DownloadEntryEntity.STATUS_FAILED && (previous != entry || !entry.retryable())) {
+            return@withClaim Submission.BUSY
+        }
         if (complete(previous)) return@withClaim Submission.COMPLETE
         // 失败条目可能仍在 WorkManager 退避中，不能仅凭 Room 状态判断任务是否结束。
-        if (previous?.activeBatchId != null || scheduled()) return@withClaim Submission.BUSY
+        if (!mayEnqueue(previous?.status, previous?.activeBatchId != null, scheduled(), complete = false)) {
+            return@withClaim Submission.BUSY
+        }
         val pending = entry.copy(
             status = DownloadEntryEntity.STATUS_PENDING,
             localPath = when (entry.targetType) {

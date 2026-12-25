@@ -9,6 +9,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DownloadAccountGuardTest {
+    @Test fun invalidOwnerTagsAndSameUidReloginDoNotAdoptTheOldTask() = runTest {
+        assertEquals(0L, DownloadQueue.owner(setOf("pixiv_owner:broken")))
+        assertEquals(0L, DownloadQueue.owner(setOf("pixiv_owner:1", "pixiv_owner:2")))
+        assertNull(DownloadQueue.owner(setOf("legacy")))
+        var sameLogin = true
+        var published = false
+        val result = whileAccountActive(MutableStateFlow(7L), 7, { sameLogin }) {
+            sameLogin = false
+            ensureDownloadActive()
+            published = true
+        }
+        assertNull(result)
+        assertFalse(published)
+    }
+
     @Test
     fun switchStopsOldJobWithoutCancellingNewJob() = runTest {
         val uid = MutableStateFlow(7L)

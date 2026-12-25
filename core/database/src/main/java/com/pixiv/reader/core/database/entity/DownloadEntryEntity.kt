@@ -3,6 +3,7 @@ package com.pixiv.reader.core.database.entity
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
+import com.pixiv.reader.core.common.download.DownloadTarget
 
 /**
  * 主键 `(targetType, targetId, format, scopeKey)`：允许同作品多格式并存，
@@ -40,7 +41,7 @@ data class DownloadEntryEntity(
     val seriesTitle: String? = null,
     /** 完整卡片快照 JSON（插画=org.json，小说=Gson(NovelCardData)）；旧条目为 null 时回退结构字段。 */
     val payloadJson: String? = null,
-    /** 主键列不可为 null；非小说条目恒为 `""`。 */
+    /** 老版插画单页只在快照记页码，新单页另存 page:下标，整作沿用空串。 */
     val scopeKey: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
     /** 仅在途批次执行期非空，用于通知/取消分流；终态或独立下载恒为 null。 */
@@ -68,6 +69,8 @@ data class DownloadEntryEntity(
         const val FORMAT_ZIP = "ZIP"
     }
 }
+
+val DownloadEntryEntity.target get() = DownloadTarget(targetType, targetId, format, scopeKey)
 
 // 进度单独写表，避免每个百分比变化都使历史列表失效。父行被替换或删除时同时清理旧任务进度。
 @Entity(

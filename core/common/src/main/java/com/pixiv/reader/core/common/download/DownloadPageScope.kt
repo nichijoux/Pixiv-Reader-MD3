@@ -13,8 +13,15 @@ object DownloadPageScope {
         return snapshot.toString()
     }
 
-    fun pageIndex(payload: String?): Int? =
-        payload?.let { pageIndexFrom(JsonParser.parseString(it).asJsonObject) }
+    fun pageIndex(payload: String?, scope: String = ""): Int? =
+        checkedIndex(scope, payload?.let { pageIndexFrom(JsonParser.parseString(it).asJsonObject) })
+
+    fun checkedIndex(scope: String, snapshotIndex: Int?): Int? {
+        if (scope.isEmpty()) return snapshotIndex
+        val index = requireNotNull(pageNumber(scope))
+        require(snapshotIndex == null || snapshotIndex == index)
+        return index
+    }
 
     // 已标记为单页的记录若损坏，拒绝读取，避免重试或分享时扩大到整部作品。
     fun pageIndexFrom(snapshot: JsonObject): Int? {

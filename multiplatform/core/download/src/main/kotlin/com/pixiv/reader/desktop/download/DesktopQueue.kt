@@ -1,6 +1,9 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.common.download.mayEnqueue
+import com.pixiv.reader.core.common.download.ownsDownload
 import com.pixiv.reader.core.common.format.*
+import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.UserBatchOptions
 import com.pixiv.reader.shared.*
@@ -53,7 +56,9 @@ class DesktopQueue(
             val saved = store.queue().filter { it.owner == uid }
             rows.value = saved
             // 批量任务等调度器检查网络类型后再恢复。
-            saved.filter { it.batchId == null && it.state in setOf("queued", "running") }.forEach { launch(it) }
+            saved.filter {
+                it.batchId == null && DownloadStatus.read(it.state)?.active == true && it.validTarget()
+            }.forEach { launch(it) }
         }
         authorBatches.restore()
     }
@@ -124,12 +129,26 @@ class DesktopQueue(
         schedule(DownloadKey("series", series, format, scope), work.copy(id = series, title = title, seriesTitle = title), ordered)
     }
 
+    private fun Download.validTarget(): Boolean = ownsDownload(owner, uid, current() && root.isActive) &&
+        key.id == work.id && key.target.supported && when (key.type) {
+            "novel" -> work.isNovel && chapters == null && key.scope.isEmpty() && key.format in novelFormats
+            "series" -> work.isNovel && work.seriesId == key.id && chapters != null && key.format in novelFormats
+            "illust" -> work.isImage && when (key.format) {
+                "original" -> key.scope.isEmpty() || key.scope.toIntOrNull()?.let { it in 0 until work.pageCount } == true
+                "zip", "mp4", "gif" -> work.kind == Kind.UGOIRA && key.scope.isEmpty()
+                else -> false
+            }
+            else -> false
+        }
+
     private suspend fun schedule(key: DownloadKey, work: Work, chapters: List<Chapter>?) {
         val old = rows.value.find { it.key == key }
-        if (key in running) return
+        require(key.target.supported)
         val same = old?.chapters == chapters
         val files = if (same) old?.files.orEmpty().takeWhile { Files.isRegularFile(Path.of(it)) } else emptyList()
-        if (old?.state == "done" && files.isNotEmpty() && files.size == old.files.size) return
+        val complete = old?.state == "done" && files.isNotEmpty() && files.size == old.files.size
+        val managed = old?.batchId != null && DownloadStatus.read(old.state)?.active == true
+        if (!mayEnqueue(old?.state, managed, key in running, complete)) return
         val row = Download(key, work, uid, "queued", 0f, files, old?.staging, chapters)
         commit(row)
         launch(row)
@@ -138,14 +157,18 @@ class DesktopQueue(
     override suspend fun retry(key: DownloadKey) = mutex.withLock {
         check(current() && root.isActive)
         val old = rows.value.find { it.key == key } ?: return@withLock
-        if (key in running || old.state == "done") return@withLock
+        if (key in running || !old.validTarget() || !key.target.canRetry(old.state, managed = false)) return@withLock
         val row = old.copy(state = "queued", batchId = null)
         commit(row)
         launch(row)
     }
 
     override suspend fun cancel(key: DownloadKey) {
-        val job = mutex.withLock { running[key] } ?: return
+        val job = mutex.withLock {
+            val row = rows.value.find { it.key == key } ?: return
+            if (!key.target.canCancel(row.state, managed = false)) return
+            running[key]
+        } ?: return
         job.cancelAndJoin()
         mutex.withLock {
             val row = rows.value.find { it.key == key } ?: return@withLock
@@ -218,7 +241,9 @@ class DesktopQueue(
                         export(latest, staging, checkConnection) { part, name, progress ->
                             mutex.withLock {
                                 checkConnection()
-                                if (running[key] !== worker) throw CancellationException("Worker changed")
+                                if (!key.target.canPublish(latest.state, running[key] === worker && latest.validTarget())) {
+                                    throw CancellationException("Worker changed")
+                                }
                                 // 文件落盘后必须写入队列才能交出执行权，避免重试生成重复文件。
                                 withContext(NonCancellable) {
                                     val file = staging.publish(part, name)

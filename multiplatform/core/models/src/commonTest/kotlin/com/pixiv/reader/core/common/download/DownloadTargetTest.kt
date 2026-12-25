@@ -1,0 +1,56 @@
+package com.pixiv.reader.core.common.download
+
+import com.pixiv.reader.core.database.entity.DownloadStatus
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class DownloadTargetTest {
+    @Test fun hostStatesShareDecisionsButUnknownStatesNeverGrantRights() {
+        val target = DownloadTarget("illust", 1, "", "page:0")
+        for (state in listOf("queued", "running", "pending", "downloading", "done", "failed", "cancelled", "?")) {
+            assertEquals(state in listOf("failed", "cancelled"), target.canRetry(state, false))
+            assertEquals(state in listOf("queued", "running", "pending", "downloading"), target.canCancel(state, false))
+            assertEquals(state == "running" || state == "downloading", target.canPublish(state, true))
+            assertFalse(target.canRetry(state, true))
+            assertFalse(target.canCancel(state, true))
+            assertFalse(target.canPublish(state, false))
+            assertFalse(mayEnqueue(state, false, true, false))
+            assertFalse(mayEnqueue(state, true, false, false))
+            assertFalse(mayEnqueue(state, false, false, true))
+        }
+        assertFalse(mayEnqueue("?", false, false, false))
+        assertTrue(mayEnqueue(null, false, false, false))
+        assertTrue(mayEnqueue("failed", false, false, false))
+        assertEquals(DownloadStatus.DOWNLOADING, DownloadStatus.read("running"))
+        assertFalse(ownsDownload(0, 0))
+        assertFalse(ownsDownload(1, 2))
+        assertFalse(ownsDownload(1, 1, false))
+        assertTrue(ownsDownload(1, 1))
+    }
+
+    @Test fun formatsAndHostScopesDoNotCollapse() {
+        val targets = listOf(
+            DownloadTarget("illust", 41, downloadFormat("original"), ""),
+            DownloadTarget("illust", 41, "", pageScope(0)),
+            DownloadTarget("illust", 41, "", pageScope(1)),
+            DownloadTarget("ugoira", 41, downloadFormat("mp4"), ""),
+            DownloadTarget("ugoira", 41, "GIF", ""),
+            DownloadTarget("novel", 41, downloadFormat("md"), ""),
+            DownloadTarget("novel", 41, "EPUB", "series"),
+            DownloadTarget("novel", 41, "EPUB", "partial"),
+            DownloadTarget("novel", 41, "EPUB", "partial_" + "a".repeat(64)),
+            DownloadTarget("series", 41, "EPUB", ""),
+            DownloadTarget("series", 41, "EPUB", "chapters:2,1"),
+        )
+        assertTrue(targets.all { it.supported })
+        assertEquals(targets.size, targets.distinct().size)
+        for (scope in listOf("page:", "page:-1", "page:01", "page:2147483648", "1", "series")) {
+            assertFalse(targets.first().copy(scope = scope).supported)
+        }
+        assertFalse(targets.last().copy(scope = "chapters:").supported)
+        assertFalse(targets.last().copy(scope = "chapters:0,1").supported)
+        assertFalse(targets.last().copy(format = "ZIP").supported)
+    }
+}

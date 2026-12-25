@@ -6,6 +6,8 @@ import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
+import com.pixiv.reader.core.common.download.DownloadTarget
+import com.pixiv.reader.core.common.download.downloadFormat
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.StorageUsage
 import com.pixiv.reader.core.common.model.BatchProgress
@@ -199,6 +201,12 @@ interface Library {
 
 data class DownloadKey(val type: String, val id: Long, val format: String, val scope: String = "") {
     val imageSource: String get() = "image:$type:$format:$scope"
+}
+
+val DownloadKey.target: DownloadTarget get() {
+    val animation = type == "illust" && format != "original"
+    val range = if (type == "illust" && scope.isNotEmpty()) "page:$scope" else scope
+    return DownloadTarget(if (animation) "ugoira" else type, id, downloadFormat(format), range)
 }
 
 data class DownloadPage(val key: DownloadKey, val index: Int)

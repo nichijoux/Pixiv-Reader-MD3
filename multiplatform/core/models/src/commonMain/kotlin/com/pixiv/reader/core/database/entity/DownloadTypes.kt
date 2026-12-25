@@ -6,9 +6,24 @@ enum class DownloadStatus(val value: String) {
     DONE("done"),
     FAILED("failed");
 
+    val active get() = this == PENDING || this == DOWNLOADING
+    val priority get() = when (this) {
+        PENDING, DOWNLOADING -> 0
+        FAILED -> 1
+        DONE -> 2
+    }
+
     companion object {
-        fun from(value: String?): DownloadStatus =
-            entries.firstOrNull { it.value == value } ?: PENDING
+        // 展示兼容旧值，调度只接受可识别的状态。
+        fun read(value: String?): DownloadStatus? = when (value) {
+            "pending", "queued" -> PENDING
+            "downloading", "running" -> DOWNLOADING
+            "failed", "cancelled" -> FAILED
+            "done" -> DONE
+            else -> null
+        }
+
+        fun from(value: String?): DownloadStatus = read(value) ?: PENDING
     }
 }
 

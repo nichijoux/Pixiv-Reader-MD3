@@ -21,6 +21,30 @@ import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
 
 class DownloadQueueTest {
+    @Test fun damagedStateDoesNotGrantRetryOrPublishRights() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val media = InterruptedImage().apply { resume = true }
+        val key = DownloadKey("illust", work.id, "original")
+        try {
+            DesktopLibrary(root, 44).use { db ->
+                val bad = Download(key, work, db.owner, "unknown", 0f)
+                db.put(bad)
+                val queue = DesktopQueue(db.owner, db, db, client.catalog, client.books, media, root) { true }
+                try {
+                    queue.start()
+                    queue.retry(key)
+                    assertEquals(bad, db.queue().single())
+                    assertEquals(-1L, media.offset)
+                } finally {
+                    queue.stop()
+                }
+            }
+        } finally {
+            client.close()
+        }
+    }
+
     @Test fun sharedQuotaCountsOnlyDistinctEligibleWorks() = runBlocking {
         val root = folder.root.toPath()
         val client = DesktopNetwork(root) {}.connection.value

@@ -32,7 +32,7 @@ enum class DownloadFailure(val status: String) {
 object DownloadQueue {
     internal fun withPageIndex(payload: String?, index: Int?) = DownloadPageScope.withPageIndex(payload, index)
 
-    internal fun retryPageIndex(payload: String?) = DownloadPageScope.pageIndex(payload)
+    internal fun retryPageIndex(payload: String?, scope: String = "") = DownloadPageScope.pageIndex(payload, scope)
 
 
     private const val TAG_PREFIX = "pixiv_download"
@@ -40,8 +40,12 @@ object DownloadQueue {
 
     fun ownerTag(uid: Long) = "$OWNER_PREFIX$uid"
 
-    internal fun owner(tags: Set<String>) = tags.firstOrNull { it.startsWith(OWNER_PREFIX) }
-        ?.removePrefix(OWNER_PREFIX)?.toLongOrNull()
+    // 无标签的是旧任务。损坏或冲突的账号标签不能退回当前账号。
+    internal fun owner(tags: Set<String>): Long? {
+        val owners = tags.filter { it.startsWith(OWNER_PREFIX) }
+        if (owners.isEmpty()) return null
+        return owners.singleOrNull()?.removePrefix(OWNER_PREFIX)?.toLongOrNull() ?: 0L
+    }
 
     fun networkConstraints(): Constraints =
         Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
