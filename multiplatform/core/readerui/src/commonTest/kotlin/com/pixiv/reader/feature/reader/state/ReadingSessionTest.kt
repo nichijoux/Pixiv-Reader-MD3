@@ -1,6 +1,8 @@
 package com.pixiv.reader.feature.reader.state
 
 import com.pixiv.reader.core.common.ToggleUiState
+import com.pixiv.reader.core.common.config.ReaderThemeMode
+import com.pixiv.reader.core.common.config.ReaderTypography
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import kotlinx.coroutines.CancellationException
@@ -19,6 +21,28 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReadingSessionTest {
+    @Test fun displayLimitsAndMissingFontsNeverChangeStoredValues() {
+        val saved = ReaderPrefsState(
+            fontSize = 30f, fontFamily = "custom", lineHeight = 2f, customFontPath = "font",
+            brightness = Float.NaN, letterSpacing = Float.NEGATIVE_INFINITY, followSystem = true,
+        )
+        val displayed = saved.forDisplay(customAvailable = false)
+        assertEquals(24f, displayed.fontSize)
+        assertEquals(1f, displayed.lineHeight)
+        assertEquals(1f, displayed.brightness)
+        assertEquals(0f, displayed.letterSpacing)
+        assertEquals("serif", displayed.fontFamily)
+        assertEquals("", displayed.customFontPath)
+        assertEquals("custom", saved.forDisplay(true).fontFamily)
+        assertEquals(ReaderThemeMode.NIGHT, displayed.effectiveTheme(true))
+        assertEquals(ReaderThemeMode.PAPER, displayed.effectiveTheme(false))
+        assertEquals(30f, saved.fontSize)
+        assertEquals(2f, saved.lineHeight)
+        assertEquals(.4f, ReaderTypography.lineSpacing(2f, legacyMultiplier = true), .0001f)
+        assertTrue(saved.showChineseConvert("zh"))
+        assertTrue(!saved.copy(appLanguage = "ja").showChineseConvert("zh"))
+    }
+
     @Test fun anchorsStayInOriginalTextAndPageEdgesSkipHeadings() {
         val document = NovelDocument(listOf(
             NovelBlock.Heading("   ", startChar = 1),

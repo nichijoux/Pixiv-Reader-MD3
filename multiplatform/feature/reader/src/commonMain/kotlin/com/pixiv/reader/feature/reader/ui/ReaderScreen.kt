@@ -97,13 +97,9 @@ private fun ReaderPaper(
             customFontPath = if (font == null) "" else "local",
             fontSize = gestureSize,
             brightness = gestureBrightness,
-        )
+        ).forDisplay(font != null)
     }
-    val effective = when {
-        !prefs.followSystem -> prefs.readerTheme
-        isSystemInDarkTheme() -> ReaderThemeMode.NIGHT
-        else -> ReaderThemeMode.PAPER
-    }
+    val effective = prefs.effectiveTheme(isSystemInDarkTheme())
     val theme = readerThemeColors(effective)
     var bars by remember { mutableStateOf(false) }
     val seriesFilter = settings.feedFilter(Query(Feed.SERIES))

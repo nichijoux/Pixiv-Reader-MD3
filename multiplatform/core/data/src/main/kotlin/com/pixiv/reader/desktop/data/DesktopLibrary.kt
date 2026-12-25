@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.ImageCacheLimit
+import com.pixiv.reader.core.common.config.ReaderTypography
 import com.pixiv.reader.core.common.config.snapshotKey
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.model.ReadingCandidate
@@ -77,8 +78,8 @@ private fun documentModified(source: String): Long? = try {
 }
 
 private fun Float.desktopScale() = if (isFinite()) coerceIn(.75f, 2f) else 1f
-private fun Float.desktopLineSpacing() = if (isFinite()) coerceIn(-1f, 1f) else .45f
-private fun Int.desktopReaderSize() = coerceIn(14, 24)
+private fun Float.desktopLineSpacing() = ReaderTypography.lineSpacing(this)
+private fun Int.desktopReaderSize() = coerceIn(ReaderTypography.sizes)
 
 // 本机无法精确显示的导入值，在对应控件被改动前仍原样导出。
 private inline fun Float?.keepOriginal(
@@ -109,11 +110,11 @@ internal fun Preferences.normalized() = copy(
     readerDualMode = readerDualMode?.takeIf { it in 0..3 },
     readerWeight = readerWeight.coerceIn(100, 900),
     readerIndent = readerIndent.coerceIn(0, 4),
-    paragraphSpacing = if (paragraphSpacing.isFinite()) paragraphSpacing.coerceIn(0f, 2f) else 0.6f,
-    readerBrightness = if (readerBrightness.isFinite()) readerBrightness.coerceIn(0.05f, 1f) else 1f,
-    readerManualBrightness = if (readerManualBrightness.isFinite()) readerManualBrightness.coerceIn(0.05f, .99f) else .7f,
+    paragraphSpacing = ReaderTypography.paragraphSpacing(paragraphSpacing),
+    readerBrightness = ReaderTypography.brightness(readerBrightness),
+    readerManualBrightness = ReaderTypography.manualBrightness(readerManualBrightness),
     lineSpacing = lineSpacing.desktopLineSpacing(),
-    letterSpacing = if (letterSpacing.isFinite()) letterSpacing.coerceIn(-.5f, .5f) else 0f,
+    letterSpacing = ReaderTypography.letterSpacing(letterSpacing),
     convert = convert.coerceIn(0, 2),
     scale = scale.desktopScale(),
     importedScale = importedScale.keepOriginal(PreferencesBackupSnapshot.APP_FONT_SCALE, scale.desktopScale(), Float::desktopScale),
@@ -123,7 +124,7 @@ internal fun Preferences.normalized() = copy(
     importedLineSpacing = importedLineSpacing.keepOriginal(
         PreferencesBackupSnapshot.READER_LINE_SPACING, lineSpacing.desktopLineSpacing(), Float::desktopLineSpacing,
     ),
-    fontFamily = fontFamily.takeIf { it in listOf("serif", "sans", "mono", "custom") } ?: "serif",
+    fontFamily = ReaderTypography.family(fontFamily, customAvailable = true),
     mirror = mirror.trim().lowercase(), proxyHost = proxyHost.trim(),
     mutedTags = mutedTags.orEmpty().filterNotNull().map(String::trim).filter(String::isNotBlank).distinct(),
     commentFilterRules = commentFilterRules.orEmpty().filterNotNull().map(String::trim).filter(String::isNotBlank).distinct(),

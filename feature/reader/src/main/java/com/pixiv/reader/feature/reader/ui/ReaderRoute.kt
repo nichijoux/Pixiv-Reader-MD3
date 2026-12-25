@@ -46,7 +46,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.LoadState
-import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
@@ -92,16 +91,17 @@ fun ReaderRoute(
     val translation by translationSession.state.collectAsStateWithLifecycle()
     val confirmingTranslation = translation.confirming && readyState != null
     val displayDocument by viewModel.displayDocument.collectAsStateWithLifecycle()
-    val prefs by viewModel.prefs.collectAsStateWithLifecycle()
+    val stored by viewModel.prefs.collectAsStateWithLifecycle()
+    val customFont = remember(stored.customFontPath) {
+        stored.customFontPath.takeIf { it.isNotBlank() }?.let {
+            val file = File(it)
+            runCatching { if (file.isFile) FontFamily(Font(file)) else null }.getOrNull()
+        }
+    }
+    val prefs = remember(stored, customFont) { stored.forDisplay(customFont != null) }
     val gestureHintComplete by viewModel.gestureHintComplete.collectAsStateWithLifecycle()
 
-    // 简繁转换区仅应用语言为中文（简体/繁体）时显示
-    val systemLanguage = LocalConfiguration.current.locales[0].language
-    val showChineseConvert = when (prefs.appLanguage) {
-        AppLanguage.ZH, AppLanguage.ZH_TW -> true
-        AppLanguage.EN, AppLanguage.JA -> false
-        else -> systemLanguage.startsWith("zh")
-    }
+    val showChineseConvert = prefs.showChineseConvert(LocalConfiguration.current.locales[0].language)
 
     LaunchedEffect(viewModel, toEnd) {
         if (toEnd) viewModel.seekToEnd()
@@ -133,12 +133,7 @@ fun ReaderRoute(
         toc.adjacentChapter(tocIndex, 1, pageEdge = true)?.novelId?.let(onOpenNovel)
     }
 
-    val isDark = isSystemInDarkTheme()
-    val effectiveTheme = if (prefs.followSystem) {
-        if (isDark) ReaderThemeMode.NIGHT else ReaderThemeMode.PAPER
-    } else {
-        prefs.readerTheme
-    }
+    val effectiveTheme = prefs.effectiveTheme(isSystemInDarkTheme())
     val themeColors = remember(effectiveTheme) { readerThemeColors(effectiveTheme) }
     val notificationHostState = rememberNotificationHostState()
     var confirmClearFont by remember { mutableStateOf(false) }
@@ -176,11 +171,6 @@ fun ReaderRoute(
     BackHandler(enabled = activePanel != null) { closePanel() }
     BackHandler(enabled = translation.enabled && activePanel == null) { translationSession.stop() }
 
-    val customFont = remember(prefs.customFontPath) {
-        prefs.customFontPath.takeIf { it.isNotBlank() }?.let {
-            runCatching { FontFamily(Font(File(it))) }.getOrNull()
-        }
-    }
     val fontPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(viewModel::importCustomFont) }

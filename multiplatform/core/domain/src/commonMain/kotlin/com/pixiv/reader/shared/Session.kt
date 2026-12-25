@@ -4,6 +4,7 @@ import com.pixiv.reader.core.common.config.LocalFilters
 import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
+import com.pixiv.reader.core.common.config.ReaderTypography
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.download.DownloadTarget
@@ -71,14 +72,14 @@ data class Preferences(
     val proxyHost: String = "",
     val proxyPort: Int = 0,
     val socks: Boolean = false,
-    val readerSize: Int = 17,
+    val readerSize: Int = ReaderTypography.SIZE,
     val readerTheme: Int = 1,
     val readerMode: Int = 0,
     val dualPage: Boolean = true,
-    val lineSpacing: Float = 0.45f,
-    val letterSpacing: Float = 0f,
+    val lineSpacing: Float = ReaderTypography.LINE,
+    val letterSpacing: Float = ReaderTypography.LETTER,
     val convert: Int = 0,
-    val fontFamily: String = "serif",
+    val fontFamily: String = ReaderTypography.FAMILY,
     val scale: Float = 1f,
     val outputFolder: String = "",
     val authorFolders: Boolean = true,
@@ -107,9 +108,9 @@ data class Preferences(
     val novelDefaultLanguage: Int = 0,
     val followSortMode: Int = 0,
     val readerDualMode: Int? = null,
-    val readerWeight: Int = 400,
-    val readerIndent: Int = 2,
-    val paragraphSpacing: Float = 0.6f,
+    val readerWeight: Int = ReaderTypography.WEIGHT,
+    val readerIndent: Int = ReaderTypography.INDENT,
+    val paragraphSpacing: Float = ReaderTypography.PARAGRAPH,
     val readerBrightness: Float = 1f,
     val readerManualBrightness: Float = 0.7f,
     val readerFollowSystem: Boolean = false,

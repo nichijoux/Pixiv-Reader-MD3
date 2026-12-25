@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.reader.ui
 
+import com.pixiv.reader.core.common.config.ReaderTypography
 import com.pixiv.reader.shared.resources.*
 
 val READER_THEME_NAME_RES = listOf(
@@ -25,4 +26,4 @@ val READER_FONT_FAMILY_NAME_RES = listOf(
     Res.string.reader_font_family_mono,
     Res.string.reader_option_custom,
 )
-val READER_FONT_FAMILY_KEYS = listOf("serif", "sans", "mono", "custom")
+val READER_FONT_FAMILY_KEYS = ReaderTypography.families

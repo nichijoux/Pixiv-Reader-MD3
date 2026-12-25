@@ -49,12 +49,11 @@ internal fun AppearancePanel(
         },
         onDismiss = { clear = false },
     )
-    val language = if (prefs.appLanguage == "system") Locale.current.language else prefs.appLanguage
     ReaderSettingsPanel(
         prefs = prefs,
         effectiveTheme = theme,
         themeColors = colors,
-        showChineseConvert = language.startsWith("zh"),
+        showChineseConvert = prefs.showChineseConvert(Locale.current.language),
         enabled = enabled,
         onChineseConvertChange = { value -> update { it.copy(convert = value) } },
         onFontSizeChange = { value -> update { it.copy(readerSize = value.roundToInt()) } },
@@ -75,8 +74,18 @@ internal fun AppearancePanel(
         ) } },
         onFollowSystemChange = { value -> update { it.copy(readerFollowSystem = value) } },
         onVolumeKeyPagingChange = null,
-        onResetTypography = { update { it.copy(readerSize = 17, readerWeight = 400, readerIndent = 2,
-            paragraphSpacing = .6f, lineSpacing = .45f, letterSpacing = 0f, fontFamily = "serif") } },
+        onResetTypography = {
+            val defaults = ReaderPrefsState()
+            update {
+                it.copy(
+                    readerSize = defaults.fontSize.toInt(), readerWeight = defaults.fontWeight,
+                    readerIndent = defaults.paragraphIndent, paragraphSpacing = defaults.paragraphSpacing,
+                    lineSpacing = defaults.lineHeight, letterSpacing = defaults.letterSpacing, fontFamily = defaults.fontFamily,
+                    readerDualMode = defaults.dualPageMode.value, dualPage = defaults.dualPageMode.value != 0,
+                    importedReaderSize = null, importedLineSpacing = null,
+                )
+            }
+        },
         onImportFont = ::importFont,
         onClearFont = { clear = true },
     )

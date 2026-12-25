@@ -25,6 +25,7 @@ import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
+import com.pixiv.reader.core.common.config.ReaderTypography
 import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.UpdateChannel
@@ -102,14 +103,12 @@ class UserPreferences @Inject constructor(
         }
     }
 
-    val readerFontSize: Flow<Float> = pref(KEY_FONT_SIZE, 17f)
+    val readerFontSize: Flow<Float> = pref(KEY_FONT_SIZE, ReaderTypography.SIZE.toFloat())
     /** 行距增量（em，-1.0..1.0），实际行高倍数 = 1.6 + 增量。 */
     val readerLineSpacing: Flow<Float> = data.map {
-        val raw = it[KEY_LINE_HEIGHT] ?: 0.45f
-        // 兼容旧版直接存倍数（1.4~2.6）：>1 视为旧值转增量
-        if (raw > 1f) raw - 1.6f else raw
+        ReaderTypography.lineSpacing(it[KEY_LINE_HEIGHT] ?: ReaderTypography.LINE, legacyMultiplier = true)
     }
-    val readerFontFamily: Flow<String> = pref(KEY_FONT_FAMILY, "serif")
+    val readerFontFamily: Flow<String> = pref(KEY_FONT_FAMILY, ReaderTypography.FAMILY)
     val readerTheme: Flow<ReaderThemeMode> = enumPref(KEY_READER_THEME, ReaderThemeMode.PAPER.value, ReaderThemeMode::from)
     val readerPageMode: Flow<ReaderPageMode> = enumPref(KEY_PAGE_MODE, ReaderPageMode.SCROLL.value, ReaderPageMode::from)
     val readerDualPageMode: Flow<ReaderDualPageMode> =
@@ -117,15 +116,15 @@ class UserPreferences @Inject constructor(
     val readerBrightness: Flow<Float> = pref(KEY_BRIGHTNESS, 1f)
     val readerFollowSystem: Flow<Boolean> = pref(KEY_FOLLOW_SYSTEM, false)
     val readerCustomFontPath: Flow<String> = pref(KEY_CUSTOM_FONT_PATH, "")
-    val readerFontWeight: Flow<Int> = pref(KEY_FONT_WEIGHT, 400)
+    val readerFontWeight: Flow<Int> = pref(KEY_FONT_WEIGHT, ReaderTypography.WEIGHT)
     /** 0 关闭 / 1 简→繁 / 2 繁→简（仅中文界面展示）。 */
     val readerChineseConvert: Flow<Int> = pref(KEY_CHINESE_CONVERT, 0)
     /** 段首全角空格缩进数（0..4）。 */
-    val readerParagraphIndent: Flow<Int> = pref(KEY_PARAGRAPH_INDENT, 2)
+    val readerParagraphIndent: Flow<Int> = pref(KEY_PARAGRAPH_INDENT, ReaderTypography.INDENT)
     /** 段距（em，0..2.0），实际空白高度 = 值 × 字号。 */
-    val readerParagraphSpacing: Flow<Float> = pref(KEY_PARAGRAPH_SPACING, 0.6f)
+    val readerParagraphSpacing: Flow<Float> = pref(KEY_PARAGRAPH_SPACING, ReaderTypography.PARAGRAPH)
     /** 字距（em，-0.5..0.5），实际间距 = 值 × 字号。 */
-    val readerLetterSpacing: Flow<Float> = pref(KEY_LETTER_SPACING, 0f)
+    val readerLetterSpacing: Flow<Float> = pref(KEY_LETTER_SPACING, ReaderTypography.LETTER)
 
     val dynamicColor: Flow<Boolean> = pref(KEY_DYNAMIC_COLOR, true)
     val colorStyleEnabled: Flow<Boolean> = pref(KEY_COLOR_STYLE, false)
