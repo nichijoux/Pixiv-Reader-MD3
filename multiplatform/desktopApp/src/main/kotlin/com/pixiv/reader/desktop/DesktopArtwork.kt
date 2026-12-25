@@ -2,6 +2,8 @@ package com.pixiv.reader.desktop
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.pixiv.reader.core.common.media.ANIMATION_ARCHIVE_BYTES
+import com.pixiv.reader.core.common.media.ANIMATION_FRAME_PIXELS
 import com.pixiv.reader.core.common.media.ImageCache
 import com.pixiv.reader.core.common.media.ImageRequests
 import com.pixiv.reader.core.common.media.imageCache
@@ -18,6 +20,7 @@ import com.pixiv.reader.shared.design.Frames
 import com.pixiv.reader.shared.AnimationInfo
 import com.pixiv.reader.desktop.download.AnimationArchive
 import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -50,26 +53,28 @@ internal class DesktopArtwork(
     private val maxBytes = (Runtime.getRuntime().maxMemory() / 6).coerceIn(32L shl 20, 192L shl 20)
     private var used = 0L
 
-    override suspend fun animation(info: AnimationInfo): Frames = withContext(Dispatchers.Default) {
-        val archive = AnimationArchive.decode(media.read(info.zip, 96 * 1024 * 1024), info)
-        object : Frames {
-            override val count = archive.count
-            override fun duration(index: Int) = archive.duration(index)
-            override suspend fun frame(index: Int): ImageBitmap = withContext(Dispatchers.Default) {
-                val frame = Image.makeFromEncoded(archive.bytes(index))
-                require(frame.width.toLong() * frame.height <= 20_000_000L)
-                frame.toComposeImageBitmap()
-            }
+    override suspend fun animation(info: AnimationInfo): Frames = requests.load(connection) { check ->
+        val bytes = media.read(info.zip, ANIMATION_ARCHIVE_BYTES)
+        check()
+        val archive = withContext(Dispatchers.Default) { AnimationArchive.decode(bytes, info) }
+        DecodedFrames(archive)
+    }
+
+    private class DecodedFrames(archive: AnimationArchive) : Frames {
+        private val source = AtomicReference<AnimationArchive?>(archive)
+        override val count = archive.count
+        override fun duration(index: Int) = checkNotNull(source.get()).duration(index)
+
+        override suspend fun frame(index: Int): ImageBitmap = withContext(Dispatchers.Default) {
+            val frame = checkNotNull(source.get())
+            decodeBitmap(frame.bytes(index), ANIMATION_FRAME_PIXELS).also { check(frame === source.get()) }
         }
+
+        override fun close() = source.set(null)
     }
 
     override suspend fun fromBytes(bytes: ByteArray): ImageBitmap = withContext(Dispatchers.Default) {
-        val image = Image.makeFromEncoded(bytes)
-        if (image.width.toLong() * image.height > 20_000_000L) {
-            image.close()
-            error("Image too large")
-        }
-        image.toComposeImageBitmap()
+        decodeBitmap(bytes, ANIMATION_FRAME_PIXELS)
     }
 
     override suspend fun load(url: String): ImageBitmap = requests.load(connection) { check ->
@@ -102,12 +107,7 @@ internal class DesktopArtwork(
     }
 
     private suspend fun bitmap(bytes: ByteArray): ImageBitmap = withContext(Dispatchers.Default) {
-        val image = Image.makeFromEncoded(bytes)
-        if (image.width.toLong() * image.height > 80_000_000L) {
-            image.close()
-            error("Image too large")
-        }
-        image.toComposeImageBitmap()
+        decodeBitmap(bytes, 80_000_000L)
     }
 
     private suspend fun decode(
@@ -163,6 +163,12 @@ internal class DesktopArtwork(
             }
         }
 }
+
+private fun decodeBitmap(bytes: ByteArray, maxPixels: Long): ImageBitmap =
+    Image.makeFromEncoded(bytes).use { image ->
+        require(image.width.toLong() * image.height <= maxPixels)
+        image.toComposeImageBitmap()
+    }
 
 private const val IMAGE_LIMIT = 64 * 1024 * 1024
 

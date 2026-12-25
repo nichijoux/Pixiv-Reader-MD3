@@ -1,6 +1,12 @@
 package com.pixiv.reader.desktop
 
 import com.pixiv.reader.desktop.network.DesktopNetwork
+import com.pixiv.reader.shared.AnimationFrame
+import com.pixiv.reader.shared.AnimationInfo
+import com.pixiv.reader.shared.MediaSource
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -14,6 +20,23 @@ import javax.imageio.ImageIO
 
 class ArtworkTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test fun releasedAnimationCannotDecodeMoreFrames() = runBlocking {
+        val image = renderIcon(64).use { requireNotNull(it.encodeToData()).use { data -> data.bytes } }
+        val zip = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { it.putNextEntry(ZipEntry("frame.png")); it.write(image) }
+        }.toByteArray()
+        val media = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int) = zip
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) =
+                error("Unexpected stream")
+        }
+        val frames = DesktopArtwork(media).animation(AnimationInfo("fixture", listOf(AnimationFrame("frame.png", 70))))
+        assertEquals(64, frames.frame(0).width)
+        assertEquals(70, frames.duration(0))
+        frames.close()
+        assertTrue(runCatching { frames.frame(0) }.isFailure)
+    }
 
     @Test fun appIconFromAndroidArtwork() {
         renderIcon(128).use { image ->

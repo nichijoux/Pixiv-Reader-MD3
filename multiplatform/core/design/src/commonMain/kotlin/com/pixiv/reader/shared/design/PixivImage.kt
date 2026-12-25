@@ -24,6 +24,7 @@ interface Frames {
     val count: Int
     fun duration(index: Int): Int
     suspend fun frame(index: Int): ImageBitmap
+    fun close() = Unit
 }
 
 interface ArtworkLoader {

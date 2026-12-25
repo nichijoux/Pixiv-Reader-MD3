@@ -28,6 +28,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.common.config.detailImage
+import com.pixiv.reader.core.common.media.FramePlayback
 import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.ui.component.image.UgoiraFrameContent
@@ -49,7 +50,7 @@ import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.TimeSource
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -363,23 +364,32 @@ internal fun AnimatedWork(work: Work, playing: Boolean, modifier: Modifier, inVi
     var attempt by remember(work.id) { mutableIntStateOf(0) }
     var frames by remember(work.id, loader, attempt) { mutableStateOf<Frames?>(null) }
     var current by remember(work.id, loader, attempt) { mutableStateOf<ImageBitmap?>(null) }
-    var index by remember(work.id, loader, attempt) { mutableIntStateOf(0) }
     var error by remember(work.id, loader, attempt) { mutableStateOf(false) }
     LaunchedEffect(work.id, loader, attempt) {
         try {
             frames = loader.animation(app.catalog.animation(work.id))
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { error = true }
+        } catch (e: CancellationException) {
+            if (isActive) error = true
+            throw e
+        } catch (_: Exception) {
+            error = true
+        }
     }
-    LaunchedEffect(frames, playing) {
-        val sequence = frames ?: return@LaunchedEffect
-        try {
-            while (playing || current == null) {
-                val start = TimeSource.Monotonic.markNow()
-                current = sequence.frame(index)
-                delay((sequence.duration(index) - start.elapsedNow().inWholeMilliseconds).coerceAtLeast(1))
-                index = (index + 1) % sequence.count
+    val sequence = frames
+    if (sequence != null) {
+        val playback = remember(sequence) { FramePlayback(sequence.count, sequence::duration) }
+        DisposableEffect(sequence) {
+            onDispose { sequence.close() }
+        }
+        LaunchedEffect(sequence, playing) {
+            try {
+                playback.play(playing, sequence::frame) { current = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                error = true
             }
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { error = true }
+        }
     }
     if (error) {
         Feedback(Res.string.viewer_msg_ugoira_load_failed, retry = { attempt++ })

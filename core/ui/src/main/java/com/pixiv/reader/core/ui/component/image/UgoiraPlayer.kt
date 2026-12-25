@@ -14,12 +14,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.pixiv.reader.core.common.media.ANIMATION_FRAME_PIXELS
+import com.pixiv.reader.core.common.media.FramePlayback
 import com.pixiv.reader.core.network.ugoira.UgoiraFrame
 import java.io.File
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -37,26 +36,12 @@ fun UgoiraPlayer(
     var bitmap by remember(frames) { mutableStateOf<Bitmap?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(frames, lifecycleOwner) {
-        if (frames.isEmpty()) {
-            bitmap = null
-            return@LaunchedEffect
-        }
-        bitmap = withContext(Dispatchers.IO) { decodeSampled(frames[0].file, maxDecodeSize) }
-        if (frames.size <= 1) return@LaunchedEffect
+    LaunchedEffect(frames, lifecycleOwner, maxDecodeSize) {
+        val playback = FramePlayback(frames.size, { frames[it].delayMs })
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            var index = 0
-            while (true) {
-                val nextIndex = (index + 1) % frames.size
-                val next = async(Dispatchers.IO) { decodeSampled(frames[nextIndex].file, maxDecodeSize) }
-                val delayMs = frames[index].delayMs.coerceAtLeast(16).toLong()
-                delay(delayMs.milliseconds)
-                val decoded = next.await()
-                if (decoded != null) {
-                    bitmap = decoded
-                }
-                index = nextIndex
-            }
+            playback.play(true, { index ->
+                withContext(Dispatchers.IO) { decodeSampled(frames[index].file, maxDecodeSize) }
+            }) { bitmap = it }
         }
     }
 
@@ -69,12 +54,15 @@ fun UgoiraPlayer(
 }
 
 private fun decodeSampled(file: File, maxSize: Int?): Bitmap? {
-    if (maxSize == null || maxSize <= 0) return BitmapFactory.decodeFile(file.absolutePath)
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.absolutePath, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
     var sample = 1
-    while (bounds.outWidth / (sample * 2) >= maxSize || bounds.outHeight / (sample * 2) >= maxSize) {
+    while (maxSize != null && maxSize > 0 &&
+        (bounds.outWidth / sample / 2 >= maxSize || bounds.outHeight / sample / 2 >= maxSize)
+    ) {
         sample *= 2
     }
+    if ((bounds.outWidth / sample).toLong() * (bounds.outHeight / sample) > ANIMATION_FRAME_PIXELS) return null
     return BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
 }
