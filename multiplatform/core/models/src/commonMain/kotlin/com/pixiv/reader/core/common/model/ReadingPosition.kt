@@ -1,5 +1,8 @@
 package com.pixiv.reader.core.common.model
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
 enum class ReadingSource {
     ONLINE, LOCAL, IMAGE;
 
@@ -27,4 +30,28 @@ fun <T> Iterable<ReadingCandidate<T>>.latestReading(since: Long = Long.MIN_VALUE
         }
     }
     return latest?.value
+}
+
+const val READING_BATCH = 32
+
+// 按原始行数继续读取，避免失效文件或同一路径的旧键提前占满 20 个可见位置。
+suspend fun <R, T : Any> recentReadings(
+    fetch: suspend (offset: Int) -> List<R>,
+    resolve: suspend (R) -> T?,
+    key: (T) -> Pair<Long, String>,
+): List<T> {
+    val result = linkedMapOf<Pair<Long, String>, T>()
+    var offset = 0
+    do {
+        currentCoroutineContext().ensureActive()
+        val rows = fetch(offset)
+        for (row in rows) {
+            currentCoroutineContext().ensureActive()
+            val item = resolve(row) ?: continue
+            result.getOrPut(key(item)) { item }
+            if (result.size == 20) return result.values.toList()
+        }
+        offset += rows.size
+    } while (rows.size == READING_BATCH)
+    return result.values.toList()
 }

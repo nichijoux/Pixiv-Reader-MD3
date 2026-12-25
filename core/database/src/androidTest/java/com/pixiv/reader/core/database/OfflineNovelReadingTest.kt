@@ -20,7 +20,7 @@ class OfflineNovelReadingTest {
         try {
             val reading = db.readingProgressDao()
             val downloads = db.downloadEntryDao()
-            suspend fun recent() = reading.observeRecentUnfinished(20).first().map { it.sourceKey }
+            suspend fun recent() = reading.observeRecentUnfinished(20).first().map { it.entry.sourceKey }
             val online = ReadingProgressEntity(7, seriesId = 2, charOffset = 31, percentage = 25, updatedAt = 10)
             val local = online.copy(seriesId = 0)
             val book = DownloadEntryEntity(7, "novel", format = "EPUB", localPath = "book.epub", status = "done")

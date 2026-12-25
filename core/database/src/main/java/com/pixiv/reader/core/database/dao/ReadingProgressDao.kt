@@ -2,6 +2,7 @@ package com.pixiv.reader.core.database.dao
 
 import androidx.room.Dao
 import androidx.room.Delete
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -12,6 +13,7 @@ import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import kotlinx.coroutines.flow.Flow
 
 data class ProgressTimestamp(val novelId: Long, val updatedAt: Long)
+data class ReadingFile(@Embedded val entry: ReadingProgressEntity, val localPath: String?)
 
 @Dao
 interface ReadingProgressDao {
@@ -29,33 +31,31 @@ interface ReadingProgressDao {
             WHERE sourceKey = '' AND seriesId != 0
             GROUP BY seriesId
         )
-        SELECT * FROM reading_progress
-        WHERE percentage < 100 AND charOffset > 0 AND (
-            (sourceKey = '' AND (seriesId = 0 OR novelId IN (
-                SELECT MAX(p.novelId) FROM reading_progress AS p
-                JOIN latest ON p.seriesId = latest.seriesId AND p.updatedAt = latest.updatedAt
-                WHERE p.sourceKey = ''
-                GROUP BY p.seriesId
+        SELECT p.*, d.localPath FROM reading_progress p
+        LEFT JOIN download_entry d ON d.targetType = 'novel' AND d.targetId = p.novelId
+          AND d.format IN ('TXT', 'EPUB', 'MARKDOWN') AND TRIM(d.localPath) != ''
+          AND (
+              (d.scopeKey != 'partial' AND p.sourceKey = d.format || ':' || d.scopeKey)
+              OR (d.scopeKey = 'partial' AND p.sourceKey = (
+                  SELECT old.sourceKey FROM reading_progress old
+                  WHERE old.novelId = d.targetId AND old.sourceKey LIKE d.format || ':partial:%'
+                  ORDER BY old.updatedAt DESC, old.sourceKey LIMIT 1
+              ))
+          )
+        WHERE p.percentage < 100 AND p.charOffset > 0 AND (
+            (p.sourceKey = '' AND (p.seriesId = 0 OR p.novelId IN (
+                SELECT MAX(n.novelId) FROM reading_progress AS n
+                JOIN latest ON n.seriesId = latest.seriesId AND n.updatedAt = latest.updatedAt
+                WHERE n.sourceKey = ''
+                GROUP BY n.seriesId
             )))
-            OR (sourceKey != '' AND EXISTS (
-                SELECT 1 FROM download_entry d
-                WHERE d.targetType = 'novel' AND d.targetId = reading_progress.novelId
-                  AND d.format IN ('TXT', 'EPUB', 'MARKDOWN') AND TRIM(d.localPath) != ''
-                  AND (
-                      (d.scopeKey != 'partial' AND reading_progress.sourceKey = d.format || ':' || d.scopeKey)
-                      OR (d.scopeKey = 'partial' AND reading_progress.sourceKey = (
-                          SELECT old.sourceKey FROM reading_progress old
-                          WHERE old.novelId = d.targetId AND old.sourceKey LIKE d.format || ':partial:%'
-                          ORDER BY old.updatedAt DESC, old.sourceKey LIMIT 1
-                      ))
-                  )
-            ))
+            OR d.localPath IS NOT NULL
         )
-        ORDER BY updatedAt DESC, novelId DESC, sourceKey
-        LIMIT :limit
+        ORDER BY p.updatedAt DESC, p.novelId DESC, p.sourceKey
+        LIMIT :limit OFFSET :offset
         """,
     )
-    fun observeRecentUnfinished(limit: Int): Flow<List<ReadingProgressEntity>>
+    fun observeRecentUnfinished(limit: Int, offset: Int = 0): Flow<List<ReadingFile>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: ReadingProgressEntity)

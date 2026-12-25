@@ -7,6 +7,7 @@ import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.ReaderTypography
 import com.pixiv.reader.core.common.config.snapshotKey
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
+import com.pixiv.reader.core.common.model.READING_BATCH
 import com.pixiv.reader.core.common.model.ReadingCandidate
 import com.pixiv.reader.core.common.model.ReadingSource
 import com.pixiv.reader.core.common.model.StorageReview
@@ -17,6 +18,7 @@ import com.pixiv.reader.core.common.model.missingRecords
 import com.pixiv.reader.core.common.model.newerRecords
 import com.pixiv.reader.core.common.model.searchTerm
 import com.pixiv.reader.core.common.model.latestReading
+import com.pixiv.reader.core.common.model.recentReadings
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
 import com.pixiv.reader.feature.discover.state.SavedSearch
 import com.pixiv.reader.feature.discover.state.SearchFilters
@@ -74,9 +76,6 @@ internal fun Work?.restoredCard(keepPageSlots: Boolean = false): Work? {
 }
 
 private val pageType = object : TypeToken<Page<Work>>() {}.type
-
-private const val READING_BATCH = 32
-private const val READING_LIMIT = 20
 
 private typealias PositionSnapshot = Map<Pair<Long, String>, SavedPosition>
 
@@ -569,37 +568,33 @@ class DesktopLibrary internal constructor(
     }
 
     override suspend fun recentReading(): List<ReadingPlace> = withContext(Dispatchers.IO) {
-        val result = linkedMapOf<Pair<Long, String>, ReadingPlace>()
         var stamp = Long.MAX_VALUE
         var rowId = Long.MAX_VALUE
         flushPositions()
-        do {
-            ensureActive()
-            val rows = access {
-                query("""SELECT rowid, * FROM positions WHERE (stamp, rowid) < (?, ?)
-                    AND source NOT LIKE 'image:%' AND (source<>'' OR id>0) AND offset>=0
-                    ORDER BY stamp DESC, rowid DESC LIMIT ?""", stamp, rowId, READING_BATCH) {
-                    stamp = it.getLong("stamp")
-                    rowId = it.getLong("rowid")
-                    val entry = place(it)
-                    ReadingCandidate(entry, entry.offset, stamp, rowId)
+        recentReadings(
+            fetch = {
+                access {
+                    query("""SELECT rowid, * FROM positions WHERE (stamp, rowid) < (?, ?)
+                        AND source NOT LIKE 'image:%' AND (source<>'' OR id>0) AND offset>=0
+                        ORDER BY stamp DESC, rowid DESC LIMIT ?""", stamp, rowId, READING_BATCH) {
+                        stamp = it.getLong("stamp")
+                        rowId = it.getLong("rowid")
+                        val entry = place(it)
+                        ReadingCandidate(entry, entry.offset, stamp, rowId)
+                    }
                 }
-            }
-            for (candidate in rows) {
-                ensureActive()
+            },
+            resolve = resolve@{ candidate ->
                 val entry = candidate.value
                 val path = entry.sourceKey
-                val place = if (ReadingSource.from(path) == ReadingSource.ONLINE) entry else {
-                    val modified = modifiedTime(path) ?: continue
-                    if (!candidate.validSince(modified)) continue
-                    val keys = access { positionKeys(entry.novelId, path, modified) }
-                    entry.copy(novelId = keys.id)
-                }
-                result.putIfAbsent(place.novelId to path, place)
-                if (result.size == READING_LIMIT) break
-            }
-        } while (rows.size == READING_BATCH && result.size < READING_LIMIT)
-        result.values.toList()
+                if (ReadingSource.from(path) == ReadingSource.ONLINE) return@resolve entry
+                val modified = modifiedTime(path) ?: return@resolve null
+                if (!candidate.validSince(modified)) return@resolve null
+                val keys = access { positionKeys(entry.novelId, path, modified) }
+                entry.copy(novelId = keys.id)
+            },
+            key = { it.novelId to it.sourceKey },
+        )
     }
 
     override suspend fun removePosition(id: Long, source: String) {

@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.common.model
 
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -11,6 +12,20 @@ class ReadingPositionTest {
             assertEquals(ReadingSource.LOCAL, ReadingSource.from(source))
         }
         assertEquals(ReadingSource.IMAGE, ReadingSource.from("image:illust:original:"))
+    }
+
+    @Test fun invalidAndDuplicateRowsDoNotShortenTheReadingList() = runTest {
+        val pages = mutableListOf<Int>()
+        val visible = recentReadings(
+            fetch = { offset ->
+                pages.add(offset)
+                (offset until offset + READING_BATCH).toList()
+            },
+            resolve = { index -> index.takeIf { it >= 100 } },
+            key = { (it / 2).toLong() to "file" },
+        )
+        assertEquals((100..138 step 2).toList(), visible)
+        assertEquals(listOf(0, 32, 64, 96, 128), pages)
     }
 
     @Test fun newestValidAnchorCanMoveBackwardsAndIgnoresOldEditions() {

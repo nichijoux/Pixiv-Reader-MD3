@@ -21,6 +21,16 @@ class OpenDocumentTest {
         }
     }
 
+    @Test fun onlyUnchangedUtf8MayShareDownloadedOffsets() {
+        with(DocumentSamples) {
+            for (bytes in listOf(utf8, bom, gb18030)) {
+                var adjusted = 0
+                assertEquals(text, decodeDocumentText(bytes) { adjusted++ })
+                assertEquals(if (bytes.contentEquals(utf8)) 0 else 1, adjusted)
+            }
+        }
+    }
+
     @Test fun decodesUtf8AndGb18030ButRejectsTruncatedInput() {
         val text = "章节𠀀"
         assertEquals(text, decodeDocumentText(("\uFEFF" + text).encodeToByteArray()))

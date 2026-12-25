@@ -483,7 +483,6 @@ class ReaderViewModel @Inject constructor(
         markerSync.close()
         searchSession.close()
         translationSession.stop()
-        super.onCleared()
     }
 
     private suspend fun restoreMarker(): Int? {

@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.reader.data
 
-import com.pixiv.reader.core.novel.parser.decodeDocumentText
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
@@ -10,6 +9,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.system.Os
+import androidx.core.net.toUri
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.dao.DownloadFileRef
 import com.pixiv.reader.core.database.entity.ExportFormat
@@ -17,6 +17,7 @@ import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.parser.EpubNovelParser
 import com.pixiv.reader.core.novel.parser.MarkdownNovelParser
 import com.pixiv.reader.core.novel.parser.TxtNovelParser
+import com.pixiv.reader.core.novel.parser.decodeDocumentText
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -64,7 +65,7 @@ internal suspend fun InputStream.copyDocumentTo(output: OutputStream, limit: Lon
 /** 只使用本次系统选择器授予的读取权限；不持久化 URI、不创建下载记录、不修改原件。 */
 internal suspend fun openDocument(context: Context, rawUri: String): OpenDocument? =
     withContext(Dispatchers.IO) {
-        val uri = Uri.parse(rawUri)
+        val uri = rawUri.toUri()
         if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority.isNullOrBlank()) return@withContext null
         val resolver = context.contentResolver
         try {
@@ -89,11 +90,10 @@ internal suspend fun openDocument(context: Context, rawUri: String): OpenDocumen
                         val bytes = ByteArrayOutputStream()
                         input.copyDocumentTo(bytes, TEXT_LIMIT)
                         val raw = bytes.toByteArray()
-                        val text = decodeDocumentText(raw)
+                        // 下载按原始 UTF-8 读，去掉 BOM、转码或隐藏图片地址后不能直接共用偏移。
+                        val text = decodeDocumentText(raw) { compatible = false }
                         require('\u0000' !in text && text.count { it == '\n' } <= 150_000)
                         currentCoroutineContext().ensureActive()
-                        // 下载页按原始 UTF-8 读取，手选文档会去 BOM、兼容旧编码并隐藏图片地址。
-                        compatible = raw.decodeToString() == text
                         if (format == ExportFormat.MARKDOWN) {
                             val selected = MarkdownNovelParser.parse(text, imagesAsText = true)
                             if (compatible && "![" in text) {
@@ -122,7 +122,7 @@ internal suspend fun DownloadEntryDao.selectedBook(
     format: ExportFormat?,
 ): DownloadFileRef? = withContext(Dispatchers.IO) {
     if (format == null) return@withContext null
-    val uri = Uri.parse(rawUri)
+    val uri = rawUri.toUri()
     val paths = mutableListOf(rawUri)
     val documentId = if (DocumentsContract.isDocumentUri(context, uri)) {
         runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
@@ -142,7 +142,7 @@ internal suspend fun DownloadEntryDao.selectedBook(
     publishedBooks(format.value, paths, suffix).filter { row ->
         val path = row.localPath ?: return@filter false
         if (path == rawUri) return@filter true
-        val recorded = Uri.parse(path)
+        val recorded = path.toUri()
         if (recorded.scheme != ContentResolver.SCHEME_CONTENT) return@filter false
         if (documentId != null && recorded.authority == uri.authority &&
             runCatching { DocumentsContract.getDocumentId(recorded) }.getOrNull() == documentId
