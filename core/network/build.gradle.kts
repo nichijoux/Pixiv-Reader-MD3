@@ -9,6 +9,7 @@ extensions.configure<com.android.build.api.dsl.LibraryExtension> {
     buildFeatures { buildConfig = true }
     sourceSets["main"].kotlin.directories.add("src/jvmShared/kotlin")
     sourceSets["test"].kotlin.directories.add("src/jvmSharedTest/kotlin")
+    sourceSets["test"].kotlin.directories.add(rootProject.file("multiplatform/checks/fixtures/download").path)
     sourceSets["androidTest"].kotlin.directories.add(rootProject.file("multiplatform/checks/fixtures/network").path)
 }
 

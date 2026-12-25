@@ -30,9 +30,40 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import com.pixiv.reader.testing.DownloadSamples
 import org.junit.rules.TemporaryFolder
 
 class ProgressDownloaderTest {
+    @Test fun sharedInterruptedWriteNeverReturnsSuccess() = runBlocking {
+        val data = DownloadSamples.interrupted
+        val downloads = downloader({ request -> response(request, 200, data) })
+        val failure = runCatching {
+            downloads.download(DownloadSamples.url, NAME) { _, _ -> throw kotlinx.coroutines.CancellationException() }
+        }
+        assertTrue(failure.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        val bytes = File(temporary.root, NAME).readBytes()
+        assertTrue(bytes.size in 1 until data.size)
+        assertArrayEquals(data.copyOf(bytes.size), bytes)
+    }
+
+    @Test fun sharedOfflineTransfersUseTheRequestedOffsetOrReplaceIt() = runBlocking {
+        for (sample in DownloadSamples.transfers) {
+            val file = File(temporary.root, NAME).apply { writeText("abc") }
+            val downloads = downloader(
+                { req ->
+                    assertEquals("bytes=3-", req.header("Range"))
+                    response(req, sample.code, sample.body.toByteArray(), sample.range)
+                },
+                { req ->
+                    assertEquals(null, req.header("Range"))
+                    response(req, 200, "fresh".toByteArray())
+                },
+            )
+            assertEquals(sample.expected, downloads.download(DownloadSamples.url, NAME).getOrThrow().readText())
+            assertEquals(sample.expected, file.readText())
+        }
+    }
+
     @get:Rule val temporary = TemporaryFolder()
 
     @Test

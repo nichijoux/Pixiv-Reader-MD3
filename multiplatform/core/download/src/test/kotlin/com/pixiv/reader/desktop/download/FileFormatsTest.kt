@@ -18,6 +18,7 @@ import org.jcodec.common.io.NIOUtils
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import com.pixiv.reader.testing.DownloadSamples
 import org.junit.rules.TemporaryFolder
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -27,6 +28,13 @@ import java.util.zip.ZipOutputStream
 import javax.imageio.ImageIO
 
 class FileFormatsTest {
+    @Test fun sharedFramesArePlayedInMetadataOrderWithRepeats() = runBlocking {
+        val info = AnimationInfo("fixture", DownloadSamples.frameTimes.map { (file, delay) -> AnimationFrame(file, delay) })
+        val frames = AnimationArchive.decode(DownloadSamples.archive(), info)
+        assertEquals(DownloadSamples.frameBytes, List(frames.count) { frames.bytes(it).single().toInt() })
+        assertEquals(DownloadSamples.frameTimes.map { it.second }, List(frames.count, frames::duration))
+    }
+
     @get:Rule val folder = TemporaryFolder()
 
     private val media = object : MediaSource {

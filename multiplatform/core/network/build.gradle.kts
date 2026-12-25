@@ -17,6 +17,7 @@ val parserTests = tasks.register<Sync>("parserTests") {
 kotlin {
     jvmToolchain(21)
     sourceSets.test {
+        kotlin.srcDir(rootProject.file("checks/fixtures/download"))
         kotlin.srcDir(parserTests)
         kotlin.srcDir(rootProject.file("../core/network/src/jvmSharedTest/kotlin"))
         kotlin.srcDir(rootProject.file("checks/fixtures/reading"))

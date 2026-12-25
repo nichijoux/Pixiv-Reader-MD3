@@ -14,12 +14,45 @@ import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import com.pixiv.reader.testing.DownloadSamples
 import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
 
 class DownloadQueueTest {
+    @Test fun sharedQuotaCountsOnlyDistinctEligibleWorks() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val catalog = object : Catalog by client.catalog {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                check(cursor == null)
+                return Page(DownloadSamples.authorWorks.map { id ->
+                    work.copy(id = id, kind = if (id == DownloadSamples.animation) Kind.UGOIRA else Kind.ILLUST,
+                        adult = id == DownloadSamples.adult)
+                }, "next")
+            }
+        }
+        try {
+            DesktopLibrary(root, 555L).use { db ->
+                val media = InterruptedImage().apply { resume = true }
+                val jobs = DesktopQueue(db.owner, db, db, catalog, client.books, media, root, { true }) { true }
+                try {
+                    jobs.start()
+                    jobs.startBatch(author, options.copy(includeManga = false, maxPerCategory = DownloadSamples.quota))
+                    val batch = withTimeout(5_000) { jobs.batches.first { !it.single().isActive }.single() }
+                    assertEquals(BatchStage.DONE, batch.status)
+                    assertEquals(DownloadSamples.quota, batch.completedCount)
+                    assertEquals(DownloadSamples.accepted, jobs.entries.value.map { it.key.id }.reversed())
+                } finally {
+                    jobs.stop()
+                }
+            }
+        } finally {
+            client.close()
+        }
+    }
+
     @get:Rule val folder = TemporaryFolder()
 
     private class InterruptedImage : MediaSource {

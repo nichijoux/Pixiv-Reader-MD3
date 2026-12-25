@@ -21,8 +21,23 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.pixiv.reader.testing.DownloadSamples
 
 class BatchDownloadCoreTest {
+    @Test fun sharedQuotaCountsOnlyDistinctEligibleWorks() {
+        val items = DownloadSamples.authorWorks.map { id ->
+            Illust(id, type = if (id == DownloadSamples.animation) "ugoira" else "illust",
+                x_restrict = if (id == DownloadSamples.adult) 1 else 0, user = User(id = 37L))
+        }
+        val spec = BatchDownloadSpec(37, "test", excludeR18 = true, maxPerCategory = DownloadSamples.quota)
+        val page = UserWorksPaginator.processIllustPage(
+            spec, "illust", null, 0, items, "next", mutableSetOf(), emptySet(),
+        )
+        assertEquals(DownloadSamples.accepted, page.items.map { it.targetId })
+        assertNull(page.nextUrl)
+        assertFalse(page.stalled)
+    }
+
     @Test
     fun cancelWaitsForSlowWriterToReleaseClaim() = runTest {
         val registry = DownloadClaimRegistry()

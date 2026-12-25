@@ -22,6 +22,7 @@ kotlin {
     jvmToolchain(21)
     sourceSets.main { kotlin.srcDir(jvmHelpers) }
     sourceSets.test {
+        kotlin.srcDir(rootProject.file("checks/fixtures/download"))
         kotlin.srcDir(tabletSamples)
         kotlin.srcDir(rootProject.file("checks/fixtures/paging"))
     }

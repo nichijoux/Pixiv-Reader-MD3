@@ -2,7 +2,10 @@ plugins { alias(libs.plugins.kotlin.jvm) }
 
 kotlin {
     jvmToolchain(21)
-    sourceSets.test { kotlin.srcDir(rootProject.file("checks/fixtures/export")) }
+    sourceSets.test {
+        kotlin.srcDir(rootProject.file("checks/fixtures/export"))
+        kotlin.srcDir(rootProject.file("checks/fixtures/download"))
+    }
 }
 
 dependencies {

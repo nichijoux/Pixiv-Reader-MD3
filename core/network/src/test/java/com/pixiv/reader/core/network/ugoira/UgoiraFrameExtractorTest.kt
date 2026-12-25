@@ -13,9 +13,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
+import com.pixiv.reader.testing.DownloadSamples
 import org.junit.rules.TemporaryFolder
 
 class UgoiraFrameExtractorTest {
+    @Test fun sharedFramesArePlayedInMetadataOrderWithRepeats() {
+        val zip = temporary.newFile().apply { writeBytes(DownloadSamples.archive()) }
+        val frames = UgoiraFrameExtractor.unzip(zip, temporary.newFolder(),
+            DownloadSamples.frameTimes.map { (file, delay) -> GifFrame(file, delay) })
+        assertEquals(DownloadSamples.frameBytes, frames.map { it.file.readBytes().single().toInt() })
+        assertEquals(DownloadSamples.frameTimes, frames.map { it.file.name to it.delayMs })
+    }
+
     @get:Rule val temporary = TemporaryFolder()
 
     @Test

@@ -4,11 +4,20 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.ImageUrls
 import com.pixiv.api.model.MetaPage
 import com.pixiv.api.model.MetaSinglePage
+import com.pixiv.reader.testing.DownloadSamples
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class IllustExtTest {
+    @Test fun sharedPreviewAndOriginalKeepTheirPageAndSize() {
+        val page = Illust(9, page_count = 1, width = 300, height = 480,
+            image_urls = ImageUrls(large = DownloadSamples.preview),
+            meta_single_page = MetaSinglePage(DownloadSamples.url)).toPages().single()
+        assertEquals(DownloadSamples.preview, page.displayUrl)
+        assertEquals(DownloadSamples.url, page.originalUrl)
+        assertEquals(300 to 480, page.width to page.height)
+    }
 
     @Test
     fun `single page uses image_urls and meta_single_page`() {

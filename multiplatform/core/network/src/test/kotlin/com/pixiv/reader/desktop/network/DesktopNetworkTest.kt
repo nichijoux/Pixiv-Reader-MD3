@@ -42,6 +42,7 @@ import okio.buffer
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import com.pixiv.reader.testing.DownloadSamples
 import org.junit.rules.TemporaryFolder
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -53,6 +54,56 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class DesktopNetworkTest {
+    @Test fun sharedInterruptedWriteNeverReturnsSuccess() = runBlocking {
+        val data = DownloadSamples.interrupted
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("offline")
+                .code(200).body(data.toResponseBody()).build()
+        }.build()
+        val bytes = java.io.ByteArrayOutputStream()
+        val failure = runCatching {
+            PixivImages(client) { true }.stream(DownloadSamples.url, 0) { chunk, count, _, _ ->
+                bytes.write(chunk, 0, count)
+                throw kotlinx.coroutines.CancellationException()
+            }
+        }
+        assertTrue(failure.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertTrue(bytes.size() in 1 until data.size)
+        assertArrayEquals(data.copyOf(bytes.size()), bytes.toByteArray())
+    }
+
+    @Test fun sharedOfflineTransfersUseTheRequestedOffsetOrReplaceIt() = runBlocking {
+        for (sample in DownloadSamples.transfers) {
+            val calls = mutableListOf<String?>()
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val req = chain.request()
+                val first = calls.isEmpty()
+                calls.add(req.header("Range"))
+                Response.Builder().request(req).protocol(Protocol.HTTP_1_1).message("offline")
+                    .apply { if (first) sample.range?.let { header("Content-Range", it) } }
+                    .code(if (first) sample.code else 200)
+                    .body((if (first) sample.body else "fresh").toResponseBody()).build()
+            }.build()
+            val bytes = java.io.ByteArrayOutputStream()
+            PixivImages(client) { true }.stream(DownloadSamples.url, 3) { data, size, _, partial ->
+                if (partial) bytes.write("abc".toByteArray())
+                bytes.write(data, 0, size)
+            }
+            assertEquals("bytes=3-", calls.first())
+            if (sample.expected == "fresh") assertEquals(listOf("bytes=3-", null), calls)
+            assertEquals(sample.expected, bytes.toString())
+        }
+    }
+
+    @Test fun sharedPreviewAndOriginalKeepTheirPageAndSize() {
+        val item = Illust(9, page_count = 1, width = 300, height = 480,
+            image_urls = com.pixiv.api.model.ImageUrls(large = DownloadSamples.preview),
+            meta_single_page = com.pixiv.api.model.MetaSinglePage(DownloadSamples.url)).work()
+        assertEquals(DownloadSamples.preview, item.pages.single())
+        assertEquals(DownloadSamples.url, item.originals.single())
+        assertEquals(300 to 480, item.width to item.height)
+    }
+
     @get:Rule val folder = TemporaryFolder()
 
     private class MemoryVault : SecretStorage {
