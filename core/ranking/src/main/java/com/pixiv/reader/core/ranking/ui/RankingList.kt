@@ -34,7 +34,7 @@ fun <T> RankingList(
     modifier: Modifier = Modifier,
     emptyText: String,
     filter: ((T) -> Boolean)? = null,
-    filterKey: Any? = null,
+    filterKey: (String) -> Any? = { null },
     filteredEmptyText: String? = null,
     skeleton: @Composable () -> Unit = {},
     gridMinColumnWidth: Dp? = null,
@@ -73,7 +73,7 @@ fun <T> RankingList(
             filter = if (!contentFilter.isActive && filter == null) null else {
                 { item -> contentFilter.acceptsAny(item) && (filter == null || filter(item)) }
             },
-            filterKey = filterKey to contentFilter,
+            filterKey = filterKey(mode.value) to contentFilter,
             filteredEmptyText = filteredEmptyText,
             gridMinColumnWidth = gridMinColumnWidth,
             itemContent = { item, position -> itemContent(item, ranks.getOrNull(position - 1) ?: position) },

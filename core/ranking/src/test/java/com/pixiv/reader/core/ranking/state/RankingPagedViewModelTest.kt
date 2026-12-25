@@ -2,6 +2,8 @@ package com.pixiv.reader.core.ranking.state
 
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.Pageable
+import com.pixiv.reader.core.common.model.RankingBoard
+import com.pixiv.reader.core.common.model.RankingQuery
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.shared.resources.Res
 import com.pixiv.reader.shared.resources.artwork_ranking_day
@@ -30,10 +32,12 @@ class RankingPagedViewModelTest {
     ) : Pageable<String>
 
     private class TestViewModel : RankingPagedViewModel<String>(
-        listOf(RankingModeInfo(Res.string.artwork_ranking_day, "day")), keySelector = { it },
+        listOf(RankingModeInfo(Res.string.artwork_ranking_day, "day")), RankingBoard.ILLUST, keySelector = { it },
     ) {
-        override suspend fun loadInitialFor(paged: PagedState<String>, mode: String, date: String?) {
-            val key = "$mode:${date ?: "latest"}"
+        var calls = 0
+        override suspend fun loadInitialFor(paged: PagedState<String>, query: RankingQuery) {
+            calls++
+            val key = "${query.mode}:${query.date ?: "latest"}"
             paged.loadInitial(
                 fetch = { Page(listOf(key), "next:$key") },
                 fetchNext = { Page(listOf(it)) },
@@ -51,6 +55,26 @@ class RankingPagedViewModelTest {
     fun tearDown() {
         viewModel.viewModelScope.cancel()
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun invalidModesAndDatesCannotQueueARequestAndRepeatedSelectionSharesThePage() = runTest(dispatcher) {
+        viewModel.onPageSelected("day_ai")
+        viewModel.onPageSelected("week")
+        viewModel.retry("day_manga")
+        viewModel.selectDate("2026-02-29")
+        runCurrent()
+        assertEquals(null, viewModel.selectedDate.value)
+        assertEquals(0, viewModel.calls)
+        repeat(4) { viewModel.onPageSelected("day") }
+        runCurrent()
+        viewModel.onPageSelected("day")
+        runCurrent()
+        assertEquals(1, viewModel.calls)
+        viewModel.selectDate("2024-02-29")
+        viewModel.onPageSelected("day")
+        runCurrent()
+        assertEquals(2, viewModel.calls)
     }
 
     @Test

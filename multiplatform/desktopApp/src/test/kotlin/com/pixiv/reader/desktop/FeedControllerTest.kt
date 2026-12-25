@@ -274,6 +274,33 @@ class FeedControllerTest {
         }
     }
 
+    @Test fun rankingQueriesKeepBoardDateAndCursorWhenSwitchingBack() = scenario { library, delegate ->
+        val day = Query(Feed.MANGA_RANK)
+        val week = day.copy(sort = "week", date = "2024-02-29")
+        assertEquals("day_manga", day.rankingQuery().mode)
+        assertNotEquals(week.rankingQuery(), week.copy(feed = Feed.ILLUST_RANK).rankingQuery())
+        assertNotEquals(week.rankingQuery(), week.copy(date = "").rankingQuery())
+        assertTrue(runCatching { week.copy(feed = Feed.USER_RANK).rankingQuery() }.isFailure)
+        val calls = mutableListOf<Pair<Query, String?>>()
+        val source = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                calls += query to cursor
+                return if (cursor == null) Page(listOf(seed), query.rankingQuery().mode)
+                    else Page(listOf(seed, seed.copy(id = 4)))
+            }
+        }
+        val first = FeedController(day, source, library, FeedFilter())
+        val other = FeedController(week, source, library, FeedFilter())
+        first.select(true)
+        other.select(false)
+        other.select(true)
+        first.select(true)
+        first.load(more = true)
+        assertEquals(listOf(day to null, week to null, day to "day_manga"), calls)
+        assertEquals("week", other.state.value.cursor)
+        assertEquals(listOf(1, 3), first.state.value.ranks.values.toList())
+    }
+
     @Test fun rankingKeepsSourcePositionsThroughFilteringPagingAndRefresh() = scenario { library, delegate ->
         val catalog = object : Catalog by delegate {
             override suspend fun fetch(query: Query, cursor: String?) = when (cursor) {

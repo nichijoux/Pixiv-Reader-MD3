@@ -2,6 +2,7 @@ package com.pixiv.reader.shared
 
 import com.pixiv.reader.core.common.config.MangaContentType
 import com.pixiv.reader.core.common.model.AuthorInfo
+import com.pixiv.reader.core.common.model.RankingBoard
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.pixiv.reader.core.network.model.InboxItem
@@ -18,8 +19,18 @@ enum class Feed {
     USER_NOVEL_SERIES, USER_MANGA_SERIES, WATCH_NOVELS, WATCH_MANGA, HISTORY, LATER, NOTIFICATIONS, ARTICLES, COMIC, FANBOX
 }
 
-val rankingFeeds = setOf(Feed.ILLUST_RANK, Feed.MANGA_RANK, Feed.NOVEL_RANK,
-    Feed.AI_RANK, Feed.ERA_RANK, Feed.WALLPAPER_RANK)
+private val boards = mapOf(
+    Feed.ILLUST_RANK to RankingBoard.ILLUST,
+    Feed.MANGA_RANK to RankingBoard.MANGA,
+    Feed.NOVEL_RANK to RankingBoard.NOVEL,
+    Feed.AI_RANK to RankingBoard.AI,
+    Feed.ERA_RANK to RankingBoard.ERA,
+    Feed.WALLPAPER_RANK to RankingBoard.WALLPAPER,
+    Feed.USER_RANK to RankingBoard.USERS,
+)
+
+val rankingFeeds = boards.keys - Feed.USER_RANK
+fun Query.rankingQuery() = boards.getValue(feed).request(sort, date)
 
 data class MutedHistory(val users: List<AuthorInfo?> = emptyList(), val tags: List<String> = emptyList())
 

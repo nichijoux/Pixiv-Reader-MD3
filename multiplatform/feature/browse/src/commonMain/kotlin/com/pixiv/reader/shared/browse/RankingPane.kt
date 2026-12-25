@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.matchesNovel
+import com.pixiv.reader.core.common.model.validRankingDate
 import com.pixiv.reader.core.ranking.ui.*
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.discover.state.AI_MODES
@@ -30,7 +31,7 @@ internal fun RankingTitle(state: BrowseState, back: () -> Unit) {
         title = stringResource(q.feed.label()),
         onBack = back,
         selectedDate = q.date.ifBlank { null },
-        onSelectDate = { state.choose(q.copy(date = it.orEmpty())) },
+        onSelectDate = { if (validRankingDate(it)) state.choose(q.copy(date = it.orEmpty())) },
     ) {
         if (q.feed == Feed.NOVEL_RANK) {
             val prefs by LocalApp.current.library.preferences.collectAsState()
@@ -76,10 +77,11 @@ internal fun RankingPane(state: BrowseState, open: (Work) -> Unit) {
         },
     ) { mode, activated ->
         val query = q.copy(sort = mode.value)
+        val ranking = remember(query) { query.rankingQuery() }
         val controller = rememberFeedController(query, prefs, state.results(query))
         val page by controller.collectFeedState()
         LaunchedEffect(controller, activated) {
-            if (activated && !controller.state.value.loaded) controller.load()
+            controller.select(activated)
         }
         RankingContent(
             mode = mode,
@@ -94,10 +96,10 @@ internal fun RankingPane(state: BrowseState, open: (Work) -> Unit) {
             emptyText = empty,
             filter = when {
                 novel -> { work -> language.matchesNovel(work.language, work.title, work.caption) }
-                q.feed == Feed.WALLPAPER_RANK -> { work -> work.width > work.height && work.width >= 1920 }
+                q.feed == Feed.WALLPAPER_RANK -> { work -> ranking.board.acceptsSize(work.width, work.height) }
                 else -> null
             },
-            filterKey = language,
+            filterKey = ranking.displayKey(language),
             filteredEmptyText = if (novel) stringResource(Res.string.novel_ranking_filter_empty) else empty,
             gridMinColumnWidth = if (novel) null else RANKING_GRID_MIN_COLUMN_WIDTH,
             skeleton = {

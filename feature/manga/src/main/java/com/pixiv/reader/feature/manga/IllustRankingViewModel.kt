@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.manga
 
+import com.pixiv.reader.core.common.model.RankingBoard
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,4 +18,5 @@ class IllustRankingViewModel @Inject constructor(
     pixivRepository = pixivRepository,
     favoriteActions = favoriteActions,
     modes = ILLUST_MODES,
+    board = RankingBoard.ILLUST,
 )

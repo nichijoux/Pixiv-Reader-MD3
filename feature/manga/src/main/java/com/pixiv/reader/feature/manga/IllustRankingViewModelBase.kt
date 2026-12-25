@@ -3,7 +3,10 @@ package com.pixiv.reader.feature.manga
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.ranking.state.RankingModeInfo
+import com.pixiv.reader.core.common.model.RankingBoard
+import com.pixiv.reader.core.common.model.RankingQuery
 import com.pixiv.reader.core.network.favorite.FavoriteActions
+import com.pixiv.reader.core.network.feed.artworkRanking
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.ranking.state.RankingPagedViewModel
 import com.pixiv.reader.core.network.session.PixivRepository
@@ -16,13 +19,14 @@ abstract class IllustRankingViewModelBase(
     private val pixivRepository: PixivRepository,
     private val favoriteActions: FavoriteActions,
     modes: List<RankingModeInfo>,
-) : RankingPagedViewModel<Illust>(modes, keySelector = { it.id }) {
+    board: RankingBoard,
+) : RankingPagedViewModel<Illust>(modes, board, keySelector = { it.id }) {
 
     /** 段数据首载：翻页一律走 next_url，不自行拼 mode/date。 */
-    override suspend fun loadInitialFor(paged: PagedState<Illust>, mode: String, date: String?) {
+    override suspend fun loadInitialFor(paged: PagedState<Illust>, query: RankingQuery) {
         paged.loadInitial(
-            fetch = { pixivRepository.api.getRanking(mode, date) },
-            fetchNext = { pixivRepository.api.getNextIllusts(it) },
+            fetch = { pixivRepository.api.artworkRanking(query) },
+            fetchNext = { pixivRepository.api.artworkRanking(query, it) },
         )
     }
 

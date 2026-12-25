@@ -24,12 +24,12 @@ import com.pixiv.reader.feature.discover.R
 import com.pixiv.reader.feature.discover.state.AiRankingViewModel
 import com.pixiv.reader.feature.discover.state.FilteredRankingViewModel
 import com.pixiv.reader.feature.discover.state.PeriodRankingViewModel
+import com.pixiv.reader.feature.discover.state.WallpaperRankingViewModel
 
 @Composable
 private fun FilteredRankingScreen(
     title: String,
     filter: (Illust) -> Boolean,
-    filterKey: String,
     filteredEmptyText: String,
     eraChips: Boolean,
     viewModel: FilteredRankingViewModel,
@@ -78,7 +78,7 @@ private fun FilteredRankingScreen(
             onLoadMore = viewModel::loadMore,
             emptyText = filteredEmptyText,
             filter = filter,
-            filterKey = filterKey,
+            filterKey = { mode -> viewModel.board.request(mode, selectedDate) },
             filteredEmptyText = filteredEmptyText,
             skeleton = { RankingIllustSkeleton(gridMinColumnWidth = RANKING_GRID_MIN_COLUMN_WIDTH) },
             gridMinColumnWidth = RANKING_GRID_MIN_COLUMN_WIDTH,
@@ -111,7 +111,6 @@ fun AiRankingRoute(
         title = stringResource(R.string.ranking_ai_title),
         // 服务端 mode=day_ai 已完成 AI 过滤，常规榜不含 AI 作品，客户端无需再滤
         filter = { true },
-        filterKey = "ai",
         filteredEmptyText = stringResource(R.string.ranking_ai_empty),
         eraChips = false,
         viewModel = viewModel,
@@ -130,12 +129,11 @@ fun WallpaperRankingRoute(
     onOpenUser: (Long) -> Unit,
     onOpenViewer: (Long, Int) -> Unit,
     onSearchTag: (String) -> Unit,
-    viewModel: PeriodRankingViewModel = hiltViewModel(),
+    viewModel: WallpaperRankingViewModel = hiltViewModel(),
 ) {
     FilteredRankingScreen(
         title = stringResource(R.string.ranking_wallpaper_title),
-        filter = { it.width > it.height && it.width >= 1920 },
-        filterKey = "wallpaper",
+        filter = { viewModel.board.acceptsSize(it.width, it.height) },
         filteredEmptyText = stringResource(R.string.ranking_wallpaper_empty),
         eraChips = false,
         viewModel = viewModel,
@@ -159,7 +157,6 @@ fun EraRankingRoute(
     FilteredRankingScreen(
         title = stringResource(R.string.ranking_era_title),
         filter = { true },
-        filterKey = "era",
         filteredEmptyText = stringResource(R.string.ranking_era_empty),
         eraChips = true,
         viewModel = viewModel,

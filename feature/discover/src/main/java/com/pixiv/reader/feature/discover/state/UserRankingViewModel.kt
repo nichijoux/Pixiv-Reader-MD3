@@ -2,6 +2,8 @@ package com.pixiv.reader.feature.discover.state
 
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.UserPreview
+import com.pixiv.reader.core.common.model.RankingBoard
+import com.pixiv.reader.core.network.feed.creatorRanking
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.network.session.PixivRepository
@@ -17,15 +19,14 @@ class UserRankingViewModel @Inject constructor(
 
     val paged = PagedState<UserPreview>(keySelector = { it.user?.id })
 
-    init {
-        load()
-    }
+    private val query = RankingBoard.USERS.request()
 
     fun load() {
         viewModelScope.launch {
+            if (!paged.needsInitialLoad()) return@launch
             paged.loadInitial(
-                fetch = { pixivRepository.api.getRecommendedUsers() },
-                fetchNext = { pixivRepository.api.getNextUsers(it) },
+                fetch = { pixivRepository.api.creatorRanking(query) },
+                fetchNext = { pixivRepository.api.creatorRanking(query, it) },
             )
         }
     }

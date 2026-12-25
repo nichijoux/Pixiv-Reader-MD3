@@ -12,9 +12,12 @@ import com.pixiv.reader.core.data.authorInfo
 import com.pixiv.reader.core.data.submitUserBlock
 import com.pixiv.reader.core.network.feed.HomeFeed
 import com.pixiv.reader.core.network.feed.artworkPage
+import com.pixiv.reader.core.network.feed.artworkRanking
+import com.pixiv.reader.core.network.feed.creatorRanking
 import com.pixiv.reader.core.network.feed.homePage
 import com.pixiv.reader.core.network.feed.homeTags
 import com.pixiv.reader.core.network.feed.novelPage
+import com.pixiv.reader.core.network.feed.novelRanking
 import com.pixiv.reader.core.network.feed.watchPage
 import com.pixiv.reader.core.network.model.toInboxItem
 import com.pixiv.reader.core.network.novel.findNovelMarkerPage
@@ -104,8 +107,6 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
     private suspend fun DesktopConnection.remote(q: Query, next: String?): Page<Work> {
         val restrict = if (q.privateOnly) "private" else "public"
         val uid = if (q.id != 0L) q.id else this.uid
-        val date = q.date.ifBlank { null }
-        val sort = q.sort.ifBlank { null }
         return when (q.feed) {
             Feed.HOME, Feed.MANGA -> api.artworkPage(q.artworkType, next).images()
             Feed.NOVELS -> api.novelPage(NovelChannel.RECOMMEND, next).books()
@@ -114,16 +115,10 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
             Feed.FOLLOWING_USERS -> (next?.let { api.getNextUsers(it) } ?: api.getFollowingUsers(uid, restrict)).people()
             Feed.BOOKMARK_USERS -> (next?.let { api.getNextUsers(it) } ?: api.getIllustBookmarkUsers(q.id)).people()
             Feed.RELATED_USERS -> (next?.let { api.getNextUsers(it) } ?: api.getRelatedUsers(uid)).people()
-            Feed.USER_RANK -> (next?.let { api.getNextUsers(it) } ?: api.getRecommendedUsers()).people()
+            Feed.USER_RANK -> api.creatorRanking(q.rankingQuery(), next).people()
             Feed.AI_RANK, Feed.ERA_RANK, Feed.WALLPAPER_RANK,
-            Feed.ILLUST_RANK, Feed.MANGA_RANK -> (next?.let { api.getNextIllusts(it) } ?: api.getRanking(
-                sort ?: when (q.feed) {
-                    Feed.MANGA_RANK -> "day_manga"
-                    Feed.AI_RANK -> "day_ai"
-                    else -> "day"
-                }, date,
-            )).images()
-            Feed.NOVEL_RANK -> (next?.let { api.getNextNovels(it) } ?: api.getRankingNovels(sort ?: "day", date)).books()
+            Feed.ILLUST_RANK, Feed.MANGA_RANK -> api.artworkRanking(q.rankingQuery(), next).images()
+            Feed.NOVEL_RANK -> api.novelRanking(q.rankingQuery(), next).books()
             Feed.SEARCH -> api.fetchIllustPage(requireNotNull(q.request), next).images()
             Feed.SEARCH_NOVELS -> api.fetchNovelPage(requireNotNull(q.request), next).books()
             Feed.SEARCH_USERS -> (next?.let { api.getNextUsers(it) } ?: api.searchUsers(q.text)).people()

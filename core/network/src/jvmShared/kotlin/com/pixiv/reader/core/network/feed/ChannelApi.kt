@@ -7,6 +7,8 @@ import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.common.config.MangaContentType
 import com.pixiv.reader.core.common.config.NovelChannel
+import com.pixiv.reader.core.common.model.RankingBoard
+import com.pixiv.reader.core.common.model.RankingQuery
 
 enum class HomeFeed { RECOMMEND, FOLLOW }
 
@@ -46,3 +48,18 @@ fun List<TrendingTag?>.homeTags(): List<TrendingTag> = asSequence().mapNotNull {
 }.distinctBy { it.tag }.take(10).toList()
 
 suspend fun AppApi.homeTags() = getTrendingTags("illust").trend_tags.orEmpty().homeTags()
+
+suspend fun AppApi.artworkRanking(query: RankingQuery, cursor: String? = null) = with(query) {
+    require(board != RankingBoard.NOVEL && board != RankingBoard.USERS)
+    if (cursor == null) getRanking(mode, date) else getNextIllusts(cursor)
+}
+
+suspend fun AppApi.novelRanking(query: RankingQuery, cursor: String? = null) = with(query) {
+    require(board == RankingBoard.NOVEL)
+    if (cursor == null) getRankingNovels(mode, date) else getNextNovels(cursor)
+}
+
+suspend fun AppApi.creatorRanking(query: RankingQuery, cursor: String? = null) = with(query) {
+    require(board == RankingBoard.USERS)
+    if (cursor == null) getRecommendedUsers() else getNextUsers(cursor)
+}

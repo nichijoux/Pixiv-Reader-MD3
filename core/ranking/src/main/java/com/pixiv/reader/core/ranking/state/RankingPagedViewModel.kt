@@ -2,6 +2,9 @@ package com.pixiv.reader.core.ranking.state
 
 import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.common.model.RankingBoard
+import com.pixiv.reader.core.common.model.RankingQuery
+import com.pixiv.reader.core.common.model.validRankingDate
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,22 +12,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/**
- * 排行榜 ViewModel 泛型基类（漫画/插画/小说复用），按「mode × 日期」分段独立缓存与分页。
- *
- * 首段不在 `init` 预加载：父类 `init` 先于子类属性赋值，经虚方法调 [loadInitialFor] 访问子类注入字段（如 Hilt 的
- * `pixivRepository`）会取到 null（NPE）；改由 UI 首帧 [onPageSelected] 惰性加载。同理 [modes] 必须经构造传入。
- */
+/** 子类注入字段在父类构造期还不可用，首次选中后才能调用 [loadInitialFor]。 */
 abstract class RankingPagedViewModel<T>(
     val modes: List<RankingModeInfo>,
+    val board: RankingBoard,
     private val keySelector: ((T) -> Any?)? = null,
 ) : MessageViewModel() {
 
-    /** mode 或 `mode|date` 复合键 → 分段状态，首次访问创建并驻留（滑动切回不重复请求）。 */
-    private val pages = mutableMapOf<String, PagedState<T>>()
-
-    /** 键含日期维度，防止滑动切回重复请求。 */
-    private val initialized = mutableSetOf<String>()
+    private val pages = mutableMapOf<RankingQuery, PagedState<T>>()
+    private val queued = mutableSetOf<RankingQuery>()
 
     /** yyyy-MM-dd；null = 最新榜 */
     private val _selectedDate = MutableStateFlow<String?>(null)
@@ -33,19 +29,15 @@ abstract class RankingPagedViewModel<T>(
     var currentMode: String = modes.firstOrNull()?.value.orEmpty()
         private set
 
-    /**
-     * date 为 null 时保持纯 mode（与旧版一致），否则 `mode|date` 复合键：不同日期各段缓存互不覆写，
-     * 切回已看过的日期直接命中缓存。
-     */
-    private fun cacheKey(mode: String, date: String?): String =
-        if (date == null) mode else "$mode|$date"
+    private fun supports(value: String) = value in board.modes && modes.any { it.value == value }
 
     /** 同 mode 同日期必须返回同一实例，否则 UI 每帧新建 PagedState 会反复重载。 */
     fun stateFor(value: String): PagedState<T> =
-        pages.getOrPut(cacheKey(value, _selectedDate.value)) { PagedState(ranked = true, keySelector = keySelector) }
+        pages.getOrPut(board.request(value, _selectedDate.value)) { PagedState(ranked = true, keySelector = keySelector) }
 
     /** 仅首次进入才加载，数据已驻留则不重复请求。 */
     fun onPageSelected(value: String) {
+        if (!supports(value)) return
         currentMode = value
         loadInitial(value)
     }
@@ -54,7 +46,7 @@ abstract class RankingPagedViewModel<T>(
      * 只更新状态、不清理缓存：UI 监听 [selectedDate] 重建列表后经 [onPageSelected] 触发重载。
      */
     fun selectDate(date: String?) {
-        if (_selectedDate.value == date) return
+        if (_selectedDate.value == date || !validRankingDate(date)) return
         _selectedDate.value = date
     }
 
@@ -62,20 +54,26 @@ abstract class RankingPagedViewModel<T>(
     fun retry(value: String) = loadInitial(value, force = true)
 
     fun loadMore(value: String) {
+        if (!supports(value)) return
         val paged = stateFor(value)
         viewModelScope.launch { paged.loadMore() }
     }
 
     private fun loadInitial(value: String, force: Boolean = false) {
-        val date = _selectedDate.value
-        if (!initialized.add(cacheKey(value, date)) && !force) return
-        // 入队前绑定日期与状态，避免协程执行前切换日期而写入其他缓存。
+        if (!supports(value)) return
+        val query = board.request(value, _selectedDate.value)
         val paged = stateFor(value)
-        viewModelScope.launch { loadInitialFor(paged, value, date) }
+        if (!paged.needsInitialLoad(force) || !queued.add(query)) return
+        viewModelScope.launch {
+            try {
+                loadInitialFor(paged, query)
+            } finally {
+                queued.remove(query)
+            }
+        }
     }
 
-    /** 实现须把 date 透传给接口（null = 最新榜）。 */
-    protected abstract suspend fun loadInitialFor(paged: PagedState<T>, mode: String, date: String?)
+    protected abstract suspend fun loadInitialFor(paged: PagedState<T>, query: RankingQuery)
 
     protected fun toggleFavoriteNotified(
         nowFavorite: Boolean,

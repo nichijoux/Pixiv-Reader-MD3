@@ -2,7 +2,10 @@ package com.pixiv.reader.feature.discover.state
 
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.R as CoreR
+import com.pixiv.reader.core.common.model.RankingBoard
+import com.pixiv.reader.core.common.model.RankingQuery
 import com.pixiv.reader.core.network.favorite.FavoriteActions
+import com.pixiv.reader.core.network.feed.artworkRanking
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.ranking.state.RankingModeInfo
 import com.pixiv.reader.core.ranking.state.RankingPagedViewModel
@@ -14,12 +17,13 @@ open class FilteredRankingViewModel(
     private val pixivRepository: PixivRepository,
     private val favoriteActions: FavoriteActions,
     modes: List<RankingModeInfo>,
-) : RankingPagedViewModel<Illust>(modes, keySelector = { it.id }) {
+    board: RankingBoard,
+) : RankingPagedViewModel<Illust>(modes, board, keySelector = { it.id }) {
 
-    override suspend fun loadInitialFor(paged: PagedState<Illust>, mode: String, date: String?) {
+    override suspend fun loadInitialFor(paged: PagedState<Illust>, query: RankingQuery) {
         paged.loadInitial(
-            fetch = { pixivRepository.api.getRanking(mode, date) },
-            fetchNext = { pixivRepository.api.getNextIllusts(it) },
+            fetch = { pixivRepository.api.artworkRanking(query) },
+            fetchNext = { pixivRepository.api.artworkRanking(query, it) },
         )
     }
 
@@ -36,10 +40,16 @@ open class FilteredRankingViewModel(
 class PeriodRankingViewModel @Inject constructor(
     pixivRepository: PixivRepository,
     favoriteActions: FavoriteActions,
-) : FilteredRankingViewModel(pixivRepository, favoriteActions, PERIOD_MODES)
+) : FilteredRankingViewModel(pixivRepository, favoriteActions, PERIOD_MODES, RankingBoard.ERA)
+
+@HiltViewModel
+class WallpaperRankingViewModel @Inject constructor(
+    pixivRepository: PixivRepository,
+    favoriteActions: FavoriteActions,
+) : FilteredRankingViewModel(pixivRepository, favoriteActions, PERIOD_MODES, RankingBoard.WALLPAPER)
 
 @HiltViewModel
 class AiRankingViewModel @Inject constructor(
     pixivRepository: PixivRepository,
     favoriteActions: FavoriteActions,
-) : FilteredRankingViewModel(pixivRepository, favoriteActions, AI_MODES)
+) : FilteredRankingViewModel(pixivRepository, favoriteActions, AI_MODES, RankingBoard.AI)

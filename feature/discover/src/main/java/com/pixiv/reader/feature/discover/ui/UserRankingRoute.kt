@@ -1,6 +1,7 @@
 package com.pixiv.reader.feature.discover.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
@@ -16,6 +17,7 @@ fun UserRankingRoute(
     onOpenUser: (Long) -> Unit,
     viewModel: UserRankingViewModel = hiltViewModel(),
 ) {
+    LaunchedEffect(viewModel) { viewModel.load() }
     CreatorListPage(
         title = stringResource(R.string.ranking_user_title),
         emptyText = stringResource(R.string.ranking_user_empty),

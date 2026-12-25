@@ -6,7 +6,10 @@ import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.matchesNovel
 import com.pixiv.reader.core.datastore.UserPreferences
+import com.pixiv.reader.core.common.model.RankingBoard
+import com.pixiv.reader.core.common.model.RankingQuery
 import com.pixiv.reader.core.network.favorite.FavoriteActions
+import com.pixiv.reader.core.network.feed.novelRanking
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.ranking.state.RankingPagedViewModel
 import com.pixiv.reader.core.ui.state.PagedState
@@ -26,6 +29,7 @@ class NovelRankingViewModel @Inject constructor(
     private val userPreferences: UserPreferences,
 ) : RankingPagedViewModel<Novel>(
     modes = NOVEL_MODES,
+    board = RankingBoard.NOVEL,
     keySelector = { it.id },
 ) {
 
@@ -48,10 +52,10 @@ class NovelRankingViewModel @Inject constructor(
         _languageFilter.value = filter
     }
 
-    override suspend fun loadInitialFor(paged: PagedState<Novel>, mode: String, date: String?) {
+    override suspend fun loadInitialFor(paged: PagedState<Novel>, query: RankingQuery) {
         paged.loadInitial(
-            fetch = { pixivRepository.api.getRankingNovels(mode, date) },
-            fetchNext = { pixivRepository.api.getNextNovels(it) },
+            fetch = { pixivRepository.api.novelRanking(query) },
+            fetchNext = { pixivRepository.api.novelRanking(query, it) },
         )
     }
 

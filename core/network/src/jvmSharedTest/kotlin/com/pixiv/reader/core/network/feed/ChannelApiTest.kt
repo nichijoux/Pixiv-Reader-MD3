@@ -4,6 +4,8 @@ import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.common.config.MangaContentType
 import com.pixiv.reader.core.common.config.NovelChannel
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
+import com.pixiv.reader.core.common.model.RankingBoard
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -12,6 +14,9 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -29,6 +34,40 @@ class ChannelApiTest {
                 .body(replies.removeFirst().toResponseBody("application/json".toMediaType())).build()
         }.build()).build().create(AppApi::class.java)
 
+    @Test fun rankingSeparatesModeDateAndLocalDisplayWithoutInventingCursors() = runBlocking {
+        val cursor = "https://app-api.pixiv.net/v1/illust/ranking?mode=day_manga&offset=30&x=%2B"
+        val date = "2024-02-29"
+        val manga = RankingBoard.MANGA.request(date = date)
+        val novel = RankingBoard.NOVEL.request("day", date)
+        replies += """{"illusts":[{"id":1}],"next_url":"$cursor"}"""
+        replies += """{"novels":[{"id":2}]}"""
+        replies += """{"illusts":[{"id":3}]}"""
+        replies += """{"user_previews":[{"user":{"id":4}}]}"""
+        replies += """{"illusts":[]}"""
+        val first = api.artworkRanking(manga)
+        assertEquals(2L, api.novelRanking(novel).items.single().id)
+        assertEquals(3L, api.artworkRanking(manga, first.nextPageUrl).items.single().id)
+        assertEquals(4L, api.creatorRanking(RankingBoard.USERS.request()).items.single().user?.id)
+        api.artworkRanking(RankingBoard.AI.request())
+        assertEquals("day_manga", requests[0].queryParameter("mode"))
+        assertEquals(date, requests[0].queryParameter("date"))
+        assertEquals("/v1/novel/ranking", requests[1].encodedPath)
+        assertEquals(date, requests[1].queryParameter("date"))
+        assertEquals(cursor, requests[2].toString())
+        assertEquals("/v1/user/recommended", requests[3].encodedPath)
+        assertEquals(0, requests[3].querySize)
+        assertEquals("day_ai", requests[4].queryParameter("mode"))
+        assertEquals(manga.displayKey(NovelLanguageFilter.ALL), manga.displayKey(NovelLanguageFilter.JAPANESE))
+        assertNotEquals(novel.displayKey(NovelLanguageFilter.ALL), novel.displayKey(NovelLanguageFilter.JAPANESE))
+        assertTrue(RankingBoard.WALLPAPER.acceptsSize(1920, 1080))
+        assertFalse(RankingBoard.WALLPAPER.acceptsSize(1920, 1920))
+        assertTrue(runCatching { api.artworkRanking(RankingBoard.AI.request("week")) }.isFailure)
+        assertTrue(runCatching { api.artworkRanking(RankingBoard.ERA.request(date = "2025-02-29")) }.isFailure)
+        assertTrue(runCatching { api.creatorRanking(RankingBoard.USERS.request(date = date)) }.isFailure)
+        assertTrue(runCatching { api.creatorRanking(novel, cursor) }.isFailure)
+        assertEquals(5, requests.size)
+    }
+
     @Test fun novelTabAndCombinedFollowKeepTheirVisibilityAndDifferentPageTypes() = runBlocking {
         replies += """{"novels":[{"id":11}]}"""
         replies += """{"novels":[{"id":12}]}"""
@@ -42,7 +81,7 @@ class ChannelApiTest {
         assertEquals("public", requests[1].queryParameter("restrict"))
         assertEquals("all", requests[2].queryParameter("restrict"))
         assertEquals("/v1/watchlist/novel", requests[3].encodedPath)
-        assertEquals(true, runCatching { api.novelPage(NovelChannel.WATCHLIST) }.isFailure)
+        assertTrue(runCatching { api.novelPage(NovelChannel.WATCHLIST) }.isFailure)
         assertEquals(4, requests.size)
     }
 
