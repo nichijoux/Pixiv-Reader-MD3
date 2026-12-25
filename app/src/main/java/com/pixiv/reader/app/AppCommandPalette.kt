@@ -8,11 +8,12 @@ import com.pixiv.reader.core.ui.component.command.CommandPaletteDialog
 @Composable
 internal fun AppCommandPalette(
     navigator: AppNavigator,
+    signedIn: Boolean,
     onDownloads: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val navController = navigator.nav
-    val cmdActions = tabletCommands { target ->
+    val cmdActions = tabletCommands(signedIn) { target ->
         when (target) {
             CommandTarget.SEARCH -> navController.navigate("main?sn=discover")
             CommandTarget.BOOKMARKS -> navController.navigate(com.pixiv.reader.app.navigation.ROUTE_BOOKMARKS) { launchSingleTop = true }
@@ -28,6 +29,7 @@ internal fun AppCommandPalette(
     }
     CommandPaletteDialog(
         actions = cmdActions,
+        signedIn = signedIn,
         onDismiss = onDismiss,
         onOpenIllust = navigator::openIllust,
         onOpenNovel = navigator::openNovel,

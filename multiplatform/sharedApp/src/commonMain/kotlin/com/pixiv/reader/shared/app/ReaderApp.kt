@@ -159,7 +159,7 @@ fun ReaderApp(
                                 }
                             }
                             val top = nav.stack.lastOrNull()
-                            if (prefs.clipboardLinkPrompt && session.active != null) ClipboardPrompt(top?.target)
+                            ClipboardPrompt(top?.target, enabled = prefs.clipboardLinkPrompt && session.active != null)
                             if (top == null) {
                                 if (session.active == null && !nav.offline) {
                                     LoginScreen(onNetwork = { nav.push(Destination.Settings("network")) })
@@ -214,7 +214,7 @@ fun ReaderApp(
                                     Destination.AddAccount -> LoginScreen({ nav.push(Destination.Settings("network")) }, back)
                                 }
                             }
-                            if (nav.palette) Commands { nav.palette = false }
+                            if (nav.palette) Commands(session.active != null) { nav.palette = false }
                         }
                     }
                     NotificationHost(notices, Modifier.fillMaxSize().padding(Spacing.lg))

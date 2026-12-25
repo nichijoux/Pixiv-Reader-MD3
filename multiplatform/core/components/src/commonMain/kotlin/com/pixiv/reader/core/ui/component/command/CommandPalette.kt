@@ -78,6 +78,7 @@ data class CommandAction(
 fun CommandPaletteContent(
     parseLink: (String) -> PixivLink?,
     actions: List<CommandAction>,
+    signedIn: Boolean,
     onDismiss: () -> Unit,
     onOpenIllust: (Long) -> Unit,
     onOpenNovel: (Long) -> Unit,
@@ -91,11 +92,12 @@ fun CommandPaletteContent(
     val focusRequester = remember { FocusRequester() }
 
     val trimmed = query.trim()
-    val parsedLink = remember(trimmed) {
-        if (trimmed.isEmpty()) null else parseLink(trimmed)
+    val online = signedIn && !trimmed.contains("pixiv://account/", ignoreCase = true)
+    val parsedLink = remember(trimmed, online) {
+        if (!online || trimmed.isEmpty()) null else parseLink(trimmed)
     }
-    val numericId = remember(trimmed) {
-        if (parsedLink != null) null else parseNumericId(trimmed)
+    val numericId = remember(trimmed, parsedLink, online) {
+        if (!online || parsedLink != null) null else parseNumericId(trimmed)
     }
 
     val openIllustLabel = numericId?.let { stringResource(Res.string.cmd_open_illust, it) }
@@ -113,7 +115,7 @@ fun CommandPaletteContent(
             onSearchKeyword = onSearchKeyword,
         )
     }
-    val searchLabel = trimmed.takeIf { it.isNotEmpty() }?.let {
+    val searchLabel = trimmed.takeIf { online && it.removePrefix("#").isNotBlank() }?.let {
         stringResource(Res.string.cmd_search_keyword, it.removePrefix("#"))
     }
 

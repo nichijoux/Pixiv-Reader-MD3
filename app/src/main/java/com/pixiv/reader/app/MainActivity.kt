@@ -35,7 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -66,7 +66,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -81,6 +80,7 @@ import com.pixiv.reader.core.common.config.StartupStage
 import com.pixiv.reader.core.common.config.resolveInitialAppearanceSetupComplete
 import com.pixiv.reader.core.common.config.resolveStartupStage
 import com.pixiv.reader.core.common.parse.OpenTarget
+import com.pixiv.reader.core.common.parse.ClipboardLinks
 import com.pixiv.reader.core.common.parse.PixivLink
 import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
@@ -147,10 +147,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
-import kotlin.time.Duration.Companion.milliseconds
 
 private const val STATE_PENDING_DEEP_LINK = "pendingContentDeepLink"
 private const val APP_LOCK_BG_GRACE_MS = 3_000L
@@ -455,12 +453,11 @@ class MainActivity : ComponentActivity() {
             val volumeKeyPaging by userPreferences.viewerVolumeKeyPaging.collectAsStateWithLifecycle(initialValue = false)
             val navController = rememberNavController()
             val navigator = remember(navController) { AppNavigator(navController) }
-            val lastHandledClip = rememberSaveable { mutableStateOf<String?>(null) }
-            var commandPaletteOpen by rememberSaveable { mutableStateOf(false) }
+            val clipboard = rememberSaveable(generation, saver = clipboardLinksSaver) { ClipboardLinks() }
+            var commandPaletteOpen by rememberSaveable(generation) { mutableStateOf(false) }
             val currentIsLoggedIn by rememberUpdatedState(isLoggedIn)
-            val currentClipboardPrompt by rememberUpdatedState(clipboardLinkPrompt)
-            val currentStartupReady by rememberUpdatedState(startupReady)
-            fun triggerClipboardCheck() = checkClipboardLink(context, navController, notificationHostState, lastHandledClip)
+            val allowPrompt by rememberUpdatedState(startupReady && isLoggedIn && clipboardLinkPrompt)
+            val windowInfo = LocalWindowInfo.current
             fun openDownloadsRoute() {
                 if (navController.currentDestination?.route != com.pixiv.reader.app.navigation.ROUTE_DOWNLOADS) {
                     navController.navigate(com.pixiv.reader.app.navigation.ROUTE_DOWNLOADS) {
@@ -474,26 +471,14 @@ class MainActivity : ComponentActivity() {
             fun openExternalUrl(url: String) {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             }
-            DisposableEffect(lifecycleOwner) {
-                val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME && currentStartupReady && currentIsLoggedIn && currentClipboardPrompt) {
-                        triggerClipboardCheck()
+            LaunchedEffect(lifecycleOwner, clipboard, allowPrompt, windowInfo.isWindowFocused) {
+                if (!allowPrompt || !windowInfo.isWindowFocused) return@LaunchedEffect
+                lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    checkClipboardLink(context, navController, notificationHostState, clipboard) {
+                        allowPrompt && windowInfo.isWindowFocused && sessionRepository.generation.value == generation &&
+                            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                     }
                 }
-                lifecycleOwner.lifecycle.addObserver(observer)
-                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-            }
-            LaunchedEffect(startupReady, isLoggedIn, clipboardLinkPrompt) {
-                if (startupReady && isLoggedIn && clipboardLinkPrompt &&
-                    lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                ) {
-                    triggerClipboardCheck()
-                }
-            }
-            LaunchedEffect(startupReady) {
-                if (!startupReady) return@LaunchedEffect
-                delay(800.milliseconds)
-                if (currentStartupReady && currentIsLoggedIn && currentClipboardPrompt) triggerClipboardCheck()
             }
             AppTheme(fontScale, isDark, dynamicColor) {
                 CompositionLocalProvider(
@@ -679,9 +664,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        if (!isAppLocked && commandPaletteOpen && isLoggedIn) {
+                        if (startupReady && commandPaletteOpen && isLoggedIn) {
                             AppCommandPalette(
                                 navigator = navigator,
+                                signedIn = isLoggedIn,
                                 onDownloads = ::openDownloadsRoute,
                                 onDismiss = { commandPaletteOpen = false },
                             )

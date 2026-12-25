@@ -6,6 +6,7 @@ import com.pixiv.reader.core.common.parse.PixivUrlParser
 @Composable
 fun CommandPaletteDialog(
     actions: List<CommandAction>,
+    signedIn: Boolean,
     onDismiss: () -> Unit,
     onOpenIllust: (Long) -> Unit,
     onOpenNovel: (Long) -> Unit,
@@ -16,6 +17,7 @@ fun CommandPaletteDialog(
 ) {
     CommandPaletteContent(
         actions = actions,
+        signedIn = signedIn,
         parseLink = PixivUrlParser::parse,
         onDismiss = onDismiss,
         onOpenIllust = onOpenIllust,

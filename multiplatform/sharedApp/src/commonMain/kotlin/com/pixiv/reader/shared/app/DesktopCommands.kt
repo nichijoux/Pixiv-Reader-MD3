@@ -16,10 +16,10 @@ import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun Commands(close: () -> Unit) {
+internal fun Commands(signedIn: Boolean, close: () -> Unit) {
     val app = LocalApp.current
     fun open(type: PixivLinkType, id: Long) = app.navigate(PixivLink(type, id).destination())
-    val commands = tabletCommands { target ->
+    val commands = tabletCommands(signedIn) { target ->
         app.navigate(when (target) {
             CommandTarget.SEARCH -> Destination.Listing(Query(Feed.SEARCH))
             CommandTarget.BOOKMARKS -> Destination.Listing(Query(Feed.BOOKMARKS))
@@ -43,6 +43,7 @@ internal fun Commands(close: () -> Unit) {
     )
     CommandPaletteContent(
         actions = commands + desktop,
+        signedIn = signedIn,
         parseLink = app.actions::parseLink,
         onDismiss = close,
         onOpenIllust = { open(PixivLinkType.ILLUST, it) },

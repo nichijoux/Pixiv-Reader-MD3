@@ -5,6 +5,15 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PixivUrlParserTest {
+    @Test fun clipboardHistoryComparesParsedTargetsInsteadOfSourceText() = kotlinx.coroutines.runBlocking {
+        val history = ClipboardLinks()
+        suspend fun accept(text: String) = history.prompt({ true }, { PixivUrlParser.parse(text) }) { false }
+        assertEquals(PixivLink(PixivLinkType.ILLUST, 42), accept("作品 https://www.pixiv.net/i/42"))
+        assertNull(accept("pixiv://illust/42"))
+        assertNull(accept("https://www.pixiv.net/artworks/42?ref=other"))
+        assertEquals(PixivLink(PixivLinkType.NOVEL, 42), accept("pixiv://novel/42"))
+    }
+
     @Test fun routeParsingSkipsMalformedTargetsAndNeverTreatsLoginAsContent() {
         val links = "pixiv://account/login?code=fixture pixiv://reader/-1 pixiv://reader/42 pixiv://illust/77"
         assertEquals(OpenTarget.Reader(42), PixivUrlParser.target(links))
