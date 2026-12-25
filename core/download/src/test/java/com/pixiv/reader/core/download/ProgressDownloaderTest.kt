@@ -94,6 +94,18 @@ class ProgressDownloaderTest {
         assertEquals(listOf(null, null, "bytes=3-"), requests)
     }
 
+    @Test fun archiveLimitAppliesToKnownAndStreamingBodiesBeforeAnExcessChunkIsWritten() = runBlocking {
+        for (length in listOf(6L, -1L)) {
+            val downloads = downloader({ request -> response(request, 200, "abcdef".toByteArray(), contentLength = length) })
+            assertTrue(downloads.download(URL, NAME, maxBytes = 4).isFailure)
+            assertEquals(0L, File(temporary.root, NAME).length())
+        }
+        val file = partial(3)
+        val downloads = downloader({ request -> response(request, 206, "xyz".toByteArray(), "bytes 3-5/6") })
+        assertTrue(downloads.download(URL, NAME, maxBytes = 5).isFailure)
+        assertEquals(3L, file.length())
+    }
+
     @Test fun rejectedFallbackDoesNotDestroyTheLastValidPrefix() = runBlocking {
         val file = partial(3)
         val downloads = downloader(

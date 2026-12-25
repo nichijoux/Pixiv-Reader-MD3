@@ -139,6 +139,24 @@ class DownloadStorageTest {
         assertTrue(listOf(page, receipt, book).all(File::isFile))
     }
 
+    @Test fun animationMigrationLeavesTheOriginalUntouchedAndDoesNotReimportBadBytes() {
+        val original = sample("ugoira_41/ugoira.zip", 300)
+        val source = sample("ugoira_41/ugoira_mp4_source.zip", 30)
+        val pending = File(original.path + ".part")
+        val encoder = File(source.path + ".part")
+        adoptAnimationPrefix(original, pending, original = true)
+        assertTrue(original.isFile && original.readBytes().contentEquals(pending.readBytes()))
+        adoptAnimationPrefix(source, encoder, original = false)
+        assertEquals(30L, encoder.length())
+        assertFalse(source.exists())
+        pending.delete()
+        sample("ugoira_41/.ugoira.zip.part.owner")
+        adoptAnimationPrefix(original, pending, original = true)
+        assertFalse(pending.exists())
+        assertEquals(300L, original.length())
+        assertEquals(30L, encoder.length())
+    }
+
     @Test fun batchCleanupKeepsFinishedAndMismatchedDirectories() {
         val file = sample("pixiv_8/p_1.jpg")
         val done = DownloadEntryEntity(8, "illust", localPath = file.parent, activeBatchId = 9, status = "done")

@@ -109,7 +109,8 @@ private fun File.activePath(): File {
     val original = name.replace(parkedCheckpoint, "")
     return if (name != original && novelCheckpointName.matches(original)) File(parentFile, original) else this
 }
-private val frameFile = Regex("""\d+\.(?:jpg|jpeg|png|webp)|frame-\d+\.part""")
+private val frameFile = Regex("""\d+\.(?:jpg|jpeg|png|webp|gif)|frame-\d+\.part""")
+private val archivePart = Regex("""\.?ugoira(?:_mp4_source)?\.zip\.part(?:\.uid_[1-9]\d*|\.owner(?:\.tmp)?)?""")
 
 private fun File.stamp(): FileStamp? {
     val attrs = Files.readAttributes(toPath(), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
@@ -141,7 +142,7 @@ private fun inspectUnused(dir: File, novels: Boolean): UnusedDirectory? {
             "illust" -> if (!pageFile.matches(name)) return null
             "novel" -> if (!chapterFile.matches(name)) return null
             else -> when (name) {
-                "frames" -> {
+                "frames", "frames_export" -> {
                     if (!Files.isDirectory(file.toPath(), NOFOLLOW_LINKS)) return null
                     for (frame in file.children()) {
                         if (!frameFile.matches(frame.name)) return null
@@ -149,9 +150,11 @@ private fun inspectUnused(dir: File, novels: Boolean): UnusedDirectory? {
                     }
                     continue
                 }
-                "ugoira.zip", "ugoira_mp4_source.zip", "frame_delays.json",
-                "ugoira_$id.gif", "ugoira_$id.mp4", ".ugoira_$id.gif.gallery", ".ugoira_$id.mp4.gallery" -> Unit
-                else -> return null
+                "ugoira.zip", "ugoira_mp4_source.zip", "frame_delays.json", "frame_delays.json.tmp",
+                "ugoira_$id.gif", "ugoira_$id.mp4", "ugoira_$id.gif.tmp", "ugoira_$id.mp4.tmp",
+                ".ugoira_$id.gif.gallery", ".ugoira_$id.mp4.gallery",
+                ".ugoira_$id.gif.gallery.tmp", ".ugoira_$id.mp4.gallery.tmp" -> Unit
+                else -> if (!archivePart.matches(name)) return null
             }
         }
         files[file] = file.stamp() ?: return null
@@ -230,7 +233,10 @@ internal suspend fun cleanUnused(
                 for ((file, stamp) in item.files) {
                     if (file.inside(files) && file.stamp() == stamp && file.delete()) removed += stamp.size
                 }
-                if (item.type == "ugoira") File(item.dir, "frames").delete()
+                if (item.type == "ugoira") {
+                    File(item.dir, "frames").delete()
+                    File(item.dir, "frames_export").delete()
+                }
                 item.dir.delete()
             } catch (e: CancellationException) {
                 throw e

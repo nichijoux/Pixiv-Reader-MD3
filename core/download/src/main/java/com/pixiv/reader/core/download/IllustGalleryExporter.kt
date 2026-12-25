@@ -117,8 +117,33 @@ class IllustGalleryExporter @Inject constructor(
             )
         } else {
             val baseDir = File(context.filesDir, "Downloads/illusts")
-            exportPrivateGalleryCopy(sourceFile, authorSubDir?.let { File(baseDir, it) } ?: baseDir, fileName, active)
+            val copy = exportPrivateGalleryCopy(sourceFile, authorSubDir?.let { File(baseDir, it) } ?: baseDir, fileName, active)
+            val receipt = File(sourceFile.parentFile, ".${sourceFile.name}.gallery")
+            writePublicationReceipt(receipt, "$fileName\n${copy.path}")
         }
+    }
+
+    internal suspend fun resumePublished(source: File): Boolean {
+        val job = kotlinx.coroutines.currentCoroutineContext()
+        return recover(source, null) { ensureDownloadActive(job) }
+    }
+
+    private fun recover(source: File, destination: String?, active: () -> Unit): Boolean {
+        val receipt = File(source.parentFile, ".${source.name}.gallery")
+        if (!source.isFile || !completeFile(source.length()) || !receipt.isFile) return false
+        val previous = receipt.readLines()
+        if (previous.size != 2 || (destination != null && destination != previous[0])) return false
+        active()
+        if (previous[1].startsWith("content://media/") && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val uri = Uri.parse(previous[1])
+            val resolver = context.contentResolver
+            if (!sameGalleryContent(source, active) { resolver.openInputStream(uri) }) return false
+            resolver.finishPublication(uri, active, recovered = true)
+            return true
+        }
+        val exported = File(previous[1])
+        return exported.inside(File(context.filesDir, "Downloads/illusts")) &&
+            exported.isFile && sameGalleryContent(source, active) { exported.inputStream() }
     }
 
     private fun exportMediaToMediaStore(
@@ -145,14 +170,7 @@ class IllustGalleryExporter @Inject constructor(
         // 以每页/动图独立的私有源文件为回执归属，不能凭模板渲染出的同名删除用户已有副本。
         val receipt = File(sourceFile.parentFile, ".${sourceFile.name}.gallery")
         val destination = relativePath + fileName
-        val previous = if (receipt.isFile) receipt.readLines() else null
-        if (previous?.size == 2 && previous[0] == destination && previous[1].startsWith("content://media/")) {
-            val uri = Uri.parse(previous[1])
-            if (sameGalleryContent(sourceFile, active) { resolver.openInputStream(uri) }) {
-                resolver.finishPublication(uri, active, recovered = true)
-                return
-            }
-        }
+        if (recover(sourceFile, destination, active)) return
         active()
 
         val values = ContentValues().apply {
@@ -239,7 +257,7 @@ private inline fun sameGalleryContent(source: File, active: () -> Unit, open: ()
     }
 }
 
-internal fun exportPrivateGalleryCopy(source: File, directory: File, fileName: String, active: () -> Unit = {}) {
+internal fun exportPrivateGalleryCopy(source: File, directory: File, fileName: String, active: () -> Unit = {}): File {
     check(source.isFile && completeFile(source.length()))
     directory.mkdirs()
     for (collision in 0..9999) {
@@ -250,7 +268,7 @@ internal fun exportPrivateGalleryCopy(source: File, directory: File, fileName: S
         } catch (_: FileAlreadyExistsException) {
             if (target.isFile && target.length() == source.length() &&
                 sameGalleryContent(source, active) { target.inputStream() }
-            ) return
+            ) return target
             continue
         }
         try {
@@ -259,7 +277,7 @@ internal fun exportPrivateGalleryCopy(source: File, directory: File, fileName: S
             target.delete()
             throw e
         }
-        return
+        return target
     }
     error("No free filename")
 }

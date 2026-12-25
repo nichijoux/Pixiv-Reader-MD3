@@ -38,12 +38,14 @@ class ProgressDownloader internal constructor(
     suspend fun download(
         url: String,
         name: String,
+        maxBytes: Long = Long.MAX_VALUE,
         onProgress: suspend (done: Long, total: Long) -> Unit = { _, _ -> },
     ): Result<File> = withContext(Dispatchers.IO) {
         try {
             val file = File(downloadDir, name).apply { parentFile?.mkdirs() }
             if (file.name.endsWith(".part")) bindDownloadCheckpoint(file)
-            var fullRetry = false
+            require(maxBytes > 0)
+            var fullRetry = file.length() > maxBytes
             while (true) {
                 ensureDownloadActive()
                 val version = connection()
@@ -65,7 +67,8 @@ class ProgressDownloader internal constructor(
                             plan == TransferPlan.Restart -> false
                             plan == TransferPlan.Reuse -> file.isFile && file.length() == existing
                             plan is TransferPlan.Body -> {
-                                writeBody(resp, file, plan, version, onProgress)
+                                if (plan.total > maxBytes) throw EOFException("Download too large")
+                                writeBody(resp, file, plan, version, maxBytes, onProgress)
                                 true
                             }
                             else -> error("Unknown transfer plan")
@@ -102,6 +105,7 @@ class ProgressDownloader internal constructor(
         file: File,
         plan: TransferPlan.Body,
         version: Any,
+        maxBytes: Long,
         onProgress: suspend (done: Long, total: Long) -> Unit,
     ) {
         val body = resp.body
@@ -116,7 +120,9 @@ class ProgressDownloader internal constructor(
                     ensureDownloadActive()
                     if (version !== connection()) throw EOFException("Connection changed")
                     if (read == -1L) break
-                    if (!plan.fits(received, read)) throw EOFException("Excess download bytes")
+                    if (!plan.fits(received, read) || read > maxBytes - plan.start - received) {
+                        throw EOFException("Excess download bytes")
+                    }
                     // 确认最后一块没有越界后才写入，避免下次 416 误认坏断点为完整文件。
                     if (received + read == plan.expected) {
                         if (!source.exhausted()) throw EOFException("Excess download bytes")

@@ -398,6 +398,7 @@ class DesktopQueue(
             require(work.kind == Kind.UGOIRA && format in setOf("zip", "gif", "mp4"))
             val info = catalog.animation(work.id)
             val file = staging.part("animation.part")
+            val filename = "${sanitizeFileName(work.title)}_${work.id}.$format"
             if (format == "zip") {
                 transfer(info.zip, file, row, 0, 1, checkConnection)
                 try {
@@ -408,12 +409,26 @@ class DesktopQueue(
                     Files.deleteIfExists(file)
                     throw e
                 }
+                saved(file, filename, 0, 1f)
             } else {
                 val frames = AnimationArchive.decode(media.read(info.zip, ANIMATION_ARCHIVE_BYTES), info)
+                var lastPercent = 0
+                fun onProgress(done: Int, count: Int) {
+                    checkConnection()
+                    val percent = done * 100 / count
+                    if (percent <= lastPercent) return
+                    lastPercent = percent
+                    rows.update { all -> all.map { if (it.key == key) it.copy(progress = percent / 100f) else it } }
+                }
                 Files.deleteIfExists(file)
-                if (format == "gif") frames.writeGif(file) else frames.writeMp4(file)
+                try {
+                    if (format == "gif") frames.writeGif(file, ::onProgress) else frames.writeMp4(file, ::onProgress)
+                    saved(file, filename, 0, 1f)
+                } finally {
+                    // 编码到半途的容器不能按字节续写。只清理本任务暂存区的文件。
+                    Files.deleteIfExists(file)
+                }
             }
-            saved(file, "${sanitizeFileName(work.title)}_${work.id}.$format", 0, 1f)
         }
     }
 

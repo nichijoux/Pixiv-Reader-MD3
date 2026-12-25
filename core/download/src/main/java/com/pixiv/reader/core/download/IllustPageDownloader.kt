@@ -42,7 +42,7 @@ class IllustPageDownloader @Inject constructor(
         }
         val name = "pixiv_$illustId/p_${pageIndex + 1}.jpg.part"
         val downloaded = try {
-            progressDownloader.download(url, name, onProgress)
+            progressDownloader.download(url, name, onProgress = onProgress)
         } catch (e: CancellationException) {
             // 重下已发布作品时目录仍归原记录，取消只能回收当前页的临时文件。
             if (keepPublished) partFile.delete()

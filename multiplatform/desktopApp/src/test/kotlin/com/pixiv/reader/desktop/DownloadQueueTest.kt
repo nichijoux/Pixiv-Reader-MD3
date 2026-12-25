@@ -17,9 +17,12 @@ import org.junit.Rule
 import org.junit.Test
 import com.pixiv.reader.testing.DownloadSamples
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class DownloadQueueTest {
     @Test fun seriesAndSingleBookWithSameNumberOnlyLockTheirOwnFormatAndScope() {
@@ -174,6 +177,62 @@ class DownloadQueueTest {
             }
         }
         client.close()
+    }
+
+    @Test fun cancellingEitherAnimationEncoderLeavesOnlyThePublishedZip() = runBlocking {
+        val root = folder.root.toPath()
+        val output = root.resolve("out")
+        val client = DesktopNetwork(root) {}.connection.value
+        val pixels = renderIcon(64).use { icon -> requireNotNull(icon.encodeToData()).use { it.bytes } }
+        val zip = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { stream ->
+                stream.putNextEntry(ZipEntry("a.png"))
+                stream.write(pixels)
+            }
+        }.toByteArray()
+        val catalog = object : Catalog by client.catalog {
+            override suspend fun animation(id: Long) = AnimationInfo("offline", List(5000) { AnimationFrame("a.png", 45) })
+        }
+        val media = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int) = zip
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) {
+                write(zip, zip.size, zip.size.toLong(), false)
+            }
+        }
+        val animation = work.copy(kind = Kind.UGOIRA)
+        try {
+            DesktopLibrary(root, 67L).use { db ->
+                db.save(Preferences(authorFolders = false))
+                val jobs = DesktopQueue(db.owner, db, db, catalog, client.books, media, output) { true }
+                try {
+                    jobs.start()
+                    jobs.enqueue(animation, "zip")
+                    val saved = withTimeout(10_000) { jobs.entries.first { it.single().state == "done" }.single() }
+                    val original = Path.of(saved.files.single())
+                    for (format in listOf("gif", "mp4")) {
+                        jobs.enqueue(animation, format)
+                        val key = DownloadKey("illust", animation.id, format)
+                        withTimeout(15_000) {
+                            jobs.entries.first { rows -> rows.any { it.key == key && it.progress > 0f } }
+                        }
+                        jobs.cancel(key)
+                        val cancelled = db.queue().single { it.key == key }
+                        assertEquals("cancelled", cancelled.state)
+                        assertTrue(cancelled.files.isEmpty())
+                        assertFalse(Files.exists(Path.of(cancelled.staging).resolve("animation.part")))
+                        jobs.forget(key)
+                        assertArrayEquals(zip, Files.readAllBytes(original))
+                    }
+                    jobs.forget(saved.key)
+                    assertEquals(1L, Files.list(output).use { it.count() })
+                    assertArrayEquals(zip, Files.readAllBytes(original))
+                } finally {
+                    jobs.stop()
+                }
+            }
+        } finally {
+            client.close()
+        }
     }
 
     @Test fun shortBodyAndInterruptedFinalWriteStayPrivateUntilTheRangeIsConfirmed() = runBlocking {
