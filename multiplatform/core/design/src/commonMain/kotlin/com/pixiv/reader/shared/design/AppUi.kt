@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.design
 
+import com.pixiv.reader.core.interaction.CommentDrafts
 import com.pixiv.reader.core.interaction.WorkActions
 import com.pixiv.reader.core.interaction.LocalResult
 import com.pixiv.reader.core.interaction.bookmarkUnknownIfAbsent
@@ -37,7 +38,7 @@ class AppUi(
     private val updates = mutableStateMapOf<String, Work>()
     private val creators = mutableStateMapOf<Long, Boolean>()
     private val pending = mutableStateMapOf<String, Boolean>()
-    private val drafts = mutableStateMapOf<String, String>()
+    val commentDrafts = CommentDrafts(::interactionVersion)
     private val bookmarks = mutableStateMapOf<String, Boolean>()
     private val privateBookmarks = mutableStateMapOf<String, Boolean>()
     private val settingsLock = Mutex()
@@ -125,11 +126,9 @@ class AppUi(
         runTask { changePreferences { it.copy(seenTours = it.seenTours + name) } }
     }
 
-    fun draft(key: String) = drafts[key].orEmpty()
+    fun draft(key: String) = commentDrafts.read(key)
 
-    fun editDraft(key: String, value: String) {
-        if (value.isEmpty()) drafts.remove(key) else drafts[key] = value
-    }
+    fun editDraft(key: String, value: String) = commentDrafts.edit(key, value)
 
     private fun SessionState.requireCurrent() {
         val active = this@AppUi.accounts.state.value
@@ -138,22 +137,19 @@ class AppUi(
         }
     }
 
-    fun postComment(work: Work, target: Long, stamp: Long?, success: () -> Unit) {
-        val key = "comment:${work.key}:$target"
-        val draft = this.draft(key)
-        if (busy(key) || draft.isBlank() && stamp == null) return
-        val session = accounts.state.value
-        pending[key] = true
-        runTask(Res.string.core_comment_failed) {
+    fun postComment(work: Work, target: Long, stamp: Long?, success: (Boolean) -> Unit) {
+        if ((!work.isImage && !work.isNovel) || work.id <= 0L || accounts.state.value.generation != ownerGeneration) return
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                session.requireCurrent()
-                catalog.post(work, if (stamp == null) draft.trim() else "", target.takeIf { it > 0 }, stamp)
-                session.requireCurrent()
-                if (drafts[key] == draft && stamp == null) drafts.remove(key)
-                success()
+                val consumed = commentDrafts.submit(work.key, target, stamp) { text, parent, sticker ->
+                    catalog.post(work, text, parent, sticker)
+                } ?: return@launch
+                success(consumed)
                 message(Res.string.core_comment_published)
-            } finally {
-                pending.remove(key)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                message(Res.string.core_comment_failed)
             }
         }
     }
@@ -198,7 +194,7 @@ class AppUi(
         updates[work.key] = work
     }
 
-    fun busy(key: String) = key in pending
+    fun busy(key: String) = key in pending || commentDrafts.busy(key)
 
     fun busy(work: Work) = busy(work.blockKey) || busy("lookup:${work.blockKey}")
 

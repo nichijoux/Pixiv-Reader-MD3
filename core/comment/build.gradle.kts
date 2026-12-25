@@ -5,6 +5,7 @@ plugins {
 
 android {
     namespace = "com.pixiv.reader.core.comment"
+    defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 }
 
 dependencies {
@@ -12,6 +13,7 @@ dependencies {
     api(project(":core:ui"))
     implementation(project(":core:browseui"))
     implementation(project(":core:common"))
+    implementation(project(":core:interaction"))
     implementation(project(":core:network"))
     implementation(project(":core:detail"))
     implementation(project(":core:datastore"))
@@ -21,4 +23,9 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.compose.ui.test.manifest)
+    androidTestImplementation(libs.androidx.test.runner)
 }

@@ -1,8 +1,10 @@
 package com.pixiv.reader.core.comment.state
 
+import com.pixiv.reader.core.interaction.CommentSlice
+import com.pixiv.reader.core.interaction.CommentThread
+import com.pixiv.reader.core.interaction.InteractionVersion
 import com.pixiv.api.model.Comment
 import com.pixiv.api.model.CommentResponse
-import com.pixiv.reader.core.ui.state.PagedState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -18,7 +20,7 @@ import org.junit.Test
 class CommentReloadTest {
     @Test
     fun `发布后的强制刷新不被在途首屏忽略且旧结果不能隐藏新评论`() = runTest {
-        val state = PagedState<Comment> { it.id }
+        val state = CommentThread(backgroundScope, AndroidCommentData) { InteractionVersion(1, 1) }
         val old = CompletableDeferred<CommentResponse>()
         val oldJob = launch {
             state.reloadComments({ old.await() }, { error("unexpected next page") })
@@ -33,13 +35,13 @@ class CommentReloadTest {
         oldJob.join()
 
         assertEquals(1, refreshCalls)
-        assertEquals(listOf(2L, 1L), state.items.value.map { it.id })
-        assertFalse(state.isLoading.value)
+        assertEquals(listOf(2L, 1L), state.page.value.items.map { it.id })
+        assertFalse(state.page.value.loading)
     }
 
     @Test
     fun `连续删除的最新刷新生效且旧首屏不会清除其 loading`() = runTest {
-        val state = PagedState<Comment> { it.id }
+        val state = CommentThread(backgroundScope, AndroidCommentData) { InteractionVersion(1, 1) }
         val first = CompletableDeferred<CommentResponse>()
         val second = CompletableDeferred<CommentResponse>()
         val latest = CompletableDeferred<CommentResponse>()
@@ -62,17 +64,17 @@ class CommentReloadTest {
         firstJob.join()
 
         assertEquals(3, calls)
-        assertTrue(state.isLoading.value)
-        assertTrue(state.items.value.isEmpty())
+        assertTrue(state.page.value.loading)
+        assertTrue(state.page.value.items.isEmpty())
         latest.complete(response())
         latestJob.join()
-        assertTrue(state.items.value.isEmpty())
-        assertFalse(state.isLoading.value)
+        assertTrue(state.page.value.items.isEmpty())
+        assertFalse(state.page.value.loading)
     }
 
     @Test
     fun `写入刷新后旧续页失败不能污染错误和新游标`() = runTest {
-        val state = PagedState<Comment> { it.id }
+        val state = CommentThread(backgroundScope, AndroidCommentData) { InteractionVersion(1, 1) }
         val oldPage = CompletableDeferred<CommentResponse>()
         state.reloadComments(
             fetch = { response(1L).copy(next_url = "old") },
@@ -90,8 +92,16 @@ class CommentReloadTest {
         state.loadMore()
 
         assertEquals(listOf("new"), cursors)
-        assertEquals(listOf(2L, 3L), state.items.value.map { it.id })
-        assertNull(state.error.value)
+        assertEquals(listOf(2L, 3L), state.page.value.items.map { it.id })
+        assertNull(state.page.value.error)
+    }
+
+    private suspend fun CommentThread<Comment>.reloadComments(
+        fetch: suspend () -> CommentResponse,
+        fetchNext: suspend (String) -> CommentResponse,
+    ) = reload { cursor, _ ->
+        val page = if (cursor == null) fetch() else fetchNext(cursor)
+        CommentSlice(page.comments.orEmpty(), page.next_url)
     }
 
     private fun response(vararg ids: Long) = CommentResponse(comments = ids.map { Comment(id = it) })

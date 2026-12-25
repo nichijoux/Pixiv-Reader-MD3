@@ -1,15 +1,11 @@
 package com.pixiv.reader.core.comment.ui
 
+import com.pixiv.reader.core.comment.state.CommentData
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 /** 直接读取宿主列表的字段，避免每次翻页复制全部评论和嵌套回复。操作回调保留原对象。 */
-interface CommentFields<C : Any, S : Any> {
-    val C.commentId: Long
-    val C.postedAt: String?
-    val C.bodyText: String
-    val C.authorId: Long?
-    val C.authorName: String?
+interface CommentFields<C : Any, S : Any> : CommentData<C> {
     val C.authorIcon: String?
     val C.hasReplies: Boolean
     val C.parentName: String?

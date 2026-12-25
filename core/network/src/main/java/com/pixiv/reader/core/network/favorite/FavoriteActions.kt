@@ -24,10 +24,8 @@ class FavoriteActions private constructor(
     private val version: () -> InteractionVersion,
 ) {
     internal constructor(api: AppApi) : this({ api }, { InteractionVersion(0, Unit) })
-    @Inject constructor(pixivRepository: PixivRepository) : this({ pixivRepository.api }, {
-        val client = pixivRepository.pixivApi
-        InteractionVersion(client.session.snapshot().generation, client)
-    })
+    @Inject constructor(pixivRepository: PixivRepository) :
+        this({ pixivRepository.api }, pixivRepository::interactionVersion)
 
     internal val bookmarks = BookmarkWrites(version)
     private val _sessionResets = MutableStateFlow(0L)

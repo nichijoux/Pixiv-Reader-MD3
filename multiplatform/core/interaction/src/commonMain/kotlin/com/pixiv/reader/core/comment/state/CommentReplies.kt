@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.comment.state
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +39,9 @@ class CommentReplies<T>(private val scope: CoroutineScope) {
         _loading.value += parentId
         scope.launch {
             try {
+                if (requests[parentId] != token) return@launch
                 val comments = fetch()
+                currentCoroutineContext().ensureActive()
                 if (requests[parentId] == token) _items.value += parentId to comments
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

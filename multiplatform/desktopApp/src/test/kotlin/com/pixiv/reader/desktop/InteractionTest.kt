@@ -124,6 +124,32 @@ class InteractionTest {
         }
     }
 
+    @Test fun retypingTheSameReplyWhilePostingDoesNotConsumeTheNewVersion() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        withApp({ delegate ->
+            object : Catalog by delegate {
+                override suspend fun post(work: Work, text: String, parentId: Long?, stamp: Long?) {
+                    assertEquals(73L, parentId)
+                    calls += text
+                    gate.await()
+                }
+            }
+        }) { app, _, _ ->
+            val key = "comment:${work.key}:73"
+            val text = "@Studio (star) 晚安"
+            app.editDraft(key, text)
+            repeat(2) { app.postComment(work, 73, null) {} }
+            yield()
+            app.editDraft(key, "")
+            app.editDraft(key, text)
+            gate.complete(Unit)
+            yield()
+            assertEquals(listOf(text), calls)
+            assertEquals(text, app.draft(key))
+        }
+    }
+
     @Test fun repeatedIllustrationWriteSharesOneRequestAcrossPages() = runBlocking {
         val root = temporary.root.toPath()
         val accounts = DesktopNetwork(root) {}

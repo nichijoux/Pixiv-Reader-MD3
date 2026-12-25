@@ -28,10 +28,10 @@ fun CommentPane(
     onOpenUser: (Long) -> Unit,
     onBackToDetail: () -> Unit,
 ) {
-    val sortOrder by commentVm.sortOrder.collectAsStateWithLifecycle()
+    val sortOrder by commentVm.thread.order.collectAsStateWithLifecycle()
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(commentVm.message, notificationHostState)
-    CommentPage(sortOrder, commentVm::toggleSortOrder, onBackToDetail) { modifier ->
+    CommentPage(sortOrder, commentVm.thread::toggleSort, onBackToDetail) { modifier ->
         BoundCommentListContent(viewModel = commentVm, onOpenUser = onOpenUser, modifier = modifier)
     }
 }
@@ -71,62 +71,51 @@ internal fun BoundCommentListContent(
     onOpenUser: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val comments by viewModel.sortedComments.collectAsStateWithLifecycle()
-    val rawComments by viewModel.commentsPaged.items.collectAsStateWithLifecycle()
-    val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
-    val isLoading by viewModel.commentsPaged.isLoading.collectAsStateWithLifecycle()
-    val isLoadingMore by viewModel.commentsPaged.isLoadingMore.collectAsStateWithLifecycle()
-    val hasMore by viewModel.commentsPaged.hasMore.collectAsStateWithLifecycle()
-    val error by viewModel.commentsPaged.error.collectAsStateWithLifecycle()
-    val replies by viewModel.replies.collectAsStateWithLifecycle()
-    val repliesLoading by viewModel.repliesLoading.collectAsStateWithLifecycle()
-    val repliesFailed by viewModel.repliesFailed.collectAsStateWithLifecycle()
-    val expandedReplies by viewModel.expandedReplies.collectAsStateWithLifecycle()
-    val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
-    val replyTarget by viewModel.replyTarget.collectAsStateWithLifecycle()
+    val thread = viewModel.thread
+    val content by thread.content.collectAsStateWithLifecycle()
+    val page by thread.page.collectAsStateWithLifecycle()
+    val sortOrder by thread.order.collectAsStateWithLifecycle()
+    val repliesLoading by thread.repliesLoading.collectAsStateWithLifecycle()
+    val repliesFailed by thread.repliesFailed.collectAsStateWithLifecycle()
+    val expandedReplies by thread.expandedReplies.collectAsStateWithLifecycle()
+    val draft by viewModel.composer.draft.collectAsStateWithLifecycle(viewModel.composer.currentText)
+    val destination by viewModel.composer.target.collectAsStateWithLifecycle()
     val stamps by viewModel.stamps.collectAsStateWithLifecycle()
-    val filteredCount by viewModel.filteredCount.collectAsStateWithLifecycle()
-    val showFilteredComments by viewModel.showFilteredComments.collectAsStateWithLifecycle()
+    val showFilteredComments by thread.showFiltered.collectAsStateWithLifecycle()
     val translations by viewModel.translations.collectAsStateWithLifecycle()
     val translatingIds by viewModel.translatingIds.collectAsStateWithLifecycle()
 
     AndroidCommentFields.CommentListContent(
-        comments = comments,
-        rawCommentCount = rawComments.size,
-        isLoading = isLoading,
-        isLoadingMore = isLoadingMore,
-        hasMore = hasMore,
+        comments = content.items,
+        rawCommentCount = content.rawCount,
+        isLoading = page.loading,
+        isLoadingMore = page.loadingMore,
+        hasMore = page.cursor != null,
         sortOrder = sortOrder,
-        error = error,
-        replies = replies,
+        error = page.error,
+        replies = content.replies,
         repliesLoading = repliesLoading,
         repliesFailed = repliesFailed,
         expandedReplies = expandedReplies,
         draft = draft,
-        replyTarget = replyTarget,
+        replyTarget = destination.reply,
         stamps = stamps,
         emptyText = stringResource(R.string.core_comment_empty),
         onLoadComments = viewModel::loadComments,
         onLoadMoreComments = viewModel::loadMoreComments,
         onOpenUser = onOpenUser,
-        onReply = { target, topId -> viewModel.setReplyTarget(target, topId) },
-        onLoadReplies = viewModel::loadReplies,
-        onRetryReplies = viewModel::retryReplies,
-        onToggleRepliesExpanded = viewModel::toggleRepliesExpanded,
-        onDraftChange = { nextDraft ->
-            val currentReplyName = replyTarget?.user?.name
-            if (!currentReplyName.isNullOrBlank() && !nextDraft.startsWith("@$currentReplyName ")) {
-                viewModel.setReplyTarget(null, null)
-            }
-            viewModel.onCommentDraftChange(nextDraft)
-        },
+        onReply = viewModel.composer::replyTo,
+        onLoadReplies = thread::loadReplies,
+        onRetryReplies = thread::retryReplies,
+        onToggleRepliesExpanded = thread::toggleReplies,
+        onDraftChange = viewModel.composer::edit,
         onPost = { viewModel.postComment() },
         onStampPick = { stampId -> viewModel.postComment(stampId) },
         ownUid = viewModel.ownUid,
         onDeleteComment = viewModel::deleteComment,
-        filteredCount = filteredCount,
+        filteredCount = content.hidden,
         showFilteredComments = showFilteredComments,
-        onToggleShowFiltered = viewModel::toggleShowFilteredComments,
+        onToggleShowFiltered = thread::toggleShowFiltered,
         translations = translations,
         translatingIds = translatingIds,
         onTranslateComment = viewModel::toggleTranslateComment,

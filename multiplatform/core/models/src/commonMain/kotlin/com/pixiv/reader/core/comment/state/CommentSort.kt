@@ -1,5 +1,13 @@
 package com.pixiv.reader.core.comment.state
 
+interface CommentData<C : Any> {
+    val C.commentId: Long
+    val C.postedAt: String?
+    val C.bodyText: String
+    val C.authorId: Long?
+    val C.authorName: String?
+}
+
 /** 客户端排序，子回复不参与；NEWEST_FIRST 与 pixiv 官方 API 返回顺序一致。 */
 enum class CommentSortOrder { NEWEST_FIRST, OLDEST_FIRST }
 
