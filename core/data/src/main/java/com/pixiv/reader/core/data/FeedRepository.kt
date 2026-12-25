@@ -7,8 +7,10 @@ import com.pixiv.api.model.Novel
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.config.MangaContentType
 import com.pixiv.reader.core.common.config.matchesNovel
 import com.pixiv.reader.core.network.feed.FeedSnapshotStore
+import com.pixiv.reader.core.network.feed.artworkPage
 import com.pixiv.reader.core.network.feed.homePage
 import com.pixiv.reader.core.network.feed.homeTags
 import com.pixiv.reader.core.network.session.PixivRepository
@@ -75,12 +77,7 @@ class FeedRepository internal constructor(
     }
 
     suspend fun recommendedNovels(): Pageable<Novel> = api().getRecommendedNovels()
-    suspend fun recommendedIllusts() = home(HomeFeed.RECOMMEND)
-    suspend fun recommendedManga(): Pageable<Illust> = api().getRecommendedManga()
-
-    // 没有专门的动图推荐接口，按高频标签搜索并显式指定最新排序。
-    suspend fun recentUgoira(): Pageable<Illust> =
-        api().searchIllusts(word = "動画", sort = "date_desc", contentType = "ugoira")
+    suspend fun artwork(type: MangaContentType, cursor: String? = null) = api().artworkPage(type, cursor)
 
     suspend fun followingNovels(restrict: String): Pageable<Novel> = api().getFollowingNovels(restrict)
     override suspend fun nextIllusts(url: String): Pageable<Illust> = api().getNextIllusts(url)

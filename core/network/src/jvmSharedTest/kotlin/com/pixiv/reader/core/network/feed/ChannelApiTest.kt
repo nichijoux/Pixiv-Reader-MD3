@@ -2,6 +2,7 @@ package com.pixiv.reader.core.network.feed
 
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.network.AppApi
+import com.pixiv.reader.core.common.config.MangaContentType
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -26,6 +27,28 @@ class ChannelApiTest {
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body(replies.removeFirst().toResponseBody("application/json".toMediaType())).build()
         }.build()).build().create(AppApi::class.java)
+
+    @Test fun artworkChannelsUseTheirOwnEndpointAndCursor() = runBlocking {
+        val animated = "https://app-api.pixiv.net/v1/search/illust?offset=1&content_type=ugoira"
+        val manga = "https://app-api.pixiv.net/v1/manga/recommended?offset=2"
+        replies += """{"illusts":[{"id":1,"type":"ugoira","width":500,"height":700}],"next_url":"$animated"}"""
+        replies += """{"illusts":[{"id":2}],"next_url":"$manga"}"""
+        replies += """{"illusts":[{"id":3}]}"""
+        replies += """{"illusts":[{"id":4}]}"""
+        replies += """{"illusts":[{"id":5}]}"""
+        val first = api.artworkPage(MangaContentType.UGOIRA)
+        val second = api.artworkPage(MangaContentType.MANGA)
+        assertEquals(500 to 700, first.items.single().let { it.width to it.height })
+        assertEquals(3L, api.artworkPage(MangaContentType.ILLUST).items.single().id)
+        assertEquals(4L, api.artworkPage(MangaContentType.UGOIRA, first.nextPageUrl).items.single().id)
+        assertEquals(5L, api.artworkPage(MangaContentType.MANGA, second.nextPageUrl).items.single().id)
+        assertEquals(listOf("動画", "date_desc", "ugoira"), listOf("word", "sort", "content_type").map {
+            requests.first().queryParameter(it)
+        })
+        assertEquals("/v1/manga/recommended", requests[1].encodedPath)
+        assertEquals("/v1/illust/recommended", requests[2].encodedPath)
+        assertEquals(listOf(animated, manga), requests.takeLast(2).map { it.toString() })
+    }
 
     @Test fun homeKeepsIndependentCursorsAndOnlyPublishesUniqueTagNames() = runBlocking {
         val cursor = "https://app-api.pixiv.net/v1/illust/recommended?offset=20&seed=x%2By"

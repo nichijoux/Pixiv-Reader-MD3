@@ -7,7 +7,6 @@ import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.config.FeedFilter
-import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.loadFailureMessage
 import com.pixiv.reader.core.common.model.shouldLoadFeed
 import com.pixiv.reader.core.data.FeedRepository
@@ -68,7 +67,7 @@ class HomeViewModel internal constructor(
     init {
         // 首次读盘必须等待真实偏好，不能先按默认不过滤恢复再交给界面隐藏。
         viewModelScope.launch {
-            filters.map { it.copy(language = NovelLanguageFilter.ALL) }.distinctUntilChanged().collect { filter ->
+            filters.map { it.withoutNovelLanguage() }.distinctUntilChanged().collect { filter ->
                 if (rules != null) {
                     inFlight.values.toList().forEach { it.cancel() }
                     inFlight.clear()

@@ -2,6 +2,7 @@ package com.pixiv.reader.core.ui.state
 
 import com.pixiv.api.Pageable
 import com.pixiv.reader.core.common.model.PageWindow
+import com.pixiv.reader.core.common.model.shouldLoadFeed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -53,6 +54,14 @@ class PagedState<T>(
     private var visited = mutableSetOf<String>()
     private var rawCount = 0
     private val snapshotLock by lazy(LazyThreadSafetyMode.NONE) { Mutex() }
+
+    fun needsInitialLoad(refresh: Boolean = false): Boolean = shouldLoadFeed(
+        loaded = nextFetch != null,
+        busy = refreshing || _isLoading.value || _isLoadingMore.value,
+        refresh = refresh,
+        stale = _isStale.value,
+        failedInitial = _error.value != null && _items.value.isEmpty() && next == null,
+    )
 
     suspend fun loadFirstPage(
         refresh: Boolean,

@@ -2,9 +2,9 @@ package com.pixiv.reader.feature.manga
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -33,9 +33,11 @@ fun MangaRoute(
     viewModel: MangaViewModel = hiltViewModel(),
 ) {
     val tab by viewModel.tab.collectAsStateWithLifecycle()
-    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshingTabs.collectAsStateWithLifecycle()
+    val isRefreshing = tab in refreshing
+    val positions = rememberSaveableStateHolder()
     // 平板详情 pane 的选中 id；手机端不启用恒为 null
-    var selectedIllustId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedIllustId by rememberSaveable(tab) { mutableStateOf<Long?>(null) }
 
     ListDetailScaffold(
         selected = selectedIllustId,
@@ -48,15 +50,15 @@ fun MangaRoute(
         },
         listContent = { detailPaneEnabled ->
             // 切换漫画、插画或动图时，分别管理滚动位置和预取状态。
-            key(tab) {
+            positions.SaveableStateProvider(tab.name) {
                 val page = viewModel.pagedFor(tab).collectAsPagedUiState()
                 IllustrationFeed(
                     loading = page.isLoading || isRefreshing,
-                    hasContent = page.items.isNotEmpty(),
+                    hasContent = page.items.isNotEmpty() || !page.isLoading && page.hasMore,
                     error = page.error,
                     isRefreshing = isRefreshing,
-                    onRefresh = viewModel::pullRefresh,
-                    onRetry = viewModel::retry,
+                    onRefresh = { viewModel.load(tab, refresh = true) },
+                    onRetry = { viewModel.load(tab) },
                     mangaTab = tab,
                     onOpenRanking = when (tab) {
                         MangaContentType.MANGA -> onOpenMangaRanking
@@ -69,7 +71,7 @@ fun MangaRoute(
                         onItemClick = { id ->
                             if (detailPaneEnabled) selectedIllustId = id else onOpenIllust(id)
                         },
-                        onLoadMore = viewModel::loadMore,
+                        onLoadMore = { viewModel.loadMore(tab) },
                         hasMore = page.hasMore,
                         isLoadingMore = page.isLoadingMore,
                         error = page.error,

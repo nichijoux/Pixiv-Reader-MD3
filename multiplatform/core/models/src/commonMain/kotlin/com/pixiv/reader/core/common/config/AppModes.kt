@@ -23,6 +23,8 @@ enum class ViewerOrientation(val value: Int) {
     }
 }
 
+enum class MangaContentType { MANGA, ILLUST, UGOIRA }
+
 enum class NovelDefaultTab(val value: Int) {
     RECOMMEND(0),
     FOLLOW(1);

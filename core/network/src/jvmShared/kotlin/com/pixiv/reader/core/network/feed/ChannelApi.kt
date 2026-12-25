@@ -4,6 +4,7 @@ import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.network.AppApi
+import com.pixiv.reader.core.common.config.MangaContentType
 
 enum class HomeFeed { RECOMMEND, FOLLOW }
 
@@ -11,6 +12,14 @@ suspend fun AppApi.homePage(feed: HomeFeed, cursor: String? = null): Pageable<Il
     cursor != null -> getNextIllusts(cursor)
     feed == HomeFeed.FOLLOW -> getFollowingIllusts("all")
     else -> getRecommendedIllusts(includeRanking = true)
+}
+
+suspend fun AppApi.artworkPage(type: MangaContentType, cursor: String? = null): Pageable<Illust> = when {
+    cursor != null -> getNextIllusts(cursor)
+    type == MangaContentType.MANGA -> getRecommendedManga()
+    // 没有独立动图推荐接口，保留带内容类型的最新搜索。
+    type == MangaContentType.UGOIRA -> searchIllusts(word = "動画", sort = "date_desc", contentType = "ugoira")
+    else -> homePage(HomeFeed.RECOMMEND)
 }
 
 // 热词只展示名称，旧快照与在线响应都不能借标签携带未过滤的插画。

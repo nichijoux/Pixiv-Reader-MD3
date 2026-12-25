@@ -2,97 +2,81 @@ package com.pixiv.reader.feature.manga
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
-import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.ui.state.PagedState
+import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.data.FeedRepository
+import com.pixiv.reader.core.data.accepts
+import com.pixiv.reader.core.datastore.UserPreferences
+import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
+import com.pixiv.reader.core.ui.state.PagedState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/**
- * 漫画 Tab ViewModel：漫画 / 插画 / 动图三流，各自独立 [PagedState]（切类型懒加载、数据驻留 VM）。
- * 动图流只能走搜索过滤（content_type=ugoira）：Pixiv 无动图推荐/排行接口。
- */
 @HiltViewModel
 class MangaViewModel @Inject constructor(
     private val feeds: FeedRepository,
     val ugoiraLoader: UgoiraLoader,
     private val favoriteActions: FavoriteActions,
+    preferences: UserPreferences,
 ) : ViewModel() {
 
-    private val recommendPaged = PagedState<Illust>(keySelector = { it.id })
-    private val illustPaged = PagedState<Illust>(keySelector = { it.id })
-    private val ugoiraPaged = PagedState<Illust>(keySelector = { it.id })
+    private var rules: FeedFilter? = null
+    private val pages = MangaContentType.entries.associateWith { type ->
+        PagedState<Illust>(
+            accepts = { rules?.accepts(it) == true && (type != MangaContentType.UGOIRA || it.isGif()) },
+            keySelector = Illust::id,
+        )
+    }
 
-    // 默认选中插画；菜单展示顺序由 MangaRoute 的 MENU_ORDER 决定，与枚举声明顺序解耦
     private val _tab = MutableStateFlow(MangaContentType.ILLUST)
     val tab: StateFlow<MangaContentType> = _tab.asStateFlow()
 
-    private val _isRefreshing = MutableStateFlow(false)
-    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+    private val refreshing = MutableStateFlow(emptySet<MangaContentType>())
+    val refreshingTabs = refreshing.asStateFlow()
 
     init {
-        viewModelScope.launch { loadInitial(MangaContentType.ILLUST) }
+        viewModelScope.launch {
+            preferences.feedFilter.map { it.withoutNovelLanguage() }.distinctUntilChanged().collect {
+                rules = it
+                pages.values.forEach { page -> page.reset() }
+                refreshing.value = emptySet()
+                load(_tab.value)
+            }
+        }
     }
 
     fun selectTab(tab: MangaContentType) {
         _tab.value = tab
-        if (pagedFor(tab).items.value.isEmpty()) {
-            viewModelScope.launch { loadInitial(tab) }
-        }
+        load(tab)
     }
 
-    fun loadMore() {
-        val paged = pagedFor(_tab.value)
-        viewModelScope.launch { paged.loadMore() }
+    fun loadMore(tab: MangaContentType) {
+        viewModelScope.launch { pagedFor(tab).loadMore() }
     }
 
-    fun retry() {
-        val target = _tab.value
-        viewModelScope.launch { loadInitial(target) }
-    }
+    internal fun pagedFor(type: MangaContentType) = pages.getValue(type)
 
-    internal fun pagedFor(type: MangaContentType): PagedState<Illust> = when (type) {
-        MangaContentType.MANGA -> recommendPaged
-        MangaContentType.ILLUST -> illustPaged
-        MangaContentType.UGOIRA -> ugoiraPaged
-    }
-
-    private suspend fun loadInitial(type: MangaContentType, refresh: Boolean = false) {
-        val fetch: suspend () -> Pageable<Illust> = {
-            when (type) {
-                MangaContentType.MANGA -> feeds.recommendedManga()
-                MangaContentType.ILLUST -> feeds.recommendedIllusts()
-                MangaContentType.UGOIRA -> feeds.recentUgoira()
-            }
-        }
-        pagedFor(type).loadFirstPage(
-            refresh = refresh,
-            fetch = fetch,
-            fetchNext = feeds::nextIllusts,
-        )
-    }
-
-    fun pullRefresh() {
-        if (_isRefreshing.value) return
-        val target = _tab.value
+    fun load(tab: MangaContentType, refresh: Boolean = false) {
+        val filter = rules ?: return
+        val page = pagedFor(tab)
         viewModelScope.launch {
-            _isRefreshing.value = true
+            if (filter !== rules || !page.needsInitialLoad(refresh)) return@launch
+            if (refresh) refreshing.value += tab
             try {
-                loadInitial(target, refresh = true)
+                page.refreshPreserving({ feeds.artwork(tab) }, { feeds.artwork(tab, it) })
             } finally {
-                _isRefreshing.value = false
+                if (filter === rules && refresh) refreshing.value -= tab
             }
         }
     }
 
-    /** nowFavorite 是目标状态（组件回调传入），无需先读本地缓存。 */
     fun toggleIllustFavorite(illustId: Long, nowFavorite: Boolean) =
         favoriteActions.toggleIllustFavoriteSilent(viewModelScope, illustId, nowFavorite)
 }

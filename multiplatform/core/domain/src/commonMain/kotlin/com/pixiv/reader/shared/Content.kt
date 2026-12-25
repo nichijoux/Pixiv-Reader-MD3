@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.core.common.config.MangaContentType
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +46,12 @@ data class Query(
     val privateOnly: Boolean = false,
     val date: String = "",
 )
+
+val Query.artworkType: MangaContentType get() = when {
+    feed == Feed.MANGA -> MangaContentType.MANGA
+    contentType == "ugoira" -> MangaContentType.UGOIRA
+    else -> MangaContentType.ILLUST
+}
 
 data class Creator(
     val id: Long,

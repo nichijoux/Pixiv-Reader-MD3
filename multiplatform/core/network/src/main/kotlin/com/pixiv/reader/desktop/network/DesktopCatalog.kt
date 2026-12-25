@@ -10,6 +10,7 @@ import com.pixiv.reader.core.data.toDetailInfo
 import com.pixiv.reader.core.data.authorInfo
 import com.pixiv.reader.core.data.submitUserBlock
 import com.pixiv.reader.core.network.feed.HomeFeed
+import com.pixiv.reader.core.network.feed.artworkPage
 import com.pixiv.reader.core.network.feed.homePage
 import com.pixiv.reader.core.network.feed.homeTags
 import com.pixiv.reader.core.network.model.toInboxItem
@@ -103,10 +104,7 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
         val date = q.date.ifBlank { null }
         val sort = q.sort.ifBlank { null }
         return when (q.feed) {
-            Feed.HOME -> (if (q.contentType == "ugoira" && next == null) {
-                api.searchIllusts(word = "動画", sort = "date_desc", contentType = "ugoira")
-            } else api.homePage(HomeFeed.RECOMMEND, next)).images()
-            Feed.MANGA -> (next?.let { api.getNextIllusts(it) } ?: api.getRecommendedManga()).images()
+            Feed.HOME, Feed.MANGA -> api.artworkPage(q.artworkType, next).images()
             Feed.NOVELS -> (next?.let { api.getNextNovels(it) } ?: api.getRecommendedNovels()).books()
             Feed.FOLLOWING -> api.homePage(HomeFeed.FOLLOW, next).images()
             Feed.NOVEL_FOLLOWING -> (next?.let { api.getNextNovels(it) } ?: api.getFollowingNovels("all")).books()

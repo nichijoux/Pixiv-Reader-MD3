@@ -37,7 +37,7 @@ import com.svenjacobs.reveal.RevealShape
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
-enum class MangaContentType { MANGA, ILLUST, UGOIRA }
+typealias MangaContentType = com.pixiv.reader.core.common.config.MangaContentType
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

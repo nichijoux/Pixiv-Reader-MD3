@@ -47,6 +47,9 @@ data class FeedFilter(
     val language: NovelLanguageFilter = NovelLanguageFilter.ALL,
     val blockedWorks: Set<String> = emptySet(),
 ) {
+    fun withoutNovelLanguage(): FeedFilter =
+        if (language == NovelLanguageFilter.ALL) this else copy(language = NovelLanguageFilter.ALL)
+
     inline fun <T : Any> accepts(
         isR18: Boolean, isAi: Boolean, serverMuted: Boolean, author: Long?,
         tags: List<T?>, tagName: (T) -> String?,

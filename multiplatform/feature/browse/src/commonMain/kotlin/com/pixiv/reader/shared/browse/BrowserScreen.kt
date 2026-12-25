@@ -146,11 +146,7 @@ fun BrowserScreen(
             ) {
                 HomeSearchBar({ openList(Feed.SEARCH) }, Modifier.fillMaxWidth())
             } else if (manga) MangaTopBar(
-                tab = when {
-                    q.feed == Feed.MANGA -> MangaContentType.MANGA
-                    q.contentType == "ugoira" -> MangaContentType.UGOIRA
-                    else -> MangaContentType.ILLUST
-                },
+                tab = q.artworkType,
                 onSelect = { tab ->
                     state.choose(when (tab) {
                         MangaContentType.MANGA -> Query(Feed.MANGA)
