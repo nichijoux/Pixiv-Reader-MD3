@@ -23,5 +23,5 @@ fun FanboxPlan.planPreview() = FanboxPlanPreview(title, description, fee)
 // 站点返回一层内嵌回复，不展开额外层级。
 fun FanboxComment.commentPreview() = FanboxCommentPreview(
     user?.actor(), body, createdDatetime,
-    replies.orEmpty().map { FanboxCommentPreview(it.user?.actor(), it.body, it.createdDatetime) },
+    replies.orEmpty().filterNotNull().map { FanboxCommentPreview(it.user?.actor(), it.body, it.createdDatetime) },
 )

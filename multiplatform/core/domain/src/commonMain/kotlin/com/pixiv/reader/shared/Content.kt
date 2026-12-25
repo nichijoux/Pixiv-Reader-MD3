@@ -5,6 +5,7 @@ import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.RankingBoard
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import kotlinx.coroutines.flow.MutableStateFlow
+import com.pixiv.reader.core.network.fanbox.FanboxSource
 import com.pixiv.reader.core.network.model.InboxItem
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.SearchRequest

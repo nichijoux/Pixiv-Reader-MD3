@@ -81,6 +81,19 @@ class FanboxParsingTest {
     }
 
     /** 受限帖 / post.get 兜底：body 为 null → 空列表（正常态，非失败）。 */
+    @Test fun restrictedDataCannotSupplyBodyImagesOrExcerpts() {
+        val raw = """{"id":"9","isRestricted":true,"excerpt":"隐藏","type":"image",
+            "body":{"text":"受限正文","images":[{"originalUrl":"https://downloads.fanbox.cc/hidden"}]}}"""
+        val post = gson.fromJson(raw, FanboxPost::class.java)
+        assertTrue(parseFanboxBody(post).isEmpty())
+        assertNull(post.postPreview().excerpt)
+        val images = """{"id":"8","type":"image","body":{"images":[null,{"originalUrl":"file:///local"},
+            {"originalUrl":"https://example.invalid/private","thumbnailUrl":"https://downloads.fanbox.cc/public"}]}}"""
+        val section = parseFanboxBody(gson.fromJson(images, FanboxPost::class.java)).single() as FanboxSection.Image
+        assertNull(section.url)
+        assertEquals("https://downloads.fanbox.cc/public", section.thumbnailUrl)
+    }
+
     @Test
     fun `null body yields empty sections`() {
         val post = gson.fromJson("""{"id": "p3", "title": "受限帖", "isRestricted": true}""", FanboxPost::class.java)

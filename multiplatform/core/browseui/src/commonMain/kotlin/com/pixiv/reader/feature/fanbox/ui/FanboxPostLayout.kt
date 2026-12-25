@@ -59,7 +59,10 @@ import com.pixiv.reader.core.network.fanbox.FanboxCommentPreview
 import com.pixiv.reader.core.network.fanbox.FanboxPostPreview
 import com.pixiv.reader.core.network.fanbox.FanboxSection
 import com.pixiv.reader.core.ui.component.card.UserAvatar
+import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
+import com.pixiv.reader.feature.fanbox.state.FanboxContent
+import com.pixiv.reader.feature.fanbox.state.FanboxPostController
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
@@ -86,13 +89,32 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun FanboxPostLayout(
-    title: String,
-    postUrl: String,
-    onBack: () -> Unit,
+    id: String,
+    state: FanboxContent,
+    controller: FanboxPostController,
+    onBack: (() -> Unit)?,
     onOpenWeb: (String, String) -> Unit,
-    postLoaded: Boolean,
-    content: @Composable (Modifier) -> Unit,
+    onOpenImage: (String, String) -> Unit,
+    openLink: (String, String) -> Unit,
+    formatBytes: (Long) -> String,
 ) {
+    val shown = if (state.id == id) state else FanboxContent()
+    val post = shown.post.postOrNull
+    val title = post?.title.orEmpty().ifBlank { stringResource(Res.string.fanbox_post_title) }
+    val postUrl = "${FANBOX_WEB_URL}posts/$id"
+    val content: @Composable (Modifier) -> Unit = { modifier ->
+        FanboxPostContent(
+            postState = shown.post, plansState = shown.plans, commentsState = shown.comments,
+            postUrl = postUrl, onRetry = controller::retry, onRetryPlans = controller::retryPlans,
+            onRetryComments = controller::retryComments, onOpenWeb = onOpenWeb,
+            onOpenImage = onOpenImage, openLink = { openLink(it, title) },
+            formatBytes = formatBytes, modifier = modifier,
+        )
+    }
+    if (onBack == null) {
+        content(Modifier)
+        return
+    }
     Scaffold(
         topBar = {
             BackTopAppBar(
@@ -100,7 +122,7 @@ fun FanboxPostLayout(
                 onBack = onBack,
                 singleLineOverflow = TextOverflow.Ellipsis,
                 actions = {
-                    if (!postLoaded || !floatingDetailActionsEnabled) {
+                    if (post == null || !floatingDetailActionsEnabled) {
                         IconButton(onClick = { onOpenWeb(postUrl, title) }) {
                             Icon(
                                 Icons.Filled.OpenInBrowser,
@@ -120,7 +142,7 @@ fun FanboxPostLayout(
 
 /** 全屏路由与平板详情 pane 共用的内容块。 */
 @Composable
-fun FanboxPostContent(
+private fun FanboxPostContent(
     postState: FanboxPostState,
     plansState: FanboxPlansState,
     commentsState: FanboxCommentsState,
@@ -138,6 +160,10 @@ fun FanboxPostContent(
     AdaptiveContentBox(modifier = modifier) {
         when (postState) {
             FanboxPostState.Loading -> LoadingBox()
+            FanboxPostState.Filtered -> EmptyBox(stringResource(Res.string.content_filtered_empty))
+            FanboxPostState.LoginRequired -> SessionExpiredBox(
+                onLoginAgain = { onOpenWeb("${FANBOX_WEB_URL}login", "FANBOX") }, onRetry = onRetry,
+            )
             is FanboxPostState.Error -> ErrorBox(message = postState.message, onRetry = onRetry)
             is FanboxPostState.Loaded -> key(postUrl) {
                 val post = postState.post
@@ -196,7 +222,7 @@ fun FanboxPostContent(
                             )
                         }
 
-                        postState.sections.forEachIndexed { index, section ->
+                        postState.sections.takeUnless { post.isRestricted }.orEmpty().forEachIndexed { index, section ->
                             item(key = "section_$index") {
                                 SectionContent(
                                     section = section, formatBytes = formatBytes,
@@ -220,7 +246,7 @@ fun FanboxPostContent(
                         }
                         item(key = "comments") {
                             CommentsSection(
-                                state = commentsState,
+                                state = if (post.isRestricted) FanboxCommentsState.Locked else commentsState,
                                 onRetry = onRetryComments,
                             )
                         }
@@ -451,11 +477,11 @@ private fun BodyImage(section: FanboxSection.Image, onOpenImage: (String, String
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = Spacing.xs)
-            .clickable { onOpenImage(url, url.substringAfterLast('/')) },
+            .clickable { onOpenImage(url, url.substringBefore('?').substringBefore('#').substringAfterLast('/')) },
     ) {
         PixivImage(
             url = url,
-            contentDescription = null,
+            contentDescription = stringResource(Res.string.fanbox_view_image),
             modifier = Modifier.fillMaxWidth().aspectRatio(ratio),
         )
     }

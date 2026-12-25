@@ -19,6 +19,7 @@
     <!-- 貼文詳情 -->
     <string name="fanbox_post_title">貼文詳情</string>
     <string name="fanbox_open_in_web">網頁開啟</string>
+    <string name="fanbox_view_image">查看圖片</string>
     <string name="fanbox_body_fallback">無法載入正文，請在網頁中查看</string>
     <string name="fanbox_restricted_title">需贊助解鎖</string>
     <string name="fanbox_plans_title">贊助方案</string>

@@ -14,7 +14,6 @@ import com.pixiv.reader.core.network.model.promotion
 import com.pixiv.reader.core.network.model.tile
 import com.pixiv.reader.shared.*
 import okhttp3.OkHttpClient
-import retrofit2.HttpException
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.io.IOException
@@ -89,18 +88,9 @@ internal class DesktopSites(
 
     override suspend fun creators() = request { fanbox.recommendedCreators() }
 
-    override suspend fun article(postId: String): FanboxArticle {
-        val post = requireNotNull(request { fanbox.postGet(postId) }.body?.post)
-        return FanboxArticle(post.postPreview(), parseFanboxBody(post), post.body == null && !post.isRestricted)
-    }
+    override suspend fun article(postId: String) = request { fanbox.readArticle(postId) }
 
-    override suspend fun plans(creator: String) =
-        requireNotNull(request { fanbox.planListCreator(creator) }.body).plans.orEmpty().map { it.planPreview() }
+    override suspend fun plans(creator: String) = request { fanbox.creatorPlans(creator) }
 
-    override suspend fun replies(postId: String): List<FanboxCommentPreview>? = try {
-        val response = requireNotNull(request { fanbox.postGetComments(postId) }.body)
-        response.commentList?.items.orEmpty().map { it.commentPreview() }
-    } catch (e: HttpException) {
-        if (e.code() == 403 || e.response()?.errorBody()?.string()?.contains("PLEDGE", true) == true) null else throw e
-    }
+    override suspend fun replies(postId: String) = request { fanbox.readOnlyReplies(postId) }
 }

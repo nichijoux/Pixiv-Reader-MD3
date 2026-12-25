@@ -11,11 +11,12 @@ internal fun openFanboxLink(
     title: String,
     onOpenWeb: (String, String) -> Unit,
 ) {
-    val host = runCatching { Uri.parse(url).host }.getOrNull()
-    if (host == "fanbox.cc" || host?.endsWith(".fanbox.cc") == true) {
+    val target = parseWebUrl(url) ?: return
+    val host = target.host.lowercase()
+    if (host == "fanbox.cc" || host.endsWith(".fanbox.cc")) {
+        if (!target.scheme.equals("https", true) || target.port !in listOf(-1, 443)) return
         onOpenWeb(url, title)
     } else {
-        // 站外链接交系统浏览器（解析/启动失败静默忽略）
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
 }

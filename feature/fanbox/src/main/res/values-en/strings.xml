@@ -19,6 +19,7 @@
     <!-- Post detail -->
     <string name="fanbox_post_title">Post</string>
     <string name="fanbox_open_in_web">Open on web</string>
+    <string name="fanbox_view_image">View image</string>
     <string name="fanbox_body_fallback">Content unavailable, open on web to view</string>
     <string name="fanbox_restricted_title">Pledge required</string>
     <string name="fanbox_plans_title">Pledge Plans</string>

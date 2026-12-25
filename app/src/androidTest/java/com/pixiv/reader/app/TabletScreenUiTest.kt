@@ -18,6 +18,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +46,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -102,7 +106,15 @@ import com.pixiv.reader.feature.comic.ui.ComicWorkLayout
 import com.pixiv.reader.feature.home.HomeFeedChips
 import com.pixiv.reader.feature.home.HomeSearchBar
 import com.pixiv.reader.feature.home.HomeTopBar
+import com.pixiv.reader.core.network.fanbox.FanboxArticle
+import com.pixiv.reader.core.network.fanbox.FanboxCommentPreview
+import com.pixiv.reader.core.network.fanbox.FanboxPlanPreview
+import com.pixiv.reader.core.network.fanbox.FanboxPostPreview
+import com.pixiv.reader.core.network.fanbox.FanboxSection
+import com.pixiv.reader.core.network.fanbox.FanboxSource
 import com.pixiv.reader.core.network.model.InboxItem
+import com.pixiv.reader.feature.fanbox.state.FanboxPostController
+import com.pixiv.reader.feature.fanbox.ui.FanboxPostLayout
 import com.pixiv.reader.core.network.novel.SeriesContents
 import com.pixiv.reader.core.ui.component.list.PagedUiState
 import com.pixiv.reader.feature.notification.NotificationPage
@@ -424,6 +436,48 @@ class TabletScreenUiTest {
         compose.onNodeWithText("novels · -1").assertIsDisplayed()
         compose.runOnIdle { active.value = "home" }
         compose.onNodeWithText("home · 1").assertIsDisplayed()
+    }
+
+    @Test fun fanboxPlansRetryDoesNotRevealRestrictedBodyOrAllowCommentWrites() {
+        var articleCount = 0
+        var plans = 0
+        var current by mutableStateOf("80")
+        val source = object : FanboxSource {
+            override suspend fun posts(cursor: String?) = error("无需动态")
+            override suspend fun creators() = error("无需推荐作者")
+            override suspend fun article(postId: String): FanboxArticle {
+                articleCount++
+                val post = FanboxPostPreview(postId, "图集 $postId", "sea", null, null, 0,
+                    postId == "80", false, "", null, null, 0, 0)
+                return FanboxArticle(post, listOf(FanboxSection.Paragraph("日记 $postId")), false)
+            }
+            override suspend fun plans(creator: String): List<FanboxPlanPreview> {
+                if (++plans == 1) error("临时失败")
+                return listOf(FanboxPlanPreview("月刊", null, 300))
+            }
+            override suspend fun replies(postId: String) = listOf(FanboxCommentPreview(null, "留言 $postId", null))
+        }
+        screen {
+            val scope = rememberCoroutineScope()
+            val controller = remember { FanboxPostController(scope, source) }
+            val state by controller.state.collectAsState()
+            LaunchedEffect(current) { controller.select(current, com.pixiv.reader.core.common.config.FeedFilter()) }
+            FanboxPostLayout(current, state, controller, null, { _, _ -> }, { _, _ -> }, { _, _ -> }, { it.toString() })
+        }
+        compose.onNodeWithText("需赞助解锁").assertIsDisplayed()
+        compose.onNodeWithText("日记 80").assertDoesNotExist()
+        compose.onNodeWithText("留言 80").assertDoesNotExist()
+        compose.onNodeWithText("重试").performClick()
+        compose.onNodeWithText("300 日元/月").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(1, articleCount)
+            assertEquals(2, plans)
+            current = "81"
+        }
+        compose.onNodeWithText("日记 81").assertIsDisplayed()
+        compose.onNodeWithText("留言 81").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText("300 日元/月").assertDoesNotExist()
     }
 
     @Test fun notificationGroupRestoresPositionAndNeverOffersMessagesWithoutLogin() {

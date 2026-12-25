@@ -1,6 +1,10 @@
 package com.pixiv.reader.core.network.fanbox
 
+import com.pixiv.api.model.FanboxPost
 import com.pixiv.api.network.FanboxApi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.pixiv.reader.core.network.feed.pageAddress
 import retrofit2.HttpException
 
@@ -32,3 +36,50 @@ suspend fun FanboxApi.recommendedCreators(): List<FanboxCreatorPreview> =
     requireNotNull(creatorListRecommended().body).creators.orEmpty().filterNotNull()
         .distinctBy { it.creatorId?.takeIf(String::isNotBlank) ?: it.user?.userId ?: it }
         .map { it.creatorPreview() }
+
+suspend fun FanboxApi.readArticle(
+    postId: String,
+    withBody: (suspend (String) -> FanboxPost?)? = null,
+): FanboxArticle {
+    require(postId.isNotBlank())
+    val info = try {
+        withBody?.invoke(postId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+    currentCoroutineContext().ensureActive()
+    val post = info ?: try {
+        requireNotNull(postGet(postId).body?.post)
+    } catch (e: HttpException) {
+        if (e.code() == 401) throw FanboxLoginRequired()
+        throw e
+    }
+    require(post.id == postId)
+    return FanboxArticle(post.postPreview(), parseFanboxBody(post), post.body == null && !post.isRestricted)
+}
+
+suspend fun FanboxApi.creatorPlans(creator: String): List<FanboxPlanPreview> {
+    require(creator.isNotBlank())
+    return requireNotNull(planListCreator(creator).body).plans.orEmpty().filterNotNull().map {
+        require(it.creatorId.isNullOrBlank() || it.creatorId == creator)
+        it.planPreview()
+    }
+}
+
+suspend fun FanboxApi.readOnlyReplies(postId: String): List<FanboxCommentPreview>? {
+    require(postId.isNotBlank())
+    val body = try {
+        requireNotNull(postGetComments(postId).body)
+    } catch (e: HttpException) {
+        if (e.code() == 403) return null
+        val reason = e.response()?.errorBody()?.charStream()?.use { reader ->
+            val chars = CharArray(4096)
+            chars.concatToString(0, reader.read(chars).coerceAtLeast(0))
+        }
+        if (reason?.contains("PLEDGE", ignoreCase = true) == true) return null
+        throw e
+    }
+    return body.commentList?.items.orEmpty().filterNotNull().map { it.commentPreview() }
+}

@@ -15,6 +15,7 @@
     <string name="fanbox_restricted_badge">有料コンテンツ</string>
     <string name="fanbox_post_title">投稿詳細</string>
     <string name="fanbox_open_in_web">ウェブで開く</string>
+    <string name="fanbox_view_image">画像を表示</string>
     <string name="fanbox_body_fallback">本文は現在利用できません。ウェブで確認してください</string>
     <string name="fanbox_restricted_title">支援が必要です</string>
     <string name="fanbox_plans_title">支援プラン</string>

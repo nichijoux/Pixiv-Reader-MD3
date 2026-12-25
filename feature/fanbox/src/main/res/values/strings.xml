@@ -19,6 +19,7 @@
     <!-- 帖子详情 -->
     <string name="fanbox_post_title">帖子详情</string>
     <string name="fanbox_open_in_web">网页打开</string>
+    <string name="fanbox_view_image">查看图片</string>
     <string name="fanbox_body_fallback">无法加载正文，请在网页中查看</string>
     <string name="fanbox_restricted_title">需赞助解锁</string>
     <string name="fanbox_plans_title">赞助方案</string>

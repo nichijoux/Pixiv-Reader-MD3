@@ -15,9 +15,7 @@ import javax.inject.Singleton
 class FanboxRepository @Inject constructor(
     private val fanboxApi: FanboxApi,
     private val webBridge: FanboxWebBridge,
-) {
-
-    val api: FanboxApi get() = fanboxApi
+) : FanboxSource {
 
     private var sessionStamp: ByteArray? = null
     private var version = 0L
@@ -35,27 +33,35 @@ class FanboxRepository @Inject constructor(
         return version
     }
 
-    suspend fun posts(cursor: String?): FanboxFeedPage? {
+    override suspend fun posts(cursor: String?): FanboxFeedPage? {
         val owner = sessionVersion()
         return fanboxApi.homePosts(hasSession(), cursor)?.takeIf { owner == sessionVersion() }
     }
 
-    suspend fun creators(): List<FanboxCreatorPreview> {
+    override suspend fun creators() = request { fanboxApi.recommendedCreators() }
+
+    override suspend fun article(postId: String) = request { fanboxApi.readArticle(postId, ::fetchPostInfo) }
+
+    override suspend fun plans(creator: String) = request { fanboxApi.creatorPlans(creator) }
+
+    override suspend fun replies(postId: String) = request { fanboxApi.readOnlyReplies(postId) }
+
+    private suspend fun <T> request(fetch: suspend () -> T): T {
         val owner = sessionVersion()
-        return fanboxApi.recommendedCreators().also { check(owner == sessionVersion()) }
+        return fetch().also { if (owner != sessionVersion()) throw FanboxLoginRequired() }
     }
 
     /** 检查本地 FANBOXSESSID；存在不代表未过期，401 由调用方引导重登。 */
     fun hasSession(): Boolean = FanboxHeaderInterceptor.hasSession()
 
     /** 经无屏 WebView 拉取带正文的 `post.info`；CF 拦截、超时或解析失败返回 null，调用方应退回 [FanboxApi.postGet]。 */
-    suspend fun fetchPostInfo(postId: String): FanboxPost? {
+    private suspend fun fetchPostInfo(postId: String): FanboxPost? {
         val encodedId = URLEncoder.encode(postId, "UTF-8")
         val raw = webBridge.get("${FANBOX_API_BASE}post.info?postId=$encodedId") ?: return null
         return runCatching {
             gson.fromJson(raw, FanboxPostDetailResponse::class.java).body?.post
         }.getOrElse {
-            Log.w(TAG, "fetchPostInfo 解析失败 postId=$postId: $it")
+            Log.w(TAG, "FANBOX 正文解析失败")
             null
         }
     }

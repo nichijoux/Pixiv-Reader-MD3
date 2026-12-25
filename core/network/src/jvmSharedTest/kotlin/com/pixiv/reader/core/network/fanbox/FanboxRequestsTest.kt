@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.network.fanbox
 
+import com.pixiv.api.model.FanboxPost
+import com.pixiv.api.model.FanboxPostBody
 import com.pixiv.api.network.FanboxApi
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl
@@ -41,6 +43,39 @@ class FanboxRequestsTest {
         assertTrue(runCatching { api.homePosts(true, null) }.exceptionOrNull() is HttpException)
         replies += 200 to """{"body":{"creators":[{"creatorId":"sea"},null,{"creatorId":"sea"}]}}"""
         assertEquals("sea", api.recommendedCreators().single().creatorId)
+    }
+
+    @Test fun detailMetadataFallbackPreservesLoginAndPostIdentity() = runBlocking {
+        val article = api.readArticle("801") { id ->
+            FanboxPost(id = id, body = FanboxPostBody(text = "正文"))
+        }
+        assertEquals(listOf(FanboxSection.Paragraph("正文")), article.sections)
+        assertTrue(calls.isEmpty())
+        replies += 200 to """{"body":{"post":{"id":"801","title":"元数据"}}}"""
+        assertTrue(api.readArticle("801") { error("正文不可用") }.bodyFallback)
+        assertEquals("/post.get", calls.single().encodedPath)
+        assertEquals("801", calls.single().queryParameter("postId"))
+        replies += 200 to """{"body":{"post":{"id":"802"}}}"""
+        assertTrue(runCatching { api.readArticle("801") }.isFailure)
+        replies += 401 to "{}"
+        assertTrue(runCatching { api.readArticle("801") }.exceptionOrNull() is FanboxLoginRequired)
+    }
+
+    @Test fun readOnlyRepliesSeparatePledgeFromFailureAndNeverFetchAnotherCreatorsPlans() = runBlocking {
+        replies += 403 to "{}"
+        replies += 400 to """{"error":"PLEDGE_INSUFFICIENT"}"""
+        replies += 503 to "{}"
+        replies += 200 to """{"body":{"commentList":{"items":[{"body":"主评论","replies":[null,{"body":"回复"}]}]}}}"""
+        assertNull(api.readOnlyReplies("7"))
+        assertNull(api.readOnlyReplies("7"))
+        assertTrue(runCatching { api.readOnlyReplies("7") }.exceptionOrNull() is HttpException)
+        val row = requireNotNull(api.readOnlyReplies("7")).single()
+        assertEquals("回复", row.replies.single().body)
+        assertTrue(calls.all { it.encodedPath == "/post.getComments" && it.queryParameter("postId") == "7" })
+        replies += 200 to """{"body":{"plans":[{"creatorId":"other","fee":700}]}}"""
+        assertTrue(runCatching { api.creatorPlans("sea") }.isFailure)
+        replies += 200 to """{"body":{"plans":[{"creatorId":"sea","fee":300}]}}"""
+        assertEquals(300, api.creatorPlans("sea").single().fee)
     }
 
     @Test fun onlyTheOriginalHomeCursorCanCarryASiteSession() = runBlocking {

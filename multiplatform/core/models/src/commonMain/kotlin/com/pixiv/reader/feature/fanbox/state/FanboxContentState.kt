@@ -8,6 +8,8 @@ import com.pixiv.reader.core.network.fanbox.FanboxSection
 /** 正文取不到时退回元数据（[Loaded.bodyFallback]），页面不塌。 */
 sealed interface FanboxPostState {
     data object Loading : FanboxPostState
+    data object Filtered : FanboxPostState
+    data object LoginRequired : FanboxPostState
 
     data class Loaded(
         val post: FanboxPostPreview,

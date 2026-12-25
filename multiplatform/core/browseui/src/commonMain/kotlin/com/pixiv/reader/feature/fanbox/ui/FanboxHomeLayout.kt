@@ -222,7 +222,7 @@ private fun PostsPage(
  * 登录引导（401 未登录或会话失效时整页展示）：去网页登录 + 返回后刷新。
  */
 @Composable
-private fun SessionExpiredBox(onLoginAgain: () -> Unit, onRetry: () -> Unit) {
+internal fun SessionExpiredBox(onLoginAgain: () -> Unit, onRetry: () -> Unit) {
     val haptic = rememberHapticCue()
     val loginInteraction = remember { MutableInteractionSource() }
     val retryInteraction = remember { MutableInteractionSource() }
@@ -336,7 +336,7 @@ private fun FanboxPostCard(post: FanboxPostPreview, formatMetric: (Int) -> Strin
                     )
                 }
                 // 列表接口常为空串，空则不占位
-                val excerpt = post.excerpt.orEmpty()
+                val excerpt = post.excerpt.takeUnless { post.isRestricted }.orEmpty()
                 if (excerpt.isNotBlank()) {
                     Text(
                         text = excerpt,

@@ -3,174 +3,46 @@ package com.pixiv.reader.feature.fanbox.state
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pixiv.api.model.FanboxPost
+import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
-import com.pixiv.reader.core.network.fanbox.commentPreview
-import com.pixiv.reader.core.network.fanbox.parseFanboxBody
-import com.pixiv.reader.core.network.fanbox.planPreview
-import com.pixiv.reader.core.network.fanbox.postPreview
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.io.IOException
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-import retrofit2.HttpException
 
 @HiltViewModel
 class FanboxPostViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val fanboxRepository: FanboxRepository,
+    filters: Flow<FeedFilter>,
 ) : ViewModel() {
 
     /** 全屏路由经 SavedStateHandle 初始化；平板 pane 经 [loadPost] 动态切换。 */
-    var postId: String = savedStateHandle["postId"] ?: ""
+    var postId: String? = savedStateHandle["postId"]
         private set
 
-    private val _post = MutableStateFlow<FanboxPostState>(FanboxPostState.Loading)
-    val post: StateFlow<FanboxPostState> = _post.asStateFlow()
-
-    private val _plans = MutableStateFlow<FanboxPlansState>(FanboxPlansState.Idle)
-    val plans: StateFlow<FanboxPlansState> = _plans.asStateFlow()
-
-    private val _comments = MutableStateFlow<FanboxCommentsState>(FanboxCommentsState.Loading)
-    val comments: StateFlow<FanboxCommentsState> = _comments.asStateFlow()
-
-    private var postJob: Job? = null
-    private var plansJob: Job? = null
-    private var commentsJob: Job? = null
+    val controller = FanboxPostController(viewModelScope, fanboxRepository)
+    private var rules: FeedFilter? = null
+    private var sessionVersion = fanboxRepository.sessionVersion()
 
     init {
-        if (postId.isNotBlank()) {
-            startLoadJobs(postId)
-        }
-    }
-
-    private fun startLoadJobs(targetId: String) {
-        postJob?.cancel()
-        plansJob?.cancel()
-        commentsJob?.cancel()
-        _post.value = FanboxPostState.Loading
-        _plans.value = FanboxPlansState.Idle
-        _comments.value = FanboxCommentsState.Loading
-        postJob = viewModelScope.launch { loadPostInternal(targetId) }
-        commentsJob = viewModelScope.launch { loadCommentsInternal(targetId) }
-    }
-
-    /** 优先无屏 WebView 取 post.info（唯一带正文），失败退回 post.get（仅元数据）。 */
-    private suspend fun loadPostInternal(targetId: String) {
-        val info = try {
-            fanboxRepository.fetchPostInfo(targetId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        currentCoroutineContext().ensureActive()
-        try {
-            val post = info ?: fanboxRepository.api.postGet(targetId).body?.post
-            currentCoroutineContext().ensureActive()
-            if (targetId != postId) return
-            if (post != null) {
-                applyPost(targetId, post)
-            } else {
-                _post.value = FanboxPostState.Error(null)
-            }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            currentCoroutineContext().ensureActive()
-            if (targetId != postId) return
-            _post.value = FanboxPostState.Error(null)
-        }
-    }
-
-    private fun applyPost(targetId: String, post: FanboxPost) {
-        _post.value = FanboxPostState.Loaded(
-            post = post.postPreview(),
-            sections = parseFanboxBody(post),
-            bodyFallback = post.body == null && !post.isRestricted,
-        )
-        // 受限帖才有付费墙方案段；post.get / post.info 都带 creatorId。
-        val creatorId = post.creatorId
-        if (post.isRestricted && !creatorId.isNullOrBlank()) {
-            loadPlans(targetId, creatorId)
-        }
-    }
-
-    private fun loadPlans(targetId: String, creatorId: String) {
-        plansJob?.cancel()
-        _plans.value = FanboxPlansState.Loading
-        plansJob = viewModelScope.launch {
-            try {
-                val body = fanboxRepository.api.planListCreator(creatorId).body ?: throw IOException()
-                currentCoroutineContext().ensureActive()
-                if (targetId == postId) {
-                    _plans.value = FanboxPlansState.Loaded(body.plans.orEmpty().map { it.planPreview() })
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                currentCoroutineContext().ensureActive()
-                if (targetId == postId) {
-                    _plans.value = FanboxPlansState.Error(null)
-                }
+        viewModelScope.launch {
+            filters.collect {
+                rules = it
+                controller.select(postId, it)
             }
         }
     }
 
-    /** 单次一页，楼中楼服务端已内嵌；403 / PLEDGE_INSUFFICIENT 按锁定态而非错误展示。 */
-    private suspend fun loadCommentsInternal(targetId: String) {
-        try {
-            val body = fanboxRepository.api.postGetComments(targetId).body ?: throw IOException()
-            currentCoroutineContext().ensureActive()
-            if (targetId == postId) {
-                _comments.value = FanboxCommentsState.Loaded(body.commentList?.items.orEmpty().map { it.commentPreview() })
-            }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            currentCoroutineContext().ensureActive()
-            if (targetId != postId) return
-            _comments.value = if (isPledgeRequired(e)) {
-                FanboxCommentsState.Locked
-            } else {
-                FanboxCommentsState.Error(null)
-            }
-        }
-    }
-
-    fun retryPlans() {
-        val creatorId = _post.value.postOrNull?.creatorId?.takeIf { it.isNotBlank() } ?: return
-        if (postId.isNotBlank()) loadPlans(postId, creatorId)
-    }
-
-    fun retryComments() {
-        val id = postId.takeIf { it.isNotBlank() } ?: return
-        commentsJob?.cancel()
-        _comments.value = FanboxCommentsState.Loading
-        commentsJob = viewModelScope.launch { loadCommentsInternal(id) }
-    }
-
-    private fun isPledgeRequired(e: Exception): Boolean {
-        if (e !is HttpException) return false
-        if (e.code() == 403) return true
-        // 其他 HTTP 状态码也可能在错误体中带 PLEDGE_INSUFFICIENT。
-        val body = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
-        return body?.contains("PLEDGE", ignoreCase = true) == true
-    }
-
-    fun retry() {
-        if (postId.isBlank()) return
-        startLoadJobs(postId)
-    }
-
-    /** 全屏路由经 SavedStateHandle 初始化，平板 pane 由首页驱动切换。 */
-    fun loadPost(newPostId: String) {
-        if (newPostId.isBlank() || (newPostId == postId && _post.value is FanboxPostState.Loaded)) return
+    fun loadPost(newPostId: String?) {
         postId = newPostId
-        startLoadJobs(newPostId)
+        rules?.let { controller.select(postId, it) }
+    }
+
+    fun resume() {
+        val version = fanboxRepository.sessionVersion()
+        if (version == sessionVersion) return
+        sessionVersion = version
+        rules?.let { controller.select(postId, it, newSession = true) }
     }
 }

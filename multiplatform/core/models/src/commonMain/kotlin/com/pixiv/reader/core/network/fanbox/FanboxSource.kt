@@ -1,11 +1,6 @@
-package com.pixiv.reader.shared
+package com.pixiv.reader.core.network.fanbox
 
-import com.pixiv.reader.core.network.fanbox.FanboxCommentPreview
-import com.pixiv.reader.core.network.fanbox.FanboxCreatorPreview
-import com.pixiv.reader.core.network.fanbox.FanboxFeedPage
-import com.pixiv.reader.core.network.fanbox.FanboxPlanPreview
-import com.pixiv.reader.core.network.fanbox.FanboxPostPreview
-import com.pixiv.reader.core.network.fanbox.FanboxSection
+class FanboxLoginRequired : IllegalStateException()
 
 data class FanboxArticle(
     val post: FanboxPostPreview,

@@ -58,7 +58,7 @@ private const val FANBOX_SIDEBAR_FIX_JS = """(function(){
 })();"""
 
 /** 仅接受无 userInfo 的 http(s) 地址。 */
-private fun parseWebUrl(url: String?): URI? {
+internal fun parseWebUrl(url: String?): URI? {
     if (url == null) return null
     val uri = runCatching { URI(url) }.getOrNull() ?: return null
     val scheme = uri.scheme?.lowercase()

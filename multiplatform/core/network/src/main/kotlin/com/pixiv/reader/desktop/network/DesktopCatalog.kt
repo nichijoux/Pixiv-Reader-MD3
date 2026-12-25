@@ -37,6 +37,7 @@ import com.pixiv.reader.core.network.feed.userNovelSeries
 import com.pixiv.reader.core.network.feed.userMangaSeries
 import com.pixiv.reader.core.network.feed.watchPage
 import com.pixiv.reader.core.network.feed.notificationPage
+import com.pixiv.reader.core.network.fanbox.FanboxSource
 import com.pixiv.reader.core.network.novel.findNovelMarkerPage
 import com.pixiv.reader.core.network.search.fetchIllustPage
 import com.pixiv.reader.core.network.search.fetchNovelPage

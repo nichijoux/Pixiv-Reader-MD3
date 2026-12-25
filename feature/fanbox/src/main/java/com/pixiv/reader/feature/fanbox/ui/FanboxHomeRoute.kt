@@ -3,24 +3,19 @@ package com.pixiv.reader.feature.fanbox.ui
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.format.formatCount
-import com.pixiv.reader.core.common.format.formatFileSize
 import com.pixiv.reader.core.network.fanbox.FanboxHeaderInterceptor
-import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
@@ -52,6 +47,7 @@ fun FanboxHomeRoute(
     val postVm: FanboxPostViewModel = hiltViewModel()
     var selectedPostId by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = posts.visiblePostId(selectedPostId)
+    LaunchedEffect(selected) { postVm.loadPost(selected) }
     LaunchedEffect(posts, selectedPostId) {
         if (!posts.loading && selected == null) selectedPostId = null
     }
@@ -59,23 +55,16 @@ fun FanboxHomeRoute(
     val notificationHost = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHost)
 
-    // 过期态在 401 时置位；登录换新 cookie 后无回调通知路径，只能借本页 ON_RESUME 重试
-    // （首次进入过期态为 false，与 init 的加载不重复）
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) viewModel.resume()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.resume() }
 
     FanboxHomeLayout(
         onBack = onBack, onOpenPost = onOpenPost, onOpenWeb = onOpenWeb,
         postsState = posts, creators = creators, creatorsRefreshing = creatorsRefreshing,
         selectedPostId = selected,
         onSelect = { id ->
-            if (id != null && id == selectedPostId && postVm.post.value is FanboxPostState.Error) postVm.loadPost(id)
+            if (id != null && id == selected && postVm.controller.state.value.post is FanboxPostState.Error) {
+                postVm.controller.retry()
+            }
             selectedPostId = id
         },
         refreshPosts = home::refreshPosts, retry = home::retry,
@@ -84,49 +73,7 @@ fun FanboxHomeRoute(
         formatMetric = { formatCount(it.toLong()) },
         snackbarHost = { NotificationHost(notificationHost, modifier = Modifier.navigationBarsPadding()) },
     ) {
-        FanboxPostPane(selected, onOpenWeb, onOpenImage, postVm)
+        if (selected == null) PanePlaceholder(text = stringResource(R.string.fanbox_pane_placeholder))
+        else FanboxPostRoute(null, onOpenWeb, onOpenImage, postVm, selected)
     }
-}
-
-@Composable
-private fun FanboxPostPane(
-    selectedPostId: String?,
-    onOpenWeb: (String, String) -> Unit,
-    onOpenImage: (String, String) -> Unit,
-    viewModel: FanboxPostViewModel,
-) {
-    // 选中变化 → 驱动 VM 加载对应帖子（全屏路由经 SavedStateHandle 取参，pane 手动驱动）
-    LaunchedEffect(selectedPostId) {
-        val id = selectedPostId
-        if (id != null) viewModel.loadPost(id)
-    }
-    if (selectedPostId == null) {
-        PanePlaceholder(text = stringResource(R.string.fanbox_pane_placeholder))
-        return
-    }
-    val postState by viewModel.post.collectAsStateWithLifecycle()
-    val plansState by viewModel.plans.collectAsStateWithLifecycle()
-    val commentsState by viewModel.comments.collectAsStateWithLifecycle()
-    if (viewModel.postId != selectedPostId) {
-        LoadingBox()
-        return
-    }
-    val context = LocalContext.current
-
-    fun openLink(url: String) = openFanboxLink(context, url, postState.postOrNull?.title.orEmpty(), onOpenWeb)
-
-    val postUrl = "${FanboxHeaderInterceptor.FANBOX_URL}posts/$selectedPostId"
-    FanboxPostContent(
-        postState = postState,
-        plansState = plansState,
-        commentsState = commentsState,
-        postUrl = postUrl,
-        onRetry = viewModel::retry,
-        onRetryPlans = viewModel::retryPlans,
-        onRetryComments = viewModel::retryComments,
-        onOpenWeb = onOpenWeb,
-        onOpenImage = onOpenImage,
-        openLink = ::openLink,
-        formatBytes = ::formatFileSize,
-    )
 }
