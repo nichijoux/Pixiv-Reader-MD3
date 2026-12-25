@@ -9,7 +9,7 @@ import com.pixiv.api.model.Novel
  */
 sealed interface FollowFeedItem {
     val id: Long
-    /** 发布时间（ISO 字符串，同格式可直接字典序比较）；null 表示未知。 */
+    /** 发布时间为带时区的 ISO 字符串，缺失时排在末尾。 */
     val createDate: String?
 
     /** 缺失记 0，与 [FollowFeedMerger.filter] 的按用户筛选约定一致。 */

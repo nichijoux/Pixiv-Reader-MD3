@@ -68,6 +68,24 @@ class FeedControllerTest {
         assertNull(feed.state.value.cursor)
     }
 
+    @Test fun mixedFollowOffsetsKeepEqualInstantsStableAcrossSources() = scenario { _, delegate ->
+        val image = seed.copy(date = "2026-08-12T09:00:00+09:00")
+        val catalog = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> = when (query.feed) {
+                Feed.FOLLOWING -> Page(listOf(image, image.copy(id = 2, date = "")))
+                Feed.NOVEL_FOLLOWING -> Page(listOf(
+                    image.copy(kind = Kind.NOVEL, id = 3, date = "2026-08-12T00:00:00Z"),
+                    image.copy(kind = Kind.NOVEL, id = 4, date = "2026-08-11T17:00:00.001-07:00"),
+                    image.copy(kind = Kind.NOVEL, id = 5, date = ""),
+                ))
+                else -> error("多余的关注请求")
+            }
+        }
+        val timeline = catalog.following(0, FeedFilter())
+        timeline.load()
+        assertEquals(listOf(4L, 1L, 3L, 2L, 5L), timeline.state.value.items.map { it.id })
+    }
+
     @Test fun authorTimelineSeparatesFailedPagesAndKeepsBothKindsOfTheSameId() = scenario { _, delegate ->
         val requests = mutableListOf<Pair<String, String?>>()
         val image = seed.copy(date = "2026-08-12T09:00:00+09:00")

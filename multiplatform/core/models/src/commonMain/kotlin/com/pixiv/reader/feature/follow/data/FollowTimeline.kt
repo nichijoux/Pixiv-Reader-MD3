@@ -9,11 +9,16 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.time.Instant
 
 /** 插画与漫画共用作品 ID，小说使用独立命名空间。同一时刻保留源内顺序，插画在前。 */
 fun <T> mergeFollowing(
     artwork: List<T>, books: List<T>, id: (T) -> Long, date: (T) -> String?,
-): List<T> = (artwork.distinctBy(id) + books.distinctBy(id)).sortedByDescending { date(it).orEmpty() }
+): List<T> {
+    // 相同时间可用不同偏移或小数位表示。排序前每条只解析一次，缺失时间稳定排在末尾。
+    val rows = (artwork.distinctBy(id) + books.distinctBy(id)).map { it to date(it)?.let { value -> Instant.parseOrNull(value) } }
+    return rows.sortedByDescending { it.second }.map { it.first }
+}
 
 enum class FollowSource(val type: FollowType) {
     ILLUST(FollowType.ILLUST), MANGA(FollowType.ILLUST), NOVEL(FollowType.NOVEL);

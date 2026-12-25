@@ -30,6 +30,17 @@ class FollowFeedMergerTest {
         user = User(id = userId, name = "u$userId"),
     )
 
+    @Test fun mixedOffsetsAndFractionalDatesKeepPublicationOrder() {
+        val images = listOf(illust(1, "2026-08-12T09:00:00+09:00"), illust(2, null))
+        val books = listOf(
+            novel(3, "2026-08-12T00:00:00Z"), novel(4, "2026-08-11T17:00:00.001-07:00"), novel(5, ""),
+        )
+        assertEquals(
+            listOf("novel-4", "illust-1", "novel-3", "illust-2", "novel-5"),
+            FollowFeedMerger.merge(images, books).map { it.title() },
+        )
+    }
+
     @Test fun failedSourceAloneRetriesAndOverlappingComicsDoNotDuplicateImages() = runBlocking {
         val same = "2026-08-12T09:00:00+09:00"
         val artCalls = mutableListOf<String?>()
