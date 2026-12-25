@@ -17,17 +17,7 @@ import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.CancellationException
 
-private val SearchType.feed get() = when (this) {
-    SearchType.ILLUST -> Feed.SEARCH
-    SearchType.NOVEL -> Feed.SEARCH_NOVELS
-    SearchType.USER -> Feed.SEARCH_USERS
-}
-
-private val Feed.searchType get() = when (this) {
-    Feed.SEARCH_NOVELS -> SearchType.NOVEL
-    Feed.SEARCH_USERS -> SearchType.USER
-    else -> SearchType.ILLUST
-}
+private val Feed.searchType get() = searchTypeOrNull() ?: SearchType.ILLUST
 
 private fun AppUi.plan(query: Query, type: SearchType = query.feed.searchType) = buildSearchPlan(
     query.text, type, query.filters ?: SearchFilters(), catalog.premium, actions::dateRange,

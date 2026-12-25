@@ -57,6 +57,7 @@ import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.resolveAccent
 import com.pixiv.reader.feature.discover.state.SearchType
+import com.pixiv.reader.feature.discover.state.labelRes
 import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*

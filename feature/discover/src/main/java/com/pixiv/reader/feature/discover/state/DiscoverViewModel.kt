@@ -2,6 +2,7 @@ package com.pixiv.reader.feature.discover.state
 
 import com.pixiv.reader.core.interaction.BatchOperation
 import com.pixiv.reader.core.interaction.SelectionBatch
+import com.pixiv.reader.core.interaction.UndoHistory
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -96,6 +97,7 @@ class DiscoverViewModel @Inject constructor(
 
     private val gson = Gson()
     private val savedSearchType = object : TypeToken<List<SavedSearch>>() {}.type
+    private val savedUndo = UndoHistory<SavedSearch>(favoriteActions::interactionVersion)
     internal val savedSearches = userPreferences.savedSearches
         .map(::decodeSavedSearches)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -271,20 +273,29 @@ class DiscoverViewModel @Inject constructor(
     }
 
     internal fun setSearchSaved(search: SavedSearch, saved: Boolean) {
+        updateSavedSearch(search, saved, undo = null)
+    }
+
+    private fun updateSavedSearch(search: SavedSearch, saved: Boolean, undo: (() -> Boolean)?) {
         viewModelScope.launch {
             try {
+                var restore: (() -> Boolean)? = null
                 userPreferences.updateSavedSearches { raw ->
-                    val remaining = decodeSavedSearches(raw).filterNot { it == search }
-                    gson.toJson(if (saved) (listOf(search) + remaining).take(20) else remaining, savedSearchType)
+                    val before = decodeSavedSearches(raw)
+                    if (undo != null && !undo()) return@updateSavedSearches raw ?: "[]"
+                    val after = before.withSavedSearch(search, saved, restoring = undo != null)
+                    if (after == before) return@updateSavedSearches raw ?: "[]"
+                    if (saved) savedUndo.invalidate(search) else restore = savedUndo.issue(search)
+                    gson.toJson(after, savedSearchType)
                 }
-                if (!saved) {
+                restore?.let { current ->
                     sendMessage(
                         UiMessage(
                             res = R.string.search_saved_removed_msg,
                             args = listOf(search.keyword),
                             type = MessageType.INFO,
                             actionRes = CoreR.string.core_action_undo,
-                            onAction = { setSearchSaved(search, true) },
+                            onAction = { updateSavedSearch(search, true, undo = current) },
                         ),
                     )
                 }

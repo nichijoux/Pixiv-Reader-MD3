@@ -33,32 +33,7 @@ data class SearchPlan(
     val savedSnapshot: SavedSearch,
 )
 
-// 插画接口不接受 text/keyword，小说接口不接受 title_and_caption，跨类型传参会 400
-internal val ILLUST_SEARCH_TARGETS = setOf(
-    "partial_match_for_tags",
-    "exact_match_for_tags",
-    "title_and_caption",
-)
-
-internal val NOVEL_SEARCH_TARGETS = setOf(
-    "partial_match_for_tags",
-    "exact_match_for_tags",
-    "text",
-    "keyword",
-)
-
-val ALL_SEARCH_TARGETS = ILLUST_SEARCH_TARGETS + NOVEL_SEARCH_TARGETS
-
 private val PREMIUM_SORTS = setOf("popular_desc", "popular_male_desc", "popular_female_desc")
-private val ILLUST_ONLY_SORTS = setOf("popular_male_desc", "popular_female_desc")
-
-internal fun projectedSearchTarget(type: SearchType, searchTarget: String): String {
-    val allowed = if (type == SearchType.NOVEL) NOVEL_SEARCH_TARGETS else ILLUST_SEARCH_TARGETS
-    return searchTarget.takeIf { it in allowed } ?: "partial_match_for_tags"
-}
-
-internal fun projectedSearchSort(type: SearchType, sort: String): String =
-    if (type == SearchType.NOVEL && sort in ILLUST_ONLY_SORTS) "popular_desc" else sort
 
 fun buildSearchPlan(
     rawWord: String,
@@ -85,31 +60,11 @@ fun buildSearchPlan(
         )
     }
 
-    val projectedTarget = projectedSearchTarget(type, filters.searchTarget)
-    val projectedSort = projectedSearchSort(type, filters.sort)
-    val projectedFilters = when (type) {
-        SearchType.ILLUST -> filters.copy(
-            sort = projectedSort,
-            searchTarget = projectedTarget,
-            contentType = contentTypeQuery(filters.contentType),
-            genre = null,
-            bodyLengthUnit = null,
-            bodyLengthMin = null,
-            bodyLengthMax = null,
-            isOriginalOnly = null,
-            isReplaceableOnly = null,
-        )
-        SearchType.NOVEL -> filters.copy(
-            sort = projectedSort,
-            searchTarget = projectedTarget,
-            tool = null,
-            ratioPattern = null,
-            resolutionBucket = null,
-            contentType = null,
-        )
-        SearchType.USER -> SearchFilters()
-    }
-    val savedSnapshot = SavedSearch(trimmed, type, projectedFilters)
+    val computed = dateRange(filters.durationBucket)
+    val savedSnapshot = savedSearch(trimmed, type, filters, relative = computed != null)
+    val projectedFilters = savedSnapshot.filters
+    val projectedTarget = projectedFilters.searchTarget
+    val projectedSort = projectedFilters.sort
 
     // 「Xusers入り」拼入请求以支持非会员收藏量过滤，历史仍只记原始词
     val keywordSuffix = projectedFilters.keywordUsersBucket?.let { " ${it}users入り" } ?: ""
@@ -153,7 +108,6 @@ fun buildSearchPlan(
     val searchTarget = projectedTarget.takeUnless { it == "partial_match_for_tags" }
     // 服务端 search_ai_type 仅支持 0/1，「仅看 AI」需发 0 后在客户端按 ai_type==2 过滤
     val searchAiType = if (projectedFilters.aiType == AiFilter.HUMAN_ONLY) 1 else 0
-    val computed = dateRange(projectedFilters.durationBucket)
     val startDate = computed?.first ?: projectedFilters.startDate
     val endDate = computed?.second ?: projectedFilters.endDate
 

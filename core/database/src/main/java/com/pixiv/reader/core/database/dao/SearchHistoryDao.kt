@@ -6,6 +6,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.pixiv.reader.core.common.model.missingRecords
+import com.pixiv.reader.core.common.model.searchTerm
 import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -41,8 +43,9 @@ interface SearchHistoryDao {
     /** 原子先删旧再插实现关键词去重置顶，防并发空窗。 */
     @Transaction
     suspend fun replaceTop(entity: SearchHistoryEntity) {
-        deleteByKeyword(entity.keyword)
-        upsert(entity)
+        val keyword = searchTerm(entity.keyword) ?: return
+        deleteByKeyword(keyword)
+        upsert(entity.copy(keyword = keyword))
     }
 
     @Delete
@@ -62,9 +65,8 @@ interface SearchHistoryDao {
             if (!contains(first.keyword)) upsert(first.copy(id = 0))
             return
         }
-        val seen = latestTimestamps().mapTo(mutableSetOf()) { it.keyword }
-        val missing = snapshot.mapNotNull { if (seen.add(it.keyword)) it.copy(id = 0) else null }
-        upsertAll(missing.asReversed())
+        val present = latestTimestamps().map { it.keyword }
+        upsertAll(snapshot.missingRecords(present) { it.keyword }.map { it.copy(id = 0) })
     }
 
     @Query("DELETE FROM search_history")

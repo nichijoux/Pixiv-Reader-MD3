@@ -12,8 +12,15 @@ import com.pixiv.reader.core.common.model.ReadingSource
 import com.pixiv.reader.core.common.model.StorageUsage
 import com.pixiv.reader.core.common.model.StoredCategory
 import com.pixiv.reader.core.common.model.missingRecords
+import com.pixiv.reader.core.common.model.searchTerm
 import com.pixiv.reader.core.common.model.latestReading
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
+import com.pixiv.reader.feature.discover.state.SavedSearch
+import com.pixiv.reader.feature.discover.state.SearchFilters
+import com.pixiv.reader.feature.discover.state.decodeSearchHistory
+import com.pixiv.reader.feature.discover.state.durationRange
+import com.pixiv.reader.feature.discover.state.savedSearch
+import com.pixiv.reader.feature.discover.state.withSavedSearch
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -411,8 +418,8 @@ class DesktopLibrary internal constructor(
     }
 
     override suspend fun markSearch(word: String) = access {
-        if (word.isNotBlank()) {
-            update("INSERT OR REPLACE INTO searches VALUES(?,?)", word.trim(), System.currentTimeMillis())
+        searchTerm(word)?.let { term ->
+            update("INSERT OR REPLACE INTO searches VALUES(?,?)", term, System.currentTimeMillis())
         }
         Unit
     }
@@ -426,22 +433,20 @@ class DesktopLibrary internal constructor(
         Unit
     }
 
-    private fun Connection.searchBookmarks(): List<Query> = value("savedSearches")?.let { raw ->
-        runCatching {
-            gson.fromJson(raw, Array<Query>::class.java).filter {
-                it.feed in setOf(Feed.SEARCH, Feed.SEARCH_NOVELS, Feed.SEARCH_USERS) && it.text.isNotBlank()
-            }.take(20)
-        }.getOrNull()
-    }.orEmpty()
+    private fun Connection.searchBookmarks() = decodeSearchHistory(value("savedSearches"), gson) { name ->
+        Feed.entries.firstOrNull { it.name == name }?.searchTypeOrNull()
+    }
 
-    override suspend fun savedSearches() = access { searchBookmarks() }
+    private fun SavedSearch.asQuery() = Query(type.feed, keyword, filters = filters)
+
+    override suspend fun savedSearches() = access { searchBookmarks().map { it.asQuery() } }
 
     override suspend fun setSearchSaved(query: Query, saved: Boolean) = access {
-        require(query.feed in setOf(Feed.SEARCH, Feed.SEARCH_NOVELS, Feed.SEARCH_USERS) && query.text.isNotBlank())
-        // 保存相对日期和原始搜索词，重新打开时按当日及当前会员权限重新生成请求。
-        val item = Query(query.feed, query.text.trim(), filters = query.filters)
-        val other = searchBookmarks().filterNot { it == item }
-        set("savedSearches", gson.toJson(if (saved) (listOf(item) + other).take(20) else other))
+        val type = requireNotNull(query.feed.searchTypeOrNull())
+        val filters = query.filters ?: SearchFilters()
+        val item = savedSearch(requireNotNull(searchTerm(query.text)), type, filters, durationRange(filters.durationBucket) != null)
+        val updated = searchBookmarks().withSavedSearch(item, saved)
+        set("savedSearches", gson.toJson(updated.map { it.asQuery() }))
     }
 
     override suspend fun clearSearches() = access {

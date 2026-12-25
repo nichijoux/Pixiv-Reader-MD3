@@ -73,6 +73,7 @@ import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.SearchType
+import com.pixiv.reader.feature.discover.state.labelRes
 import com.pixiv.reader.feature.discover.state.contentTypeQuery
 import com.pixiv.reader.feature.discover.state.projectedSearchSort
 import com.pixiv.reader.feature.discover.state.projectedSearchTarget

@@ -262,6 +262,44 @@ class LibraryTest {
         library(2).use { assertEquals(listOf(work), it.list(art, null).items) }
     }
 
+    @Test fun savedConditionsIgnoreBrokenRowsAndDropStaleDatesWithoutChangingOtherTerms() = runBlocking {
+        val old = """[null,{"feed":"SEARCH_NOVELS","text":"  山  ","filters":{"durationBucket":"LastWeek",
+            "aiType":1,"sort":null,"startDate":"2000-01-01"}},{"feed":"SEARCH_NOVELS","text":"山",
+            "filters":{"durationBucket":"LastWeek","aiType":"HUMAN_ONLY"}},{"feed":"HOME","text":"ignore"}]"""
+        library().use { db ->
+            database { update("INSERT INTO config VALUES('savedSearches',?)", old) }
+            val search = db.savedSearches().single()
+            assertEquals("山", search.text)
+            val filters = requireNotNull(search.filters)
+            assertEquals("LastWeek", filters.durationBucket)
+            assertNull(filters.startDate)
+            assertEquals("HUMAN_ONLY", filters.aiType.name)
+            db.setSearchSaved(search.copy(feed = Feed.SEARCH), true)
+            db.markSearch(" 山 ")
+            db.markSearch("山")
+            assertEquals(listOf("山"), db.recentSearches())
+            db.clearSearches()
+            assertEquals(listOf(Feed.SEARCH, Feed.SEARCH_NOVELS), db.savedSearches().map { it.feed })
+            db.setSearchSaved(search, false)
+            assertEquals(Feed.SEARCH, db.savedSearches().single().feed)
+        }
+    }
+
+    @Test fun failedBackupTransactionCannotChangeCardsOrPreferences() = runBlocking {
+        library().use { db ->
+            val original = db.preferences.value
+            database { update("CREATE TRIGGER failImport BEFORE INSERT ON searches BEGIN SELECT RAISE(ABORT, 'fixture'); END") }
+            assertTrue(runCatching { db.importJson(fixture("android")) }.isFailure)
+            assertEquals(original, db.preferences.value)
+            assertTrue(db.list(history, null).items.isEmpty())
+            assertTrue(db.list(Query(Feed.LATER), null).items.isEmpty())
+            assertTrue(db.recentReading().isEmpty())
+            database { update("DROP TRIGGER failImport") }
+            db.importJson(fixture("android"))
+            assertEquals(700, db.position(63, ""))
+        }
+    }
+
     @Test fun savesOriginalTermsAndRelativeFiltersOnlyOnTheActiveAccount() = runBlocking {
         val query = Query(Feed.SEARCH_NOVELS, "夜空", filters = SearchFilters(
             keywordUsersBucket = 100, durationBucket = "LastWeek", lang = "ja", bodyLengthMin = 600))

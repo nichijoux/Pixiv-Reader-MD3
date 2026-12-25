@@ -14,6 +14,8 @@ enum class StoredCategory(val types: List<String>) {
     }
 }
 
+fun searchTerm(word: String?) = word?.trim()?.takeIf { it.isNotEmpty() }
+
 // 清理快照按时间、行号降序排列。现存记录即使设备时钟回拨也应优先，恢复时按原顺序插入。
 fun <T, K> List<T>.missingRecords(present: Collection<K>, key: (T) -> K): List<T> {
     val seen = present.toMutableSet()

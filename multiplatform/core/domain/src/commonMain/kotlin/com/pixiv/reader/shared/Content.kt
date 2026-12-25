@@ -10,6 +10,7 @@ import com.pixiv.reader.core.network.fanbox.FanboxSource
 import com.pixiv.reader.core.network.model.InboxItem
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.SearchRequest
+import com.pixiv.reader.feature.discover.state.SearchType
 
 enum class Kind { ILLUST, MANGA, UGOIRA, NOVEL, USER, SERIES, ARTICLE, COMIC, FANBOX }
 enum class Feed {
@@ -19,6 +20,14 @@ enum class Feed {
     BOOKMARKS, BOOKMARK_NOVELS, USER_WORKS, USER_NOVELS, RELATED_USERS, BOOKMARK_USERS, RELATED, SERIES, MANGA_SERIES,
     USER_NOVEL_SERIES, USER_MANGA_SERIES, WATCH_NOVELS, WATCH_MANGA, HISTORY, LATER, NOTIFICATIONS, ARTICLES, COMIC, FANBOX
 }
+
+val SearchType.feed: Feed get() = when (this) {
+    SearchType.ILLUST -> Feed.SEARCH
+    SearchType.NOVEL -> Feed.SEARCH_NOVELS
+    SearchType.USER -> Feed.SEARCH_USERS
+}
+
+fun Feed.searchTypeOrNull(): SearchType? = SearchType.entries.firstOrNull { it.feed == this }
 
 private val boards = mapOf(
     Feed.ILLUST_RANK to RankingBoard.ILLUST,
