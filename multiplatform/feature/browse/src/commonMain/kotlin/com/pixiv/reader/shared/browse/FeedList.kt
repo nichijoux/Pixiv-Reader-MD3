@@ -102,6 +102,7 @@ internal fun FeedList(
     val refresh: () -> Unit = { if (!state.busy) results.refresh++ }
     val error = if (state.error) stringResource(Res.string.load_more_failed_retry) else null
     val refreshing = state.busy && results.applied != results.refresh
+    val page = projectPage(items, state.loaded, state.busy, state.cursor != null, error, currentPage)
     val renderGrid: @Composable ((@Composable () -> Unit)?) -> Unit = { header ->
         val cells = when {
             following -> if (compact) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(240.dp)
@@ -121,14 +122,15 @@ internal fun FeedList(
             else -> PaddingValues(Spacing.lg, Spacing.lg, Spacing.lg, Spacing.lg + bottom)
         }
         PagedWaterfallGrid(
-            page = PagedUiState(items, !state.loaded, state.busy, currentPage && state.cursor != null, error),
+            page = page,
             key = { it.key },
             contentType = { it.kind },
             columns = cells,
             state = grid,
             contentPadding = padding,
             verticalSpacing = if (following && compact || !following && !images) Spacing.smPlus else Spacing.sm,
-            pinchEnabled = images && !following && !selecting,
+            pinchEnabled = images && !following,
+            selecting = selecting,
             prefetchDistance = if (following && compact || !following && !images) 5 else 8,
             header = header,
             onLoadMore = more,
@@ -151,8 +153,8 @@ internal fun FeedList(
             else -> null
         }
         IllustrationFeed(
-            loading = state.busy || !state.loaded && !state.error,
-            hasContent = items.isNotEmpty() || state.loaded && !state.busy && state.cursor != null,
+            loading = page.isLoading,
+            hasContent = page.hasContent,
             error = error,
             isRefreshing = refreshing,
             onRefresh = refresh,
@@ -166,7 +168,7 @@ internal fun FeedList(
     }
     RefreshHapticEffect(refreshing)
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = refresh, modifier = modifier.fillMaxSize()) {
-        if (items.isEmpty() && series == null && (state.busy || !state.loaded || state.cursor == null)) {
+        if (!page.hasContent && series == null) {
             when {
                 state.error -> ErrorBox(null, reload, Modifier.verticalScroll(rememberScrollState()))
                 state.loaded && !state.busy && query.feed == Feed.LATER -> EmptyBox(

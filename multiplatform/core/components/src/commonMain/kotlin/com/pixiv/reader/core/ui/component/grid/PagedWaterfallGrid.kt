@@ -24,6 +24,8 @@ import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
 
+internal fun canPinchGrid(enabled: Boolean, selecting: Boolean) = enabled && !selecting
+
 /** 手机与平板共用滚动、预取和尾部重试。宿主只提供列表快照、稳定键和卡片。 */
 @Composable
 fun <T> PagedWaterfallGrid(
@@ -39,6 +41,7 @@ fun <T> PagedWaterfallGrid(
     prefetchDistance: Int = DEFAULT_GRID_PREFETCH_DISTANCE,
     scrollToTopKey: Int = 0,
     pinchEnabled: Boolean = false,
+    selecting: Boolean = false,
     filteredCount: Int = 0,
     header: (@Composable () -> Unit)? = null,
     itemContent: @Composable (T) -> Unit,
@@ -47,7 +50,7 @@ fun <T> PagedWaterfallGrid(
     LazyStaggeredGridPrefetchEffect(
         state = state,
         itemCount = page.items.size,
-        hasMore = page.hasMore,
+        hasMore = page.hasMore && !page.isLoading,
         isLoadingMore = page.isLoadingMore,
         error = page.error,
         onLoadMore = onLoadMore,
@@ -57,7 +60,7 @@ fun <T> PagedWaterfallGrid(
     LazyVerticalStaggeredGrid(
         state = state,
         columns = columns,
-        modifier = modifier.fillMaxSize().pinchToToggleCompactCard(pinchEnabled),
+        modifier = modifier.fillMaxSize().pinchToToggleCompactCard(canPinchGrid(pinchEnabled, selecting)),
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalItemSpacing = verticalSpacing,
@@ -85,7 +88,8 @@ fun <T> PagedWaterfallGrid(
             onLoadMore = onLoadMore,
             span = StaggeredGridItemSpan.FullLine,
             error = page.error,
-            autoLoad = page.items.isNotEmpty(),
+            // 自动续页只由可见索引触发，页脚负责手动继续与重试。
+            autoLoad = false,
         )
     }
 }

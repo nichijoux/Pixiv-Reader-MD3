@@ -1,10 +1,28 @@
 package com.pixiv.reader.core.ui.component.list
 
+import com.pixiv.reader.core.ui.component.feedback.FeedPhase
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.Test
 
 class LoadMorePrefetchTest {
+    @Test fun onlyActiveLoadedPagesExposeTheCursorAndRetryStaysAtTheFooter() {
+        val empty = emptyList<Long>()
+        val first = projectPage(empty, loaded = false, loadingMore = true, hasMore = true, error = null)
+        assertFalse(first.hasMore)
+        assertFalse(first.isLoadingMore)
+        assertEquals(FeedPhase.LOADING, first.phase)
+        assertEquals(FeedPhase.ERROR, projectPage(empty, false, false, false, "offline").phase)
+        assertEquals(FeedPhase.EMPTY, projectPage(empty, true, false, false, null).phase)
+        val filtered = projectPage(empty, true, false, true, "offline")
+        assertEquals(FeedPhase.CONTENT, filtered.phase)
+        assertTrue(filtered.hasMore)
+        val adjacent = projectPage(listOf(2L), true, true, true, null, current = false)
+        assertEquals(FeedPhase.CONTENT, adjacent.phase)
+        assertFalse(adjacent.hasMore)
+        assertFalse(adjacent.isLoadingMore)
+    }
 
     @Test
     fun `空列表或无效可见索引不触发预加载`() {

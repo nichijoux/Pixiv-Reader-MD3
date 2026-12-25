@@ -130,10 +130,11 @@ fun HomeRoute(
                         onSearchTag = onSearchTag,
                         modifier = Modifier.heroReturnChrome(),
                     )
-                }) { page, _ ->
+                }) { page, current ->
                     val pageTab = HomeTab.entries[page]
                     HomeFeedContent(
                         pageTab = pageTab,
+                        current = current,
                         viewModel = viewModel,
                         onOpenIllust = { id ->
                             if (detailPaneEnabled) selectedIllustId = id else onOpenIllust(id)
@@ -163,20 +164,21 @@ fun HomeRoute(
 @Composable
 private fun HomeFeedContent(
     pageTab: HomeTab,
+    current: Boolean,
     viewModel: HomeViewModel,
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
     scrollToTopKey: Int = 0,
     onSearchTag: (String) -> Unit = {},
 ) {
-    val state = viewModel.pagedFor(pageTab).collectAsPagedUiState()
+    val state = viewModel.pagedFor(pageTab).collectAsPagedUiState(current)
     val restoredTabs by viewModel.restoredTabs.collectAsStateWithLifecycle()
     val refreshingTabs by viewModel.refreshingTabs.collectAsStateWithLifecycle()
     val isRefreshing = pageTab in refreshingTabs
 
     IllustrationFeed(
         loading = pageTab !in restoredTabs || state.isLoading,
-        hasContent = state.items.isNotEmpty() || (pageTab in restoredTabs && !state.isLoading && state.hasMore),
+        hasContent = state.hasContent,
         error = state.error,
         isRefreshing = isRefreshing,
         onRefresh = { viewModel.pullRefresh(pageTab) },

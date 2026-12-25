@@ -2,6 +2,7 @@ package com.pixiv.reader.shared.browse
 
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.ui.component.list.PagedUiState
+import com.pixiv.reader.core.ui.component.list.projectPage
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.LocalApp
 import com.pixiv.reader.shared.resources.*
@@ -30,10 +31,7 @@ internal fun catalogPage(query: Query, results: Results, current: Boolean = true
         }
     }
     val error = if (feed.error) stringResource(Res.string.load_more_failed_retry) else null
-    val state = PagedUiState(
-        items = feed.items, isLoading = !feed.loaded && !feed.error,
-        isLoadingMore = feed.busy && feed.loaded, hasMore = current && feed.cursor != null, error = error,
-    )
+    val state = projectPage(feed.items, feed.loaded, feed.busy, feed.cursor != null, error, current)
     return CatalogPage(
         state, { scope.launch { controller.load() } }, { scope.launch { controller.load(true) } },
         refreshing = feed.busy && results.refresh != results.applied,

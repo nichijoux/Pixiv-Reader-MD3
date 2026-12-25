@@ -54,7 +54,7 @@ fun MangaRoute(
                 val page = viewModel.pagedFor(tab).collectAsPagedUiState()
                 IllustrationFeed(
                     loading = page.isLoading || isRefreshing,
-                    hasContent = page.items.isNotEmpty() || !page.isLoading && page.hasMore,
+                    hasContent = page.hasContent,
                     error = page.error,
                     isRefreshing = isRefreshing,
                     onRefresh = { viewModel.load(tab, refresh = true) },

@@ -19,6 +19,27 @@ data class PagedUiState<T>(
     val hasMore: Boolean,
     val error: String?,
     val isStale: Boolean = false,
+) {
+    val hasContent get() = items.isNotEmpty() || hasMore && !isLoading
+    val phase get() = feedPhase(isLoading, hasContent, error != null)
+}
+
+/** 首载前的占位游标不能触发预取。整页滤空仍保留真实游标，供用户继续。 */
+fun <T> projectPage(
+    items: List<T>,
+    loaded: Boolean,
+    loadingMore: Boolean,
+    hasMore: Boolean,
+    error: String?,
+    current: Boolean = true,
+    stale: Boolean = false,
+) = PagedUiState(
+    items = items,
+    isLoading = !loaded && error == null,
+    isLoadingMore = current && loaded && loadingMore,
+    hasMore = current && loaded && hasMore,
+    error = error,
+    isStale = stale,
 )
 
 @Composable
@@ -33,7 +54,7 @@ fun <T> PagedFeedLayout(
     loadingContent: @Composable () -> Unit = { LoadingBox() },
     content: @Composable (state: PagedUiState<T>) -> Unit,
 ) {
-    when (feedPhase(loading = state.isLoading, hasItems = state.items.isNotEmpty(), hasError = state.error != null)) {
+    when (state.phase) {
         FeedPhase.LOADING -> Box(modifier) { loadingContent() }
         FeedPhase.ERROR -> Box(modifier) { ErrorBox(message = state.error, onRetry = onRetry) }
         FeedPhase.EMPTY -> Box(modifier) {

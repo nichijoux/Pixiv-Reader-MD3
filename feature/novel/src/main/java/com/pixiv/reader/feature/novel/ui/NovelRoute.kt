@@ -255,7 +255,7 @@ private fun NovelFeedTab(
 ) {
     val paged = if (isRecommend) viewModel.feed else viewModel.follow
     val refreshingState = if (isRecommend) viewModel.isRefreshing else viewModel.isFollowRefreshing
-    val pagedState = paged.collectAsPagedUiState()
+    val pagedState = paged.collectAsPagedUiState(current)
     val isRefreshing by refreshingState.collectAsStateWithLifecycle()
     val defaultLanguage by viewModel.novelDefaultLanguage.collectAsStateWithLifecycle()
     val activeFilter: ((com.pixiv.api.model.Novel) -> Boolean)? =
@@ -280,7 +280,7 @@ private fun NovelFeedTab(
         items = pagedState.items,
         isLoading = pagedState.isLoading,
         isLoadingMore = pagedState.isLoadingMore,
-        hasMore = current && pagedState.hasMore,
+        hasMore = pagedState.hasMore,
         error = pagedState.error,
         emptyText = stringResource(if (isRecommend) R.string.novel_feed_empty else R.string.novel_follow_empty),
         isRefreshing = isRefreshing,
@@ -310,10 +310,10 @@ private fun NovelWatchlistTab(
 ) {
     val isRefreshing by viewModel.isWatchlistRefreshing.collectAsStateWithLifecycle()
     val infos by viewModel.watchlistInfos.collectAsStateWithLifecycle()
-    val page = viewModel.watchlist.collectAsPagedUiState()
+    val page = viewModel.watchlist.collectAsPagedUiState(current)
     val overrides by viewModel.watchStates.collectAsStateWithLifecycle()
     NovelWatchlistFeed(
-        page = page.copy(items = page.items.filter { overrides[it.id]?.isOn != false }, hasMore = current && page.hasMore),
+        page = page.copy(items = page.items.filter { overrides[it.id]?.isOn != false }),
         key = { it.id },
         data = { it.toSeriesCardData(infos[it.id], stringResource(R.string.novel_watchlist_masked)) },
         formatCharacters = { formatCountForNovel(it) },

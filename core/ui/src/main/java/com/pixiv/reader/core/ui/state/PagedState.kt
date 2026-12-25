@@ -28,6 +28,8 @@ class PagedState<T>(
     private val _hasMore = MutableStateFlow(true)
     private val _error = MutableStateFlow<String?>(null)
     private val _isStale = MutableStateFlow(false)
+    private val _hasPage = MutableStateFlow(false)
+    val hasPage = _hasPage.asStateFlow()
     private val _ranks = MutableStateFlow<List<Int>>(emptyList())
     val ranks = _ranks.asStateFlow()
 
@@ -221,6 +223,7 @@ class PagedState<T>(
         next = page.cursor
         nextFetch = fetchNext
         _hasMore.value = next != null
+        _hasPage.value = true
         _isStale.value = false
     }
 
@@ -238,6 +241,7 @@ class PagedState<T>(
         _ranks.value = emptyList()
         nextFetch = null
         next = null
+        _hasPage.value = false
         _items.value = emptyList()
         _error.value = null
         _hasMore.value = true

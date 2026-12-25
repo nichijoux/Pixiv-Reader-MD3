@@ -7,6 +7,11 @@ import kotlin.test.assertTrue
 import kotlin.test.Test
 
 class PinchCompactCardGestureTest {
+    @Test fun selectionOwnsTheGestureEvenIfTheHostAllowsPinch() {
+        assertTrue(canPinchGrid(enabled = true, selecting = false))
+        assertFalse(canPinchGrid(enabled = true, selecting = true))
+        assertFalse(canPinchGrid(enabled = false, selecting = false))
+    }
 
     @Test
     fun `完整信息态捏合达到阈值切换到纯图紧凑卡片`() {
