@@ -36,17 +36,21 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun rememberFeedController(query: Query, prefs: Preferences, results: Results): FeedController {
     val app = LocalApp.current
-    val filters = listOf(prefs.hideAdult, prefs.hideAi, prefs.mutedTags, prefs.blockedUsers,
-        if (query.feed == Feed.NOVELS) prefs.novelDefaultLanguage else 0)
+    val filters = remember(query, prefs) { prefs.feedFilter(query) }
     return remember(query, app.catalog, filters, results) {
         val key = Triple(query, app.catalog, filters)
         if (results.key != key) {
+            results.controller?.invalidate()
             results.key = key
-            results.controller = newController(app, query, prefs)
+            results.controller = FeedController(query, app.catalog, app.library, filters)
         }
         checkNotNull(results.controller)
     }
 }
+
+// collectAsState 在换流时会暂留上一个值，切换过滤规则的首帧必须直接取新控制器。
+@Composable
+internal fun FeedController.collectFeedState() = key(this) { state.collectAsState() }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,7 +71,7 @@ internal fun FeedList(
     val revision by app.library.changed.collectAsState()
     val local = query.feed == Feed.LATER || query.feed == Feed.HISTORY
     val controller = rememberFeedController(query, prefs, results)
-    val state by controller.state.collectAsState()
+    val state by controller.collectFeedState()
     val scope = rememberCoroutineScope()
     val reload = { scope.launch { controller.load() }; Unit }
     LaunchedEffect(controller, results.refresh, if (local) revision else 0) {

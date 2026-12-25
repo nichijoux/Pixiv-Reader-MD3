@@ -85,6 +85,7 @@ fun <T> PagedWaterfallGrid(
             onLoadMore = onLoadMore,
             span = StaggeredGridItemSpan.FullLine,
             error = page.error,
+            autoLoad = page.items.isNotEmpty(),
         )
     }
 }

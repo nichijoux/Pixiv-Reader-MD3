@@ -1,13 +1,33 @@
 package com.pixiv.reader.shared
 
 import com.pixiv.reader.core.common.config.ContentFilterConfig
+import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.matchesNovel
+import com.pixiv.reader.core.common.model.PageWindow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+fun Preferences.feedFilter(query: Query) = FeedFilter(
+    content = ContentFilterConfig(hideAdult, hideAi),
+    mutedTags = mutedTags.mapTo(mutableSetOf()) { it.trim().lowercase() },
+    blockedUsers = blockedUsers.toSet(),
+    language = if (query.feed == Feed.NOVELS) NovelLanguageFilter.from(novelDefaultLanguage) else NovelLanguageFilter.ALL,
+    blockedWorks = blockedWorks,
+)
+
+fun FeedFilter.accepts(query: Query, work: Work): Boolean =
+    accepts(work.adult, work.ai, work.muted, work.creator.id, work.tags) { it } &&
+        (query.feed != Feed.HOME || query.contentType.isBlank() || query.contentType == work.kind.name.lowercase()) &&
+        (query.feed != Feed.NOVELS || language.matchesNovel(work.language, work.title, work.caption))
 
 data class FeedState(
     val items: List<Work> = emptyList(),
@@ -25,23 +45,35 @@ class FeedController(
     private val query: Query,
     private val catalog: Catalog,
     private val library: Library,
-    private val filter: ContentFilterConfig,
-    private val mutedTags: Set<String> = emptySet(),
-    private val blockedUsers: Set<Long> = emptySet(),
-    private val language: NovelLanguageFilter = NovelLanguageFilter.ALL,
+    private val rules: FeedFilter,
 ) {
+    constructor(
+        query: Query, catalog: Catalog, library: Library, filter: ContentFilterConfig,
+        mutedTags: Set<String> = emptySet(), blockedUsers: Set<Long> = emptySet(),
+        language: NovelLanguageFilter = NovelLanguageFilter.ALL,
+    ) : this(query, catalog, library, FeedFilter(filter, mutedTags, blockedUsers, language))
+
     private val local = query.feed == Feed.LATER || query.feed == Feed.HISTORY
     private val cache = query.feed in setOf(Feed.HOME, Feed.MANGA, Feed.NOVELS, Feed.FOLLOWING)
     private val mutable = MutableStateFlow(FeedState())
     val state = mutable.asStateFlow()
     private var generation = 0L
     private val snapshotLock = Mutex()
-    private var usedCursors = emptySet<String>()
+    private var pendingSave: Job? = null
+    private var invalidated = false
+    private var usedCursors = mutableSetOf<String>()
+    private var known = mutableSetOf<String>()
 
-    private fun visible(work: Work) = work.visible(filter) && work.creator.id !in blockedUsers &&
-        (query.feed != Feed.HOME || query.contentType.isBlank() || query.contentType == work.kind.name.lowercase()) &&
-        (query.feed != Feed.NOVELS || language.matchesNovel(work.language, work.title, work.caption)) &&
-        work.tags.none { it.lowercase() in mutedTags }
+    private fun visible(work: Work) = rules.accepts(query, work)
+
+    fun invalidate() {
+        invalidated = true
+        generation++
+        pendingSave?.cancel()
+        mutable.value = FeedState()
+        usedCursors.clear()
+        known.clear()
+    }
 
     fun update(work: Work) {
         mutable.value = mutable.value.copy(items = mutable.value.items.map {
@@ -50,6 +82,7 @@ class FeedController(
     }
 
     suspend fun load(more: Boolean = false) {
+        if (invalidated) return
         val old = mutable.value
         if (more && (old.busy || old.cursor == null)) return
         val request = ++generation
@@ -57,49 +90,63 @@ class FeedController(
         try {
             if (!old.loaded && cache) {
                 try {
-                    val snapshot = snapshotLock.withLock { library.restore(query) }
+                    val snapshot = snapshotLock.withLock { library.restore(query, rules) }
+                    currentCoroutineContext().ensureActive()
                     if (request != generation) return
-                    if (snapshot != null) mutable.value = FeedState(
-                        snapshot.items.filter { visible(it) }.distinctBy { it.key },
-                        snapshot.cursor, busy = true, loaded = true,
-                    )
+                    if (snapshot != null) {
+                        val cached = PageWindow(keyOf = Work::key, accepts = ::visible)
+                        cached.append(snapshot.items.filterNotNull(), snapshot.cursor)
+                        known = cached.keys
+                        usedCursors.clear()
+                        mutable.value = FeedState(cached.items, cached.cursor, busy = true, loaded = true)
+                    }
                 } catch (e: CancellationException) { throw e } catch (_: Exception) {
                     // 坏快照不影响在线首屏。
                 }
+                if (request != generation) return
             }
-            val result = if (more) old.items.toMutableList() else mutableListOf()
-            val seen = result.mapTo(mutableSetOf()) { it.key }
-            val ranks = if (more) old.ranks.toMutableMap() else mutableMapOf()
-            var rankCount = if (more) old.rankCount else 0
+            val ranked = query.feed in rankingFeeds
+            val rankOffset = if (more) old.rankCount else 0
+            val window = PageWindow(
+                start = if (more) old.cursor else null,
+                visited = if (more) usedCursors else emptySet(),
+                known = if (more) known else emptySet(),
+                keyOf = Work::key, accepts = ::visible, rankOffset = rankOffset.takeIf { ranked },
+            )
             var heading = if (more) old.series else null
-            val visited = if (more) usedCursors.toMutableSet() else mutableSetOf()
-            var cursor = if (more) old.cursor else null
-            var fills = 0
             do {
-                cursor?.let { visited += it }
-                val page = if (local) library.list(query, cursor) else catalog.fetch(query, cursor)
+                val page = if (local) library.list(query, window.cursor) else catalog.fetch(query, window.cursor)
+                currentCoroutineContext().ensureActive()
                 if (request != generation) return
                 if (heading == null) heading = page.series?.takeIf(::visible)
-                val before = result.size
-                page.items.forEach { item ->
-                    // 排行榜的序号取服务端位置，不因本地屏蔽或翻页而重排。
-                    if (query.feed in rankingFeeds) rankCount++
-                    if (visible(item) && seen.add(item.key)) {
-                        if (query.feed in rankingFeeds) ranks[item.key] = rankCount
-                        result.add(item)
-                    }
-                }
-                cursor = page.cursor?.takeIf { it.isNotBlank() && it !in visited }
-                if (result.size > before) break
-            } while (cursor != null && ++fills < 4)
-            if (request != generation) return
-            if (query.feed == Feed.ALL_FOLLOWING) result.sortByDescending { it.date }
-            usedCursors = visited
-            mutable.value = FeedState(result.toList(), cursor, loaded = true, ranks = ranks, rankCount = rankCount, series = heading)
-            if (cache && !more && result.isNotEmpty()) {
+            } while (window.append(page.items, page.cursor))
+            val ranks = if (!ranked) emptyMap() else buildMap {
+                if (more) putAll(old.ranks)
+                window.items.forEachIndexed { index, item -> put(item.key, window.ranks[index]) }
+            }
+            val items = if (more) mutable.value.items + window.items else window.items
+            val result = if (query.feed == Feed.ALL_FOLLOWING) items.sortedByDescending { it.date } else items
+            if (more) {
+                usedCursors.addAll(window.consumed)
+                known.addAll(window.keys)
+            } else {
+                usedCursors = window.consumed
+                known = window.keys
+            }
+            mutable.value = FeedState(result, window.cursor, loaded = true, ranks = ranks,
+                rankCount = if (ranked) rankOffset + window.rawCount else 0, series = heading)
+            if (cache && !more) {
                 try {
                     snapshotLock.withLock {
-                        if (request == generation) library.snapshot(query, Page(result, cursor))
+                        if (request != generation) return@withLock
+                        // 规则切换还要取消已进入写盘队列的旧操作，避免清掉新控制器的快照。
+                        try {
+                            coroutineScope {
+                                pendingSave = launch { library.snapshot(query, Page(result, window.cursor), rules) }
+                            }
+                        } finally {
+                            pendingSave = null
+                        }
                     }
                 } catch (e: CancellationException) { throw e } catch (_: Exception) {
                     // 缓存失败时继续展示网络结果。

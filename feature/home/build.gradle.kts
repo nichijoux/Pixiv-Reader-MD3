@@ -12,6 +12,7 @@ dependencies {
     implementation(project(":core:browseui"))
     implementation(project(":core:network"))
     implementation(project(":core:data"))
+    implementation(project(":core:datastore"))
     implementation(project(":core:comment"))
 
     testImplementation(libs.junit)

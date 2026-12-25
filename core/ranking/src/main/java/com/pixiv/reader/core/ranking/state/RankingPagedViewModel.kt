@@ -42,7 +42,7 @@ abstract class RankingPagedViewModel<T>(
 
     /** 同 mode 同日期必须返回同一实例，否则 UI 每帧新建 PagedState 会反复重载。 */
     fun stateFor(value: String): PagedState<T> =
-        pages.getOrPut(cacheKey(value, _selectedDate.value)) { PagedState(keySelector) }
+        pages.getOrPut(cacheKey(value, _selectedDate.value)) { PagedState(ranked = true, keySelector = keySelector) }
 
     /** 仅首次进入才加载，数据已驻留则不重复请求。 */
     fun onPageSelected(value: String) {

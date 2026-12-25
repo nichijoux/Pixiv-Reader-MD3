@@ -220,6 +220,7 @@ private fun <T> RankingPage(
                     error = error,
                     itemCount = items.size,
                     autoContinueWhenEmpty = true,
+                    autoLoad = items.isNotEmpty(),
                 )
             }
         }

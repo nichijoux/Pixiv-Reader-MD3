@@ -62,6 +62,24 @@ class PagedStateSnapshotTest {
     }
 
     @Test
+    fun `成功的空首屏也不能被迟到的旧快照替换`() = runTest {
+        val state = PagedState<String>()
+        state.refreshPreserving(
+            fetch = { PageableImpl(emptyList(), "new") },
+            fetchNext = { PageableImpl(listOf(it), null) },
+        ).getOrThrow()
+        state.restoreSnapshot(listOf("old"), "old") { error("不应使用旧游标") }
+        assertEquals(emptyList<String>(), state.items.value)
+        assertFalse(state.isStale.value)
+        state.loadMore()
+        assertEquals(listOf("new"), state.items.value)
+        state.reset()
+        state.restoreSnapshot(listOf("restored"), null)
+        assertEquals(listOf("restored"), state.items.value)
+        assertTrue(state.isStale.value)
+    }
+
+    @Test
     fun `空快照不标记 stale`() = runTest {
         val state = PagedState<String>()
         state.restoreSnapshot(emptyList(), null)

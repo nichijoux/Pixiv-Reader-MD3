@@ -3,6 +3,7 @@ package com.pixiv.reader.feature.novel.state
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.WatchlistSeries
+import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelDefaultTab
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.MessageType
@@ -15,12 +16,15 @@ import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.data.FeedRepository
+import com.pixiv.reader.core.data.accepts
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.data.SeriesRepository
 import com.pixiv.reader.feature.novel.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -43,7 +47,9 @@ class NovelFeedViewModel @Inject constructor(
     private val fetchFeedPage = feeds::recommendedNovels
     private val fetchNextFeedPage = feeds::nextNovels
 
-    val feed = PagedState<Novel>(keySelector = { it.id })
+    private var rules: FeedFilter? = null
+    private var initialFeed: Job? = null
+    val feed = PagedState<Novel>(accepts = { rules?.accepts(it) == true }, keySelector = Novel::id)
     val recentReading = novels.recentReading()
         .combine(userPreferences.blockedTargets) { entries, blocked ->
             entries.filterNot { "novel:${it.novelId}" in blocked }
@@ -78,24 +84,35 @@ class NovelFeedViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            restoreFeedSnapshot().join()
-            // 冷启动后台静默更新时不先 reset，确保弱网或离线时保留已恢复的快照内容。
-            loadFeedInitial()
+            userPreferences.feedFilter.collect { filter ->
+                initialFeed?.cancel()
+                rules = filter
+                feed.reset()
+                initialFeed = launch {
+                    val snapshot = try {
+                        feeds.restoreNovels(filter)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    ensureActive()
+                    snapshot?.let { (items, nextUrl) -> feed.restoreSnapshot(items, nextUrl, fetchNextFeedPage) }
+                    loadFeedInitial(filter)
+                }
+            }
         }
     }
 
-    private fun restoreFeedSnapshot(): Job = viewModelScope.launch {
-        feeds.restoreNovels()
-            ?.let { (items, nextUrl) -> feed.restoreSnapshot(items, nextUrl) }
-    }
-
     fun refresh() {
-        viewModelScope.launch { loadFeedInitial(refresh = true) }
+        initialFeed?.cancel()
+        viewModelScope.launch { rules?.let { loadFeedInitial(it) } }
     }
 
-    private suspend fun loadFeedInitial(refresh: Boolean = false) {
-        feed.loadFirstPage(refresh, fetchFeedPage, fetchNextFeedPage)
-    }
+    private suspend fun loadFeedInitial(filter: FeedFilter) =
+        feed.refreshPreserving(fetchFeedPage, fetchNextFeedPage) { items, next ->
+            feeds.saveNovels(filter, items, next)
+        }
 
     fun loadMore() {
         viewModelScope.launch { feed.loadMore() }
@@ -114,7 +131,8 @@ class NovelFeedViewModel @Inject constructor(
     }
 
     fun pullRefresh() = runRefreshing(_isRefreshing) {
-        feed.refreshPreserving(fetchFeedPage, fetchNextFeedPage).onFailure {
+        initialFeed?.cancel()
+        loadFeedInitial(rules ?: return@runRefreshing).onFailure {
             sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
         }
     }

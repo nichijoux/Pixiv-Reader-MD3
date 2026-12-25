@@ -27,7 +27,7 @@ internal fun NovelSeriesScreen(state: BrowseState, onOpenChapter: ((Work) -> Uni
     val prefs by app.library.preferences.collectAsState()
     val q = state.query
     val controller = rememberFeedController(q, prefs, state.results(q))
-    val page by controller.state.collectAsState()
+    val page by controller.collectFeedState()
     val scope = rememberCoroutineScope()
     var download by remember { mutableStateOf<Work?>(null) }
     val menu = remember { WorkMenu() }

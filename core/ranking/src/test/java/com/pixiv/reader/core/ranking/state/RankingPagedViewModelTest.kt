@@ -29,7 +29,9 @@ class RankingPagedViewModelTest {
         override val nextPageUrl: String? = null,
     ) : Pageable<String>
 
-    private class TestViewModel : RankingPagedViewModel<String>(listOf(RankingModeInfo(Res.string.artwork_ranking_day, "day"))) {
+    private class TestViewModel : RankingPagedViewModel<String>(
+        listOf(RankingModeInfo(Res.string.artwork_ranking_day, "day")), keySelector = { it },
+    ) {
         override suspend fun loadInitialFor(paged: PagedState<String>, mode: String, date: String?) {
             val key = "$mode:${date ?: "latest"}"
             paged.loadInitial(
@@ -49,6 +51,23 @@ class RankingPagedViewModelTest {
     fun tearDown() {
         viewModel.viewModelScope.cancel()
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `ranks keep gaps from duplicate rows on both pages and reset on refresh`() = runTest(dispatcher) {
+        val page = viewModel.stateFor("day")
+        page.loadInitial(
+            fetch = { Page(listOf("A", "A", "B"), "next") },
+            fetchNext = { Page(listOf("B", "C")) },
+        )
+        viewModel.loadMore("day")
+        runCurrent()
+        assertEquals(listOf("A", "B", "C"), page.items.value)
+        assertEquals(listOf(1, 3, 5), page.ranks.value)
+        viewModel.retry("day")
+        runCurrent()
+        assertEquals(listOf("day:latest"), page.items.value)
+        assertEquals(listOf(1), page.ranks.value)
     }
 
     @Test

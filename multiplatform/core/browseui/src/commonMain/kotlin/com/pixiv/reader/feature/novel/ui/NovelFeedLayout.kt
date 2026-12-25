@@ -80,7 +80,7 @@ fun <T> NovelFeedLayout(
     ) {
         when (feedPhase(
             loading = page.isLoading || isRefreshing,
-            hasItems = rawCount > 0,
+            hasItems = rawCount > 0 || (page.hasMore && !page.isLoading && !isRefreshing),
             hasError = page.error != null,
         )) {
             // 首载与下拉刷新（reset 会清空 items）共用骨架
@@ -139,6 +139,7 @@ fun <T> NovelFeedLayout(
                     isLoadingMore = page.isLoadingMore,
                     onLoadMore = onLoadMore,
                     error = page.error,
+                    autoLoad = page.items.isNotEmpty(),
                 )
             }
         }

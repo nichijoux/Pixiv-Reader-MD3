@@ -3,8 +3,9 @@ plugins {
     id("pixiv.android.hilt")
 }
 
-android {
+extensions.configure<com.android.build.api.dsl.LibraryExtension> {
     namespace = "com.pixiv.reader.core.data"
+    sourceSets["test"].kotlin.directories.add(rootProject.file("multiplatform/checks/fixtures/paging").path)
 }
 
 dependencies {

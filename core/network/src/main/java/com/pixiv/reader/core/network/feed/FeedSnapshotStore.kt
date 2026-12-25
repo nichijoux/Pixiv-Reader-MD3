@@ -2,6 +2,8 @@ package com.pixiv.reader.core.network.feed
 
 import com.google.gson.Gson
 import com.pixiv.api.auth.SessionManager
+import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.config.snapshotKey
 import com.pixiv.reader.core.database.dao.FeedSnapshotDao
 import com.pixiv.reader.core.database.entity.FeedSnapshotEntity
 import java.lang.reflect.Type
@@ -22,33 +24,42 @@ class FeedSnapshotStore internal constructor(
 
     private val gson = Gson()
 
-    suspend fun <T> save(feedKey: String, items: List<T>, elementType: Type, nextUrl: String? = null) {
-        if (items.isEmpty()) return
+    suspend fun <T> save(
+        feedKey: String, items: List<T>, elementType: Type, nextUrl: String? = null, rules: FeedFilter? = null,
+    ) {
+        if (items.isEmpty() && rules == null) return
         withContext(Dispatchers.IO) {
-            runCatching {
-                feedSnapshotDao.upsert(
-                    FeedSnapshotEntity(
-                        feedKey = key(feedKey),
-                        payloadJson = gson.toJson(items, elementType),
-                        nextUrl = nextUrl,
-                    ),
+            try {
+                val base = key(feedKey)
+                val entity = if (items.isEmpty()) null else FeedSnapshotEntity(
+                    feedKey = if (rules == null) base else "$base:${rules.snapshotKey()}",
+                    payloadJson = gson.toJson(items, elementType),
+                    nextUrl = nextUrl,
                 )
+                if (rules == null) feedSnapshotDao.upsert(requireNotNull(entity))
+                else feedSnapshotDao.replaceFeed(base, entity)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // 首屏已可用，写缓存失败不影响浏览。
             }
         }
     }
 
-    suspend fun <T> restore(feedKey: String, elementType: Type): Pair<List<T>, String?>? {
-        val entity = feedSnapshotDao.get(key(feedKey)) ?: return null
+    suspend fun <T> restore(feedKey: String, elementType: Type, rules: FeedFilter? = null): Pair<List<T>, String?>? {
         return withContext(Dispatchers.IO) {
+            val base = key(feedKey)
+            val name = if (rules == null) base else "$base:${rules.snapshotKey()}"
+            val entity = feedSnapshotDao.get(name) ?: return@withContext null
             try {
-                val items: List<T> = gson.fromJson(entity.payloadJson, elementType)
-                if (items.isNullOrEmpty()) error("empty snapshot")
+                val items = gson.fromJson<List<T?>>(entity.payloadJson, elementType).orEmpty().filterNotNull()
+                if (items.isEmpty()) error("empty snapshot")
                 items to entity.nextUrl
             } catch (e: CancellationException) {
                 // 协程取消不是数据损坏，透传取消且不删快照
                 throw e
             } catch (e: Exception) {
-                runCatching { feedSnapshotDao.delete(key(feedKey)) }
+                runCatching { feedSnapshotDao.delete(name) }
                 null
             }
         }

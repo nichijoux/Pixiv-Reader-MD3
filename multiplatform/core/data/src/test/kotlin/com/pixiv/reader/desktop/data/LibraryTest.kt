@@ -32,6 +32,52 @@ class LibraryTest {
     private val home = Query(Feed.HOME)
     private val history = Query(Feed.HISTORY)
 
+    @Test fun offlineFirstPageReopensOnlyWithTheSameRulesAndOmitsHiddenPayloads() = runBlocking {
+        val rules = Preferences(hideAi = true, mutedTags = listOf("tree", "Cloud"), blockedUsers = listOf(88, 99),
+            blockedWorks = setOf("illust:13"))
+        val hidden = work.copy(id = 12, title = "hidden")
+        val page = Page(listOf(work, hidden.copy(ai = true), hidden.copy(id = 13), hidden.copy(id = 14, adult = true),
+            hidden.copy(id = 15, creator = Creator(88, "blocked")), hidden.copy(id = 16, tags = listOf(" CLOUD "))), "more")
+        library().use { db ->
+            db.save(rules)
+            db.snapshot(home, page)
+        }
+        database {
+            val (name, payload) = query("SELECT name,payload FROM config WHERE name LIKE 'snapshot:%'") {
+                it.getString(1) to it.getString(2)
+            }.single()
+            assertFalse(name.contains("cloud", ignoreCase = true))
+            assertFalse(payload.contains("hidden"))
+        }
+        library().use { db ->
+            db.save(rules.copy(mutedTags = listOf("cloud", "TREE"), blockedUsers = listOf(99, 88), language = "ja"))
+            assertEquals(Page(listOf(work), "more"), db.restore(home))
+            db.save(rules.copy(hideAi = false))
+            assertNull(db.restore(home))
+            db.snapshot(home, Page(listOf(work), "new"))
+            db.save(rules)
+            assertNull(db.restore(home))
+            db.snapshot(home, Page(listOf(work)))
+            db.snapshot(home, Page(listOf(hidden.copy(adult = true))))
+            assertNull(db.restore(home))
+        }
+    }
+
+    @Test fun unmarkedDesktopSnapshotCannotSupplyItemsOrACursor() = runBlocking {
+        val gson = com.google.gson.Gson()
+        library().use { db ->
+            database {
+                update("INSERT INTO config VALUES(?,?)", "snapshot:${gson.toJson(home)}", gson.toJson(Page(listOf(work), "old")))
+            }
+            assertNull(db.restore(home))
+            db.snapshot(home, Page(listOf(work), "fresh"))
+            assertEquals(Page(listOf(work), "fresh"), db.restore(home))
+        }
+        database {
+            assertEquals(1, query("SELECT COUNT(*) FROM config WHERE name LIKE 'snapshot:%'") { it.getInt(1) }.single())
+        }
+    }
+
     private fun fixture(name: String) = requireNotNull(javaClass.getResource("/$name-v1.json")).readText()
 
     @Test fun androidV1RestoresBothCardFormatsAndKeepsNewerRows() = runBlocking {

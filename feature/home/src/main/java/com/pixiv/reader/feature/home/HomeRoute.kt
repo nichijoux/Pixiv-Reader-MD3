@@ -176,7 +176,7 @@ private fun HomeFeedContent(
 
     IllustrationFeed(
         loading = pageTab !in restoredTabs || state.isLoading,
-        hasContent = state.items.isNotEmpty(),
+        hasContent = state.items.isNotEmpty() || (pageTab in restoredTabs && !state.isLoading && state.hasMore),
         error = state.error,
         isRefreshing = isRefreshing,
         onRefresh = { viewModel.pullRefresh(pageTab) },

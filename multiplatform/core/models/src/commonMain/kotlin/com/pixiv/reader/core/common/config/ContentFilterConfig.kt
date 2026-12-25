@@ -13,3 +13,18 @@ data class ContentFilterConfig(
         return true
     }
 }
+
+/** 只包含会影响首屏及续页的偏好，按同一份规则筛选在线结果与离线快照。 */
+data class FeedFilter(
+    val content: ContentFilterConfig = ContentFilterConfig(),
+    val mutedTags: Set<String> = emptySet(),
+    val blockedUsers: Set<Long> = emptySet(),
+    val language: NovelLanguageFilter = NovelLanguageFilter.ALL,
+    val blockedWorks: Set<String> = emptySet(),
+) {
+    inline fun <T : Any> accepts(
+        isR18: Boolean, isAi: Boolean, serverMuted: Boolean, author: Long?,
+        tags: List<T?>, tagName: (T) -> String?,
+    ): Boolean = !serverMuted && content.acceptsWork(isR18, isAi) &&
+        author !in blockedUsers && (mutedTags.isEmpty() || tags.none { it != null && tagName(it)?.trim()?.lowercase() in mutedTags })
+}

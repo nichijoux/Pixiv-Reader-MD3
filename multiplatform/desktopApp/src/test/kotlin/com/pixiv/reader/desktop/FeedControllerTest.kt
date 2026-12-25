@@ -1,9 +1,13 @@
 package com.pixiv.reader.desktop
 
 import com.pixiv.reader.core.common.config.ContentFilterConfig
+import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.desktop.data.DesktopLibrary
 import com.pixiv.reader.desktop.network.DesktopNetwork
 import com.pixiv.reader.shared.*
+import com.pixiv.reader.testing.FeedSamples
+import com.pixiv.reader.testing.FeedSamples.Row
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -15,6 +19,200 @@ class FeedControllerTest {
     @get:Rule val directory = TemporaryFolder()
     private val home = Query(Feed.HOME)
     private val seed = Work(1, Kind.ILLUST, "forest", Creator(8, "artist"), width = 480, height = 720)
+
+    private fun List<Row>.works() = map {
+        seed.copy(id = it.id, adult = it.adult, ai = it.ai, muted = it.muted,
+            creator = seed.creator.copy(id = it.author), tags = it.tags)
+    }
+
+    @Test fun sharedPagesKeepRawRanksAndTerminateCursorCycle() = scenario { library, delegate ->
+        val requested = mutableListOf<String?>()
+        val catalog = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                requested += cursor
+                return when (cursor) {
+                    null -> Page(FeedSamples.hidden.works(), "a")
+                    "a" -> Page(FeedSamples.firstVisible.works(), "b")
+                    "b" -> Page(FeedSamples.last.works(), "a")
+                    else -> error("unexpected cursor")
+                }
+            }
+        }
+        val feed = FeedController(Query(Feed.ILLUST_RANK), catalog, library, ContentFilterConfig(true, true))
+        feed.load()
+        assertEquals("b", feed.state.value.cursor)
+        repeat(4) { feed.load(more = true) }
+        val page = feed.state.value
+        assertEquals(FeedSamples.cursors, requested)
+        assertEquals(FeedSamples.expected, page.items.map { it.id })
+        assertEquals(FeedSamples.ranks, page.items.map { page.ranks[it.key] })
+        assertEquals(9, page.rankCount)
+        assertNull(page.cursor)
+    }
+
+    @Test fun sharedEmptyPagesStopAtFourAndKeepCursorForManualRetry() = scenario { library, delegate ->
+        val calls = mutableListOf<String?>()
+        val catalog = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                calls += cursor
+                return if (cursor == "4") Page(FeedSamples.refresh.works(), "4")
+                else Page(FeedSamples.filtered.works(), calls.size.toString())
+            }
+        }
+        val feed = FeedController(home, catalog, library, ContentFilterConfig(), setOf("cloud"), setOf(77))
+        feed.load()
+        assertEquals(listOf(null, "1", "2", "3"), calls)
+        assertTrue(feed.state.value.items.isEmpty())
+        assertEquals("4", feed.state.value.cursor)
+        feed.load(more = true)
+        assertEquals(FeedSamples.refresh.works(), feed.state.value.items)
+        assertNull(feed.state.value.cursor)
+    }
+
+    @Test fun sharedLatePageDoesNotConsumeRefreshedCursor() = scenario { library, delegate ->
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var first = true
+        val catalog = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                if (cursor == null) {
+                    val rows = if (first) FeedSamples.firstVisible else FeedSamples.refresh
+                    first = false
+                    return Page(rows.works(), "a")
+                }
+                if (!started.isCompleted) {
+                    started.complete(Unit)
+                    release.await()
+                    return Page(FeedSamples.last.works(), "b")
+                }
+                return Page(FeedSamples.firstVisible.works(), "a")
+            }
+        }
+        val feed = FeedController(home, catalog, library, ContentFilterConfig(true, true))
+        feed.load()
+        val late = launch { feed.load(more = true) }
+        started.await()
+        feed.load()
+        release.complete(Unit)
+        late.join()
+        assertEquals(FeedSamples.refresh.works(), feed.state.value.items)
+        assertEquals("a", feed.state.value.cursor)
+        feed.load(more = true)
+        assertEquals(listOf(8L, 4L, 6L), feed.state.value.items.map { it.id })
+        assertNull(feed.state.value.cursor)
+    }
+
+    @Test fun offlineRestoreUsesTheExactFilterBeforePublishingItems() = scenario { library, delegate ->
+        var online = true
+        val catalog = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                if (!online) throw IOException()
+                return if (cursor == null) Page(FeedSamples.hidden.works(), "a")
+                else Page(FeedSamples.firstVisible.works(), "a")
+            }
+        }
+        val strict = ContentFilterConfig(true, true)
+        FeedController(home, catalog, library, strict).load()
+        online = false
+        val same = FeedController(home, catalog, library, strict)
+        same.load()
+        assertEquals(listOf(4L, 6L), same.state.value.items.map { it.id })
+        assertNull(same.state.value.cursor)
+        assertTrue(same.state.value.error)
+        val changed = listOf(
+            FeedController(home, catalog, library, strict.copy(hideR18 = false)),
+            FeedController(home, catalog, library, strict.copy(hideAi = false)),
+            FeedController(home, catalog, library, strict, mutedTags = setOf("cloud")),
+            FeedController(home, catalog, library, strict, blockedUsers = setOf(77)),
+        )
+        for (feed in changed) {
+            val seen = mutableListOf<Long>()
+            val observer = launch(start = CoroutineStart.UNDISPATCHED) {
+                feed.state.collect { state -> seen += state.items.map { it.id } }
+            }
+            feed.load()
+            observer.cancelAndJoin()
+            assertTrue(seen.isEmpty())
+            assertEquals(FeedState(loaded = true, error = true), feed.state.value)
+        }
+    }
+
+    @Test fun changingNovelLanguageInvalidatesEvenStillVisibleRowsAndCursor() = scenario { library, delegate ->
+        val query = Query(Feed.NOVELS)
+        val book = seed.copy(kind = Kind.NOVEL, language = "ja")
+        var online = true
+        val catalog = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                if (!online) throw IOException()
+                return Page(listOf(book, book.copy(id = 2, language = "zh")), "next")
+            }
+        }
+        fun feed(language: NovelLanguageFilter) =
+            FeedController(query, catalog, library, ContentFilterConfig(), language = language)
+        feed(NovelLanguageFilter.JAPANESE).load()
+        online = false
+        val same = feed(NovelLanguageFilter.JAPANESE)
+        same.load()
+        assertEquals(FeedState(listOf(book), "next", error = true, loaded = true), same.state.value)
+        val relaxed = feed(NovelLanguageFilter.ALL)
+        relaxed.load()
+        assertEquals(FeedState(error = true, loaded = true), relaxed.state.value)
+    }
+
+    @Test fun obsoleteControllerCannotReplaceTheNewRulesSnapshot() = scenario { library, delegate ->
+        val delayed = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        val catalog = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                if (!started.isCompleted) {
+                    started.complete(Unit)
+                    delayed.await()
+                    return Page(listOf(seed.copy(ai = true)), "old")
+                }
+                return Page(listOf(seed), "new")
+            }
+        }
+        val old = FeedController(home, catalog, library, ContentFilterConfig())
+        val late = launch { old.load() }
+        started.await()
+        old.invalidate()
+        val strict = FeedFilter(ContentFilterConfig(true, true))
+        FeedController(home, catalog, library, strict).load()
+        delayed.complete(Unit)
+        late.join()
+        assertEquals(FeedState(), old.state.value)
+        assertEquals(Page(listOf(seed), "new"), library.restore(home, strict))
+        assertNull(library.restore(home, FeedFilter()))
+    }
+
+    @Test fun invalidatingDuringSaveCannotEvictTheReplacementSnapshot() = scenario { library, delegate ->
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val slow = object : Library by library {
+            override suspend fun snapshot(query: Query, content: Page<Work>, rules: FeedFilter) {
+                entered.complete(Unit)
+                release.await()
+                library.snapshot(query, content, rules)
+            }
+        }
+        var requests = 0
+        val catalog = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?) = Page(listOf(seed), "page-${++requests}")
+        }
+        val old = FeedController(home, catalog, slow, FeedFilter())
+        val saving = launch { old.load() }
+        entered.await()
+        old.invalidate()
+        val strict = FeedFilter(ContentFilterConfig(true, true))
+        FeedController(home, catalog, library, strict).load()
+        release.complete(Unit)
+        saving.join()
+        assertEquals(Page(listOf(seed), "page-2"), library.restore(home, strict))
+        assertNull(library.restore(home, FeedFilter()))
+        old.load()
+        assertEquals(2, requests)
+        assertEquals(FeedState(), old.state.value)
+    }
 
     private fun scenario(block: suspend CoroutineScope.(Library, Catalog) -> Unit) = runBlocking {
         val root = directory.root.toPath()
@@ -45,6 +243,7 @@ class FeedControllerTest {
     }
 
     @Test fun filtersFillEmptyPagesDeduplicateAndStopCyclesAcrossCalls() = scenario { library, delegate ->
+        library.save(Preferences(hideAi = true, mutedTags = listOf("Muted"), blockedUsers = listOf(11L)))
         val requested = mutableListOf<String?>()
         val catalog = object : Catalog by delegate {
             override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
@@ -71,6 +270,7 @@ class FeedControllerTest {
     }
 
     @Test fun oldRequestCannotOverrideRefreshOrItsLoadingState() = scenario { library, delegate ->
+        library.save(Preferences(hideAdult = false))
         val started = CompletableDeferred<Unit>()
         val stale = CompletableDeferred<Unit>()
         var calls = 0
@@ -142,8 +342,8 @@ class FeedControllerTest {
         assertEquals(FeedState(listOf(seed), "saved", error = true, loaded = true), offline.state.value)
         connected = true
         val broken = object : Library by library {
-            override suspend fun restore(query: Query): Page<Work> = throw IOException()
-            override suspend fun snapshot(query: Query, content: Page<Work>): Unit = throw IOException()
+            override suspend fun restore(query: Query, rules: FeedFilter): Page<Work> = throw IOException()
+            override suspend fun snapshot(query: Query, content: Page<Work>, rules: FeedFilter): Unit = throw IOException()
         }
         val online = FeedController(home, catalog, broken, ContentFilterConfig())
         online.load()

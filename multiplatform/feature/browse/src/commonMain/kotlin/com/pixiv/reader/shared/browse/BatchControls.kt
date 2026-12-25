@@ -52,7 +52,7 @@ internal fun BatchControls(
     val scope = rememberCoroutineScope()
     val library by app.library.preferences.collectAsState()
     val saved = query.feed == Feed.BOOKMARKS || query.feed == Feed.BOOKMARK_NOVELS
-    val feed by selection.controller.state.collectAsState()
+    val feed by selection.controller.collectFeedState()
     val items = feed.items
     val selected = items.filter { it.key in selection.keys }
     val all = items.isNotEmpty() && selected.size == items.size

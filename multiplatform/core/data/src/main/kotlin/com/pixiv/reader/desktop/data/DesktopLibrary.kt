@@ -2,12 +2,15 @@ package com.pixiv.reader.desktop.data
 
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.ImageCacheLimit
+import com.pixiv.reader.core.common.config.snapshotKey
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.model.StorageUsage
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -240,12 +243,23 @@ class DesktopLibrary internal constructor(
 
     override suspend fun cleanUnused() = access { previews.clear(onlyExpired = true) }
 
-    override suspend fun restore(query: Query): Page<Work>? = access {
-        value("snapshot:${gson.toJson(query)}")?.let { gson.fromJson<Page<Work>>(it, pageType) }
+    override suspend fun restore(query: Query, rules: FeedFilter): Page<Work>? = access {
+        val name = "snapshot:${gson.toJson(query)}:${rules.snapshotKey()}"
+        value(name)?.let { gson.fromJson<Page<Work>>(it, pageType) }
     }
 
-    override suspend fun snapshot(query: Query, content: Page<Work>) = access {
-        set("snapshot:${gson.toJson(query)}", gson.toJson(content))
+    override suspend fun snapshot(query: Query, content: Page<Work>, rules: FeedFilter) {
+        val caller = currentCoroutineContext()
+        access {
+            // 等待库锁期间可能已换过滤条件，必须在删除旧行前重新检查。
+            caller.ensureActive()
+            val name = "snapshot:${gson.toJson(query)}"
+            val items = content.items.filter { rules.accepts(query, it) && it.blockKey !in rules.blockedWorks }
+            transaction {
+                update("DELETE FROM config WHERE name=? OR instr(name,?)=1", name, "$name:")
+                if (items.isNotEmpty()) set("$name:${rules.snapshotKey()}", gson.toJson(content.copy(items = items)))
+            }
+        }
     }
 
     private fun Query.storedTypeClause(): String = when (contentType) {

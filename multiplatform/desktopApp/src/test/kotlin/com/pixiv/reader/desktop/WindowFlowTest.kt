@@ -59,6 +59,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -166,6 +167,66 @@ class WindowFlowTest {
             assertFalse("Dialog still handles back", back.back())
         } finally {
             scene.close()
+            Locale.setDefault(initial)
+        }
+    }
+
+    @Test fun filteredHomeStopsAtFourAndNeverFlashesAnIncompatibleSnapshot() = runBlocking(Dispatchers.Swing) {
+        val initial = Locale.getDefault()
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        val root = folder.root.toPath()
+        DesktopConsent(root).accept()
+        val network = DesktopNetwork(root) { error("Unexpected browser") }
+        val session = DesktopSession(root, network, null)
+        val job = launch { session.run() }
+        try {
+            val ready = withTimeout(10_000) { session.status.filterIsInstance<DesktopSession.Status.Ready>().first() }
+            val db = ready.services.library
+            db.finishAppearance("light", "zh")
+            db.save(db.preferences.value.copy(hideAdult = true, hideAi = false, seenTours = setOf("main")))
+            val auth = object : Accounts by network {
+                override val state = MutableStateFlow(SessionState(Identity(91, "fixture"), generation = 1))
+            }
+            val art = Work(77, Kind.ILLUST, "第五页样例", person, ai = true, width = 600, height = 800)
+            val requested = mutableListOf<String?>()
+            var offline = false
+            val fixtureCatalog = object : Catalog by network.sources.catalog {
+                override suspend fun trending() = emptyList<Trend>()
+                override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                    if (query.feed != Feed.HOME) return Page(emptyList())
+                    requested += cursor
+                    if (offline) throw java.io.IOException("offline")
+                    return if (cursor == "4") Page(listOf(art))
+                    else Page(listOf(art.copy(adult = true)), requested.size.toString())
+                }
+            }
+            val services = with(ready.services) { AppServices(auth, library, fixtureCatalog, downloads, actions, books, artwork, consent) }
+            val back = BackStack()
+            val scene = ImageComposeScene(width = 1280, height = 800, density = Density(1f), coroutineContext = Dispatchers.Swing) {
+                ProvideTabletFonts { ReaderApp(services, back, emptyFlow(), false) {} }
+            }
+            try {
+                withTimeout(10_000) { while (requested.size < 4) scene.preview(frames = 1) }
+                scene.preview(frames = 16)
+                assertEquals(listOf(null, "1", "2", "3"), requested)
+                scene.click("加载更多")
+                scene.preview()
+                assertEquals("4", requested.last())
+                scene.assertVisible(art.title)
+                db.snapshot(Query(Feed.HOME), Page(listOf(art), "cached"))
+                offline = true
+                db.save(db.preferences.value.copy(hideAi = true))
+                repeat(16) {
+                    scene.preview(frames = 1)
+                    assertFalse("过滤变更后第 ${it + 1} 帧仍显示旧作品", scene.hasText(art.title))
+                }
+                assertEquals(listOf(null, "1", "2", "3", "4", null), requested)
+            } finally {
+                scene.close()
+            }
+        } finally {
+            job.cancelAndJoin()
+            network.connection.value.close()
             Locale.setDefault(initial)
         }
     }
@@ -1417,10 +1478,14 @@ class WindowFlowTest {
         }
     }
 
-    private fun ImageComposeScene.assertVisible(label: String) {
+    private fun ImageComposeScene.hasText(label: String): Boolean {
         fun includes(node: SemanticsNode): Boolean = node.config.getOrNull(SemanticsProperties.Text).orEmpty()
             .any { it.text == label } || node.children.any(::includes)
-        assertTrue("Not rendered: $label", semanticsOwners.any { includes(it.unmergedRootSemanticsNode) })
+        return semanticsOwners.any { includes(it.unmergedRootSemanticsNode) }
+    }
+
+    private fun ImageComposeScene.assertVisible(label: String) {
+        assertTrue("Not rendered: $label", hasText(label))
     }
 
     private fun ImageComposeScene.fill(value: String) {

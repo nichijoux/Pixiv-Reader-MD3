@@ -49,7 +49,7 @@ internal fun IllustrationDetail(
     val related = remember(work.id, app.catalog, prefs.hideAdult, prefs.hideAi, prefs.mutedTags, prefs.blockedUsers) {
         newController(app, Query(Feed.RELATED, id = work.id), prefs)
     }
-    val state by related.state.collectAsState()
+    val state by related.collectFeedState()
     LaunchedEffect(loaded, related) { if (loaded) related.load() }
     val items = remember(work.id, state.items) {
         state.items.filter { it.isImage && it.id != work.id }.distinctBy { it.id }

@@ -14,7 +14,9 @@ import com.pixiv.reader.core.common.config.AutoWallpaperInterval
 import com.pixiv.reader.core.common.config.AutoWallpaperSource
 import com.pixiv.reader.core.common.config.AutoWallpaperTarget
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
+import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.DetailImageQuality
+import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.NovelDefaultTab
@@ -191,6 +193,20 @@ class UserPreferences @Inject constructor(
 
     val hideR18: Flow<Boolean> = pref(KEY_HIDE_R18, false)
     val hideAi: Flow<Boolean> = pref(KEY_HIDE_AI, false)
+    // 一次备份导入可同时改变多项过滤偏好，不能用不同批次的值拼出临时快照键。
+    val feedFilter: Flow<FeedFilter> = data.map { prefs ->
+        FeedFilter(
+            content = ContentFilterConfig(prefs[KEY_HIDE_R18] ?: false, prefs[KEY_HIDE_AI] ?: false),
+            mutedTags = prefs[KEY_MUTED_TAGS].orEmpty().lineSequence().map { it.trim().lowercase() }
+                .filter(String::isNotBlank).toSet(),
+            blockedUsers = prefs[KEY_BLOCKED_USERS].orEmpty().mapNotNullTo(mutableSetOf()) {
+                it.substringBefore('|').toLongOrNull()?.takeIf { id -> id > 0 }
+            },
+            language = NovelLanguageFilter.from(prefs[KEY_NOVEL_DEFAULT_LANGUAGE] ?: NovelLanguageFilter.ALL.value),
+            blockedWorks = prefs[KEY_BLOCKED_TARGETS].orEmpty(),
+        )
+    }.distinctUntilChanged()
+
     val defaultBookmarkPrivate: Flow<Boolean> = pref(KEY_DEFAULT_BOOKMARK_PRIVATE, false)
     val doubleTapBookmark: Flow<Boolean> = pref(KEY_DOUBLE_TAP_BOOKMARK, true)
     val saucenaoApiKey: Flow<String> = pref(KEY_SAUCENAO_API_KEY, "")

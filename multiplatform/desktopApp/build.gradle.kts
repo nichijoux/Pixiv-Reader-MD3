@@ -21,7 +21,10 @@ val tabletSamples = tasks.register<Sync>("tabletSamples") {
 kotlin {
     jvmToolchain(21)
     sourceSets.main { kotlin.srcDir(jvmHelpers) }
-    sourceSets.test { kotlin.srcDir(tabletSamples) }
+    sourceSets.test {
+        kotlin.srcDir(tabletSamples)
+        kotlin.srcDir(rootProject.file("checks/fixtures/paging"))
+    }
 }
 val fontTools = sourceSets.create("fontTools")
 dependencies {

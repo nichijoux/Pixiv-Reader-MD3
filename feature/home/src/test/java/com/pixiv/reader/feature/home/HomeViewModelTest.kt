@@ -7,13 +7,21 @@ import com.pixiv.api.model.TrendingTag
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.common.config.ContentFilterConfig
+import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.data.HomeFeedSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -21,6 +29,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,10 +48,15 @@ class HomeViewModelTest {
     private var firstPage: suspend (HomeTab) -> IllustResponse = { IllustResponse() }
     private var tagSnapshot: suspend () -> List<TrendingTag>? = { null }
     private var tags: suspend () -> List<TrendingTag> = { emptyList() }
+    private val saved = mutableMapOf<Pair<HomeTab, FeedFilter>, Pair<List<Illust>, String?>>()
     private val source = object : HomeFeedSource {
-        override suspend fun restoreHome(feed: HomeTab): Pair<List<Illust>, String?>? {
+        override suspend fun restoreHome(feed: HomeTab, rules: FeedFilter): Pair<List<Illust>, String?>? {
             restores += feed
-            return snapshot(feed)
+            return snapshot(feed) ?: saved[feed to rules]
+        }
+
+        override suspend fun saveHome(feed: HomeTab, rules: FeedFilter, items: List<Illust>, nextUrl: String?) {
+            saved[feed to rules] = items to nextUrl
         }
 
         override suspend fun home(feed: HomeTab): IllustResponse {
@@ -60,9 +74,9 @@ class HomeViewModelTest {
     }
     private lateinit var vm: HomeViewModel
 
-    private fun start() {
+    private fun start(filters: Flow<FeedFilter> = flowOf(FeedFilter())) {
         Dispatchers.setMain(dispatcher)
-        vm = HomeViewModel(source) { _, _, _ -> error("不应触发收藏") }
+        vm = HomeViewModel(source, filters) { _, _, _ -> error("不应触发收藏") }
         vm.viewModelScope.launch { vm.message.toList(messages) }
     }
 
@@ -70,6 +84,56 @@ class HomeViewModelTest {
     fun tearDown() {
         if (::vm.isInitialized) vm.viewModelScope.cancel()
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun firstSnapshotWaitsForRealFiltersAndSavesTheVisiblePageWithItsCursor() = runTest(dispatcher) {
+        val filters = MutableSharedFlow<FeedFilter>()
+        val strict = FeedFilter(ContentFilterConfig(true, true))
+        val hidden = Illust(1, x_restrict = 1)
+        val delayed = CompletableDeferred<Unit>()
+        snapshot = { listOf(hidden, Illust(2), Illust(2)) to "cache" }
+        firstPage = { delayed.await(); IllustResponse(listOf(hidden), "a") }
+        start(filters)
+        runCurrent()
+        assertTrue(restores.isEmpty())
+        assertTrue(requests.isEmpty())
+        filters.emit(strict)
+        runCurrent()
+        assertEquals(listOf(Illust(2)), vm.recommendPaged.items.value)
+        delayed.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("a"), cursors)
+        assertEquals(listOf(Illust(3)) to null, saved[HomeTab.RECOMMEND to strict])
+        assertEquals(listOf(Illust(3)), vm.recommendPaged.items.value)
+        filters.emit(strict.copy(language = NovelLanguageFilter.JAPANESE))
+        runCurrent()
+        assertEquals(listOf(HomeTab.RECOMMEND), requests)
+    }
+
+    @Test
+    fun filterChangeInvalidatesAlreadyVisibleRowsAndLateRequests() = runTest(dispatcher) {
+        val filters = MutableStateFlow(FeedFilter())
+        val late = CompletableDeferred<Unit>()
+        firstPage = {
+            if (requests.size == 1) withContext(NonCancellable) { late.await(); IllustResponse(listOf(Illust(1)), "old") }
+            else IllustResponse(listOf(Illust(2), Illust(3, x_restrict = 1)), "new")
+        }
+        start(filters)
+        runCurrent()
+        val strict = FeedFilter(ContentFilterConfig(hideR18 = true))
+        filters.value = strict
+        runCurrent()
+        assertEquals(listOf(Illust(2)), vm.recommendPaged.items.value)
+        late.complete(Unit)
+        runCurrent()
+        assertEquals(mapOf((HomeTab.RECOMMEND to strict) to (listOf(Illust(2)) to "new")), saved)
+        firstPage = { error("offline") }
+        filters.value = FeedFilter()
+        runCurrent()
+        assertTrue(vm.recommendPaged.items.value.isEmpty())
+        assertFalse(vm.recommendPaged.hasMore.value)
+        assertEquals("offline", vm.recommendPaged.error.value)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.pixiv.reader.shared
 
 import com.pixiv.reader.core.common.config.DetailImageQuality
+import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
@@ -158,8 +159,8 @@ interface Library {
     suspend fun finishAppearance(theme: String?, language: String?)
     val changed: StateFlow<Long>
     suspend fun save(settings: Preferences)
-    suspend fun restore(query: Query): Page<Work>?
-    suspend fun snapshot(query: Query, content: Page<Work>)
+    suspend fun restore(query: Query, rules: FeedFilter = preferences.value.feedFilter(query)): Page<Work>?
+    suspend fun snapshot(query: Query, content: Page<Work>, rules: FeedFilter = preferences.value.feedFilter(query))
     suspend fun list(query: Query, cursor: String?): Page<Work>
     suspend fun clearStored(query: Query): RemovedCards
     suspend fun remember(work: Work, later: Boolean = false)

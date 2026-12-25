@@ -1,7 +1,13 @@
 package com.pixiv.reader.core.ui.state
 
 import com.pixiv.api.Pageable
+import com.pixiv.reader.core.common.config.ContentFilterConfig
+import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.testing.FeedSamples
+import com.pixiv.reader.testing.FeedSamples.Row
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
@@ -19,6 +25,118 @@ private data class FakePage<T>(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PagedStateTest {
+    private val filter = FeedFilter(ContentFilterConfig(true, true), setOf("cloud"), setOf(77))
+
+    private fun filteredState() = PagedState(
+        ranked = true,
+        accepts = { row: Row -> filter.accepts(row.adult, row.ai, row.muted, row.author, row.tags) { it } },
+        keySelector = Row::id,
+    )
+
+    @Test fun sharedPagesKeepRawRanksAndTerminateCursorCycle() = runTest {
+        val state = filteredState()
+        val requested = mutableListOf<String?>()
+        state.loadInitial(
+            fetch = { requested += null; FakePage(FeedSamples.hidden, "a") },
+            fetchNext = { cursor ->
+                requested += cursor
+                when (cursor) {
+                    "a" -> FakePage(FeedSamples.firstVisible, "b")
+                    "b" -> FakePage(FeedSamples.last, "a")
+                    else -> error("unexpected cursor")
+                }
+            },
+        )
+        assertEquals(listOf(4L, 6L), state.items.value.map { it.id })
+        repeat(4) { state.loadMore() }
+        assertEquals(FeedSamples.cursors, requested)
+        assertEquals(FeedSamples.expected, state.items.value.map { it.id })
+        assertEquals(FeedSamples.ranks, state.ranks.value)
+        assertFalse(state.hasMore.value)
+    }
+
+    @Test fun sharedEmptyPagesStopAtFourAndKeepCursorForManualRetry() = runTest {
+        val state = filteredState()
+        val calls = mutableListOf<String?>()
+        state.loadInitial(
+            fetch = { calls += null; FakePage(FeedSamples.filtered, "1") },
+            fetchNext = { cursor ->
+                calls += cursor
+                if (cursor == "4") FakePage(FeedSamples.refresh, "4")
+                else FakePage(FeedSamples.filtered, calls.size.toString())
+            },
+        )
+        assertEquals(listOf(null, "1", "2", "3"), calls)
+        assertTrue(state.items.value.isEmpty())
+        assertTrue(state.hasMore.value)
+        state.loadMore()
+        assertEquals(FeedSamples.refresh, state.items.value)
+        assertEquals(listOf(9), state.ranks.value)
+        assertFalse(state.hasMore.value)
+    }
+
+    @Test fun sharedLatePageDoesNotConsumeRefreshedCursor() = runTest {
+        val state = filteredState()
+        val release = CompletableDeferred<Unit>()
+        state.loadInitial(
+            fetch = { FakePage(FeedSamples.firstVisible, "a") },
+            fetchNext = { release.await(); FakePage(FeedSamples.last, "b") },
+        )
+        val late = launch { state.loadMore() }
+        runCurrent()
+        state.refreshPreserving({ FakePage(FeedSamples.refresh, "a") }, { FakePage(FeedSamples.firstVisible, "a") })
+        release.complete(Unit)
+        late.join()
+        assertEquals(FeedSamples.refresh, state.items.value)
+        assertTrue(state.hasMore.value)
+        state.loadMore()
+        assertEquals(listOf(8L, 4L, 6L), state.items.value.map { it.id })
+        assertEquals(listOf(1, 2, 5), state.ranks.value)
+        assertFalse(state.hasMore.value)
+    }
+
+    @Test fun cancellationDoesNotConsumeAnEmptyPageOrRank() = runTest {
+        val state = filteredState()
+        val cursors = mutableListOf<String>()
+        state.loadInitial({ FakePage(FeedSamples.refresh, "a") }, { cursor ->
+            cursors += cursor
+            when {
+                cursor == "a" -> FakePage(FeedSamples.hidden, "b")
+                cursors.size == 2 -> awaitCancellation()
+                else -> FakePage(FeedSamples.firstVisible)
+            }
+        })
+        val job = launch { state.loadMore() }
+        runCurrent()
+        job.cancelAndJoin()
+        assertNull(state.error.value)
+        assertFalse(state.isLoadingMore.value)
+        state.loadMore()
+        assertEquals(listOf("a", "b", "a", "b"), cursors)
+        assertEquals(listOf(1, 5, 8), state.ranks.value)
+    }
+
+    @Test fun repeatedCursorsStopAcrossCallsButCanRetryAfterFailure() = runTest {
+        val state = PagedState<Row> { it.id }
+        val requested = mutableListOf<String?>()
+        state.loadInitial(
+            fetch = { requested += null; FakePage(FeedSamples.hidden, "a") },
+            fetchNext = { cursor ->
+                requested += cursor
+                if (requested.size == 2) error("offline")
+                if (cursor == "a") FakePage(FeedSamples.firstVisible, "b") else FakePage(FeedSamples.last, "a")
+            },
+        )
+        state.loadMore()
+        assertTrue(state.hasMore.value)
+        assertEquals("offline", state.error.value)
+        repeat(5) { state.loadMore() }
+        assertEquals(listOf(null, "a", "a", "b"), requested)
+        assertFalse(state.hasMore.value)
+        state.loadInitial({ FakePage(FeedSamples.refresh, " ") }, { error("blank cursor") })
+        assertFalse(state.hasMore.value)
+    }
+
     @Test
     fun nullMessageFailureStillExposesRetryState() = runTest {
         val state = PagedState<Int> { it }

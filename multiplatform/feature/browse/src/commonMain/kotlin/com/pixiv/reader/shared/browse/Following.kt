@@ -44,7 +44,7 @@ internal fun FollowUsers(state: BrowseState) {
     val source = remember(app.catalog, state.privateUsers, prefs.blockedUsers) {
         newController(app, Query(Feed.FOLLOWING_USERS, privateOnly = state.privateUsers), prefs)
     }
-    val users by source.state.collectAsState()
+    val users by source.collectFeedState()
     LaunchedEffect(source) { source.load() }
     val sorted = remember(users.items, prefs.followSortMode, app.actions) {
         FollowSortMode.from(prefs.followSortMode).sortedUsers(

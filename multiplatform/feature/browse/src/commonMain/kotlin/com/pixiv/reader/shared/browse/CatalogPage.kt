@@ -21,7 +21,7 @@ internal fun catalogPage(query: Query, results: Results): CatalogPage {
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
     val controller = rememberFeedController(query, prefs, results)
-    val feed by controller.state.collectAsState()
+    val feed by controller.collectFeedState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(controller, results.refresh) {
         if (!controller.state.value.loaded || results.refresh != results.applied) {

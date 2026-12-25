@@ -25,6 +25,10 @@ class FeedSnapshotStoreTest {
             rows.remove(feedKey)
         }
 
+        override suspend fun deleteVariants(base: String) {
+            rows.keys.removeAll { it == base || it.startsWith("$base:") }
+        }
+
         override suspend fun clearAll() = rows.clear()
     }
 

@@ -32,16 +32,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.model.MAX_FILTERED_PAGE_FILLS
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
-/** 过滤后空页最多连续自动翻页次数，防止全屏蔽列表无限触发请求。 */
-private const val MAX_AUTO_CONTINUE_PAGES = 10
-
 /**
- * 列表触底分页项；开启 [autoContinueWhenEmpty] 时仅在 [itemCount] 推进后自动续翻（最多 10 页），
+ * 列表触底分页项；开启 [autoContinueWhenEmpty] 时仅在 [itemCount] 推进后受限续翻，
  * 发生 [error] 后立即停止自动请求改为手动重试。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -54,15 +52,16 @@ fun LoadMoreItem(
     error: String? = null,
     itemCount: Int? = null,
     autoContinueWhenEmpty: Boolean = false,
+    autoLoad: Boolean = true,
 ) {
     val loadMore by rememberUpdatedState(onLoadMore)
     var requested by remember { mutableStateOf(false) }
     var autoPages by remember(autoContinueWhenEmpty) { mutableStateOf(0) }
     var lastAutoItemCount by remember(autoContinueWhenEmpty) { mutableStateOf<Int?>(null) }
-    LaunchedEffect(hasMore, isLoadingMore, error, itemCount, autoContinueWhenEmpty) {
-        if (!hasMore || isLoadingMore || error != null) return@LaunchedEffect
+    LaunchedEffect(hasMore, isLoadingMore, error, itemCount, autoContinueWhenEmpty, autoLoad) {
+        if (!autoLoad || !hasMore || isLoadingMore || error != null) return@LaunchedEffect
         if (autoContinueWhenEmpty) {
-            if (autoPages >= MAX_AUTO_CONTINUE_PAGES) return@LaunchedEffect
+            if (autoPages >= MAX_FILTERED_PAGE_FILLS) return@LaunchedEffect
             if (lastAutoItemCount != null && itemCount == lastAutoItemCount) return@LaunchedEffect
             lastAutoItemCount = itemCount
             autoPages += 1
@@ -91,7 +90,7 @@ fun LoadMoreItem(
                     Text(stringResource(Res.string.load_more_failed_retry))
                 }
             }
-            hasMore && (requested || autoContinueWhenEmpty) -> {
+            hasMore && (!autoLoad || requested || autoContinueWhenEmpty) -> {
                 TextButton(
                     onClick = {
                         autoPages = 0
@@ -112,6 +111,7 @@ fun LazyListScope.loadMoreFooter(
     onLoadMore: () -> Unit,
     error: String? = null,
     key: String = "load_more",
+    autoLoad: Boolean = true,
 ) {
     if (hasMore) {
         item(key = key) {
@@ -119,6 +119,7 @@ fun LazyListScope.loadMoreFooter(
                 isLoadingMore = isLoadingMore,
                 onLoadMore = onLoadMore,
                 error = error,
+                autoLoad = autoLoad,
             )
         }
     }
@@ -145,6 +146,7 @@ fun LazyStaggeredGridScope.loadMoreFooter(
     onLoadMore: () -> Unit,
     span: StaggeredGridItemSpan,
     error: String? = null,
+    autoLoad: Boolean = true,
 ) {
     if (hasMore) {
         item(key = "load_more", span = span) {
@@ -152,6 +154,7 @@ fun LazyStaggeredGridScope.loadMoreFooter(
                 isLoadingMore = isLoadingMore,
                 onLoadMore = onLoadMore,
                 error = error,
+                autoLoad = autoLoad,
             )
         }
     }
@@ -261,7 +264,7 @@ fun FilteredAutoLoadMoreEffect(
     isLoadingMore: Boolean,
     error: String?,
     onLoadMore: () -> Unit,
-    maxPages: Int = 3,
+    maxPages: Int = MAX_FILTERED_PAGE_FILLS,
 ) {
     val latestOnLoadMore by rememberUpdatedState(onLoadMore)
     var autoLoadPages by remember(filterKey) { mutableIntStateOf(0) }

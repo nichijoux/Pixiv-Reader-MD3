@@ -2,7 +2,7 @@ package com.pixiv.reader.shared.browse
 
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.*
-import com.pixiv.reader.core.common.config.ContentFilterConfig
+import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.AppUi
@@ -38,7 +38,7 @@ class BrowseState(val initial: Query) {
 
 internal class Results {
     val grid = LazyStaggeredGridState()
-    var key: Triple<Query, Catalog, List<Any>>? = null
+    var key: Triple<Query, Catalog, FeedFilter>? = null
     var controller: FeedController? = null
     var hasVisible by mutableStateOf(false)
     var applied = 0
@@ -47,7 +47,5 @@ internal class Results {
 }
 
 internal fun newController(app: AppUi, query: Query, prefs: Preferences) = FeedController(
-    query, app.catalog, app.library, ContentFilterConfig(prefs.hideAdult, prefs.hideAi),
-    prefs.mutedTags.mapTo(mutableSetOf()) { it.lowercase() }, prefs.blockedUsers.toSet(),
-    NovelLanguageFilter.from(prefs.novelDefaultLanguage),
+    query, app.catalog, app.library, prefs.feedFilter(query),
 )

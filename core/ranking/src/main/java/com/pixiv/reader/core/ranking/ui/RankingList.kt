@@ -52,6 +52,7 @@ fun <T> RankingList(
         // 该页独立的 PagedState；stateKey 变更时按新复合键取到新实例并重新加载
         val paged = remember(mode.value, stateKey) { stateFor(mode.value) }
         val items by paged.items.collectAsStateWithLifecycle()
+        val ranks by paged.ranks.collectAsStateWithLifecycle()
         val isLoading by paged.isLoading.collectAsStateWithLifecycle()
         val isLoadingMore by paged.isLoadingMore.collectAsStateWithLifecycle()
         val hasMore by paged.hasMore.collectAsStateWithLifecycle()
@@ -75,7 +76,7 @@ fun <T> RankingList(
             filterKey = filterKey to contentFilter,
             filteredEmptyText = filteredEmptyText,
             gridMinColumnWidth = gridMinColumnWidth,
-            itemContent = itemContent,
+            itemContent = { item, position -> itemContent(item, ranks.getOrNull(position - 1) ?: position) },
             skeleton = skeleton,
         )
     }

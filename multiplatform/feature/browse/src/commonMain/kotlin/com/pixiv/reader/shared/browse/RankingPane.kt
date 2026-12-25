@@ -77,7 +77,7 @@ internal fun RankingPane(state: BrowseState, open: (Work) -> Unit) {
     ) { mode, activated ->
         val query = q.copy(sort = mode.value)
         val controller = rememberFeedController(query, prefs, state.results(query))
-        val page by controller.state.collectAsState()
+        val page by controller.collectFeedState()
         LaunchedEffect(controller, activated) {
             if (activated && !controller.state.value.loaded) controller.load()
         }
