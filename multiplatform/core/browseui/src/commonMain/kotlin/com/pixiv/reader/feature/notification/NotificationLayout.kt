@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -39,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.network.model.InboxItem
 import com.pixiv.reader.core.ui.component.card.UserAvatar
+import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
@@ -64,27 +67,35 @@ fun <T> NotificationPage(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     groupTitle: String? = null,
-    onOpenMessages: (() -> Unit)? = null,
+    signedIn: Boolean,
+    onOpenMessages: () -> Unit,
     onOpen: (InboxItem) -> Unit,
 ) {
     val inGroup = groupTitle != null
+    val list = rememberLazyListState()
     val title = when {
         groupTitle == null -> stringResource(Res.string.notification_title)
         groupTitle.isNotBlank() -> groupTitle
         else -> stringResource(Res.string.notification_group_title)
     }
     AdaptiveBackPage(title, onBack, singleLineOverflow = if (inGroup) TextOverflow.Clip else null) {
+        if (!signedIn) {
+            EmptyBox(text = stringResource(Res.string.not_logged_in))
+            return@AdaptiveBackPage
+        }
         Column(Modifier.fillMaxSize()) {
             // 空列表或请求失败时仍允许打开私信。
-            if (!inGroup && onOpenMessages != null) {
+            if (!inGroup) {
                 NotificationTalkCard(
                     title = stringResource(Res.string.notification_talk_entry),
                     desc = stringResource(Res.string.notification_talk_desc),
                     onClick = onOpenMessages,
                 )
             }
-            PagedFeedLayout(state, stringResource(Res.string.notification_empty), onRetry, Modifier.weight(1f)) {
+            val shown = if (state.error == null) state else state.copy(error = stringResource(Res.string.load_more_failed_retry))
+            PagedFeedLayout(shown, stringResource(Res.string.notification_empty), onRetry, Modifier.weight(1f)) {
                 NotificationList(
+                    state = list,
                     items = it.items.mapNotNull(item),
                     inGroup = inGroup,
                     hasMore = it.hasMore,
@@ -99,7 +110,8 @@ fun <T> NotificationPage(
 }
 
 @Composable
-fun NotificationList(
+private fun NotificationList(
+    state: LazyListState,
     items: List<InboxItem>,
     inGroup: Boolean,
     hasMore: Boolean,
@@ -110,6 +122,7 @@ fun NotificationList(
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
+        state = state,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = navBarBottom),
     ) {
@@ -281,7 +294,7 @@ internal fun NotificationGroupCard(item: InboxItem, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(12.dp))
         Text(
-            text = item.groupTitle.orEmpty(),
+            text = item.groupTitle?.takeIf(String::isNotBlank) ?: stringResource(Res.string.notification_group_title),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onPrimaryContainer,

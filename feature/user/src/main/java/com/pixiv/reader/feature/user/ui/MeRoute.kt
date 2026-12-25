@@ -58,7 +58,7 @@ fun MeRoute(
             else onOpenFanboxWeb(FanboxHeaderInterceptor.FANBOX_LOGIN_URL, "FANBOX")
         },
         onOpenComic = onOpenComic,
-        onOpenTalk = { viewModel.openEcosystemPage("https://www.pixiv.net/message.php") },
+        onOpenTalk = viewModel::openTalk,
         onLogout = onLogout,
         account = { requestLogout ->
             MeAccountSection(

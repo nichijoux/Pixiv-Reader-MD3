@@ -102,7 +102,10 @@ import com.pixiv.reader.feature.comic.ui.ComicWorkLayout
 import com.pixiv.reader.feature.home.HomeFeedChips
 import com.pixiv.reader.feature.home.HomeSearchBar
 import com.pixiv.reader.feature.home.HomeTopBar
+import com.pixiv.reader.core.network.model.InboxItem
 import com.pixiv.reader.core.network.novel.SeriesContents
+import com.pixiv.reader.core.ui.component.list.PagedUiState
+import com.pixiv.reader.feature.notification.NotificationPage
 import com.pixiv.reader.core.network.novel.SeriesSelection
 import com.pixiv.reader.feature.novel.ui.NovelDownloadLayout
 import com.pixiv.reader.feature.novel.ui.NovelSeriesListLayout
@@ -421,6 +424,41 @@ class TabletScreenUiTest {
         compose.onNodeWithText("novels · -1").assertIsDisplayed()
         compose.runOnIdle { active.value = "home" }
         compose.onNodeWithText("home · 1").assertIsDisplayed()
+    }
+
+    @Test fun notificationGroupRestoresPositionAndNeverOffersMessagesWithoutLogin() {
+        var signedIn by mutableStateOf(false)
+        var group by mutableStateOf<String?>(null)
+        var opened = 0
+        val rows = List(32) { index ->
+            InboxItem(index + 1L, "通知 $index", null, null, null, true, null,
+                groupTitle = "最近的关注".takeIf { index == 30 }, groupUnread = false.takeIf { index == 30 })
+        }
+        screen {
+            val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+            holder.SaveableStateProvider(group ?: "root") {
+                NotificationPage(
+                    state = PagedUiState(if (group == null) rows else emptyList(), false, false, false, null),
+                    item = { it }, signedIn = signedIn, groupTitle = group,
+                    onBack = { group = null }, onRetry = {}, onLoadMore = {}, onOpenMessages = { opened++ },
+                    onOpen = { group = it.groupTitle },
+                )
+            }
+        }
+        compose.onNodeWithText("未登录").assertIsDisplayed()
+        compose.onNodeWithText("私信").assertDoesNotExist()
+        compose.runOnIdle { signedIn = true }
+        compose.onNodeWithText("私信").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("最近的关注"))
+        compose.onNodeWithText("最近的关注").performClick()
+        compose.onNodeWithText("暂无通知").assertIsDisplayed()
+        compose.onNodeWithText("私信").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(1, opened)
+            group = null
+        }
+        compose.onNodeWithText("最近的关注").assertIsDisplayed()
+        compose.onNodeWithText("通知 0").assertDoesNotExist()
     }
 
     @Test fun seriesSheetRetriesAndNeverPromotesFilteredSelectionToWhole() {

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import coil.imageLoader
 import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.LoadState
+import com.pixiv.reader.core.network.model.PIXIV_MESSAGES_URL
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.config.AutoWallpaperInterval
 import com.pixiv.reader.core.common.config.AutoWallpaperSource
@@ -135,9 +136,9 @@ class MeViewModel @Inject constructor(
      * 首次点击（本会话未完成浏览器 SSO）先开系统浏览器走 pixiv 授权：登录完成 302 到 `pixiv://account/login`
      * 唤起本 app，浏览器同时拿到网页登录态，再次点击同一入口才能直达目标页。
      */
-    fun openEcosystemPage(targetUrl: String) {
+    fun openTalk() {
         if (sessionRepository.webSsoCompleted) {
-            openBrowser(targetUrl)
+            openBrowser(PIXIV_MESSAGES_URL)
             return
         }
         viewModelScope.launch {
@@ -151,9 +152,9 @@ class MeViewModel @Inject constructor(
             addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { appContext.startActivity(intent) }
-            .onFailure { e ->
+            .onFailure {
                 viewModelScope.launch {
-                    sendMessage(UiMessage(R.string.me_web_open_failed, listOf(e.message ?: "")))
+                    sendMessage(UiMessage(R.string.me_web_open_failed))
                 }
             }
     }

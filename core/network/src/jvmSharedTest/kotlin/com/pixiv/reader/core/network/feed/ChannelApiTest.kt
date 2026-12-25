@@ -36,6 +36,39 @@ class ChannelApiTest {
                 .body(replies.removeFirst().toResponseBody("application/json".toMediaType())).build()
         }.build()).build().create(AppApi::class.java)
 
+    @Test fun notificationGroupsKeepIdentityAcrossEmptyPagesFailureAndRetry() = runBlocking {
+        val root = "https://app-api.pixiv.net/v1/notification/list?offset=1"
+        val more = "https://app-api.pixiv.net/v1/notification/view-more?notification_id=7&offset=3"
+        replies += """{"notifications":[{"id":7,"view_more":{"title":"关注","unread_exists":false}},
+            {"id":0},null],"next_url":"$root"}"""
+        val inbox = api.notificationPage(true, null)
+        assertEquals("/v1/notification/list", requests.single().encodedPath)
+        val group = inbox.items.single()
+        assertEquals(false, group.groupUnread)
+        assertEquals("关注", group.groupTitle)
+        assertEquals(root, inbox.nextPageUrl)
+        replies += """{"notifications":[],"next_url":"$more"}"""
+        val page = api.notificationPage(true, group.id)
+        assertEquals("7", requests.last().queryParameter("notification_id"))
+        assertEquals("/v1/notification/view-more", requests.last().encodedPath)
+        assertTrue(page.items.isEmpty())
+        assertEquals(more, page.nextPageUrl)
+        for (id in listOf(null, 8L, -1L, 0L)) {
+            assertTrue(runCatching { api.notificationPage(true, id, more) }.isFailure)
+        }
+        assertTrue(runCatching { api.notificationPage(true, group.id, root) }.isFailure)
+        assertTrue(runCatching { api.notificationPage(false, null) }.isFailure)
+        assertTrue(runCatching { api.notificationPage(false, 7, more) }.isFailure)
+        assertEquals(2, requests.size)
+        replies += "{"
+        assertTrue(runCatching { api.notificationPage(true, group.id, more) }.isFailure)
+        replies += """{"notifications":[{"id":13,"target_url":"pixiv://users/12"}]}"""
+        assertEquals("pixiv://users/12", api.notificationPage(true, group.id, more).items.single().target)
+        assertEquals(listOf(more, more), requests.takeLast(2).map(HttpUrl::toString))
+        replies += """{"notifications":null}"""
+        assertTrue(api.notificationPage(true, null, root).items.isEmpty())
+    }
+
     @Test fun seriesPagesPreserveApiOrderAndNeverCrossKindsOrSeries() = runBlocking {
         val novelCursor = "https://app-api.pixiv.net/v2/novel/series?series_id=7&last_order=2"
         val comicCursor = "https://app-api.pixiv.net/v1/illust/series?illust_series_id=7&last_order=2"

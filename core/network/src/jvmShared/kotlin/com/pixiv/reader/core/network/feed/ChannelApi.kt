@@ -10,6 +10,8 @@ import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.model.ArticlePreview
 import com.pixiv.reader.core.common.model.RankingBoard
 import com.pixiv.reader.core.common.model.RankingQuery
+import com.pixiv.reader.core.network.model.InboxItem
+import com.pixiv.reader.core.network.model.toInboxItem
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.Jsoup
@@ -27,6 +29,26 @@ internal inline fun <A, B : Any> Pageable<A>.projectItems(mapper: (A) -> B?): Pa
         override val items = projected
         override val nextPageUrl = cursor
     }
+}
+
+suspend fun AppApi.notificationPage(signedIn: Boolean, groupId: Long?, cursor: String? = null): Pageable<InboxItem> {
+    check(signedIn)
+    require(groupId == null || groupId > 0)
+    val page = when {
+        cursor != null -> {
+            val url = pageAddress(cursor)
+            val ids = url.queryParameterValues("notification_id")
+            if (groupId == null) {
+                require(url.encodedPath == "/v1/notification/list" && ids.isEmpty())
+            } else {
+                require(url.encodedPath == "/v1/notification/view-more" && ids.singleOrNull()?.toLongOrNull() == groupId)
+            }
+            getNextNotifications(cursor)
+        }
+        groupId != null -> getNotificationMore(groupId)
+        else -> getNotifications()
+    }
+    return page.projectItems { item -> item.takeIf { it.id > 0L }?.toInboxItem() }
 }
 
 suspend fun AppApi.articlePage(cursor: String? = null): Pageable<ArticlePreview> {

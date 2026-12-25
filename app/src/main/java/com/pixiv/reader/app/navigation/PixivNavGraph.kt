@@ -69,7 +69,6 @@ import com.pixiv.reader.feature.illust.IllustDetailRoute
 import com.pixiv.reader.feature.manga.IllustRankingRoute
 import com.pixiv.reader.feature.manga.MangaRankingRoute
 import com.pixiv.reader.feature.manga.MangaSeriesRoute
-import com.pixiv.reader.feature.notification.NotificationGroupRoute
 import com.pixiv.reader.feature.notification.NotificationRoute
 import com.pixiv.reader.feature.novel.ui.NovelDetailRoute
 import com.pixiv.reader.feature.novel.ui.NovelRankingRoute
@@ -471,7 +470,7 @@ fun PixivNavGraph(
             route = ROUTE_NOTIFICATION_GROUP,
             arguments = listOf(longArg("groupId"), nullableStringArg("title")),
         ) {
-            NotificationGroupRoute(
+            NotificationRoute(
                 onBack = navigator::back,
                 onOpenUser = navigator::openUser,
                 onOpenIllust = navigator::openIllust,

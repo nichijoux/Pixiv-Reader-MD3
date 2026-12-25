@@ -31,7 +31,7 @@
     <string name="me_logout_confirm_message">You\'ll need to sign in again.</string>
     <string name="me_fanbox_desc">Posts from creators you support</string>
     <string name="me_web_sso_hint">Finishing pixiv login in the browser… you will be returned to the app automatically; tap again to open</string>
-    <string name="me_web_open_failed">Failed to open browser: %1$s</string>
+    <string name="me_web_open_failed">Failed to open browser</string>
     <string name="me_section_ecosystem">pixiv ecosystem</string>
     <string name="me_comic_desc">Official manga platform</string>
     <string name="me_talk_title">Messages</string>

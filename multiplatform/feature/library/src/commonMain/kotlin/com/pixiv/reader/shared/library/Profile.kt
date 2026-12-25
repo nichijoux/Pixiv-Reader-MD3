@@ -4,6 +4,7 @@ import androidx.compose.material3.*
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.ui.component.card.ProfileHeaderData
+import com.pixiv.reader.core.network.model.PIXIV_MESSAGES_URL
 import com.pixiv.reader.feature.user.ui.*
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
@@ -27,7 +28,10 @@ fun Profile(reselectKey: Int, drafts: SettingsDrafts) {
         onOpenDownloads = { app.navigate(Destination.Downloads) },
         onOpenFanbox = { app.navigate(Destination.Listing(Query(Feed.FANBOX))) },
         onOpenComic = { app.navigate(Destination.Listing(Query(Feed.COMIC))) },
-        onOpenTalk = { app.runTask { app.actions.openLink("https://www.pixiv.net/message.php") } },
+        onOpenTalk = {
+            if (user == null) app.message(Res.string.not_logged_in)
+            else app.runTask(Res.string.notification_open_browser_failed) { app.actions.openLink(PIXIV_MESSAGES_URL) }
+        },
         onLogout = { app.runTask { app.accounts.logout() } },
         account = { requestLogout ->
             if (user == null) {

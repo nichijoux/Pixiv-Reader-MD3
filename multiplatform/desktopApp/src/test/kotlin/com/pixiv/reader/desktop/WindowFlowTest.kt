@@ -31,6 +31,7 @@ import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.common.model.UserBatchOptions
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.network.model.InboxItem
+import com.pixiv.reader.core.network.model.PIXIV_MESSAGES_URL
 import com.pixiv.reader.core.network.update.AppRelease
 import com.pixiv.reader.core.ui.component.auth.AppLockScreen
 import com.pixiv.reader.core.ui.component.input.UpdatePrompt
@@ -370,8 +371,13 @@ class WindowFlowTest {
                 Feed.NOTIFICATIONS -> {
                     val item = InboxItem(33, "Hana 关注了你", "fixture", "fixture", "2026-08-03T09:30:00+09:00",
                         false, "pixiv://users/125")
-                    val list = if (query.id == 0L) listOf(item.copy(id = 30, groupTitle = "最近的关注", groupUnread = true), item)
-                        else listOf(item)
+                    val list = if (query.id == 0L) {
+                        List(30) { item.copy(id = it + 100L, text = "通知 $it") } +
+                            listOf(item.copy(id = 30, groupTitle = "最近的关注", groupUnread = true), item)
+                    } else {
+                        check(query.id == 30L)
+                        listOf(item, item.copy(id = 34L, text = "已失效", target = "pixiv://users/0"))
+                    }
                     Page(list.map { Work(it.id, Kind.ARTICLE, it.text, person, notificationId = it.id, notice = it) })
                 }
                 Feed.WATCH_NOVELS -> Page(listOf(Work(9, Kind.SERIES, "沿岸故事", person, novelSeries = true)))
@@ -475,7 +481,12 @@ class WindowFlowTest {
         val back = BackStack()
         val events = Channel<String>(16)
         val flow = events.receiveAsFlow()
+        val externalLinks = mutableListOf<String>()
         val actions = object : PlatformActions by HostActions(db, null) {
+            override fun openLink(url: String) {
+                externalLinks += url
+                throw SecurityException("无浏览器权限")
+            }
             override val defaultOutput = "Pictures/PixivReader"
             override suspend fun chooseDocument() = Destination.Reader(0L, localBook, "local-reader")
             override fun portraitDisplay() = false
@@ -559,47 +570,7 @@ class WindowFlowTest {
             scene.assertVisible("本次登录已过期、已处理或尚未发起。请在此窗口重新登录。")
             assertTrue(DesktopConsent(root).accepted.value)
             auth.state.value = SessionState(Identity(person.id, person.name, "fixture"), generation = 1, persistent = true)
-            scene.preview("tour", 25)
-            scene.click("下一步")
-            scene.preview("tour-feed", 20)
-            scene.click("跳过")
-            scene.preview("home", 14)
-            assertTrue("main" in db.preferences.value.seenTours)
-            db.save(db.preferences.value.copy(theme = "dark"))
-            scene.preview("home-dark")
-            db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.FLOATING_CAPSULE.value))
-            scene.preview("home-rail-dark", 20)
-            db.save(db.preferences.value.copy(theme = "light"))
-            scene.preview("home-rail", 20)
-            db.save(db.preferences.value.copy(theme = "system", bottomNavBarStyle = BottomNavBarStyle.DOCKED.value))
-            scene.preview()
-            events.send("palette")
-            scene.preview("commands", 16)
-            scene.assertVisible("↑↓ 选择 · Enter 执行 · Esc 关闭")
-            scene.fill("123456")
-            scene.preview("commands-id")
-            scene.assertVisible("打开小说 #123456")
-            scene.fill("https://www.pixiv.net/users/41")
-            scene.preview("commands-link")
-            scene.assertVisible("打开画师 #41")
-            assertTrue(back.back())
-            scene.preview()
-            checkImageViewer(scene, back, db)
-            checkNotifications(scene, back)
-            checkReader(scene, back, db)
-            db.savePosition(ReadingPlace(3, "", 9400, "海边的灯塔 · 3", 39))
-            events.send("pixiv://novel/3")
-            scene.preview("novel-wide", 15)
-            scene.assertVisible("2.4万")
-            scene.assertVisible("继续阅读 · 39%")
-            db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.FLOATING_CAPSULE.value))
-            scene.preview("novel-wide-actions", 18)
-            scene.assertBottomActions("收藏", "追更", "下载", "评论")
-            scene.assertVisible("继续阅读 · 39%")
-            db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.DOCKED.value))
-            scene.preview()
-            assertTrue(back.back())
-            scene.preview()
+            checkHomeAndReading(scene, back, db, events, externalLinks)
             scene.click("关注")
             scene.preview("following")
             scene.click("我的")
@@ -1314,19 +1285,86 @@ class WindowFlowTest {
         scene.preview()
     }
 
+    private suspend fun checkHomeAndReading(
+        scene: ImageComposeScene,
+        back: BackStack,
+        db: DesktopLibrary,
+        events: Channel<String>,
+        externalLinks: List<String>,
+    ) {
+        scene.preview("tour", 25)
+        scene.click("下一步")
+        scene.preview("tour-feed", 20)
+        scene.click("跳过")
+        scene.preview("home", 14)
+        assertTrue("main" in db.preferences.value.seenTours)
+        db.save(db.preferences.value.copy(theme = "dark"))
+        scene.preview("home-dark")
+        db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.FLOATING_CAPSULE.value))
+        scene.preview("home-rail-dark", 20)
+        db.save(db.preferences.value.copy(theme = "light"))
+        scene.preview("home-rail", 20)
+        db.save(db.preferences.value.copy(theme = "system", bottomNavBarStyle = BottomNavBarStyle.DOCKED.value))
+        scene.preview()
+        events.send("palette")
+        scene.preview("commands", 16)
+        scene.assertVisible("↑↓ 选择 · Enter 执行 · Esc 关闭")
+        scene.fill("123456")
+        scene.preview("commands-id")
+        scene.assertVisible("打开小说 #123456")
+        scene.fill("https://www.pixiv.net/users/41")
+        scene.preview("commands-link")
+        scene.assertVisible("打开画师 #41")
+        assertTrue(back.back())
+        scene.preview()
+        checkImageViewer(scene, back, db)
+        checkNotifications(scene, back)
+        assertEquals(listOf(PIXIV_MESSAGES_URL), externalLinks)
+        checkReader(scene, back, db)
+        db.savePosition(ReadingPlace(3, "", 9400, "海边的灯塔 · 3", 39))
+        events.send("pixiv://novel/3")
+        scene.preview("novel-wide", 15)
+        scene.assertVisible("2.4万")
+        scene.assertVisible("继续阅读 · 39%")
+        db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.FLOATING_CAPSULE.value))
+        scene.preview("novel-wide-actions", 18)
+        scene.assertBottomActions("收藏", "追更", "下载", "评论")
+        scene.assertVisible("继续阅读 · 39%")
+        db.save(db.preferences.value.copy(bottomNavBarStyle = BottomNavBarStyle.DOCKED.value))
+        scene.preview()
+        assertTrue(back.back())
+        scene.preview()
+    }
+
     private suspend fun checkNotifications(scene: ImageComposeScene, back: BackStack) {
         scene.click("通知")
         scene.preview("notifications")
         scene.assertVisible("私信")
+        scene.click("私信")
+        scene.preview()
+        scene.assertVisible("无法打开外部浏览器")
+        scene.assertVisible("通知 0")
+        fun scroll(node: SemanticsNode): Boolean =
+            node.config.getOrNull(SemanticsActions.ScrollToIndex)?.action?.invoke(30) == true || node.children.any(::scroll)
+        assertTrue(scene.semanticsOwners.any { scroll(it.unmergedRootSemanticsNode) })
+        scene.preview()
+        assertFalse(scene.hasText("通知 0"))
         scene.click("最近的关注")
         scene.preview("notification-group")
+        scene.click("已失效")
+        scene.preview()
+        scene.assertVisible("该通知类型暂不支持应用内打开")
         scene.click("Hana 关注了你")
         scene.preview("notification-user")
         scene.assertVisible("@hana")
-        repeat(3) {
+        repeat(2) {
             assertTrue(back.back())
             scene.preview()
         }
+        scene.assertVisible("最近的关注")
+        assertFalse(scene.hasText("通知 0"))
+        assertTrue(back.back())
+        scene.preview()
     }
 
     private suspend fun checkWatchlistAndBlocked(scene: ImageComposeScene, back: BackStack, db: DesktopLibrary) {

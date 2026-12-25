@@ -23,7 +23,7 @@
     <string name="me_logout_confirm_message">ログアウト後は再度ログインが必要です。</string>
     <string name="me_fanbox_desc">フォロー中のクリエイターの支援状況</string>
     <string name="me_web_sso_hint">ブラウザで pixiv のログインを完了しています。完了後、自動的にこのアプリに戻ります。もう一度タップすると開けます</string>
-    <string name="me_web_open_failed">ブラウザを開けませんでした：%1$s</string>
+    <string name="me_web_open_failed">ブラウザを開けませんでした</string>
     <string name="me_section_ecosystem">pixiv エコシステム</string>
     <string name="me_comic_desc">公式マンガプラットフォーム</string>
     <string name="me_talk_title">ダイレクトメッセージ</string>

@@ -36,7 +36,7 @@ import com.pixiv.reader.core.network.feed.userProfile
 import com.pixiv.reader.core.network.feed.userNovelSeries
 import com.pixiv.reader.core.network.feed.userMangaSeries
 import com.pixiv.reader.core.network.feed.watchPage
-import com.pixiv.reader.core.network.model.toInboxItem
+import com.pixiv.reader.core.network.feed.notificationPage
 import com.pixiv.reader.core.network.novel.findNovelMarkerPage
 import com.pixiv.reader.core.network.search.fetchIllustPage
 import com.pixiv.reader.core.network.search.fetchNovelPage
@@ -173,11 +173,10 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
                     it.thumbnail, date = it.published.orEmpty(), link = it.link,
                     tags = listOfNotNull(it.category))
             }
-            Feed.NOTIFICATIONS -> (next?.let { api.getNextNotifications(it) }
-                ?: if (q.id > 0) api.getNotificationMore(q.id) else api.getNotifications()).page {
-                Work(it.id, Kind.ARTICLE, it.content?.text.plainText(), Creator(0, "pixiv"),
-                    it.content?.right_image ?: it.content?.left_image, date = it.created_datetime.orEmpty(),
-                    link = it.target_url, notificationId = it.id, notice = it.toInboxItem())
+            Feed.NOTIFICATIONS -> api.notificationPage(uid > 0, q.id.takeUnless { it == 0L }, next).page {
+                Work(it.id, Kind.ARTICLE, it.text.plainText(), Creator(0, "pixiv"),
+                    it.cover ?: it.avatar, date = it.createdAt.orEmpty(),
+                    link = it.target, notificationId = it.id, notice = it)
             }
             else -> error("Unsupported source")
         }

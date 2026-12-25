@@ -31,7 +31,7 @@
     <string name="me_logout_confirm_message">退出后需重新登录。</string>
     <string name="me_fanbox_desc">关注创作者的赞助动态</string>
     <string name="me_web_sso_hint">正在浏览器完成 pixiv 登录，完成后将自动返回本应用，再次点击即可打开</string>
-    <string name="me_web_open_failed">打开浏览器失败：%1$s</string>
+    <string name="me_web_open_failed">打开浏览器失败</string>
     <string name="me_section_ecosystem">pixiv 生态</string>
     <string name="me_comic_desc">官方漫画平台</string>
     <string name="me_talk_title">私信</string>

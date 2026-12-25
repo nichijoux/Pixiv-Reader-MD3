@@ -1,8 +1,10 @@
 package com.pixiv.reader.feature.notification
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pixiv.api.model.NotificationItem
+import com.pixiv.reader.core.network.feed.notificationPage
+import com.pixiv.reader.core.network.model.InboxItem
 import com.pixiv.reader.core.ui.state.PagedState
 import kotlinx.coroutines.launch
 import com.pixiv.reader.core.network.session.PixivRepository
@@ -11,20 +13,31 @@ import javax.inject.Inject
 
 @HiltViewModel
 class NotificationViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     private val pixivRepository: PixivRepository,
 ) : ViewModel() {
 
-    val paged = PagedState<NotificationItem>(keySelector = { it.id })
+    private val groupId = savedStateHandle.get<Long>("groupId")
+    val groupTitle = groupId?.let { savedStateHandle.get<String>("title").orEmpty() }
+    private val generation = pixivRepository.pixivApi.session.snapshot().generation
+    val signedIn get() = pixivRepository.pixivApi.session.run { loggedInUid > 0 && snapshot().generation == generation }
+    val paged = PagedState<InboxItem>(keySelector = InboxItem::id)
 
     init {
-        load()
+        if (signedIn) load()
+    }
+
+    private suspend fun fetch(cursor: String?) = pixivRepository.pixivApi.let { client ->
+        val page = client.api.notificationPage(signedIn, groupId, cursor)
+        check(signedIn && client === pixivRepository.pixivApi)
+        page
     }
 
     fun load() {
         viewModelScope.launch {
             paged.loadInitial(
-                fetch = { pixivRepository.api.getNotifications() },
-                fetchNext = { pixivRepository.api.getNextNotifications(it) },
+                fetch = { fetch(null) },
+                fetchNext = ::fetch,
             )
         }
     }
