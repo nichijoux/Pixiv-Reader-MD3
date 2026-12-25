@@ -17,6 +17,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
+import com.pixiv.reader.core.network.session.NetworkSettings
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
@@ -103,10 +104,8 @@ fun MeSettingsRoute(
     var selectedCategory by rememberSaveable(category) { mutableStateOf(category) }
     val activeCategory = if (allowCategorySwitch) selectedCategory else category
 
-    val networkDraft by viewModel.networkDraft.collectAsStateWithLifecycle()
-    val translationDraft by viewModel.translationDraft.collectAsStateWithLifecycle()
-    val translationValues = remember(translationSettings) { translationSettings.copy(llmPresets = emptyList()) }
-    val hasUnsavedDraft = networkDraft != null || translationDraft != null
+    val drafts = viewModel.drafts
+    val network = viewModel.networkSettings
 
     if (activeCategory == MeSettingsCategory.STORAGE) {
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStorage() }
@@ -119,28 +118,29 @@ fun MeSettingsRoute(
         activeCategory = activeCategory,
         allowCategorySwitch = allowCategorySwitch,
         onSelect = { selectedCategory = it },
-        hasUnsavedDraft = hasUnsavedDraft,
+        hasUnsavedDraft = drafts.hasChanges(network, translationSettings),
         onBack = onBack,
         embedded = embedded,
-        onDiscardDrafts = viewModel::discardSettingsDrafts,
+        onDiscardDrafts = drafts::clear,
         notifications = { NotificationHost(notificationHostState, modifier = it) },
     ) { paneCategory, requestExit ->
         when (paneCategory) {
             MeSettingsCategory.TRANSLATION -> MeTranslationSection(
                 settings = translationSettings,
-                draft = translationDraft ?: translationValues,
-                onDraftChange = viewModel::editTranslation,
+                draft = drafts.translation ?: translationSettings.form(),
+                onDraftChange = { drafts.editTranslation(it, translationSettings) },
                 onSave = { viewModel.saveTranslationSettings(it) },
                 onSavePreset = { viewModel.saveLlmPreset(it) },
                 onDeletePreset = { viewModel.deleteLlmPreset(it) },
                 onFetchModels = viewModel::fetchLlmModels,
                 onTest = viewModel::testTranslation,
             )
-            MeSettingsCategory.NETWORK -> MeNetworkSection(
-                initial = viewModel.networkSettings,
-                draft = networkDraft ?: viewModel.networkSettings,
-                onDraftChange = viewModel::editNetwork,
-                save = viewModel::saveNetwork,
+            MeSettingsCategory.NETWORK -> MeNetworkLayout(
+                initial = network,
+                draft = drafts.network ?: network,
+                onDraftChange = { drafts.editNetwork(it, network) },
+                save = { viewModel.saveNetwork(it) },
+                probe = { NetworkSettings(it).probeTargets() },
             )
             MeSettingsCategory.APPEARANCE -> MeAppearanceSection(
                 themeMode = themeMode,

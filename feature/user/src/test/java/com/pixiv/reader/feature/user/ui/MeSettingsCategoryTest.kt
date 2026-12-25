@@ -7,6 +7,14 @@ import org.junit.Test
 class MeSettingsCategoryTest {
 
     @Test
+    fun externalEntryNeverExposesSiblingCategories() {
+        val network = MeSettingsCategory.NETWORK
+        assertEquals(listOf(network), network.visibleCategories(allowSwitch = false))
+        assertEquals(MeSettingsCategory.entries, network.visibleCategories(allowSwitch = true))
+        assertEquals(8, MeSettingsCategory.entries.map { it.routeValue }.distinct().size)
+    }
+
+    @Test
     fun onlyExpandedSettingsFromMainShowTheCategoryPane() {
         assertEquals(0.dp, settingsCategoryPaneWidth(412.dp, allowCategorySwitch = true))
         assertEquals(0.dp, settingsCategoryPaneWidth(839.dp, allowCategorySwitch = true))

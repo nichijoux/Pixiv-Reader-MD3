@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.network.session.NetworkForm
 import com.pixiv.reader.core.ui.theme.*
+import com.pixiv.reader.feature.user.state.SettingsDrafts
 import com.pixiv.reader.feature.user.ui.MeNetworkLayout
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
@@ -19,7 +20,7 @@ internal fun NetworkPanel(
     fromLogin: Boolean,
     onOffline: (() -> Unit)?,
     draft: NetworkForm,
-    edit: (NetworkForm) -> Unit,
+    drafts: SettingsDrafts,
 ) {
     val app = LocalApp.current
     var callback by remember { mutableStateOf(false) }
@@ -39,10 +40,10 @@ internal fun NetworkPanel(
         MeNetworkLayout(
             initial = saved.networkForm(),
             draft = draft,
-            onDraftChange = edit,
+            onDraftChange = { drafts.editNetwork(it, saved.networkForm()) },
             save = { value ->
                 app.changePreferences { it.withNetwork(value) }
-                edit(app.library.preferences.value.networkForm())
+                drafts.networkSaved(value)
             },
             probe = { app.actions.probe(saved.withNetwork(it)) },
         )

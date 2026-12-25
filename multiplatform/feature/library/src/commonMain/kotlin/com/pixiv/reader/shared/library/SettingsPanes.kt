@@ -8,8 +8,6 @@ import com.pixiv.reader.shared.design.LocalApp
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-internal val desktopCategories = MeSettingsCategory.entries
-
 internal val Preferences.themeMode get() = when (theme) {
     "light" -> ThemeMode.LIGHT
     "dark" -> ThemeMode.DARK
@@ -18,18 +16,15 @@ internal val Preferences.themeMode get() = when (theme) {
 
 @Composable
 internal fun categorySummary(category: MeSettingsCategory, prefs: Preferences): String = when (category) {
-    MeSettingsCategory.APPEARANCE -> themeModeLabel(prefs.themeMode) + " · " + appearanceLanguageLabel(prefs.language)
-    MeSettingsCategory.BROWSE -> viewerOrientationLabel(ViewerOrientation.from(prefs.viewerOrientation)) +
-        " · " + followSortModeLabel(FollowSortMode.from(prefs.followSortMode))
+    MeSettingsCategory.APPEARANCE -> appearanceSummary(prefs.themeMode, prefs.language)
+    MeSettingsCategory.BROWSE -> browseSummary(
+        ViewerOrientation.from(prefs.viewerOrientation), FollowSortMode.from(prefs.followSortMode),
+    )
     MeSettingsCategory.NETWORK -> stringResource(Res.string.network_summary)
     MeSettingsCategory.TRANSLATION -> translationSettingsSummary(LocalApp.current.translations.settings.collectAsState().value)
-    MeSettingsCategory.PRIVACY -> buildList {
-        if (prefs.hideAdult) add(stringResource(Res.string.me_settings_filter_r18_short))
-        if (prefs.hideAi) add(stringResource(Res.string.me_settings_filter_ai_short))
-    }.joinToString(" · ").ifBlank { stringResource(Res.string.me_settings_privacy_summary_none) }
+    MeSettingsCategory.PRIVACY -> privacySummary(prefs.hideAdult, prefs.hideAi)
     MeSettingsCategory.DESKTOP_WALLPAPER -> if (prefs.autoWallpaper) {
-        stringResource(Res.string.me_settings_desktop_summary_wallpaper_on,
-            autoWallpaperIntervalLabel(AutoWallpaperInterval.from(prefs.wallpaperInterval)))
+        wallpaperSummary(AutoWallpaperInterval.from(prefs.wallpaperInterval))
     } else stringResource(Res.string.desktop_wallpaper_disabled)
     MeSettingsCategory.STORAGE -> {
         val app = LocalApp.current
@@ -45,7 +40,7 @@ internal fun categorySummary(category: MeSettingsCategory, prefs: Preferences): 
         val display = size?.let { com.pixiv.reader.feature.user.data.storageSize(it) }
             ?: stringResource(Res.string.me_cache_calculating)
         val directory = prefs.outputFolder.ifBlank { app.actions.defaultOutput }.replace('\\', '/').substringAfterLast('/')
-        stringResource(Res.string.me_cache_size, display) + " · " + directory
+        storageSummary(display, directory)
     }
     MeSettingsCategory.ABOUT -> stringResource(Res.string.me_settings_about_summary, LocalApp.current.actions.version)
 }

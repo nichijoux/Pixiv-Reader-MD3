@@ -72,6 +72,12 @@ data class TranslationSettings(
     val providerEnum: TranslationProvider get() = TranslationProvider.fromId(provider)
     val targetLanguageEnum: TranslationTargetLanguage get() = TranslationTargetLanguage.fromCode(targetLanguage)
 
+    // 预设是独立保存的列表，编辑表单和放弃判定只比较正在使用的配置。
+    fun form(): TranslationSettings = if ((llmPresets as List<LlmPreset>?).isNullOrEmpty()) this else copy(llmPresets = emptyList())
+
+    fun changedFrom(saved: TranslationSettings): Boolean =
+        this != saved && form().sanitized() != saved.form().sanitized()
+
     /** 兜底防 Gson UnsafeAllocator 反序列化缺失键写入 null。 */
     fun sanitized(): TranslationSettings = TranslationSettings(
         provider = TranslationProvider.fromId(provider as String?).id,

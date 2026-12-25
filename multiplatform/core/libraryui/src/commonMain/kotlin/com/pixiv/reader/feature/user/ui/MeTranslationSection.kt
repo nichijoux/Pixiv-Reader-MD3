@@ -127,7 +127,7 @@ fun MeTranslationSection(
 ) {
     val haptic = rememberHapticCue()
     val savedPresets = settings.llmPresets
-    val saved = remember(settings) { settings.copy(llmPresets = emptyList()) }
+    val saved = remember(settings) { settings.form() }
     var feedback by remember { mutableStateOf<MeDraftFeedback?>(null) }
     var sampleText by remember { mutableStateOf(DEFAULT_TEST_SAMPLE) }
     var testing by remember { mutableStateOf(false) }
@@ -657,7 +657,7 @@ fun MeTranslationSection(
         Spacer(Modifier.height(Spacing.lg))
 
         MeDraftActionBar(
-            hasUnsavedChanges = draft != saved && !writing,
+            hasUnsavedChanges = draft.changedFrom(saved) && !writing,
             showReset = draft != TranslationSettings(),
             feedback = feedback,
             onSave = {

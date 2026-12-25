@@ -30,6 +30,7 @@ import com.pixiv.reader.core.common.model.StorageReview
 import com.pixiv.reader.core.download.DownloadUsage
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
 import com.pixiv.reader.core.network.feed.FeedSnapshotStore
+import com.pixiv.reader.core.network.session.NetworkForm
 import com.pixiv.reader.core.network.session.NetworkSettings
 import com.pixiv.reader.core.interaction.LocalActions
 import com.pixiv.reader.core.network.session.PixivRepository
@@ -96,32 +97,17 @@ class MeViewModel @Inject constructor(
     val otherAccounts = sessionRepository.otherAccounts()
     fun switchAccount(uid: Long) = sessionRepository.switchAccount(uid)
 
-    // 草稿随设置页或「我的」标签保留，不把密钥写进 SavedState。
-    private val _networkDraft = MutableStateFlow<NetworkSettings?>(null)
-    internal val networkDraft = _networkDraft.asStateFlow()
-    val networkSettings get() = repository.settings
-    internal fun editNetwork(value: NetworkSettings) {
-        _networkDraft.value = value.takeUnless { it == networkSettings }
-    }
-    fun saveNetwork(settings: NetworkSettings) {
-        repository.applyNetwork(settings)
-        _networkDraft.value = null
-    }
-
-    private val _translationDraft = MutableStateFlow<TranslationSettings?>(null)
-    internal val translationDraft = _translationDraft.asStateFlow()
-    internal fun discardSettingsDrafts() {
-        _networkDraft.value = null
-        _translationDraft.value = null
+    internal val drafts = SettingsDrafts()
+    val networkSettings get() = repository.settings.form()
+    fun saveNetwork(form: NetworkForm) {
+        repository.applyNetwork(NetworkSettings(form))
+        drafts.networkSaved(form)
     }
 
     val translationSettings: StateFlow<TranslationSettings> = textTranslator.settings
-    internal fun editTranslation(value: TranslationSettings) {
-        _translationDraft.value = value.takeUnless { it == translationSettings.value.copy(llmPresets = emptyList()) }
-    }
     fun saveTranslationSettings(settings: TranslationSettings) {
         textTranslator.applySettings(settings)
-        _translationDraft.value = null
+        drafts.translationSaved(settings)
     }
     fun saveLlmPreset(preset: LlmPreset) = textTranslator.saveLlmPreset(preset)
     fun deleteLlmPreset(name: String) = textTranslator.deleteLlmPreset(name)

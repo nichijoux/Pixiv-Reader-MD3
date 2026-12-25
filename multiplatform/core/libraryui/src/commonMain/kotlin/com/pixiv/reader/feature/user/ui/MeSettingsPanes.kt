@@ -59,6 +59,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.config.AutoWallpaperInterval
+import com.pixiv.reader.core.common.config.FollowSortMode
+import com.pixiv.reader.core.common.config.ThemeMode
+import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.common.ui.classifyWindowWidth
@@ -97,11 +101,39 @@ enum class MeSettingsCategory(
     STORAGE("storage", Res.string.me_settings_storage_title, Icons.Filled.FolderCopy, SettingAccentTeal),
     ABOUT("about", Res.string.me_settings_about_title, Icons.Filled.Info, SettingAccentGreen);
 
+    fun visibleCategories(allowSwitch: Boolean): List<MeSettingsCategory> =
+        if (allowSwitch) entries else listOf(this)
+
     companion object {
         fun parse(raw: String?): MeSettingsCategory =
             entries.firstOrNull { it.routeValue == raw } ?: APPEARANCE
     }
 }
+
+@Composable
+fun appearanceSummary(theme: ThemeMode, language: String): String =
+    "${themeModeLabel(theme)} · ${appearanceLanguageLabel(language)}"
+
+@Composable
+fun browseSummary(orientation: ViewerOrientation, sort: FollowSortMode): String =
+    "${viewerOrientationLabel(orientation)} · ${followSortModeLabel(sort)}"
+
+@Composable
+fun privacySummary(hideR18: Boolean, hideAi: Boolean, lock: Boolean = false, privacy: Boolean = false): String =
+    buildList {
+        if (hideR18) add(stringResource(Res.string.me_settings_filter_r18_short))
+        if (hideAi) add(stringResource(Res.string.me_settings_filter_ai_short))
+        if (lock) add(stringResource(Res.string.me_app_lock_title))
+        if (privacy) add(stringResource(Res.string.me_privacy_screen_title))
+    }.joinToString(" · ").ifBlank { stringResource(Res.string.me_settings_privacy_summary_none) }
+
+@Composable
+fun wallpaperSummary(interval: AutoWallpaperInterval): String =
+    stringResource(Res.string.me_settings_desktop_summary_wallpaper_on, autoWallpaperIntervalLabel(interval))
+
+@Composable
+fun storageSummary(size: String, directory: String): String =
+    "${stringResource(Res.string.me_cache_size, size)} · $directory"
 
 fun settingsCategoryPaneWidth(availableWidth: Dp, allowCategorySwitch: Boolean): Dp {
     if (!allowCategorySwitch || classifyWindowWidth(availableWidth.value.toInt()) != WindowSizeClass.Expanded) {
@@ -118,14 +150,17 @@ fun SettingsPage(
     hasUnsavedDraft: Boolean,
     onDiscardDrafts: () -> Unit,
     onBack: () -> Unit,
-    categories: List<MeSettingsCategory> = MeSettingsCategory.entries,
     notifications: @Composable (Modifier) -> Unit = {},
     embedded: Boolean = false,
     content: @Composable (category: MeSettingsCategory, requestExit: (() -> Unit) -> Unit) -> Unit,
 ) {
     var pendingExit by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun requestExit(exit: () -> Unit) {
-        if (hasUnsavedDraft) pendingExit = exit else exit()
+        if (pendingExit != null) return
+        if (hasUnsavedDraft) pendingExit = exit else {
+            onDiscardDrafts()
+            exit()
+        }
     }
     BackHandler(enabled = embedded || hasUnsavedDraft) { requestExit(onBack) }
     if (embedded) {
@@ -144,7 +179,7 @@ fun SettingsPage(
                 activeCategory = activeCategory,
                 allowCategorySwitch = allowCategorySwitch,
                 onSelect = onSelect,
-                categories = categories,
+                categories = activeCategory.visibleCategories(allowCategorySwitch),
                 modifier = Modifier.padding(padding).consumeWindowInsets(padding),
             ) { _, _ ->
                 SettingsDetail(activeCategory) { content(it, ::requestExit) }
@@ -158,6 +193,7 @@ fun SettingsPage(
             confirmText = stringResource(Res.string.me_unsaved_discard_action),
             variant = ConfirmDialogVariant.DANGER,
             onConfirm = {
+                if (pendingExit !== exit) return@ConfirmDialog
                 pendingExit = null
                 onDiscardDrafts()
                 exit()

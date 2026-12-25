@@ -103,12 +103,12 @@ private fun MeViewModel.settingsSummary(category: MeSettingsCategory): String = 
     MeSettingsCategory.APPEARANCE -> {
         val mode by themeMode.collectAsStateWithLifecycle()
         val language by appLanguage.collectAsStateWithLifecycle()
-        "${themeModeLabel(mode)} · ${appearanceLanguageLabel(language)}"
+        appearanceSummary(mode, language)
     }
     MeSettingsCategory.BROWSE -> {
         val orientation by viewerOrientation.collectAsStateWithLifecycle()
         val sort by followSortMode.collectAsStateWithLifecycle()
-        "${viewerOrientationLabel(orientation)} · ${followSortModeLabel(sort)}"
+        browseSummary(orientation, sort)
     }
     MeSettingsCategory.TRANSLATION -> translationSettingsSummary(translationSettings.collectAsStateWithLifecycle().value)
     MeSettingsCategory.NETWORK -> stringResource(R.string.network_summary)
@@ -117,18 +117,13 @@ private fun MeViewModel.settingsSummary(category: MeSettingsCategory): String = 
         val ai by hideAi.collectAsStateWithLifecycle()
         val lock by appLockEnabled.collectAsStateWithLifecycle()
         val privacy by privacyScreenEnabled.collectAsStateWithLifecycle()
-        buildList {
-            if (r18) add(stringResource(R.string.me_settings_filter_r18_short))
-            if (ai) add(stringResource(R.string.me_settings_filter_ai_short))
-            if (lock) add(stringResource(R.string.me_app_lock_title))
-            if (privacy) add(stringResource(R.string.me_privacy_screen_title))
-        }.joinToString(" · ").ifBlank { stringResource(R.string.me_settings_privacy_summary_none) }
+        privacySummary(r18, ai, lock, privacy)
     }
     MeSettingsCategory.DESKTOP_WALLPAPER -> {
         val enabled by autoWallpaperEnabled.collectAsStateWithLifecycle()
         if (enabled) {
             val interval by autoWallpaperInterval.collectAsStateWithLifecycle()
-            stringResource(R.string.me_settings_desktop_summary_wallpaper_on, autoWallpaperIntervalLabel(interval))
+            wallpaperSummary(interval)
         } else {
             val source by widgetSource.collectAsStateWithLifecycle()
             stringResource(R.string.me_settings_desktop_summary_widget, widgetSourceLabel(source))
@@ -138,7 +133,7 @@ private fun MeViewModel.settingsSummary(category: MeSettingsCategory): String = 
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshCacheSize() }
         val size by cacheSize.collectAsStateWithLifecycle()
         val directory by novelExportDir.collectAsStateWithLifecycle()
-        "${stringResource(R.string.me_cache_size, size)} · ${rememberExportDirName(directory)}"
+        storageSummary(size, rememberExportDirName(directory))
     }
     MeSettingsCategory.ABOUT -> stringResource(R.string.me_settings_about_summary, versionName)
 }

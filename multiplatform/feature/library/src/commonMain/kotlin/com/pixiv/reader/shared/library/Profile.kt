@@ -5,6 +5,7 @@ import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.ui.component.card.ProfileHeaderData
 import com.pixiv.reader.core.network.model.PIXIV_MESSAGES_URL
+import com.pixiv.reader.feature.user.state.SettingsDrafts
 import com.pixiv.reader.feature.user.ui.*
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
@@ -54,7 +55,6 @@ fun Profile(reselectKey: Int, drafts: SettingsDrafts) {
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
-        categories = desktopCategories,
         onOpenSettings = { app.navigate(Destination.Settings(it.routeValue)) },
         settingsSummary = { categorySummary(it, prefs) },
         settingsPane = { category, close ->

@@ -71,11 +71,11 @@ fun MeContent(
     onOpenSettings: (MeSettingsCategory) -> Unit,
     settingsSummary: @Composable (MeSettingsCategory) -> String,
     settingsPane: @Composable (MeSettingsCategory, onClose: () -> Unit) -> Unit,
-    categories: List<MeSettingsCategory> = MeSettingsCategory.entries,
     snackbarHost: @Composable () -> Unit = {},
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
     var selectedRoute by rememberSaveable { mutableStateOf<String?>(null) }
+    val categories = MeSettingsCategory.entries
     val selected = categories.firstOrNull { it.routeValue == selectedRoute }
     val closePane = { selectedRoute = null }
     // 分类栏和系统返回走同一个退出流程，避免跳过网络、翻译草稿的放弃确认。
