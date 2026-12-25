@@ -25,6 +25,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -142,11 +144,13 @@ fun userDetailActions(
 fun UserSectionLayout(
     pagerState: PagerState,
     actions: List<DetailBottomAction>,
-    onSelect: (UserSection) -> Unit,
+    onSelect: (UserSection, Boolean) -> Unit,
     profile: @Composable () -> Unit,
     details: @Composable () -> Unit,
-    page: @Composable (UserSection) -> Unit,
+    page: @Composable (section: UserSection, mangaSeries: Boolean, active: Boolean) -> Unit,
 ) {
+    var manga by rememberSaveable { mutableStateOf(false) }
+    val seriesState = rememberSaveableStateHolder()
     // ── 个人头部折叠（下滑收起简介 + 统计行；头像/关注/拉黑行与分区 Tab 常驻）──
     // headerMaxPx：可折叠区自然总高（内容测量回写）；headerCollapsePx：已收起高度（0..headerMaxPx）
     var headerMaxPx by remember { mutableStateOf(0) }
@@ -217,10 +221,21 @@ fun UserSectionLayout(
                         .heroReturnChrome()
                         .background(MaterialTheme.colorScheme.surface),
                     state = pagerState,
-                    onSelect = onSelect,
+                    onSelect = { onSelect(it, it == UserSection.SERIES && manga) },
                     tabLabel = { it.labelRes },
                     pagerModifier = Modifier.weight(1f),
-                    pageContent = { _, tab -> page(tab) },
+                    pageContent = { index, tab ->
+                        val active = index == pagerState.currentPage
+                        if (tab == UserSection.SERIES) {
+                            Column(Modifier.fillMaxSize()) {
+                                UserSeriesChooser(manga) {
+                                    manga = it
+                                    if (active) onSelect(tab, it)
+                                }
+                                seriesState.SaveableStateProvider(manga) { page(tab, manga, active) }
+                            }
+                        } else page(tab, false, active)
+                    },
                 )
             }
         }
@@ -228,7 +243,7 @@ fun UserSectionLayout(
 }
 
 @Composable
-fun UserSeriesChooser(mangaTab: Boolean, onSelect: (Boolean) -> Unit) {
+private fun UserSeriesChooser(mangaTab: Boolean, onSelect: (Boolean) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()

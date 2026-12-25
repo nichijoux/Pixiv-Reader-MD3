@@ -4,6 +4,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.UserPreview
+import com.pixiv.reader.core.common.model.UserList
+import com.pixiv.reader.core.common.model.UserListRequest
+import com.pixiv.reader.core.network.feed.userPeople
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.network.session.PixivRepository
@@ -28,9 +31,11 @@ class IllustBookmarkUsersViewModel @Inject constructor(
 
     fun load() {
         viewModelScope.launch {
+            if (!paged.needsInitialLoad()) return@launch
+            val request = UserListRequest(UserList.BOOKMARK_USERS, illustId, pixivRepository.pixivApi.session.loggedInUid)
             paged.loadInitial(
-                fetch = { pixivRepository.api.getIllustBookmarkUsers(illustId) },
-                fetchNext = { pixivRepository.api.getNextUsers(it) },
+                fetch = { pixivRepository.api.userPeople(request) },
+                fetchNext = { pixivRepository.api.userPeople(request, it) },
             )
         }
     }

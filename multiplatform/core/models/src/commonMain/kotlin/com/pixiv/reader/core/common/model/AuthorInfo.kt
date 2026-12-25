@@ -8,7 +8,10 @@ data class AuthorInfo(
     val avatar: String?,
     val comment: String?,
     val counts: AuthorCounts? = null,
-)
+) {
+    val hasNoWorks: Boolean
+        get() = counts?.let { it.illustrations == 0 && it.manga == 0 && it.novels == 0 } == true
+}
 
 data class AuthorCounts(
     val illustrations: Int,

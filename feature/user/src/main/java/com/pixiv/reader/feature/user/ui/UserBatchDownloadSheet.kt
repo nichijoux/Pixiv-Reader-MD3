@@ -1,24 +1,21 @@
 package com.pixiv.reader.feature.user.ui
 
 import androidx.compose.runtime.Composable
-import com.pixiv.api.model.Profile
-import com.pixiv.api.model.User
-import com.pixiv.reader.core.data.authorInfo
+import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.download.BatchDownloadSpec
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 
 @Composable
 internal fun UserBatchDownloadSheet(
-    user: User,
-    profile: Profile?,
+    user: AuthorInfo,
     activeBatch: BatchDownloadEntity?,
     onStart: (BatchDownloadSpec) -> Unit,
     onOpenDownloads: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     UserBatchDownloadLayout(
-        user = user.authorInfo(profile),
+        user = user,
         activeBatch = activeBatch != null,
         defaultExcludeR18 = LocalContentFilter.current.hideR18,
         defaultLimit = BatchDownloadSpec.DEFAULT_MAX_PER_CATEGORY,
@@ -26,7 +23,7 @@ internal fun UserBatchDownloadSheet(
             onStart(BatchDownloadSpec(
                 targetUserId = user.id,
                 targetUserName = user.name.orEmpty().ifBlank { user.id.toString() },
-                targetUserAvatarUrl = user.profile_image_urls?.best(),
+                targetUserAvatarUrl = user.avatar,
                 includeIllust = draft.includeIllust,
                 includeManga = draft.includeManga,
                 includeNovel = draft.includeNovel,

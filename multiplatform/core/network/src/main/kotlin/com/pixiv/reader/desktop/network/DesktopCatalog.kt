@@ -6,6 +6,8 @@ import com.pixiv.api.model.Novel
 import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.common.model.UserList
+import com.pixiv.reader.core.common.model.UserListRequest
 import com.pixiv.reader.core.common.model.previewIllusts
 import com.pixiv.reader.core.common.model.squareCover
 import com.pixiv.reader.core.data.SeriesDetailLoader
@@ -21,6 +23,12 @@ import com.pixiv.reader.core.network.feed.homePage
 import com.pixiv.reader.core.network.feed.homeTags
 import com.pixiv.reader.core.network.feed.novelPage
 import com.pixiv.reader.core.network.feed.novelRanking
+import com.pixiv.reader.core.network.feed.userArtwork
+import com.pixiv.reader.core.network.feed.userBooks
+import com.pixiv.reader.core.network.feed.userPeople
+import com.pixiv.reader.core.network.feed.userProfile
+import com.pixiv.reader.core.network.feed.userNovelSeries
+import com.pixiv.reader.core.network.feed.userMangaSeries
 import com.pixiv.reader.core.network.feed.watchPage
 import com.pixiv.reader.core.network.model.toInboxItem
 import com.pixiv.reader.core.network.novel.findNovelMarkerPage
@@ -91,16 +99,19 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
     }
 
     private suspend fun DesktopConnection.remote(q: Query, next: String?): Page<Work> {
-        val restrict = if (q.privateOnly) "private" else "public"
-        val uid = if (q.id != 0L) q.id else this.uid
+        fun userList(list: UserList): UserListRequest {
+            val own = list == UserList.BOOKMARKS || list == UserList.BOOKMARK_NOVELS || list == UserList.FOLLOWING
+            val target = if (q.id == 0L && own) uid else q.id
+            return UserListRequest(list, target, uid, q.privateOnly, q.text)
+        }
         return when (q.feed) {
             Feed.HOME, Feed.MANGA -> api.artworkPage(q.artworkType, next).images()
             Feed.NOVELS -> api.novelPage(NovelChannel.RECOMMEND, next).books()
             Feed.FOLLOWING -> api.homePage(HomeFeed.FOLLOW, next).images()
             Feed.NOVEL_FOLLOWING -> api.novelPage(NovelChannel.FOLLOW, next, includePrivate = q.target.isEmpty()).books()
-            Feed.FOLLOWING_USERS -> (next?.let { api.getNextUsers(it) } ?: api.getFollowingUsers(uid, restrict)).people()
-            Feed.BOOKMARK_USERS -> (next?.let { api.getNextUsers(it) } ?: api.getIllustBookmarkUsers(q.id)).people()
-            Feed.RELATED_USERS -> (next?.let { api.getNextUsers(it) } ?: api.getRelatedUsers(uid)).people()
+            Feed.FOLLOWING_USERS -> api.userPeople(userList(UserList.FOLLOWING), next).people()
+            Feed.BOOKMARK_USERS -> api.userPeople(userList(UserList.BOOKMARK_USERS), next).people()
+            Feed.RELATED_USERS -> api.userPeople(userList(UserList.RELATED), next).people()
             Feed.USER_RANK -> api.creatorRanking(q.rankingQuery(), next).people()
             Feed.AI_RANK, Feed.ERA_RANK, Feed.WALLPAPER_RANK,
             Feed.ILLUST_RANK, Feed.MANGA_RANK -> api.artworkRanking(q.rankingQuery(), next).images()
@@ -108,16 +119,13 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
             Feed.SEARCH -> api.fetchIllustPage(requireNotNull(q.request), next).images()
             Feed.SEARCH_NOVELS -> api.fetchNovelPage(requireNotNull(q.request), next).books()
             Feed.SEARCH_USERS -> api.fetchUserPage(q.text, next).people()
-            Feed.BOOKMARKS -> (next?.let { api.getNextIllusts(it) } ?: api.getUserBookmarkedIllusts(
-                uid, restrict, q.text.ifBlank { null },
-            )).images()
-            Feed.BOOKMARK_NOVELS -> (next?.let { api.getNextNovels(it) } ?: api.getUserBookmarkedNovels(
-                uid, restrict, q.text.ifBlank { null },
-            )).books()
-            Feed.USER_WORKS -> (next?.let { api.getNextIllusts(it) } ?: api.getUserIllusts(
-                uid, q.contentType.ifBlank { "illust" },
-            )).images()
-            Feed.USER_NOVELS -> (next?.let { api.getNextNovels(it) } ?: api.getUserNovels(uid)).books()
+            Feed.BOOKMARKS -> api.userArtwork(userList(UserList.BOOKMARKS), next).images()
+            Feed.BOOKMARK_NOVELS -> api.userBooks(userList(UserList.BOOKMARK_NOVELS), next).books()
+            Feed.USER_WORKS -> {
+                val list = if (q.contentType == "manga") UserList.MANGA else UserList.ILLUSTRATIONS
+                api.userArtwork(userList(list), next).images()
+            }
+            Feed.USER_NOVELS -> api.userBooks(userList(UserList.NOVELS), next).books()
             Feed.RELATED -> (next?.let { api.getNextIllusts(it) } ?: api.getRelatedIllusts(q.id)).images()
             Feed.SERIES -> (next?.let { api.getNextNovelSeriesDetail(it) } ?: api.getNovelSeries(q.id)).let {
                 if (next == null) novelSeries.put(q.id, it.toDetailInfo())
@@ -138,12 +146,12 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
                         pageCount = detail.series_work_count, bookmarked = detail.watchlist_added == true)
                 })
             }
-            Feed.USER_NOVEL_SERIES -> (next?.let { api.getNextNovelSeries(it) } ?: api.getUserNovelSeries(uid)).page {
+            Feed.USER_NOVEL_SERIES -> api.userNovelSeries(userList(UserList.NOVEL_SERIES), next).page {
                 Work(it.id, Kind.SERIES, it.title.orEmpty(), it.user.creator(), caption = it.caption.plainText(),
                     pageCount = it.content_count, novelSeries = true, wordCount = it.total_character_count,
                     concluded = it.is_concluded, bookmarked = it.watchlist_added)
             }
-            Feed.USER_MANGA_SERIES -> (next?.let { api.getNextMangaSeries(it) } ?: api.getUserIllustSeries(uid)).page {
+            Feed.USER_MANGA_SERIES -> api.userMangaSeries(userList(UserList.MANGA_SERIES), next).page {
                 Work(it.id, Kind.SERIES, it.title.orEmpty(), it.user.creator(), it.cover_image_urls?.best(),
                     caption = it.caption.plainText(), pageCount = it.series_work_count, date = it.create_date.orEmpty())
             }
@@ -176,7 +184,7 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
         when {
             work.isNovel -> requireNotNull(api.getNovel(work.id).novel).let { it.work().copy(captionHtml = it.caption) }
             work.isImage -> requireNotNull(api.getIllust(work.id).illust).let { it.work().copy(captionHtml = it.caption) }
-            work.kind == Kind.USER -> api.getUserDetail(work.id).let { detail ->
+            work.kind == Kind.USER -> api.userProfile(work.id).let { detail ->
                 val user = requireNotNull(detail.user)
                 user.work().copy(authorInfo = user.authorInfo(detail.profile))
             }

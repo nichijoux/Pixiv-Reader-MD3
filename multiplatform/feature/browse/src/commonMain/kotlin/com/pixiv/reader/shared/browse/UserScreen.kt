@@ -26,14 +26,14 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
     val app = LocalApp.current
     val session by app.accounts.state.collectAsState()
     val prefs by app.library.preferences.collectAsState()
-    val user = work.authorInfo
     val id = work.id
+    val user = work.authorInfo?.takeIf { it.id == id && !failed && !work.muted }
     val self = id == session.active?.uid
     val localBlocked = id in prefs.blockedUsers
     val title = user?.name ?: stringResource(Res.string.user_title_default)
     val state = remember(id) { BrowseState(Query(Feed.USER_WORKS, id = id)) }
     val history = remember(id) { mutableStateListOf<Work>() }
-    val selected = history.lastOrNull()
+    val selected = history.lastOrNull()?.takeIf { user != null }
     val dismiss = { history.clear() }
     val pop: () -> Unit = { if (history.isNotEmpty()) history.removeAt(history.lastIndex) }
     val push: (Work) -> Unit = { if (it.key != history.lastOrNull()?.key) history.add(it) }
@@ -43,7 +43,12 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
     var available by remember(id, session.webVersion, session.connectionVersion) { mutableStateOf(false) }
     val remoteBlock = blocks[id]?.isOn.takeIf { available }
     val blocking = blocks[id]?.inFlight == true
-    LaunchedEffect(id, self, app.catalog, session.webVersion, session.connectionVersion) {
+    LaunchedEffect(id, self, user != null, app.catalog, session.webVersion, session.connectionVersion) {
+        if (user == null) {
+            available = false
+            dismiss()
+            return@LaunchedEffect
+        }
         if (!self) available = try {
             app.remoteBlocks.load(id) { app.catalog.isUserBlocked(id) } != null
         } catch (e: CancellationException) {
@@ -61,7 +66,7 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
     }
     val pager = rememberPagerState(pageCount = { UserSection.entries.size })
     val scope = rememberCoroutineScope()
-    val confirmedZeroWorks = user?.counts?.let { it.illustrations == 0 && it.manga == 0 && it.novels == 0 } == true
+    val confirmedZeroWorks = user?.hasNoWorks == true
     val openBatch = { showBatch = true }
     val openBookmarks = { app.navigate(Destination.Listing(Query(Feed.BOOKMARKS, id = id))) }
     val openFollowing = { app.navigate(Destination.Listing(Query(Feed.FOLLOWING_USERS, id = id))) }
@@ -104,7 +109,7 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
                         else -> UserSectionLayout(
                             pagerState = pager,
                             actions = actions,
-                            onSelect = { state.choose(it.query(id)) },
+                            onSelect = { tab, manga -> state.choose(tab.query(id, manga)) },
                             profile = {
                                 UserProfileRow(
                                     user = user, isSelf = self, isFollowed = work.creator.followed,
@@ -124,8 +129,8 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
                                     onOpenUserFollowing = openFollowing,
                                 )
                             },
-                        ) { section ->
-                            UserWorks(state, section, id, selected) { item ->
+                        ) { section, manga, active ->
+                            UserWorks(state, section, id, manga, active, selected) { item ->
                                 when {
                                     item.kind == Kind.USER -> app.navigate(Destination.Detail(item))
                                     item.kind == Kind.SERIES && !item.novelSeries ->
@@ -179,7 +184,7 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
     }
 }
 
-private fun UserSection.query(id: Long, manga: Boolean = false) = when (this) {
+private fun UserSection.query(id: Long, manga: Boolean) = when (this) {
     UserSection.ILLUST -> Query(Feed.USER_WORKS, id = id, contentType = "illust")
     UserSection.MANGA -> Query(Feed.USER_WORKS, id = id, contentType = "manga")
     UserSection.NOVEL -> Query(Feed.USER_NOVELS, id = id)
@@ -188,8 +193,9 @@ private fun UserSection.query(id: Long, manga: Boolean = false) = when (this) {
 }
 
 @Composable
-private fun UserWorks(state: BrowseState, tab: UserSection, id: Long, selected: Work?, open: (Work) -> Unit) {
-    var manga by rememberSaveable(id) { mutableStateOf(false) }
+private fun UserWorks(
+    state: BrowseState, tab: UserSection, id: Long, manga: Boolean, active: Boolean, selected: Work?, open: (Work) -> Unit,
+) {
     val query = tab.query(id, manga)
     val empty = when (tab) {
         UserSection.ILLUST, UserSection.MANGA -> Res.string.user_empty_illust
@@ -197,8 +203,7 @@ private fun UserWorks(state: BrowseState, tab: UserSection, id: Long, selected: 
         UserSection.SERIES -> if (manga) Res.string.user_empty_manga_series else Res.string.user_empty_series
         UserSection.RELATED -> Res.string.user_empty_related
     }
-    Column(Modifier.fillMaxSize()) {
-        if (tab == UserSection.SERIES) UserSeriesChooser(manga) { manga = it }
-        key(query) { FeedList(query, state.results(query), selected, open, Modifier.weight(1f), empty = empty) }
+    key(query) {
+        FeedList(query, state.results(query), selected, open, Modifier.fillMaxSize(), empty = empty, currentPage = active)
     }
 }

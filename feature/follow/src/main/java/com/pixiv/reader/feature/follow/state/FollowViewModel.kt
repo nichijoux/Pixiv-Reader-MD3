@@ -8,6 +8,8 @@ import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.NovelChannel
+import com.pixiv.reader.core.common.model.UserList
+import com.pixiv.reader.core.common.model.UserListRequest
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.ui.state.PagedState
@@ -92,7 +94,8 @@ class FollowViewModel @Inject constructor(
         val restrict = _followRestrict.value
         viewModelScope.launch {
             if (restrict == _followRestrict.value) {
-                usersPaged.loadInitial({ authors.following(restrict) }, authors::nextUsers)
+                val request = UserListRequest(UserList.FOLLOWING, loggedInUid, loggedInUid, restrict == "private")
+                usersPaged.loadInitial({ authors.people(request, null) }, { authors.people(request, it) })
             }
         }
     }
@@ -102,10 +105,11 @@ class FollowViewModel @Inject constructor(
             Illust::id, { it.id > 0 && (uid == null || it.user?.id == uid) && rules.accepts(it) },
         ) { cursor ->
             val page = when {
+                uid != null -> authors.artwork(
+                    UserListRequest(if (manga) UserList.MANGA else UserList.ILLUSTRATIONS, uid, loggedInUid), cursor,
+                )
                 cursor != null -> feeds.nextIllusts(cursor)
-                uid == null -> feeds.home(HomeFeed.FOLLOW)
-                manga -> authors.manga(uid)
-                else -> authors.illustrations(uid)
+                else -> feeds.home(HomeFeed.FOLLOW)
             }
             page.items.orEmpty().filterNotNull() to page.nextPageUrl
         }
@@ -113,9 +117,9 @@ class FollowViewModel @Inject constructor(
             Novel::id, { it.id > 0 && (uid == null || it.user?.id == uid) && rules.accepts(it) },
         ) { cursor ->
             val page = when {
+                uid != null -> authors.books(UserListRequest(UserList.NOVELS, uid, loggedInUid), cursor)
                 cursor != null -> feeds.nextNovels(cursor)
-                uid == null -> feeds.novels(NovelChannel.FOLLOW, includePrivate = true)
-                else -> authors.novels(uid)
+                else -> feeds.novels(NovelChannel.FOLLOW, includePrivate = true)
             }
             page.items.orEmpty().filterNotNull() to page.nextPageUrl
         }

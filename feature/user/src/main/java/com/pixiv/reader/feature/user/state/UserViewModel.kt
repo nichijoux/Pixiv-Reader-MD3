@@ -6,21 +6,25 @@ import kotlinx.coroutines.flow.flowOf
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.PixivConstants
+import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.MangaSeriesItem
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.NovelSeriesItem
-import com.pixiv.api.model.Profile
-import com.pixiv.api.model.User
 import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.common.model.UserList
+import com.pixiv.reader.core.common.model.UserListRequest
 import com.pixiv.reader.core.data.CsrfUnavailableException
 import com.pixiv.reader.core.data.DownloadRepository
-import com.pixiv.reader.core.data.FeedRepository
+import com.pixiv.reader.core.data.accepts
+import com.pixiv.reader.core.data.authorInfo
 import com.pixiv.reader.core.data.SeriesRepository
 import com.pixiv.reader.core.data.UserRepository
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
@@ -35,6 +39,8 @@ import com.pixiv.reader.feature.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -48,7 +54,6 @@ import kotlinx.coroutines.launch
 class UserViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val authors: UserRepository,
-    private val feeds: FeedRepository,
     private val series: SeriesRepository,
     records: DownloadRepository,
     private val batchDownloadLauncher: BatchDownloadLauncher,
@@ -69,11 +74,9 @@ class UserViewModel @Inject constructor(
     val activeBatch: StateFlow<BatchDownloadEntity?> =
         records.activeBatch(userId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    private val _user = MutableStateFlow<User?>(null)
-    val user: StateFlow<User?> = _user.asStateFlow()
-
-    private val _profile = MutableStateFlow<Profile?>(null)
-    val profile: StateFlow<Profile?> = _profile.asStateFlow()
+    private val _user = MutableStateFlow<AuthorInfo?>(null)
+    val user = _user.asStateFlow()
+    private var profileJob: Job? = null
 
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -84,17 +87,17 @@ class UserViewModel @Inject constructor(
     private val _followState = MutableStateFlow(ToggleUiState.OFF)
     val followState: StateFlow<ToggleUiState> = _followState.asStateFlow()
 
-    private val _section = MutableStateFlow(UserSection.ILLUST)
-    val section: StateFlow<UserSection> = _section.asStateFlow()
+    private var active: UserList? = null
+    private var rules: FeedFilter? = null
 
     private val _blockState = MutableStateFlow(ToggleUiState.OFF)
     val blockState: StateFlow<ToggleUiState> = _blockState.asStateFlow()
     private val _canToggleBlock = MutableStateFlow(false)
     val canToggleBlock: StateFlow<Boolean> = _canToggleBlock.asStateFlow()
 
-    val illustPaged = PagedState<Illust>(keySelector = { it.id })
-    val mangaPaged = PagedState<Illust>(keySelector = { it.id })
-    val novelPaged = PagedState<Novel>(keySelector = { it.id })
+    val illustPaged = PagedState<Illust>(accepts = { rules?.accepts(it) == true }, keySelector = { it.id })
+    val mangaPaged = PagedState<Illust>(accepts = { rules?.accepts(it) == true }, keySelector = { it.id })
+    val novelPaged = PagedState<Novel>(accepts = { rules?.accepts(it) == true }, keySelector = { it.id })
     val seriesPaged = PagedState<NovelSeriesItem>(keySelector = { it.id })
 
     val mangaSeriesPaged = PagedState<MangaSeriesItem>(keySelector = { it.id })
@@ -107,30 +110,41 @@ class UserViewModel @Inject constructor(
     init {
         observeToggle(flowOf(userId), favoriteActions.followStates, _followState)
         observeToggle(flowOf(userId), favoriteActions.remoteBlocks.states, _blockState)
+        viewModelScope.launch {
+            userPreferences.feedFilter.map { it.withoutNovelLanguage() }.distinctUntilChanged().collect {
+                rules = it
+                illustPaged.reset()
+                mangaPaged.reset()
+                novelPaged.reset()
+                active?.let { tab -> loadSection(tab) }
+            }
+        }
         load()
     }
 
     fun load() {
-        viewModelScope.launch {
+        if (profileJob?.isActive == true) return
+        profileJob = viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
             val connected = favoriteActions.connectionCheck()
-            runCatching { authors.detail(userId) }
-                .onSuccess { resp ->
-                    if (!connected()) return@onSuccess
-                    _user.value = resp.user
-                    _profile.value = resp.profile
-                    val followed = resp.user?.is_followed == true
-                    _followState.value = favoriteActions.setUserFollowState(userId, followed)
-                    resp.user?.let { user -> viewModelScope.launch { runCatching { authors.recordVisit(user) } } }
-                    loadSection(_section.value)
-                    loadBlockState()
-                }
-                .onFailure {
-                    if (it is CancellationException) throw it
-                    _error.value = UiMessage(R.string.user_load_failed, listOf(it.message ?: ""))
-                }
-            _isLoading.value = false
+            try {
+                val response = authors.detail(userId)
+                ensureActive()
+                if (!connected()) return@launch
+                val author = response.user
+                _user.value = author?.authorInfo(response.profile)
+                if (author == null) return@launch
+                _followState.value = favoriteActions.setUserFollowState(userId, author.is_followed == true)
+                viewModelScope.launch { if (connected()) runCatching { authors.recordVisit(author) } }
+                loadBlockState()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (connected()) _error.value = UiMessage(R.string.user_load_failed, listOf(e.message.orEmpty()))
+            } finally {
+                _isLoading.value = false
+            }
         }
     }
 
@@ -152,107 +166,54 @@ class UserViewModel @Inject constructor(
         }
     }
 
-    fun selectSection(section: UserSection) {
-        if (_section.value == section) return
-        _section.value = section
-        if (!hasLoaded(section)) loadSection(section)
+    fun selectSection(section: UserSection, manga: Boolean) {
+        val list = when (section) {
+            UserSection.ILLUST -> UserList.ILLUSTRATIONS
+            UserSection.MANGA -> UserList.MANGA
+            UserSection.NOVEL -> UserList.NOVELS
+            UserSection.SERIES -> if (manga) UserList.MANGA_SERIES else UserList.NOVEL_SERIES
+            UserSection.RELATED -> UserList.RELATED
+        }
+        active = list
+        loadSection(list)
     }
 
-    private fun hasLoaded(section: UserSection): Boolean = when (section) {
-        UserSection.ILLUST -> illustPaged.items.value.isNotEmpty() || illustPaged.isLoading.value
-        UserSection.MANGA -> mangaPaged.items.value.isNotEmpty() || mangaPaged.isLoading.value
-        UserSection.NOVEL -> novelPaged.items.value.isNotEmpty() || novelPaged.isLoading.value
-        UserSection.SERIES -> seriesPaged.items.value.isNotEmpty() || seriesPaged.isLoading.value
-        UserSection.RELATED -> relatedUsersPaged.items.value.isNotEmpty() || relatedUsersPaged.isLoading.value
+    fun retrySection() {
+        active?.let { loadSection(it) }
     }
 
-    private fun loadSection(section: UserSection) {
+    fun loadMore() {
+        active?.let { loadSection(it, more = true) }
+    }
+
+    private fun loadSection(list: UserList, more: Boolean = false) {
+        if (rules == null || _user.value?.id != userId) return
+        val request = UserListRequest(list, userId, authors.accountId)
         viewModelScope.launch {
-            when (section) {
-                UserSection.ILLUST -> illustPaged.loadInitial(
-                    fetch = { authors.illustrations(userId) },
-                    fetchNext = feeds::nextIllusts,
-                )
-                UserSection.MANGA -> mangaPaged.loadInitial(
-                    fetch = { authors.manga(userId) },
-                    fetchNext = feeds::nextIllusts,
-                )
-                UserSection.NOVEL -> novelPaged.loadInitial(
-                    fetch = { authors.novels(userId) },
-                    fetchNext = feeds::nextNovels,
-                )
-                UserSection.SERIES -> {
-                    seriesPaged.loadInitial(
-                        fetch = { authors.novelSeries(userId) },
-                        fetchNext = authors::nextNovelSeries,
-                    )
-                    loadSeriesInfos(seriesPaged.items.value.map { it.id })
-                    // 漫画系列随系列分区首载一起拉取（漫画段切换零等待）
-                    loadMangaSeries()
-                }
-                UserSection.RELATED -> relatedUsersPaged.loadInitial(
-                    fetch = { authors.related(userId) },
-                    fetchNext = authors::nextUsers,
-                )
+            suspend fun <T> page(
+                state: PagedState<T>,
+                fetch: suspend (UserListRequest, String?) -> Pageable<T>,
+            ) {
+                if (more) state.loadMore()
+                else if (state.needsInitialLoad()) state.loadInitial({ fetch(request, null) }, { fetch(request, it) })
             }
-        }
-    }
-
-    private fun loadMangaSeries() {
-        if (mangaSeriesPaged.items.value.isNotEmpty() || mangaSeriesPaged.isLoading.value) return
-        viewModelScope.launch {
-            mangaSeriesPaged.loadInitial(
-                fetch = { authors.mangaSeries(userId) },
-                fetchNext = authors::nextMangaSeries,
-            )
-        }
-    }
-
-    fun retryMangaSeries() {
-        viewModelScope.launch {
-            mangaSeriesPaged.reset()
-            mangaSeriesPaged.loadInitial(
-                fetch = { authors.mangaSeries(userId) },
-                fetchNext = authors::nextMangaSeries,
-            )
-        }
-    }
-
-    fun loadMoreMangaSeries() {
-        viewModelScope.launch { mangaSeriesPaged.loadMore() }
-    }
-
-    fun retryRelatedUsers() {
-        viewModelScope.launch {
-            relatedUsersPaged.reset()
-            relatedUsersPaged.loadInitial(
-                fetch = { authors.related(userId) },
-                fetchNext = authors::nextUsers,
-            )
+            when (list) {
+                UserList.ILLUSTRATIONS -> page(illustPaged, authors::artwork)
+                UserList.MANGA -> page(mangaPaged, authors::artwork)
+                UserList.NOVELS -> page(novelPaged, authors::books)
+                UserList.NOVEL_SERIES -> {
+                    page(seriesPaged, authors::novelSeries)
+                    series.loadNovelInfos(seriesPaged.items.value.map { it.id }, _seriesInfos)
+                }
+                UserList.MANGA_SERIES -> page(mangaSeriesPaged, authors::mangaSeries)
+                UserList.RELATED -> page(relatedUsersPaged, authors::people)
+                else -> error("Not a profile section")
+            }
         }
     }
 
     fun toggleFollowRelatedUser(targetUserId: Long, nowFollowed: Boolean) =
         favoriteActions.toggleFollowUserSilent(viewModelScope, targetUserId, nowFollowed)
-
-    fun loadMore() {
-        viewModelScope.launch {
-            when (_section.value) {
-                UserSection.ILLUST -> illustPaged.loadMore()
-                UserSection.MANGA -> mangaPaged.loadMore()
-                UserSection.NOVEL -> novelPaged.loadMore()
-                UserSection.SERIES -> {
-                    seriesPaged.loadMore()
-                    loadSeriesInfos(seriesPaged.items.value.map { it.id })
-                }
-                UserSection.RELATED -> relatedUsersPaged.loadMore()
-            }
-        }
-    }
-
-    private fun loadSeriesInfos(seriesIds: List<Long>) {
-        viewModelScope.launch { series.loadNovelInfos(seriesIds, _seriesInfos) }
-    }
 
     /**
      * [ToggleUiState] 进行中保留旧文案、禁用防连点，失败回滚；私密关注成功时单独提示，让用户确认生效路径。

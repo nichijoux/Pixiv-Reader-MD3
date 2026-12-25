@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
+import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
 import com.pixiv.reader.core.detail.state.IllustViewModel
@@ -67,7 +68,6 @@ fun UserRoute(
     viewModel: UserViewModel = hiltViewModel(),
 ) {
     val user by viewModel.user.collectAsStateWithLifecycle()
-    val profile by viewModel.profile.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val followState by viewModel.followState.collectAsStateWithLifecycle()
@@ -78,7 +78,6 @@ fun UserRoute(
     val canToggleBlock by viewModel.canToggleBlock.collectAsStateWithLifecycle()
     val isBlocking = blockState.inFlight || !canToggleBlock
     val isLocalBlocked by viewModel.isLocalBlocked.collectAsStateWithLifecycle()
-    val section by viewModel.section.collectAsStateWithLifecycle()
     val seriesInfos by viewModel.seriesInfos.collectAsStateWithLifecycle()
     val activeBatch by viewModel.activeBatch.collectAsStateWithLifecycle()
     var showBatchSheet by rememberSaveable { mutableStateOf(false) }
@@ -124,7 +123,6 @@ fun UserRoute(
     val sections = UserSection.entries
     // Pager 状态外提：统计格点击直接滚分区，SegmentedPager 复用同一状态
     val pagerState = rememberPagerState(
-        initialPage = sections.indexOf(section).coerceAtLeast(0),
         pageCount = { sections.size },
     )
     val scope = rememberCoroutineScope()
@@ -132,9 +130,7 @@ fun UserRoute(
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
-    val confirmedZeroWorks = profile?.let { p ->
-        p.total_illusts == 0 && p.total_manga == 0 && p.total_novels == 0
-    } == true
+    val confirmedZeroWorks = user?.hasNoWorks == true
     val openBatch = { showBatchSheet = true }
     val actions = userDetailActions(
         detailOpen = selectedPaneId != null,
@@ -177,7 +173,7 @@ fun UserRoute(
                         actions = actions,
                         onSelect = viewModel::selectSection,
                         profile = {
-                            UserHeaderProfileRow(
+                            UserProfileRow(
                                 user = detail,
                                 isSelf = viewModel.isSelf,
                                 isFollowed = isFollowed,
@@ -193,9 +189,9 @@ fun UserRoute(
                             )
                         },
                         details = {
-                            UserHeaderDetails(
+                            UserProfileDetails(
                                 user = detail,
-                                profile = profile,
+                                formatCount = { formatCount(it) },
                                 onScrollToSection = { sec ->
                                     scope.launch { pagerState.animateScrollToPage(sections.indexOf(sec)) }
                                 },
@@ -203,7 +199,8 @@ fun UserRoute(
                                 onOpenUserFollowing = onOpenUserFollowing,
                             )
                         },
-                    ) { tab ->
+                    ) { tab, manga, active ->
+                        val more = { if (active) viewModel.loadMore() }
                         when (tab) {
                             UserSection.ILLUST, UserSection.MANGA -> SectionIllust(
                                 paged = if (tab == UserSection.ILLUST) viewModel.illustPaged else viewModel.mangaPaged,
@@ -216,8 +213,8 @@ fun UserRoute(
                                 },
                                 onOpenUser = onOpenUser,
                                 onToggleFavorite = viewModel::toggleIllustFavorite,
-                                onRetry = viewModel::load,
-                                onLoadMore = viewModel::loadMore,
+                                onRetry = viewModel::retrySection,
+                                onLoadMore = more,
                             )
                             UserSection.NOVEL -> SectionNovel(
                                 paged = viewModel.novelPaged,
@@ -236,8 +233,8 @@ fun UserRoute(
                                 },
                                 onToggleFavorite = { id, fav -> viewModel.toggleNovelFavorite(id, fav) },
                                 onTagClick = onNovelSearchTag ?: onSearchTag,
-                                onRetry = viewModel::load,
-                                onLoadMore = viewModel::loadMore,
+                                onRetry = viewModel::retrySection,
+                                onLoadMore = more,
                             )
                             UserSection.SERIES -> SectionSeries(
                                 paged = viewModel.seriesPaged,
@@ -250,17 +247,16 @@ fun UserRoute(
                                     } else onOpenSeries(id)
                                 },
                                 onOpenMangaSeries = onOpenMangaSeries,
-                                onRetry = viewModel::load,
-                                onLoadMore = viewModel::loadMore,
-                                onRetryManga = viewModel::retryMangaSeries,
-                                onLoadMoreManga = viewModel::loadMoreMangaSeries,
+                                onRetry = viewModel::retrySection,
+                                onLoadMore = more,
+                                mangaTab = manga,
                             )
                             UserSection.RELATED -> SectionRelatedUsers(
                                 paged = viewModel.relatedUsersPaged,
                                 onOpenUser = onOpenUser,
                                 onToggleFollow = viewModel::toggleFollowRelatedUser,
-                                onRetry = viewModel::retryRelatedUsers,
-                                onLoadMore = viewModel::loadMore,
+                                onRetry = viewModel::retrySection,
+                                onLoadMore = more,
                             )
                         }
                     }
@@ -336,7 +332,6 @@ fun UserRoute(
         user?.let { currentUser ->
             UserBatchDownloadSheet(
                 user = currentUser,
-                profile = profile,
                 activeBatch = activeBatch,
                 onStart = { spec ->
                     showBatchSheet = false

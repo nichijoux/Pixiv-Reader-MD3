@@ -5,6 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
+import com.pixiv.reader.core.common.model.UserList
+import com.pixiv.reader.core.common.model.UserListRequest
+import com.pixiv.reader.core.network.feed.userArtwork
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,22 +21,23 @@ import kotlinx.coroutines.launch
 abstract class UserRestrictedPagedViewModel<T>(
     savedStateHandle: SavedStateHandle,
     protected val pixivRepository: PixivRepository,
+    private val list: UserList,
     keySelector: (T) -> Any?,
 ) : ViewModel() {
 
-    protected val userId: Long = savedStateHandle.get<Long>("userId") ?: 0L
-    val isSelf: Boolean = userId > 0L && userId == pixivRepository.pixivApi.session.loggedInUid
+    private val userId: Long = savedStateHandle.get<Long>("userId") ?: 0L
+    private val viewer = pixivRepository.pixivApi.session.loggedInUid
+    val isSelf: Boolean = UserListRequest(list, userId, viewer).canSelectVisibility
 
     private val _restrict = MutableStateFlow("public")
     val restrict: StateFlow<String> = _restrict.asStateFlow()
 
     val paged = PagedState(keySelector = keySelector)
 
-    protected abstract suspend fun fetchPage(restrict: String): Pageable<T>
-    protected abstract suspend fun fetchNextPage(nextUrl: String): Pageable<T>
+    protected abstract suspend fun fetchPage(request: UserListRequest, cursor: String?): Pageable<T>
 
     fun selectRestrict(restrict: String) {
-        if (!isSelf || _restrict.value == restrict) return
+        if (!isSelf || _restrict.value == restrict || (restrict != "private" && restrict != "public")) return
         _restrict.value = restrict
         paged.reset()
         load()
@@ -42,10 +46,9 @@ abstract class UserRestrictedPagedViewModel<T>(
     fun load() {
         val restrict = _restrict.value
         viewModelScope.launch {
-            paged.loadInitial(
-                fetch = { fetchPage(restrict) },
-                fetchNext = ::fetchNextPage,
-            )
+            if (_restrict.value != restrict || !paged.needsInitialLoad()) return@launch
+            val request = UserListRequest(list, userId, viewer, restrict == "private")
+            paged.loadInitial({ fetchPage(request, null) }, { fetchPage(request, it) })
         }
     }
 
@@ -58,12 +61,12 @@ abstract class UserRestrictedPagedViewModel<T>(
 class UserBookmarksViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     pixivRepository: PixivRepository,
-) : UserRestrictedPagedViewModel<Illust>(savedStateHandle, pixivRepository, keySelector = { it.id }) {
+) : UserRestrictedPagedViewModel<Illust>(savedStateHandle, pixivRepository, UserList.BOOKMARKS, keySelector = { it.id }) {
 
     init {
         load()
     }
 
-    override suspend fun fetchPage(restrict: String) = pixivRepository.api.getUserBookmarkedIllusts(userId, restrict)
-    override suspend fun fetchNextPage(nextUrl: String) = pixivRepository.api.getNextIllusts(nextUrl)
+    override suspend fun fetchPage(request: UserListRequest, cursor: String?) =
+        pixivRepository.api.userArtwork(request, cursor)
 }

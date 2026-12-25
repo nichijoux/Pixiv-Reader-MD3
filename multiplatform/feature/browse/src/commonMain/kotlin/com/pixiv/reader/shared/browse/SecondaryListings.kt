@@ -12,6 +12,8 @@ import com.pixiv.reader.core.ui.component.list.CreatorColumn
 import com.pixiv.reader.core.ui.component.list.PagedFeedLayout
 import com.pixiv.reader.core.ui.component.list.PagedUiState
 import com.pixiv.reader.core.common.model.ArticlePreview
+import com.pixiv.reader.core.common.model.UserList
+import com.pixiv.reader.core.common.model.UserListRequest
 import com.pixiv.reader.feature.discover.ui.PixivisionLayout
 import com.pixiv.reader.feature.user.ui.UserRestrictedLayout
 import com.pixiv.reader.shared.*
@@ -51,12 +53,14 @@ internal fun UserListing(state: BrowseState) {
         return
     }
     val works = q.feed == Feed.BOOKMARKS
+    val list = if (works) UserList.BOOKMARKS else UserList.FOLLOWING
+    val request = UserListRequest(list, q.id, session.active?.uid ?: 0L, q.privateOnly)
     UserRestrictedLayout(
         titleRes = if (works) Res.string.user_bookmarks_title else Res.string.user_following_title,
         onBack = app.back,
-        isSelf = q.id == session.active?.uid,
-        restrict = if (q.privateOnly) "private" else "public",
-        onSelect = { state.choose(q.copy(privateOnly = it == "private")) },
+        isSelf = request.canSelectVisibility,
+        restrict = request.restrict,
+        onSelect = { if (request.canSelectVisibility) state.choose(q.copy(privateOnly = it == "private")) },
     ) {
         if (works) {
             FeedList(q, state.results(q), null, { app.navigate(Destination.Detail(it)) },

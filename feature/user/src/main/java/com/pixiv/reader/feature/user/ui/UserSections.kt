@@ -1,17 +1,11 @@
 package com.pixiv.reader.feature.user.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.pixiv.api.model.Illust
@@ -111,63 +105,58 @@ internal fun SectionSeries(
     onOpenMangaSeries: (Long) -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
-    onRetryManga: () -> Unit,
-    onLoadMoreManga: () -> Unit,
+    mangaTab: Boolean,
 ) {
-    var mangaTab by rememberSaveable { mutableStateOf(false) }
     val motionScheme = MaterialTheme.motionScheme
-    Column(modifier = Modifier.fillMaxSize()) {
-        UserSeriesChooser(mangaTab) { mangaTab = it }
-        if (!mangaTab) {
-            PagedUserColumn(
-                paged = paged.collectAsPagedUiState(),
-                emptyTextRes = Res.string.user_empty_series,
-                onRetry = onRetry,
-                onLoadMore = onLoadMore,
-                itemKey = { _, series -> series.id },
-            ) { series ->
-                val info = infos[series.id]
-                SeriesCard(
-                    data = SeriesCardData(
-                        title = series.title.orEmpty(),
-                        caption = series.caption,
-                        coverUrl = info?.coverUrl,
-                        partsCount = series.content_count,
-                        totalChars = series.total_character_count,
-                        isConcluded = series.is_concluded,
-                        // 与追更页一致：作者行显示最近更新时间，不显示已追更徽章
-                        updatedAt = info?.updatedAt?.take(10),
-                        authorName = series.user?.name,
-                        authorAvatarUrl = series.user?.profile_image_urls?.best(),
-                    ),
-                    onClick = { onOpenSeries(series.id) },
-                    modifier = animateFeedItem(Modifier, motionScheme),
-                )
-            }
-        } else {
-            PagedUserColumn(
-                paged = mangaPaged.collectAsPagedUiState(),
-                emptyTextRes = Res.string.user_empty_manga_series,
-                onRetry = onRetryManga,
-                onLoadMore = onLoadMoreManga,
-                itemKey = { _, series -> series.id },
-                // 独立 key 与小说系列列表的 footer 区分（历史行为）
-                loadMoreKey = "load_more_manga",
-            ) { series ->
-                SeriesCard(
-                    data = SeriesCardData(
-                        title = series.title.orEmpty(),
-                        caption = series.caption,
-                        coverUrl = series.cover_image_urls?.medium
-                            ?: series.cover_image_urls?.square_medium,
-                        partsCount = series.series_work_count,
-                        authorName = series.user?.name,
-                        authorAvatarUrl = series.user?.profile_image_urls?.best(),
-                    ),
-                    onClick = { onOpenMangaSeries(series.id) },
-                    modifier = animateFeedItem(Modifier, motionScheme),
-                )
-            }
+    if (!mangaTab) {
+        PagedUserColumn(
+            paged = paged.collectAsPagedUiState(),
+            emptyTextRes = Res.string.user_empty_series,
+            onRetry = onRetry,
+            onLoadMore = onLoadMore,
+            itemKey = { _, series -> series.id },
+        ) { series ->
+            val info = infos[series.id]
+            SeriesCard(
+                data = SeriesCardData(
+                    title = series.title.orEmpty(),
+                    caption = series.caption,
+                    coverUrl = info?.coverUrl,
+                    partsCount = series.content_count,
+                    totalChars = series.total_character_count,
+                    isConcluded = series.is_concluded,
+                    // 与追更页一致：作者行显示最近更新时间，不显示已追更徽章
+                    updatedAt = info?.updatedAt?.take(10),
+                    authorName = series.user?.name,
+                    authorAvatarUrl = series.user?.profile_image_urls?.best(),
+                ),
+                onClick = { onOpenSeries(series.id) },
+                modifier = animateFeedItem(Modifier, motionScheme),
+            )
+        }
+    } else {
+        PagedUserColumn(
+            paged = mangaPaged.collectAsPagedUiState(),
+            emptyTextRes = Res.string.user_empty_manga_series,
+            onRetry = onRetry,
+            onLoadMore = onLoadMore,
+            itemKey = { _, series -> series.id },
+            // 独立 key 与小说系列列表的 footer 区分（历史行为）
+            loadMoreKey = "load_more_manga",
+        ) { series ->
+            SeriesCard(
+                data = SeriesCardData(
+                    title = series.title.orEmpty(),
+                    caption = series.caption,
+                    coverUrl = series.cover_image_urls?.medium
+                        ?: series.cover_image_urls?.square_medium,
+                    partsCount = series.series_work_count,
+                    authorName = series.user?.name,
+                    authorAvatarUrl = series.user?.profile_image_urls?.best(),
+                ),
+                onClick = { onOpenMangaSeries(series.id) },
+                modifier = animateFeedItem(Modifier, motionScheme),
+            )
         }
     }
 }

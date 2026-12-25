@@ -6,6 +6,8 @@ import com.pixiv.reader.core.common.config.MangaContentType
 import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.model.RankingBoard
+import com.pixiv.reader.core.common.model.UserList
+import com.pixiv.reader.core.common.model.UserListRequest
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -33,6 +35,77 @@ class ChannelApiTest {
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body(replies.removeFirst().toResponseBody("application/json".toMediaType())).build()
         }.build()).build().create(AppApi::class.java)
+
+    @Test fun personalListsBindVisibilityToTheViewerTargetAndKind() = runBlocking {
+        val own = UserListRequest(UserList.BOOKMARKS, 8, 8, true, "星 空")
+        val other = UserListRequest(UserList.BOOKMARKS, 7, 8, true)
+        val followers = UserListRequest(UserList.FOLLOWING, 7, 8, true)
+        val readers = UserListRequest(UserList.BOOKMARK_USERS, 8, 8, true)
+        assertTrue(own.canSelectVisibility)
+        assertFalse(other.canSelectVisibility)
+        assertFalse(followers.canSelectVisibility)
+        assertFalse(readers.canSelectVisibility)
+        replies += """{"illusts":[{"id":3,"user":{"id":90}}]}"""
+        replies += """{"illusts":[]}"""
+        replies += """{"user_previews":[{"user":{"id":90}},null,{"is_muted":true,"user":{"id":91}}]}"""
+        replies += """{"user_previews":[]}"""
+        replies += """{"novels":[]}"""
+        assertEquals(3L, api.userArtwork(own).items.single().id)
+        assertTrue(api.userArtwork(other).items.isEmpty())
+        assertEquals(90L, api.userPeople(followers).items.single().user?.id)
+        assertTrue(api.userPeople(readers).items.isEmpty())
+        api.userBooks(UserListRequest(UserList.BOOKMARK_NOVELS, 8, 8, true))
+        assertEquals(listOf("private", "public", "public", null, "private"), requests.map { it.queryParameter("restrict") })
+        assertEquals("星 空", requests[0].queryParameter("tag"))
+        assertEquals("7", requests[1].queryParameter("user_id"))
+        assertEquals("7", requests[2].queryParameter("user_id"))
+        assertEquals("8", requests[3].queryParameter("illust_id"))
+        assertTrue(runCatching { api.userArtwork(readers) }.isFailure)
+        assertTrue(runCatching { api.userPeople(UserListRequest(UserList.FOLLOWING, 0, 8)) }.isFailure)
+        assertEquals(5, requests.size)
+    }
+
+    @Test fun switchedAccountAndOtherKindsCannotUseThePreviousCursor() = runBlocking {
+        val own = UserListRequest(UserList.FOLLOWING, 8, 8, true)
+        val cursor = "https://app-api.pixiv.net/v1/user/following?user_id=8&restrict=private&offset=20"
+        replies += """{"user_previews":[],"next_url":"$cursor"}"""
+        replies += """{"user_previews":[{"user":{"id":23}}]}"""
+        val next = api.userPeople(own).nextPageUrl
+        assertEquals(23L, api.userPeople(own, next).items.single().user?.id)
+        assertEquals(cursor, requests.last().toString())
+        for (request in listOf(UserListRequest(UserList.FOLLOWING, 8, 9, true),
+            UserListRequest(UserList.FOLLOWING, 8, 8), UserListRequest(UserList.FOLLOWING, 7, 7, true),
+            UserListRequest(UserList.RELATED, 8, 8), UserListRequest(UserList.BOOKMARK_USERS, 8, 8))) {
+            assertTrue(runCatching { api.userPeople(request, next) }.isFailure)
+        }
+        assertTrue(runCatching { api.userPeople(own, "$cursor&user_id=7") }.isFailure)
+        assertTrue(runCatching { api.userPeople(own, cursor.replace("pixiv.net", "example.invalid")) }.isFailure)
+        assertEquals(2, requests.size)
+    }
+
+    @Test fun restrictedOrMismatchedProfilesHaveNeitherHeaderNorWorksFromAnotherUser() = runBlocking {
+        replies += """{"user":{"id":1,"name":"first"},"profile":{"total_novels":2}}"""
+        replies += """{"user":{"id":2,"name":"hidden","is_access_blocking_user":true},"profile":{"total_manga":9}}"""
+        replies += """{"user":{"id":1,"name":"wrong"},"profile":{"total_manga":6}}"""
+        replies += """{"user":{"id":2},"profile":{"total_illusts":0,"total_manga":0,"total_novels":0}}"""
+        assertEquals("first", api.userProfile(1).user?.name)
+        repeat(2) {
+            val restricted = api.userProfile(2)
+            assertEquals(null, restricted.user)
+            assertEquals(null, restricted.profile)
+        }
+        val empty = api.userProfile(2)
+        assertEquals(2L, empty.user?.id)
+        assertEquals(0, empty.profile?.total_novels)
+        val request = UserListRequest(UserList.MANGA, 2, 7)
+        replies += """{"illusts":[{"id":10,"user":{"id":1}},{"id":11,"user":{"id":2}}]}"""
+        assertEquals(listOf(11L), api.userArtwork(request).items.map { it.id })
+        assertEquals("manga", requests.last().queryParameter("type"))
+        replies += """{"novel_series_details":[{"id":10,"title":"book"}]}"""
+        replies += """{"illust_series_details":[{"id":10,"title":"art"}]}"""
+        assertEquals("book", api.userNovelSeries(UserListRequest(UserList.NOVEL_SERIES, 2, 7)).items.single().title)
+        assertEquals("art", api.userMangaSeries(UserListRequest(UserList.MANGA_SERIES, 2, 7)).items.single().title)
+    }
 
     @Test fun articlePageKeepsTheCursorAndShowsInvalidLinksWithoutLaunchingThem() = runBlocking {
         val cursor = "https://app-api.pixiv.net/v1/spotlight/articles?category=all&offset=4"

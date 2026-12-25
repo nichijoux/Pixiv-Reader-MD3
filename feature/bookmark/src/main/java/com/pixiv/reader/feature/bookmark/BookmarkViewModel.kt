@@ -9,6 +9,10 @@ import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.BookmarkTag
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
+import com.pixiv.reader.core.common.model.UserList
+import com.pixiv.reader.core.common.model.UserListRequest
+import com.pixiv.reader.core.network.feed.userArtwork
+import com.pixiv.reader.core.network.feed.userBooks
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.UiMessage
@@ -133,6 +137,8 @@ class BookmarkViewModel @Inject constructor(
     private fun loadList(type: BookmarkType, preserveItems: Boolean = false) {
         val tag = _selectedTag.value
         val restrict = _restrict.value.apiValue
+        val list = if (type == BookmarkType.ILLUST) UserList.BOOKMARKS else UserList.BOOKMARK_NOVELS
+        val request = UserListRequest(list, uid, uid, restrict == "private", tag)
         viewModelScope.launch {
             // 切标签或与在途请求冲突时作废旧游标与旧结果。
             val paged = if (type == BookmarkType.ILLUST) illustPaged else novelPaged
@@ -140,14 +146,14 @@ class BookmarkViewModel @Inject constructor(
             when (type) {
                 BookmarkType.ILLUST -> {
                     illustPaged.loadInitial(
-                        fetch = { pixivRepository.api.getUserBookmarkedIllusts(uid, restrict, tag) },
-                        fetchNext = { pixivRepository.api.getNextIllusts(it) },
+                        fetch = { pixivRepository.api.userArtwork(request) },
+                        fetchNext = { pixivRepository.api.userArtwork(request, it) },
                     )
                 }
                 BookmarkType.NOVEL -> {
                     novelPaged.loadInitial(
-                        fetch = { pixivRepository.api.getUserBookmarkedNovels(uid, restrict, tag) },
-                        fetchNext = { pixivRepository.api.getNextNovels(it) },
+                        fetch = { pixivRepository.api.userBooks(request) },
+                        fetchNext = { pixivRepository.api.userBooks(request, it) },
                     )
                 }
             }
