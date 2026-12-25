@@ -482,7 +482,12 @@ class WindowFlowTest {
         val events = Channel<String>(16)
         val flow = events.receiveAsFlow()
         val externalLinks = mutableListOf<String>()
+        val savedLinks = mutableListOf<String>()
         val actions = object : PlatformActions by HostActions(db, null) {
+            override suspend fun exportLinks(text: String): Boolean {
+                savedLinks += text
+                return true
+            }
             override fun openLink(url: String) {
                 externalLinks += url
                 if (url == PIXIV_MESSAGES_URL) throw SecurityException("无浏览器权限")
@@ -602,6 +607,7 @@ class WindowFlowTest {
             scene.assertVisible("下载中")
             downloads.batches.value = emptyList()
             scene.preview("downloads")
+            checkDownloadLinks(scene, downloads.entries, savedLinks)
             checkLocalReading(scene, back, db, events, downloads.entries.value.last())
             scene.click("作品")
             scene.preview(frames = 18)
@@ -1030,6 +1036,40 @@ class WindowFlowTest {
         assertTrue(back.back())
         scene.preview()
         assertTrue(back.back())
+        scene.preview()
+    }
+
+    private suspend fun checkDownloadLinks(
+        scene: ImageComposeScene, entries: MutableStateFlow<List<Download>>, saved: List<String>,
+    ) {
+        val original = entries.value
+        val urls = List(3) { "https://i.pximg.net/img-original/fixture-$it.jpg" }
+        val first = original.first().copy(work = works.first().copy(originals = urls.take(2), pageCount = 2))
+        val other = works[1].copy(originals = urls.takeLast(1), pageCount = 1)
+        entries.value = listOf(first, Download(first.key.copy(id = other.id), other, first.owner, "running", .3f))
+        scene.preview()
+        scene.click("筛选下载")
+        scene.preview()
+        scene.click("已完成")
+        scene.preview()
+        scene.click("导出原图链接")
+        scene.preview()
+        scene.click("保存链接到文本文件")
+        scene.preview("download-links-filtered")
+        scene.assertVisible("本次导出：1 个作品，2 条链接")
+        entries.value = emptyList()
+        scene.preview()
+        scene.click("导出全部作品（忽略筛选）")
+        scene.preview("download-links-all")
+        scene.assertVisible("本次导出：2 个作品，3 条链接")
+        scene.click("保存链接到文本文件")
+        scene.preview()
+        assertEquals(listOf(urls.joinToString("\n")), saved)
+        entries.value = original
+        scene.preview()
+        scene.click("筛选下载")
+        scene.preview()
+        scene.click("重置筛选")
         scene.preview()
     }
 
