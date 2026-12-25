@@ -108,8 +108,7 @@ class FollowViewModel @Inject constructor(
                 uid != null -> authors.artwork(
                     UserListRequest(if (manga) UserList.MANGA else UserList.ILLUSTRATIONS, uid, loggedInUid), cursor,
                 )
-                cursor != null -> feeds.nextIllusts(cursor)
-                else -> feeds.home(HomeFeed.FOLLOW)
+                else -> feeds.home(HomeFeed.FOLLOW, cursor)
             }
             page.items.orEmpty().filterNotNull() to page.nextPageUrl
         }
@@ -118,8 +117,7 @@ class FollowViewModel @Inject constructor(
         ) { cursor ->
             val page = when {
                 uid != null -> authors.books(UserListRequest(UserList.NOVELS, uid, loggedInUid), cursor)
-                cursor != null -> feeds.nextNovels(cursor)
-                else -> feeds.novels(NovelChannel.FOLLOW, includePrivate = true)
+                else -> feeds.novels(NovelChannel.FOLLOW, cursor, includePrivate = true)
             }
             page.items.orEmpty().filterNotNull() to page.nextPageUrl
         }

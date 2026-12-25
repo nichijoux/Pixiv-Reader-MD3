@@ -59,14 +59,13 @@ class HomeViewModelTest {
             saved[feed to rules] = items to nextUrl
         }
 
-        override suspend fun home(feed: HomeTab): IllustResponse {
+        override suspend fun home(feed: HomeTab, cursor: String?): IllustResponse {
+            if (cursor != null) {
+                cursors += cursor
+                return IllustResponse(listOf(Illust(3)))
+            }
             requests += feed
             return firstPage(feed)
-        }
-
-        override suspend fun nextIllusts(url: String): IllustResponse {
-            cursors += url
-            return IllustResponse(listOf(Illust(3)))
         }
 
         override suspend fun restoreTags() = tagSnapshot()

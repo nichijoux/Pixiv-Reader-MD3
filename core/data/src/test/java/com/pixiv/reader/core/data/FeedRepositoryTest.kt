@@ -5,6 +5,7 @@ import com.pixiv.api.model.HomeIllustResponse
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.IllustResponse
 import com.pixiv.api.model.Novel
+import com.pixiv.api.model.NovelResponse
 import com.pixiv.api.model.Tag
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.model.TrendingTagsResponse
@@ -12,6 +13,7 @@ import com.pixiv.api.model.User
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.database.dao.FeedSnapshotDao
 import com.pixiv.reader.core.database.entity.FeedSnapshotEntity
@@ -46,6 +48,35 @@ class FeedRepositoryTest {
             reply(method.name)
         } as AppApi
         return FeedRepository({ api }, FeedSnapshotStore(dao, session))
+    }
+
+    @Test
+    fun snapshotResumeKeepsChannelAndVisibilityOnTheNextRequest() = runTest {
+        val calls = mutableListOf<String>()
+        val feeds = repository(1) {
+            calls += it
+            when (it) {
+                "getNextIllusts" -> IllustResponse(listOf(Illust(4)))
+                "getNextNovels" -> NovelResponse(listOf(Novel(6)))
+                else -> error(it)
+            }
+        }
+        val rules = FeedFilter()
+        val art = "https://app-api.pixiv.net/v1/illust/recommended?offset=2"
+        val book = "https://app-api.pixiv.net/v1/novel/recommended?offset=3"
+        val all = "https://app-api.pixiv.net/v1/novel/follow?restrict=all"
+        feeds.saveHome(HomeFeed.RECOMMEND, rules, listOf(Illust(1)), art)
+        feeds.saveNovels(rules, listOf(Novel(1)), book)
+        val artCursor = requireNotNull(feeds.restoreHome(HomeFeed.RECOMMEND, rules)?.second)
+        val bookCursor = requireNotNull(feeds.restoreNovels(rules)?.second)
+        assertTrue(runCatching { feeds.home(HomeFeed.FOLLOW, artCursor) }.isFailure)
+        assertTrue(runCatching { feeds.novels(NovelChannel.FOLLOW, bookCursor) }.isFailure)
+        assertTrue(runCatching { feeds.novels(NovelChannel.FOLLOW, all) }.isFailure)
+        assertTrue(calls.isEmpty())
+        assertEquals(4L, feeds.home(HomeFeed.RECOMMEND, artCursor).items.single().id)
+        assertEquals(6L, feeds.novels(NovelChannel.RECOMMEND, bookCursor).items.single().id)
+        assertEquals(6L, feeds.novels(NovelChannel.FOLLOW, all, includePrivate = true).items.single().id)
+        assertEquals(listOf("getNextIllusts", "getNextNovels", "getNextNovels"), calls)
     }
 
     @Test

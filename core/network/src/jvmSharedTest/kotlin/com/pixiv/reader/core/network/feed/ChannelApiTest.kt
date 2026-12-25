@@ -204,6 +204,45 @@ class ChannelApiTest {
         assertEquals(cursor, requests.last().toString())
     }
 
+    @Test fun incompatibleChannelScopeModeOrHostCannotConsumeACursor() = runBlocking {
+        val base = "https://app-api.pixiv.net"
+        val animated = "$base/v1/search/illust?content_type=ugoira&word=%E5%8B%95%E7%94%BB&sort=date_desc&offset=2"
+        val publicPage = "$base/v1/novel/follow?restrict=public&offset=4"
+        val all = publicPage.replace("public", "all")
+        val day = RankingBoard.ILLUST.request("day", "2024-02-29")
+        val exact = "$base/v1/illust/ranking?mode=day&date=2024-02-29&offset=30&token=x%2By"
+        val foreign = listOf<suspend () -> Unit>(
+            { api.homePage(HomeFeed.RECOMMEND, "$base/v2/illust/follow") },
+            { api.homePage(HomeFeed.FOLLOW, "$base/v2/illust/follow?restrict=private") },
+            { api.artworkPage(MangaContentType.MANGA, animated) },
+            { api.artworkPage(MangaContentType.UGOIRA, animated.replace("ugoira", "manga")) },
+            { api.artworkPage(MangaContentType.UGOIRA, "$animated&word=other") },
+            { api.novelPage(NovelChannel.FOLLOW, all) },
+            { api.novelPage(NovelChannel.FOLLOW, publicPage, includePrivate = true) },
+            { api.novelPage(NovelChannel.RECOMMEND, publicPage) },
+            { api.artworkRanking(day, exact.replace("mode=day", "mode=week")) },
+            { api.artworkRanking(day, exact.replace("02-29", "02-28")) },
+            { api.artworkRanking(day, "$exact&mode=day_ai") },
+            { api.novelRanking(RankingBoard.NOVEL.request(), exact) },
+            { api.creatorRanking(RankingBoard.USERS.request(), exact) },
+            { api.articlePage("https://example.invalid/v1/spotlight/articles") },
+            { api.articlePage("$base/v1/spotlight/articles?category=other") },
+        )
+        replies += """{"illusts":[]}"""
+        for ((index, call) in foreign.withIndex()) {
+            assertTrue("游标样例 $index", runCatching { call() }.exceptionOrNull() is IllegalArgumentException)
+        }
+        assertTrue(requests.isEmpty())
+        replies += """{"novels":[]}"""
+        replies += """{"novels":[]}"""
+        replies += """{"illusts":[]}"""
+        api.artworkPage(MangaContentType.UGOIRA, animated)
+        api.novelPage(NovelChannel.FOLLOW, publicPage)
+        api.novelPage(NovelChannel.FOLLOW, all, includePrivate = true)
+        api.artworkRanking(day, exact)
+        assertEquals(listOf(animated, publicPage, all, exact), requests.map { it.toString() })
+    }
+
     @Test fun rankingSeparatesModeDateAndLocalDisplayWithoutInventingCursors() = runBlocking {
         val cursor = "https://app-api.pixiv.net/v1/illust/ranking?mode=day_manga&offset=30&x=%2B"
         val date = "2024-02-29"

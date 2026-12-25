@@ -120,13 +120,13 @@ class HomeViewModel internal constructor(
                     bestEffort {
                         feeds.restoreHome(tab, filter)?.let { (items, nextUrl) ->
                             ensureActive()
-                            page.restoreSnapshot(items, nextUrl, feeds::nextIllusts)
+                            page.restoreSnapshot(items, nextUrl) { feeds.home(tab, it) }
                         }
                     }
                     ensureActive()
                     _restoredTabs.value += tab
                 }
-                page.refreshPreserving({ feeds.home(tab) }, feeds::nextIllusts) { items, next ->
+                page.refreshPreserving({ feeds.home(tab) }, { feeds.home(tab, it) }) { items, next ->
                     feeds.saveHome(tab, filter, items, next)
                 }.onFailure { failure ->
                     if (tab !in refreshingTabs.value) return@onFailure

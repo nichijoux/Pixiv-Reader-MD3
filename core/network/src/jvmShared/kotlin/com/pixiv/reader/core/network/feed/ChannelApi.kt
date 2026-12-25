@@ -22,6 +22,16 @@ internal fun pageAddress(value: String, host: String = "app-api.pixiv.net") = va
         it.username.isEmpty() && it.password.isEmpty() && it.fragment == null)
 }
 
+// 游标可能省略首请求参数或由站点补齐当天日期。已指定的查询条件不能被续页改写。
+private fun String.pageFor(path: String, vararg parameters: Pair<String, String?>): String {
+    val url = pageAddress(this)
+    require(url.encodedPath == path)
+    for ((name, value) in parameters) {
+        if (value != null) require(url.queryParameterValues(name).all { it == value })
+    }
+    return this
+}
+
 internal inline fun <A, B : Any> Pageable<A>.projectItems(mapper: (A) -> B?): Pageable<B> {
     val projected = items.orEmpty().filterNotNull().mapNotNull(mapper)
     val cursor = nextPageUrl?.takeIf { it.isNotBlank() }
@@ -52,7 +62,8 @@ suspend fun AppApi.notificationPage(signedIn: Boolean, groupId: Long?, cursor: S
 }
 
 suspend fun AppApi.articlePage(cursor: String? = null): Pageable<ArticlePreview> {
-    val response = if (cursor == null) getArticles("all") else getNextArticles(cursor)
+    val response = if (cursor == null) getArticles("all")
+    else getNextArticles(cursor.pageFor("/v1/spotlight/articles", "category" to "all"))
     return response.projectItems { item ->
         if (item.id <= 0L) return@projectItems null
         val link = item.article_url?.toHttpUrlOrNull()?.takeIf {
@@ -73,26 +84,34 @@ suspend fun AppApi.articlePage(cursor: String? = null): Pageable<ArticlePreview>
 enum class HomeFeed { RECOMMEND, FOLLOW }
 
 suspend fun AppApi.homePage(feed: HomeFeed, cursor: String? = null): Pageable<Illust> = when {
-    cursor != null -> getNextIllusts(cursor)
+    cursor != null && feed == HomeFeed.FOLLOW ->
+        getNextIllusts(cursor.pageFor("/v2/illust/follow", "restrict" to "all"))
+    cursor != null -> getNextIllusts(cursor.pageFor("/v1/illust/recommended"))
     feed == HomeFeed.FOLLOW -> getFollowingIllusts("all")
     else -> getRecommendedIllusts(includeRanking = true)
 }
 
 suspend fun AppApi.artworkPage(type: MangaContentType, cursor: String? = null): Pageable<Illust> = when {
-    cursor != null -> getNextIllusts(cursor)
+    type == MangaContentType.ILLUST -> homePage(HomeFeed.RECOMMEND, cursor)
+    cursor != null && type == MangaContentType.MANGA -> getNextIllusts(cursor.pageFor("/v1/manga/recommended"))
+    cursor != null -> getNextIllusts(
+        cursor.pageFor("/v1/search/illust", "content_type" to "ugoira", "word" to "動画", "sort" to "date_desc"),
+    )
     type == MangaContentType.MANGA -> getRecommendedManga()
     // 没有独立动图推荐接口，保留带内容类型的最新搜索。
-    type == MangaContentType.UGOIRA -> searchIllusts(word = "動画", sort = "date_desc", contentType = "ugoira")
-    else -> homePage(HomeFeed.RECOMMEND)
+    else -> searchIllusts(word = "動画", sort = "date_desc", contentType = "ugoira")
 }
 
 suspend fun AppApi.novelPage(
     channel: NovelChannel, cursor: String? = null, includePrivate: Boolean = false,
 ): Pageable<Novel> {
     require(channel != NovelChannel.WATCHLIST)
-    if (cursor != null) return getNextNovels(cursor)
-    return if (channel == NovelChannel.RECOMMEND) getRecommendedNovels()
-    else getFollowingNovels(if (includePrivate) "all" else "public")
+    if (channel == NovelChannel.RECOMMEND) {
+        return if (cursor == null) getRecommendedNovels() else getNextNovels(cursor.pageFor("/v1/novel/recommended"))
+    }
+    val visibility = if (includePrivate) "all" else "public"
+    return if (cursor == null) getFollowingNovels(visibility)
+    else getNextNovels(cursor.pageFor("/v1/novel/follow", "restrict" to visibility))
 }
 
 suspend fun AppApi.watchPage(novels: Boolean, cursor: String? = null) = when {
@@ -115,15 +134,17 @@ suspend fun AppApi.homeTags() = getTrendingTags("illust").trend_tags.orEmpty().h
 
 suspend fun AppApi.artworkRanking(query: RankingQuery, cursor: String? = null) = with(query) {
     require(board != RankingBoard.NOVEL && board != RankingBoard.USERS)
-    if (cursor == null) getRanking(mode, date) else getNextIllusts(cursor)
+    if (cursor == null) getRanking(mode, date)
+    else getNextIllusts(cursor.pageFor("/v1/illust/ranking", "mode" to mode, "date" to date))
 }
 
 suspend fun AppApi.novelRanking(query: RankingQuery, cursor: String? = null) = with(query) {
     require(board == RankingBoard.NOVEL)
-    if (cursor == null) getRankingNovels(mode, date) else getNextNovels(cursor)
+    if (cursor == null) getRankingNovels(mode, date)
+    else getNextNovels(cursor.pageFor("/v1/novel/ranking", "mode" to mode, "date" to date))
 }
 
 suspend fun AppApi.creatorRanking(query: RankingQuery, cursor: String? = null) = with(query) {
     require(board == RankingBoard.USERS)
-    if (cursor == null) getRecommendedUsers() else getNextUsers(cursor)
+    if (cursor == null) getRecommendedUsers() else getNextUsers(cursor.pageFor("/v1/user/recommended"))
 }

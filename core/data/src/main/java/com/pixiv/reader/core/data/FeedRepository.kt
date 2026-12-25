@@ -29,8 +29,7 @@ private val HomeFeed.key get() = when (this) {
 interface HomeFeedSource {
     suspend fun restoreHome(feed: HomeFeed, rules: FeedFilter): Pair<List<Illust>, String?>?
     suspend fun saveHome(feed: HomeFeed, rules: FeedFilter, items: List<Illust>, nextUrl: String?)
-    suspend fun home(feed: HomeFeed): Pageable<Illust>
-    suspend fun nextIllusts(url: String): Pageable<Illust>
+    suspend fun home(feed: HomeFeed, cursor: String? = null): Pageable<Illust>
     suspend fun restoreTags(): List<TrendingTag>?
     suspend fun trendingTags(): List<TrendingTag>
 }
@@ -61,7 +60,7 @@ class FeedRepository internal constructor(
         snapshots.save(feed.key, visible, illustType, nextUrl, rules)
     }
 
-    override suspend fun home(feed: HomeFeed) = api().homePage(feed)
+    override suspend fun home(feed: HomeFeed, cursor: String?) = api().homePage(feed, cursor)
 
     override suspend fun restoreTags() = snapshots.restore<TrendingTag>(FeedSnapshotStore.KEY_HOME_TAGS, tagType)
         ?.first?.homeTags()
@@ -79,12 +78,9 @@ class FeedRepository internal constructor(
         snapshots.save(FeedSnapshotStore.KEY_NOVEL_FEED, visible, novelType, nextUrl, rules)
     }
 
-    suspend fun novels(channel: NovelChannel, includePrivate: Boolean = false) =
-        api().novelPage(channel, includePrivate = includePrivate)
+    suspend fun novels(channel: NovelChannel, cursor: String? = null, includePrivate: Boolean = false) =
+        api().novelPage(channel, cursor, includePrivate)
     suspend fun artwork(type: MangaContentType, cursor: String? = null) = api().artworkPage(type, cursor)
-
-    override suspend fun nextIllusts(url: String): Pageable<Illust> = api().getNextIllusts(url)
-    suspend fun nextNovels(url: String): Pageable<Novel> = api().getNextNovels(url)
 
     suspend fun novelWatchlist() = api().watchPage(novels = true)
     suspend fun mangaWatchlist() = api().watchPage(novels = false)

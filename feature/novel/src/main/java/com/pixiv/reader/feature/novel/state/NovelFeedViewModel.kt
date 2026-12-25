@@ -43,8 +43,6 @@ class NovelFeedViewModel @Inject constructor(
     private val novels: NovelRepository,
 ) : MessageViewModel() {
 
-    private val fetchNextFeedPage = feeds::nextNovels
-
     private var rules: FeedFilter? = null
     private var followRules: FeedFilter? = null
     private var selected: NovelChannel? = null
@@ -119,7 +117,7 @@ class NovelFeedViewModel @Inject constructor(
                     null
                 }
                 ensureActive()
-                snapshot?.let { (items, nextUrl) -> feed.restoreSnapshot(items, nextUrl, fetchNextFeedPage) }
+                snapshot?.let { (items, nextUrl) -> feed.restoreSnapshot(items, nextUrl) { feeds.novels(NovelChannel.RECOMMEND, it) } }
                 restored = true
             }
             loadFeedInitial(filter)
@@ -127,7 +125,10 @@ class NovelFeedViewModel @Inject constructor(
     }
 
     private suspend fun loadFeedInitial(filter: FeedFilter) =
-        feed.refreshPreserving({ feeds.novels(NovelChannel.RECOMMEND) }, fetchNextFeedPage) { items, next ->
+        feed.refreshPreserving(
+            fetch = { feeds.novels(NovelChannel.RECOMMEND) },
+            fetchNext = { feeds.novels(NovelChannel.RECOMMEND, it) },
+        ) { items, next ->
             feeds.saveNovels(filter, items, next)
         }
 
@@ -158,7 +159,7 @@ class NovelFeedViewModel @Inject constructor(
         val filter = followRules ?: return
         viewModelScope.launch {
             if (filter === followRules && follow.needsInitialLoad()) {
-                follow.loadInitial({ feeds.novels(NovelChannel.FOLLOW) }, fetchNextFeedPage)
+                follow.loadInitial({ feeds.novels(NovelChannel.FOLLOW) }) { feeds.novels(NovelChannel.FOLLOW, it) }
             }
         }
     }
@@ -171,7 +172,7 @@ class NovelFeedViewModel @Inject constructor(
         if (followRules == null || !follow.needsInitialLoad(refresh = true)) return@runRefreshing
         follow.refreshPreserving(
             fetch = { feeds.novels(NovelChannel.FOLLOW) },
-            fetchNext = fetchNextFeedPage,
+            fetchNext = { feeds.novels(NovelChannel.FOLLOW, it) },
         ).onFailure {
             sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
         }
