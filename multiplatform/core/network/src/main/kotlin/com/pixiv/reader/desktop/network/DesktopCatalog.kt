@@ -5,6 +5,8 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.config.NovelChannel
+import com.pixiv.reader.core.network.ugoira.animationFrames
+import com.pixiv.reader.core.network.ugoira.archiveUrl
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.network.feed.mangaSeriesPage
 import com.pixiv.reader.core.network.feed.novelSeriesPage
@@ -321,9 +323,7 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
 
     override suspend fun animation(id: Long): AnimationInfo {
         val meta = requireNotNull(request { api.getUgoiraMetadata(id) }.ugoira_metadata)
-        val zip = requireNotNull(meta.zip_urls?.large ?: meta.zip_urls?.medium)
-        return AnimationInfo(zip, meta.frames.orEmpty().mapNotNull { row ->
-            row.file?.let { AnimationFrame(it, (row.delay ?: 100).coerceIn(10, 60_000)) }
-        })
+        val zip = requireNotNull(meta.archiveUrl(highQuality = true))
+        return AnimationInfo(zip, meta.frames.orEmpty().animationFrames())
     }
 }

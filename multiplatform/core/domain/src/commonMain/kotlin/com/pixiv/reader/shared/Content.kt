@@ -135,7 +135,7 @@ data class Comment(val id: Long, val author: Creator, val text: String, val date
     val replyTo: String? = null)
 data class Sticker(val id: Long, val url: String)
 data class Chapter(val id: Long, val title: String, val order: Int, val wordCount: Int = 0)
-data class AnimationFrame(val file: String, val durationMillis: Int)
+typealias AnimationFrame = com.pixiv.reader.core.common.media.AnimationFrame
 data class AnimationInfo(val zip: String, val frames: List<AnimationFrame>)
 class SearchImage(val name: String, val jpeg: ByteArray)
 typealias SourceResults = com.pixiv.reader.core.network.search.SourceResults

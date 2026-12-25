@@ -5,6 +5,7 @@ import com.pixiv.reader.core.common.download.mayEnqueue
 import com.pixiv.reader.core.common.download.publicationName
 import com.pixiv.reader.core.common.download.ownsDownload
 import com.pixiv.reader.core.common.format.*
+import com.pixiv.reader.core.common.media.ANIMATION_ARCHIVE_BYTES
 import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.download.downloadPages
 import com.pixiv.reader.core.common.model.AuthorInfo
@@ -397,9 +398,18 @@ class DesktopQueue(
             require(work.kind == Kind.UGOIRA && format in setOf("zip", "gif", "mp4"))
             val info = catalog.animation(work.id)
             val file = staging.part("animation.part")
-            if (format == "zip") transfer(info.zip, file, row, 0, 1, checkConnection)
-            else {
-                val frames = AnimationArchive.decode(media.read(info.zip, 96 * 1024 * 1024), info)
+            if (format == "zip") {
+                transfer(info.zip, file, row, 0, 1, checkConnection)
+                try {
+                    AnimationArchive.validate(file, info, checkConnection)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Files.deleteIfExists(file)
+                    throw e
+                }
+            } else {
+                val frames = AnimationArchive.decode(media.read(info.zip, ANIMATION_ARCHIVE_BYTES), info)
                 Files.deleteIfExists(file)
                 if (format == "gif") frames.writeGif(file) else frames.writeMp4(file)
             }
@@ -421,6 +431,10 @@ class DesktopQueue(
             media.stream(url, offset) { bytes, size, total, partial ->
                 checkConnection()
                 require(size in 0..bytes.size)
+                if (row.key.format == "zip") {
+                    val prefix = if (partial) offset else 0L
+                    check(total <= ANIMATION_ARCHIVE_BYTES && size <= ANIMATION_ARCHIVE_BYTES - prefix - received)
+                }
                 if (stream == null) {
                     start = if (partial) offset else 0L
                     expected = total

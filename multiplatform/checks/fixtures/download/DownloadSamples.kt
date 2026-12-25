@@ -18,9 +18,16 @@ object DownloadSamples {
     val expectedOriginal = listOf(url, "", "")
     val frameTimes = listOf("second.jpg" to 70, "first.jpg" to 120, "second.jpg" to 30)
     val frameBytes = listOf(2, 1, 2)
-    fun archive() = ByteArrayOutputStream().apply {
+    val invalidFrames = listOf(
+        listOf("one/a.jpg", "two/a.jpg"),
+        listOf("../frame.jpg"),
+        listOf("a.JPG", "a.jpg"),
+        listOf("data.zip"),
+        emptyList(),
+    )
+    fun archive(names: List<String> = listOf("first.jpg", "second.jpg")) = ByteArrayOutputStream().apply {
         ZipOutputStream(this).use { zip ->
-            listOf("first.jpg", "second.jpg").forEachIndexed { index, name ->
+            names.forEachIndexed { index, name ->
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(index + 1)
                 zip.closeEntry()

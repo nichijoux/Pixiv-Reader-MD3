@@ -28,11 +28,37 @@ import java.util.zip.ZipOutputStream
 import javax.imageio.ImageIO
 
 class FileFormatsTest {
+    @Test fun malformedFrameNamesAndEmptyManifestsAreNotPublished() = runBlocking {
+        for (names in DownloadSamples.invalidFrames) {
+            val metadata = AnimationInfo("fixture", names.map { AnimationFrame(it, 30) })
+            assertTrue(names.toString(), runCatching {
+                AnimationArchive.decode(DownloadSamples.archive(names), metadata)
+            }.isFailure)
+        }
+    }
+
     @Test fun sharedFramesArePlayedInMetadataOrderWithRepeats() = runBlocking {
         val info = AnimationInfo("fixture", DownloadSamples.frameTimes.map { (file, delay) -> AnimationFrame(file, delay) })
         val frames = AnimationArchive.decode(DownloadSamples.archive(), info)
         assertEquals(DownloadSamples.frameBytes, List(frames.count) { frames.bytes(it).single().toInt() })
         assertEquals(DownloadSamples.frameTimes.map { it.second }, List(frames.count, frames::duration))
+    }
+
+    @Test fun completeArchiveRequiresItsDirectoryAndOnlyDeclaredFrames() = runBlocking {
+        val info = AnimationInfo("fixture", listOf(AnimationFrame("first.jpg", -1), AnimationFrame("second.jpg", 70_000)))
+        val zip = DownloadSamples.archive()
+        val sequence = AnimationArchive.decode(zip, info)
+        assertEquals(listOf(10, 60_000), List(sequence.count, sequence::duration))
+        for (bad in listOf(zip.copyOf(zip.size - 22), byteArrayOf(1),
+            DownloadSamples.archive(listOf("first.jpg", "second.jpg", "extra.jpg")))) {
+            assertTrue(runCatching { AnimationArchive.decode(bad, info) }.isFailure)
+            val original = folder.newFile().apply { writeBytes(bad) }
+            assertTrue(runCatching { AnimationArchive.validate(original.toPath(), info) {} }.isFailure)
+            assertArrayEquals(bad, original.readBytes())
+        }
+        val valid = folder.newFile().apply { writeBytes(zip) }
+        AnimationArchive.validate(valid.toPath(), info) {}
+        assertArrayEquals(zip, valid.readBytes())
     }
 
     @get:Rule val folder = TemporaryFolder()

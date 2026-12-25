@@ -17,12 +17,50 @@ import com.pixiv.reader.testing.DownloadSamples
 import org.junit.rules.TemporaryFolder
 
 class UgoiraFrameExtractorTest {
+    @Test fun malformedFrameNamesAndEmptyManifestsAreNotPublished() {
+        for (names in DownloadSamples.invalidFrames) {
+            val zip = temporary.newFile().apply { writeBytes(DownloadSamples.archive(names)) }
+            val directory = temporary.newFolder()
+            assertTrue(names.toString(), runCatching {
+                UgoiraFrameExtractor.unzip(zip, directory, names.map { GifFrame(it, 30) })
+            }.isFailure)
+            assertTrue(directory.listFiles()!!.isEmpty())
+        }
+    }
+
     @Test fun sharedFramesArePlayedInMetadataOrderWithRepeats() {
         val zip = temporary.newFile().apply { writeBytes(DownloadSamples.archive()) }
         val frames = UgoiraFrameExtractor.unzip(zip, temporary.newFolder(),
             DownloadSamples.frameTimes.map { (file, delay) -> GifFrame(file, delay) })
         assertEquals(DownloadSamples.frameBytes, frames.map { it.file.readBytes().single().toInt() })
         assertEquals(DownloadSamples.frameTimes, frames.map { it.file.name to it.delayMs })
+    }
+
+    @Test fun cancellationDuringExtractionDoesNotPublishAnIncompleteFrame() {
+        val dir = temporary.newFolder()
+        val source = zip(DownloadSamples.interrupted)
+        var checks = 0
+        val result = runCatching {
+            UgoiraFrameExtractor.unzip(source, dir, listOf(GifFrame(NAME, 50))) {
+                if (++checks == 6) throw kotlinx.coroutines.CancellationException()
+            }
+        }
+        assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertNoTemporaryFrames(dir)
+        assertFalse(File(dir, NAME).exists())
+        assertTrue(source.isFile)
+    }
+
+    @Test fun delaysAndArchiveQualityUseSharedDefaults() {
+        val metadata = com.pixiv.api.model.UgoiraMetadata(com.pixiv.api.model.ZipUrls("preview", "full"))
+        assertEquals("full", metadata.archiveUrl(highQuality = true))
+        assertEquals("preview", metadata.archiveUrl(highQuality = false))
+        assertEquals("preview", metadata.copy(zip_urls = com.pixiv.api.model.ZipUrls("preview", " ")).archiveUrl(true))
+        val source = zip(byteArrayOf(1))
+        val frames = UgoiraFrameExtractor.unzip(source, temporary.newFolder(), listOf(
+            GifFrame(NAME), GifFrame(NAME, -3), GifFrame(NAME, Int.MAX_VALUE),
+        ))
+        assertEquals(listOf(80, 10, 60_000), frames.map { it.delayMs })
     }
 
     @get:Rule val temporary = TemporaryFolder()
