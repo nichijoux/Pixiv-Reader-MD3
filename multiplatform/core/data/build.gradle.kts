@@ -13,6 +13,7 @@ dependencies {
     implementation(project(":core:domain"))
     implementation(libs.gson)
     implementation("org.xerial:sqlite-jdbc:3.53.1.0")
+    testImplementation(project(":core:novel"))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }

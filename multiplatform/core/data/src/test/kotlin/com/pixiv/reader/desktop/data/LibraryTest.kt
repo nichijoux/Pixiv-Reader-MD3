@@ -1,17 +1,31 @@
 package com.pixiv.reader.desktop.data
 
+import com.pixiv.reader.core.novel.parser.TxtNovelParser
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.shared.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.nio.file.Files
+import java.nio.file.attribute.FileTime
+import java.sql.Connection
+import java.sql.DriverManager
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class LibraryTest {
     @get:Rule val folder = TemporaryFolder()
 
     private fun library(id: Long = 1) = DesktopLibrary(folder.root.toPath(), id)
+    private fun <T> database(block: Connection.() -> T): T =
+        DriverManager.getConnection("jdbc:sqlite:${folder.root.resolve("accounts/1/library.db")}").use(block)
+
     private val work = Work(11, Kind.ILLUST, "sample", Creator(77, "Jane"),
         width = 720, height = 960, originals = listOf("https://i.pximg.net/original.jpg"), tags = listOf("花"))
     private val home = Query(Feed.HOME)
@@ -304,6 +318,286 @@ class LibraryTest {
         library().use { db ->
             assertEquals(349, db.position(43, ""))
             assertEquals(40, db.position(43, "/local/book"))
+        }
+    }
+
+    @Test fun downloadAndFilePickerResumeTheSameParsedBookAcrossRestarts() = runBlocking {
+        val file = folder.newFile("林间小径.txt").apply { writeText("清晨的森林很安静。\n".repeat(120)) }
+        val path = file.toPath().toRealPath().toString()
+        val book = work.copy(id = 55, kind = Kind.NOVEL, title = file.nameWithoutExtension)
+        val key = DownloadKey("novel", book.id, "txt")
+        val download = Destination.Reader(key.id, path, book.title)
+        val picker = Destination.Reader(0, path, book.title)
+        val document = TxtNovelParser.parse(file.readText())
+        assertTrue(document.textLength > 700)
+        library().use { db ->
+            db.put(Download(key, book, db.owner, "done", 1f, listOf(path)))
+            db.savePosition(download.id, download.source, 700, download.title)
+        }
+        library().use { db ->
+            assertEquals(700, db.position(download.id, download.source))
+            assertEquals(700, db.position(picker.id, picker.source))
+            db.savePosition(picker.id, picker.source, 5, picker.title)
+            assertEquals(5, db.position(download.id, download.source))
+        }
+        library().use { db ->
+            assertEquals(5, db.position(download.id, download.source))
+            assertEquals(5, db.position(picker.id, picker.source))
+            assertEquals(5, db.recentReading().single().offset)
+            db.removePosition(picker.id, picker.source)
+            assertNull(db.readingPlace(download.id, download.source))
+            assertTrue(db.recentReading().isEmpty())
+            assertTrue(file.isFile)
+        }
+    }
+
+    @Test fun recentReadingFindsBothBooksBehindOneHundredMissingFiles() = runBlocking {
+        val local = folder.newFile("book.txt").apply { writeText("第一章\n森林里的风。") }
+        val offline = folder.newFile("unmounted.txt").apply { writeText("重新挂载的文档") }
+        val missing = List(100) { folder.root.resolve("lost-$it.txt") }
+        library().use { db ->
+            db.savePosition(55, "", 7, "online")
+            db.savePosition(0, local.absolutePath, 5, "local")
+            missing.forEach { db.savePosition(0, it.absolutePath, 3, it.name) }
+            assertEquals(listOf("local", "online"), db.recentReading().map { it.title })
+        }
+        Files.move(offline.toPath(), missing.last().toPath())
+        library().use { db ->
+            assertEquals(listOf("lost-99.txt", "local", "online"), db.recentReading().map { it.title })
+            assertEquals(3, db.position(0, missing.last().absolutePath))
+        }
+    }
+
+    @Test fun legacyKeysPickLatestValidRowAndDeleteOnlyThisDocument() = runBlocking {
+        val file = folder.newFile("old.txt").apply { writeText("从前有一座森林。".repeat(120)) }
+        val source = file.absolutePath
+        val stamp = file.lastModified()
+        val image = DownloadKey("illust", 55, "original").imageSource
+        library().use { db ->
+            db.savePosition(55, "", 99, "online")
+            db.savePosition(55, image, 4, "image")
+        }
+        database {
+            update("""INSERT INTO positions(id,source,offset,title,stamp,percentage,series,chapter)
+                VALUES(55,?,700,'download',?,70,88,7),(0,?,5,'picker',?,1,88,1)""", source, stamp, source, stamp)
+        }
+        val picker = ReadingPlace(55, source, 5, "picker", 1, seriesId = 88, chapterOrder = 1)
+        val download = ReadingPlace(55, source, 700, "download", 70, seriesId = 88, chapterOrder = 7)
+        library().use { db ->
+            assertEquals(picker, db.readingPlace(55, source))
+            assertEquals(picker, db.readingPlace(0, source))
+            db.clearOnlinePositions()
+            assertEquals(listOf(picker), db.recentReading())
+            assertEquals(4, db.position(55, image))
+        }
+        database {
+            assertEquals(2, query("SELECT id FROM positions WHERE source=?", source) { it.getLong(1) }.size)
+            update("UPDATE positions SET stamp=? WHERE id=55 AND source=?", stamp + 1, source)
+        }
+        library().use { db ->
+            assertEquals(download, db.readingPlace(0, source))
+            assertEquals(listOf(download), db.recentReading())
+        }
+        database { update("UPDATE positions SET offset=-1, stamp=? WHERE id=0 AND source=?", stamp + 2, source) }
+        library().use { db ->
+            assertEquals(download, db.readingPlace(0, source))
+            assertEquals(listOf(download), db.recentReading())
+            db.removePosition(55, source)
+            assertNull(db.readingPlace(0, source))
+            assertEquals(4, db.position(55, image))
+        }
+        database { assertTrue(query("SELECT id FROM positions WHERE source=?", source) { it.getLong(1) }.isEmpty()) }
+    }
+
+    @Test fun matchingUsesTheWholePathWithinOneAccountAndRejectsConflictingIds() = runBlocking {
+        val first = folder.newFile("book.txt").apply { writeText("第一本小说") }.absolutePath
+        val other = folder.newFolder("copies").resolve("book.txt").apply { writeText("另一本小说") }.absolutePath
+        val markdown = folder.newFile("book.md").apply { writeText("# 第一章\n第一本小说") }.absolutePath
+        val book = work.copy(id = 55, kind = Kind.NOVEL)
+        val download = Download(DownloadKey("novel", 55, "txt"), book, 1, "done", 1f, listOf(first))
+        val conflicting = download.copy(key = download.key.copy(id = 66), work = book.copy(id = 66))
+        library().use { db ->
+            db.put(download)
+            db.put(conflicting.copy(state = "running"))
+            db.savePosition(0, first, 1, "first")
+            db.savePosition(0, other, 2, "other")
+            db.savePosition(55, markdown, 3, "markdown")
+            db.savePosition(55, "", 4, "online")
+            assertEquals(1, db.position(55, first))
+            assertEquals(2, db.position(0, other))
+            assertEquals(3, db.position(0, markdown))
+            assertEquals(4, db.position(55, ""))
+            assertEquals(4, db.recentReading().size)
+            db.put(conflicting)
+            db.savePosition(66, first, 2, "different")
+            assertNull(db.readingPlace(0, first))
+            db.savePosition(0, first, 3, "unconfirmed")
+            assertEquals(3, db.position(0, first))
+            assertEquals(2, db.position(66, first))
+            assertEquals(1, db.position(55, first))
+            db.removePosition(0, first)
+            db.remove(download.key)
+            assertEquals(2, db.position(0, first))
+            db.removePosition(0, first)
+            assertNull(db.readingPlace(66, first))
+            assertEquals(1, db.position(55, first))
+            assertEquals(3, db.position(0, markdown))
+            assertEquals(2, db.position(0, other))
+        }
+        library(0).use { db ->
+            assertNull(db.readingPlace(0, other))
+            db.savePosition(0, other, 1, "guest")
+        }
+        library().use { db -> assertEquals(2, db.position(0, other)) }
+    }
+
+    @Test fun removedDownloadStillHasOneWritablePositionForItsFile() = runBlocking {
+        val file = folder.newFile("unlisted.txt").apply { writeText("月光照进窗。".repeat(160)) }
+        val source = file.absolutePath
+        library().use { db ->
+            val key = DownloadKey("novel", 55, "txt")
+            db.put(Download(key, work.copy(id = 55, kind = Kind.NOVEL), 1, "done", 1f, listOf(source)))
+            db.savePosition(55, source, 700, "chapter")
+            db.remove(key)
+        }
+        val offline = Files.move(file.toPath(), file.toPath().resolveSibling("temporarily-offline.txt"))
+        library().use { db ->
+            assertTrue(db.recentReading().isEmpty())
+            assertEquals(700, db.position(55, source))
+        }
+        Files.move(offline, file.toPath())
+        library().use { db ->
+            assertEquals(700, db.position(0, source))
+            db.savePosition(0, source, 5, "picker")
+            db.savePosition(55, source, 40, "chapter")
+            db.savePosition(0, source, 9, "last")
+            assertEquals(9, db.position(55, source))
+            assertEquals(ReadingPlace(55, source, 9, "last"), db.recentReading().single())
+        }
+        database {
+            assertEquals(listOf(55L), query("SELECT id FROM positions WHERE source=?", source) { it.getLong(1) })
+        }
+    }
+
+    @Test fun replacingADownloadAtTheSamePathDoesNotResumeThePreviousBook() = runBlocking {
+        val file = folder.newFile("edition.txt").apply { writeText("原来的书".repeat(100)) }
+        val source = file.absolutePath
+        Files.setLastModifiedTime(file.toPath(), FileTime.fromMillis(1_000))
+        library().use { db ->
+            db.put(Download(DownloadKey("novel", 55, "txt"), work.copy(id = 55, kind = Kind.NOVEL),
+                1, "done", 1f, listOf(source)))
+            db.savePosition(55, source, 123, "older")
+        }
+        database {
+            update("UPDATE positions SET stamp=2000 WHERE source=?", source)
+            update("INSERT INTO positions(id,source,offset,title,stamp) VALUES(0,?,42,'old picker',2001)", source)
+        }
+        file.writeText("另一本文档".repeat(100))
+        library().use { db ->
+            assertNull(db.readingPlace(0, source))
+            assertNull(db.readingPlace(55, source))
+            assertTrue(db.recentReading().isEmpty())
+            db.savePosition(0, source, 5, "newer")
+            assertEquals(5, db.position(0, source))
+            assertNull(db.readingPlace(55, source))
+            db.removePosition(0, source)
+        }
+        database {
+            assertEquals(listOf(123), query("SELECT offset FROM positions WHERE source=?", source) { it.getInt(1) })
+        }
+    }
+
+    @Test fun pickerOnlyProgressIsHiddenWhenThePathContainsANewerBook() = runBlocking {
+        val file = folder.newFile("external.txt").apply { writeText("原书的正文。".repeat(20)) }
+        val source = file.absolutePath
+        Files.setLastModifiedTime(file.toPath(), FileTime.fromMillis(1_000))
+        library().use { db -> db.savePosition(0, source, 42, "original") }
+        database { update("UPDATE positions SET stamp=2000 WHERE source=?", source) }
+        library().use { db -> assertEquals(42, db.position(0, source)) }
+        val original = Files.move(file.toPath(), file.toPath().resolveSibling("original.txt"))
+        file.writeText("另一部作品。".repeat(20))
+        library().use { db ->
+            assertNull(db.readingPlace(0, source))
+            assertTrue(db.recentReading().isEmpty())
+        }
+        Files.move(file.toPath(), file.toPath().resolveSibling("replacement.txt"))
+        Files.move(original, file.toPath())
+        library().use { db -> assertEquals(42, db.recentReading().single().offset) }
+    }
+
+    @Test fun equalTimestampsPageByRowIdAndStopAtTwentyReadableEntries() = runBlocking {
+        library().close()
+        database {
+            transaction {
+                repeat(121) { index ->
+                    update("INSERT INTO positions(id,source,offset,title,stamp) VALUES(0,?,?,?,88)",
+                        folder.root.resolve("$index.txt").absolutePath, index, "$index")
+                }
+            }
+        }
+        val checked = mutableListOf<Int>()
+        DesktopLibrary(folder.root.toPath(), 1) { path ->
+            val index = java.io.File(path).nameWithoutExtension.toInt()
+            checked.add(index)
+            if (index <= 20) 1L else null
+        }.use { db ->
+            val entries = db.recentReading()
+            assertEquals((20 downTo 1).toList(), entries.map { it.offset })
+            assertEquals((120 downTo 1).toList(), checked)
+        }
+    }
+
+    @Test fun cancellingAFileCheckLeavesTheDatabaseAvailableAndKeepsProgress() = runBlocking {
+        val source = folder.root.resolve("mount.txt").absolutePath
+        val started = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        DesktopLibrary(folder.root.toPath(), 1) {
+            if (started.complete(Unit)) release.await(15, TimeUnit.SECONDS)
+            null
+        }.use { db ->
+            db.savePosition(0, source, 42, "mount")
+            val reader = async { db.recentReading() }
+            try {
+                withTimeout(5_000) {
+                    started.await()
+                    db.markSearch("while checking files")
+                    reader.cancelAndJoin()
+                }
+                assertTrue(reader.isCancelled)
+                assertEquals(listOf("while checking files"), db.recentSearches())
+                assertEquals(42, db.position(0, source))
+            } finally {
+                release.countDown()
+            }
+        }
+    }
+
+    @Test fun slowFileCheckCannotReplayAnOlderSaveAfterAnotherFlush() = runBlocking {
+        val file = folder.newFile("concurrent.txt").apply { writeText("一行文字。".repeat(160)) }
+        val started = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        DesktopLibrary(folder.root.toPath(), 1) {
+            if (started.complete(Unit)) release.await(15, TimeUnit.SECONDS)
+            file.lastModified()
+        }.use { db ->
+            db.put(Download(DownloadKey("novel", 55, "txt"), work.copy(id = 55, kind = Kind.NOVEL),
+                1, "done", 1f, listOf(file.absolutePath)))
+            db.savePosition(0, file.absolutePath, 700, "first")
+            val slow = async { db.flushPositions() }
+            try {
+                withTimeout(5_000) {
+                    started.await()
+                    db.savePosition(0, file.absolutePath, 5, "last")
+                    db.flushPositions()
+                }
+            } finally {
+                release.countDown()
+            }
+            slow.await()
+        }
+        library().use { db ->
+            assertEquals(5, db.position(55, file.absolutePath))
+            assertEquals("last", db.recentReading().single().title)
         }
     }
 

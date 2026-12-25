@@ -7,10 +7,14 @@ import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.model.StorageUsage
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.InvalidPathException
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
@@ -21,6 +25,27 @@ import java.sql.ResultSet
 private val Work.recordKind get() = if (isImage) Kind.ILLUST.name else kind.name
 
 private val pageType = object : TypeToken<Page<Work>>() {}.type
+
+private const val READING_BATCH = 32
+private const val READING_LIMIT = 20
+
+private typealias PositionSnapshot = Map<Pair<Long, String>, SavedPosition>
+
+private class PositionKeys(val id: Long, val alias: Long = id, val since: Long = Long.MIN_VALUE)
+
+private fun String.isDocument() = isNotEmpty() && !startsWith("image:")
+
+private fun documentModified(source: String): Long? = try {
+    val path = Path.of(source)
+    if (!path.isAbsolute) null else Files.readAttributes(path, BasicFileAttributes::class.java)
+        .takeIf { it.isRegularFile }?.lastModifiedTime()?.toMillis()
+} catch (_: InvalidPathException) {
+    null
+} catch (_: IOException) {
+    null
+} catch (_: SecurityException) {
+    null
+}
 
 internal fun Preferences.normalized() = copy(
     language = language.takeIf { it in listOf("system", "zh", "zh-TW", "en", "ja") } ?: "system",
@@ -63,10 +88,17 @@ internal fun Preferences.normalized() = copy(
 )
 
 /** 每个账号独立文件。单连接串行提交，切换账号后旧库即使还有回调也无法写入新库。 */
-class DesktopLibrary(root: Path, val owner: Long) : Library, QueueStore, AutoCloseable {
+class DesktopLibrary internal constructor(
+    root: Path,
+    val owner: Long,
+    private val fileModified: (String) -> Long?,
+) : Library, QueueStore, AutoCloseable {
+    constructor(root: Path, owner: Long) : this(root, owner, ::documentModified)
+
     private val gson = Gson()
     private val lock = Any()
     private val pending = mutableMapOf<Pair<Long, String>, SavedPosition>()
+    private var downloadedBooks: Map<String, Long>? = null
     private var closing = false
     private val directory: Path
     val previews: DesktopPreviews
@@ -111,9 +143,12 @@ class DesktopLibrary(root: Path, val owner: Long) : Library, QueueStore, AutoClo
         }
     }
 
-    private suspend fun <T> access(block: Connection.() -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> access(flush: Boolean = false, block: Connection.() -> T): T = withContext(Dispatchers.IO) {
+        val snapshot = if (flush) synchronized(pending) { pending.toMap() } else emptyMap()
+        val modified = if (snapshot.isEmpty()) emptyMap() else pendingDocuments(snapshot).associateWith { modifiedTime(it) }
         synchronized(lock) {
             check(!db.isClosed)
+            if (snapshot.isNotEmpty()) db.drainPositions(snapshot, modified)
             db.block()
         }
     }
@@ -305,8 +340,37 @@ class DesktopLibrary(root: Path, val owner: Long) : Library, QueueStore, AutoClo
     override fun savePosition(place: ReadingPlace) {
         val safe = place.copy(offset = place.offset.coerceAtLeast(0), percentage = place.percentage.coerceIn(0, 100))
         synchronized(pending) {
-            if (!closing) pending[safe.novelId to safe.sourceKey] = SavedPosition(safe, System.currentTimeMillis())
+            if (closing) return
+            val key = safe.novelId to safe.sourceKey
+            // 同毫秒内两个入口交替翻页时，按最后一次保存的顺序提交。
+            pending.remove(key)
+            pending[key] = SavedPosition(safe, System.currentTimeMillis())
         }
+    }
+
+    // 只取完成任务的路径和 ID，不反序列化整套系列章节。路径有多个归属时用 0 标记冲突。
+    private fun Connection.downloadedBookIds(): Map<String, Long> = downloadedBooks ?: query(
+        """SELECT json_extract(payload,'$.files[0]') AS path, CASE WHEN count(*)=1 THEN min(id) ELSE 0 END
+            FROM downloads WHERE owner=? AND type IN ('novel','series') AND json_valid(payload)
+            AND json_extract(payload,'$.owner')=owner AND json_extract(payload,'$.state')='done'
+            AND json_array_length(payload,'$.files')=1 GROUP BY path""", owner,
+    ) { row -> row.getString(1)?.let { it to row.getLong(2) } }.filterNotNull().toMap().also { downloadedBooks = it }
+
+    private fun Connection.positionKeys(id: Long, source: String, modified: Long?): PositionKeys {
+        if (modified == null) return PositionKeys(id)
+        val separate = PositionKeys(id, since = modified)
+        val download = downloadedBookIds()[source]
+        if (download != null && (download <= 0 || id != 0L && id != download)) return separate
+        // 旧版或已移除的下载只剩路径。不同的正 ID 不能互为别名。
+        val saved = query("SELECT id, stamp FROM positions WHERE source=? AND id>0 AND (? IS NULL OR id=?) LIMIT 2",
+            source, download, download) { it.getLong(1) to it.getLong(2) }
+        if (saved.size > 1) return separate
+        val previous = saved.singleOrNull()
+        // 文件比下载进度新，可能已被另一本书替换。保留原行，停止跨入口关联。
+        if (previous != null && previous.second < modified) return separate
+        val candidate = download ?: previous?.first ?: id
+        if (candidate <= 0L || id != 0L && id != candidate) return separate
+        return PositionKeys(candidate, alias = 0L, since = modified)
     }
 
     private fun Connection.writePosition(row: SavedPosition, importing: Boolean = false) {
@@ -325,48 +389,99 @@ class DesktopLibrary(root: Path, val owner: Long) : Library, QueueStore, AutoClo
         row.getInt("percentage"), row.getString("cover"), row.getLong("series"), row.getInt("chapter"),
     )
 
-    // UI 翻页只改内存。定时提交、切换账号和关闭窗口共用同一个串行写入点。
-    private fun Connection.drainPositions() {
-        val snapshot = synchronized(pending) { pending.toMap() }
-        if (snapshot.isEmpty()) return
+    private suspend fun modifiedTime(source: String) = if (source.isDocument()) {
+        runInterruptible(Dispatchers.IO) { fileModified(source) }
+    } else null
+
+    private fun pendingDocuments(snapshot: PositionSnapshot): List<String> {
+        val paths = snapshot.keys.mapNotNull { (id, path) -> path.takeIf { id == 0L && it.isDocument() } }
+        if (paths.isEmpty()) return emptyList()
+        val local = snapshot.keys.filter { it.first > 0 }.mapTo(mutableSetOf()) { it.second }
+        return synchronized(lock) {
+            if (db.isClosed) return emptyList()
+            val downloads = db.downloadedBookIds()
+            val unknown = paths.filterNot { it in downloads || it in local }
+            if (unknown.isNotEmpty()) {
+                local += db.query("SELECT DISTINCT source FROM positions WHERE id>0 AND source IN (SELECT value FROM json_each(?))",
+                    gson.toJson(unknown)) { it.getString(1) }
+            }
+            paths.filter { it in downloads || it in local }
+        }
+    }
+
+    // 锁外检查路径期间可能又翻页、清除或提交过进度，只处理仍在等待的同一份快照。
+    private fun Connection.drainPositions(snapshot: PositionSnapshot, modified: Map<String, Long?>) {
+        val current = synchronized(pending) { snapshot.filter { (key, row) -> pending[key] === row } }
+        if (current.isEmpty()) return
         transaction {
-            snapshot.values.forEach { writePosition(it) }
+            for (row in current.values) {
+                val place = row.place
+                val id = if (place.novelId == 0L) positionKeys(0, place.sourceKey, modified[place.sourceKey]).id
+                    else place.novelId
+                writePosition(if (id == place.novelId) row else row.copy(place = place.copy(novelId = id)))
+            }
         }
         synchronized(pending) {
-            snapshot.forEach { (key, row) -> if (pending[key] === row) pending.remove(key) }
+            current.forEach { (key, row) -> if (pending[key] === row) pending.remove(key) }
         }
     }
 
-    override suspend fun flushPositions() = access { drainPositions() }
+    override suspend fun flushPositions() = access(flush = true) { }
 
-    override suspend fun readingPlace(id: Long, source: String) = access {
-        synchronized(pending) { pending[id to source]?.place }
-            ?: query("SELECT * FROM positions WHERE id=? AND source=?", id, source, row = ::place).firstOrNull()
-    }
-
-    override suspend fun recentReading(): List<ReadingPlace> {
-        val rows = access {
-            drainPositions()
-            query("""SELECT * FROM positions WHERE source NOT LIKE 'image:%'
-                ORDER BY stamp DESC, rowid DESC LIMIT 100""", row = ::place)
-        }
-        return withContext(Dispatchers.IO) {
-            rows.asSequence().filter { row ->
-                if (row.sourceKey.isEmpty()) row.novelId > 0L
-                else runCatching { Files.isRegularFile(Path.of(row.sourceKey)) }.getOrDefault(false)
-            }.take(20).toList()
+    override suspend fun readingPlace(id: Long, source: String): ReadingPlace? {
+        val modified = modifiedTime(source)
+        return access(flush = source.isDocument()) {
+            synchronized(pending) { pending[id to source]?.place }?.let { return@access it }
+            val keys = positionKeys(id, source, modified)
+            query("""SELECT * FROM positions WHERE source=? AND id IN (?,?) AND stamp>=? AND offset>=0
+                ORDER BY stamp DESC, rowid DESC LIMIT 1""", source, keys.id, keys.alias, keys.since, row = ::place)
+                .firstOrNull()?.copy(novelId = keys.id)
         }
     }
 
-    override suspend fun removePosition(id: Long, source: String) = access {
-        drainPositions()
-        update("DELETE FROM positions WHERE id=? AND source=?", id, source)
-        revision.value++
-        Unit
+    override suspend fun recentReading(): List<ReadingPlace> = withContext(Dispatchers.IO) {
+        val result = linkedMapOf<Pair<Long, String>, ReadingPlace>()
+        var stamp = Long.MAX_VALUE
+        var rowId = Long.MAX_VALUE
+        flushPositions()
+        do {
+            ensureActive()
+            val rows = access {
+                query("""SELECT rowid, * FROM positions WHERE (stamp, rowid) < (?, ?)
+                    AND source NOT LIKE 'image:%' AND (source<>'' OR id>0) AND offset>=0
+                    ORDER BY stamp DESC, rowid DESC LIMIT ?""", stamp, rowId, READING_BATCH) {
+                    stamp = it.getLong("stamp")
+                    rowId = it.getLong("rowid")
+                    SavedPosition(place(it), stamp)
+                }
+            }
+            for ((entry, saved) in rows) {
+                ensureActive()
+                val path = entry.sourceKey
+                val place = if (path.isEmpty()) entry else {
+                    val modified = modifiedTime(path) ?: continue
+                    if (saved < modified) continue
+                    val keys = access { positionKeys(entry.novelId, path, modified) }
+                    entry.copy(novelId = keys.id)
+                }
+                result.putIfAbsent(place.novelId to path, place)
+                if (result.size == READING_LIMIT) break
+            }
+        } while (rows.size == READING_BATCH && result.size < READING_LIMIT)
+        result.values.toList()
     }
 
-    override suspend fun clearOnlinePositions() = access {
-        drainPositions()
+    override suspend fun removePosition(id: Long, source: String) {
+        val modified = modifiedTime(source)
+        access(flush = true) {
+            val keys = positionKeys(id, source, modified)
+            update("DELETE FROM positions WHERE source=? AND id IN (?,?) AND stamp>=?",
+                source, keys.id, keys.alias, keys.since)
+            revision.value++
+        }
+    }
+
+    override suspend fun clearOnlinePositions() = access(flush = true) {
         update("DELETE FROM positions WHERE source=''")
         revision.value++
         Unit
@@ -407,23 +522,23 @@ class DesktopLibrary(root: Path, val owner: Long) : Library, QueueStore, AutoClo
         update("""INSERT INTO downloads VALUES(?,?,?,?,?,?) ON CONFLICT(type,id,format,scope)
             DO UPDATE SET payload=excluded.payload""",
             key.type, key.id, key.format, key.scope, owner, gson.toJson(download))
+        if (key.type == "novel" || key.type == "series") downloadedBooks = null
         Unit
     }
 
     override suspend fun remove(key: DownloadKey) = access {
         update("DELETE FROM downloads WHERE type=? AND id=? AND format=? AND scope=? AND owner=?",
             key.type, key.id, key.format, key.scope, owner)
+        if (key.type == "novel" || key.type == "series") downloadedBooks = null
         Unit
     }
 
-    suspend fun exportJson() = access {
-        drainPositions()
+    suspend fun exportJson() = access(flush = true) {
         DesktopBackup(gson).encode(this, prefs.value)
     }
 
-    suspend fun importJson(json: String) = access {
+    suspend fun importJson(json: String) = access(flush = true) {
         val result = DesktopBackup(gson).decode(json, prefs.value)
-        drainPositions()
         transaction {
             result.settings?.let { set("preferences", gson.toJson(it)) }
             // 与 Android 的 newerRecords、mergeOnlineProgress 保持一致，导入顺序不能回退进度。
@@ -446,14 +561,20 @@ class DesktopLibrary(root: Path, val owner: Long) : Library, QueueStore, AutoClo
         Unit
     }
 
-    override fun close() = synchronized(lock) {
-        if (db.isClosed) return@synchronized
-        synchronized(pending) { closing = true }
-        try {
-            db.drainPositions()
-        } finally {
-            runCatching { previews.close() }
-            db.close()
+    override fun close() {
+        val snapshot = synchronized(pending) {
+            closing = true
+            pending.toMap()
+        }
+        val modified = pendingDocuments(snapshot).associateWith(fileModified)
+        synchronized(lock) {
+            if (db.isClosed) return
+            try {
+                db.drainPositions(snapshot, modified)
+            } finally {
+                runCatching { previews.close() }
+                db.close()
+            }
         }
     }
 }

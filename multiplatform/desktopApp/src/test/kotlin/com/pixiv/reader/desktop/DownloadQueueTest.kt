@@ -17,6 +17,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicInteger
 
 class DownloadQueueTest {
     @get:Rule val folder = TemporaryFolder()
@@ -286,7 +287,8 @@ class DownloadQueueTest {
         val client = DesktopNetwork(root) {}.connection.value
         val both = CompletableDeferred<Unit>()
         val gate = CompletableDeferred<Unit>()
-        val entered = java.util.concurrent.atomic.AtomicInteger()
+        val entered = AtomicInteger()
+        val firstChunks = AtomicInteger()
         val requests = object : MediaSource {
             override suspend fun read(url: String, maxBytes: Int) = error("Streaming only")
 
@@ -295,7 +297,8 @@ class DownloadQueueTest {
                 val id = entered.incrementAndGet()
                 val bytes = id.toString().repeat(4).toByteArray()
                 write(bytes, 2, 4, false)
-                if (id == 2) both.complete(Unit)
+                // 后进入的请求可能先写完，要等两个首块都上报进度。
+                if (firstChunks.incrementAndGet() == 2) both.complete(Unit)
                 gate.await()
                 write(bytes, 2, 4, false)
             }
@@ -390,6 +393,20 @@ class DownloadQueueTest {
             assertEquals(setOf("", "chapters:101", "chapters:202"), results.map { it.key.scope }.toSet())
             assertEquals(3, results.map { it.files.single() }.distinct().size)
             jobs.stop()
+            for ((index, item) in results.withIndex()) {
+                val path = item.files.single()
+                val text = connection.books.read(0, path).document.fullText
+                assertEquals(item.key.scope != "chapters:202", text.contains("Body 101"))
+                assertEquals(item.key.scope != "chapters:101", text.contains("Body 202"))
+                db.savePosition(item.key.id, path, index + 1, item.work.title)
+            }
+            assertEquals(3, db.recentReading().size)
+            for ((index, item) in results.withIndex()) {
+                assertEquals(index + 1, db.position(0, item.files.single()))
+            }
+            db.removePosition(0, done.files.single())
+            assertEquals(results.filter { it.key.scope.isNotEmpty() }.map { it.files.single() }.toSet(),
+                db.recentReading().map { it.sourceKey }.toSet())
         }
         connection.close()
     }

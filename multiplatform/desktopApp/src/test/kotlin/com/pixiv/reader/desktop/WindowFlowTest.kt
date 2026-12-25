@@ -276,8 +276,12 @@ class WindowFlowTest {
             override suspend fun cancel(key: DownloadKey) = error("Unexpected download")
             override suspend fun forget(key: DownloadKey) = error("Unexpected download")
         }
+        val localBook = folder.newFile("local-reader.txt").apply {
+            writeText((0..300).joinToString("\n") { "行" + it.toString().padStart(3, '0') })
+        }.toPath().toRealPath().toString()
         val books = object : BookSource {
             override suspend fun read(id: Long, source: String, conversion: Int): Book {
+                if (source.isNotEmpty()) return connection.books.read(id, source, conversion)
                 val lines = "白色的灯塔站在海边。远处的船缓慢驶向港口。\n\n".repeat(65)
                 return Book("海边的灯塔 · $id", "Sora", MarkdownNovelParser.parse("# 第一章\n\n$lines# 第二章\n\n$lines"), 9)
             }
@@ -304,6 +308,7 @@ class WindowFlowTest {
         val flow = events.receiveAsFlow()
         val actions = object : PlatformActions by HostActions(db, null) {
             override val defaultOutput = "Pictures/PixivReader"
+            override suspend fun chooseDocument() = Destination.Reader(0L, localBook, "local-reader")
             override fun portraitDisplay() = false
             override suspend fun clipboardLink(): com.pixiv.reader.core.common.parse.PixivLink? {
                 clipboardReads++
@@ -442,7 +447,7 @@ class WindowFlowTest {
             downloads.entries.value = listOf(
                 Download(localKey, works.first(), 123, "done", 1f, listOf("1.jpg", "2.jpg")),
                 Download(DownloadKey("novel", 3, "txt"), catalog.fetch(Query(Feed.NOVELS)).items[2],
-                    123, "done", 1f, listOf("3.txt")),
+                    123, "done", 1f, listOf(localBook)),
             )
             downloads.batches.value = listOf(BatchProgress(1L, person.id, person.name, person.avatar,
                 true, BatchStage.RUNNING, discoveredCount = 20, completedCount = 9))
@@ -451,10 +456,7 @@ class WindowFlowTest {
             scene.assertVisible("下载中")
             downloads.batches.value = emptyList()
             scene.preview("downloads")
-            scene.click("小说")
-            scene.preview("downloads-novels", frames = 18)
-            scene.assertVisible("海边的灯塔 · 3")
-            scene.assertVisible("TXT")
+            checkLocalReading(scene, back, db, events, downloads.entries.value.last())
             scene.click("作品")
             scene.preview(frames = 18)
             scene.click("星空与海 · 1")
@@ -862,6 +864,46 @@ class WindowFlowTest {
         scene.preview()
         assertTrue(back.back())
         scene.preview()
+        assertTrue(back.back())
+        scene.preview()
+    }
+
+    private suspend fun checkLocalReading(
+        scene: ImageComposeScene, back: BackStack, db: DesktopLibrary, events: Channel<String>, book: Download,
+    ) {
+        fun firstLine(): String? {
+            val lines = mutableListOf<Pair<Float, String>>()
+            fun visit(node: SemanticsNode) {
+                val bounds = node.boundsInRoot
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().forEach {
+                    if (bounds.height > 0f && it.text.startsWith("行")) lines += bounds.top to it.text
+                }
+                node.children.forEach(::visit)
+            }
+            scene.semanticsOwners.forEach { visit(it.unmergedRootSemanticsNode) }
+            return lines.minByOrNull { it.first }?.second
+        }
+        scene.click("小说")
+        scene.preview("downloads-novels", frames = 18)
+        scene.assertVisible("海边的灯塔 · 3")
+        scene.assertVisible("TXT")
+        val path = book.files.single()
+        db.put(book)
+        db.savePosition(book.key.id, path, 700, "local-reader")
+        events.send("open")
+        scene.preview("reader-local-picker", 20)
+        scene.assertVisible("行140")
+        assertEquals("行140", firstLine())
+        assertTrue(back.back())
+        scene.preview()
+        db.savePosition(0, path, 5, "local-reader")
+        scene.click("小说")
+        scene.preview(frames = 18)
+        scene.click("海边的灯塔 · 3")
+        scene.preview("reader-local-download", 20)
+        scene.assertVisible("行001")
+        assertEquals("行001", firstLine())
+        assertEquals(5, db.recentReading().single { it.sourceKey == path }.offset)
         assertTrue(back.back())
         scene.preview()
     }

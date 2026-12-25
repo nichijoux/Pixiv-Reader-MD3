@@ -65,4 +65,5 @@ internal fun Connection.initialize() {
         update("CREATE INDEX positions_order ON positions(stamp DESC)")
         update("PRAGMA user_version=2")
     }
+    update("CREATE INDEX IF NOT EXISTS positions_source ON positions(source, id)")
 }
