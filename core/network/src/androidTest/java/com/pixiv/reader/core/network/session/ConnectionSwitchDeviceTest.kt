@@ -18,6 +18,24 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ConnectionSwitchDeviceTest {
+    @Test fun restoredProfileSharesAccountChangesAndVerifierSurvivesOnce() {
+        MMKV.initialize(InstrumentationRegistry.getInstrumentation().targetContext)
+        val id = "profile-test-${UUID.randomUUID()}"
+        val storage = MMKV.mmkvWithID(id)
+        try {
+            fun restore() = NetworkModule.provideSessionManager(NetworkModule.provideSessionStore(storage))
+            ConnectionSamples.assertAccountChanges(restore())
+            assertEquals(listOf(82L), restore().savedAccounts().map { it.id })
+            MmkvVerifierStore(storage).save("one-attempt")
+            assertEquals("one-attempt", MmkvVerifierStore(storage).load())
+            MmkvVerifierStore(storage).clear()
+            assertEquals(null, MmkvVerifierStore(storage).load())
+        } finally {
+            storage.close()
+            MMKV.removeStorage(id)
+        }
+    }
+
     @Test fun switchRebuildsClientsWithoutReplacingTheSession() {
         MMKV.initialize(InstrumentationRegistry.getInstrumentation().targetContext)
         val id = "network-test-${UUID.randomUUID()}"

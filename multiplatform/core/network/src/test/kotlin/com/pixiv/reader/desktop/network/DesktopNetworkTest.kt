@@ -217,6 +217,16 @@ class DesktopNetworkTest {
         assertEquals(page, trustedCursor(page))
     }
 
+    @Test fun restoredProfileSharesAccountChangesAndVerifierSurvivesOnce() {
+        val vault = MemoryVault()
+        fun reopen() = AccountStore(vault, folder.root.toPath().resolve("invalid"))
+        ConnectionSamples.assertAccountChanges(com.pixiv.api.auth.SimpleSessionManager(reopen()).apply { restore() })
+        assertEquals(listOf(82L), reopen().loadAccounts().map { it.user?.id })
+        reopen().begin("one-attempt")
+        assertEquals("one-attempt", reopen().consume())
+        assertNull(reopen().consume())
+    }
+
     @Test fun desktopRedirectSurvivesRestartAndEstablishesExactlyOneSession() = runBlocking {
         val vault = MemoryVault()
         val invalid = folder.root.toPath().resolve("invalid")
