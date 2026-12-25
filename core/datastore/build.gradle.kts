@@ -12,4 +12,5 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.mmkv)
     implementation(libs.kotlinx.coroutines.android)
+    testImplementation(libs.junit)
 }

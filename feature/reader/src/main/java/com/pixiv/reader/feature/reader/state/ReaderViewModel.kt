@@ -23,6 +23,7 @@ import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.datastore.UserPreferences
+import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.network.novel.NovelContentLoader
@@ -177,7 +178,9 @@ class ReaderViewModel @Inject constructor(
     private val _prefs = MutableStateFlow(ReaderPrefsState())
     val prefs: StateFlow<ReaderPrefsState> = _prefs.asStateFlow()
 
-    val gestureHintComplete: StateFlow<Boolean> = userPreferences.readerGestureHintComplete
+    private val tourOwner = sessionRepository.activeUid.value
+    val gestureHintComplete: StateFlow<Boolean> = userPreferences.tours(tourOwner)
+        .map { !Tour.READER.visible(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     /**
@@ -806,7 +809,7 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun dismissGestureHint() {
-        viewModelScope.launch { userPreferences.setReaderGestureHintComplete(true) }
+        viewModelScope.launch { userPreferences.updateTours(tourOwner, Tour.READER::complete) }
     }
 
     private companion object {

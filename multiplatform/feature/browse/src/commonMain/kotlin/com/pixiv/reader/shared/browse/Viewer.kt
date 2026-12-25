@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.common.config.Tour
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -356,12 +357,12 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             },
         )
         ViewerGestureHints(
-            visible = "viewer" !in prefs.seenTours && unobstructed && !pull.dragging,
+            visible = Tour.VIEWER.visible(prefs.seenTours) && unobstructed && !pull.dragging,
             isGif = animated,
             pageCount = visible.size,
             orientation = orientation,
             scrubberExpanded = scrubber,
-            onDismiss = { app.completeTour("viewer") },
+            onDismiss = { app.completeTour(Tour.VIEWER) },
         )
         if (zoom != 1f && bars) {
             Surface(modifier = Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = Spacing.lg),

@@ -107,6 +107,7 @@ private inline fun Float?.keepOriginal(
 ) = this?.takeIf { it in range && it != displayed && display(it) == displayed }
 
 internal fun Preferences.normalized() = copy(
+    seenTours = seenTours.orEmpty(),
     language = language.takeIf { it in listOf("system", "zh", "zh-TW", "en", "ja") } ?: "system",
     theme = theme.takeIf { it in listOf("light", "dark") } ?: "system",
     columns = columns.takeIf { it in 2..6 } ?: 0,

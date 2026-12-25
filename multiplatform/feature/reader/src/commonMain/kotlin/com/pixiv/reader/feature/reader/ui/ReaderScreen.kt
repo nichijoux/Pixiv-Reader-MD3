@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.reader.ui
 
+import com.pixiv.reader.core.common.config.Tour
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -300,11 +301,11 @@ private fun ReaderPaper(
                 }
                 ReaderGestureHud(gestures)
                 ReaderGestureHints(
-                    visible = "reader" !in settings.seenTours && !translation.enabled && panel == null &&
+                    visible = Tour.READER.visible(settings.seenTours) && !translation.enabled && panel == null &&
                         !confirming && !bars,
                     prefs = prefs,
                     themeColors = theme,
-                    onDismiss = { app.completeTour("reader") },
+                    onDismiss = { app.completeTour(Tour.READER) },
                 )
             }
         }

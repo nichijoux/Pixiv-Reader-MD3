@@ -17,6 +17,7 @@ import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.network.download.IllustDownloadLauncher
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
+import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.model.bestCoverUrl
 import com.pixiv.reader.core.network.model.snapshotPayload
@@ -107,8 +108,10 @@ class ViewerViewModel @Inject constructor(
         userPreferences.viewerVolumeKeyPaging.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val tapPaging: StateFlow<Boolean> =
         userPreferences.viewerTapPaging.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-    val gestureHintComplete: StateFlow<Boolean> =
-        userPreferences.viewerGestureHintComplete.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    private val tourOwner = session.loggedInUid
+    val gestureHintComplete: StateFlow<Boolean> = userPreferences.tours(tourOwner)
+        .map { !Tour.VIEWER.visible(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     val bookmarkEditor = editors.create(viewModelScope, "illust") { illustId }
 
@@ -279,7 +282,7 @@ class ViewerViewModel @Inject constructor(
 
     fun dismissGestureHint() {
         viewModelScope.launch {
-            userPreferences.setViewerGestureHintComplete(true)
+            userPreferences.updateTours(tourOwner, Tour.VIEWER::complete)
         }
     }
 

@@ -191,7 +191,7 @@ fun SettingsScreen(
                     appIcon = tabletAppIcon(),
                     onReplayTour = if (account.active == null) null else ({
                         requestExit {
-                            save { it.copy(seenTours = emptySet()) }
+                            save { it.copy(seenTours = Tour.replay(it.seenTours)) }
                             exit()
                         }
                     }),

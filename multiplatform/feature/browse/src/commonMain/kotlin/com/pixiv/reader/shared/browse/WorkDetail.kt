@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.common.config.Tour
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,13 +42,13 @@ fun WorkDetail(
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
     val account by app.accounts.state.collectAsState()
-    val enabled = account.active != null && "main" in prefs.seenTours && seed.allowedBy(prefs)
+    fun enabled(tour: Tour) = seed.allowedBy(prefs) && tour.visible(prefs.seenTours, account.active != null)
     when {
         seed.kind == Kind.FANBOX -> FanboxPostPage(seed.id.toString(), inline = false, onBack = close)
-        seed.isNovel -> NovelDetailTourHost(enabled && "novel" !in prefs.seenTours, { app.completeTour("novel") }) {
+        seed.isNovel -> NovelDetailTourHost(enabled(Tour.NOVEL), { app.completeTour(Tour.NOVEL) }) {
             DetailContent(seed, close, onRelated, onSeries)
         }
-        seed.isImage -> IllustDetailTourHost(enabled && "illust" !in prefs.seenTours, { app.completeTour("illust") }) {
+        seed.isImage -> IllustDetailTourHost(enabled(Tour.ILLUST), { app.completeTour(Tour.ILLUST) }) {
             DetailContent(seed, close, onRelated, onSeries)
         }
         else -> DetailContent(seed, close, onRelated, onSeries)

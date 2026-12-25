@@ -77,6 +77,7 @@ import com.pixiv.reader.app.navigation.PixivNavGraph
 import com.pixiv.reader.app.security.AppLockOverlay
 import com.pixiv.reader.feature.onboarding.ui.StartupFlow
 import com.pixiv.reader.core.common.config.StartupStage
+import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.core.common.config.resolveInitialAppearanceSetupComplete
 import com.pixiv.reader.core.common.config.resolveStartupStage
 import com.pixiv.reader.core.common.parse.OpenTarget
@@ -282,16 +283,15 @@ class MainActivity : ComponentActivity() {
             }
             val startupReady = startupStage == StartupStage.READY && !isAppLocked
             var autoUpdateChecked by rememberSaveable { mutableStateOf(false) }
-            var onboardingComplete by rememberSaveable {
-                mutableStateOf(startupPrefs.onboardingComplete)
-            }
-            val illustDetailTourComplete by userPreferences.illustDetailTourComplete
-                .collectAsStateWithLifecycle(initialValue = true)
-            val novelDetailTourComplete by userPreferences.novelDetailTourComplete
-                .collectAsStateWithLifecycle(initialValue = true)
             val activeUid by sessionRepository.activeUid.collectAsStateWithLifecycle()
             val generation by sessionRepository.generation.collectAsStateWithLifecycle()
             val isLoggedIn = activeUid > 0L
+            val tourOwner = activeUid
+            val tourGeneration = generation
+            val seenTours by androidx.compose.runtime.key(tourOwner, tourGeneration) {
+                remember { userPreferences.tours(tourOwner) }.collectAsStateWithLifecycle(initialValue = null)
+            }
+            fun showTour(tour: Tour) = seenTours?.let { tour.visible(it, isLoggedIn) } == true
             val fontScale by userPreferences.appFontScaleOverride.collectAsStateWithLifecycle(
                 initialValue = startupPrefs.appFontScale.takeUnless { startupPrefs.appFontFollowsSystem },
             )
@@ -468,6 +468,13 @@ class MainActivity : ComponentActivity() {
             fun launchPref(block: suspend () -> Unit) {
                 lifecycleScope.launch { runCatching { block() } }
             }
+            fun updateTours(change: (Set<String>) -> Set<String>) {
+                launchPref {
+                    if (tourGeneration == sessionRepository.generation.value) {
+                        userPreferences.updateTours(tourOwner, change)
+                    }
+                }
+            }
             fun openExternalUrl(url: String) {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             }
@@ -626,26 +633,19 @@ class MainActivity : ComponentActivity() {
                                         PixivNavGraph(
                                             activeUid = activeUid,
                                             generation = generation,
-                                            onboardingComplete = onboardingComplete,
-                                            onCompleteOnboarding = {
-                                                onboardingComplete = true
-                                                launchPref { userPreferences.setOnboardingComplete(true) }
-                                            },
+                                            onboardingComplete = !showTour(Tour.MAIN),
+                                            onCompleteOnboarding = { updateTours(Tour.MAIN::complete) },
                                             onLogout = { sessionRepository.logout() },
                                             navController = navController,
                                             pendingDeepLink = pendingDeepLink.takeUnless { isAppLocked },
                                             onDeepLinkHandled = { handled ->
                                                 if (pendingDeepLink === handled) pendingDeepLink = null
                                             },
-                                            illustDetailTourComplete = illustDetailTourComplete,
-                                            onCompleteIllustDetailTour = {
-                                                launchPref { userPreferences.setIllustDetailTourComplete(true) }
-                                            },
-                                            novelDetailTourComplete = novelDetailTourComplete,
-                                            onCompleteNovelDetailTour = {
-                                                launchPref { userPreferences.setNovelDetailTourComplete(true) }
-                                            },
-                                            onResetDetailTours = { launchPref { userPreferences.resetDetailTours() } },
+                                            illustDetailTourComplete = !showTour(Tour.ILLUST),
+                                            onCompleteIllustDetailTour = { updateTours(Tour.ILLUST::complete) },
+                                            novelDetailTourComplete = !showTour(Tour.NOVEL),
+                                            onCompleteNovelDetailTour = { updateTours(Tour.NOVEL::complete) },
+                                            onResetDetailTours = { updateTours(Tour.Companion::replay) },
                                             appearanceDraft = currentAppearanceDraft,
                                             onApplyAppearanceSetup = { draft ->
                                                 userPreferences.applyAppearanceSetup(

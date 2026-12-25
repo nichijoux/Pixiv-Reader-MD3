@@ -248,8 +248,8 @@ internal fun MainShell(
             }
         },
         onFinish = {
+            if (!onboardingComplete || replayingTour) onCompleteOnboarding()
             replayingTour = false
-            if (!onboardingComplete) onCompleteOnboarding()
             if (!discoverOpen && activeTab != "home_tab") {
                 navigateToTab("home_tab")
             }

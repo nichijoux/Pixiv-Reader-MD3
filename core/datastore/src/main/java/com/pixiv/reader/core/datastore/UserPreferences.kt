@@ -38,6 +38,8 @@ import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -150,10 +152,12 @@ class UserPreferences @Inject constructor(
     val appLanguage: Flow<String> = pref(KEY_APP_LANGUAGE, AppLanguage.SYSTEM)
     val disclaimerAcceptedVersion: Flow<Int> = pref(KEY_DISCLAIMER_ACCEPTED_VERSION, 0)
     val appearanceSetupComplete: Flow<Boolean?> = data.map { it[KEY_APPEARANCE_SETUP_COMPLETE] }.distinctUntilChanged()
-    val illustDetailTourComplete: Flow<Boolean> = pref(KEY_ILLUST_DETAIL_TOUR_COMPLETE, false)
-    val novelDetailTourComplete: Flow<Boolean> = pref(KEY_NOVEL_DETAIL_TOUR_COMPLETE, false)
-    val viewerGestureHintComplete: Flow<Boolean> = pref(KEY_VIEWER_GESTURE_HINT_COMPLETE, false)
-    val readerGestureHintComplete: Flow<Boolean> = pref(KEY_READER_GESTURE_HINT_COMPLETE, false)
+    fun tours(uid: Long): Flow<Set<String>> = flow {
+        if (uid > 0 && data.first()[legacyTourOwner] == null) {
+            context.dataStore.edit { it.bindTours(uid) }
+        }
+        emitAll(data.map { it.seenTours(uid) }.distinctUntilChanged())
+    }
     val clipboardLinkPrompt: Flow<Boolean> = pref(KEY_CLIPBOARD_LINK_PROMPT, true)
     val autoUpdate: Flow<Boolean> = pref(KEY_AUTO_UPDATE, true)
     val updateChannel: Flow<UpdateChannel> =
@@ -346,19 +350,14 @@ class UserPreferences @Inject constructor(
         }
     }
 
-    suspend fun setOnboardingComplete(value: Boolean) = setStartupPref(KEY_ONBOARDING_COMPLETE, value)
-    suspend fun setIllustDetailTourComplete(value: Boolean) = setPref(KEY_ILLUST_DETAIL_TOUR_COMPLETE, value)
-    suspend fun setNovelDetailTourComplete(value: Boolean) = setPref(KEY_NOVEL_DETAIL_TOUR_COMPLETE, value)
-    suspend fun setViewerGestureHintComplete(value: Boolean) = setPref(KEY_VIEWER_GESTURE_HINT_COMPLETE, value)
-    suspend fun setReaderGestureHintComplete(value: Boolean) = setPref(KEY_READER_GESTURE_HINT_COMPLETE, value)
-    suspend fun resetDetailTours() {
-        context.dataStore.edit {
-            it[KEY_ILLUST_DETAIL_TOUR_COMPLETE] = false
-            it[KEY_NOVEL_DETAIL_TOUR_COMPLETE] = false
-            it[KEY_VIEWER_GESTURE_HINT_COMPLETE] = false
-            it[KEY_READER_GESTURE_HINT_COMPLETE] = false
+    suspend fun updateTours(uid: Long, change: (Set<String>) -> Set<String>) {
+        if (uid <= 0L) return
+        val updated = context.dataStore.edit { it.editTours(uid, change) }
+        if (updated[legacyTourOwner] == uid) {
+            openStartupMmkv(context)?.encode(KEY_ONBOARDING_COMPLETE.name, updated[KEY_ONBOARDING_COMPLETE] == true)
         }
     }
+
     suspend fun setClipboardLinkPrompt(value: Boolean) = setPref(KEY_CLIPBOARD_LINK_PROMPT, value)
     suspend fun setUpdateChannel(value: UpdateChannel) = setPref(KEY_UPDATE_CHANNEL, value.value)
     suspend fun setHotTags(value: List<String>) = setPref(KEY_HOT_TAGS, value.joinToString("\n"))
@@ -576,10 +575,6 @@ class UserPreferences @Inject constructor(
         val KEY_SEARCH_BOOKMARK_MIN = intPreferencesKey("search_filter_bookmark_min")
         val KEY_SEARCH_KEYWORD_USERS = intPreferencesKey("search_filter_keyword_users")
         val KEY_SEARCH_AI_TYPE = intPreferencesKey("search_filter_ai_type")
-        val KEY_ILLUST_DETAIL_TOUR_COMPLETE = booleanPreferencesKey("illust_detail_tour_complete")
-        val KEY_NOVEL_DETAIL_TOUR_COMPLETE = booleanPreferencesKey("novel_detail_tour_complete")
-        val KEY_VIEWER_GESTURE_HINT_COMPLETE = booleanPreferencesKey("viewer_gesture_hint_complete")
-        val KEY_READER_GESTURE_HINT_COMPLETE = booleanPreferencesKey("reader_gesture_hint_complete")
         val KEY_WATERFALL_COLUMNS_PORTRAIT = intPreferencesKey("waterfall_columns_portrait")
         val KEY_WATERFALL_COLUMNS_LANDSCAPE = intPreferencesKey("waterfall_columns_landscape")
         val KEY_THUMB_IMAGE_QUALITY = intPreferencesKey("thumb_image_quality")

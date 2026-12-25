@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.app
 
+import com.pixiv.reader.core.common.config.Tour
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -164,8 +165,8 @@ fun ReaderApp(
                                 if (session.active == null && !nav.offline) {
                                     LoginScreen(onNetwork = { nav.push(Destination.Settings("network")) })
                                 } else {
-                                    AppTourHost(active = session.active != null && "main" !in prefs.seenTours,
-                                        onFinish = { app.completeTour("main") }, onRequireTab = { nav.tab = it }) {
+                                    AppTourHost(active = Tour.MAIN.visible(prefs.seenTours, session.active != null),
+                                        onFinish = { app.completeTour(Tour.MAIN) }, onRequireTab = { nav.tab = it }) {
                                         TabletScaffold(nav.tab, onSelect = { target ->
                                             when {
                                                 target != nav.tab -> nav.tab = target

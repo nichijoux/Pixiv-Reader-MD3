@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.design
 
+import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.core.interaction.CommentDrafts
 import com.pixiv.reader.core.interaction.WorkActions
 import com.pixiv.reader.core.interaction.LocalResult
@@ -133,8 +134,8 @@ class AppUi(
         }
     }
 
-    fun completeTour(name: String) {
-        runTask { changePreferences { it.copy(seenTours = it.seenTours + name) } }
+    fun completeTour(tour: Tour) {
+        runTask { changePreferences { it.copy(seenTours = tour.complete(it.seenTours)) } }
     }
 
     fun draft(key: String) = commentDrafts.read(key)
