@@ -85,6 +85,39 @@ class ConnectionSwitchDeviceTest {
         }
     }
 
+    @Test fun changedWebSessionCannotReviveOldIllustrationGuards() = runBlocking {
+        MMKV.initialize(InstrumentationRegistry.getInstrumentation().targetContext)
+        val id = "web-test-${UUID.randomUUID()}"
+        val storage = MMKV.mmkvWithID(id)
+        try {
+            val session = NetworkModule.provideSessionManager(NetworkModule.provideSessionStore(storage))
+            val repository = PixivRepository(session, MmkvVerifierStore(storage), SessionEvents(), storage)
+            val app = repository.interactionVersion()
+            val stale = repository.webSessionGuard()
+            var fanbox = ""
+            ConnectionSamples.assertSiteChanges({ site ->
+                when (site) {
+                    WebSite.PIXIV -> repository.siteVersion(site, session.cookie())
+                    WebSite.FANBOX -> repository.siteVersion(site, fanbox)
+                }
+            }, { site, value ->
+                when (site) {
+                    WebSite.PIXIV -> storage.encode("web_cookie", value)
+                    WebSite.FANBOX -> fanbox = value
+                }
+            })
+            assertEquals(false, stale())
+            assertEquals(app, repository.interactionVersion())
+            val current = repository.webSessionGuard()
+            assertEquals(true, current())
+            repository.applyNetwork(ConnectionSamples.socks)
+            assertEquals(false, current())
+        } finally {
+            storage.close()
+            MMKV.removeStorage(id)
+        }
+    }
+
     @Test fun restoredAccountsAndConnectionsFollowCommonSequence() = runBlocking {
         MMKV.initialize(InstrumentationRegistry.getInstrumentation().targetContext)
         val id = "revisions-test-${UUID.randomUUID()}"

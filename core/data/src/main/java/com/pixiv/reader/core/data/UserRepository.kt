@@ -41,13 +41,9 @@ class UserRepository @Inject constructor(
         withWebSession { submitUserBlock(client.csrfToken(), userId, blocked, client.webApi::saveBlock) }
 
     private suspend fun <T> withWebSession(call: suspend () -> T): T {
-        val api = client.pixivApi
-        val generation = api.session.snapshot().generation
-        val cookie = api.session.cookie()
+        val current = client.webSessionGuard()
         val result = call()
-        if (api !== client.pixivApi || generation != api.session.snapshot().generation || cookie != api.session.cookie()) {
-            throw CancellationException("Web session changed")
-        }
+        if (!current()) throw CancellationException("Web session changed")
         return result
     }
 

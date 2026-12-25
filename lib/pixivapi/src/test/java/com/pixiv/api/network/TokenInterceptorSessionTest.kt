@@ -19,6 +19,31 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class TokenInterceptorSessionTest {
+    @Test(expected = IOException::class)
+    fun queuedWebCallsNeverBorrowTheNextCookie() {
+        val client = OkHttpClient.Builder()
+            .addInterceptor(WebHeaderInterceptor { "sample-b" })
+            .addInterceptor { error("old request reached transport") }
+            .build()
+        val queued = Request.Builder().url("https://www.pixiv.net/test")
+            .tag(WebOwner::class.java, WebOwner("sample-a")).build()
+        client.newCall(queued).execute().close()
+    }
+
+    @Test(expected = IOException::class)
+    fun webBodyFromThePreviousCookieIsRejected() {
+        var cookie = "sample-a"
+        val client = OkHttpClient.Builder()
+            .addInterceptor(WebHeaderInterceptor { cookie })
+            .addInterceptor { chain ->
+                assertEquals("sample-a", chain.request().header("Cookie"))
+                cookie = "sample-b"
+                response(chain.request(), "old profile").newBuilder().code(200).build()
+            }
+            .build()
+        client.newCall(Request.Builder().url("https://www.pixiv.net/test").build()).execute().close()
+    }
+
     @Test fun formBytesHeadersAndLengthSurviveOneShotGuard() {
         val form = FormBody.Builder().add("key", "样例 & +").build()
         val post = Request.Builder().url("https://example.com/test").post(form).build().onceForWrite()

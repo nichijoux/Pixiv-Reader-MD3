@@ -6,7 +6,8 @@ import com.pixiv.api.model.FanboxPost
 import com.pixiv.api.model.FanboxPostDetailResponse
 import com.pixiv.api.network.FanboxApi
 import java.net.URLEncoder
-import java.security.MessageDigest
+import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.reader.core.network.session.WebSite
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -15,22 +16,19 @@ import javax.inject.Singleton
 class FanboxRepository @Inject constructor(
     private val fanboxApi: FanboxApi,
     private val webBridge: FanboxWebBridge,
+    private val pixiv: PixivRepository,
 ) : FanboxSource {
 
-    private var sessionStamp: ByteArray? = null
-    private var version = 0L
+    private var lastVersion: Long? = null
 
-    // WebView 可能在另一个页面换登录。只保留会话标记的内存摘要，旧页面不能复用前一登录的正文。
     @Synchronized
     fun sessionVersion(): Long {
-        val stamp = fanboxSession(FanboxHeaderInterceptor.currentCookie())?.let {
-            MessageDigest.getInstance("SHA-256").digest(it.toByteArray())
-        }
-        if (!stamp.contentEquals(sessionStamp)) {
-            sessionStamp = stamp
-            version++
-        }
-        return version
+        val credential = fanboxSession(FanboxHeaderInterceptor.currentCookie())
+        val current = pixiv.siteVersion(WebSite.FANBOX, credential)
+        val changed = lastVersion != null && lastVersion != current
+        lastVersion = current
+        if (changed) webBridge.release()
+        return current
     }
 
     override suspend fun posts(cursor: String?): FanboxFeedPage? {

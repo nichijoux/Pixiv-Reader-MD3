@@ -26,10 +26,9 @@ class NovelContentLoader @Inject constructor(
     suspend fun load(novelId: Long): Result<LoadedNovel> = runCatching {
         val client = pixivRepository.pixivApi
         val generation = client.session.snapshot().generation
-        val cookie = client.session.cookie()
+        val webCurrent = pixivRepository.webSessionGuard()
         fun requireCurrent() {
-            check(pixivRepository.pixivApi === client && client.session.snapshot().generation == generation &&
-                client.session.cookie() == cookie)
+            check(pixivRepository.pixivApi === client && webCurrent())
         }
         val detail = client.api.getNovel(novelId).novel
         val html = withContext(Dispatchers.IO) {
@@ -62,10 +61,9 @@ class NovelContentLoader @Inject constructor(
         Log.i(TAG, "novel[$novelId] 解析块=${document.blocks.size} 图片块=$imgCount 未解析协议串=$unresolved")
         if (BuildConfig.DEBUG) logParseResult(novelId, document)
         // 纯文本不依赖网页会话。插图映射可能依赖 Cookie，失效后必须重新解析。
-        val webCookie = cookie.takeIf { imgCount > 0 }
         LoadedNovel(detail, document) {
             pixivRepository.pixivApi === client && client.session.snapshot().generation == generation &&
-                (webCookie == null || client.session.cookie() == webCookie)
+                (imgCount == 0 || webCurrent())
         }
     }.onFailure { if (it is CancellationException) throw it }
 

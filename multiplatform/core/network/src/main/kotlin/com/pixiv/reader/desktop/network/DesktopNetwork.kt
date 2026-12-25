@@ -7,6 +7,8 @@ import com.pixiv.reader.shared.SignInProblem
 import kotlinx.coroutines.CancellationException
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.network.session.SessionVersion
+import com.pixiv.reader.core.network.session.SiteSessions
+import com.pixiv.reader.core.network.session.WebSite
 import com.pixiv.reader.core.network.session.PinnedSession
 import com.pixiv.api.auth.SimpleSessionManager
 import com.pixiv.api.model.AccountResponse
@@ -73,8 +75,7 @@ class DesktopNetwork internal constructor(
     private val session = SimpleSessionManager(store).apply { restore() }
     private val systemLanguage = Locale.getDefault().toLanguageTag()
     private val authorization = Mutex()
-    private var webVersion = 0L
-    private var fanboxVersion = 0L
+    private val sites = SiteSessions()
     private var network = PixivNetwork()
     private val changes = MutableStateFlow(buildConnection(SessionVersion(accountGeneration())))
     val connection = changes.asStateFlow()
@@ -90,15 +91,17 @@ class DesktopNetwork internal constructor(
         accounts = session.savedAccounts().map { it.identity() },
         generation = session.snapshot().generation,
         persistent = store.persistent,
-        connectionVersion = sources.connection.version, webVersion = webVersion, fanboxVersion = fanboxVersion,
+        connectionVersion = sources.connection.version,
+        webVersion = sites[WebSite.PIXIV], fanboxVersion = sites[WebSite.FANBOX],
     )
 
     private fun buildConnection(revision: SessionVersion): DesktopConnection {
         val snapshot = session.snapshot()
-        val web = webVersion
+        val web = sites.observe(WebSite.PIXIV, revision.generation, store.getCookie())
+        sites.observe(WebSite.FANBOX, revision.generation, store.fanboxCookie())
         val lifetime = RequestLifetime()
         val connected = { lifetime.active && sources.connection.revision == revision }
-        val owner = PinnedSession(session, revision, this, connected) { webVersion == web }
+        val owner = PinnedSession(session, revision, this, connected) { sites[WebSite.PIXIV] == web }
         val clients = buildClients(owner, network) {
             synchronized(this) {
                 if (changes.value.generation != accountGeneration()) publish()
@@ -249,8 +252,9 @@ class DesktopNetwork internal constructor(
         val old = if (fanbox) active.fanboxCookie() else active.webCookie()
         if (cookie != old) {
             store.saveCookie(cookie, fanbox)
-            if (fanbox) fanboxVersion++ else webVersion++
-            active.replaceCookie(cookie, fanbox)
+            val site = if (fanbox) WebSite.FANBOX else WebSite.PIXIV
+            sites.observe(site, active.generation, cookie)
+            active.replaceCookie(cookie, site)
             sessions.value = current()
         }
     }
@@ -333,8 +337,8 @@ class DesktopConnection internal constructor(
     internal fun webCookie() = web.cookie.also { requireCurrent() }
     internal fun fanboxCookie() = fanbox.cookie.also { requireCurrent() }
 
-    internal fun replaceCookie(value: String, forFanbox: Boolean) {
-        if (forFanbox) {
+    internal fun replaceCookie(value: String, site: WebSite) {
+        if (site == WebSite.FANBOX) {
             val old = fanbox
             fanbox = DesktopSites(this, value)
             old.close()

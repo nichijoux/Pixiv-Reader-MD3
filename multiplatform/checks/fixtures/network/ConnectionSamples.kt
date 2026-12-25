@@ -5,6 +5,7 @@ import com.pixiv.api.model.AccountResponse
 import com.pixiv.api.model.User
 import com.pixiv.reader.core.network.session.NetworkSettings
 import com.pixiv.reader.core.network.session.SessionVersion
+import com.pixiv.reader.core.network.session.WebSite
 import org.junit.Assert.*
 
 internal object ConnectionSamples {
@@ -14,6 +15,21 @@ internal object ConnectionSamples {
     val socks = http.copy(imageHost = "two.example.org", proxyMode = "socks")
 
     fun account(id: Long) = AccountResponse("fixture-$id", refresh_token = "sample-$id", user = User(id))
+
+    suspend fun assertSiteChanges(version: (WebSite) -> Long, change: suspend (WebSite, String) -> Unit) {
+        val web = version(WebSite.PIXIV)
+        val fanbox = version(WebSite.FANBOX)
+        change(WebSite.PIXIV, "csrf_token=one")
+        assertEquals(web + 1, version(WebSite.PIXIV))
+        assertEquals(fanbox, version(WebSite.FANBOX))
+        change(WebSite.FANBOX, "sample")
+        change(WebSite.FANBOX, "sample")
+        assertEquals(fanbox + 1, version(WebSite.FANBOX))
+        assertEquals(web + 1, version(WebSite.PIXIV))
+        change(WebSite.PIXIV, "")
+        assertEquals(web + 2, version(WebSite.PIXIV))
+        assertEquals(fanbox + 1, version(WebSite.FANBOX))
+    }
 
     suspend fun assertConnections(
         version: () -> SessionVersion,

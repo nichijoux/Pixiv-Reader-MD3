@@ -95,7 +95,8 @@ object PixivClient {
             .apply { if (debug) addLogging() }
             .build()
         return retrofit(PixivConstants.WEB_API_HOST, Call.Factory {
-            client.newCall(it.onceForWrite())
+            val request = it.newBuilder().tag(WebOwner::class.java, WebOwner(cookie())).build()
+            client.newCall(request.onceForWrite())
         }).create(PixivWebApi::class.java)
     }
 

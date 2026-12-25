@@ -25,6 +25,7 @@ import com.pixiv.reader.shared.SignInFailure
 import com.pixiv.reader.shared.SignInProblem
 import com.pixiv.reader.shared.Work
 import com.pixiv.reader.testing.ConnectionSamples
+import com.pixiv.reader.core.network.session.WebSite
 import com.pixiv.reader.testing.DocumentSamples
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -443,6 +444,26 @@ class DesktopNetworkTest {
         network.activate(2)
         assertEquals("", store.getCookie())
         assertEquals("", store.fanboxCookie())
+    }
+
+    @Test fun sitesAdvanceIndependentlyEvenWhenRestoringTheOriginalValue() = runBlocking {
+        val store = AccountStore(MemoryVault(), folder.root.toPath().resolve("invalid"))
+        store.saveAccount(ConnectionSamples.account(41))
+        val network = DesktopNetwork(store) {}
+        val initial = network.connection.value
+        val first = initial.web
+        try {
+            ConnectionSamples.assertSiteChanges({ site ->
+                val current = network.state.value
+                if (site == WebSite.PIXIV) current.webVersion else current.fanboxVersion
+            }, { site, value -> network.setWebCookie(value, site == WebSite.FANBOX) })
+            assertSame(initial, network.connection.value)
+            assertFalse(first.lifetime.active)
+            assertEquals("", initial.webCookie())
+            assertEquals("sample", initial.fanboxCookie())
+        } finally {
+            initial.close()
+        }
     }
 
     @Test fun cookieChangesInvalidateOnlyTheirSiteAndKeepDownloadsConnected() = runBlocking {

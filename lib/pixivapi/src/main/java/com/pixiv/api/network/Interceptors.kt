@@ -12,6 +12,16 @@ import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private inline fun Response.requireCurrent(current: () -> Boolean): Response {
+    try {
+        if (!current()) throw IOException("Session changed")
+        return this
+    } catch (error: Exception) {
+        close()
+        throw error
+    }
+}
+
 class HeaderInterceptor(
     private val session: SessionManager,
 ) : Interceptor {
@@ -24,15 +34,8 @@ class HeaderInterceptor(
             .addHeaders(current)
             .build()
         val response = chain.proceed(request)
-        if (response.isSuccessful) {
-            try {
-                if (session.snapshot().generation != current.generation) throw IOException("Session changed")
-            } catch (error: IOException) {
-                response.close()
-                throw error
-            }
-        }
-        return response
+        if (!response.isSuccessful) return response
+        return response.requireCurrent { session.snapshot().generation == current.generation }
     }
 
     private fun Request.Builder.addHeaders(snapshot: SessionSnapshot): Request.Builder {
@@ -52,6 +55,9 @@ class HeaderInterceptor(
     }
 }
 
+// 仅随本次请求存活，默认对象日志不展开 Cookie。
+internal class WebOwner(val cookie: String)
+
 /**
  * 网页 API 请求头拦截器。注意：cf_clearance cookie 绑定 UA，WebView 与 OkHttp 必须一致。
  */
@@ -61,6 +67,9 @@ class WebHeaderInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
+        val cookie = cookieProvider()
+        val owner = original.tag(WebOwner::class.java)
+        if (owner != null && owner.cookie != cookie) throw IOException("Cookie changed")
         // 仅重写已带 lang 的 URL，避免给不需要的网页接口误加参数
         val finalUrl = if (original.url.queryParameter("lang") != null) {
             original.url.newBuilder().setQueryParameter("lang", PixivLang.code).build()
@@ -71,11 +80,11 @@ class WebHeaderInterceptor(
             .url(finalUrl)
             .addHeader("Host", "www.pixiv.net")
             .addHeader("accept-language", PixivLang.code)
-            .addHeader("Cookie", cookieProvider())
+            .addHeader("Cookie", cookie)
             .addHeader("Referer", "https://www.pixiv.net/")
             .addHeader("User-Agent", PixivConstants.WEB_USER_AGENT)
             .build()
-        return chain.proceed(request)
+        return chain.proceed(request).requireCurrent { cookie == cookieProvider() }
     }
 }
 

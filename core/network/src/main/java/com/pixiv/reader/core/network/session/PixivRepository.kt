@@ -29,6 +29,7 @@ class PixivRepository @Inject constructor(
 ) {
     private val settingsKey = "pixiv_network_v1"
     private val gson = Gson()
+    private val sites = SiteSessions()
     private class Connection(
         val revision: SessionVersion,
         val settings: NetworkSettings,
@@ -108,6 +109,15 @@ class PixivRepository @Inject constructor(
             }
             chain.proceed(builder.build())
         }.build()
+
+    internal fun siteVersion(site: WebSite, credential: String?) =
+        sites.observe(site, session.snapshot().generation, credential)
+
+    fun webSessionGuard(): () -> Boolean {
+        val owner = revision
+        val version = siteVersion(WebSite.PIXIV, session.cookie())
+        return { owner == revision && version == siteVersion(WebSite.PIXIV, session.cookie()) }
+    }
 
     /** pixiv 网页写操作要求 x-csrf-token 头；无会话或 Cookie 中无该键返回 null。 */
     fun csrfToken(): String? = webSessionToken(pixivApi.session.cookie())
