@@ -78,16 +78,21 @@ internal class DesktopArtwork(
     }
 
     override suspend fun load(url: String): ImageBitmap = requests.load(connection) { check ->
+        val key = "remote:$url"
         val generation = previews?.generation ?: 0L
-        val policy = imageCache(url)
-        if (policy == ImageCache.NONE) {
-            permits.withPermit {
-                check()
-                bitmap(media.read(url, IMAGE_LIMIT)).also { check() }
+        // 只有校验通过的静态图能入内存。未命中时在后台连续完成读盘、取源和写回。
+        cached(key, generation) ?: withContext(Dispatchers.IO) {
+            check()
+            val policy = imageCache(url)
+            if (policy == ImageCache.NONE) {
+                permits.withPermit {
+                    check()
+                    bitmap(media.read(url, IMAGE_LIMIT)).also { check() }
+                }
+            } else {
+                val preview = url.takeIf { policy == ImageCache.PREVIEW }
+                decode(key, preview, generation, check) { media.read(url, IMAGE_LIMIT) }
             }
-        } else {
-            val preview = url.takeIf { policy == ImageCache.PREVIEW }
-            decode("remote:$url", preview, generation, check) { media.read(url, IMAGE_LIMIT) }
         }
     }
 
@@ -110,6 +115,15 @@ internal class DesktopArtwork(
         decodeBitmap(bytes, 80_000_000L)
     }
 
+    private fun cached(key: String, generation: Long) = synchronized(cache) {
+        if (generation != cacheGeneration) {
+            cache.clear()
+            used = 0
+            cacheGeneration = generation
+        }
+        cache[key]
+    }
+
     private suspend fun decode(
         key: String,
         remote: String? = null,
@@ -119,14 +133,7 @@ internal class DesktopArtwork(
     ): ImageBitmap =
         locks[key.hashCode().and(127)].withLock {
             check()
-            synchronized(cache) {
-                if (generation != cacheGeneration) {
-                    cache.clear()
-                    used = 0
-                    cacheGeneration = generation
-                }
-                cache[key]
-            } ?: permits.withPermit {
+            cached(key, generation) ?: permits.withPermit {
                 check()
                 val saved = remote?.let { previews?.read(it) }
                 val cached = saved?.let {

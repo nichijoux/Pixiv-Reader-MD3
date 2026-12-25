@@ -845,6 +845,52 @@ class DownloadQueueTest {
         client.close()
     }
 
+    @Test fun coldPreviewReadsOffTheCallerAndMemoryHitsWaitForClearAndCheckTheSession() = runBlocking {
+        val bytes = renderIcon(32).use { image -> requireNotNull(image.encodeToData()).use { it.bytes } }
+        val calls = AtomicInteger()
+        val owner = AtomicInteger(1)
+        val caller = Thread.currentThread()
+        val reader = CompletableDeferred<Thread>()
+        val media = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int): ByteArray {
+                reader.complete(Thread.currentThread())
+                calls.incrementAndGet()
+                return bytes
+            }
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) =
+                error("Unexpected download")
+        }
+        DesktopLibrary(folder.root.toPath(), 75L).use { db ->
+            val loader = DesktopArtwork(media, previews = db.previews) { owner.get().takeIf { it > 0 } }
+            val url = DownloadSamples.preview
+            val images = List(12) { async { loader.load(url) } }.awaitAll()
+            assertEquals(1, calls.get())
+            images.forEach { assertSame(images.first(), it) }
+            val entered = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val clear = async {
+                db.previews.requests.clear {
+                    entered.complete(Unit)
+                    resume.await()
+                }
+            }
+            entered.await()
+            val stale = async(start = CoroutineStart.UNDISPATCHED) { loader.load(url) }
+            try {
+                assertFalse(stale.isCompleted)
+                owner.incrementAndGet()
+            } finally {
+                resume.complete(Unit)
+            }
+            clear.await()
+            assertTrue(runCatching { stale.await() }.exceptionOrNull() is CancellationException)
+            owner.set(0)
+            assertTrue(runCatching { loader.load(url) }.exceptionOrNull() is CancellationException)
+            assertEquals(1, calls.get())
+            assertNotSame(caller, reader.await())
+        }
+    }
+
     @Test fun clearingImagesCancelsOldLoadsAndCannotRefillAPreview() = runBlocking {
         val root = folder.root.toPath()
         val entered = CompletableDeferred<Unit>()
