@@ -21,9 +21,13 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +44,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.network.novel.SeriesContents
+import com.pixiv.reader.core.network.novel.SeriesSelection
 import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
@@ -56,6 +62,8 @@ import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.novel.data.NovelExportFormat
 import com.pixiv.reader.shared.resources.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
 enum class NovelDownloadScope { SINGLE, SERIES, PARTIAL }
@@ -123,20 +131,46 @@ private val DOWNLOAD_FORMATS = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NovelDownloadLayout(
+fun <T> NovelDownloadLayout(
     isSeriesPage: Boolean,
     hasSeries: Boolean,
-    partialChapters: List<PartialChapter>,
+    loadDirectory: suspend () -> SeriesContents<T>,
+    chapterId: (T) -> Long,
+    chapterLabel: (T) -> PartialChapter,
     screenHeightDp: Int,
-    onFormat: (NovelExportFormat, NovelDownloadScope, List<Long>) -> Unit,
+    onFormat: (NovelExportFormat, SeriesSelection<T>?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     // 默认值由页面类型决定，与分册数据加载状态无关
     val defaultScope = if (isSeriesPage) NovelDownloadScope.SERIES else NovelDownloadScope.SINGLE
     var scope by rememberSaveable { mutableStateOf(defaultScope) }
     var excludedIds by rememberSaveable { mutableStateOf(emptySet<Long>()) }
+    val needsSeries = scope != NovelDownloadScope.SINGLE
+    var directory by remember { mutableStateOf<SeriesContents<T>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(needsSeries, attempt) {
+        if (!needsSeries || directory != null) return@LaunchedEffect
+        failed = false
+        try {
+            val data = loadDirectory()
+            ensureActive()
+            directory = data
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ensureActive()
+            failed = true
+        }
+    }
+    val partialChapters = remember(directory) {
+        if (isSeriesPage) directory?.chapters.orEmpty().map(chapterLabel) else emptyList()
+    }
     val selectedIds = remember(partialChapters, excludedIds) {
         partialChapters.map { it.id }.toSet() - excludedIds
+    }
+    val selection = remember(directory, selectedIds, scope) {
+        if (!needsSeries) null else directory?.select(selectedIds.takeIf { scope == NovelDownloadScope.PARTIAL }, chapterId)
     }
     val partialListMaxHeight = partialChapterListMaxHeight(screenHeightDp)
     val partialListScrollConnection = remember { createPartialListScrollConnection() }
@@ -154,16 +188,17 @@ fun NovelDownloadLayout(
                 modifier = Modifier.padding(horizontal = Spacing.lgPlus, vertical = Spacing.xs),
             )
             if (isSeriesPage || hasSeries) {
-                // 系列页「整个系列 / 选取部分」；详情页「单个文件 / 整个系列」
+                val seriesLabel = if (directory?.filtered == true) Res.string.novel_download_visible_chapters
+                    else Res.string.novel_download_scope_series
                 val options = if (isSeriesPage) {
                     listOf(
-                        NovelDownloadScope.SERIES to Res.string.novel_download_scope_series,
+                        NovelDownloadScope.SERIES to seriesLabel,
                         NovelDownloadScope.PARTIAL to Res.string.novel_download_scope_partial,
                     )
                 } else {
                     listOf(
                         NovelDownloadScope.SINGLE to Res.string.novel_download_scope_single,
-                        NovelDownloadScope.SERIES to Res.string.novel_download_scope_series,
+                        NovelDownloadScope.SERIES to seriesLabel,
                     )
                 }
                 PillSegmentedRow(
@@ -175,7 +210,19 @@ fun NovelDownloadLayout(
                         .padding(horizontal = Spacing.lgPlus, vertical = Spacing.xs),
                 )
             }
-            if (isSeriesPage && scope == NovelDownloadScope.PARTIAL) {
+            if (needsSeries && directory?.chapters.isNullOrEmpty()) {
+                when {
+                    failed -> TextButton(
+                        onClick = { attempt++ },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    ) { Text(stringResource(Res.string.detail_load_retry)) }
+                    directory == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    else -> Text(
+                        text = stringResource(Res.string.novel_export_series_empty),
+                        modifier = Modifier.padding(horizontal = Spacing.lgPlus, vertical = Spacing.xs),
+                    )
+                }
+            } else if (isSeriesPage && scope == NovelDownloadScope.PARTIAL) {
                 Text(
                     text = stringResource(
                         Res.string.novel_download_select_hint,
@@ -218,15 +265,8 @@ fun NovelDownloadLayout(
                         accent = info.accent,
                         title = stringResource(info.titleRes),
                         subtitle = stringResource(info.descRes),
-                        // 未选中任何分册时禁用
-                        enabled = !(scope == NovelDownloadScope.PARTIAL && selectedIds.isEmpty()),
-                        onClick = {
-                            onFormat(
-                                info.format,
-                                scope,
-                                if (scope == NovelDownloadScope.PARTIAL) selectedIds.toList() else emptyList(),
-                            )
-                        },
+                        enabled = !needsSeries || selection != null,
+                        onClick = { onFormat(info.format, selection) },
                     )
                 }
             }

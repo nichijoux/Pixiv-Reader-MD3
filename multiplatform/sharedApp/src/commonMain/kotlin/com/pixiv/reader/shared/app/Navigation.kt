@@ -22,8 +22,15 @@ class ReaderNavigation(private val loggedIn: Boolean) {
         "follow_tab" to BrowseState(Query(Feed.ALL_FOLLOWING)),
     )
 
-    internal fun push(destination: Destination) {
-        if (stack.lastOrNull()?.target != destination) stack.add(Entry(++counter, destination))
+    // 在线换章只保留当前章节，返回被替换的槽位，便于宿主同时释放保存的 Compose 状态。
+    internal fun push(destination: Destination): Long? {
+        val previous = stack.lastOrNull()?.target
+        if (previous == destination) return null
+        val replaced = if (destination is Destination.Reader && previous is Destination.Reader &&
+            destination.source.isEmpty() && previous.source.isEmpty() && destination.id != previous.id
+        ) pop() else null
+        stack.add(Entry(++counter, destination))
+        return replaced
     }
 
     internal fun pop(): Long? {

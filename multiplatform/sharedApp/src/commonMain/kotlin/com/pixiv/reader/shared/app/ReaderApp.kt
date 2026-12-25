@@ -115,12 +115,7 @@ fun ReaderApp(
                         val app = remember(services, nav) {
                             AppUi(services.accounts, services.library, services.catalog, services.downloads,
                                 services.actions, { target ->
-                                    val current = nav.stack.lastOrNull()?.target
-                                    if (target is Destination.Reader && current is Destination.Reader &&
-                                        target.source.isEmpty() && current.source.isEmpty() && target.id != current.id) {
-                                        nav.pop()?.let { holder.removeState(it) }
-                                    }
-                                    nav.push(target)
+                                    nav.push(target)?.let { holder.removeState(it) }
                                 }, back,
                                 { text -> messages.launch { notices.show(getString(text)) } }, scope)
                         }

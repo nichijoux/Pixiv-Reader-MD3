@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.ui.component.layout.PanePlaceholder
 import com.pixiv.reader.feature.novel.state.NovelSeriesViewModel
 
@@ -31,14 +32,15 @@ fun NovelSeriesPane(
     LaunchedEffect(currentId) {
         if (currentId != null) viewModel.switchTo(currentId)
     }
-    var showDownloadDialog by remember { mutableStateOf(false) }
+    val target by viewModel.target.collectAsStateWithLifecycle()
+    var showDownloadDialog by remember(currentId) { mutableStateOf(false) }
 
     NovelSeriesBody(
         viewModel = viewModel,
         showDownloadDialog = showDownloadDialog,
         onShowDownloadDialogChange = { showDownloadDialog = it },
     ) {
-        if (currentId == null) {
+        if (currentId == null || currentId != target) {
             PanePlaceholder(text = placeholder)
         } else {
             NovelSeriesList(

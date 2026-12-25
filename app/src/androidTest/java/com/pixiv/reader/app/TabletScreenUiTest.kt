@@ -102,7 +102,11 @@ import com.pixiv.reader.feature.comic.ui.ComicWorkLayout
 import com.pixiv.reader.feature.home.HomeFeedChips
 import com.pixiv.reader.feature.home.HomeSearchBar
 import com.pixiv.reader.feature.home.HomeTopBar
+import com.pixiv.reader.core.network.novel.SeriesContents
+import com.pixiv.reader.core.network.novel.SeriesSelection
+import com.pixiv.reader.feature.novel.ui.NovelDownloadLayout
 import com.pixiv.reader.feature.novel.ui.NovelSeriesListLayout
+import com.pixiv.reader.feature.novel.ui.PartialChapter
 import com.pixiv.reader.feature.onboarding.R as OnboardingR
 import com.pixiv.reader.feature.onboarding.ui.AndroidAppearance
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupDraft
@@ -417,6 +421,36 @@ class TabletScreenUiTest {
         compose.onNodeWithText("novels · -1").assertIsDisplayed()
         compose.runOnIdle { active.value = "home" }
         compose.onNodeWithText("home · 1").assertIsDisplayed()
+    }
+
+    @Test fun seriesSheetRetriesAndNeverPromotesFilteredSelectionToWhole() {
+        var attempts = 0
+        val exports = mutableListOf<SeriesSelection<Long>?>()
+        screen {
+            NovelDownloadLayout(
+                isSeriesPage = true, hasSeries = true,
+                loadDirectory = {
+                    if (++attempts == 1) error("目录不完整")
+                    SeriesContents(listOf(11L, 8L), filtered = true)
+                },
+                chapterId = { it }, chapterLabel = { PartialChapter(it, "分册 $it", null) },
+                screenHeightDp = TabletSceneData.HEIGHT,
+                onFormat = { _, selected -> exports += selected }, onDismiss = {},
+            )
+        }
+        compose.onNodeWithText("TXT").assertIsNotEnabled()
+        compose.onNodeWithText("加载失败，重试").performClick()
+        compose.onNodeWithText("可见分册").assertIsDisplayed()
+        compose.onNodeWithText("TXT").performClick()
+        compose.onNodeWithText("自选").performClick()
+        compose.onNodeWithText("分册 11").performClick()
+        compose.onNodeWithText("TXT").performClick()
+        compose.onNodeWithText("分册 8").performClick()
+        compose.onNodeWithText("TXT").assertIsNotEnabled()
+        compose.runOnIdle {
+            assertEquals(2, attempts)
+            assertEquals(listOf(SeriesSelection(listOf(11L, 8L), false), SeriesSelection(listOf(8L), false)), exports)
+        }
     }
 
     @Test fun seriesActionsHideOnScrollReserveSpaceAndRespectPendingOperations() {

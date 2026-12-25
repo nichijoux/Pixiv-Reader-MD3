@@ -1,6 +1,5 @@
 package com.pixiv.reader.shared.browse
 
-import com.pixiv.reader.core.novel.export.planExportChapters
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -18,7 +17,6 @@ import com.pixiv.reader.feature.novel.ui.*
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -30,7 +28,7 @@ internal fun NovelSeriesScreen(state: BrowseState, onOpenChapter: ((Work) -> Uni
     val controller = rememberFeedController(q, prefs, state.results(q))
     val page by controller.collectFeedState()
     val scope = rememberCoroutineScope()
-    var download by remember { mutableStateOf<Work?>(null) }
+    var download by remember(q, app.catalog) { mutableStateOf<Work?>(null) }
     val menu = remember { WorkMenu() }
     WorkMenuHost(menu)
     LaunchedEffect(controller) { if (!controller.state.value.loaded) controller.load() }
@@ -102,49 +100,27 @@ internal fun NovelExportSheet(work: Work, seriesPage: Boolean, close: () -> Unit
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
     val series = work.seriesId?.takeIf { it > 0 }
-    var directory by remember(series) { mutableStateOf<SeriesDirectory?>(null) }
-    LaunchedEffect(seriesPage, series, prefs) {
-        if (seriesPage && series != null) {
-            directory = null
-            try {
-                directory = app.catalog.seriesDirectory(series, prefs)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                app.message(Res.string.desktop_failed)
-                close()
-            }
-        }
-    }
-    val partial = remember(directory) {
-        directory?.chapters.orEmpty().map {
-            PartialChapter(it.id, it.title, it.wordCount.takeIf { length -> length > 0 }?.let(app.actions::count))
-        }
-    }
-    NovelDownloadLayout(
-        isSeriesPage = seriesPage,
-        hasSeries = series != null,
-        partialChapters = partial,
-        screenHeightDp = LocalWindowInfo.current.containerDpSize.height.value.toInt(),
-        onFormat = { format, scope, selected ->
-            val suffix = if (format == NovelExportFormat.MARKDOWN) "md" else format.name.lowercase()
-            val snapshot = directory
-            app.runTask {
-                if (scope == NovelDownloadScope.SINGLE) app.downloads.enqueue(work, suffix)
-                else {
-                    val data = snapshot ?: app.catalog.seriesDirectory(requireNotNull(series), prefs)
-                    val all = scope == NovelDownloadScope.SERIES
-                    val chapters = planExportChapters(data.chapters, if (all) null else selected, Chapter::id)
-                    if (chapters == null) {
-                        app.message(Res.string.novel_export_series_empty)
-                        return@runTask
-                    }
-                    app.downloads.enqueueSeries(work, suffix, chapters, all && !data.filtered)
+    val rules = prefs.feedFilter(Query(Feed.SERIES))
+    key(work.id, series, app.catalog, rules) {
+        NovelDownloadLayout(
+            isSeriesPage = seriesPage,
+            hasSeries = series != null,
+            loadDirectory = { app.catalog.seriesDirectory(requireNotNull(series), prefs) },
+            chapterId = Chapter::id,
+            chapterLabel = { chapter ->
+                PartialChapter(chapter.id, chapter.title, chapter.wordCount.takeIf { it > 0 }?.let(app.actions::count))
+            },
+            screenHeightDp = LocalWindowInfo.current.containerDpSize.height.value.toInt(),
+            onFormat = { format, selection ->
+                val suffix = if (format == NovelExportFormat.MARKDOWN) "md" else format.name.lowercase()
+                app.runTask {
+                    if (selection == null) app.downloads.enqueue(work, suffix)
+                    else app.downloads.enqueueSeries(work, suffix, selection.chapters, selection.whole)
+                    app.message(Res.string.desktop_queue_added)
                 }
-                app.message(Res.string.desktop_queue_added)
-            }
-            close()
-        },
-        onDismiss = close,
-    )
+                close()
+            },
+            onDismiss = close,
+        )
+    }
 }

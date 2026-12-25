@@ -51,6 +51,7 @@
     <string name="novel_download">ダウンロード</string>
     <string name="novel_download_scope_single">単話</string>
     <string name="novel_download_scope_series">シリーズ全体</string>
+    <string name="novel_download_visible_chapters">表示中の各巻</string>
     <string name="novel_download_scope_partial">選択</string>
     <string name="novel_download_select_hint">%1$d/%2$d 話選択済み</string>
     <string name="novel_download_group_export">形式</string>

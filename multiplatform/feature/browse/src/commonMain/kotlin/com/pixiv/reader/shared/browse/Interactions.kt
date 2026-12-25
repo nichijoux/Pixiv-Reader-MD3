@@ -3,7 +3,6 @@ package com.pixiv.reader.shared.browse
 import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.interaction.BookmarkEdits
 import kotlinx.coroutines.launch
-import com.pixiv.reader.core.novel.export.planExportChapters
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -23,6 +22,7 @@ import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -109,32 +109,42 @@ internal fun DownloadDialog(work: Work, close: () -> Unit) {
     val preferences by app.library.preferences.collectAsState()
     val series = work.seriesId?.takeIf { work.isNovel && it > 0 }
     var scope by remember { mutableIntStateOf(0) }
-    var directory by remember(series) { mutableStateOf<SeriesDirectory?>(null) }
+    val rules = preferences.feedFilter(Query(Feed.SERIES))
+    var directory by remember(series, rules, app.catalog) { mutableStateOf<SeriesDirectory?>(null) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
-    val chosen = remember(work.id) { mutableStateMapOf(work.id to true) }
-    LaunchedEffect(series, scope != 0, attempt) {
+    val chosen = remember(work.id, rules, app.catalog) { mutableStateMapOf<Long, Boolean>() }
+    LaunchedEffect(series, rules, app.catalog, scope != 0, attempt) {
         if (series == null || scope == 0 || directory != null) return@LaunchedEffect
         failed = false
         try {
-            directory = app.catalog.seriesDirectory(series, preferences)
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
+            val data = app.catalog.seriesDirectory(series, preferences)
+            ensureActive()
+            if (data.chapters.any { it.id == work.id }) chosen[work.id] = true
+            directory = data
+        } catch (e: CancellationException) { throw e } catch (_: Exception) {
+            ensureActive()
+            failed = true
+        }
     }
     val chapters = directory?.chapters.orEmpty()
     val chosenIds = if (scope == 2) chosen.filterValues { it }.keys else null
-    val selectedChapters = planExportChapters(chapters, chosenIds, Chapter::id).orEmpty()
+    val selection = directory?.select(chosenIds, Chapter::id)
+    val selectedChapters = selection?.chapters.orEmpty()
     ConfirmDialog(title = stringResource(Res.string.desktop_download_as), variant = ConfirmDialogVariant.NEUTRAL,
         confirmEnabled = scope == 0 || selectedChapters.isNotEmpty(),
         confirmText = stringResource(Res.string.action_download), onDismiss = close, onConfirm = {
             app.runTask {
                 if (scope == 0) app.downloads.enqueue(work, selected)
-                else app.downloads.enqueueSeries(work, selected, selectedChapters, scope == 1 && directory?.filtered == false)
+                else if (selection != null) app.downloads.enqueueSeries(work, selected, selection.chapters, selection.whole)
+                else return@runTask
                 app.message(Res.string.desktop_queue_added)
             }
             close()
         }) {
         if (series != null) {
-            PillSegmentedRow(listOf(0 to Res.string.novel_download_scope_single, 1 to Res.string.novel_download_scope_series,
+            PillSegmentedRow(listOf(0 to Res.string.novel_download_scope_single,
+                1 to if (directory?.filtered == true) Res.string.novel_download_visible_chapters else Res.string.novel_download_scope_series,
                 2 to Res.string.novel_download_scope_partial), scope, { scope = it })
         }
         LazyColumn(Modifier.heightIn(max = 360.dp)) {

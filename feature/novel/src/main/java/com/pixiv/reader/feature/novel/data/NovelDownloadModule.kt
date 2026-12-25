@@ -23,15 +23,16 @@ object NovelDownloadModule {
     }
 
     @Provides
-    fun provideNovelDownloadLauncher(downloads: DownloadCoordinator) = NovelDownloadLauncher { novel: Novel, seriesId, name, ownerUid ->
+    fun provideNovelDownloadLauncher(downloads: DownloadCoordinator) = NovelDownloadLauncher {
+        novel: Novel, seriesId, ids, name, ownerUid ->
         val format = NovelExportFormat.valueOf(name)
         val entry = NovelExportQueue.pendingEntry(
             novelId = novel.id,
             seriesId = seriesId,
-            chapterIds = emptyList(),
+            chapterIds = ids,
             format = format,
             title = if ((seriesId ?: 0L) > 0L) novel.series?.title ?: novel.title else novel.title,
-            coverUrl = novel.image_urls?.medium,
+            coverUrl = novel.image_urls?.medium ?: novel.image_urls?.square_medium,
             seriesTitle = novel.series?.title,
             authorName = novel.user?.name,
             authorAvatarUrl = novel.user?.profile_image_urls?.best(),
@@ -39,6 +40,7 @@ object NovelDownloadModule {
             favoriteCount = novel.total_bookmarks ?: 0,
             publishDate = novel.create_date,
         )
-        downloads.enqueue(entry, NovelExportQueue.buildRequest(ownerUid, novel.id, seriesId, emptyList(), format))
+        val request = NovelExportQueue.buildRequest(ownerUid, novel.id, seriesId, ids, format)
+        entry.scopeKey.takeIf { downloads.enqueue(entry, request) }
     }
 }

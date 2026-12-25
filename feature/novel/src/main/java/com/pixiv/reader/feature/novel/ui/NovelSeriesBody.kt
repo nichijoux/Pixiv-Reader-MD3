@@ -19,7 +19,6 @@ import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
-import com.pixiv.reader.feature.novel.data.NovelExportFormat
 import com.pixiv.reader.feature.novel.state.NovelSeriesViewModel
 
 /**
@@ -33,7 +32,6 @@ internal fun NovelSeriesBody(
     onShowDownloadDialogChange: (Boolean) -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val allChapters by viewModel.allChapters.collectAsStateWithLifecycle()
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
@@ -45,13 +43,11 @@ internal fun NovelSeriesBody(
         content()
         if (showDownloadDialog) {
             DownloadSheet(
-                config = DownloadSheetConfig.Series(allChapters),
-                onFormat = { format: NovelExportFormat, scope: NovelDownloadScope, chapterIds: List<Long> ->
-                    // 仅「选取部分」携带分册 id；单本/整系列传空列表（整系列导出范围由 VM 状态决定）
-                    viewModel.export(
-                        format,
-                        if (scope == NovelDownloadScope.PARTIAL) chapterIds else emptyList(),
-                    )
+                directory = viewModel.directory,
+                isSeriesPage = true,
+                hasSeries = true,
+                onFormat = { format, selected ->
+                    if (selected != null) viewModel.export(format, selected)
                     onShowDownloadDialogChange(false)
                 },
                 onDismiss = { onShowDownloadDialogChange(false) },
@@ -101,11 +97,7 @@ internal fun NovelSeriesList(
         isWatchlisting = watchlistState.inFlight,
         onToggleWatchlist = viewModel::toggleWatchlist,
         downloading = exportState.isRunning,
-        onDownload = {
-            // 打开弹窗前先拉全量分册（供「选取部分」）
-            viewModel.ensureAllChaptersLoaded()
-            onDownloadClick()
-        },
+        onDownload = onDownloadClick,
         header = detail?.let { info ->
             @Composable {
                 SeriesHeader(

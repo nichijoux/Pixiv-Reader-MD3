@@ -4,7 +4,7 @@ import com.pixiv.api.model.IllustSeriesResp
 import com.pixiv.api.model.NovelSeriesResp
 import com.pixiv.api.network.AppApi
 
-private fun verifySeriesCursor(cursor: String, id: Long, novel: Boolean) {
+internal fun verifySeriesCursor(cursor: String, id: Long, novel: Boolean) {
     val url = pageAddress(cursor)
     val path = if (novel) "/v2/novel/series" else "/v1/illust/series"
     val parameter = if (novel) "series_id" else "illust_series_id"

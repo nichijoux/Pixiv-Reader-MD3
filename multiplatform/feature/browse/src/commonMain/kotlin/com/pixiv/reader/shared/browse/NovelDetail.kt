@@ -19,6 +19,7 @@ import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -44,17 +45,22 @@ internal fun NovelDetail(
             percent = app.library.readingPlace(work.id, "")?.percentage ?: 0
         } catch (e: CancellationException) { throw e } catch (_: Exception) { percent = 0 }
     }
-    var chapters by remember(series) { mutableStateOf(emptyList<Work>()) }
-    var initialWatch by remember(series) { mutableStateOf(false) }
+    var preview by remember(series, app.catalog) { mutableStateOf(emptyList<Work>()) }
+    val chapters = remember(preview, prefs.feedFilter(Query(Feed.SERIES))) {
+        preview.filter { it.isNovel && it.allowedBy(prefs) }
+    }
+    var initialWatch by remember(series, app.catalog) { mutableStateOf(false) }
     val watching = app.watchState(series, novel = true, initialWatch)
-    LaunchedEffect(series, app.catalog, prefs.hideAdult, prefs.hideAi, prefs.mutedTags, prefs.blockedUsers, prefs.blockedWorks) {
+    LaunchedEffect(series, app.catalog) {
         if (series == null) return@LaunchedEffect
         try {
             val page = app.catalog.fetch(Query(Feed.SERIES, id = series))
-            chapters = page.items.filter { it.isNovel && it.allowedBy(prefs) }.distinctBy { it.id }
+            ensureActive()
+            preview = page.items.distinctBy { it.id }
             initialWatch = page.watched == true
         } catch (e: CancellationException) { throw e } catch (_: Exception) {
-            chapters = emptyList()
+            ensureActive()
+            preview = emptyList()
         }
     }
     val chapterLabels = remember(chapters, app.actions, prefs.language) {

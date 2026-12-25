@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.ExportState
+import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.loadFailureMessage
@@ -17,12 +18,15 @@ import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.data.NovelRepository
 import com.pixiv.reader.core.data.DownloadRepository
 import com.pixiv.reader.core.network.novel.NovelDownloadLauncher
+import com.pixiv.reader.core.network.novel.SeriesSelection
+import com.pixiv.reader.core.network.novel.acceptsChapter
 import com.pixiv.reader.core.data.UserRepository
 import com.pixiv.reader.core.data.SeriesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,11 +58,14 @@ class NovelViewModel @Inject constructor(
     session: SessionManager,
     private val authors: UserRepository,
     private val series: SeriesRepository,
+    filters: Flow<FeedFilter>,
     editors: BookmarkEditorFactory,
     private val downloads: NovelDownloadLauncher,
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
 
+    val directory = NovelDirectory(viewModelScope, filters, series::allChapters)
+    private var preview: List<Novel> = emptyList()
     private val selection = DetailSelection(savedStateHandle.get<Long>("novelId") ?: 0L, "novel")
     private val requestedId get() = selection.id.value
 
@@ -87,6 +94,7 @@ class NovelViewModel @Inject constructor(
     private var exportObserverJob: Job? = null
 
     init {
+        viewModelScope.launch { directory.rules.collect { publishPreview() } }
         // 同步跨页小说收藏与作者关注覆写流，保证卡片与详情双向一致。
         viewModelScope.launch {
             combine(selectedNovel, favoriteActions.novelBookmarks) { current, map ->
@@ -111,6 +119,8 @@ class NovelViewModel @Inject constructor(
         if (!selection.switchTo(id)) return
         bookmarkEditor.close()
         exportObserverJob?.cancel()
+        preview = emptyList()
+        directory.reset(null)
         _uiState.value = NovelDetailUiState(id)
         _bookmarkState.value = ToggleUiState.OFF
         _isEditorSaving.value = false
@@ -134,7 +144,9 @@ class NovelViewModel @Inject constructor(
                         _uiState.update { it.copy(isLoading = false, error = error) }
                         return@publish
                     }
-                    _uiState.update { it.copy(novel = detail) }
+                    directory.reset(detail.series?.id?.takeIf { it > 0 })
+                    preview = emptyList()
+                    _uiState.update { it.copy(novel = detail, seriesNovels = emptyList()) }
                     val bookmarked = favoriteActions.novelBookmarks.value[detail.id] ?: (detail.is_bookmarked == true)
                     _bookmarkState.value = ToggleUiState.from(bookmarked)
                     favoriteActions.setNovelBookmarkState(detail.id, bookmarked)
@@ -165,13 +177,20 @@ class NovelViewModel @Inject constructor(
         viewModelScope.launch { runCatching { novels.recordVisit(detail) } }
     }
 
+    private fun publishPreview() {
+        val rules = directory.rules.value ?: return
+        _uiState.update { it.copy(seriesNovels = preview.filter(rules::acceptsChapter)) }
+    }
+
     private fun loadSeries(detail: Novel, current: () -> Boolean) {
-        val seriesId = detail.series?.id ?: return
+        val seriesId = detail.series?.id?.takeIf { it > 0 } ?: return
         viewModelScope.launch {
             runCatching { series.novel(seriesId) }
                 .onSuccess { resp ->
                     if (!current()) return@onSuccess
-                    _uiState.update { it.copy(seriesNovels = resp.novels.orEmpty()) }
+                    directory.rememberFirstPage(seriesId, resp)
+                    preview = resp.items
+                    publishPreview()
                     _watchlistState.value = favoriteActions.novelWatchlist.value[seriesId]
                         ?: ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
                 }
@@ -247,20 +266,20 @@ class NovelViewModel @Inject constructor(
     private val downloadOwner = session.loggedInUid
 
     // 按完整复合主键观察，避免其他格式的完成记录提前结束等待。
-    fun export(formatName: String, series: Boolean = false) {
+    fun export(formatName: String, selected: SeriesSelection<Novel>?) {
         val detail = _uiState.value.novel ?: return
         if (_exportState.value.isRunning) return
-        val seriesId = if (series) detail.series?.id else null
-        if (series && seriesId == null) return
-        val scopeKey = if ((seriesId ?: 0L) > 0L) "series" else ""
+        if (selected != null && directory.anchorFor(selected) == null) return
+        val seriesId = if (selected == null) null else detail.series?.id?.takeIf { it > 0 } ?: return
+        val ids = selected?.takeUnless { it.whole }?.chapters?.map(Novel::id).orEmpty()
         _exportState.value = ExportState.Running(context.getString(CoreR.string.core_msg_export_queued))
         exportObserverJob?.cancel()
         val current = selection.currentCheck()
         exportObserverJob = viewModelScope.launch {
             try {
-                val queued = downloads.enqueue(detail, seriesId, formatName, downloadOwner)
+                val scopeKey = downloads.enqueue(detail, seriesId, ids, formatName, downloadOwner)
                 if (!current()) return@launch
-                if (!queued) {
+                if (scopeKey == null) {
                     trySendMessage(UiMessage(CoreR.string.core_msg_batch_selected_all_done))
                     return@launch
                 }

@@ -156,9 +156,9 @@ fun NovelDetailRoute(
     NovelDetailDownloadSheet(
         visible = showDownloadDialog && dialogNovel != null,
         seriesId = dialogNovel?.series?.id,
-        onExport = { formatName, series ->
-            viewModel.export(formatName, series)
-            // 点击格式即入队，立即关弹窗并用 queued toast 反馈
+        directory = viewModel.directory,
+        onExport = { formatName, selected ->
+            viewModel.export(formatName, selected)
             showDownloadDialog = false
         },
         onDismiss = { showDownloadDialog = false },

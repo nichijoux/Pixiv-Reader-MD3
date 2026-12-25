@@ -59,6 +59,7 @@
     <!-- Download bottom sheet -->
     <string name="novel_download_scope_single">Single</string>
     <string name="novel_download_scope_series">Series</string>
+    <string name="novel_download_visible_chapters">Visible volumes</string>
     <string name="novel_download_scope_partial">Select</string>
     <string name="novel_download_select_hint">%1$d/%2$d selected</string>
     <string name="novel_download_group_export">Format</string>

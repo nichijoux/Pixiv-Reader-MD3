@@ -1,5 +1,8 @@
 package com.pixiv.reader.core.network.novel
 
+import com.pixiv.api.model.Novel
+import com.pixiv.reader.core.common.config.ContentFilterConfig
+import com.pixiv.reader.core.common.config.FeedFilter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -67,6 +70,36 @@ class SeriesChapterFetcherTest {
                 SeriesChapterPage(listOf(1), nextUrl)
             })
         }
+    }
+
+    @Test fun duplicatesConsumeOneSlotAndMalformedCursorNeverPassesAsTheEnd() = runTest {
+        val all = fetchAllSeriesPages(keyOf = Novel::id) { cursor ->
+            if (cursor == null) SeriesChapterPage(listOf(Novel(13), Novel(7)), "?last_order=2", expected = 3)
+            else SeriesChapterPage(listOf(Novel(7), Novel(12)), null, expected = 3)
+        }
+        assertEquals(listOf(13L, 7L, 12L), all.map(Novel::id))
+        for (query in listOf("last_order=-1", "last_order=0", "last_order=1&last_order=2", "x=last_order=4")) {
+            val failure = runCatching {
+                fetchAllSeriesPages { SeriesChapterPage(listOf(1), "?$query") }
+            }.exceptionOrNull()
+            assertTrue(failure is SeriesChapterPaginationException)
+        }
+        val failure = runCatching {
+            fetchAllSeriesPages { SeriesChapterPage(listOf(2, 2), null, expected = 2) }
+        }.exceptionOrNull()
+        assertTrue(failure is SeriesChapterPaginationException)
+    }
+
+    @Test fun readerAndExportOmitTheSameUnavailableAndHiddenChapters() {
+        val all = listOf(
+            Novel(id = 1), Novel(id = 2, x_restrict = 1), Novel(id = 3, visible = false),
+            Novel(id = 4, is_muted = true), Novel(id = 5, novel_ai_type = 2), Novel(id = 6),
+        )
+        val rules = FeedFilter(ContentFilterConfig(hideR18 = true, hideAi = true), blockedWorks = setOf("novel:1"))
+        val result = all.visibleChapters(rules)
+        assertTrue(result.filtered)
+        assertEquals(listOf(6L), result.chapters.map(Novel::id))
+        assertEquals(listOf(1L, 2L, 5L, 6L), all.visibleChapters(FeedFilter()).chapters.map(Novel::id))
     }
 
     @Test

@@ -443,6 +443,36 @@ class FeedControllerTest {
         assertTrue(runCatching { catalog.seriesDirectory(9, prefs) }.isFailure)
     }
 
+    @Test fun directoryCountsUnfilteredDistinctRowsAndRejectsOtherSeries() = scenario { _, delegate ->
+        val header = seed.copy(id = 9, kind = Kind.SERIES, novelSeries = true, pageCount = 2)
+        val one = seed.copy(kind = Kind.NOVEL, id = 13L, seriesId = 9L)
+        val two = one.copy(id = 7, ai = true)
+        var next = two
+        var info = header
+        val source = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                assertEquals(Query(Feed.SERIES, id = 9), query)
+                return if (cursor == null) Page(listOf(one), "tail", watched = true, series = info)
+                else Page(listOf(one, next), watched = false)
+            }
+        }
+        val prefs = Preferences(hideAi = true)
+        val visible = source.seriesDirectory(9, prefs)
+        assertEquals(true, visible.watched)
+        assertEquals(listOf(13L), visible.chapters.map(Chapter::id))
+        assertFalse(visible.select(null, Chapter::id)!!.whole)
+        val all = source.seriesDirectory(9, prefs.copy(hideAi = false))
+        assertEquals(listOf(13L, 7L), all.chapters.map(Chapter::id))
+        assertTrue(all.select(null, Chapter::id)!!.whole)
+        for (entry in listOf(one, two.copy(seriesId = 10), two.copy(kind = Kind.MANGA))) {
+            next = entry
+            assertTrue(runCatching { source.seriesDirectory(9, prefs) }.isFailure)
+        }
+        next = two
+        info = header.copy(novelSeries = false)
+        assertTrue(runCatching { source.seriesDirectory(9, prefs) }.isFailure)
+    }
+
     @Test fun cancelledLoadResetsBusyAndDoesNotReportFailure() = scenario { library, delegate ->
         val started = CompletableDeferred<Unit>()
         val catalog = object : Catalog by delegate {

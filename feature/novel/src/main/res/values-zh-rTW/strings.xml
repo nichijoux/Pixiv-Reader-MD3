@@ -59,6 +59,7 @@
     <!-- 下载底部弹窗 -->
     <string name="novel_download_scope_single">單篇</string>
     <string name="novel_download_scope_series">整系列</string>
+    <string name="novel_download_visible_chapters">可見分冊</string>
     <string name="novel_download_scope_partial">自選</string>
     <string name="novel_download_select_hint">已選 %1$d/%2$d 本</string>
     <string name="novel_download_group_export">格式</string>

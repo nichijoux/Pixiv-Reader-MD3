@@ -22,7 +22,9 @@ import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.network.novel.NovelContentLoader
+import com.pixiv.reader.core.network.feed.novelSeriesPage
 import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
+import com.pixiv.reader.core.network.novel.visibleChapters
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SessionRepository
 import com.pixiv.reader.core.network.translate.TextTranslator
@@ -45,6 +47,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -53,6 +56,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -399,7 +403,9 @@ class ReaderViewModel @Inject constructor(
         loadedContent = content
         // 目录构建含系列小说列表的网络请求，放到 IO 之外异步执行
         viewModelScope.launch { buildToc(detail) }
-        loadServerState(detail)
+        val bookmarked = favoriteActions.novelBookmarks.value[novelId] ?: (detail.is_bookmarked == true)
+        _bookmarkState.value = ToggleUiState.from(bookmarked)
+        favoriteActions.setNovelBookmarkState(novelId, bookmarked)
         restoreProgress(content)
     }
 
@@ -462,24 +468,9 @@ class ReaderViewModel @Inject constructor(
         return page
     }
 
-    private fun loadServerState(detail: Novel) {
-        viewModelScope.launch {
-            try {
-                if (sessionCaches.current() !== readerChapterCache) return@launch
-                val initialBookmarked = favoriteActions.novelBookmarks.value[novelId]
-                    ?: (detail.is_bookmarked == true)
-                _bookmarkState.value = ToggleUiState.from(initialBookmarked)
-                favoriteActions.setNovelBookmarkState(novelId, initialBookmarked)
-                val seriesId = detail.series?.id?.takeIf { it > 0 } ?: return@launch
-                val resp = pixivRepository.api.getNovelSeries(seriesId)
-                _watchlistState.value = favoriteActions.novelWatchlist.value[seriesId]
-                    ?: ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "loadServerState failed", e)
-            }
-        }
+    private fun updateWatchState(seriesId: Long, watched: Boolean) {
+        if (sessionCaches.current() !== readerChapterCache || _watchlistState.value.inFlight) return
+        _watchlistState.value = favoriteActions.novelWatchlist.value[seriesId] ?: ToggleUiState.from(watched)
     }
 
     // ── 进度上报（由 UI 在翻页/滚动时调用） ──
@@ -616,28 +607,45 @@ class ReaderViewModel @Inject constructor(
             return
         }
         val seriesId = series.id
-        readerChapterCache.getToc(seriesId)?.let { cached ->
-            _toc.value = mapSeriesToc(cached)
-            preloadNeighborChapters(detail)
-            return
+        val cached = readerChapterCache.getToc(seriesId)
+        if (cached != null) {
+            viewModelScope.launch {
+                try {
+                    val page = pixivRepository.api.novelSeriesPage(seriesId)
+                    page.novel_series_detail?.watchlist_added?.let { updateWatchState(seriesId, it) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "refresh watch state failed", e)
+                }
+            }
         }
-        _tocLoading.value = true
-        try {
-            val novels = fetchAllSeriesChapters(pixivRepository, seriesId)
-            readerChapterCache.putToc(seriesId, novels)
-            _toc.value = mapSeriesToc(novels)
-            preloadNeighborChapters(detail)
+        _tocLoading.value = cached == null
+        val novels = try {
+            cached ?: fetchAllSeriesChapters(pixivRepository, seriesId) {
+                updateWatchState(seriesId, it)
+            }.also {
+                if (sessionCaches.current() !== readerChapterCache) return
+                readerChapterCache.putToc(seriesId, it)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "buildToc series failed", e)
             _toc.value = emptyList()
+            return
         } finally {
             _tocLoading.value = false
         }
+        // 会话缓存保留原始目录。过滤变化时只重新投影，并取消上一组邻章预取。
+        userPreferences.feedFilter.map { it.withoutNovelLanguage() }.distinctUntilChanged().collectLatest { rules ->
+            if (sessionCaches.current() !== readerChapterCache) return@collectLatest
+            _toc.value = mapSeriesToc(novels.visibleChapters(rules).chapters)
+            coroutineScope { preloadNeighborChapters(detail) }
+        }
     }
 
-    private fun preloadNeighborChapters(current: Novel) {
+    private fun CoroutineScope.preloadNeighborChapters(current: Novel) {
         val tocIndex = _toc.value.indexOfFirst { it.novelId == current.id }
         if (tocIndex < 0) return
         val neighbors = listOfNotNull(
@@ -647,11 +655,11 @@ class ReaderViewModel @Inject constructor(
         neighbors
             .filter { it > 0L && readerChapterCache.getChapter(it) == null }
             .forEach { id ->
-                viewModelScope.launch {
+                launch {
                     contentLoader.load(id)
                         .onSuccess { (detail, document) ->
                             currentCoroutineContext().ensureActive()
-                            if (detail != null) {
+                            if (detail != null && sessionCaches.current() === readerChapterCache) {
                                 readerChapterCache.putChapter(
                                     id,
                                     ReaderChapterCache.Entry(detail, document)

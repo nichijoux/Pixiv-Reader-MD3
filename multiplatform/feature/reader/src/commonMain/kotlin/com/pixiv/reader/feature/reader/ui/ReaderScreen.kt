@@ -106,7 +106,8 @@ private fun ReaderPaper(
     }
     val theme = readerThemeColors(effective)
     var bars by remember { mutableStateOf(false) }
-    var initialWatch by remember(book.seriesId) { mutableStateOf<Boolean?>(null) }
+    val seriesFilter = settings.feedFilter(Query(Feed.SERIES))
+    var initialWatch by remember(book.seriesId, app.catalog) { mutableStateOf<Boolean?>(null) }
     val watching = app.watchState(book.seriesId, novel = true, initial = initialWatch == true)
     val document = book.document
     val translator = app.translations
@@ -131,8 +132,8 @@ private fun ReaderPaper(
     DisposableEffect(translationSession) { onDispose { translationSession.stop() } }
     var panel by remember { mutableStateOf<ReaderPanel?>(null) }
     var jump by remember { mutableStateOf<Int?>(null) }
-    var series by remember(book.seriesId) { mutableStateOf(emptyList<ReaderTocItem>()) }
-    var loading by remember { mutableStateOf(false) }
+    var series by remember(book.seriesId, app.catalog, seriesFilter) { mutableStateOf(emptyList<ReaderTocItem>()) }
+    var loading by remember(book.seriesId, app.catalog, seriesFilter) { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     var matches by remember { mutableStateOf(emptyList<Int>()) }
     var match by remember { mutableIntStateOf(-1) }
@@ -159,13 +160,14 @@ private fun ReaderPaper(
     val openImage: (String) -> Unit = { url ->
         app.navigate(Destination.Viewer(Work(0, Kind.ILLUST, book.title, Creator(0, book.author), url, pages = listOf(url))))
     }
-    LaunchedEffect(book.seriesId, settings.hideAdult, settings.hideAi, settings.mutedTags, settings.blockedUsers, settings.blockedWorks) {
+    LaunchedEffect(book.seriesId, route.source, app.catalog, seriesFilter) {
         val id = book.seriesId ?: return@LaunchedEffect
         if (route.source.isNotEmpty()) return@LaunchedEffect
         loading = true
         series = emptyList()
         try {
             val directory = app.catalog.seriesDirectory(id, settings)
+            ensureActive()
             initialWatch = directory.watched
             series = directory.chapters.map { ReaderTocItem(it.title, it.id) }
         } catch (e: CancellationException) { throw e } catch (_: Exception) {

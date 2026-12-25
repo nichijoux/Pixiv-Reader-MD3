@@ -26,6 +26,7 @@ import com.pixiv.reader.core.download.novelCheckpointDirectory
 import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.novel.NovelContentLoader
 import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
+import com.pixiv.reader.core.network.novel.visibleChapters
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.network.session.PixivRepository
@@ -221,7 +222,10 @@ class NovelExporter @Inject constructor(
             val novels = fetchAllSeriesChapters(pixivRepository, seriesId)
             Log.d(TAG, "系列分册获取完成 seriesId=$seriesId 总数=${novels.size}")
             if (novels.isEmpty()) error(context.getString(R.string.novel_export_series_empty))
-            val selected = selectExportChapters(novels, chapterIds)
+            // 从入队到执行之间过滤条件可能发生变化，不能把缩水的目录写入整本键。
+            val visible = novels.visibleChapters(userPreferences.feedFilter.first())
+            if (chapterIds.isNullOrEmpty() && !visible.canExportWhole) error(context.getString(R.string.novel_export_no_chapters))
+            val selected = selectExportChapters(visible.chapters, chapterIds)
                 ?: error(context.getString(R.string.novel_export_no_chapters))
             var lastProgress = 0
             selected.mapIndexed { index, chapter ->
