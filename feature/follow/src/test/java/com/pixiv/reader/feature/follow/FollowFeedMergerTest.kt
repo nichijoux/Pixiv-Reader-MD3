@@ -5,7 +5,11 @@ import com.pixiv.api.model.Novel
 import com.pixiv.api.model.User
 import com.pixiv.reader.feature.follow.data.FollowFeedItem
 import com.pixiv.reader.feature.follow.data.FollowFeedMerger
+import com.pixiv.reader.feature.follow.data.FollowSource
+import com.pixiv.reader.feature.follow.data.FollowStream
+import com.pixiv.reader.feature.follow.data.FollowTimeline
 import com.pixiv.reader.feature.follow.data.FollowType
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,7 +30,40 @@ class FollowFeedMergerTest {
         user = User(id = userId, name = "u$userId"),
     )
 
-    // ── merge：混合排序 ──
+    @Test fun failedSourceAloneRetriesAndOverlappingComicsDoNotDuplicateImages() = runBlocking {
+        val same = "2026-08-12T09:00:00+09:00"
+        val artCalls = mutableListOf<String?>()
+        val bookCalls = mutableListOf<String?>()
+        val mangaCalls = mutableListOf<String?>()
+        val timeline = FollowTimeline(
+            FollowStream(Illust::id, { true }) {
+                artCalls += it
+                listOf(illust(1, same)) to null
+            },
+            FollowStream(Novel::id, { true }) {
+                bookCalls += it
+                if (bookCalls.size == 1) error("offline")
+                if (it == null) listOf(novel(1, same)) to "next"
+                else listOf(novel(1, same), novel(3, null)) to "next"
+            },
+            FollowStream(Illust::id, { true }) {
+                mangaCalls += it
+                listOf(illust(1, same), illust(2, same)) to null
+            },
+            FollowFeedMerger::merge,
+        )
+        timeline.load()
+        assertEquals(setOf(FollowSource.NOVEL), timeline.state.value.failed)
+        assertEquals(listOf("illust-1", "illust-2"), timeline.state.value.items.map { it.title() })
+        timeline.load()
+        assertEquals("next", timeline.state.value.cursors[FollowSource.NOVEL])
+        repeat(3) { timeline.load() }
+        assertEquals(listOf("illust-1", "illust-2", "novel-1", "novel-3"), timeline.state.value.items.map { it.title() })
+        assertEquals(listOf(null, null, "next"), bookCalls)
+        assertEquals(listOf(null), artCalls)
+        assertEquals(listOf(null), mangaCalls)
+        assertTrue(!timeline.state.value.hasMore(FollowType.ALL))
+    }
 
     @Test
     fun `merge 混合双流按时间倒序`() {

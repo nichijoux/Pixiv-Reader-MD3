@@ -5,6 +5,8 @@ import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.desktop.data.DesktopLibrary
 import com.pixiv.reader.desktop.network.DesktopNetwork
+import com.pixiv.reader.feature.follow.data.FollowSource
+import com.pixiv.reader.feature.follow.data.FollowType
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.testing.FeedSamples
 import com.pixiv.reader.testing.FeedSamples.Row
@@ -46,6 +48,39 @@ class FeedControllerTest {
         other.select(true, refresh = true)
         assertEquals(listOf(Feed.HOME, Feed.FOLLOWING, Feed.FOLLOWING), requested)
         assertEquals("next", first.state.value.cursor)
+    }
+
+    @Test fun authorTimelineSeparatesFailedPagesAndKeepsBothKindsOfTheSameId() = scenario { _, delegate ->
+        val requests = mutableListOf<Pair<String, String?>>()
+        val image = seed.copy(date = "2026-08-12T09:00:00+09:00")
+        val catalog = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                assertEquals(8L, query.id)
+                val part = if (query.feed == Feed.USER_NOVELS) "novel" else query.contentType.ifEmpty { "illust" }
+                requests += part to cursor
+                return when (part) {
+                    "illust" -> Page(listOf(image, image.copy(id = 21, creator = Creator(9, "wrong"))))
+                    "manga" -> Page(listOf(image.copy(kind = Kind.MANGA), image.copy(id = 2, kind = Kind.MANGA)))
+                    else -> {
+                        if (requests.count { it.first == "novel" } == 1) throw IOException()
+                        val novel = image.copy(kind = Kind.NOVEL)
+                        if (cursor == null) Page(listOf(novel), "next")
+                        else Page(listOf(novel, novel.copy(id = 3, date = "")), "next")
+                    }
+                }
+            }
+        }
+        val timeline = catalog.following(8, FeedFilter())
+        timeline.load()
+        assertEquals(setOf(FollowSource.NOVEL), timeline.state.value.failed)
+        assertFalse(timeline.state.value.hasError(FollowType.ILLUST))
+        timeline.load()
+        assertEquals("next", timeline.state.value.cursors[FollowSource.NOVEL])
+        repeat(3) { timeline.load() }
+        assertEquals(listOf("ILLUST:1", "MANGA:2", "NOVEL:1", "NOVEL:3"), timeline.state.value.items.map { it.key })
+        assertEquals(listOf(null, null, "next"), requests.filter { it.first == "novel" }.map { it.second })
+        assertEquals(5, requests.size)
+        assertFalse(timeline.state.value.hasMore(FollowType.ALL))
     }
 
     @Test fun sharedPagesKeepRawRanksAndTerminateCursorCycle() = scenario { library, delegate ->

@@ -25,8 +25,6 @@ import com.pixiv.reader.core.network.search.fetchIllustPage
 import com.pixiv.reader.core.network.search.fetchNovelPage
 import com.pixiv.reader.core.network.session.webSessionToken
 import com.pixiv.reader.shared.*
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -82,26 +80,9 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
 
     override suspend fun fetch(query: Query, cursor: String?) = request {
         when (query.feed) {
-            Feed.ALL_FOLLOWING -> combined(query, cursor)
             Feed.LATER, Feed.HISTORY -> error("Use Library.list")
             else -> remote(query, cursor?.let { trustedCursor(it) })
         }
-    }
-
-    private suspend fun DesktopConnection.combined(q: Query, cursor: String?): Page<Work> = coroutineScope {
-        val parts = cursor?.split('\n', limit = 2)
-        suspend fun page(index: Int, feed: Feed): Page<Work> {
-            val value = parts?.getOrNull(index)
-            if (cursor != null && value.isNullOrEmpty()) return Page(emptyList())
-            return remote(q.copy(feed = feed), value?.let { trustedCursor(it) })
-        }
-        val images = async { page(0, if (q.id == 0L) Feed.FOLLOWING else Feed.USER_WORKS) }
-        val novels = async { page(1, if (q.id == 0L) Feed.NOVEL_FOLLOWING else Feed.USER_NOVELS) }
-        val left = images.await()
-        val right = novels.await()
-        val next = if (left.cursor == null && right.cursor == null) null
-            else left.cursor.orEmpty() + "\n" + right.cursor.orEmpty()
-        Page((left.items + right.items).sortedByDescending { it.date }, next)
     }
 
     private suspend fun DesktopConnection.remote(q: Query, next: String?): Page<Work> {

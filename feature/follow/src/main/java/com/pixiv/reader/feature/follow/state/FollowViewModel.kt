@@ -2,10 +2,10 @@ package com.pixiv.reader.feature.follow.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.UserPreview
+import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.datastore.UserPreferences
@@ -13,22 +13,24 @@ import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.data.UserRepository
 import com.pixiv.reader.core.data.FeedRepository
+import com.pixiv.reader.core.data.accepts
 import com.pixiv.reader.core.data.HomeFeed
 import com.pixiv.reader.feature.follow.data.FollowFeedItem
 import com.pixiv.reader.feature.follow.data.FollowFeedMerger
+import com.pixiv.reader.feature.follow.data.FollowStream
+import com.pixiv.reader.feature.follow.data.FollowTimeline
 import com.pixiv.reader.feature.follow.data.FollowType
 import com.pixiv.reader.feature.follow.data.FollowUserSorter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -60,14 +62,12 @@ class FollowViewModel @Inject constructor(
             FollowUserSorter.sort(list, mode)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val illustPaged = PagedState<Illust>(keySelector = { it.id })
-    val novelPaged = PagedState<Novel>(keySelector = { it.id })
+    private val active = MutableStateFlow<FollowTimeline<Illust, Novel, FollowFeedItem>?>(null)
+    val timeline = active.asStateFlow()
+    private var global: FollowTimeline<Illust, Novel, FollowFeedItem>? = null
+    private var loading: Job? = null
+    private var rules: FeedFilter? = null
 
-    val userIllustPaged = PagedState<Illust>(keySelector = { it.id })
-    val userMangaPaged = PagedState<Illust>(keySelector = { it.id })
-    val userNovelPaged = PagedState<Novel>(keySelector = { it.id })
-
-    /** null = 全部模式。 */
     private val _selectedUserId = MutableStateFlow<Long?>(null)
     val selectedUserId: StateFlow<Long?> = _selectedUserId.asStateFlow()
 
@@ -75,146 +75,67 @@ class FollowViewModel @Inject constructor(
     private val _followRestrict = MutableStateFlow("public")
     val followRestrict: StateFlow<String> = _followRestrict.asStateFlow()
 
-    // 首页/续页请求成对传入 loadInitial，多个调用点复用收敛为属性避免漂移
-    private val fetchFollowUsers: suspend () -> Pageable<UserPreview> =
-        { authors.following(_followRestrict.value) }
-
-    private val fetchFollowUsersNext: suspend (String) -> Pageable<UserPreview> =
-        authors::nextUsers
-
-    private val fetchFollowIllust: suspend () -> Pageable<Illust> =
-        { feeds.home(HomeFeed.FOLLOW) }
-
-    private val fetchFollowIllustNext: suspend (String) -> Pageable<Illust> =
-        feeds::nextIllusts
-
-    private val fetchFollowNovel: suspend () -> Pageable<Novel> =
-        { feeds.novels(NovelChannel.FOLLOW, includePrivate = true) }
-
-    private val fetchFollowNovelNext: suspend (String) -> Pageable<Novel> =
-        feeds::nextNovels
-
-    /** 单用户请求代次：过期代次不得收起当前画师的骨架。 */
-    private var userWorksGeneration = 0L
-
-    /** 两种模式分别记录，防止后台关注流完成时关掉当前画师的骨架。 */
-    private val globalContentLoading = MutableStateFlow(true)
-    private val userContentLoading = MutableStateFlow(false)
-    val isLoading: StateFlow<Boolean> = combine(
-        globalContentLoading, userContentLoading, _selectedUserId,
-    ) { global, user, uid -> if (uid == null) global else user }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
-
-    private val _isRefreshing = MutableStateFlow(false)
-    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
-
-    private val globalLoadingMore = combine(
-        illustPaged.isLoadingMore, novelPaged.isLoadingMore,
-    ) { a, b -> a || b }
-    private val userLoadingMore = combine(
-        userIllustPaged.isLoadingMore, userMangaPaged.isLoadingMore, userNovelPaged.isLoadingMore,
-    ) { a, b, c -> a || b || c }
-    val isLoadingMore: StateFlow<Boolean> = combine(
-        globalLoadingMore, userLoadingMore, _selectedUserId,
-    ) { g, u, uid -> if (uid == null) g else u }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
-
-    val feedTypesWithMore: StateFlow<Set<FollowType>> = combine(
-        combine(illustPaged.hasMore, novelPaged.hasMore, ::typesWithMore),
-        combine(userIllustPaged.hasMore, userMangaPaged.hasMore, userNovelPaged.hasMore) { illust, manga, novel ->
-            typesWithMore(illust || manga, novel)
-        },
-        _selectedUserId,
-    ) { global, user, uid -> if (uid == null) global else user }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
-
-    private fun typesWithMore(illust: Boolean, novel: Boolean): Set<FollowType> = buildSet {
-        // 混合段只需任一上游尚未到底。
-        if (illust || novel) add(FollowType.ALL)
-        if (illust) add(FollowType.ILLUST)
-        if (novel) add(FollowType.NOVEL)
-    }
-
-    private val globalFeedError = combine(
-        illustPaged.error, novelPaged.error,
-    ) { a, b -> a != null || b != null }
-    private val userFeedError = combine(
-        userIllustPaged.error, userMangaPaged.error, userNovelPaged.error,
-    ) { a, b, c -> a != null || b != null || c != null }
-    val feedError: StateFlow<Boolean> = combine(
-        globalFeedError, userFeedError, _selectedUserId,
-    ) { g, u, uid -> if (uid == null) g else u }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
-
-    private val globalPool = combine(illustPaged.items, novelPaged.items) { i, n -> i to n }
-    private val userPool = combine(
-        userIllustPaged.items, userMangaPaged.items, userNovelPaged.items,
-    ) { i, m, n -> Triple(i, m, n) }
-
-    private val mergedItems = combine(globalPool, userPool, _selectedUserId) { (gi, gn), (ui, um, un), uid ->
-        val illusts = if (uid == null) gi else ui + um
-        val novels = if (uid == null) gn else un
-        FollowFeedMerger.filter(FollowFeedMerger.merge(illusts, novels), FollowType.ALL, uid)
-    }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
-
-    /** 每段独立订阅，共享一次合并排序结果。 */
-    val allItems: StateFlow<List<FollowFeedItem>> = itemsOf(FollowType.ALL)
-    val novelItems: StateFlow<List<FollowFeedItem>> = itemsOf(FollowType.NOVEL)
-    val illustItems: StateFlow<List<FollowFeedItem>> = itemsOf(FollowType.ILLUST)
-
-    private fun itemsOf(type: FollowType): StateFlow<List<FollowFeedItem>> = mergedItems
-        .map { FollowFeedMerger.filter(it, type, userId = null) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
     init {
-        loadAll()
-    }
-
-    /** 并行加载左列关注用户与全部模式的插画/小说流。 */
-    fun loadAll() {
-        if (loggedInUid <= 0L) return // 未登录态防御（正常流程登录后才可见本页）
-        viewModelScope.launch {
-            globalContentLoading.value = true
-            try {
-                coroutineScope {
-                    // 分页容器分别记录失败并向上传递取消。
-                    launch { usersPaged.loadInitial(fetchFollowUsers, fetchFollowUsersNext) }
-                    launch { illustPaged.loadInitial(fetchFollowIllust, fetchFollowIllustNext) }
-                    launch { novelPaged.loadInitial(fetchFollowNovel, fetchFollowNovelNext) }
-                }
-            } finally {
-                globalContentLoading.value = false
-            }
-        }
-    }
-
-    /** 全部模式只重试失败的空列表，避免清掉已到达的数据。 */
-    fun retry() {
-        val uid = _selectedUserId.value
-        if (uid == null) {
-            if (globalContentLoading.value) return
+        if (loggedInUid > 0L) {
+            loadUsers()
             viewModelScope.launch {
-                globalContentLoading.value = true
-                try {
-                    coroutineScope {
-                        if (usersPaged.items.value.isEmpty() && usersPaged.error.value != null) {
-                            launch { usersPaged.loadInitial(fetchFollowUsers, fetchFollowUsersNext) }
-                        }
-                        if (illustPaged.items.value.isEmpty() && illustPaged.error.value != null) {
-                            launch { illustPaged.loadInitial(fetchFollowIllust, fetchFollowIllustNext) }
-                        }
-                        if (novelPaged.items.value.isEmpty() && novelPaged.error.value != null) {
-                            launch { novelPaged.loadInitial(fetchFollowNovel, fetchFollowNovelNext) }
-                        }
-                    }
-                } finally {
-                    globalContentLoading.value = false
+                userPreferences.feedFilter.map { it.withoutNovelLanguage() }.distinctUntilChanged().collect {
+                    rules = it
+                    global = null
+                    show(_selectedUserId.value)
                 }
             }
-        } else {
-            if (userContentLoading.value) return
-            viewModelScope.launch { loadUserWorksInternal(uid) }
         }
+    }
+
+    private fun loadUsers() {
+        val restrict = _followRestrict.value
+        viewModelScope.launch {
+            if (restrict == _followRestrict.value) {
+                usersPaged.loadInitial({ authors.following(restrict) }, authors::nextUsers)
+            }
+        }
+    }
+
+    private fun timeline(uid: Long?, rules: FeedFilter): FollowTimeline<Illust, Novel, FollowFeedItem> {
+        fun images(manga: Boolean) = FollowStream<Illust>(
+            Illust::id, { it.id > 0 && (uid == null || it.user?.id == uid) && rules.accepts(it) },
+        ) { cursor ->
+            val page = when {
+                cursor != null -> feeds.nextIllusts(cursor)
+                uid == null -> feeds.home(HomeFeed.FOLLOW)
+                manga -> authors.manga(uid)
+                else -> authors.illustrations(uid)
+            }
+            page.items.orEmpty().filterNotNull() to page.nextPageUrl
+        }
+        val books = FollowStream<Novel>(
+            Novel::id, { it.id > 0 && (uid == null || it.user?.id == uid) && rules.accepts(it) },
+        ) { cursor ->
+            val page = when {
+                cursor != null -> feeds.nextNovels(cursor)
+                uid == null -> feeds.novels(NovelChannel.FOLLOW, includePrivate = true)
+                else -> authors.novels(uid)
+            }
+            page.items.orEmpty().filterNotNull() to page.nextPageUrl
+        }
+        return FollowTimeline(images(false), books, uid?.let { images(true) }, FollowFeedMerger::merge)
+    }
+
+    private fun show(uid: Long?) {
+        val filter = rules ?: return
+        loading?.cancel()
+        val current = if (uid == null) {
+            global?.takeUnless { it.state.value.busy } ?: timeline(null, filter).also { global = it }
+        } else timeline(uid, filter)
+        active.value = current
+        if (!current.state.value.loaded) request(FollowType.ALL)
+    }
+
+    fun request(type: FollowType, refresh: Boolean = false) {
+        val current = active.value ?: return
+        if (loading?.isActive == true) return
+        loading = viewModelScope.launch { current.load(type, refresh) }
     }
 
     fun toggleFollowRestrict() {
@@ -223,127 +144,21 @@ class FollowViewModel @Inject constructor(
         if (_selectedUserId.value != null) {
             selectUser(null)
         }
-        viewModelScope.launch {
-            usersPaged.reset()
-            usersPaged.loadInitial(fetchFollowUsers, fetchFollowUsersNext)
-        }
+        usersPaged.reset()
+        loadUsers()
     }
 
     fun selectUser(userId: Long?) {
         if (_selectedUserId.value == userId) return
-        // 切换用户后立即开始新代次，或在切回全部时作废单用户请求。
         _selectedUserId.value = userId
-        if (userId != null) {
-            viewModelScope.launch { loadUserWorksInternal(userId) }
-        } else {
-            userWorksGeneration++
-            userContentLoading.value = false
-            resetUserWorks()
-        }
-    }
-
-    /** 三流并行拉首页：保证用户有作品就一定看得到。 */
-    private suspend fun loadUserWorksInternal(userId: Long) {
-        if (_selectedUserId.value != userId) return
-        // reset 使分页容器在写入前丢弃旧首页与旧续页。
-        val generation = ++userWorksGeneration
-        userContentLoading.value = true
-        resetUserWorks()
-        try {
-            coroutineScope {
-                // 立即进入 loadInitial 记录分页代次，再挂起等待接口返回。
-                launch(start = CoroutineStart.UNDISPATCHED) {
-                    userIllustPaged.loadInitial(
-                        fetch = { authors.illustrations(userId) },
-                        fetchNext = feeds::nextIllusts,
-                    )
-                }
-                launch(start = CoroutineStart.UNDISPATCHED) {
-                    userMangaPaged.loadInitial(
-                        fetch = { authors.manga(userId) },
-                        fetchNext = feeds::nextIllusts,
-                    )
-                }
-                launch(start = CoroutineStart.UNDISPATCHED) {
-                    userNovelPaged.loadInitial(
-                        fetch = { authors.novels(userId) },
-                        fetchNext = feeds::nextNovels,
-                    )
-                }
-            }
-        } finally {
-            // 过期代次不得关闭当前画师的骨架。
-            if (generation == userWorksGeneration) userContentLoading.value = false
-        }
-    }
-
-    private fun resetUserWorks() {
-        userIllustPaged.reset()
-        userMangaPaged.reset()
-        userNovelPaged.reset()
-    }
-
-    /** 按当前模式重拉第一页，完成后才复位指示（防重入）；左列关注用户列表不随动。 */
-    fun pullRefresh() {
-        if (_isRefreshing.value) return
-        viewModelScope.launch {
-            _isRefreshing.value = true
-            try {
-                val uid = _selectedUserId.value
-                if (uid == null) {
-                    coroutineScope {
-                        launch {
-                            illustPaged.refreshPreserving(fetchFollowIllust, fetchFollowIllustNext)
-                        }
-                        launch {
-                            novelPaged.refreshPreserving(fetchFollowNovel, fetchFollowNovelNext)
-                        }
-                    }
-                } else {
-                    loadUserWorksInternal(uid)
-                }
-            } finally {
-                _isRefreshing.value = false
-            }
-        }
+        show(userId)
     }
 
     fun loadMoreUsers() {
-        if (!usersPaged.isLoadingMore.value && usersPaged.hasMore.value) {
-            viewModelScope.launch { usersPaged.loadMore() }
-        }
+        if (!usersPaged.hasPage.value && usersPaged.error.value != null) loadUsers()
+        else viewModelScope.launch { usersPaged.loadMore() }
     }
 
-    /** 只推进当前类型段的上游；混合段按上次实际推进的来源轮询，保证各上游都能续页。 */
-    fun loadMoreFeed(type: FollowType) {
-        viewModelScope.launch {
-            val singleUser = _selectedUserId.value != null
-            val candidates: List<PagedState<*>> = when (type) {
-                FollowType.ALL ->
-                    if (singleUser) listOf(userIllustPaged, userMangaPaged, userNovelPaged)
-                    else listOf(illustPaged, novelPaged)
-                FollowType.NOVEL -> listOf(if (singleUser) userNovelPaged else novelPaged)
-                FollowType.ILLUST ->
-                    if (singleUser) listOf(userIllustPaged, userMangaPaged)
-                    else listOf(illustPaged)
-            }
-
-            // 点到混合段时若共享来源仍在翻页，等其完成以免并发重复拉取。
-            if (candidates.any { it.isLoadingMore.value }) return@launch
-            val key = singleUser to type
-            val start = nextFeedSource[key] ?: 0
-            val index = candidates.indices
-                .map { (start + it) % candidates.size }
-                .firstOrNull { candidates[it].hasMore.value && !candidates[it].isLoading.value }
-                ?: return@launch
-            nextFeedSource[key] = (index + 1) % candidates.size
-            candidates[index].loadMore()
-        }
-    }
-
-    private val nextFeedSource = mutableMapOf<Pair<Boolean, FollowType>, Int>()
-
-    /** nowFavorite 是目标状态（组件回调传入），无需先读本地缓存。 */
     fun toggleIllustFavorite(illustId: Long, nowFavorite: Boolean) =
         favoriteActions.toggleIllustFavoriteSilent(viewModelScope, illustId, nowFavorite)
 

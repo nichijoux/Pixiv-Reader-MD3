@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -52,12 +54,13 @@ fun <T> FollowFeedLayout(
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     key: (T) -> Any,
+    grid: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
     itemContent: @Composable (T) -> Unit,
 ) {
     FilteredAutoLoadMoreEffect(
         filterKey, rawCount, page.items.size, page.hasMore, page.isLoading || page.isLoadingMore, page.error, onLoadMore,
     )
-    when (feedPhase(loading = page.isLoading, hasItems = page.items.isNotEmpty(), hasError = page.error != null)) {
+    when (feedPhase(page.isLoading, page.items.isNotEmpty() || page.error == null && page.hasMore, page.error != null)) {
         FeedPhase.LOADING -> if (isCompact) FollowFeedListSkeleton() else IllustWaterfallSkeleton(
             minColumnWidth = 240.dp,
             contentPadding = PaddingValues(start = Spacing.md, end = Spacing.md, top = Spacing.md, bottom = Spacing.lg),
@@ -81,6 +84,7 @@ fun <T> FollowFeedLayout(
             val padding = if (isCompact) Spacing.smPlus else Spacing.md
             PagedWaterfallGrid(
                 page = page,
+                state = grid,
                 key = key,
                 columns = if (isCompact) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(240.dp),
                 contentPadding = PaddingValues(
@@ -92,6 +96,7 @@ fun <T> FollowFeedLayout(
                 verticalSpacing = if (isCompact) Spacing.smPlus else Spacing.sm,
                 prefetchDistance = if (isCompact) 5 else 8,
                 scrollToTopKey = scrollToTopKey,
+                filteredCount = rawCount,
                 onLoadMore = onLoadMore,
                 itemContent = itemContent,
             )

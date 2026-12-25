@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,6 +24,8 @@ import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.feature.follow.R
+import com.pixiv.reader.feature.follow.data.FollowFeedMerger
+import com.pixiv.reader.feature.follow.data.FollowState
 import com.pixiv.reader.feature.follow.data.FollowType
 import com.pixiv.reader.feature.follow.state.FollowViewModel
 
@@ -107,23 +110,11 @@ fun FollowRoute(
     val selectedUserId by viewModel.selectedUserId.collectAsStateWithLifecycle()
     val followRestrict by viewModel.followRestrict.collectAsStateWithLifecycle()
     val usersLoading by viewModel.usersPaged.isLoading.collectAsStateWithLifecycle()
-    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
-    val isLoadingMore by viewModel.isLoadingMore.collectAsStateWithLifecycle()
-    val feedTypesWithMore by viewModel.feedTypesWithMore.collectAsStateWithLifecycle()
-    val feedError by viewModel.feedError.collectAsStateWithLifecycle()
-
-    RefreshHapticEffect(isRefreshing)
-
-    val allItems by viewModel.allItems.collectAsStateWithLifecycle()
-    val novelItems by viewModel.novelItems.collectAsStateWithLifecycle()
-    val illustItems by viewModel.illustItems.collectAsStateWithLifecycle()
-    // 注意：不能 remember 捕获——三流为 StateFlow 的值快照，重组时必须取最新（否则永远空列表）
-    val itemsByType = mapOf(
-        FollowType.ALL to allItems,
-        FollowType.NOVEL to novelItems,
-        FollowType.ILLUST to illustItems,
-    )
+    val usersError by viewModel.usersPaged.error.collectAsStateWithLifecycle()
+    val usersMore by viewModel.usersPaged.hasMore.collectAsStateWithLifecycle()
+    val timeline by viewModel.timeline.collectAsStateWithLifecycle()
+    val snapshot = key(timeline) { timeline?.state?.collectAsStateWithLifecycle()?.value } ?: FollowState()
+    RefreshHapticEffect(snapshot.refreshing)
 
     ListDetailScaffold(
         selected = selectedNovelId ?: selectedIllustId ?: selectedSeriesId,
@@ -141,8 +132,10 @@ fun FollowRoute(
                 followRestrict = followRestrict,
                 isLoadingUsers = usersLoading,
                 windowClass = windowClass,
-                onSelectUser = viewModel::selectUser,
-                onToggleFollowRestrict = viewModel::toggleFollowRestrict,
+                onSelectUser = { closePane(); viewModel.selectUser(it) },
+                onToggleFollowRestrict = { closePane(); viewModel.toggleFollowRestrict() },
+                hasMore = usersMore,
+                retryLabel = if (usersError == null) null else stringResource(com.pixiv.reader.core.ui.R.string.retry),
                 onLoadMoreUsers = viewModel::loadMoreUsers,
             )
         },
@@ -150,21 +143,22 @@ fun FollowRoute(
             val pager = rememberPagerState { FollowType.entries.size }
             FollowPages(
                 state = pager,
-                isRefreshing = isRefreshing,
-                onRefresh = viewModel::pullRefresh,
+                isRefreshing = snapshot.refreshing,
+                onRefresh = { viewModel.request(FollowType.ALL, refresh = true) },
             ) { type, current ->
                 FollowFeed(
-                    items = itemsByType.getValue(type),
-                    isLoading = isLoading,
-                    isLoadingMore = isLoadingMore,
-                    // 只让当前页的尾项触发其自身来源分页。
-                    hasMore = current && type in feedTypesWithMore,
-                    hasError = feedError,
+                    items = remember(snapshot.items, type, selectedUserId) {
+                        FollowFeedMerger.filter(snapshot.items, type, selectedUserId)
+                    },
+                    isLoading = !snapshot.loaded,
+                    isLoadingMore = snapshot.busy && snapshot.loaded && !snapshot.refreshing,
+                    hasMore = current && snapshot.hasMore(type),
+                    hasError = snapshot.hasError(type),
                     windowClass = windowClass,
                     scrollToTopKey = reselectKey,
                     onSearchTag = onSearchTag,
-                    onLoadMore = { viewModel.loadMoreFeed(type) },
-                    onRetry = viewModel::retry,
+                    onLoadMore = { viewModel.request(type) },
+                    onRetry = { viewModel.request(type) },
                     // 列表点击开启新的右栏导航链，手机直接打开全屏详情。
                     onOpenIllust = { id ->
                         if (detailPaneEnabled) {

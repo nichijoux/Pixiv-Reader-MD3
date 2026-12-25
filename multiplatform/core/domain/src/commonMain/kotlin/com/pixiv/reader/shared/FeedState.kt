@@ -7,6 +7,9 @@ import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.matchesNovel
 import com.pixiv.reader.core.common.model.PageWindow
 import com.pixiv.reader.core.common.model.shouldLoadFeed
+import com.pixiv.reader.feature.follow.data.FollowStream
+import com.pixiv.reader.feature.follow.data.FollowTimeline
+import com.pixiv.reader.feature.follow.data.mergeFollowing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -37,6 +40,21 @@ fun FeedFilter.accepts(query: Query, work: Work): Boolean =
     accepts(work.adult, work.ai, work.muted, work.creator.id, work.tags) { it } &&
         (query.feed != Feed.HOME || query.contentType.isBlank() || query.contentType == work.kind.name.lowercase()) &&
         (query.feed != Feed.NOVELS || language.matchesNovel(work.language, work.title, work.caption))
+
+fun Catalog.following(author: Long, rules: FeedFilter): FollowTimeline<Work, Work, Work> {
+    fun stream(query: Query, novel: Boolean) = FollowStream<Work>(
+        Work::id, { work ->
+            work.id > 0 && (if (novel) work.isNovel else work.isImage) &&
+                (author == 0L || work.creator.id == author) && rules.accepts(query, work)
+        },
+    ) { cursor -> fetch(query, cursor).let { it.items to it.cursor } }
+
+    return FollowTimeline(
+        art = stream(if (author == 0L) Query(Feed.FOLLOWING) else Query(Feed.USER_WORKS, id = author), false),
+        books = stream(if (author == 0L) Query(Feed.NOVEL_FOLLOWING) else Query(Feed.USER_NOVELS, id = author), true),
+        manga = if (author == 0L) null else stream(Query(Feed.USER_WORKS, id = author, contentType = "manga"), false),
+    ) { artwork, novels -> mergeFollowing(artwork, novels, Work::id, Work::date) }
+}
 
 data class FeedState(
     val items: List<Work> = emptyList(),
@@ -141,8 +159,7 @@ class FeedController(
                 if (more) putAll(old.ranks)
                 window.items.forEachIndexed { index, item -> put(item.key, window.ranks[index]) }
             }
-            val items = if (more) mutable.value.items + window.items else window.items
-            val result = if (query.feed == Feed.ALL_FOLLOWING) items.sortedByDescending { it.date } else items
+            val result = if (more) mutable.value.items + window.items else window.items
             if (more) {
                 usedCursors.addAll(window.consumed)
                 known.addAll(window.keys)

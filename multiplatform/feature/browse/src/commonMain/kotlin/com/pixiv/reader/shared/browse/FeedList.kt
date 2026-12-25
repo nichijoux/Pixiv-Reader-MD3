@@ -12,7 +12,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.ranking.ui.RankingBanner
 import com.pixiv.reader.core.ranking.ui.RankingBannerSkeleton
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
@@ -20,7 +19,6 @@ import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.grid.*
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
-import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.component.list.*
 import com.pixiv.reader.core.ui.theme.*
 import com.pixiv.reader.feature.manga.MangaContentType
@@ -63,7 +61,6 @@ internal fun FeedList(
     banner: Feed? = null,
     empty: StringResource = Res.string.home_empty,
     selection: WorkSelection? = null,
-    following: Boolean = false,
     currentPage: Boolean = true,
 ) {
     val app = LocalApp.current
@@ -94,7 +91,6 @@ internal fun FeedList(
         Feed.SEARCH, Feed.BOOKMARKS, Feed.USER_WORKS, Feed.RELATED, Feed.MANGA_SERIES -> true
         else -> false
     }
-    val compact = currentWindowSizeClass() == WindowSizeClass.Compact
     val novels = query.feed in listOf(Feed.NOVELS, Feed.NOVEL_FOLLOWING, Feed.SEARCH_NOVELS,
         Feed.BOOKMARK_NOVELS, Feed.USER_NOVELS, Feed.SERIES) || local && query.contentType == "novel"
     val grid = results.grid
@@ -105,11 +101,9 @@ internal fun FeedList(
     val page = projectPage(items, state.loaded, state.busy, state.cursor != null, error, currentPage)
     val renderGrid: @Composable ((@Composable () -> Unit)?) -> Unit = { header ->
         val cells = when {
-            following -> if (compact) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(240.dp)
             images -> rememberWaterfallGridCells(160.dp)
             else -> StaggeredGridCells.Fixed(1)
         }
-        val edge = if (compact) Spacing.smPlus else Spacing.md
         val bottom = LocalNavBarBottomPadding.current
         val padding = when {
             query.feed == Feed.USER_WORKS || query.feed == Feed.BOOKMARKS && query.id > 0 ->
@@ -117,7 +111,6 @@ internal fun FeedList(
             query.feed in listOf(Feed.USER_NOVELS, Feed.USER_NOVEL_SERIES, Feed.USER_MANGA_SERIES, Feed.RELATED_USERS) ->
                 PaddingValues(Spacing.lg, Spacing.xs, Spacing.lg, Spacing.xl + bottom)
             query.feed == Feed.USER_RANK -> PaddingValues(Spacing.lg, Spacing.sm, Spacing.lg, Spacing.lg + bottom)
-            following -> PaddingValues(edge, edge, edge, Spacing.lg + bottom)
             images -> PaddingValues(Spacing.md, Spacing.sm, Spacing.md, Spacing.xl + bottom)
             else -> PaddingValues(Spacing.lg, Spacing.lg, Spacing.lg, Spacing.lg + bottom)
         }
@@ -128,10 +121,10 @@ internal fun FeedList(
             columns = cells,
             state = grid,
             contentPadding = padding,
-            verticalSpacing = if (following && compact || !following && !images) Spacing.smPlus else Spacing.sm,
-            pinchEnabled = images && !following,
+            verticalSpacing = if (images) Spacing.sm else Spacing.smPlus,
+            pinchEnabled = images,
             selecting = selecting,
-            prefetchDistance = if (following && compact || !following && !images) 5 else 8,
+            prefetchDistance = if (images) 8 else 5,
             header = header,
             onLoadMore = more,
         ) { work ->
@@ -139,13 +132,13 @@ internal fun FeedList(
             val click = if (selection != null) selection::toggle else open
             if (work.isImage || work.isNovel) {
                 WorkCard(work, menu, prefs.compact, work.blockKey in prefs.blockedWorks, highlighted,
-                    selecting, null, following, click)
+                    selecting, null, false, click)
             } else {
                 RowCard(work, highlighted, selecting, click)
             }
         }
     }
-    if (!following && (query.feed == Feed.HOME || query.feed == Feed.FOLLOWING || query.feed == Feed.MANGA)) {
+    if (query.feed == Feed.HOME || query.feed == Feed.FOLLOWING || query.feed == Feed.MANGA) {
         val mangaTab = when {
             query.feed == Feed.MANGA -> MangaContentType.MANGA
             query.contentType == "ugoira" -> MangaContentType.UGOIRA
@@ -177,8 +170,8 @@ internal fun FeedList(
                 )
                 state.loaded && !state.busy -> EmptyBox(stringResource(empty),
                     Modifier.verticalScroll(rememberScrollState()))
-                following || images -> IllustWaterfallSkeleton(
-                    minColumnWidth = if (following) 240.dp else 160.dp,
+                images -> IllustWaterfallSkeleton(
+                    minColumnWidth = 160.dp,
                     header = when {
                         query.feed == Feed.MANGA_SERIES -> ({ MangaSeriesHeaderSkeleton() })
                         banner != null -> ({ RankingBannerSkeleton() })

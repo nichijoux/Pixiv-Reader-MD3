@@ -6,6 +6,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.sortedUsers
+import com.pixiv.reader.core.common.ui.WindowSizeClass
+import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
+import com.pixiv.reader.core.ui.component.list.projectPage
+import com.pixiv.reader.feature.follow.ui.FollowFeedLayout
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.feature.follow.data.FollowType
 import com.pixiv.reader.feature.follow.ui.FollowPages
@@ -19,6 +23,25 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun ColumnScope.FollowingFeed(state: BrowseState, onOpen: (Work) -> Unit) {
     val id = state.author?.id ?: 0L
+    val app = LocalApp.current
+    val prefs by app.library.preferences.collectAsState()
+    val scope = rememberCoroutineScope()
+    val all = Query(Feed.ALL_FOLLOWING, id = id)
+    val results = state.results(all)
+    val filters = remember(prefs) { prefs.feedFilter(all) }
+    val timeline = remember(results, filters, app.catalog) {
+        val key = Triple(all, app.catalog, filters)
+        if (results.key != key) {
+            results.key = key
+            results.timeline = app.catalog.following(id, filters)
+        }
+        checkNotNull(results.timeline)
+    }
+    val snapshot by key(timeline) { timeline.state.collectAsState() }
+    LaunchedEffect(timeline) { if (!timeline.state.value.loaded) timeline.load() }
+    RefreshHapticEffect(snapshot.refreshing)
+    val menu = remember(timeline) { WorkMenu() }
+    WorkMenuHost(menu)
     fun feed(type: FollowType) = when (type) {
         FollowType.ALL -> Feed.ALL_FOLLOWING
         FollowType.NOVEL -> if (id == 0L) Feed.NOVEL_FOLLOWING else Feed.USER_NOVELS
@@ -29,10 +52,30 @@ internal fun ColumnScope.FollowingFeed(state: BrowseState, onOpen: (Work) -> Uni
     LaunchedEffect(id, pager.currentPage) {
         state.choose(Query(feed(FollowType.entries[pager.currentPage]), id = id))
     }
-    FollowPages(pager, Modifier.weight(1f)) { type, current ->
+    FollowPages(pager, Modifier.weight(1f), snapshot.refreshing, {
+        scope.launch { timeline.load(refresh = true) }
+    }) { type, current ->
         val query = Query(feed(type), id = id)
-        FeedList(query, state.results(query), state.selection, onOpen, Modifier.fillMaxSize(),
-            empty = Res.string.follow_empty, following = true, currentPage = current)
+        val items = remember(snapshot.items, type) {
+            when (type) {
+                FollowType.ALL -> snapshot.items
+                FollowType.NOVEL -> snapshot.items.filter { it.isNovel }
+                FollowType.ILLUST -> snapshot.items.filter { it.isImage }
+            }
+        }
+        val page = projectPage(
+            items, snapshot.loaded, snapshot.busy && !snapshot.refreshing, snapshot.hasMore(type),
+            if (snapshot.hasError(type)) stringResource(Res.string.load_more_failed_retry) else null, current,
+        )
+        val more = { scope.launch { timeline.load(type) }; Unit }
+        FollowFeedLayout(
+            page = page, rawCount = items.size, filterKey = filters,
+            isCompact = currentWindowSizeClass() == WindowSizeClass.Compact, scrollToTopKey = 0,
+            onLoadMore = more, onRetry = more, key = Work::key, grid = state.results(query).grid,
+        ) { work ->
+            WorkCard(work, menu, prefs.compact, work.blockKey in prefs.blockedWorks,
+                state.selection?.key == work.key, false, null, true, onOpen)
+        }
     }
 }
 

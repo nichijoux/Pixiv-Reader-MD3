@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
+import com.pixiv.reader.feature.follow.data.FollowTimeline
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.AppUi
 
@@ -42,6 +43,7 @@ internal class Results {
     val grid = LazyStaggeredGridState()
     var key: Triple<Query, Catalog, FeedFilter>? = null
     var controller: FeedController? = null
+    var timeline: FollowTimeline<Work, Work, Work>? = null
     var hasVisible by mutableStateOf(false)
     var applied = 0
     var localRevision = -1L
