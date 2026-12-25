@@ -33,10 +33,17 @@ JVM_ROOTS = {
         "parse/PixivUrlParser",
     ),
     ("core/network", "core/network", "main"): (
+        "download/CancellableCall",
+        "novel/NovelMarkerLookup",
+        "search/SauceNaoParser",
         "search/SearchApi",
+        "session/WebSessionToken",
+        "update/ReleaseHistory",
     ),
     ("core/network", "core/network", "test"): (
+        "search/SauceNaoParserTest",
         "search/SearchApiTest",
+        "update/ReleaseHistoryTest",
     ),
 }
 
