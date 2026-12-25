@@ -81,6 +81,7 @@ import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.resolveAccent
 import com.pixiv.reader.feature.comic.state.ComicChaptersPage
+import com.pixiv.reader.feature.comic.state.canRead
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import kotlinx.coroutines.launch
@@ -148,7 +149,7 @@ private fun ComicWorkDetailContent(
     val motionScheme = MaterialTheme.motionScheme
     val haptic = rememberHapticCue()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val readFirst = data.firstEpisode?.takeIf { it.id > 0L && it.isReadable }?.let { first ->
+    val readFirst = data.firstEpisode?.let { episodes.readableChapter(it.id, it) }?.let { first ->
         DetailBottomAction(
             icon = Icons.AutoMirrored.Filled.MenuBook,
             label = stringResource(Res.string.comic_work_read_first),
@@ -238,6 +239,7 @@ private fun ComicWorkDetailContent(
                     ) { _, entry ->
                         ComicEpisodeRow(
                             entry = entry,
+                            readable = entry.canRead(data.firstEpisode),
                             onOpenReader = onOpenReader,
                             onLocked = {
                                 haptic(PixivHaptics.HapticCue.REJECT)
@@ -439,12 +441,12 @@ private fun ComicDescription(work: ComicDetails) {
 @Composable
 private fun ComicEpisodeRow(
     entry: ComicChapterEntry,
+    readable: Boolean,
     onOpenReader: (Long) -> Unit,
     onLocked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val episode = entry.episode ?: return
-    val readable = episode.id > 0L && entry.state == "readable" && episode.isReadable
     val unpublished = entry.state != "readable"
     val haptic = rememberHapticCue()
     val interaction = remember { MutableInteractionSource() }

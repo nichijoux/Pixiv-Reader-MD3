@@ -44,7 +44,7 @@ class ComicHomeViewModelTest {
                 override suspend fun searchWorks(keyword: String, page: Int) = error("unexpected")
                 override suspend fun readEpisode(episodeId: Long, time: String, hash: String) = error("unexpected")
             }
-            val vm = ComicHomeViewModel(ComicRepository(api, OkHttpClient()))
+            val vm = ComicHomeViewModel(ComicRepository(api, OkHttpClient())).home
             runCurrent()
             vm.refreshRanking()
             runCurrent()

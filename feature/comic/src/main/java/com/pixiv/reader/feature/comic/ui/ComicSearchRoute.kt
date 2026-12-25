@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.reader.core.network.model.tile
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
@@ -30,7 +29,7 @@ fun ComicSearchRoute(
     UiMessageEffect(viewModel.message, notificationHost)
 
     ComicSearchLayout(
-        onBack, onOpenWork, query, items.map { it.tile() }, isLoading, isLoadingMore, hasMore, error,
+        onBack, onOpenWork, query, items, isLoading, isLoadingMore, hasMore, error,
         search = viewModel::search,
         retry = viewModel::retry,
         loadMore = viewModel::loadMore,

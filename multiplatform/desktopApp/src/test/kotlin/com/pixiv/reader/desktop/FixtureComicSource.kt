@@ -1,7 +1,7 @@
 package com.pixiv.reader.desktop
 
 import com.pixiv.reader.core.common.model.*
-import com.pixiv.reader.shared.ComicSource
+import com.pixiv.reader.core.network.comic.ComicSource
 
 /** 测试漫画站只走样例数据，任何读取真实会话的操作都不应发生。 */
 internal object FixtureComicSource : ComicSource {
@@ -19,6 +19,6 @@ internal object FixtureComicSource : ComicSource {
         listOf(ComicLabel("海边")), "与邻居一起种下的花。<br>夏天开始了。", null,
     )
     override suspend fun chapters(id: Long, ascending: Boolean) = (1L..6L).map { number ->
-        ComicChapterEntry("readable", ComicChapter(number, "第 $number 话", null, number < 3, null))
+        ComicChapterEntry("readable", ComicChapter(number, "第 $number 话", null, number < 3, "/viewer/stories/$number"))
     }
 }

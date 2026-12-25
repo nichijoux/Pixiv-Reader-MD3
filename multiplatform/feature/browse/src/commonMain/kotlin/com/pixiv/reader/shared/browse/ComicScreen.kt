@@ -6,11 +6,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import com.pixiv.reader.core.common.LoadState
-import com.pixiv.reader.core.common.mapContent
-import com.pixiv.reader.core.common.model.ComicTile
-import com.pixiv.reader.feature.comic.state.ComicChaptersPage
+import com.pixiv.reader.core.network.comic.ComicSource
+import com.pixiv.reader.feature.comic.state.ComicHome
 import com.pixiv.reader.feature.comic.state.ComicRankingMode
-import com.pixiv.reader.feature.comic.state.ComicRankingPage
+import com.pixiv.reader.feature.comic.state.ComicWorkController
+import com.pixiv.reader.feature.comic.state.comicSearchTerm
+import com.pixiv.reader.feature.comic.state.officialPage
 import com.pixiv.reader.feature.comic.ui.ComicHomeLayout
 import com.pixiv.reader.feature.comic.ui.ComicSearchLayout
 import com.pixiv.reader.feature.comic.ui.ComicWorkLayout
@@ -24,37 +25,38 @@ internal fun ComicScreen(query: Query) {
     val session by app.accounts.state.collectAsState()
     val site = remember(app.catalog, session.connectionVersion) { app.catalog.comics }
     val open: (Long) -> Unit = { app.navigate(Destination.Listing(Query(Feed.COMIC, id = it))) }
-    when {
-        query.id > 0 -> ComicWorkPage(site, query.id)
-        query.target == "search" -> ComicSearchPage(site, open)
-        else -> ComicHomePage(site, open)
+    key(site, query) {
+        when {
+            query.id > 0 -> ComicWorkPage(site, query.id)
+            query.target == "search" -> ComicSearchPage(site, open)
+            else -> ComicHomePage(site, open)
+        }
     }
 }
 
 @Composable
 private fun ComicHomePage(site: ComicSource, open: (Long) -> Unit) {
     val app = LocalApp.current
-    val top = siteRequest(site) { site.front() }
+    val scope = rememberCoroutineScope()
     var mode by rememberSaveable { mutableStateOf(ComicRankingMode.WEEKLY.name) }
     var label by rememberSaveable { mutableStateOf<String?>(null) }
-    val labels = siteRequest(site) { site.labels().also { check(it.isNotEmpty()) } }
-    val options = (labels.result as? LoadState.Content)?.data.orEmpty()
-    val selected = label?.takeIf { it in options } ?: options.firstOrNull()
-    val ranking = siteRequest(site, mode, selected, enabled = selected != null) {
-        site.rankings(requireNotNull(selected), mode == ComicRankingMode.WEEKLY.name)
+    val home = remember {
+        ComicHome(scope, site, ComicRankingMode.valueOf(mode), label) { app.message(Res.string.core_msg_refresh_failed) }
     }
+    LaunchedEffect(home) { home.start() }
+    val top by home.top.result.collectAsState()
+    val topRefreshing by home.top.refreshing.collectAsState()
+    val ranking by home.ranking.collectAsState()
+    val rankingRefreshing by home.rankingRefreshing.collectAsState()
     ComicHomeLayout(
         onBack = app.back, onOpenWork = open,
         onOpenSearch = { app.navigate(Destination.Listing(Query(Feed.COMIC, target = "search"))) },
-        top = top.result, topRefreshing = top.refreshing,
-        ranking = ComicRankingPage(options, ComicRankingMode.valueOf(mode), selected,
-            if (labels.result is LoadState.Error) LoadState.Error() else ranking.result),
-        rankingRefreshing = ranking.refreshing,
-        loadTop = { top.reload() },
-        refreshRanking = ranking::reload,
-        selectRankingMode = { mode = it.name },
-        selectLabel = { label = it },
-        retry = { if (selected == null) labels.reload() else ranking.reload() },
+        top = top, topRefreshing = topRefreshing,
+        ranking = ranking, rankingRefreshing = rankingRefreshing,
+        loadTop = home::loadTop, refreshRanking = home::refreshRanking,
+        selectRankingMode = { mode = it.name; home.selectRankingMode(it) },
+        selectLabel = { label = it; home.selectLabel(it) },
+        retry = home::retry,
     )
 }
 
@@ -63,17 +65,14 @@ private fun ComicSearchPage(site: ComicSource, open: (Long) -> Unit) {
     val app = LocalApp.current
     var query by rememberSaveable { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
-    val list = siteList(site, query, revision, enabled = query.isNotEmpty(), id = ComicTile::id) { cursor ->
-        val number = cursor?.toInt() ?: 1
-        val items = site.find(query, number)
-        Page(items, if (items.size >= 30) (number + 1).toString() else null)
-    }
+    val list = comicResults(site, query, revision)
     val page = list.state
     ComicSearchLayout(
         app.back, open, query, page.items, page.isLoading, page.isLoadingMore, page.hasMore, page.error,
         search = { input ->
-            val value = input.trim()
-            if (value == query) revision++ else query = value
+            comicSearchTerm(input, query, page.isLoading || page.isLoadingMore)?.let { term ->
+                if (term == query) revision++ else query = term
+            }
         },
         retry = list.retry, loadMore = list.more,
     )
@@ -83,29 +82,24 @@ private fun ComicSearchPage(site: ComicSource, open: (Long) -> Unit) {
 private fun ComicWorkPage(site: ComicSource, id: Long) {
     val app = LocalApp.current
     val notices = LocalNotificationHostState.current
-    val book = siteRequest(site, id) { site.work(id) }
-    val episodes = siteRequest(site, id) { site.chapters(id, true) }
+    val scope = rememberCoroutineScope()
     var ascending by rememberSaveable(id) { mutableStateOf(true) }
-    val sorted = episodes.result.mapContent { if (ascending) it else it.asReversed() }
+    val controller = remember { ComicWorkController(scope, site, id, ascending) }
+    LaunchedEffect(controller) { controller.start() }
+    val book by controller.work.result.collectAsState()
+    val episodes by controller.chapters.collectAsState()
+    LaunchedEffect(episodes.ascending) { ascending = episodes.ascending }
     ComicWorkLayout(
         onBack = app.back,
         onOpenReader = { chapter ->
-            val first = (book.result as? LoadState.Content)?.data?.firstEpisode
-            val item = (sorted as? LoadState.Content)?.data?.firstOrNull { it.episode?.id == chapter }?.episode
-                ?: first?.takeIf { it.id == chapter }
-            val path = item?.viewerPath
-            // 只打开站点返回的可读章节，限制为官方阅读器路径。
-            if (item?.isReadable == true && path != null && path.substringBefore('?') == "/viewer/stories/$chapter") {
-                app.runTask { app.actions.openLink("https://comic.pixiv.net$path") }
-            } else app.message(Res.string.desktop_open_locked)
+            val first = (book as? LoadState.Content)?.data?.firstEpisode
+            val page = episodes.readableChapter(chapter, first)?.officialPage()
+            if (page == null) app.message(Res.string.desktop_open_locked)
+            else app.runTask { app.actions.openLink(page) }
         },
-        work = book.result,
-        episodes = ComicChaptersPage(ascending, sorted),
-        retry = {
-            if (book.result is LoadState.Error) book.reload()
-            if (episodes.result is LoadState.Error) episodes.reload()
-        },
-        toggleOrder = { ascending = !ascending },
+        work = book, episodes = episodes,
+        retry = controller::retry,
+        toggleOrder = controller::toggleOrder,
         formatLikes = app.actions::count,
         parseColor = ::comicColor,
         onLocked = { notices?.show(it, NotificationType.Info) },

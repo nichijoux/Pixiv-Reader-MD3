@@ -8,16 +8,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.reader.core.common.mapContent
-import com.pixiv.reader.core.common.model.ComicFront
-import com.pixiv.reader.core.network.model.promotion
-import com.pixiv.reader.core.network.model.tile
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.feature.comic.state.ComicHomeViewModel
-import com.pixiv.reader.feature.comic.state.ComicRankingPage
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ComicHomeRoute(
@@ -26,27 +20,21 @@ fun ComicHomeRoute(
     onOpenSearch: () -> Unit,
     viewModel: ComicHomeViewModel = hiltViewModel(),
 ) {
-    val top by viewModel.top.collectAsStateWithLifecycle()
-    val topRefreshing by viewModel.topRefreshing.collectAsStateWithLifecycle()
-    val ranking by viewModel.ranking.collectAsStateWithLifecycle()
-    val rankingRefreshing by viewModel.rankingRefreshing.collectAsStateWithLifecycle()
+    val home = viewModel.home
+    val top by home.top.result.collectAsStateWithLifecycle()
+    val topRefreshing by home.top.refreshing.collectAsStateWithLifecycle()
+    val ranking by home.ranking.collectAsStateWithLifecycle()
+    val rankingRefreshing by home.rankingRefreshing.collectAsStateWithLifecycle()
     val notificationHost = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHost)
 
     ComicHomeLayout(
         onBack, onOpenWork, onOpenSearch,
-        top = top.mapContent { data ->
-            ComicFront(data.banners.map { it.promotion() }, data.recentWorks.map { it.tile() })
-        },
-        topRefreshing = topRefreshing,
-        ranking = ComicRankingPage(ranking.labels, ranking.selectedMode, ranking.selectedLabel,
-            ranking.loadState.mapContent { works -> works.map { it.tile() } }),
-        rankingRefreshing = rankingRefreshing,
-        loadTop = viewModel::loadTop,
-        refreshRanking = viewModel::refreshRanking,
-        selectRankingMode = viewModel::selectRankingMode,
-        selectLabel = viewModel::selectLabel,
-        retry = viewModel::retry,
+        top = top, topRefreshing = topRefreshing,
+        ranking = ranking, rankingRefreshing = rankingRefreshing,
+        loadTop = home::loadTop, refreshRanking = home::refreshRanking,
+        selectRankingMode = home::selectRankingMode, selectLabel = home::selectLabel,
+        retry = home::retry,
         snackbarHost = { NotificationHost(notificationHost, modifier = Modifier.navigationBarsPadding()) },
     )
 }

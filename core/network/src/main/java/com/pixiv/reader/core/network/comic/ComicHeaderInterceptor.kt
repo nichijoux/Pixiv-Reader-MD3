@@ -15,9 +15,12 @@ class ComicHeaderInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         // 正文 CDN 由加载器单独设头，跨域重定向也不得泄漏站点 Cookie
-        if (request.url.host != COMIC_HOST || !request.url.isHttps) return chain.proceed(request)
-
-        val builder = request.newBuilder()
+        val builder = request.newBuilder().removeHeader("Cookie").removeHeader("Authorization")
+        val url = request.url
+        if (url.host != COMIC_HOST || !url.isHttps || url.port != 443 ||
+            url.username.isNotEmpty() || url.password.isNotEmpty()
+        ) return chain.proceed(builder.build())
+        builder
             .header("Origin", COMIC_ORIGIN)
             .header("Referer", COMIC_URL)
             .header("X-Requested-With", X_REQUESTED_WITH)

@@ -1,20 +1,19 @@
 package com.pixiv.reader.feature.comic.state
 
 import com.pixiv.api.Pageable
-import com.pixiv.api.model.ComicWork
 import com.pixiv.reader.core.ui.state.PagedState
 
-internal suspend fun PagedState<ComicWork>.loadComicSearch(
+internal suspend fun <T : Any> PagedState<T>.loadComicSearch(
     keyword: String,
-    fetch: suspend (String, Int) -> List<ComicWork>,
+    fetch: suspend (String, Int) -> List<T?>,
 ) {
-    suspend fun page(number: Int): Pageable<ComicWork> {
-        val works = fetch(keyword, number)
-        return object : Pageable<ComicWork> {
-            override val items = works
-            override val nextPageUrl = if (works.size >= 30) "page:${number + 1}" else null
+    suspend fun page(cursor: String?): Pageable<T> {
+        val result = comicResultPage(keyword, cursor, fetch)
+        return object : Pageable<T> {
+            override val items = result.items
+            override val nextPageUrl = result.next
         }
     }
     reset()
-    loadInitial(fetch = { page(1) }, fetchNext = { page(it.removePrefix("page:").toInt()) })
+    loadInitial(fetch = { page(null) }, fetchNext = ::page)
 }

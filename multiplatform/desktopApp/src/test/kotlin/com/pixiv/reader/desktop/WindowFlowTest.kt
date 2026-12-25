@@ -485,7 +485,7 @@ class WindowFlowTest {
         val actions = object : PlatformActions by HostActions(db, null) {
             override fun openLink(url: String) {
                 externalLinks += url
-                throw SecurityException("无浏览器权限")
+                if (url == PIXIV_MESSAGES_URL) throw SecurityException("无浏览器权限")
             }
             override val defaultOutput = "Pictures/PixivReader"
             override suspend fun chooseDocument() = Destination.Reader(0L, localBook, "local-reader")
@@ -580,7 +580,7 @@ class WindowFlowTest {
             scene.preview()
             checkAuthor(scene, back)
             checkWatchlistAndBlocked(scene, back, db)
-            checkComicAndMagazine(scene, back)
+            checkComicAndMagazine(scene, back, externalLinks)
             checkFanbox(scene, back, fanboxSite)
             checkPersonalLibrary(scene, back, db)
             val localKey = DownloadKey("illust", 1, "original")
@@ -1443,7 +1443,7 @@ class WindowFlowTest {
         }
     }
 
-    private suspend fun checkComicAndMagazine(scene: ImageComposeScene, back: BackStack) {
+    private suspend fun checkComicAndMagazine(scene: ImageComposeScene, back: BackStack, externalLinks: List<String>) {
         scene.click("pixivision")
         scene.preview("pixivision")
         scene.assertVisible("星空特辑")
@@ -1469,9 +1469,16 @@ class WindowFlowTest {
         scene.preview("comic-descending")
         scene.assertBottomActions("章节", "倒序")
         scene.assertVisible("倒序")
+        val before = externalLinks.toList()
         scene.click("第 6 话")
-        scene.preview()
+        scene.preview("comic-locked")
         scene.assertVisible("付费章节暂不支持在应用内阅读")
+        assertEquals(before, externalLinks)
+        scene.click("倒序")
+        scene.preview()
+        scene.click("第 1 话")
+        scene.preview()
+        assertEquals(before + "https://comic.pixiv.net/viewer/stories/1", externalLinks)
         assertTrue(back.back())
         scene.preview()
         scene.click("搜索")
@@ -1480,6 +1487,9 @@ class WindowFlowTest {
         scene.preview()
         scene.click("搜索")
         scene.preview("comic-results")
+        scene.assertVisible("查找 窗边")
+        scene.click("搜索")
+        scene.preview()
         scene.assertVisible("查找 窗边")
         repeat(2) {
             assertTrue(back.back())

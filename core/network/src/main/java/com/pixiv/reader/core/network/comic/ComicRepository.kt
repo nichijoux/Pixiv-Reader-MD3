@@ -19,9 +19,7 @@ import okhttp3.Request
 class ComicRepository @Inject constructor(
     private val comicApi: ComicApi,
     private val okHttpClient: OkHttpClient,
-) {
-
-    val api: ComicApi get() = comicApi
+) : ComicSource by ComicCatalog(comicApi) {
 
     /**
      * 阅读两步流：拉 viewer HTML 解析随机 salt，再以 `X-Client-Hash = SHA256(time+salt)` 调 read_v4。

@@ -587,6 +587,7 @@ class TabletScreenUiTest {
 
     @Test fun comicActionsOnlyOpenReadableFirstChapterAndKeepOrderingAvailable() {
         var readable by mutableStateOf(false)
+        var published by mutableStateOf(true)
         var ascending by mutableStateOf(true)
         val opened = mutableListOf<Long>()
         screen {
@@ -597,7 +598,9 @@ class TabletScreenUiTest {
                 )
                 ComicWorkLayout(
                     onBack = {}, onOpenReader = { opened += it }, work = LoadState.Content(details),
-                    episodes = ComicChaptersPage(ascending, LoadState.Content(listOf(ComicChapterEntry("readable", first)))),
+                    episodes = ComicChaptersPage(ascending, LoadState.Content(listOf(
+                        ComicChapterEntry(if (published) "readable" else "not_publishing", first),
+                    ))),
                     retry = {}, toggleOrder = { ascending = !ascending },
                     formatLikes = Int::toString, parseColor = { null }, onLocked = {},
                 )
@@ -613,7 +616,12 @@ class TabletScreenUiTest {
         compose.onNodeWithText("从第 1 话开始").assertIsDisplayed().performClick()
         compose.onNodeWithText("正序").performClick()
         compose.onNodeWithText("倒序").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(listOf(42L), opened) }
+        compose.runOnIdle {
+            assertEquals(listOf(42L), opened)
+            published = false
+        }
+        compose.onNodeWithText("从第 1 话开始").assertDoesNotExist()
+        compose.onNodeWithText("第 1 话").assertIsNotEnabled()
     }
 
     @Test fun viewerActionsStayReachableWithProgressOpenAcrossWidths() {

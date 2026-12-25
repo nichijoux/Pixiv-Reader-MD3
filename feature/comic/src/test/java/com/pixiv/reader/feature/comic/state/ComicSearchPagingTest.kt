@@ -105,5 +105,29 @@ class ComicSearchPagingTest {
         }
     }
 
+    @Test
+    fun `重复同一关键词重开时旧续页不改变新游标和重试位置`() = runTest {
+        val state = PagedState<ComicWork> { it.id }
+        val old = CompletableDeferred<List<ComicWork>>()
+        val pages = mutableListOf<Int>()
+        state.loadComicSearch("A") { _, page ->
+            pages += page
+            if (page == 1) works(1L) else old.await()
+        }
+        val oldJob = launch { state.loadMore() }
+        runCurrent()
+        state.loadComicSearch("A") { _, page ->
+            pages += page
+            if (page == 1) works(100L) else emptyList()
+        }
+        old.complete(works(31L))
+        oldJob.join()
+        assertEquals(works(100L), state.items.value)
+        assertTrue(state.hasMore.value)
+        state.loadMore()
+        assertEquals(listOf(1, 2, 1, 2), pages)
+        assertFalse(state.hasMore.value)
+    }
+
     private fun works(firstId: Long) = List(30) { ComicWork(id = firstId + it) }
 }

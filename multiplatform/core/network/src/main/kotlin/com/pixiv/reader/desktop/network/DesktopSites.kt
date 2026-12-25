@@ -3,16 +3,9 @@ package com.pixiv.reader.desktop.network
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.network.ComicApi
 import com.pixiv.api.network.FanboxApi
-import com.pixiv.reader.core.common.model.ComicChapterEntry
-import com.pixiv.reader.core.common.model.ComicDetails
-import com.pixiv.reader.core.common.model.ComicFront
-import com.pixiv.reader.core.common.model.ComicTile
+import com.pixiv.reader.core.network.comic.ComicCatalog
+import com.pixiv.reader.core.network.comic.ComicSource
 import com.pixiv.reader.core.network.fanbox.*
-import com.pixiv.reader.core.network.model.chapterEntry
-import com.pixiv.reader.core.network.model.details
-import com.pixiv.reader.core.network.model.promotion
-import com.pixiv.reader.core.network.model.tile
-import com.pixiv.reader.shared.*
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -39,6 +32,8 @@ internal class DesktopSites(
                     request.url.port != 443 || request.url.username.isNotEmpty() || request.url.password.isNotEmpty()
                 ) throw IOException("Site unavailable")
                 val headers = request.newBuilder()
+                    .removeHeader("Cookie")
+                    .removeHeader("Authorization")
                     .header("User-Agent", PixivConstants.WEB_USER_AGENT)
                     .header("Origin", origin)
                     .header("Referer", "$origin/")
@@ -55,32 +50,22 @@ internal class DesktopSites(
             .addConverterFactory(GsonConverterFactory.create()).build()
     }
 
-    private val comic by lazy { service("comic.pixiv.net", "https://comic.pixiv.net").create(ComicApi::class.java) }
+    private val comic by lazy {
+        ComicCatalog(service("comic.pixiv.net", "https://comic.pixiv.net").create(ComicApi::class.java))
+    }
     private val fanbox by lazy { service("api.fanbox.cc", "https://www.fanbox.cc").create(FanboxApi::class.java) }
 
-    override suspend fun front(): ComicFront {
-        val data = requireNotNull(request { comic.top() }.data)
-        return ComicFront(data.banners.orEmpty().map { it.promotion() },
-            data.recentUpdatedOfficialWorks.orEmpty().distinctBy { it.id }.map { it.tile() })
-    }
+    override suspend fun front() = request { comic.front() }
 
-    override suspend fun labels() = request { comic.weeklyRankingLabels() }.data?.labels.orEmpty()
+    override suspend fun labels() = request { comic.labels() }
 
-    override suspend fun rankings(label: String, weekly: Boolean): List<ComicTile> {
-        val data = request { if (weekly) comic.weeklyRanking(label).data else comic.popularityRanking(label).data }
-        return requireNotNull(data).ranking.orEmpty().distinctBy { it.id }.map { it.tile() }
-    }
+    override suspend fun rankings(label: String, weekly: Boolean) = request { comic.rankings(label, weekly) }
 
-    override suspend fun find(text: String, page: Int) =
-        request { comic.searchWorks(text, page) }.data?.officialWorks.orEmpty().map { it.tile() }
+    override suspend fun find(text: String, page: Int) = request { comic.find(text, page) }
 
-    override suspend fun work(id: Long): ComicDetails = requireNotNull(request { comic.work(id) }.data?.officialWork).details()
+    override suspend fun work(id: Long) = request { comic.work(id) }
 
-    override suspend fun chapters(id: Long, ascending: Boolean): List<ComicChapterEntry> =
-        requireNotNull(request { comic.episodes(id, if (ascending) "asc" else "desc") }.data).episodes.orEmpty()
-            .filter { it.episode != null }
-            .distinctBy { it.episode?.id?.takeIf { id -> id > 0 } ?: it }
-            .map { it.chapterEntry() }
+    override suspend fun chapters(id: Long, ascending: Boolean) = request { comic.chapters(id, ascending) }
 
     override suspend fun posts(cursor: String?) = request {
         fanbox.homePosts(fanboxSession(cookie) != null, cursor)

@@ -62,7 +62,7 @@ fun ComicSearchLayout(
     snackbarHost: @Composable () -> Unit = {},
 ) {
     // 输入框本地状态：回车/提交才真正发搜索。
-    var input by rememberSaveable { mutableStateOf("") }
+    var input by rememberSaveable { mutableStateOf(query) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
 
@@ -113,11 +113,13 @@ fun ComicSearchLayout(
                 )
                 isLoading && items.isEmpty() -> LoadingBox()
                 error != null && items.isEmpty() -> ErrorBox(
-                    message = error,
+                    message = stringResource(Res.string.comic_load_failed),
                     onRetry = retry,
                 )
                 items.isEmpty() -> EmptyBox(
                     text = stringResource(Res.string.comic_search_empty),
+                    actionLabel = if (hasMore) stringResource(Res.string.load_more) else null,
+                    onAction = loadMore.takeIf { hasMore },
                 )
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(112.dp),

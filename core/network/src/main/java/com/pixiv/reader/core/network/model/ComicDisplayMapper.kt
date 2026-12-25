@@ -18,12 +18,14 @@ fun ComicWorkSummary.tile() = ComicTile(id, title, author, thumbnailImageUrl ?: 
 
 fun ComicWork.tile() = ComicTile(id, name, author, image?.thumbnail ?: coverUrl, storiesCount)
 
-fun ComicEpisode.chapter() = ComicChapter(id, numberingTitle, subTitle, isReadable, viewerPath)
+fun ComicEpisode.chapter() = ComicChapter(
+    id, numberingTitle, subTitle, isReadable && salesType == "free", viewerPath,
+)
 
 fun ComicEpisodeEntry.chapterEntry() = ComicChapterEntry(state, episode?.chapter())
 
 fun ComicWork.details() = ComicDetails(
     id, name, author, coverUrl.ifEmpty { image?.thumbnail }, storiesCount, likeCount,
-    categories.orEmpty().map { ComicLabel(it.name, it.color) },
-    tags.orEmpty().map { ComicLabel(it.name) }, description, firstEpisode?.chapter(),
+    categories.orEmpty().filterNotNull().map { ComicLabel(it.name, it.color) },
+    tags.orEmpty().filterNotNull().map { ComicLabel(it.name) }, description, firstEpisode?.chapter(),
 )
