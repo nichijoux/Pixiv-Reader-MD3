@@ -2,6 +2,7 @@ package com.pixiv.reader.core.data
 
 import com.google.gson.JsonParser
 import com.pixiv.reader.core.common.download.DownloadPageScope
+import com.pixiv.reader.core.common.download.pageScope
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.common.download.NovelExports
 import com.pixiv.reader.core.common.download.novelExports
@@ -10,7 +11,9 @@ import com.pixiv.reader.core.database.dao.DownloadListDao
 import com.pixiv.reader.core.database.dao.DownloadTaskKey
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.database.entity.target
 import com.pixiv.reader.core.network.model.toPages
+import com.pixiv.reader.core.network.ugoira.archiveUrl
 import com.pixiv.reader.core.network.session.PixivRepository
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -79,13 +82,22 @@ class DownloadRepository @Inject constructor(
             }
         }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
-    suspend fun collectOriginalUrls(targets: List<DownloadEntryEntity>): DownloadLinks = withContext(Dispatchers.IO) {
-        resolveDownloadLinks(targets) { entry ->
+    fun linkCheck(): () -> Boolean {
+        val client = pixivRepository.pixivApi
+        return { owner > 0 && client === pixivRepository.pixivApi && generation == client.session.snapshot().generation }
+    }
+
+    suspend fun collectOriginalUrls(
+        targets: List<DownloadEntryEntity>,
+        current: () -> Boolean,
+    ): DownloadLinks = withContext(Dispatchers.IO) {
+        val api = pixivRepository.api
+        resolveDownloadLinks(targets, current) { entry ->
             if (entry.targetType == "ugoira") {
-                val meta = pixivRepository.api.getUgoiraMetadata(entry.targetId).ugoira_metadata
-                listOf(meta?.zip_urls?.large ?: meta?.zip_urls?.medium)
+                val meta = api.getUgoiraMetadata(entry.targetId).ugoira_metadata
+                listOf(meta?.archiveUrl(highQuality = true))
             } else {
-                val illust = pixivRepository.api.getIllust(entry.targetId).illust
+                val illust = api.getIllust(entry.targetId).illust
                 illust?.takeIf { it.id == entry.targetId }?.toPages().orEmpty().map { it.originalUrl }
             }
         }
@@ -94,21 +106,18 @@ class DownloadRepository @Inject constructor(
 
 internal suspend fun resolveDownloadLinks(
     targets: List<DownloadEntryEntity>,
+    current: () -> Boolean = { true },
     fetch: suspend (DownloadEntryEntity) -> List<String?>,
-): DownloadLinks = resolveOriginalLinks(
-    targets, { it.targetId }, { it.targetType }, { it.coverUrl }, { it.exportSnapshot() }, fetch,
-)
+): DownloadLinks = resolveOriginalLinks(targets, current, DownloadEntryEntity::exportSnapshot, fetch)
 
 private fun DownloadEntryEntity.exportSnapshot(): ExportSnapshot {
-    val json = payloadJson ?: return ExportSnapshot(DownloadPageScope.checkedIndex(scopeKey, null), emptyList())
+    val json = payloadJson ?: return ExportSnapshot(target, pageCount, emptyList(), coverUrl)
     val snapshot = JsonParser.parseString(json).asJsonObject
     snapshot.get("id")?.let { require(it.asString.toLong() == targetId) }
     val page = DownloadPageScope.checkedIndex(scopeKey, DownloadPageScope.pageIndexFrom(snapshot))
     val expected = maxOf(pageCount, snapshot.get("pageCount")?.asInt ?: 0)
-    require(page == null || (targetType == "illust" && (expected <= 0 || page < expected)))
     val originals = snapshot.get("originalUrls")?.takeIf { it.isJsonArray }?.asJsonArray
-    // 旧快照用 mapNotNull 压缩过缺图的数组，无法确认下标时必须按页向详情回查。
-    if (originals == null || (page != null && originals.size() != expected)) return ExportSnapshot(page, emptyList())
-    val pages = originals.map { it.takeIf { url -> url.isJsonPrimitive && url.asJsonPrimitive.isString }?.asString }
-    return ExportSnapshot(page, pages.selectLinks(page))
+    val pages = originals?.map { it.takeIf { url -> url.isJsonPrimitive && url.asJsonPrimitive.isString }?.asString }
+    val key = if (page == null) target else target.copy(scope = pageScope(page))
+    return ExportSnapshot(key, expected, pages.orEmpty(), coverUrl)
 }

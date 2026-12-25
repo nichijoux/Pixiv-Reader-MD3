@@ -37,7 +37,7 @@ fun DownloadsLayout(
     onBack: () -> Unit,
     snackbarHost: @Composable () -> Unit = {},
     banner: @Composable () -> Unit = {},
-    links: @Composable (DownloadListFilter) -> Unit = {},
+    links: @Composable (DownloadListFilter, Boolean) -> Unit = { _, _ -> },
     content: @Composable (DownloadFilter, DownloadListFilter, () -> Unit) -> Unit,
 ) {
     var queueFilter by rememberSaveable { mutableStateOf(DownloadQueueFilter.ALL) }
@@ -59,8 +59,9 @@ fun DownloadsLayout(
                 title = stringResource(Res.string.downloads_title),
                 onBack = onBack,
                 actions = {
-                    if (currentTab == DownloadFilter.ILLUST && activeFormats.isNotEmpty()) {
-                        links(activeFilter)
+                    if (currentTab == DownloadFilter.ILLUST) {
+                        // 列表在确认期间变空只隐藏入口，已打开的导出继续使用原快照。
+                        links(activeFilter, activeFormats.isNotEmpty())
                     }
                     IconButton(onClick = { searchDialogOpen = true }) {
                         Icon(

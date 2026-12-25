@@ -1,10 +1,8 @@
 package com.pixiv.reader.shared.library
 
 import androidx.compose.runtime.*
-import com.pixiv.reader.core.data.DownloadLinks
 import com.pixiv.reader.core.data.ExportSnapshot
 import com.pixiv.reader.core.data.resolveOriginalLinks
-import com.pixiv.reader.core.data.selectLinks
 import com.pixiv.reader.core.common.download.downloadFormat
 import com.pixiv.reader.core.common.download.matchesDownloadQuery
 import com.pixiv.reader.core.ui.component.card.DownloadBadge
@@ -16,6 +14,8 @@ import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val Download.tab get() = if (work.isNovel) DownloadFilter.NOVEL else DownloadFilter.ILLUST
 private val Download.format get() = downloadFormat(key.format)
@@ -66,7 +66,7 @@ fun DownloadScreen(card: @Composable (Download, DownloadBadge, (@Composable () -
                 onDismiss = { app.runTask { app.downloads.dismissBatch(it) } },
             )
         },
-        links = { filter -> ExportLinks(grouped[DownloadFilter.ILLUST].orEmpty(), filter) },
+        links = { filter, visible -> ExportLinks(grouped[DownloadFilter.ILLUST].orEmpty(), filter, visible) },
     ) { tab, filter, reset ->
         val selected = remember(tab, filter, grouped) { filter.select(grouped[tab].orEmpty()) }
         if (filter.active && selected.isEmpty()) FilteredDownloadsEmpty(reset) else when (tab) {
@@ -112,59 +112,47 @@ fun DownloadScreen(card: @Composable (Download, DownloadBadge, (@Composable () -
     }
 }
 
-private class ExportRequest(val save: Boolean, val entries: List<Download>, val filter: DownloadListFilter)
+internal fun downloadLinkRequest(
+    save: Boolean,
+    entries: List<Download>,
+    filter: DownloadListFilter,
+    current: () -> Boolean,
+): LinkSelection<Download> {
+    val frozen = entries.map { it.copy(work = it.work.copy(originals = it.work.originals.orEmpty().toList())) }
+    return LinkSelection(save, frozen, filter, current, DownloadListFilter::select)
+}
+
+internal fun Download.exportSnapshot(): ExportSnapshot {
+    require(key.type == "illust" && validTarget())
+    return ExportSnapshot(key.target, work.pageCount, work.originals, work.cover)
+}
 
 @Composable
-private fun ExportLinks(entries: List<Download>, filter: DownloadListFilter) {
+private fun ExportLinks(entries: List<Download>, filter: DownloadListFilter, visible: Boolean) {
     val app = LocalApp.current
-    var expanded by remember { mutableStateOf(false) }
-    var pending by remember { mutableStateOf<ExportRequest?>(null) }
     val label = stringResource(Res.string.desktop_save_links)
-    DownloadLinksAction(expanded, false, { expanded = it }, { save ->
-        expanded = false
-        pending = ExportRequest(save, entries.toList(), filter)
-    }, label)
-    val request = pending ?: return
-    var all by remember(request) { mutableStateOf(false) }
-    val selectedAll = all
-    var links by remember(request, selectedAll) { mutableStateOf<DownloadLinks?>(null) }
-    LaunchedEffect(request, selectedAll) {
-        val targets = if (selectedAll) request.entries else request.filter.select(request.entries)
-        links = resolveOriginalLinks(
-            targets,
-            id = { it.work.id },
-            type = { if (it.work.kind == Kind.UGOIRA && it.key.format != "original") "ugoira" else "illust" },
-            cover = { it.work.cover?.takeIf { url -> url.startsWith("https://") && '\n' !in url && '\r' !in url } },
-            extract = {
-                val index = it.key.scope.takeIf(String::isNotBlank)?.let { scope -> scope.toInt() }
-                require(index == null || index in 0 until it.work.pageCount)
-                val urls = if (it.key.format == "original" && it.work.originals.size == it.work.pageCount) {
-                    it.work.originals.selectLinks(index)
-                } else emptyList()
-                ExportSnapshot(index, urls)
-            },
-        ) {
-            if (it.work.kind == Kind.UGOIRA && it.key.format != "original") listOf(app.catalog.animation(it.work.id).zip)
-            else app.catalog.detail(it.work).originals
-        }
-    }
-    DownloadLinksDialog(
-        links = links,
-        share = request.save,
-        active = request.filter.active,
-        includeAll = selectedAll,
-        onChange = { all = it },
-        onConfirm = {
-            val urls = links?.urls.orEmpty()
-            if (pending === request && selectedAll == all && urls.isNotEmpty()) {
-                pending = null
-                app.runTask(Res.string.downloads_export_links_failed) {
-                    val text = urls.joinToString("\n")
-                    if (request.save) app.actions.exportLinks(text) else app.actions.copy(text)
+    DownloadLinksMenu(
+        visible = visible,
+        prepare = { save ->
+            val current = app.connectionCheck()
+            withContext(Dispatchers.Default) { downloadLinkRequest(save, entries, filter, current) }
+        },
+        collect = { targets, current ->
+            withContext(Dispatchers.Default) {
+                resolveOriginalLinks(targets, current, Download::exportSnapshot) { item ->
+                    if (item.key.target.type == "ugoira") listOf(app.catalog.animation(item.key.id).zip)
+                    else app.catalog.detail(item.work).takeIf { it.id == item.key.id && it.isImage }?.originals.orEmpty()
                 }
             }
         },
-        onDismiss = { pending = null },
+        send = { result, save ->
+            app.runTask(Res.string.downloads_export_links_failed) {
+                val text = result.urls.joinToString("\n")
+                if (save) app.actions.exportLinks(text) else app.actions.copy(text)
+            }
+        },
+        onFailure = { app.message(Res.string.downloads_export_links_failed) },
         shareLabel = label,
+        confirmLabel = label,
     )
 }

@@ -18,6 +18,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -28,14 +34,99 @@ import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+
+class LinkSelection<T>(
+    val share: Boolean,
+    entries: List<T>,
+    val filter: DownloadListFilter,
+    val current: () -> Boolean,
+    select: DownloadListFilter.(List<T>) -> List<T>,
+) {
+    private val all = entries.toList()
+    private val filtered = filter.select(all)
+
+    fun targets(includeAll: Boolean = false) = if (includeAll) all else filtered
+}
 
 @Composable
-fun DownloadLinksAction(
+fun <T> DownloadLinksMenu(
+    visible: Boolean,
+    prepare: suspend (Boolean) -> LinkSelection<T>,
+    collect: suspend (List<T>, () -> Boolean) -> DownloadLinks,
+    send: (DownloadLinks, Boolean) -> Unit,
+    onFailure: () -> Unit,
+    shareLabel: String = stringResource(Res.string.downloads_export_links_share),
+    confirmLabel: String = stringResource(Res.string.card_action_share),
+) {
+    val scope = rememberCoroutineScope()
+    var expanded by remember { mutableStateOf(false) }
+    var opening by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<LinkSelection<T>?>(null) }
+    if (visible) {
+        DownloadLinksAction(expanded, opening, { expanded = it }, { share ->
+            expanded = false
+            if (!opening && pending == null) {
+                opening = true
+                scope.launch {
+                    try {
+                        val selection = prepare(share)
+                        if (selection.current()) pending = selection else onFailure()
+                    } catch (_: Exception) {
+                        currentCoroutineContext().ensureActive()
+                        onFailure()
+                    } finally {
+                        opening = false
+                    }
+                }
+            }
+        }, shareLabel)
+    }
+    val request = pending ?: return
+    var includeAll by remember(request) { mutableStateOf(false) }
+    val selectedAll = includeAll
+    var links by remember(request, selectedAll) { mutableStateOf<DownloadLinks?>(null) }
+    LaunchedEffect(request, selectedAll) {
+        try {
+            val result = collect(request.targets(selectedAll), request.current)
+            currentCoroutineContext().ensureActive()
+            links = result
+        } catch (_: Exception) {
+            // 范围切换和关闭弹窗会取消旧收集，只有当前请求才需要提示失败。
+            currentCoroutineContext().ensureActive()
+            if (pending === request && selectedAll == includeAll) {
+                pending = null
+                onFailure()
+            }
+        }
+    }
+    DownloadLinksDialog(
+        links = links,
+        share = request.share,
+        active = request.filter.active,
+        includeAll = selectedAll,
+        onChange = { includeAll = it },
+        onConfirm = {
+            val result = links
+            if (pending === request && selectedAll == includeAll && result != null && result.urls.isNotEmpty()) {
+                pending = null
+                if (request.current()) send(result, request.share) else onFailure()
+            }
+        },
+        onDismiss = { pending = null },
+        shareLabel = confirmLabel,
+    )
+}
+
+@Composable
+private fun DownloadLinksAction(
     expanded: Boolean,
     opening: Boolean,
     onExpanded: (Boolean) -> Unit,
     onOpen: (Boolean) -> Unit,
-    shareLabel: String = stringResource(Res.string.downloads_export_links_share),
+    shareLabel: String,
 ) {
     Box {
         IconButton(onClick = { onExpanded(true) }, enabled = !opening) {
@@ -63,7 +154,7 @@ fun DownloadLinksAction(
 }
 
 @Composable
-fun DownloadLinksDialog(
+private fun DownloadLinksDialog(
     links: DownloadLinks?,
     share: Boolean,
     active: Boolean,
@@ -71,7 +162,7 @@ fun DownloadLinksDialog(
     onChange: (Boolean) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    shareLabel: String = stringResource(Res.string.card_action_share),
+    shareLabel: String,
 ) {
     ConfirmDialog(
         title = stringResource(Res.string.downloads_export_links_title),

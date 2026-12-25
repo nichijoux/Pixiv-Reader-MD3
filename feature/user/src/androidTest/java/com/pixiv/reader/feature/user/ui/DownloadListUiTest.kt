@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
+import com.pixiv.reader.core.data.DownloadLinks
 import com.pixiv.reader.core.data.DownloadWindow
 import com.pixiv.reader.core.database.dao.DownloadTaskKey
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
@@ -25,6 +26,49 @@ import org.junit.Test
 
 class DownloadListUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun exportDialogKeepsBothScopesWhenTheListEmptiesAndRejectsAStaleLogin() {
+        val rows = listOf(DownloadEntryEntity(7, "illust", status = "done"), DownloadEntryEntity(8, "illust"))
+        val filter = DownloadListFilter(DownloadQueueFilter.DONE, "", null)
+        var visible by mutableStateOf(rows)
+        val sent = mutableListOf<DownloadLinks>()
+        var current = true
+        var failures = 0
+        compose.setContent {
+            PixivReaderTheme(dynamicColor = false) {
+                DownloadLinksMenu(
+                    visible = visible.isNotEmpty(),
+                    prepare = { DownloadLinkRequest(it, visible, filter) { current } },
+                    collect = { entries, _ -> DownloadLinks(entries.size, entries.map { "https://img/${it.targetId}" }) },
+                    send = { result, _ -> sent += result },
+                    onFailure = { failures++ },
+                    shareLabel = "Save",
+                    confirmLabel = "Write",
+                )
+            }
+        }
+        fun open() {
+            compose.onNodeWithContentDescription(compose.activity.getString(R.string.downloads_export_links_title)).performClick()
+            compose.onNodeWithText("Save").performClick()
+            compose.onNodeWithText(compose.activity.getString(R.string.downloads_export_links_summary, 1, 1)).assertIsDisplayed()
+        }
+        open()
+        compose.runOnIdle { visible = emptyList() }
+        compose.onNodeWithText(compose.activity.getString(R.string.downloads_export_links_all)).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.downloads_export_links_summary, 2, 2)).assertIsDisplayed()
+        compose.onNodeWithText("Write").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(DownloadLinks(2, listOf("https://img/7", "https://img/8"))), sent)
+            visible = rows
+        }
+        open()
+        compose.runOnIdle { current = false }
+        compose.onNodeWithText("Write").performClick()
+        compose.runOnIdle {
+            assertEquals(1, failures)
+            assertEquals(1, sent.size)
+        }
+    }
 
     @Test fun cancelledSelectionRetriesOnlyTheVisibleScopeAndHidesManagedActions() {
         var row by mutableStateOf(DownloadEntryEntity(73, "novel", title = "entry", format = "TXT",

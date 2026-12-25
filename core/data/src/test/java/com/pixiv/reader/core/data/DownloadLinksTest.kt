@@ -74,6 +74,39 @@ class DownloadLinksTest {
         assertEquals(DownloadLinks(2, listOf("https://img/42", "https://img/17")), result)
     }
 
+    @Test fun animationUsesTheArchiveEvenWhenTheCardContainsAStillImage() = runTest {
+        val gif = entry.copy(targetType = "ugoira", format = "GIF", pageCount = 1,
+            payloadJson = """{"id":42,"originalUrls":["https://img/still"]}""")
+        var calls = 0
+        val result = resolveDownloadLinks(listOf(gif, gif.copy(format = "ZIP"))) {
+            calls++
+            listOf("https://img/animation.zip")
+        }
+        assertEquals(DownloadLinks(1, listOf("https://img/animation.zip")), result)
+        assertEquals(1, calls)
+    }
+
+    @Test fun invalidKeysAndCoverLineBreaksCannotExpandTheExport() = runTest {
+        val invalid = listOf(entry.copy(scopeKey = "page:3"), entry.copy(format = "MP4"),
+            entry.copy(targetType = "ugoira", scopeKey = "page:1", format = "MP4"))
+        assertEquals(DownloadLinks(0, emptyList()), resolveDownloadLinks(invalid) { throw AssertionError("bad key") })
+        val unsafe = entry.copy(coverUrl = "https://img/safe\r\nfile:///private")
+        val result = resolveDownloadLinks(listOf(unsafe)) { listOf("file:///private", "https://user:pw@img/hidden") }
+        assertEquals(DownloadLinks(1, listOf("https://www.pixiv.net/artworks/42")), result)
+    }
+
+    @Test fun wholeWorkRecoversHolesWithoutShiftingPublishedPageIndexes() = runTest {
+        val item = entry.copy(payloadJson = """{"id":42,"originalUrls":["https://img/0",null,"https://img/2"]}""")
+        val calls = mutableListOf<Long>()
+        val urls = listOf("https://img/0", "https://img/1", "https://img/2")
+        val links = resolveDownloadLinks(listOf(item, item.copy(scopeKey = "page:1"))) {
+            calls += it.targetId
+            listOf(null, urls[1], null)
+        }
+        assertEquals(DownloadLinks(1, urls), links)
+        assertEquals(listOf(42L), calls)
+    }
+
     @Test
     fun `取消准备时不继续请求也不把取消视作缺图`() = runTest {
         val failure = runCatching {

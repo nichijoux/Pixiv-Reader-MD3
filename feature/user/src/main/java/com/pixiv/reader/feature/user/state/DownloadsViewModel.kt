@@ -85,5 +85,8 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
-    suspend fun collectOriginalUrls(targets: List<DownloadEntryEntity>) = records.collectOriginalUrls(targets)
+    fun linkCheck() = records.linkCheck()
+
+    suspend fun collectOriginalUrls(targets: List<DownloadEntryEntity>, current: () -> Boolean) =
+        records.collectOriginalUrls(targets, current)
 }

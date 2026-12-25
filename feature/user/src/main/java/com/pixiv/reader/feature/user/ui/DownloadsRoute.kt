@@ -83,8 +83,10 @@ fun DownloadsRoute(
                 onDismiss = viewModel::dismissBatch,
             )
         },
-        links = { activeFilter ->
+        links = { activeFilter, visible ->
             DownloadLinkMenu(
+                visible = visible,
+                connectionCheck = viewModel::linkCheck,
                 snapshot = viewModel::linkSnapshot,
                 filter = activeFilter,
                 collect = viewModel::collectOriginalUrls,
