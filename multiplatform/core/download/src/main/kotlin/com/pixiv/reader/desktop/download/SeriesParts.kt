@@ -17,6 +17,7 @@ internal suspend fun readSeries(
     series: Work,
     chapters: List<Chapter>,
     staging: DownloadStaging,
+    checkConnection: () -> Unit,
     progress: (Float) -> Unit,
 ): List<Pair<Work, NovelDocument>> {
     var remaining = 64L * 1024 * 1024
@@ -29,10 +30,10 @@ internal suspend fun readSeries(
             }
         } else null
         val document = cached ?: source.read(chapter.id, "").document.also {
-            currentCoroutineContext().ensureActive()
             require(it.blocks.isNotEmpty())
             val bytes = NovelDocumentCodec.encode(it).toByteArray()
             require(bytes.size <= remaining)
+            checkConnection()
             Files.write(file, bytes, CREATE, TRUNCATE_EXISTING, WRITE, NOFOLLOW_LINKS)
         }
         remaining -= Files.size(file)

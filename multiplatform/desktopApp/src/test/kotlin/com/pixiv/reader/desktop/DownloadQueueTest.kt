@@ -46,6 +46,61 @@ class DownloadQueueTest {
     private val work = Work(41, Kind.ILLUST, "station", Creator(37, "artist"),
         originals = listOf("https://i.pximg.net/station.jpg"))
 
+    @Test fun changedConnectionResumesOnlyTheUnpublishedPageAndRejectsLateBytes() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val output = root.resolve("out")
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val version = AtomicInteger()
+        val calls = mutableListOf<Pair<String, Long>>()
+        val media = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int) = error("Streaming only")
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) {
+                calls += url to offset
+                when {
+                    url == "first.jpg" -> write("first".toByteArray(), 5, 5, false)
+                    version.get() == 0 -> {
+                        write("abc".toByteArray(), 3, 6, false)
+                        started.complete(Unit)
+                        release.await()
+                        write("old".toByteArray(), 3, 6, false)
+                    }
+                    else -> write("def".toByteArray(), 3, 6, true)
+                }
+            }
+        }
+        val book = work.copy(pageCount = 2, originals = listOf("first.jpg", "second.jpg"))
+        DesktopLibrary(root, 555).use { db ->
+            db.save(Preferences(authorFolders = false))
+            val jobs = DesktopQueue(db.owner, db, db, client.catalog, client.books, media, output,
+                connectionVersion = { version.get().toLong() }) { true }
+            try {
+                jobs.start()
+                jobs.enqueue(book, "original")
+                withTimeout(5_000) { started.await() }
+                val first = jobs.entries.value.single()
+                assertEquals(.75f, first.progress)
+                assertEquals("first", Files.readString(Path.of(first.files.single())))
+                version.addAndGet(2)
+                release.complete(Unit)
+                val done = withTimeout(5_000) {
+                    jobs.entries.first { it.single().state in listOf("done", "failed") }.single()
+                }
+                assertEquals("done", done.state)
+                assertEquals(first.files.single(), done.files.first())
+                assertEquals(listOf("first.jpg" to 0L, "second.jpg" to 0L, "second.jpg" to 3L), calls)
+                assertEquals(listOf("first", "abcdef"), done.files.map { Files.readString(Path.of(it)) })
+                assertEquals(2L, Files.list(output).use { it.count() })
+                assertEquals(done, db.queue().single())
+            } finally {
+                release.complete(Unit)
+                jobs.stop()
+            }
+        }
+        client.close()
+    }
+
     @Test fun restartUsesRangeAndNeverOverwritesExistingFile() = runBlocking {
         val root = folder.root.toPath()
         val owner = 123L
@@ -88,8 +143,125 @@ class DownloadQueueTest {
         client.close()
     }
 
+    @Test fun switchingAccountStopsEvenALateWriterAndPreservesItsOriginalCheckpoint() = runBlocking {
+        val root = folder.root.toPath()
+        val network = DesktopNetwork(root) {}
+        val owner = network.sources
+        val started = CompletableDeferred<Unit>()
+        val late = CompletableDeferred<Unit>()
+        val media = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int) = error("Streaming only")
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) {
+                write("123".toByteArray(), 3, 8, false)
+                started.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    late.complete(Unit)
+                    write("stale".toByteArray(), 5, 8, false)
+                }
+            }
+        }
+        try {
+            DesktopLibrary(root, 11).use { db ->
+                val queue = DesktopQueue(db.owner, db, db, owner.catalog, owner.books, media, root,
+                    connectionVersion = { owner.connection.version }, current = owner::isCurrent)
+                try {
+                    queue.start()
+                    queue.enqueue(work, "original")
+                    withTimeout(5_000) { started.await() }
+                    network.logout()
+                    assertFalse(owner.isCurrent())
+                } finally {
+                    queue.stop()
+                }
+                assertTrue(late.isCompleted)
+                val row = db.queue().single()
+                assertEquals("running", row.state)
+                assertTrue(row.files.isEmpty())
+                assertEquals("123", Files.readString(Path.of(row.staging!!).resolve("image-0.part")))
+            }
+            DesktopLibrary(root, 22).use { assertTrue(it.queue().isEmpty()) }
+            DesktopLibrary(root, 11).use { db ->
+                val fresh = network.sources
+                val resumed = InterruptedImage().apply { resume = true }
+                val queue = DesktopQueue(db.owner, db, db, fresh.catalog, fresh.books, resumed, root) { true }
+                try {
+                    queue.start()
+                    val done = withTimeout(5_000) { queue.entries.first { it.single().state == "done" }.single() }
+                    assertEquals(3L, resumed.offset)
+                    assertEquals("12345678", Files.readString(Path.of(done.files.single())))
+                } finally {
+                    queue.stop()
+                }
+            }
+        } finally {
+            network.connection.value.close()
+        }
+    }
+
     private val author = AuthorInfo(37, "artist", null, null, null)
     private val options = UserBatchOptions(true, true, false, "EPUB", 2, true, true, true)
+
+    @Test fun batchDiscardsLatePageAndRealFailureWaitsForManualRetry() = runBlocking {
+        val root = folder.root.toPath()
+        val network = DesktopNetwork(root) {}
+        val sources = network.sources
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val requests = AtomicInteger()
+        val offsets = mutableListOf<Long>()
+        val catalog = object : Catalog by sources.catalog {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                if (requests.incrementAndGet() == 1) {
+                    entered.complete(Unit)
+                    release.await()
+                    return Page(listOf(work.copy(id = 777)))
+                }
+                return Page(listOf(work))
+            }
+        }
+        val media = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int) = error("Streaming only")
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) {
+                offsets += offset
+                if (offset == 0L) {
+                    write("abc".toByteArray(), 3, 6, false)
+                    throw java.io.IOException("Offline")
+                }
+                write("def".toByteArray(), 3, 6, true)
+            }
+        }
+        DesktopLibrary(root, 11).use { db ->
+            val queue = DesktopQueue(db.owner, db, db, catalog, sources.books, media, root, { true },
+                connectionVersion = { sources.connection.version }) { true }
+            try {
+                queue.start()
+                queue.startBatch(author, options.copy(includeManga = false))
+                withTimeout(5_000) { entered.await() }
+                network.applyNetwork(Preferences(proxyHost = "localhost", proxyPort = 7890))
+                release.complete(Unit)
+                val batch = withTimeout(5_000) { queue.batches.first { !it.single().isActive }.single() }
+                assertEquals(BatchStage.PARTIAL_FAILED, batch.status)
+                assertEquals(1, batch.failedCount)
+                assertEquals(listOf(0L), offsets)
+                assertEquals("failed", db.queue().single().state)
+                assertEquals(work.id, db.queue().single().key.id)
+                network.applyNetwork(Preferences())
+                queue.retryBatch(batch.id)
+                val done = withTimeout(5_000) { queue.batches.first { it.single().status == BatchStage.DONE }.single() }
+                assertEquals(1, done.completedCount)
+                assertEquals(0, done.failedCount)
+                assertEquals(2, requests.get())
+                assertEquals(listOf(0L, 3L), offsets)
+                assertEquals("abcdef", Files.readString(Path.of(db.queue().single().files.single())))
+            } finally {
+                release.complete(Unit)
+                queue.stop()
+                network.connection.value.close()
+            }
+        }
+    }
 
     @Test fun authorBatchFiltersBeforeQuotaAndRestartsOnItsOwnAccount() = runBlocking {
         val root = folder.root.toPath()
@@ -345,6 +517,41 @@ class DownloadQueueTest {
             jobs.stop()
         }
         client.close()
+    }
+
+    @Test fun changingProxyDuringSeriesKeepsCompletedChaptersButDropsLateText() = runBlocking {
+        val root = folder.root.toPath()
+        val network = DesktopNetwork(root) {}
+        val sources = network.sources
+        val seen = mutableListOf<Long>()
+        val remote = object : BookSource {
+            override suspend fun read(id: Long, source: String, conversion: Int): Book {
+                seen += id
+                val body = if (id == 202L && seen.size == 2) {
+                    network.applyNetwork(Preferences(proxyHost = "localhost", proxyPort = 1010))
+                    "late"
+                } else "chapter-$id"
+                return Book("fixture", "author", MarkdownNovelParser.parse(body))
+            }
+        }
+        val entry = work.copy(kind = Kind.NOVEL, seriesId = 99)
+        val chapters = listOf(Chapter(101, "one", 1), Chapter(202, "two", 2))
+        DesktopLibrary(root, 11).use { db ->
+            val queue = DesktopQueue(db.owner, db, db, sources.catalog, remote, sources.media, root,
+                connectionVersion = { sources.connection.version }) { true }
+            try {
+                queue.start()
+                queue.enqueueSeries(entry, "txt", chapters, true)
+                val result = withTimeout(5_000) { queue.entries.first { it.single().state == "done" }.single() }
+                val text = Files.readString(Path.of(result.files.single()))
+                assertEquals(listOf(101L, 202L, 202L), seen)
+                assertTrue("chapter-101" in text && "chapter-202" in text)
+                assertFalse("late" in text)
+            } finally {
+                queue.stop()
+                network.connection.value.close()
+            }
+        }
     }
 
     @Test fun seriesRestartsFromTheInterruptedChapterWithSeparateSelections() = runBlocking {

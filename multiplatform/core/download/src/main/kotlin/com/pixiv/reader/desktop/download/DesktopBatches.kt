@@ -19,11 +19,11 @@ internal enum class BatchResult { SAVED, SKIPPED, FAILED }
 internal class DesktopBatches(
     private val uid: Long,
     private val store: QueueStore,
-    private val catalog: Catalog,
     private val scope: CoroutineScope,
     private val current: () -> Boolean,
     private val unmetered: suspend () -> Boolean,
     private val download: suspend (AuthorBatch, Work) -> BatchResult,
+    private val fetch: suspend (Query, String?) -> Page<Work>,
 ) {
     private val mutex = Mutex()
     private val running = mutableMapOf<Long, Job>()
@@ -80,6 +80,7 @@ internal class DesktopBatches(
     }
 
     suspend fun dismiss(id: Long) = mutex.withLock {
+        if (!current() || !scope.isActive) throw CancellationException("Session changed")
         if (records[id]?.progress?.isActive != false) return@withLock
         store.removeBatch(id)
         records.remove(id)
@@ -182,7 +183,7 @@ internal class DesktopBatches(
             var count = 0
             do {
                 beforePage(items.size)
-                val page = catalog.fetch(query, cursor)
+                val page = fetch(query, cursor)
                 val result = collectBatchPage(options.maxPerCategory, count, cursor, page.cursor, visited, page.items) { work ->
                     val type = if (query.feed == Feed.USER_NOVELS) work.isNovel else work.isImage && work.kind != Kind.UGOIRA
                     work.takeIf { type && it.id > 0 && it.creator.id == id && !it.muted &&

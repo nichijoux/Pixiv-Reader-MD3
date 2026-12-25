@@ -30,6 +30,7 @@ class DesktopQueue(
     private val media: MediaSource,
     private val defaultOutput: Path,
     unmetered: suspend () -> Boolean = { false },
+    private val connectionVersion: () -> Long = { 0L },
     private val current: () -> Boolean,
 ) : Downloads, AutoCloseable {
     private val root = SupervisorJob()
@@ -40,11 +41,14 @@ class DesktopQueue(
     private val rows = MutableStateFlow<List<Download>>(emptyList())
     override val entries = rows.asStateFlow()
 
-    private val authorBatches = DesktopBatches(uid, store, catalog, scope, current, unmetered, ::downloadTarget)
+    private val authorBatches = DesktopBatches(uid, store, scope, current, unmetered, ::downloadTarget) { query, cursor ->
+        withConnection { catalog.fetch(query, cursor) }
+    }
     override val batches = authorBatches.progress
 
     suspend fun start() {
         mutex.withLock {
+            check(current() && root.isActive)
             require(running.isEmpty())
             val saved = store.queue().filter { it.owner == uid }
             rows.value = saved
@@ -68,6 +72,7 @@ class DesktopQueue(
         val key = DownloadKey(if (work.isNovel) "novel" else "illust", work.id, format)
         val id = batch.progress.id
         val job = mutex.withLock {
+            if (!current() || !root.isActive) throw CancellationException("Session changed")
             if (key in running) return BatchResult.SKIPPED
             val old = rows.value.find { it.key == key }
             val complete = old?.state == "done" && old.files.isNotEmpty() && old.files.all { Files.isRegularFile(Path.of(it)) }
@@ -146,13 +151,16 @@ class DesktopQueue(
         mutex.withLock {
             val row = rows.value.find { it.key == key } ?: return@withLock
             if (running[key] === job) running.remove(key)
-            if (key !in running && row.state != "done") commit(row.copy(state = "cancelled"))
+            if (current() && root.isActive && key !in running && row.state != "done") {
+                commit(row.copy(state = "cancelled"))
+            }
         }
     }
 
     override suspend fun forget(key: DownloadKey) {
         cancel(key)
         mutex.withLock {
+            check(current() && root.isActive)
             check(key !in running)
             val row = rows.value.find { it.key == key } ?: return@withLock
             store.remove(key)
@@ -170,6 +178,25 @@ class DesktopQueue(
         }
     }
 
+    // 只有下载读取能在连接被替换时续跑。外部取消、切号和同一连接的失败均交回原调用方。
+    private suspend fun <T> withConnection(block: suspend (checkConnection: () -> Unit) -> T): T {
+        val worker = currentCoroutineContext().job
+        while (true) {
+            val version = connectionVersion()
+            fun checkConnection() {
+                worker.ensureActive()
+                if (!current() || connectionVersion() != version) throw CancellationException("Connection changed")
+            }
+            try {
+                checkConnection()
+                return block(::checkConnection).also { checkConnection() }
+            } catch (e: Exception) {
+                worker.ensureActive()
+                if (!current() || version == connectionVersion()) throw e
+            }
+        }
+    }
+
     private fun launch(row: Download) {
         val key = row.key
         val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -177,24 +204,28 @@ class DesktopQueue(
             suspend fun write(next: Download) = mutex.withLock {
                 if (running[key] !== worker || !current()) throw CancellationException("Session changed")
                 commit(next)
+                if (next.state == "failed" || next.state == "done") running.remove(key)
             }
             var latest = row.copy(state = "running")
             try {
                 slots.withPermit {
+                    if (!current()) throw CancellationException("Session changed")
                     val staging = DownloadStaging.reopen(row.staging, uid)
                         ?: DownloadStaging.create(outputDirectory(row.work), uid)
                     latest = latest.copy(staging = staging.path.toString(),
                         files = latest.files.takeWhile { Files.isRegularFile(Path.of(it)) })
                     write(latest)
-                    export(latest, staging) { part, name, progress ->
-                        mutex.withLock {
-                            worker.ensureActive()
-                            if (running[key] !== worker || !current()) throw CancellationException("Session changed")
-                            // 文件落盘后必须写入队列才能交出执行权，避免重试生成重复文件。
-                            withContext(NonCancellable) {
-                                val file = staging.publish(part, name)
-                                latest = latest.copy(files = latest.files + file.toString(), progress = progress)
-                                commit(latest)
+                    withConnection { checkConnection ->
+                        export(latest, staging, checkConnection) { part, name, progress ->
+                            mutex.withLock {
+                                checkConnection()
+                                if (running[key] !== worker) throw CancellationException("Worker changed")
+                                // 文件落盘后必须写入队列才能交出执行权，避免重试生成重复文件。
+                                withContext(NonCancellable) {
+                                    val file = staging.publish(part, name)
+                                    latest = latest.copy(files = latest.files + file.toString(), progress = progress)
+                                    commit(latest)
+                                }
                             }
                         }
                     }
@@ -228,6 +259,7 @@ class DesktopQueue(
     private suspend fun export(
         row: Download,
         staging: DownloadStaging,
+        checkConnection: () -> Unit,
         saved: suspend (Path, String, Float) -> Unit,
     ) {
         val work = row.work
@@ -247,8 +279,8 @@ class DesktopQueue(
                 StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS).buffered().use { target ->
                 if (chapters == null) writeBook(work, books.read(work.id, ""), format, target, media)
                 else {
-                    val parts = readSeries(books, work, chapters, staging) { progress ->
-                        if (!current()) throw CancellationException("Session changed")
+                    val parts = readSeries(books, work, chapters, staging, checkConnection) { progress ->
+                        checkConnection()
                         rows.update { all -> all.map { if (it.key == key) it.copy(progress = progress) else it } }
                     }
                     writeChapters(work, parts, work.title, format, target, media)
@@ -266,7 +298,7 @@ class DesktopQueue(
                     item.title, item.creator.name, item.creator.id, item.id, page, urls.size, item.date,
                     item.favorites, inferImageExtension(urls[page]))
                 val file = staging.part("image-$page.part")
-                transfer(urls[page], file, row, i, indexes.size)
+                transfer(urls[page], file, row, i, indexes.size, checkConnection)
                 saved(file, filename, (i + 1f) / indexes.size)
             }
         } else {
@@ -274,7 +306,7 @@ class DesktopQueue(
             if (row.files.any { Files.isRegularFile(Path.of(it)) }) return
             val info = catalog.animation(work.id)
             val file = staging.part("animation.part")
-            if (format == "zip") transfer(info.zip, file, row, 0, 1)
+            if (format == "zip") transfer(info.zip, file, row, 0, 1, checkConnection)
             else {
                 val frames = AnimationArchive.decode(media.read(info.zip, 96 * 1024 * 1024), info)
                 Files.deleteIfExists(file)
@@ -284,7 +316,9 @@ class DesktopQueue(
         }
     }
 
-    private suspend fun transfer(url: String, part: Path, row: Download, index: Int, count: Int) {
+    private suspend fun transfer(
+        url: String, part: Path, row: Download, index: Int, count: Int, checkConnection: () -> Unit,
+    ) {
         require(!Files.isSymbolicLink(part))
         val offset = if (Files.isRegularFile(part)) Files.size(part) else 0L
         var stream: BufferedOutputStream? = null
@@ -292,6 +326,7 @@ class DesktopQueue(
             var received = 0L
             var reported = -1f
             media.stream(url, offset) { bytes, size, total, partial ->
+                checkConnection()
                 val target = stream ?: Files.newOutputStream(part,
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS,
                     if (partial) StandardOpenOption.APPEND else StandardOpenOption.TRUNCATE_EXISTING,
@@ -301,7 +336,7 @@ class DesktopQueue(
                 if (total > 0) {
                     val done = received + if (partial) offset else 0
                     val progress = ((index + done.toFloat() / total) / count).coerceIn(0f, 1f)
-                    if (progress - reported >= 0.01f && current()) {
+                    if (progress - reported >= 0.01f) {
                         reported = progress
                         rows.update { all -> all.map { if (it.key == row.key) it.copy(progress = progress) else it } }
                     }
