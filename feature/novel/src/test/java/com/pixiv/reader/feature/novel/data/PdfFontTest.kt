@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.tom_roush.pdfbox.cos.COSString
+import com.tom_roush.pdfbox.pdfparser.PDFStreamParser
 import com.tom_roush.fontbox.ttf.TTFParser
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
@@ -131,6 +133,36 @@ class PdfFontTest {
     fun `cmap 中文检测：中文字体 true，纯符号字体 false`() {
         assertTrue("DSFF 应覆盖中文", PdfFonts.hasCjkGlyph(resourceFile(cjkFontResource)))
         assertFalse("DejaVuSans 无中文", PdfFonts.hasCjkGlyph(resourceFile(symbolFontResource)))
+    }
+
+    @Test fun productionRendererRetainsTextAcrossPageBreaks() {
+        val title = "长标题晨光与星空".repeat(300)
+        val bytes = PDDocument().use { doc ->
+            val fonts = listOf(cjkFontResource, symbolFontResource).map { path ->
+                resourceFile(path).inputStream().use { PDType0Font.load(doc, it, true) }
+            }
+            PdfRenderer.renderPdf(doc, fonts, listOf(
+                PdfContent.Text(title, false),
+                PdfContent.Text("跨页之后", true),
+            ), PdfLayoutSettings(16f, 1.75f, 2, 0.3f))
+            ByteArrayOutputStream().apply { doc.save(this) }.toByteArray()
+        }
+        PDDocument.load(bytes).use { doc ->
+            assertTrue(doc.numberOfPages >= 3)
+            // Android 的文本提取器依赖设备 AssetManager，宿主直接读取每页写入的字形与 Unicode 映射。
+            val text = buildString {
+                for (page in doc.pages) {
+                    val font = page.resources.getFont(page.resources.fontNames.single())
+                    val parser = PDFStreamParser(page)
+                    parser.parse()
+                    for (value in parser.tokens.filterIsInstance<COSString>()) {
+                        val input = value.bytes.inputStream()
+                        while (input.available() > 0) append(requireNotNull(font.toUnicode(font.readCode(input))))
+                    }
+                }
+            }
+            assertEquals(title + "跨页之后", text)
+        }
     }
 
     @Test

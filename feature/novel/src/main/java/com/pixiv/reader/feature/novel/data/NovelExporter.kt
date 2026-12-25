@@ -1,13 +1,21 @@
 package com.pixiv.reader.feature.novel.data
 
-import com.pixiv.reader.core.novel.export.ExportImage
+import com.pixiv.reader.core.novel.export.planExportChapters
+import com.pixiv.reader.core.novel.export.ExportBook
+import com.pixiv.reader.core.novel.export.EpubImageSource
+import com.pixiv.reader.core.novel.export.buildMarkdown
+import com.pixiv.reader.core.novel.export.buildTxt
+import com.pixiv.reader.core.novel.export.forEachPdfBlock
+import com.pixiv.reader.core.novel.export.illustrations
+import com.pixiv.reader.core.novel.export.imageReference
+import com.pixiv.reader.core.novel.export.loadImages
+import kotlinx.coroutines.ensureActive
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
 import com.pixiv.api.model.Novel
-import com.pixiv.reader.core.common.format.NovelFileNameTemplate
-import com.pixiv.reader.core.common.format.renderNovelFileName
+import com.pixiv.reader.core.common.format.renderNovelExportName
 import com.pixiv.reader.core.common.model.toCardData
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
@@ -58,12 +66,8 @@ internal fun independentFailureStatus(
 }
 
 // 排队期间可能有分册下架，不能用残缺的交集替换旧导出。
-internal fun selectExportChapters(novels: List<Novel>, chapterIds: List<Long>?): List<Novel>? {
-    if (chapterIds.isNullOrEmpty()) return novels
-    val missing = chapterIds.toMutableSet()
-    val selected = novels.filter { missing.remove(it.id) }
-    return selected.takeIf { missing.isEmpty() }
-}
+internal fun selectExportChapters(novels: List<Novel>, chapterIds: List<Long>?): List<Novel>? =
+    planExportChapters(novels, chapterIds?.takeIf { it.isNotEmpty() }, Novel::id)
 
 // 系列目录、选章或顺序变化后不能复用旧成品。单本仍兼容升级前的标记。
 internal fun committedMarkerName(seriesId: Long?, orderedIds: List<Long>): String {
@@ -135,27 +139,38 @@ class NovelExporter @Inject constructor(
             val seriesTitle = coverNovel.series?.title
             val localPath = reusedPath ?: run {
                 val (ext, mime) = formatMeta(format)
-                val fileName = "${fileNameBase(formatted.first().first, seriesTitle, scopeKey)}.$ext"
+                val fileName = fileName(formatted.first().first, seriesTitle, scopeKey, ext)
                 suspend fun publishBytes(bytes: ByteArray): String =
                     storage.writeExportFile(fileName, mime, bytes, novelId, existingOwnPath)
 
+                val book = formatted.exportBook(seriesTitle)
+                suspend fun publishFile(staged: File): String =
+                    storage.writeExportFile(fileName, mime, staged, novelId, existingOwnPath)
+
                 when (format) {
-                    NovelExportFormat.TXT -> publishBytes(buildTxt(formatted, seriesTitle).toByteArray(Charsets.UTF_8))
+                    NovelExportFormat.TXT -> publishBytes(book.buildTxt().encodeToByteArray())
                     NovelExportFormat.EPUB -> withStagedEpub(
                         directory = cache,
-                        chapters = formatted,
-                        seriesTitle = seriesTitle,
-                        images = epubImageSources(formatted, coverNovel),
+                        book = book,
+                        images = buildList {
+                            val cover = coverNovel.image_urls?.medium ?: coverNovel.image_urls?.square_medium
+                            if (!cover.isNullOrBlank()) add(EpubImageSource(cover, imageReference("cover", cover)))
+                            book.illustrations().filterNotNullTo(this)
+                        },
                         css = runCatching {
                             context.assets.open("epub/Main.css").bufferedReader().use { it.readText() }
                         }.getOrDefault(""),
                         downloadImage = ::downloadEpubImage,
-                    ) { staged ->
-                        storage.writeExportFile(fileName, mime, staged, novelId, existingOwnPath)
+                        publish = ::publishFile,
+                    )
+                    NovelExportFormat.MARKDOWN -> {
+                        val images = book.loadImages(read = ::downloadImage)
+                        publishBytes(book.buildMarkdown(images).encodeToByteArray())
                     }
-                    NovelExportFormat.MARKDOWN -> publishBytes(buildMarkdownBytes(formatted, seriesTitle, fileName))
-                    NovelExportFormat.DOCX -> publishBytes(buildDocxBytes(formatted, seriesTitle, fileName))
-                    NovelExportFormat.PDF -> publishBytes(buildPdfBytes(formatted, seriesTitle, fileName))
+                    NovelExportFormat.DOCX -> withStagedDocx(
+                        cache, book, book.loadImages(read = ::downloadImage), ::publishFile,
+                    )
+                    NovelExportFormat.PDF -> publishBytes(buildPdfBytes(book))
                 }
             }.also { written ->
                 runCatching { committedMarker.writeText(written, Charsets.UTF_8) }
@@ -234,19 +249,10 @@ class NovelExporter @Inject constructor(
         chapterId: Long,
         index: Int,
     ): Pair<Novel, NovelDocument> {
-        val cacheFile = File(cache, "chapter_${index}_$chapterId.json")
-        if (cacheFile.exists()) {
-            decodeChapterCache(cacheFile.readText(Charsets.UTF_8))?.let {
-                Log.d(TAG, "章节缓存命中 index=$index chapterId=$chapterId")
-                return it
-            }
-            Log.w(TAG, "章节缓存损坏，重新下载 index=$index chapterId=$chapterId")
+        return loadExportChapter(cache, chapterId, index) {
+            val (detail, document) = contentLoader.load(chapterId).getOrThrow()
+            (detail ?: error(context.getString(R.string.novel_not_found))) to document
         }
-        val loaded = contentLoader.load(chapterId).getOrThrow()
-        val detail = loaded.first ?: error(context.getString(R.string.novel_not_found))
-        runCatching { cacheFile.writeText(encodeChapterCache(detail, loaded.second)) }
-        Log.d(TAG, "章节网络加载完成 index=$index chapterId=$chapterId title=${detail.title}")
-        return detail to loaded.second
     }
 
     /**
@@ -383,51 +389,7 @@ class NovelExporter @Inject constructor(
         val chapterCount: Int
     )
 
-    private fun epubImageSources(
-        chapters: List<Pair<Novel, NovelDocument>>,
-        coverNovel: Novel,
-    ): List<EpubImageSource> = buildList {
-        fun addImage(name: String, url: String) {
-            val mime = mimeFromUrl(url)
-            add(EpubImageSource(url, EpubImageRef("$name.${extForMime(mime)}", mime)))
-        }
-        val coverUrl = coverNovel.image_urls?.medium ?: coverNovel.image_urls?.square_medium
-        if (!coverUrl.isNullOrBlank()) addImage("cover", coverUrl)
-        chapters.forEachIndexed { ci, (_, document) ->
-            document.blocks.filterIsInstance<NovelBlock.Image>().forEachIndexed { ii, img ->
-                if (!img.url.startsWith("pixivimage:") && !img.url.startsWith("uploadedimage:")) {
-                    addImage("img_${ci}_${ii}", img.url)
-                }
-            }
-        }
-    }
-
-    private suspend fun buildMarkdownBytes(
-        chapters: List<Pair<Novel, NovelDocument>>,
-        seriesTitle: String?,
-        fileName: String,
-    ): ByteArray {
-        val images = downloadImages(chapters)
-        Log.d(TAG, "buildMarkdownFile 开始 fileName=$fileName 内嵌图片=${images.count { it != null }}")
-        return buildMarkdown(chapters, seriesTitle, images).toByteArray(Charsets.UTF_8)
-    }
-
-    private suspend fun buildDocxBytes(
-        chapters: List<Pair<Novel, NovelDocument>>,
-        seriesTitle: String?,
-        fileName: String,
-    ): ByteArray {
-        val images = downloadImages(chapters)
-        Log.d(TAG, "buildDocxFile 开始 fileName=$fileName 章节数=${chapters.size} 内嵌图片=${images.count { it != null }}")
-        return buildDocx(chapters, seriesTitle, images)
-    }
-
-    private suspend fun buildPdfBytes(
-        chapters: List<Pair<Novel, NovelDocument>>,
-        seriesTitle: String?,
-        fileName: String,
-    ): ByteArray {
-        Log.d(TAG, "buildPdfFile 开始 fileName=$fileName 章节数=${chapters.size}")
+    private suspend fun buildPdfBytes(book: ExportBook): ByteArray {
         // 行高倍数 = 1.6 基线 + 阅读器增量，对齐阅读器排版
         val layout = PdfLayoutSettings(
             fontSize = userPreferences.readerFontSize.first(),
@@ -435,7 +397,7 @@ class NovelExporter @Inject constructor(
             indentCount = userPreferences.readerParagraphIndent.first(),
             paragraphSpacingEm = userPreferences.readerParagraphSpacing.first(),
         )
-        val contents = buildPdfContents(chapters, seriesTitle)
+        val contents = buildPdfContents(book)
         Log.d(TAG, "buildPdfFile 内容块数=${contents.size} 图片块=${contents.count { it is PdfContent.Picture }}")
         return PdfRenderer.buildPdf(context, contents, layout).also {
             Log.d(TAG, "buildPdfFile PDF字节生成完成 size=${it.size} bytes")
@@ -454,63 +416,14 @@ class NovelExporter @Inject constructor(
         }
     }.getOrNull()
 
-    /** 返回列表与全局插图块序严格等长，未解析标记或失败项以 null 占位，防止下游按块序取图整体错位。 */
-    private suspend fun downloadImages(
-        chapters: List<Pair<Novel, NovelDocument>>,
-    ): List<ExportImage?> {
-        val images = mutableListOf<ExportImage?>()
-        // 单调递增全局序号，避免单章超过 100 张图时文件名与 docPr id 冲突。
-        var imageSeq = 0
-        chapters.forEachIndexed { ci, (_, document) ->
-            document.blocks.filterIsInstance<NovelBlock.Image>()
-                .forEachIndexed { ii, img ->
-                    if (img.url.startsWith("pixivimage:") || img.url.startsWith("uploadedimage:")) {
-                        images += null
-                        return@forEachIndexed
-                    }
-                    val bytes = downloadImage(img.url)
-                    if (bytes == null) {
-                        images += null
-                        return@forEachIndexed
-                    }
-                    val dims = imageDimensions(bytes)
-                    val mime = mimeFromUrl(img.url)
-                    if (dims == null) {
-                        Log.w(
-                            TAG,
-                            "插图尺寸解析失败，跳过 chapter=$ci index=$ii url=${img.url.take(80)}"
-                        )
-                        images += null
-                        return@forEachIndexed
-                    }
-                    val ext = extForMime(mime)
-                    images += ExportImage(
-                        ref = "image${++imageSeq}.$ext",
-                        bytes = bytes,
-                        mime = mime,
-                        width = dims.first,
-                        height = dims.second,
-                    )
-                }
-        }
-        return images
-    }
-
-    private fun extForMime(mime: String): String = when (mime) {
-        "image/png" -> "png"
-        "image/webp" -> "webp"
-        "image/gif" -> "gif"
-        else -> "jpg"
-    }
-
-    private suspend fun fileNameBase(novel: Novel, seriesTitle: String?, scopeKey: String): String {
+    private suspend fun fileName(novel: Novel, seriesTitle: String?, scopeKey: String, extension: String): String {
         val isSingle = scopeKey.isEmpty()
         val template = if (isSingle) {
             userPreferences.novelFileNameTemplate.first()
         } else {
             userPreferences.novelFileNameTemplateSeries.first()
         }
-        return renderNovelFileName(
+        return renderNovelExportName(
             template = template,
             title = novel.title.orEmpty(),
             author = novel.user?.name,
@@ -518,11 +431,8 @@ class NovelExporter @Inject constructor(
             seriesTitle = seriesTitle,
             publishDate = novel.create_date,
             favoriteCount = novel.total_bookmarks,
-            fallbackTemplate = if (isSingle) {
-                NovelFileNameTemplate.DEFAULT_SINGLE
-            } else {
-                NovelFileNameTemplate.DEFAULT_SERIES
-            },
+            seriesExport = !isSingle,
+            extension = extension,
         )
     }
 
@@ -534,62 +444,34 @@ class NovelExporter @Inject constructor(
         NovelExportFormat.DOCX -> "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     }
 
-    private suspend fun buildPdfContents(
-        chapters: List<Pair<Novel, NovelDocument>>,
-        seriesTitle: String?,
-    ): List<PdfContent> {
-        val images = downloadImages(chapters)
-        var imgIdx = 0
-        val contents = mutableListOf<PdfContent>()
-        val first = chapters.first().first
-        contents += PdfContent.Text(first.title.orEmpty(), indent = false)
-        novelMetadataLines(first, seriesTitle).forEach { contents += PdfContent.Text(it, indent = false) }
-        contents += PdfContent.Text("\n", indent = true)
-        chapters.forEach { (novel, document) ->
-            if (chapters.size > 1) {
-                contents += PdfContent.Text("\n${novel.title}\n", indent = false)
-            }
-            document.blocks.forEach { block ->
-                when (block) {
-                    is NovelBlock.Paragraph -> contents += PdfContent.Text(
-                        stripIndent(block.text),
-                        indent = true
-                    )
-
-                    is NovelBlock.Heading -> contents += PdfContent.Text(
-                        "\n${block.text}\n",
-                        indent = false
-                    )
-
-                    is NovelBlock.Quote -> contents += PdfContent.Text(
-                        "> ${stripIndent(block.text)}",
-                        indent = true
-                    )
-
-                    is NovelBlock.Image -> {
-                        val img = images.getOrNull(imgIdx)
-                        imgIdx++
-                        if (img != null) {
-                            // pdfbox 2.x 不支持嵌入 WebP，先转 JPEG
-                            if (img.mime == "image/webp") {
-                                webpToJpeg(img.bytes)?.let {
-                                    contents += PdfContent.Picture(it, "image/jpeg")
-                                } ?: Log.w(TAG, "webp 转 jpg 失败，跳过该图")
-                            } else {
-                                contents += PdfContent.Picture(img.bytes, img.mime)
-                            }
-                        }
+    private suspend fun buildPdfContents(book: ExportBook): List<PdfContent> {
+        val job = currentCoroutineContext()
+        val images = book.loadImages(read = ::downloadImage)
+        return buildList {
+            add(PdfContent.Text(book.textTitle, indent = false))
+            book.metadata.forEach { add(PdfContent.Text(it, indent = false)) }
+            add(PdfContent.Text("\n", indent = true))
+            book.forEachPdfBlock(
+                images, checkActive = { job.ensureActive() },
+                text = { block ->
+                    when (block) {
+                        is NovelBlock.Paragraph -> add(PdfContent.Text(block.text, indent = true))
+                        is NovelBlock.Heading -> add(PdfContent.Text("\n${block.text}\n", indent = false))
+                        is NovelBlock.Quote -> add(PdfContent.Text("> ${stripIndent(block.text)}", indent = true))
+                        is NovelBlock.Separator -> add(PdfContent.Text(block.symbol, indent = true))
+                        is NovelBlock.Image -> Unit
                     }
-
-                    is NovelBlock.Separator -> contents += PdfContent.Text(
-                        block.symbol,
-                        indent = true
-                    )
-                }
-            }
-            contents += PdfContent.Text("\n", indent = true)
+                },
+                picture = { img ->
+                    if (img.mime == "image/webp") {
+                        webpToJpeg(img.bytes)?.let { add(PdfContent.Picture(it, "image/jpeg")) }
+                    } else {
+                        add(PdfContent.Picture(img.bytes, img.mime))
+                    }
+                },
+                endChapter = { add(PdfContent.Text("\n", indent = true)) },
+            )
         }
-        return contents
     }
 
     private suspend fun downloadEpubImage(url: String, output: OutputStream): Boolean = try {

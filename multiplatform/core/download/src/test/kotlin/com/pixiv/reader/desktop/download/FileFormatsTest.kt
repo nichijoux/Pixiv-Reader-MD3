@@ -143,6 +143,48 @@ class FileFormatsTest {
         assertTrue("DOCX 不应整包写回", largestWrite < file.length())
     }
 
+    @Test fun pdfLongTitleAndTallImageRetainCjkTextAndReleaseOnFailure() = runBlocking {
+        val title = "晨光与星空".repeat(50)
+        val work = Work(55, Kind.NOVEL, title, Creator(3, "Sora"))
+        val art = BufferedImage(100, 2400, BufferedImage.TYPE_INT_RGB)
+        val png = ByteArrayOutputStream().apply { ImageIO.write(art, "png", this) }.toByteArray()
+        val images = object : MediaSource by media {
+            override suspend fun read(url: String, maxBytes: Int) = png
+        }
+        val text = MarkdownNovelParser.parse("长图之前")
+        val document = text.copy(blocks = text.blocks + NovelBlock.Image("https://example.invalid/long.png") +
+            NovelBlock.Paragraph("长图之后"))
+        val book = Book(title, "Sora", document)
+        val file = folder.newFile("long.pdf")
+        file.outputStream().use { writeBook(work, book, "pdf", it, images) }
+        Loader.loadPDF(file).use { pdf ->
+            assertTrue(pdf.numberOfPages >= 3)
+            val value = PDFTextStripper().getText(pdf).filterNot(Char::isWhitespace)
+            assertTrue(value.contains(title))
+            assertTrue(value.indexOf("长图之前") in 0 until value.indexOf("长图之后"))
+            assertEquals(1, pdf.pages.sumOf { page -> page.resources.xObjectNames.count() })
+        }
+        val failed = object : java.io.OutputStream() {
+            override fun write(b: Int) = throw java.io.IOException("full")
+        }
+        assertTrue(runCatching { writeBook(work, book, "pdf", failed, images) }.exceptionOrNull() is java.io.IOException)
+        assertTrue(file.delete())
+    }
+
+    @Test fun restoredSeriesMustMatchTheOrderedScopeAndDownloadKind() {
+        val chapters = listOf(Chapter(22, "乙", 2), Chapter(11, "甲", 1))
+        val row = Download(DownloadKey("series", 8, "txt", "chapters:11,22"),
+            Work(8, Kind.NOVEL, "书", Creator(1, "A"), seriesId = 8), 1, "queued", 0f, chapters = chapters)
+        assertEquals(chapters.reversed(), row.exportChapters())
+        assertEquals(chapters.reversed(), row.copy(key = row.key.copy(scope = "")).exportChapters())
+        for (bad in listOf("chapters:", "chapters:22,11", "chapters:11", "partial", "series")) {
+            assertTrue(runCatching { row.copy(key = row.key.copy(scope = bad)).exportChapters() }.isFailure)
+        }
+        assertTrue(runCatching { row.copy(chapters = null).exportChapters() }.isFailure)
+        assertTrue(runCatching { row.copy(chapters = chapters + chapters.first()).exportChapters() }.isFailure)
+        assertTrue(runCatching { row.copy(key = DownloadKey("novel", 8, "txt")).exportChapters() }.isFailure)
+    }
+
     private fun frame(rgb: Int): ByteArray {
         val image = BufferedImage(64, 48, BufferedImage.TYPE_INT_RGB)
         image.setRGB(0, 0, 64, 48, IntArray(64 * 48) { rgb }, 0, 64)

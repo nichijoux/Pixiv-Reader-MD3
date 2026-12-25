@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.novel.export.pdfImageScale
 import android.content.Context
 import android.util.Log
 import com.tom_roush.fontbox.ttf.TTFParser
@@ -201,7 +202,7 @@ internal object PdfRenderer {
         return fonts
     }
 
-    private fun renderPdf(
+    internal fun renderPdf(
         doc: PDDocument,
         fonts: List<PDFont>,
         contents: List<PdfContent>,
@@ -272,7 +273,7 @@ internal object PdfRenderer {
                         val h = img.height.toFloat()
                         if (w <= 0f || h <= 0f) continue
                         // 同时受可用宽、高限制等比缩放，防止竖长图跨页溢出裁切。
-                        val scale = minOf(1f, usableWidth / w, usableHeight / h)
+                        val scale = pdfImageScale(img.width, img.height, usableWidth, usableHeight)
                         val drawW = w * scale
                         val drawH = h * scale
                         if (paragraphGap > 0f) y -= paragraphGap

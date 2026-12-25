@@ -6,6 +6,7 @@ plugins {
 
 extensions.configure<com.android.build.api.dsl.LibraryExtension> {
     namespace = "com.pixiv.reader.feature.novel"
+    defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     sourceSets["test"].kotlin.directories.add(rootProject.file("multiplatform/checks/fixtures/export").path)
     // pdfbox 内部会调 android.util.Log（JVM 单测 stub 默认抛异常），放行返回默认值
     testOptions {
@@ -38,6 +39,7 @@ dependencies {
     // SAF 目录访问（导出目录 DocumentFile）
     implementation(libs.androidx.documentfile)
 
+    androidTestImplementation(libs.androidx.test.runner)
     testImplementation(libs.junit)
     testImplementation(libs.json)
     testImplementation(libs.kotlinx.coroutines.test)

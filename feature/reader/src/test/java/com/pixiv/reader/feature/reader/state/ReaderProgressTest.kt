@@ -26,6 +26,8 @@ class ReaderProgressTest {
         assertFalse(localProgressKey("TXT", "partial", document) == localProgressKey("EPUB", "partial", document))
         assertEquals("TXT:", localProgressKey("TXT", "", document))
         assertEquals("TXT:series", localProgressKey("TXT", "series", document))
+        assertEquals("TXT:partial_123", localProgressKey("TXT", "partial_123", document))
+        assertEquals("TXT:partial_123", localProgressKey("TXT", "partial_123", NovelDocument.EMPTY))
     }
 
     private val document = NovelDocument(emptyList(), "文".repeat(1_000))

@@ -1,5 +1,10 @@
 package com.pixiv.reader.feature.novel
 
+import com.pixiv.reader.core.novel.export.loadImages
+import com.pixiv.reader.core.novel.parser.EpubNovelParser
+import java.io.File
+import com.pixiv.reader.core.novel.export.writeDocx
+import kotlinx.coroutines.runBlocking
 import com.pixiv.reader.core.novel.export.ExportImage
 import com.pixiv.reader.core.novel.export.writeEntry
 import com.pixiv.reader.core.novel.export.escapeXml
@@ -10,17 +15,17 @@ import com.pixiv.reader.core.common.format.renderNovelFileName
 import com.pixiv.reader.core.common.format.sanitizeFileName
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
-import com.pixiv.reader.feature.novel.data.EpubImageRef
-import com.pixiv.reader.feature.novel.data.buildDocx
-import com.pixiv.reader.feature.novel.data.buildMarkdown
-import com.pixiv.reader.feature.novel.data.buildTocHierarchy
-import com.pixiv.reader.feature.novel.data.buildTxt
-import com.pixiv.reader.feature.novel.data.docxHeading
-import com.pixiv.reader.feature.novel.data.docxImage
+import com.pixiv.reader.core.novel.export.EpubImageRef
+import com.pixiv.reader.feature.novel.data.exportBook
+import com.pixiv.reader.core.novel.export.buildMarkdown
+import com.pixiv.reader.core.novel.export.buildTocHierarchy
+import com.pixiv.reader.core.novel.export.buildTxt
+import com.pixiv.reader.core.novel.export.docxHeading
+import com.pixiv.reader.core.novel.export.docxImage
 import com.pixiv.reader.feature.novel.data.formatChapters
-import com.pixiv.reader.feature.novel.data.imageDimensions
-import com.pixiv.reader.feature.novel.data.mimeFromUrl
-import com.pixiv.reader.feature.novel.data.writeEpub
+import com.pixiv.reader.core.novel.export.imageDimensions
+import com.pixiv.reader.core.novel.export.mimeFromUrl
+import com.pixiv.reader.core.novel.export.writeEpub
 import com.pixiv.reader.testing.ExportSamples
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -38,10 +43,38 @@ class NovelExporterTest {
         }
         val image = ExportImage("image1.png", png, "image/png", 1, 1)
         val images = listOf(null, image)
-        assertText("第一卷 潮", buildTxt(works, series), buildMarkdown(works, series, images))
+        val book = works.exportBook(series)
+        assertText("第一卷 潮", book.buildTxt(), book.buildMarkdown(images))
         assertDocx(buildDocx(works, series, images), "image1.png")
         val css = requireNotNull(NovelExporterTest::class.java.getResource("/epub/Main.css")).readText()
         assertEpub(buildEpub(works, series, listOf(image.copy(ref = "img_0_1.png")), css))
+    }
+
+    @Test fun productionImageSequenceKeepsHolesAndEpubReadsBack() = runBlocking {
+        with(ExportSamples) {
+            val book = chapters.mapIndexed { index, (title, document) ->
+                Novel(index + 1L, title, "<b>A &lt; B</b>", user = User(1, name = author)) to document
+            }.exportBook(series)
+            val images = book.loadImages { url -> if (url == imageUrl) png else null }
+            assertEquals(listOf(null, "image1.png"), images.map { it?.ref })
+            val bytes = ByteArrayOutputStream()
+            book.writeDocx(bytes, images)
+            assertDocx(bytes.toByteArray(), "image1.png")
+            val file = File.createTempFile("export", ".epub")
+            try {
+                book.writeEpub(file.outputStream(), "") { zip ->
+                    book.loadImages(epub = true) { url -> if (url == imageUrl) png else null }.filterNotNull().map {
+                        zip.writeEntry("OEBPS/Images/${it.ref}", it.bytes)
+                        EpubImageRef(it.ref, it.mime)
+                    }
+                }
+                assertEpub(file.readBytes())
+                val text = requireNotNull(EpubNovelParser.parse(file)).fullText
+                assertTrue(text.indexOf("海辺 <夜>") in 0 until text.indexOf("雪 & 星"))
+            } finally {
+                file.delete()
+            }
+        }
     }
 
     private fun sampleNovel(id: Long = 123L, title: String = "测试小说"): Novel =
@@ -147,16 +180,13 @@ class NovelExporterTest {
 
     @Test
     fun `buildTxt 输出标题作者并跳过插图`() {
-        val txt = buildTxt(
-            listOf(
-                sampleNovel() to document(
-                    NovelBlock.Paragraph("第一段"),
-                    NovelBlock.Image("https://example.com/1.jpg"),
-                    NovelBlock.Quote("引用内容"),
-                )
-            ),
-            seriesTitle = null,
-        )
+        val txt = listOf(
+            sampleNovel() to document(
+                NovelBlock.Paragraph("第一段"),
+                NovelBlock.Image("https://example.com/1.jpg"),
+                NovelBlock.Quote("引用内容"),
+            )
+        ).exportBook(null).buildTxt()
         assertTrue(txt.contains("测试小说"))
         assertTrue(txt.contains("第一段"))
         assertTrue(txt.contains("> 引用内容"))
@@ -167,18 +197,15 @@ class NovelExporterTest {
 
     @Test
     fun `buildMarkdown 保留标题层级与引用并跳过插图`() {
-        val md = buildMarkdown(
-            listOf(
-                sampleNovel() to document(
-                    NovelBlock.Paragraph("第一段"),
-                    NovelBlock.Image("https://example.com/1.jpg"),
-                    NovelBlock.Quote("引用内容"),
-                    NovelBlock.Heading("小节", 3),
-                    NovelBlock.Separator(),
-                )
-            ),
-            seriesTitle = null,
-        )
+        val md = listOf(
+            sampleNovel() to document(
+                NovelBlock.Paragraph("第一段"),
+                NovelBlock.Image("https://example.com/1.jpg"),
+                NovelBlock.Quote("引用内容"),
+                NovelBlock.Heading("小节", 3),
+                NovelBlock.Separator(),
+            )
+        ).exportBook(null).buildMarkdown()
         assertTrue(md.contains("# 测试小说"))
         assertTrue(md.contains("第一段"))
         assertTrue(md.contains("> 引用内容"))
@@ -266,7 +293,7 @@ class NovelExporterTest {
             sampleNovel(5L, "第二卷 离别篇") to document(),
             sampleNovel(6L, "第三章 告别") to document(),
         )
-        val toc = buildTocHierarchy(chapters)
+        val toc = chapters.exportBook(null).buildTocHierarchy()
         assertEquals(3, toc.size)
         // 序章：顶层
         assertEquals("序章 开端", toc[0].title)
@@ -291,20 +318,30 @@ class NovelExporterTest {
 
     // ── EPUB ─────────────────────────────────────────────────────────────────
 
+    private fun buildDocx(
+        chapters: List<Pair<Novel, NovelDocument>>,
+        seriesTitle: String?,
+        images: List<ExportImage?> = emptyList(),
+    ): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        chapters.exportBook(seriesTitle).writeDocx(bytes, images)
+        return bytes.toByteArray()
+    }
+
     private fun buildEpub(
         chapters: List<Pair<Novel, NovelDocument>>,
         seriesTitle: String?,
         images: List<ExportImage>,
         css: String,
-    ): ByteArray {
+    ): ByteArray = runBlocking {
         val bytes = ByteArrayOutputStream()
-        writeEpub(bytes, chapters, seriesTitle, css) { zip ->
+        chapters.exportBook(seriesTitle).writeEpub(bytes, css) { zip ->
             images.map { image ->
                 zip.writeEntry("OEBPS/Images/${image.ref}", image.bytes)
                 EpubImageRef(image.ref, image.mime)
             }
         }
-        return bytes.toByteArray()
+        bytes.toByteArray()
     }
 
     private val sampleCss = """@font-face { font-family: "宋体"; }
@@ -748,10 +785,10 @@ p { text-indent: 2em; }"""
             ),
         )
         val img = ExportImage("image1.jpg", byteArrayOf(0xFF.toByte(), 0xD8.toByte()), "image/jpeg", 10, 5)
-        val md = buildMarkdown(chapters, seriesTitle = null, images = listOf(img))
+        val md = chapters.exportBook(null).buildMarkdown(listOf(img))
         assertTrue("md 应含 data URI 图片", md.contains("""![插图](data:image/jpeg;base64,/9g=)"""))
         // 无图片时不输出 data URI
-        assertFalse(buildMarkdown(chapters, null).contains("data:"))
+        assertFalse(chapters.exportBook(null).buildMarkdown().contains("data:"))
     }
 
     /** 读取指定章节 xhtml。 */

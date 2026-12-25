@@ -1,8 +1,10 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.novel.export.ExportBook
+import com.pixiv.reader.core.novel.export.forEachPdfBlock
+import com.pixiv.reader.core.novel.export.pdfImageScale
 import com.pixiv.reader.core.novel.export.ExportImage
 import com.pixiv.reader.core.novel.model.NovelBlock
-import com.pixiv.reader.shared.Book
 import com.pixiv.reader.shared.Work
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
@@ -14,7 +16,7 @@ import java.io.OutputStream
 
 internal fun writePdf(
     work: Work,
-    book: Book,
+    book: ExportBook,
     images: List<ExportImage?>,
     output: OutputStream,
     checkActive: () -> Unit,
@@ -87,26 +89,32 @@ internal fun writePdf(
 
         try {
             paragraph(work.title, 21f)
-            paragraph(book.author, 12f)
-            var imageIndex = 0
-            for (block in book.document.blocks) {
-                checkActive()
-                when (block) {
-                    is NovelBlock.Paragraph -> paragraph(block.text.trimStart(), 12f, true)
-                    is NovelBlock.Quote -> paragraph(block.text, 11f)
-                    is NovelBlock.Heading -> paragraph(block.text, 16f)
-                    is NovelBlock.Separator -> paragraph(block.symbol, 12f)
-                    is NovelBlock.Image -> {
-                        val image = images.getOrNull(imageIndex++) ?: continue
-                        val obj = runCatching { PDImageXObject.createFromByteArray(doc, image.bytes, image.ref) }
-                            .getOrNull() ?: continue
-                        val scale = minOf(width / obj.width, height / obj.height, 1f)
+            paragraph(work.creator.name, 12f)
+            book.forEachPdfBlock(
+                images, checkActive,
+                text = { block ->
+                    when (block) {
+                        is NovelBlock.Paragraph -> paragraph(block.text, 12f, true)
+                        is NovelBlock.Quote -> paragraph(block.text, 11f)
+                        is NovelBlock.Heading -> paragraph(block.text, 16f)
+                        is NovelBlock.Separator -> paragraph(block.symbol, 12f)
+                        is NovelBlock.Image -> Unit
+                    }
+                },
+                picture = { image ->
+                    val obj = try {
+                        PDImageXObject.createFromByteArray(doc, image.bytes, image.ref)
+                    } catch (_: Exception) {
+                        return@forEachPdfBlock
+                    }
+                    val scale = pdfImageScale(obj.width, obj.height, width, height)
+                    if (scale > 0f) {
                         val h = obj.height * scale
                         page(h).drawImage(obj, margin, y - h, obj.width * scale, h)
                         y -= h + 12f
                     }
-                }
-            }
+                },
+            )
         } finally {
             stream?.close()
         }

@@ -7,6 +7,20 @@ import org.junit.Test
 
 /** 下载范围键派生：区分同一小说的单本/整系列/部分分册下载索引条目。 */
 class NovelScopeKeyTest {
+    @Test fun workerReadsInlineIdsLegacyFlagAndNewScopeWithoutChangingKeys() {
+        val ids = listOf(9L, 7L)
+        val scope = novelScopeKey(42L, ids)
+        assertEquals("partial", workerScope(42L, false, null, ids))
+        assertEquals("partial", workerScope(42L, true, null, null))
+        assertEquals(scope, workerScope(42L, true, scope, null))
+        assertEquals(null, workerScope(42L, true, "series", null))
+        assertEquals(null, workerScope(42L, false, scope, null))
+        assertEquals(null, workerScope(42L, false, null, listOf(0L)))
+        assertEquals(null, workerScope(null, true, "partial", null))
+        assertEquals("series", workerScope(42L, false, null, null))
+        assertEquals("", workerScope(null, false, null, null))
+    }
+
     @Test
     fun committedFileRequiresSameSeriesAndOrderedChapters() {
         val original = committedMarkerName(42L, listOf(1L, 23L))

@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.novel.export.isCompleteChapter
+import java.io.File
+import java.io.IOException
 import com.pixiv.api.model.ImageUrls
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.Series
@@ -59,3 +62,22 @@ internal fun decodeChapterCache(json: String): Pair<Novel, NovelDocument>? = run
     )
     novel to doc
 }.getOrNull()
+
+internal suspend fun loadExportChapter(
+    cache: File,
+    chapterId: Long,
+    index: Int,
+    fetch: suspend () -> Pair<Novel, NovelDocument>,
+): Pair<Novel, NovelDocument> {
+    val file = File(cache, "chapter_${index}_$chapterId.json")
+    val restored = if (file.isFile) try {
+        decodeChapterCache(file.readText())
+    } catch (_: IOException) {
+        null
+    } else null
+    if (restored?.first?.id == chapterId && restored.second.isCompleteChapter()) return restored
+    val loaded = fetch()
+    require(loaded.first.id == chapterId && loaded.second.isCompleteChapter())
+    runCatching { file.writeText(encodeChapterCache(loaded.first, loaded.second)) }
+    return loaded
+}

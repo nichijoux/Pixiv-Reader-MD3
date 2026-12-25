@@ -17,6 +17,25 @@ import com.pixiv.reader.core.download.ClaimOutcome
 import com.pixiv.reader.core.download.DownloadClaimRegistry
 import com.pixiv.reader.core.download.DownloadAccountGuard
 import kotlinx.coroutines.CancellationException
+
+// 旧 WorkData 直接携带分册，后续版本从 Room 读取。显式范围不匹配时禁止改按整本执行。
+internal fun workerScope(
+    seriesId: Long?,
+    partial: Boolean,
+    stored: String?,
+    legacyIds: List<Long>?,
+): String? {
+    if (partial) {
+        if (seriesId == null) return null
+        return (stored ?: LEGACY_PARTIAL_SCOPE).takeIf { it == LEGACY_PARTIAL_SCOPE || it.startsWith("partial_") }
+    }
+    if (!legacyIds.isNullOrEmpty()) {
+        if (seriesId == null || legacyIds.any { it <= 0L }) return null
+        return LEGACY_PARTIAL_SCOPE.takeIf { stored == null || stored == it }
+    }
+    return novelScopeKey(seriesId, null).takeIf { stored == null || stored == it }
+}
+
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface NovelExportWorkerEntryPoint {
@@ -45,12 +64,8 @@ class NovelExportWorker(
         val entryPoint = EntryPointAccessors.fromApplication(applicationContext, NovelExportWorkerEntryPoint::class.java)
         val novelExporter = entryPoint.novelExporter()
         val claimRegistry = entryPoint.downloadClaimRegistry()
-        // 兼容两代已入队的分册任务：仅保存 partial 标记，或直接携带章节列表。
-        val scopeKey = when {
-            partial -> inputData.getString(KEY_SCOPE) ?: LEGACY_PARTIAL_SCOPE
-            seriesId != null && legacyIds != null -> LEGACY_PARTIAL_SCOPE
-            else -> novelScopeKey(seriesId, null)
-        }
+        val scopeKey = workerScope(seriesId, partial, inputData.getString(KEY_SCOPE), legacyIds)
+            ?: return Result.failure()
         val artifactKey = ArtifactKey.novel(novelId, format.name, scopeKey)
         val outcome = claimRegistry.withClaim(artifactKey) {
             entryPoint.downloadAccountGuard().run(tags, "novel", novelId, format.name, scopeKey) {

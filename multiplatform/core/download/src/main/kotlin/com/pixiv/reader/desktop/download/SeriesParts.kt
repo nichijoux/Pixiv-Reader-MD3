@@ -1,5 +1,8 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.novel.export.planExportChapters
+import com.pixiv.reader.core.novel.export.isCompleteChapter
+import com.pixiv.reader.shared.Download
 import com.pixiv.reader.core.novel.codec.NovelDocumentCodec
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.shared.BookSource
@@ -10,6 +13,26 @@ import kotlinx.coroutines.ensureActive
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardOpenOption.*
+
+internal fun orderedSeries(chapters: List<Chapter>): List<Chapter> {
+    require(chapters.size in 1..5000)
+    return requireNotNull(planExportChapters(chapters.sortedBy(Chapter::order), null, Chapter::id))
+}
+
+internal fun List<Chapter>.chapterScope() = joinToString(",", prefix = "chapters:") { it.id.toString() }
+
+// 恢复只校验保存的目录与原范围，不从当前目录重新选章或重写下载主键。
+internal fun Download.exportChapters(): List<Chapter>? {
+    require(key.id == work.id)
+    if (key.type == "novel") {
+        require(chapters == null && key.scope.isEmpty())
+        return null
+    }
+    require(key.type == "series" && work.seriesId == key.id)
+    val plan = orderedSeries(requireNotNull(chapters))
+    require(key.scope.isEmpty() || key.scope == plan.chapterScope())
+    return plan
+}
 
 /** 按原目录顺序读取，重启时仅重新请求缺失或不完整的分册。 */
 internal suspend fun readSeries(
@@ -25,12 +48,14 @@ internal suspend fun readSeries(
         currentCoroutineContext().ensureActive()
         val file = staging.part("chapter-${chapter.id}.part")
         val cached = if (Files.isRegularFile(file, NOFOLLOW_LINKS) && Files.size(file) in 1..remaining) {
-            NovelDocumentCodec.decode(Files.readString(file))?.takeIf {
-                it.blocks.isNotEmpty() && it.textLength == it.fullText.length
+            try {
+                NovelDocumentCodec.decode(Files.readString(file))?.takeIf { it.isCompleteChapter() }
+            } catch (_: java.nio.charset.CharacterCodingException) {
+                null
             }
         } else null
         val document = cached ?: source.read(chapter.id, "").document.also {
-            require(it.blocks.isNotEmpty())
+            require(it.isCompleteChapter())
             val bytes = NovelDocumentCodec.encode(it).toByteArray()
             require(bytes.size <= remaining)
             checkConnection()

@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.novel.export.planExportChapters
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -145,9 +146,8 @@ internal fun NovelExportSheet(work: Work, seriesPage: Boolean, close: () -> Unit
                 else {
                     val data = snapshot ?: app.catalog.seriesDirectory(requireNotNull(series), prefs)
                     val all = scope == NovelDownloadScope.SERIES
-                    val ids = selected.toSet()
-                    val chapters = if (all) data.chapters else data.chapters.filter { it.id in ids }
-                    if (chapters.isEmpty()) {
+                    val chapters = planExportChapters(data.chapters, if (all) null else selected, Chapter::id)
+                    if (chapters == null) {
                         app.message(Res.string.novel_export_series_empty)
                         return@runTask
                     }

@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.novel.export.imageDimensions
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.jcodec.api.awt.AWTSequenceEncoder

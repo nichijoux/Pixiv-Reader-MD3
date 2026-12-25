@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.novel.export.EpubImageSource
+import com.pixiv.reader.core.novel.export.EpubImageRef
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
@@ -37,8 +39,7 @@ class StreamingEpubExportTest {
         val size = chunk.size * 128L
         val result = withStagedEpub(
             directory,
-            chapters,
-            "Novel",
+            chapters.exportBook("Novel"),
             listOf(cover, missing, art),
             "p { color: black; }",
             downloadImage = { url, out ->
@@ -76,7 +77,7 @@ class StreamingEpubExportTest {
         val canceled = CancellationException("stopped")
         val result = runCatching {
             withStagedEpub(
-                directory, chapters, null, listOf(art), "",
+                directory, chapters.exportBook(null), listOf(art), "",
                 downloadImage = { _, out -> out.write(1); throw canceled },
                 publish = { error("do not publish incomplete export") },
             )
@@ -91,13 +92,29 @@ class StreamingEpubExportTest {
         val failure = IOException("target unavailable")
         val result = runCatching {
             withStagedEpub(
-                directory, chapters, null, emptyList(), "",
+                directory, chapters.exportBook(null), emptyList(), "",
                 downloadImage = { _, _ -> error("no images requested") },
                 publish = { throw failure },
             )
         }
         assertSame(failure, result.exceptionOrNull())
         assertEquals("keep", old.readText())
+        assertTrue(directory.listFiles()!!.isEmpty())
+    }
+
+    @Test fun docxStreamPublishesOnlyCompleteArchivesAndCleansFailedCopies() = runTest {
+        val directory = root.newFolder("docx")
+        val failure = IOException("publish")
+        val result = runCatching {
+            withStagedDocx(directory, chapters.exportBook(null), emptyList()) { staged ->
+                ZipFile(staged).use { zip ->
+                    assertTrue(zip.readText("word/document.xml").endsWith("</w:document>"))
+                    assertTrue(zip.readText("word/styles.xml").contains("Heading1"))
+                }
+                throw failure
+            }
+        }
+        assertSame(failure, result.exceptionOrNull())
         assertTrue(directory.listFiles()!!.isEmpty())
     }
 

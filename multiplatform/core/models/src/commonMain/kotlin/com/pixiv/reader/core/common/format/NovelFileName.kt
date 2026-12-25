@@ -39,3 +39,19 @@ fun renderNovelFileName(
         sanitizeFileName(rendered)
     }
 }
+
+fun renderNovelExportName(
+    template: String,
+    title: String,
+    author: String?,
+    id: Long,
+    seriesTitle: String?,
+    publishDate: String?,
+    favoriteCount: Int?,
+    seriesExport: Boolean,
+    extension: String,
+): String {
+    val fallback = if (seriesExport) NovelFileNameTemplate.DEFAULT_SERIES else NovelFileNameTemplate.DEFAULT_SINGLE
+    val name = renderNovelFileName(template, title, author, id, seriesTitle, publishDate, favoriteCount, fallback)
+    return "$name.$extension"
+}

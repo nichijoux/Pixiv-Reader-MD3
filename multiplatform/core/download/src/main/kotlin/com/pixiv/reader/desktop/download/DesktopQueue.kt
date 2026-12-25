@@ -118,9 +118,8 @@ class DesktopQueue(
         check(current() && root.isActive && uid > 0)
         val series = requireNotNull(work.seriesId)
         require(series > 0 && work.isNovel && format in novelFormats)
-        require(chapters.size in 1..5000 && chapters.all { it.id > 0 } && chapters.distinctBy { it.id }.size == chapters.size)
-        val ordered = chapters.sortedBy { it.order }
-        val scope = if (complete) "" else ordered.joinToString(",", prefix = "chapters:") { it.id.toString() }
+        val ordered = orderedSeries(chapters)
+        val scope = if (complete) "" else ordered.chapterScope()
         val title = work.seriesTitle?.takeIf { it.isNotBlank() } ?: work.title
         schedule(DownloadKey("series", series, format, scope), work.copy(id = series, title = title, seriesTitle = title), ordered)
     }
@@ -269,11 +268,10 @@ class DesktopQueue(
         if (work.isNovel) {
             if (row.files.any { Files.isRegularFile(Path.of(it)) }) return
             require(format in novelFormats)
-            val chapters = row.chapters
+            val chapters = row.exportChapters()
             val template = if (chapters == null) prefs.novelFileTemplate else prefs.seriesFileTemplate
-            val fallback = if (chapters == null) NovelFileNameTemplate.DEFAULT_SINGLE else NovelFileNameTemplate.DEFAULT_SERIES
-            val filename = renderNovelFileName(template, work.title, work.creator.name, work.id,
-                work.seriesTitle, work.date, work.favorites, fallback)
+            val filename = renderNovelExportName(template, work.title, work.creator.name, work.id,
+                work.seriesTitle, work.date, work.favorites, seriesExport = chapters != null, extension = format)
             val file = staging.part("book.part")
             Files.newOutputStream(file, StandardOpenOption.WRITE, StandardOpenOption.CREATE,
                 StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS).buffered().use { target ->
@@ -286,7 +284,7 @@ class DesktopQueue(
                     writeChapters(work, parts, work.title, format, target, media)
                 }
             }
-            saved(file, "$filename.$format", 1f)
+            saved(file, filename, 1f)
         } else if (format == "original") {
             val item = if (work.originals.size >= work.pageCount) work else catalog.detail(work)
             val urls = item.originals.ifEmpty { item.pages }

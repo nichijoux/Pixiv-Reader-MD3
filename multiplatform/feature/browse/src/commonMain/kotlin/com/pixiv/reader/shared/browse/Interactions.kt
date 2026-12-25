@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.novel.export.planExportChapters
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -115,7 +116,8 @@ internal fun DownloadDialog(work: Work, close: () -> Unit) {
         } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
     }
     val chapters = directory?.chapters.orEmpty()
-    val selectedChapters = if (scope == 2) chapters.filter { chosen[it.id] == true } else chapters
+    val chosenIds = if (scope == 2) chosen.filterValues { it }.keys else null
+    val selectedChapters = planExportChapters(chapters, chosenIds, Chapter::id).orEmpty()
     ConfirmDialog(title = stringResource(Res.string.desktop_download_as), variant = ConfirmDialogVariant.NEUTRAL,
         confirmEnabled = scope == 0 || selectedChapters.isNotEmpty(),
         confirmText = stringResource(Res.string.action_download), onDismiss = close, onConfirm = {
