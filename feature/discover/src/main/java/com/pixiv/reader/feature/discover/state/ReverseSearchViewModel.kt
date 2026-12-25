@@ -7,17 +7,12 @@ import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.ui.state.MessageViewModel
-import com.pixiv.reader.core.network.search.SauceNaoApiException
 import com.pixiv.reader.core.network.search.SauceNaoClient
-import com.pixiv.reader.core.network.search.SauceNaoMatch
 import com.pixiv.reader.feature.discover.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -31,28 +26,11 @@ class ReverseSearchViewModel @Inject constructor(
 
     private val initialUri: String? = savedStateHandle.get<String>("uri")?.takeIf { it.isNotBlank() }
 
-    private val _selectedImageUri = MutableStateFlow(initialUri)
-    val selectedImageUri: StateFlow<String?> = _selectedImageUri.asStateFlow()
-
-    private val _isLoading = MutableStateFlow(false)
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
-
-    private val _hasSearched = MutableStateFlow(false)
-    val hasSearched: StateFlow<Boolean> = _hasSearched.asStateFlow()
-
-    private val _matches = MutableStateFlow<List<SauceNaoMatch>>(emptyList())
-    val matches: StateFlow<List<SauceNaoMatch>> = _matches.asStateFlow()
-
-    private val _error = MutableStateFlow<ReverseSearchError?>(null)
-    val error: StateFlow<ReverseSearchError?> = _error.asStateFlow()
-
-    private val _longRemaining = MutableStateFlow<Int?>(null)
-    val longRemaining: StateFlow<Int?> = _longRemaining.asStateFlow()
+    private val session = ReverseSearchSession<Uri>(viewModelScope)
+    val state = session.state
 
     val apiKey: StateFlow<String> = userPreferences.saucenaoApiKey
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
-
-    private var searchJob: Job? = null
 
     init {
         initialUri?.let { raw ->
@@ -60,29 +38,13 @@ class ReverseSearchViewModel @Inject constructor(
         }
     }
 
-    fun searchImage(uri: Uri) {
-        _selectedImageUri.value = uri.toString()
-        searchJob?.cancel()
-        searchJob = viewModelScope.launch {
-            _isLoading.value = true
-            _error.value = null
-            _hasSearched.value = true
-            val key = runCatching { userPreferences.saucenaoApiKey.first() }.getOrDefault("")
-            val result = sauceNaoClient.searchByUri(uri, apiKey = key.takeIf { it.isNotBlank() })
-            result.onSuccess { resp ->
-                _matches.value = resp.matches
-                _longRemaining.value = resp.longRemaining
-            }.onFailure { err ->
-                _matches.value = emptyList()
-                _error.value = classifyError(err)
-            }
-            _isLoading.value = false
-        }
+    fun searchImage(uri: Uri) = session.submit(uri) { image ->
+        val key = userPreferences.saucenaoApiKey.first()
+        sauceNaoClient.searchByUri(image, key)
     }
 
     fun retry() {
-        val raw = _selectedImageUri.value ?: return
-        runCatching { Uri.parse(raw) }.getOrNull()?.let(::searchImage)
+        state.value.selected?.let(::searchImage)
     }
 
     fun saveApiKey(rawKey: String) {
@@ -96,15 +58,5 @@ class ReverseSearchViewModel @Inject constructor(
                 ),
             )
         }
-    }
-
-    private fun classifyError(err: Throwable): ReverseSearchError = when (err) {
-        is SauceNaoApiException -> when {
-            err.status == SauceNaoClient.STATUS_EMPTY_IMAGE -> ReverseSearchError.EmptyImage
-            err.status == SauceNaoClient.STATUS_RATE_LIMITED || err.status == -2 -> ReverseSearchError.RateLimited
-            err.status == SauceNaoClient.STATUS_INVALID_API_KEY || err.status == -1 -> ReverseSearchError.InvalidApiKey
-            else -> ReverseSearchError.Generic(err.message)
-        }
-        else -> ReverseSearchError.Generic(err.message.orEmpty())
     }
 }

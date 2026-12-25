@@ -6,7 +6,6 @@ import com.pixiv.reader.core.common.model.RankingBoard
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.pixiv.reader.core.network.model.InboxItem
-import com.pixiv.reader.core.network.search.SauceNaoMatch
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.SearchRequest
 
@@ -123,8 +122,8 @@ data class Chapter(val id: Long, val title: String, val order: Int, val wordCoun
 data class AnimationFrame(val file: String, val durationMillis: Int)
 data class AnimationInfo(val zip: String, val frames: List<AnimationFrame>)
 class SearchImage(val name: String, val jpeg: ByteArray)
-data class SourceResults(val matches: List<SauceNaoMatch>, val remaining: Int?)
-class SourceSearchException(val status: Int) : Exception()
+typealias SourceResults = com.pixiv.reader.core.network.search.SourceResults
+typealias SourceSearchException = com.pixiv.reader.core.network.search.SourceSearchException
 
 interface Catalog {
     suspend fun fetch(query: Query, cursor: String? = null): Page<Work>

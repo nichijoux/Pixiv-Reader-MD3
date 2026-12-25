@@ -6,7 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
-import com.pixiv.reader.feature.discover.state.ReverseSearchError
+import com.pixiv.reader.feature.discover.state.ReverseSearchSession
 import com.pixiv.reader.feature.discover.ui.ReverseSearchLayout
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
@@ -19,15 +19,13 @@ import kotlin.math.roundToInt
 @Composable
 fun ReverseSearch() {
     val app = LocalApp.current
-    val scope = rememberCoroutineScope()
     val account by app.accounts.state.collectAsState()
     val uid = account.active?.uid ?: 0L
-    var apiKey by remember(uid) { mutableStateOf(app.accounts.sourceKey(uid)) }
-    var selected by remember { mutableStateOf<SearchImage?>(null) }
-    var pending by remember { mutableStateOf<SearchImage?>(null) }
-    var results by remember { mutableStateOf<SourceResults?>(null) }
-    var error by remember { mutableStateOf<ReverseSearchError?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    val scope = key(uid, account.generation) { rememberCoroutineScope() }
+    var apiKey by remember(scope) { mutableStateOf(app.accounts.sourceKey(uid)) }
+    var pending by remember(scope) { mutableStateOf<SearchImage?>(null) }
+    val session = remember(scope) { ReverseSearchSession<SearchImage>(scope) }
+    val state by key(session) { session.state.collectAsState() }
     fun choose() {
         scope.launch {
             try {
@@ -35,39 +33,18 @@ fun ReverseSearch() {
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                error = ReverseSearchError.EmptyImage
+                session.invalidSelection()
             }
         }
     }
-    fun submit(image: SearchImage) {
-        if (busy) return
-        busy = true
-        selected = image
-        scope.launch {
-            try {
-                results = null
-                error = null
-                results = app.catalog.findSources(image, apiKey)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (failure: Exception) {
-                error = when ((failure as? SourceSearchException)?.status) {
-                    429 -> ReverseSearchError.RateLimited
-                    401, 403 -> ReverseSearchError.InvalidApiKey
-                    else -> ReverseSearchError.Generic("")
-                }
-            } finally {
-                busy = false
-            }
-        }
-    }
+    fun submit(image: SearchImage) = session.submit(image) { app.catalog.findSources(it, apiKey) }
     ReverseSearchLayout(
-        selected = selected != null,
-        isLoading = busy,
-        hasSearched = results != null,
-        matches = results?.matches.orEmpty(),
-        error = error,
-        longRemaining = results?.remaining,
+        selected = state.selected != null,
+        isLoading = state.busy,
+        hasSearched = state.result != null,
+        matches = state.result?.matches.orEmpty(),
+        error = state.error,
+        longRemaining = state.result?.remaining,
         apiKey = apiKey,
         onSaveApiKey = { key ->
             app.runTask {
@@ -78,7 +55,7 @@ fun ReverseSearch() {
         onOpenIllust = { app.navigate(Destination.Detail(Work(it, Kind.ILLUST, "", Creator(0, "")))) },
         onOpenUser = { app.navigate(Destination.Detail(Work(it, Kind.USER, "", Creator(it, "")))) },
         onPickImage = ::choose,
-        onRetry = { selected?.let(::submit) ?: choose() },
+        onRetry = { state.selected?.let(::submit) ?: choose() },
         onBack = app.back,
         onOpenExternal = { link -> app.runTask { app.actions.openLink(link) } },
         engines = app.actions.imageSearchLinks(""),
@@ -88,7 +65,7 @@ fun ReverseSearch() {
         },
         image = { url, description, modifier ->
             val artwork = LocalArtwork.current
-            val local = selected
+            val local = state.selected
             val bitmap by produceState<ImageBitmap?>(null, url, local) {
                 value = null
                 try {

@@ -32,12 +32,7 @@ fun ReverseSearchRoute(
     onOpenUser: (Long) -> Unit,
     viewModel: ReverseSearchViewModel = hiltViewModel(),
 ) {
-    val selectedImageUri by viewModel.selectedImageUri.collectAsStateWithLifecycle()
-    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-    val hasSearched by viewModel.hasSearched.collectAsStateWithLifecycle()
-    val matches by viewModel.matches.collectAsStateWithLifecycle()
-    val error by viewModel.error.collectAsStateWithLifecycle()
-    val longRemaining by viewModel.longRemaining.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val apiKey by viewModel.apiKey.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
@@ -59,12 +54,12 @@ fun ReverseSearchRoute(
     }
 
     ReverseSearchLayout(
-        selected = !selectedImageUri.isNullOrBlank(),
-        isLoading = isLoading,
-        hasSearched = hasSearched,
-        matches = matches,
-        error = error,
-        longRemaining = longRemaining,
+        selected = state.selected != null,
+        isLoading = state.busy,
+        hasSearched = state.result != null,
+        matches = state.result?.matches.orEmpty(),
+        error = state.error,
+        longRemaining = state.result?.remaining,
         apiKey = apiKey,
         onSaveApiKey = viewModel::saveApiKey,
         onOpenIllust = onOpenIllust,
@@ -77,7 +72,7 @@ fun ReverseSearchRoute(
         percentage = { String.format(Locale.US, "%.1f%%", it) },
         image = { url, description, modifier ->
             AsyncImage(
-                model = url ?: selectedImageUri?.let(Uri::parse),
+                model = url ?: state.selected,
                 contentDescription = description,
                 contentScale = ContentScale.Crop,
                 modifier = modifier,

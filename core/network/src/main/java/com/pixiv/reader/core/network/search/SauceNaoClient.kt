@@ -9,14 +9,11 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 @Singleton
 class SauceNaoClient @Inject constructor(
@@ -27,56 +24,18 @@ class SauceNaoClient @Inject constructor(
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .retryOnConnectionFailure(false)
             .build()
     }
 
     suspend fun searchByUri(
         imageUri: Uri,
         apiKey: String? = null,
-    ): Result<SauceNaoSearchResult> = withContext(Dispatchers.IO) {
-        try {
-            val jpegBytes = compressImageForUpload(imageUri)
-                ?: throw SauceNaoApiException(STATUS_EMPTY_IMAGE, "empty_image")
-
-            val bodyBuilder = MultipartBody.Builder()
-                .setType(MultipartBody.FORM)
-                .addFormDataPart("output_type", "2")
-                .addFormDataPart("db", "999")
-                .addFormDataPart("numres", "12")
-                .addFormDataPart(
-                    "file",
-                    "image.jpg",
-                    jpegBytes.toRequestBody("image/jpeg".toMediaType()),
-                )
-            apiKey?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                bodyBuilder.addFormDataPart("api_key", it)
-            }
-
-            val request = Request.Builder()
-                .url(ENDPOINT)
-                .header("User-Agent", USER_AGENT)
-                .post(bodyBuilder.build())
-                .build()
-
-            httpClient.newCall(request).execute().use { response ->
-                val code = response.code
-                val text = response.body.string()
-                if (code == 429) {
-                    throw SauceNaoApiException(STATUS_RATE_LIMITED, text.ifBlank { "rate_limited" })
-                }
-                if (code == 403) {
-                    throw SauceNaoApiException(STATUS_INVALID_API_KEY, text.ifBlank { "invalid_api_key" })
-                }
-                if (!response.isSuccessful) {
-                    throw SauceNaoApiException(code, text.ifBlank { "HTTP $code" })
-                }
-                Result.success(SauceNaoParser.parse(text))
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+    ): SourceResults = withContext(Dispatchers.IO) {
+        val jpeg = compressImageForUpload(imageUri) ?: throw SourceSearchException(SourceSearchException.EMPTY_IMAGE)
+        currentCoroutineContext().ensureActive()
+        httpClient.searchSources(jpeg, apiKey.orEmpty(), USER_AGENT)
     }
 
     /** 按最长边 1024px 二次幂降采样并转 JPEG，兼顾搜图准确率与上传速度。 */
@@ -107,13 +66,8 @@ class SauceNaoClient @Inject constructor(
     }
 
     companion object {
-        private const val ENDPOINT = "https://saucenao.com/search.php"
         private const val USER_AGENT = "PixivReader-Android/1.0"
         private const val MAX_UPLOAD_EDGE = 1024
         private const val JPEG_QUALITY = 85
-
-        const val STATUS_RATE_LIMITED = 429
-        const val STATUS_INVALID_API_KEY = 403
-        const val STATUS_EMPTY_IMAGE = -100
     }
 }
