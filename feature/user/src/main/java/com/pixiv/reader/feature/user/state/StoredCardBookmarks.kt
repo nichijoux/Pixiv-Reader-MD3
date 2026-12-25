@@ -26,11 +26,7 @@ class StoredCardBookmarks @Inject constructor(
                         val current = if (isIllust) favorites.illustBookmarks.value else favorites.novelBookmarks.value
                         id in current
                     },
-                    lookup = {
-                        val response = if (isIllust) repository.api.getIllustBookmarkDetail(id)
-                        else repository.api.getNovelBookmarkDetail(id)
-                        checkNotNull(response.bookmark_detail).is_bookmarked
-                    },
+                    lookup = { checkNotNull(favorites.bookmarkDetail(id, isIllust)).is_bookmarked },
                     markKnownBookmarked = {
                         if (isIllust) favorites.setIllustBookmarkState(id, true)
                         else favorites.setNovelBookmarkState(id, true)

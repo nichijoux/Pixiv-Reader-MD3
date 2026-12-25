@@ -6,6 +6,7 @@ import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.interaction.BookmarkWrites
 import com.pixiv.reader.core.interaction.InteractionVersion
 import com.pixiv.api.PixivConstants
+import com.pixiv.api.model.BookmarkDetail
 import com.pixiv.api.network.AppApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,6 +65,11 @@ class FavoriteActions private constructor(
     fun watchUndo(seriesId: Long, novel: Boolean) = (if (novel) novels else manga).undoRemoval(seriesId)
 
     fun resetWatchUndo(novel: Boolean) = (if (novel) novels else manga).undo.clear()
+
+    suspend fun bookmarkDetail(id: Long, illust: Boolean): BookmarkDetail? {
+        val response = if (illust) api.getIllustBookmarkDetail(id) else api.getNovelBookmarkDetail(id)
+        return response.bookmark_detail
+    }
 
     fun setIllustBookmarkState(illustId: Long, isBookmarked: Boolean) {
         _illustBookmarks.update { it + (illustId to isBookmarked) }

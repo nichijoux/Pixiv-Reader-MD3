@@ -574,9 +574,8 @@ class DiscoverViewModel @Inject constructor(
             try {
                 val result = batch.run(bookmarked = { id ->
                     overrides.value[id] ?: initial[id] ?: run {
-                        val response = if (illust) pixivRepository.api.getIllustBookmarkDetail(id)
-                        else pixivRepository.api.getNovelBookmarkDetail(id)
-                        overrides.value[id] ?: requireNotNull(response.bookmark_detail).is_bookmarked
+                        val detail = favoriteActions.bookmarkDetail(id, illust)
+                        overrides.value[id] ?: requireNotNull(detail).is_bookmarked
                     }
                 }) { id, value ->
                     val target = requireNotNull(value)

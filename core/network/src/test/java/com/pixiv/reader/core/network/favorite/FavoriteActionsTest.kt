@@ -265,6 +265,26 @@ class FavoriteActionsTest {
         assertEquals(listOf(1L, 2L), calls)
     }
 
+    @Test fun batchLookupDistinguishesTypesAndNeverAppliesAnUnconfirmedResponse() = runTest {
+        val calls = mutableListOf<String>()
+        val actions = FavoriteActions(object : AppApi by unsupportedApi() {
+            override suspend fun getIllustBookmarkDetail(illustId: Long): ListBookmarkTag {
+                calls += "illust:$illustId"
+                return ListBookmarkTag(BookmarkDetail(true, "private"))
+            }
+
+            override suspend fun getNovelBookmarkDetail(novelId: Long): ListBookmarkTag {
+                calls += "novel:$novelId"
+                return ListBookmarkTag()
+            }
+        })
+        assertEquals(BookmarkDetail(true, "private"), actions.bookmarkDetail(42, illust = true))
+        assertEquals(null, actions.bookmarkDetail(42, illust = false))
+        assertEquals(listOf("illust:42", "novel:42"), calls)
+        assertTrue(actions.illustBookmarks.value.isEmpty())
+        assertTrue(actions.novelBookmarks.value.isEmpty())
+    }
+
     @Test fun repeatedIllustrationWriteSharesOneRequestAndResult() = runTest {
         val gate = CompletableDeferred<Unit>()
         val requests = mutableListOf<Triple<Long, String, List<String>>>()
