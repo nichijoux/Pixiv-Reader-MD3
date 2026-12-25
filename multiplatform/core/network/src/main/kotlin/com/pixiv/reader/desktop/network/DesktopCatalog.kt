@@ -6,6 +6,8 @@ import com.pixiv.api.model.Novel
 import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.network.feed.mangaSeriesPage
+import com.pixiv.reader.core.network.feed.novelSeriesPage
 import com.pixiv.reader.core.common.model.UserList
 import com.pixiv.reader.core.common.model.UserListRequest
 import com.pixiv.reader.core.common.model.previewIllusts
@@ -83,7 +85,7 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
         val cache = if (novels) active.novelSeries else active.mangaSeries
         SeriesDetailLoader(cache).backfillInfos(target, ids, concurrency = 4) { id ->
             active.request {
-                if (novels) active.api.getNovelSeries(id).toDetailInfo() else active.api.getIllustSeries(id).toDetailInfo()
+                if (novels) active.api.novelSeriesPage(id).toDetailInfo() else active.api.mangaSeriesPage(id).toDetailInfo()
             }
         }
     }
@@ -128,7 +130,7 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
             }
             Feed.USER_NOVELS -> api.userBooks(userList(UserList.NOVELS), next).books()
             Feed.RELATED -> api.relatedArtwork(q.id, next).images()
-            Feed.SERIES -> (next?.let { api.getNextNovelSeriesDetail(it) } ?: api.getNovelSeries(q.id)).let {
+            Feed.SERIES -> api.novelSeriesPage(q.id, next).let {
                 if (next == null) novelSeries.put(q.id, it.toDetailInfo())
                 val info = it.novel_series_detail
                 it.books().copy(watched = info?.watchlist_added, series = info?.let { detail ->
@@ -138,7 +140,7 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
                         concluded = detail.is_concluded, bookmarked = detail.watchlist_added == true)
                 })
             }
-            Feed.MANGA_SERIES -> (next?.let { api.getNextIllustSeries(it) } ?: api.getIllustSeries(q.id)).let {
+            Feed.MANGA_SERIES -> api.mangaSeriesPage(q.id, next).let {
                 val info = it.illust_series_detail
                 if (next == null) mangaSeries.put(q.id, it.toDetailInfo())
                 it.images().copy(watched = info?.watchlist_added, series = info?.let { detail ->

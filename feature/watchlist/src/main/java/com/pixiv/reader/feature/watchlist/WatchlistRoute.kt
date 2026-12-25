@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.format.formatCountForNovel
+import com.pixiv.reader.core.common.model.visibleWatches
 import com.pixiv.reader.core.ui.component.card.toSeriesCardData
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
@@ -33,7 +34,7 @@ fun WatchlistRoute(
     val novelInfos by viewModel.novelInfos.collectAsStateWithLifecycle()
     val page = viewModel.stateFor(type).collectAsPagedUiState()
     val overrides by viewModel.watchStates(type).collectAsStateWithLifecycle()
-    val pagedState = page.copy(items = page.items.filter { overrides[it.id]?.isOn != false })
+    val pagedState = page.copy(items = page.items.visibleWatches(overrides) { it.id })
     val mangaOnly = initialType == WatchlistSegment.MANGA
     val notificationHostState = rememberNotificationHostState()
 
@@ -41,9 +42,10 @@ fun WatchlistRoute(
 
     // 列表就绪后补齐：小说段取系列详情，漫画段取首话封面（数据驻留 VM，列表项本身不带）
     LaunchedEffect(pagedState.items, type) {
+        val visible = pagedState.items.filterNot { it.isMasked }
         when (type) {
-            WatchlistViewModel.TYPE_MANGA -> viewModel.loadMangaCovers(pagedState.items)
-            else -> viewModel.loadNovelInfos(pagedState.items)
+            WatchlistViewModel.TYPE_MANGA -> viewModel.loadMangaCovers(visible)
+            else -> viewModel.loadNovelInfos(visible)
         }
     }
 
@@ -60,13 +62,20 @@ fun WatchlistRoute(
             state = pagedState,
             key = { it.id },
             data = { series ->
-                val card = series.toSeriesCardData(novelInfos[series.id], stringResource(R.string.watchlist_masked_series))
-                if (manga) card.copy(coverUrl = mangaCovers[series.id]) else card
+                series.toSeriesCardData(
+                    info = if (manga) null else novelInfos[series.id],
+                    maskedTitle = stringResource(R.string.watchlist_masked_series),
+                    mangaCover = if (manga) mangaCovers[series.id] else null,
+                )
             },
             formatCharacters = { formatCountForNovel(it) },
             onRetry = { viewModel.retry(type) },
             onLoadMore = { viewModel.loadMore(type) },
-            onOpen = { if (manga) it.latest_content_id?.let(onOpenIllust) else onOpenSeries(it.id) },
+            onOpen = {
+                if (!it.isMasked) {
+                    if (manga) it.latest_content_id?.takeIf { id -> id > 0L }?.let(onOpenIllust) else onOpenSeries(it.id)
+                }
+            },
             onRemove = viewModel::removeWatchlist,
         )
     }

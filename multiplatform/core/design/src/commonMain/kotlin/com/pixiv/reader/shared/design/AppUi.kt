@@ -343,7 +343,7 @@ class AppUi(
         }
     }
 
-    fun watchUndo(id: Long, novel: Boolean) = watchlist(novel).undo.issue(id)
+    fun watchUndo(id: Long, novel: Boolean) = watchlist(novel).undoRemoval(id)
 
     fun resetWatchUndo(novel: Boolean) = watchlist(novel).undo.clear()
 }

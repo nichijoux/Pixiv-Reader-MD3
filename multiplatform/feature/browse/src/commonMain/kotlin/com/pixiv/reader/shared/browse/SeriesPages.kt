@@ -3,6 +3,7 @@ package com.pixiv.reader.shared.browse
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.common.model.visibleWatches
 import com.pixiv.reader.core.ui.component.card.SeriesCardData
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
@@ -28,6 +29,7 @@ internal fun enrichedSeries(items: List<Work>, novels: Boolean): List<Work> {
     }
     return remember(items, info) {
         items.map { series ->
+            if (series.kind != Kind.SERIES || series.novelSeries != novels) return@map series
             val details = info[series.id] ?: return@map series
             series.copy(
                 cover = details.coverUrl ?: series.cover,
@@ -57,7 +59,7 @@ internal fun WatchlistContent(state: BrowseState, query: Query, inNovelTab: Bool
     val removed = stringResource(Res.string.core_msg_watching_removed)
     val undo = stringResource(Res.string.action_undo)
     val overrides by app.watchStates(!manga).collectAsState()
-    val items = enrichedSeries(page.state.items, !manga).filter { overrides[it.id]?.isOn != false }
+    val items = enrichedSeries(page.state.items.visibleWatches(overrides) { it.id }, !manga)
     LaunchedEffect(query, state.results(query).refresh) { app.resetWatchUndo(!manga) }
     val content = page.state.copy(items = items)
     val card: @Composable (Work) -> SeriesCardData = { series ->

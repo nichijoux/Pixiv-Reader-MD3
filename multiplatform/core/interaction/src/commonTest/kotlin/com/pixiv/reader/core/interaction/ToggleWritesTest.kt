@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.interaction
 
 import com.pixiv.reader.core.common.ToggleUiState
+import com.pixiv.reader.core.common.model.visibleWatches
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -21,6 +22,29 @@ class ToggleWritesTest {
         gate.complete(Unit)
         assertTrue(job.await().isFailure)
         assertEquals(ToggleUiState.ON, changes.states.value[7])
+    }
+
+    @Test fun watchRowsRespectTypeAndOrderAndRejectUndoAfterAnotherEditOrRefresh() = runTest {
+        val books = ToggleWrites<Long>({ InteractionVersion(4, 1) })
+        val comics = ToggleWrites<Long>({ InteractionVersion(4, 1) })
+        val rows = listOf(11L, 12L, 13L)
+        suspend fun remove() = comics.change(12, false) {}.getOrThrow()
+        remove()
+        val first = comics.undoRemoval(12)
+        assertEquals(rows, rows.visibleWatches(books.states.value) { it })
+        assertEquals(listOf(11L, 13L), rows.visibleWatches(comics.states.value) { it })
+        assertTrue(first())
+        assertFalse(first())
+        comics.change(12, true) {}.getOrThrow()
+        assertEquals(rows, rows.visibleWatches(comics.states.value) { it })
+        remove()
+        val stale = comics.undoRemoval(12)
+        comics.initial(12, enabled = true, refresh = true)
+        assertFalse(stale())
+        remove()
+        val refreshed = comics.undoRemoval(12)
+        comics.undo.clear()
+        assertFalse(refreshed())
     }
 
     @Test fun undoIsSingleUseAndBoundToActionRefreshAndSession() = runTest {

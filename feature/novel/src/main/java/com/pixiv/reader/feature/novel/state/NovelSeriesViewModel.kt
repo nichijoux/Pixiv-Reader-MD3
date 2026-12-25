@@ -130,7 +130,7 @@ class NovelSeriesViewModel @Inject constructor(
                     }
                     resp
                 },
-                fetchNext = series::nextNovelPage,
+                fetchNext = { cursor -> series.novel(request.seriesId, cursor) },
             )
         }
     }

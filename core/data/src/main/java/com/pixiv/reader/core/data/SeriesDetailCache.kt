@@ -3,6 +3,8 @@ package com.pixiv.reader.core.data
 import com.pixiv.api.model.IllustSeriesResp
 import com.pixiv.api.model.NovelSeriesResp
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.common.model.cardCoverUrl
+import com.pixiv.reader.core.common.model.squareCover
 import java.util.LinkedHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -13,8 +15,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.job
 
 val NovelSeriesResp.firstNovelCover: String?
-    get() = novel_series_first_novel?.image_urls?.medium
-        ?: novel_series_first_novel?.image_urls?.square_medium
+    get() {
+        val first = novel_series_first_novel ?: novels?.firstOrNull()
+        if (first?.visible == false || first?.is_muted == true) return null
+        val urls = first?.image_urls
+        return urls?.medium?.takeIf(String::isNotBlank) ?: urls?.squareCover()
+    }
 
 internal fun NovelSeriesResp.toDetailInfo(): SeriesDetailInfo = SeriesDetailInfo(
     coverUrl = firstNovelCover,
@@ -25,8 +31,8 @@ internal fun NovelSeriesResp.toDetailInfo(): SeriesDetailInfo = SeriesDetailInfo
 )
 
 internal fun IllustSeriesResp.toDetailInfo(): SeriesDetailInfo = SeriesDetailInfo(
-    coverUrl = illust_series_first_illust?.image_urls?.medium
-        ?: illust_series_first_illust?.image_urls?.square_medium,
+    coverUrl = (illust_series_first_illust ?: illusts?.firstOrNull())
+        ?.takeIf { it.visible != false && it.is_muted != true }?.cardCoverUrl(),
     caption = illust_series_detail?.caption,
     isConcluded = illust_series_detail?.is_concluded,
     updatedAt = illust_series_latest_illust?.create_date,

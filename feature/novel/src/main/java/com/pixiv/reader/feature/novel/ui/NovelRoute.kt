@@ -23,6 +23,7 @@ import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.detail.state.NovelViewModel
 import com.pixiv.reader.core.ranking.ui.RankingBanner
+import com.pixiv.reader.core.common.model.visibleWatches
 import com.pixiv.reader.core.ui.component.card.toSeriesCardData
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
@@ -256,7 +257,7 @@ private fun NovelWatchlistTab(
     val page = viewModel.watchlist.collectAsPagedUiState(current)
     val overrides by viewModel.watchStates.collectAsStateWithLifecycle()
     NovelWatchlistFeed(
-        page = page.copy(items = page.items.filter { overrides[it.id]?.isOn != false }),
+        page = page.copy(items = page.items.visibleWatches(overrides) { it.id }),
         key = { it.id },
         data = { it.toSeriesCardData(infos[it.id], stringResource(R.string.novel_watchlist_masked)) },
         formatCharacters = { formatCountForNovel(it) },
@@ -264,7 +265,7 @@ private fun NovelWatchlistTab(
         onRefresh = viewModel::pullRefreshWatchlist,
         onRetry = viewModel::refreshWatchlist,
         onLoadMore = viewModel::loadMoreWatchlist,
-        onOpen = { onOpenSeries(it.id) },
+        onOpen = { if (!it.isMasked) onOpenSeries(it.id) },
         onOpenAuthor = { it.user?.id?.let(onOpenUser) },
         scrollToTopKey = scrollToTopKey,
     )

@@ -54,6 +54,11 @@ class ToggleWrites<K : Any>(
         mutable.value = emptyMap()
     }
 
+    fun undoRemoval(key: K): () -> Boolean {
+        val consume = undo.issue(key)
+        return { consume() && states.value[key] == ToggleUiState.OFF }
+    }
+
     fun initial(key: K, enabled: Boolean, refresh: Boolean = false): ToggleUiState {
         val value = ToggleUiState.from(enabled)
         mutable.update { rows ->

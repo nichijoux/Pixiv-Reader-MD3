@@ -61,7 +61,7 @@ class FavoriteActions private constructor(
     val mangaWatchlist = manga.states
     val novelWatchlist = novels.states
 
-    fun watchUndo(seriesId: Long, novel: Boolean) = (if (novel) novels else manga).undo.issue(seriesId)
+    fun watchUndo(seriesId: Long, novel: Boolean) = (if (novel) novels else manga).undoRemoval(seriesId)
 
     fun resetWatchUndo(novel: Boolean) = (if (novel) novels else manga).undo.clear()
 

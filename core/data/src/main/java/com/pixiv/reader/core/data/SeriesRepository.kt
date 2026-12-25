@@ -3,6 +3,8 @@ package com.pixiv.reader.core.data
 import com.pixiv.api.model.Novel
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.network.feed.mangaSeriesPage
+import com.pixiv.reader.core.network.feed.novelSeriesPage
 import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
 import com.pixiv.reader.core.network.session.PixivRepository
 import javax.inject.Inject
@@ -51,16 +53,17 @@ class SeriesRepository internal constructor(
         return result
     }
 
-    suspend fun novel(id: Long) = currentCaches().run {
-        request { it.getNovelSeries(id) }.also { novelCache.put(id, it.toDetailInfo()) }
+    suspend fun novel(id: Long, cursor: String? = null) = currentCaches().run {
+        request { it.novelSeriesPage(id, cursor) }.also {
+            if (cursor == null) novelCache.put(id, it.toDetailInfo())
+        }
     }
 
-    suspend fun manga(id: Long) = currentCaches().run {
-        request { it.getIllustSeries(id) }.also { mangaCache.put(id, it.toDetailInfo()) }
+    suspend fun manga(id: Long, cursor: String? = null) = currentCaches().run {
+        request { it.mangaSeriesPage(id, cursor) }.also {
+            if (cursor == null) mangaCache.put(id, it.toDetailInfo())
+        }
     }
-
-    suspend fun nextNovelPage(url: String) = api().getNextNovelSeriesDetail(url)
-    suspend fun nextMangaPage(url: String) = api().getNextIllustSeries(url)
 
     suspend fun allChapters(id: Long) = chapters(id)
 
@@ -71,14 +74,14 @@ class SeriesRepository internal constructor(
         forceRefresh: Boolean = false,
     ) = currentCaches().run {
         novels.backfillInfos(target, ids, concurrency, forceRefresh) { id ->
-            request { it.getNovelSeries(id) }.toDetailInfo()
+            request { it.novelSeriesPage(id) }.toDetailInfo()
         }
     }
 
     suspend fun loadMangaCovers(ids: List<Long>, target: MutableStateFlow<Map<Long, String>>) =
         currentCaches().run {
             manga.backfillInto(target, ids, select = { it.coverUrl?.takeIf(String::isNotBlank) }) { id ->
-                request { it.getIllustSeries(id) }.toDetailInfo()
+                request { it.mangaSeriesPage(id) }.toDetailInfo()
             }
         }
 }

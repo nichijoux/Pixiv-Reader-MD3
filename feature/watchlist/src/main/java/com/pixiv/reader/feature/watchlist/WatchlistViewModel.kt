@@ -48,8 +48,6 @@ class WatchlistViewModel @Inject constructor(
     fun watchStates(type: String) =
         if (type == TYPE_MANGA) favoriteActions.mangaWatchlist else favoriteActions.novelWatchlist
 
-    private val loadedTypes = mutableSetOf<String>()
-
     /** 沿用路由字符串值，与 pages/loadedTypes 键一致。 */
     private val _type = MutableStateFlow(initialSegment.routeValue)
     val type: StateFlow<String> = _type.asStateFlow()
@@ -84,6 +82,7 @@ class WatchlistViewModel @Inject constructor(
     }
 
     fun removeWatchlist(series: WatchlistSeries) {
+        if (series.isMasked || series.id <= 0L) return
         val type = _type.value
         val states = watchStates(type)
         if (states.value[series.id]?.isOn == false || states.value[series.id]?.inFlight == true) return
@@ -100,7 +99,7 @@ class WatchlistViewModel @Inject constructor(
                             actionRes = CoreR.string.core_action_undo,
                             onAction = {
                                 viewModelScope.launch {
-                                    if (current() && states.value[series.id]?.isOn == false) {
+                                    if (current()) {
                                         toggle(series.id, true).onFailure { reportFailure(it) }
                                     }
                                 }
@@ -116,8 +115,7 @@ class WatchlistViewModel @Inject constructor(
     }
 
     private fun ensureLoaded(type: String, force: Boolean = false) {
-        if (!force && type in loadedTypes) return
-        loadedTypes += type
+        if (!force && !stateFor(type).needsInitialLoad()) return
         if (force) favoriteActions.resetWatchUndo(type != TYPE_MANGA)
         viewModelScope.launch {
             stateFor(type).reloadWatchlist(
@@ -125,7 +123,7 @@ class WatchlistViewModel @Inject constructor(
                     if (type == TYPE_MANGA) feeds.mangaWatchlist()
                     else feeds.novelWatchlist()
                 },
-                fetchNext = feeds::nextWatchlist,
+                fetchNext = { cursor -> feeds.nextWatchlist(type != TYPE_MANGA, cursor) },
             )
         }
     }

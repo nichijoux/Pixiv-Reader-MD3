@@ -36,6 +36,30 @@ class ChannelApiTest {
                 .body(replies.removeFirst().toResponseBody("application/json".toMediaType())).build()
         }.build()).build().create(AppApi::class.java)
 
+    @Test fun seriesPagesPreserveApiOrderAndNeverCrossKindsOrSeries() = runBlocking {
+        val novelCursor = "https://app-api.pixiv.net/v2/novel/series?series_id=7&last_order=2"
+        val comicCursor = "https://app-api.pixiv.net/v1/illust/series?illust_series_id=7&last_order=2"
+        replies += """{"novel_series_detail":{"id":7,"content_count":3},
+            "novels":[{"id":9},{"id":2},{"id":9}],"next_url":"$novelCursor"}"""
+        replies += """{"illust_series_detail":{"id":7,"series_work_count":3},
+            "illusts":[{"id":2},{"id":9},{"id":2}],"next_url":"$comicCursor"}"""
+        val books = api.novelSeriesPage(7)
+        val comics = api.mangaSeriesPage(7)
+        assertEquals(listOf(9L, 2L), books.items.map { it.id })
+        assertEquals(listOf(2L, 9L), comics.items.map { it.id })
+        assertTrue(runCatching { api.novelSeriesPage(7, comics.next_url) }.isFailure)
+        assertTrue(runCatching { api.mangaSeriesPage(7, books.next_url) }.isFailure)
+        assertTrue(runCatching { api.mangaSeriesPage(8, comics.next_url) }.isFailure)
+        assertTrue(runCatching { api.watchPage(true, "https://app-api.pixiv.net/v1/watchlist/manga") }.isFailure)
+        assertEquals(2, requests.size)
+        replies += """{"novels":[{"id":3,"series":{"id":8}}]}"""
+        replies += """{"illust_series_detail":{"id":8}}"""
+        assertTrue(runCatching { api.novelSeriesPage(7, books.next_url) }.isFailure)
+        assertTrue(runCatching { api.mangaSeriesPage(7, comics.next_url) }.isFailure)
+        assertEquals(novelCursor, requests[2].toString())
+        assertEquals(comicCursor, requests[3].toString())
+    }
+
     @Test fun detailAndRelatedResultsBelongToTheRequestedKindAndWork() = runBlocking {
         replies += """{"illust":{"id":1,"title":"image"}}"""
         replies += """{"novel":{"id":1,"title":"book"}}"""

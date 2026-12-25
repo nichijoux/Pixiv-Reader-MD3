@@ -2,6 +2,8 @@ package com.pixiv.reader.feature.watchlist
 
 import com.pixiv.api.model.WatchlistResponse
 import com.pixiv.api.model.WatchlistSeries
+import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.ui.component.card.toSeriesCardData
 import com.pixiv.reader.core.ui.state.PagedState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -15,6 +17,21 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WatchlistPagingTest {
+    @Test fun maskedRowNeverReusesTheCachedMetadataOfAnEqualId() {
+        val row = WatchlistSeries(11, title = "", mask_text = "hidden")
+        val info = SeriesDetailInfo("private", "private", true, 5000)
+        val hidden = row.toSeriesCardData(info, "restricted", "manga")
+        assertEquals("restricted", hidden.title)
+        assertEquals(null, hidden.coverUrl)
+        assertEquals(null, hidden.caption)
+        assertEquals(0, hidden.totalChars)
+        val available = row.copy(title = "open", mask_text = null)
+        val manga = available.toSeriesCardData(null, "restricted", "manga")
+        assertEquals("manga", manga.coverUrl)
+        assertEquals(null, manga.caption)
+        assertEquals("private", available.toSeriesCardData(info, "restricted").caption)
+    }
+
     @Test
     fun `连续取消追更的刷新不会被在途首屏吞掉且旧结果不能恢复已删除项`() = runTest {
         val state = PagedState<WatchlistSeries> { it.id }

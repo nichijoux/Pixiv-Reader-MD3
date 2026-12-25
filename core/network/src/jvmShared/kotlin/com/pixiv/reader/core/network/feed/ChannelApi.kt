@@ -74,10 +74,14 @@ suspend fun AppApi.novelPage(
 }
 
 suspend fun AppApi.watchPage(novels: Boolean, cursor: String? = null) = when {
-    cursor != null -> getNextWatchlist(cursor)
+    cursor != null -> {
+        val path = if (novels) "/v1/watchlist/novel" else "/v1/watchlist/manga"
+        require(pageAddress(cursor).encodedPath == path)
+        getNextWatchlist(cursor)
+    }
     novels -> getWatchlistNovel()
     else -> getWatchlistManga()
-}
+}.projectItems { it.takeIf { row -> row.id > 0 || row.isMasked } }
 
 // 热词只展示名称，旧快照与在线响应都不能借标签携带未过滤的插画。
 fun List<TrendingTag?>.homeTags(): List<TrendingTag> = asSequence().mapNotNull { item ->

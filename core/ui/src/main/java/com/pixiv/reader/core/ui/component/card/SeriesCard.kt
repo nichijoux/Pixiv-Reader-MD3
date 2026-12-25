@@ -10,10 +10,13 @@ import com.pixiv.reader.core.common.model.SeriesDetailInfo
 fun WatchlistSeries.toSeriesCardData(
     info: SeriesDetailInfo?,
     maskedTitle: String,
-): SeriesCardData = SeriesCardData(
-    title = if (isMasked) maskedTitle else title,
+    mangaCover: String? = null,
+): SeriesCardData = if (isMasked) {
+    SeriesCardData(title = maskedTitle)
+} else SeriesCardData(
+    title = title.orEmpty(),
     caption = info?.caption,
-    coverUrl = info?.coverUrl,
+    coverUrl = mangaCover ?: info?.coverUrl,
     partsCount = published_content_count,
     totalChars = info?.totalChars ?: 0,
     isConcluded = info?.isConcluded,

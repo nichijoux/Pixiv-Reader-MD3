@@ -180,16 +180,17 @@ class NovelFeedViewModel @Inject constructor(
     fun refreshWatchlist() {
         viewModelScope.launch {
             if (!watchlist.needsInitialLoad()) return@launch
-            watchlist.loadInitial(feeds::novelWatchlist, feeds::nextWatchlist)
+            watchlist.loadInitial(feeds::novelWatchlist) { feeds.nextWatchlist(true, it) }
             loadWatchlistInfos()
         }
     }
 
     fun pullRefreshWatchlist() = runRefreshing(_isWatchlistRefreshing) {
         if (!watchlist.needsInitialLoad(refresh = true)) return@runRefreshing
+        favoriteActions.resetWatchUndo(novel = true)
         watchlist.refreshPreserving(
             fetch = feeds::novelWatchlist,
-            fetchNext = feeds::nextWatchlist,
+            fetchNext = { feeds.nextWatchlist(true, it) },
         ).onSuccess {
             loadWatchlistInfos(forceRefresh = true)
         }.onFailure {
@@ -206,7 +207,7 @@ class NovelFeedViewModel @Inject constructor(
 
     private fun loadWatchlistInfos(forceRefresh: Boolean = false) {
         // 主列表已可用，刷新指示无需等所有系列详情逐批返回。
-        val ids = watchlist.items.value.map { it.id }
+        val ids = watchlist.items.value.filterNot { it.isMasked }.map { it.id }
         viewModelScope.launch { series.loadNovelInfos(ids, _watchlistInfos, forceRefresh = forceRefresh) }
     }
 

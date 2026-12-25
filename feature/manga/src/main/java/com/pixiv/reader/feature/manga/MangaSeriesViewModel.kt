@@ -56,7 +56,7 @@ class MangaSeriesViewModel @Inject constructor(
                             ?: ToggleUiState.from(resp.illust_series_detail?.watchlist_added == true)
                     }
                 },
-                fetchNext = series::nextMangaPage,
+                fetchNext = { cursor -> series.manga(seriesId, cursor) },
             )
         }
     }

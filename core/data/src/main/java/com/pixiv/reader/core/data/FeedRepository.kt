@@ -88,5 +88,5 @@ class FeedRepository internal constructor(
 
     suspend fun novelWatchlist() = api().watchPage(novels = true)
     suspend fun mangaWatchlist() = api().watchPage(novels = false)
-    suspend fun nextWatchlist(url: String) = api().getNextWatchlist(url)
+    suspend fun nextWatchlist(novels: Boolean, url: String) = api().watchPage(novels, url)
 }
