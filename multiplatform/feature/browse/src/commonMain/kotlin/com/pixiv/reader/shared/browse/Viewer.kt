@@ -27,6 +27,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.ViewerOrientation
+import com.pixiv.reader.core.common.config.detailImage
 import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.ui.component.image.UgoiraFrameContent
@@ -53,8 +54,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 internal data class ViewerPage(val work: Work, val page: Int, val size: Int) {
-    fun image(original: Boolean) = work.originals.getOrNull(page)?.takeIf { original }
-        ?: work.pages.getOrNull(page) ?: work.originals.getOrNull(page) ?: work.cover
+    fun image(original: Boolean) = detailImage(work.pages.getOrNull(page), work.originals.getOrNull(page), original)
+        ?: work.cover?.takeIf { page == 0 && it.isNotBlank() }
 }
 
 private fun viewerPages(selected: Work, listing: BrowseState?, prefs: Preferences): List<ViewerPage> {

@@ -372,14 +372,20 @@ class DesktopQueue(
             }
             saved(file, filename, 0, 1f)
         } else if (format == "original") {
-            val item = if (work.originals.size >= work.pageCount) work else catalog.detail(work)
-            val urls = item.originals.ifEmpty { item.pages }
-            require(item.id == key.id && item.isImage)
             val pageIndex = key.scope.takeIf(String::isNotEmpty)?.toInt()
+            val ready = if (pageIndex == null) {
+                work.originals.size >= work.pageCount && work.originals.all(String::isNotBlank)
+            } else {
+                !work.originals.getOrNull(pageIndex).isNullOrBlank()
+            }
+            val item = if (ready) work else catalog.detail(work)
+            require(item.id == key.id && item.isImage)
+            val urls = item.originals
             val indexes = downloadPages(urls.size, maxOf(work.pageCount, item.pageCount), pageIndex)
             val count = indexes.last - indexes.first + 1
             for ((i, page) in indexes.withIndex()) {
                 if (row.hasFile(i, staging)) continue
+                require(urls[page].isNotBlank())
                 val filename = renderIllustFileName(prefs.fileTemplate.ifBlank { IllustFileNameTemplate.DEFAULT },
                     item.title, item.creator.name, item.creator.id, item.id, page, urls.size, item.date,
                     item.favorites, inferImageExtension(urls[page]))

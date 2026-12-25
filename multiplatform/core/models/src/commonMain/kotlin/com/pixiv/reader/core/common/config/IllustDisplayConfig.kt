@@ -26,6 +26,12 @@ data class IllustDisplayConfig(
 fun coverAspectRatio(width: Int, height: Int): Float? =
     if (width > 0 && height > 0) width.toFloat() / height else null
 
+fun detailImage(preview: String?, original: String?, preferOriginal: Boolean): String? {
+    val display = preview?.takeIf(String::isNotBlank)
+    val full = original?.takeIf(String::isNotBlank)
+    return if (preferOriginal) full ?: display else display ?: full
+}
+
 fun ThumbImageQuality.chooseCover(medium: String?, large: String?): String? {
     val primary = if (this == ThumbImageQuality.LARGE) large else medium
     val fallback = if (this == ThumbImageQuality.LARGE) medium else large

@@ -184,7 +184,7 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
                         val image = Modifier.fillMaxWidth().heightIn(max = 540.dp).clip(AppShapes.large)
                             .clickable { app.navigate(Destination.Viewer(work)) }
                         Box(Modifier.fillMaxWidth(), Alignment.Center) {
-                            PixivImage(work.pages.firstOrNull() ?: work.cover, image,
+                            PixivImage(work.pages.firstOrNull()?.takeIf(String::isNotBlank) ?: work.cover, image,
                                 work.title, ContentScale.Fit, showProgress = true)
                         }
                     }

@@ -125,7 +125,7 @@ class IllustWorkExecutor @Inject constructor(
         exportConfig: IllustDownloadConfig,
     ) {
         val activeBatchId = batch?.id
-        val url = page.originalUrl ?: page.displayUrl
+        val url = page.originalUrl?.takeIf(String::isNotBlank)
             ?: error(context.getString(CoreR.string.core_illust_page_no_image))
         val dir = File(context.filesDir, "Downloads/pixiv_${illust.id}").apply { mkdirs() }
         val base = if (single) 0 else (index * 100) / total

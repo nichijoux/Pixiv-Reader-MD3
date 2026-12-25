@@ -60,7 +60,7 @@ internal fun SeamlessWebtoonViewer(
             key = { index, _ -> index },
         ) { index, page ->
             val ratio = resolvePageAspectRatio(page.width, page.height, fallbackRatio)
-            val model = if (isOriginal) page.originalUrl ?: page.displayUrl else page.displayUrl
+            val model = page.image(isOriginal)
             SeamlessPageItem(
                 index = index,
                 model = model,

@@ -5,6 +5,7 @@ import com.pixiv.reader.core.common.config.AutoWallpaperInterval
 import com.pixiv.reader.core.common.config.AutoWallpaperSource
 import com.pixiv.reader.core.common.config.AutoWallpaperTarget
 import com.pixiv.reader.core.common.config.WidgetSource
+import com.pixiv.reader.core.common.config.detailImage
 import com.pixiv.reader.core.common.model.WallpaperEntry
 import com.pixiv.reader.core.common.model.chooseWallpaper
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
@@ -57,7 +58,7 @@ class WallpaperRotation internal constructor(
         val current = app.library.preferences.value
         val entries = works.mapNotNull { work ->
             if (!work.isImage || !work.allowedBy(current)) return@mapNotNull null
-            val url = work.originals.firstOrNull() ?: work.pages.firstOrNull() ?: work.cover ?: return@mapNotNull null
+            val url = detailImage(work.pages.firstOrNull(), work.originals.firstOrNull(), true) ?: work.cover ?: return@mapNotNull null
             WallpaperEntry(work.id, url, work.width, work.height, work.creator.id, work.adult, work.kind == Kind.UGOIRA, work.ai)
         }
         val next = checkNotNull(chooseWallpaper(entries, app.actions.portraitDisplay(), current.hideAi,

@@ -305,7 +305,7 @@ class ViewerViewModel @Inject constructor(
      * 下载当前页图并交给系统设置壁纸。
      */
     fun wallpaper(page: IllustPageInfo) {
-        val url = page.originalUrl ?: page.displayUrl
+        val url = page.image(preferOriginal = true)
         if (url.isNullOrBlank()) {
             trySendMessage(UiMessage(R.string.viewer_msg_wallpaper_failed_generic))
             return
@@ -434,7 +434,7 @@ internal fun List<IllustPageInfo>.resolveViewerPages(previousPages: List<IllustP
     if (none { !it.displayUrl.isNullOrBlank() || !it.originalUrl.isNullOrBlank() }) return emptyList()
     return mapIndexed { index, page ->
         val original = page.originalUrl?.takeIf(String::isNotBlank)
-        val display = page.displayUrl?.takeIf(String::isNotBlank) ?: original
+        val display = page.image(preferOriginal = false)
         val previous = previousPages.getOrNull(index)
         when {
             previous != null && previous.originalUrl == original && previous.displayUrl == display -> previous

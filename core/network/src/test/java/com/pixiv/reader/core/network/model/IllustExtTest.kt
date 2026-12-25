@@ -10,6 +10,19 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class IllustExtTest {
+    @Test fun emptyCandidatesKeepPageNumbersAndCannotTurnPreviewsIntoOriginals() {
+        val art = Illust(15, page_count = 3, width = 1600, height = 900,
+            meta_pages = DownloadSamples.mixedPages.map { (large, medium, original) ->
+                MetaPage(image_urls = if (large == null) null else
+                    ImageUrls(large = large, medium = medium, original = original))
+            })
+        val pages = art.toPages()
+        assertEquals(DownloadSamples.expectedDisplay, pages.map { it.displayUrl.orEmpty() })
+        assertEquals(DownloadSamples.expectedOriginal, pages.map { it.originalUrl.orEmpty() })
+        assertEquals(listOf(1600, 0, 0), pages.map { it.width })
+        assertEquals(listOf(900, 0, 0), pages.map { it.height })
+    }
+
     @Test fun sharedPreviewAndOriginalKeepTheirPageAndSize() {
         val page = Illust(9, page_count = 1, width = 300, height = 480,
             image_urls = ImageUrls(large = DownloadSamples.preview),

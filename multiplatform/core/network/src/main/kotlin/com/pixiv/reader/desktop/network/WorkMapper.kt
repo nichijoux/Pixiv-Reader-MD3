@@ -8,6 +8,8 @@ import com.pixiv.api.model.ImageUrls
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.model.toCardData
+import com.pixiv.reader.core.network.model.originalUrls
+import com.pixiv.reader.core.network.model.toPages
 import com.pixiv.reader.shared.Creator
 import com.pixiv.reader.shared.Kind
 import com.pixiv.reader.shared.Work
@@ -36,15 +38,12 @@ internal fun Illust.work(): Work {
         else -> Kind.ILLUST
     }
     val card = cardFields()
-    val multi = meta_pages.orEmpty().filterNotNull().mapNotNull { it.image_urls }
-    val preview = multi.mapNotNull { it.preview() }.ifEmpty { listOfNotNull(image_urls?.preview()) }
-    val files = multi.mapNotNull { it.original ?: it.preview() }.ifEmpty {
-        listOfNotNull(meta_single_page?.original_image_url ?: image_urls?.original ?: image_urls?.preview())
-    }
+    val pages = toPages()
+    val preview = if (pages.none { it.displayUrl != null }) emptyList() else pages.map { it.displayUrl.orEmpty() }
     return Work(
         id, kind, card.title, user.creator(), card.cover,
         width, height, caption.plainText(), card.tags,
-        create_date.orEmpty(), preview, files, card.pageCount,
+        create_date.orEmpty(), preview, pages.originalUrls(), card.pageCount,
         favorites = card.bookmarks, views = total_view ?: 0, bookmarked = is_bookmarked == true,
         seriesId = series?.id, seriesTitle = series?.title, adult = isR18(),
         ai = card.isAi, muted = is_muted == true || visible == false,

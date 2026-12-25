@@ -184,7 +184,7 @@ fun ViewerRoute(
                 ) { index, _ ->
                     val page = pages.getOrNull(index) ?: return@ViewerPages
                     ZoomableImage(
-                        model = if (isOriginal) page.originalUrl ?: page.displayUrl else page.displayUrl,
+                        model = page.image(isOriginal),
                         placeholderModel = if (isOriginal) page.displayUrl else null,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
@@ -238,14 +238,14 @@ fun ViewerRoute(
             preview = { index ->
                 val page = pages.getOrNull(index)
                 PixivImage(
-                    url = page?.displayUrl ?: page?.originalUrl,
+                    url = page?.image(preferOriginal = false),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
             },
             menuExtras = {
-                val url = pages.getOrNull(currentIndex)?.let { it.displayUrl ?: it.originalUrl }
+                val url = pages.getOrNull(currentIndex)?.image(preferOriginal = false)
                     ?: illust?.image_urls?.large ?: illust?.image_urls?.medium
                 ReverseSearchMenuItems(imageUrl = url, onDismiss = { activeOverlay = null })
             },

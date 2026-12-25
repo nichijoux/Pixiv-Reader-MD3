@@ -97,7 +97,7 @@ fun IllustDetailRoute(
     val activePages = if (activeIllust != null) pages else emptyList()
     val pagingState = key(routeIllustId) { rememberIllustDetailPagingState(activePages.size) }
     val currentPage = pagingState.currentPage
-    val reverseImageUrl = activePages.getOrNull(currentPage)?.let { it.displayUrl ?: it.originalUrl }
+    val reverseImageUrl = activePages.getOrNull(currentPage)?.image(preferOriginal = false)
         ?: activeIllust?.image_urls?.large
         ?: activeIllust?.image_urls?.medium
     val panelState = remember(routeIllustId) { BottomBarPanelState() }

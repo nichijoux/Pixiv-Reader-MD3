@@ -9,6 +9,13 @@ object DownloadSamples {
     const val url = "https://i.pximg.net/img-original/sample.jpg"
     val interrupted = ByteArray(128 * 1024) { it.toByte() }
     const val preview = "https://i.pximg.net/img-master/sample.jpg"
+    val mixedPages = listOf(
+        Triple("  ", preview, url),
+        Triple(null, null, null),
+        Triple("https://i.pximg.net/img-master/final.png", "", " "),
+    )
+    val expectedDisplay = listOf(preview, "", "https://i.pximg.net/img-master/final.png")
+    val expectedOriginal = listOf(url, "", "")
     val frameTimes = listOf("second.jpg" to 70, "first.jpg" to 120, "second.jpg" to 30)
     val frameBytes = listOf(2, 1, 2)
     fun archive() = ByteArrayOutputStream().apply {

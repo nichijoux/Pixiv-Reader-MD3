@@ -58,11 +58,7 @@ fun IllustPagePager(
 ) {
     val context = LocalContext.current
     val useOriginalDetail = LocalIllustDisplayConfig.current.shouldUseOriginalDetail()
-    fun pageImageUrl(page: IllustPageInfo?): String? = if (useOriginalDetail) {
-        page?.originalUrl ?: page?.displayUrl
-    } else {
-        page?.displayUrl
-    }
+    fun pageImageUrl(page: IllustPageInfo?) = page?.image(useOriginalDetail)
     val placeholderOnly = pages.isEmpty() && seed != null
     val placeholderRatio = seed?.aspectRatio ?: fallbackRatio ?: 1.5f
     val pagerState = state ?: rememberPagerState(

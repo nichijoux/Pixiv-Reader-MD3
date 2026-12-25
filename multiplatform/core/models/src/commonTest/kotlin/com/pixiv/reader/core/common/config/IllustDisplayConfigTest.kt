@@ -7,6 +7,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class IllustDisplayConfigTest {
+    @Test fun missingQualityFallsBackOnlyWithinTheCurrentPage() {
+        assertEquals("large", detailImage("large", "full", false))
+        assertEquals("full", detailImage("large", "full", true))
+        assertEquals("large", detailImage("large", "\t", true))
+        assertEquals("full", detailImage(" ", "full", false))
+        assertNull(detailImage("", "  ", true))
+    }
+
     @Test fun changingThumbnailsDoesNotChangeTheIntrinsicRatio() {
         assertEquals("medium", ThumbImageQuality.MEDIUM.chooseCover("medium", "large"))
         assertEquals("large", ThumbImageQuality.LARGE.chooseCover("medium", "large"))

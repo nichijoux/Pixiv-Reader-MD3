@@ -121,6 +121,18 @@ class DesktopNetworkTest {
         }
     }
 
+    @Test fun emptyCandidatesKeepPageNumbersAndCannotTurnPreviewsIntoOriginals() {
+        val art = Illust(15, page_count = 3, width = 1600, height = 900,
+            meta_pages = DownloadSamples.mixedPages.map { (large, medium, original) ->
+                com.pixiv.api.model.MetaPage(image_urls = if (large == null) null else
+                    com.pixiv.api.model.ImageUrls(large = large, medium = medium, original = original))
+            })
+        val work = art.work()
+        assertEquals(DownloadSamples.expectedDisplay, work.pages)
+        assertEquals(DownloadSamples.expectedOriginal, work.originals)
+        assertEquals(1600 to 900, work.width to work.height)
+    }
+
     @Test fun sharedPreviewAndOriginalKeepTheirPageAndSize() {
         val item = Illust(9, page_count = 1, width = 300, height = 480,
             image_urls = com.pixiv.api.model.ImageUrls(large = DownloadSamples.preview),
