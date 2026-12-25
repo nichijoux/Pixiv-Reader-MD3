@@ -5,6 +5,8 @@ plugins {
 extensions.configure<com.android.build.api.dsl.LibraryExtension> {
     namespace = "com.pixiv.reader.feature.user"
     defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    sourceSets["main"].kotlin.directories.add("src/jvmShared/kotlin")
+    sourceSets["test"].kotlin.directories.add("src/jvmSharedTest/kotlin")
     sourceSets["test"].resources.directories.add(rootProject.file("multiplatform/checks/fixtures/backup").path)
 }
 

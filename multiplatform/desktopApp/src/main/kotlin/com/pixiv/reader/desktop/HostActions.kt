@@ -50,9 +50,7 @@ internal class HostActions(
 
     override val version: String = javaClass.`package`.implementationVersion ?: System.getProperty("pixiv.desktop.version", "")
     override suspend fun changelog(): ReleaseArchive = withContext(Dispatchers.IO) {
-        OfflineChangelog { name ->
-            HostActions::class.java.getResourceAsStream("/release/$name")?.bufferedReader()?.use { it.readText() }.orEmpty()
-        }
+        OfflineChangelog { name -> HostActions::class.java.getResourceAsStream("/release/$name") }
     }
 
     private val names = Collator.getInstance(Locale.CHINA).apply { strength = Collator.PRIMARY }

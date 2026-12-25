@@ -154,9 +154,7 @@ class MeViewModel @Inject constructor(
     }.getOrDefault("")
 
     internal val changelog: StateFlow<OfflineChangelog?> = flow {
-        emit(OfflineChangelog { name ->
-            appContext.assets.open(name).bufferedReader().use { it.readText() }
-        })
+        emit(OfflineChangelog(appContext.assets::open))
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     suspend fun fetchHistory(release: AppRelease, currentVersion: String) =

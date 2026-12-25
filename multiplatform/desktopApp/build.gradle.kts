@@ -9,10 +9,6 @@ plugins {
     id("org.jetbrains.compose")
 }
 
-val jvmHelpers = tasks.register<Sync>("jvmHelpers") {
-    from(rootProject.file("../feature/user/src/main/java")) { include("**/state/OfflineChangelog.kt") }
-    into(layout.buildDirectory.dir("generated/jvmHelpers"))
-}
 val tabletSamples = tasks.register<Sync>("tabletSamples") {
     from(rootProject.file("../app/src/androidTest/java")) { include("**/TabletSceneData.kt", "**/TabletTextMetrics.kt") }
     into(layout.buildDirectory.dir("generated/tabletSamples"))
@@ -20,8 +16,9 @@ val tabletSamples = tasks.register<Sync>("tabletSamples") {
 
 kotlin {
     jvmToolchain(21)
-    sourceSets.main { kotlin.srcDir(jvmHelpers) }
+    sourceSets.main { kotlin.srcDir(rootProject.file("../feature/user/src/jvmShared/kotlin")) }
     sourceSets.test {
+        kotlin.srcDir(rootProject.file("../feature/user/src/jvmSharedTest/kotlin"))
         kotlin.srcDir(rootProject.file("checks/fixtures/download"))
         kotlin.srcDir(tabletSamples)
         kotlin.srcDir(rootProject.file("checks/fixtures/paging"))

@@ -7,7 +7,7 @@ import com.google.gson.stream.JsonToken
 import java.io.StringReader
 
 object ReleaseHistory {
-    internal const val MAX_BYTES = 2 * 1024 * 1024
+    const val MAX_BYTES = 2 * 1024 * 1024
     private const val MAX_NOTE_BYTES = 100 * 1024
 
     /** 离线资源和 Release 附件使用同一协议；不能确认完整性时回退到单版说明。 */

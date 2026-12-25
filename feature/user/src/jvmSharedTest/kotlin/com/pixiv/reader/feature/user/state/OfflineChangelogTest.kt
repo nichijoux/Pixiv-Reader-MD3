@@ -22,7 +22,7 @@ class OfflineChangelogTest {
                 {"tag":"v0.8.2","notes":"fourth"},
                 {"tag":"v0.8.3","notes":"fifth"},
                 {"tag":"v0.1.1","notes":null}
-            ]}"""
+            ]}""".byteInputStream()
         }
         assertEquals(9, archive.entries.size)
         assertEquals("v0.8.4", archive.entries.first().tag)
@@ -39,14 +39,45 @@ class OfflineChangelogTest {
         for (history in listOf(null, "invalid", """{"schemaVersion":2,"entries":[]}""")) {
             val archive = OfflineChangelog { name ->
                 when (name) {
-                    "history.json" -> history ?: throw IOException()
-                    "CHANGELOG.md" -> "  ### 当前版本\n"
+                    "history.json" -> history?.byteInputStream() ?: throw IOException()
+                    "CHANGELOG.md" -> "  ### 当前版本\n".byteInputStream()
                     else -> error(name)
                 }
             }
             assertTrue(archive.entries.isEmpty())
             assertEquals("### 当前版本", archive.fallback)
         }
+    }
+
+    @Test fun malformedBytesAndOversizedArchivesCloseStreamsAndReadOnlyOneFallback() {
+        val prefix = """{"schemaVersion":1,"entries":[{"tag":"v1.0.0","notes":"""".encodeToByteArray()
+        val damaged = prefix + byteArrayOf(-1) + """"}]}""".encodeToByteArray()
+        for (data in listOf(damaged, ByteArray(ReleaseHistory.MAX_BYTES + 1))) {
+            val opened = mutableListOf<String>()
+            val closed = mutableListOf<String>()
+            val archive = OfflineChangelog { name ->
+                opened.add(name)
+                val bytes = if (name == "history.json") data else "### 内置版本".encodeToByteArray()
+                object : java.io.ByteArrayInputStream(bytes) {
+                    override fun close() {
+                        closed.add(name)
+                        super.close()
+                    }
+                }
+            }
+            assertTrue(archive.entries.isEmpty())
+            assertEquals("### 内置版本", archive.fallback)
+            assertEquals(listOf("history.json", "CHANGELOG.md"), opened)
+            assertEquals(opened, closed)
+        }
+    }
+
+    @Test fun absentClasspathHistoryStillShowsThePackagedMarkdown() {
+        val archive = OfflineChangelog { name ->
+            if (name == "CHANGELOG.md") "  内置说明  ".byteInputStream() else null
+        }
+        assertTrue(archive.entries.isEmpty())
+        assertEquals("内置说明", archive.fallback)
     }
 
     @Test
