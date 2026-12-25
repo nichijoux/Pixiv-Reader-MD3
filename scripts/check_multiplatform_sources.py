@@ -27,8 +27,17 @@ JVM_INPUTS = re.compile(JVM_FOLDER + r'\s*\{\s*include\(((?:\s*"[^"]+\.kt"\s*,?)
 JVM_ROOTS = {
     ("feature/user", "desktopApp", "main"): ("state/OfflineChangelog",),
     ("feature/user", "desktopApp", "test"): ("state/OfflineChangelogTest",),
-    ("core/network", "core/network", "main"): ("search/SearchApi",),
-    ("core/network", "core/network", "test"): ("search/SearchApiTest",),
+    ("core/common", "core/network", "main"): (
+        "model/CardProjection",
+        "model/NovelCardData",
+        "parse/PixivUrlParser",
+    ),
+    ("core/network", "core/network", "main"): (
+        "search/SearchApi",
+    ),
+    ("core/network", "core/network", "test"): (
+        "search/SearchApiTest",
+    ),
 }
 
 

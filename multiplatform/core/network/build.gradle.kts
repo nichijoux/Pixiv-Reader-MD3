@@ -1,17 +1,42 @@
 plugins { alias(libs.plugins.kotlin.jvm) }
 
 val desktopLinks = tasks.register<Sync>("desktopLinks") {
-    from(rootProject.file("../core/common/src/main/java")) { include("**/PixivUrlParser.kt", "**/NovelCardData.kt", "**/CardProjection.kt") }
-    from(rootProject.file("../core/data/src/main/java")) { include("**/data/UserBlockActions.kt", "**/data/UserProfileMapper.kt",
-        "**/data/SeriesDetailCache.kt", "**/data/SeriesDetailLoader.kt") }
-    from(rootProject.file("../core/network/src/main/java")) { include("**/update/ReleaseHistory.kt", "**/download/CancellableCall.kt", "**/translate/TranslationJvm.kt", "**/translate/TextTranslator.kt",
-        "**/fanbox/FanboxDisplayMapper.kt", "**/fanbox/FanboxBodyParser.kt",
-        "**/model/ComicDisplayMapper.kt", "**/model/InboxMapper.kt", "**/novel/NovelMarkerLookup.kt", "**/session/NetworkSettings.kt", "**/session/WebSessionToken.kt", "**/search/SauceNaoParser.kt") }
+    from(rootProject.file("../core/data/src/main/java")) {
+        include(
+            "**/data/UserBlockActions.kt",
+            "**/data/UserProfileMapper.kt",
+            "**/data/SeriesDetailCache.kt",
+            "**/data/SeriesDetailLoader.kt",
+        )
+    }
+    from(rootProject.file("../core/network/src/main/java")) {
+        include(
+            "**/download/CancellableCall.kt",
+            "**/update/ReleaseHistory.kt",
+            "**/search/SauceNaoParser.kt",
+            "**/novel/NovelMarkerLookup.kt",
+            "**/session/WebSessionToken.kt",
+            "**/fanbox/FanboxBodyParser.kt",
+            "**/fanbox/FanboxDisplayMapper.kt",
+            "**/model/ComicDisplayMapper.kt",
+            "**/model/InboxMapper.kt",
+            "**/translate/TranslationJvm.kt",
+            "**/translate/TextTranslator.kt",
+            "**/session/NetworkSettings.kt",
+        )
+    }
     into(layout.buildDirectory.dir("generated/links"))
 }
 val parserTests = tasks.register<Sync>("parserTests") {
-    from(rootProject.file("../core/network/src/test/java")) { include("**/update/ReleaseHistoryTest.kt", "**/search/SauceNaoParserTest.kt", "**/fanbox/FanboxParsingTest.kt",
-        "**/translate/TextTranslatorTest.kt", "**/translate/TextTranslatorCancellationTest.kt") }
+    from(rootProject.file("../core/network/src/test/java")) {
+        include(
+            "**/update/ReleaseHistoryTest.kt",
+            "**/search/SauceNaoParserTest.kt",
+            "**/fanbox/FanboxParsingTest.kt",
+            "**/translate/TextTranslatorTest.kt",
+            "**/translate/TextTranslatorCancellationTest.kt",
+        )
+    }
     into(layout.buildDirectory.dir("generated/parserTests"))
 }
 kotlin {
@@ -25,6 +50,7 @@ kotlin {
     }
     sourceSets.main {
         kotlin.srcDir(desktopLinks)
+        kotlin.srcDir(rootProject.file("../core/common/src/jvmShared/kotlin"))
         kotlin.srcDir(rootProject.file("../core/network/src/jvmShared/kotlin"))
     }
 }

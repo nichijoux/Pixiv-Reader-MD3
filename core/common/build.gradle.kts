@@ -2,8 +2,9 @@ plugins {
     id("pixiv.android.library")
 }
 
-android {
+extensions.configure<com.android.build.api.dsl.LibraryExtension> {
     namespace = "com.pixiv.reader.core.common"
+    sourceSets["main"].kotlin.directories.add("src/jvmShared/kotlin")
 }
 
 dependencies {
