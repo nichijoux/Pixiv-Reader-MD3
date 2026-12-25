@@ -13,14 +13,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal data class ReaderSearchState(
+data class ReaderSearchState(
     val query: String = "",
     val pending: Boolean = false,
     val matches: List<Int> = emptyList(),
     val index: Int = -1,
-)
+) {
+    val offset: Int? get() = matches.getOrNull(index)
+}
 
-internal class ReaderSearchSession(
+class ReaderSearchSession(
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val currentDocument: () -> NovelDocument?,
@@ -28,6 +30,12 @@ internal class ReaderSearchSession(
     private val _state = MutableStateFlow(ReaderSearchState())
     val state = _state.asStateFlow()
     private var job: Job? = null
+
+    fun close() {
+        job?.cancel()
+        job = null
+        _state.value = ReaderSearchState()
+    }
 
     fun search(query: String) {
         job?.cancel()
@@ -50,6 +58,7 @@ internal class ReaderSearchSession(
                 _state.value = ReaderSearchState()
                 return@launch
             }
+            ensureActive()
             _state.value = ReaderSearchState(query, matches = matches, index = if (matches.isEmpty()) -1 else 0)
         }
     }

@@ -204,11 +204,16 @@ class ReaderViewModel @Inject constructor(
         items.headingIndexAt(offset)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), -1)
 
+    private val readingClient = pixivRepository.pixivApi
+
+    private fun currentConnection() =
+        pixivRepository.pixivApi === readingClient && sessionCaches.current() === readerChapterCache
+
     internal val translationSession = ReaderTranslationSession(
         scope = viewModelScope,
         settings = translator.settings,
         currentDocument = {
-            if (sessionCaches.current() === readerChapterCache) {
+            if (currentConnection()) {
                 (_loadState.value as? ReaderLoadState.Ready)?.document
             } else null
         },
@@ -219,8 +224,10 @@ class ReaderViewModel @Inject constructor(
         translationSession.start(revision, progress.visibleOffset.value)
     }
 
-    private val markerSync = ReaderMarkerSync(markerWriteScope, markerWriteMutex) { page ->
-        val client = pixivRepository.pixivApi
+    private val markerSync = ReaderMarkerSync(markerWriteScope, markerWriteMutex, current = {
+        !isOffline && novelId > 0 && currentConnection()
+    }) { page ->
+        val client = readingClient
         val owner = client.session.snapshot()
         check(owner.generation == readerChapterCache.generation)
         if (page == null) client.api.removeNovelMarker(novelId, owner)
@@ -328,7 +335,7 @@ class ReaderViewModel @Inject constructor(
                         progressKey = withContext(Dispatchers.Default) { documentFingerprint(file.document) },
                     )
                     loadedContent = content
-                    _toc.value = extractDocumentToc(file.document)
+                    _toc.value = file.document.documentHeadings()
                     restoreProgress(content)
                     return@launch
                 }
@@ -358,7 +365,7 @@ class ReaderViewModel @Inject constructor(
                         return@launch
                     }
                     loadedContent = content
-                    _toc.value = extractDocumentToc(document)
+                    _toc.value = document.documentHeadings()
                     restoreProgress(content)
                     return@launch
                 }
@@ -448,18 +455,27 @@ class ReaderViewModel @Inject constructor(
         if (_loadState.value !is ReaderLoadState.Ready) seekToEndRequested = true
     }
 
+    override fun onCleared() {
+        markerSync.close()
+        searchSession.close()
+        translationSession.stop()
+        super.onCleared()
+    }
+
     private suspend fun restoreMarker(): Int? {
+        if (!markerSync.active) return null
         val lookup = withTimeoutOrNull(10_000L) {
             readerResult {
                 findNovelMarkerPage(novelId) { cursor ->
-                    val client = pixivRepository.pixivApi
+                    check(markerSync.active)
+                    val client = readingClient
                     val owner = client.session.snapshot()
                     check(owner.generation == readerChapterCache.generation)
                     client.api.getNovelMarkers(cursor, owner)
                 }
             }
         }
-        if (lookup?.isSuccess != true || sessionCaches.current() !== readerChapterCache) {
+        if (lookup?.isSuccess != true || !markerSync.active) {
             _markerLookup.value = ReaderMarkerLookupState.FAILED
             return null
         }
@@ -575,15 +591,6 @@ class ReaderViewModel @Inject constructor(
         viewModelScope.launch { readerResult { userPreferences.resetReaderTypography() } }
     }
 
-    /** 从本地文档或单篇小说的 Heading 块提取页内目录。 */
-    private fun extractDocumentToc(document: NovelDocument): List<ReaderTocItem> =
-        document.blocks
-            .filterIsInstance<com.pixiv.reader.core.novel.model.NovelBlock.Heading>()
-            .mapNotNull { heading ->
-                val title = heading.text.trim()
-                if (title.isEmpty()) null else ReaderTocItem(title = title, charOffset = heading.startChar)
-            }
-
     private fun mapSeriesToc(novels: List<Novel>): List<ReaderTocItem> {
         val untitled = context.getString(R.string.reader_untitled)
         return novels.map { ReaderTocItem(it.title ?: untitled, it.id, 0) }
@@ -595,7 +602,7 @@ class ReaderViewModel @Inject constructor(
     private suspend fun buildToc(detail: Novel) {
         val series = detail.series
         if (series == null || series.id <= 0L) {
-            val headings = loadedContent?.document?.let(::extractDocumentToc).orEmpty()
+            val headings = loadedContent?.document?.documentHeadings().orEmpty()
             _toc.value = headings.ifEmpty {
                 listOf(
                     ReaderTocItem(
@@ -650,8 +657,8 @@ class ReaderViewModel @Inject constructor(
         val tocIndex = _toc.value.indexOfFirst { it.novelId == current.id }
         if (tocIndex < 0) return
         val neighbors = listOfNotNull(
-            _toc.value.getOrNull(tocIndex - 1)?.novelId,
-            _toc.value.getOrNull(tocIndex + 1)?.novelId,
+            _toc.value.adjacentChapter(tocIndex, -1, pageEdge = true)?.novelId,
+            _toc.value.adjacentChapter(tocIndex, 1, pageEdge = true)?.novelId,
         )
         neighbors
             .filter { it > 0L && readerChapterCache.getChapter(it) == null }
@@ -740,6 +747,7 @@ class ReaderViewModel @Inject constructor(
             markerSync.state,
             R.string.reader_msg_mark_added,
             R.string.reader_msg_mark_removed,
+            isCurrent = { markerSync.active },
         ) { target ->
             readerResult { markerSync.set(if (target) officialPage(ready) else null) }
         }

@@ -26,18 +26,22 @@ internal fun BoxScope.ReaderHeader(
     sessionScope: CoroutineScope,
 ) {
     val app = LocalApp.current
-    val online = route.source.isBlank() && route.id > 0
+    val online = route.source.isEmpty() && route.id > 0
     val work = app.shown(book.work ?: Work(route.id, Kind.NOVEL, book.title, Creator(0, book.author), book.cover))
-    val sync = remember(app.catalog, route.id) {
-        ReaderMarkerSync(sessionScope) { app.catalog.mark(route.id, it) }
+    val account by app.accounts.state.collectAsState()
+    val sync = remember(app.catalog, route, account.generation, account.connectionVersion) {
+        val current = app.connectionCheck()
+        ReaderMarkerSync(sessionScope, current = { online && current() }) { app.catalog.mark(route.id, it) }
     }
     val marked by sync.state.collectAsState()
     var lookup by remember(sync) { mutableStateOf(ReaderMarkerLookupState.CHECKING) }
     val page = estimateOfficialPage(anchor, book.document.textLength, work.pageCount)
     LaunchedEffect(sync, lookup) {
-        if (!online || lookup != ReaderMarkerLookupState.CHECKING) return@LaunchedEffect
+        if (!sync.active || lookup != ReaderMarkerLookupState.CHECKING) return@LaunchedEffect
         try {
-            sync.restore(app.catalog.marker(route.id))
+            val found = app.catalog.marker(route.id)
+            if (!sync.active) return@LaunchedEffect
+            sync.restore(found)
             lookup = ReaderMarkerLookupState.READY
         } catch (e: CancellationException) {
             throw e
@@ -52,8 +56,8 @@ internal fun BoxScope.ReaderHeader(
             if (page != initial) moved = true
             sync.schedule(page, userInitiated = moved)
         }
-        DisposableEffect(sync) { onDispose { sync.flush() } }
     }
+    DisposableEffect(sync) { onDispose { sync.close() } }
     ReaderBar(visible = visible, top = true) {
         ReaderTopBar(
             themeColors = colors,
@@ -68,9 +72,9 @@ internal fun BoxScope.ReaderHeader(
             onOpenDetail = if (online) ({ app.navigate(Destination.Detail(work)) }) else null,
             onToggleBookmark = { app.bookmark(work, !work.bookmarked, app.library.preferences.value.privateFavorites) },
             onToggleMark = {
-                if (lookup == ReaderMarkerLookupState.FAILED) {
+                if (sync.active && lookup == ReaderMarkerLookupState.FAILED) {
                     lookup = ReaderMarkerLookupState.CHECKING
-                } else if (lookup == ReaderMarkerLookupState.READY && !marked.inFlight) {
+                } else if (sync.active && lookup == ReaderMarkerLookupState.READY && !marked.inFlight) {
                     val previous = marked
                     val add = !previous.isOn
                     sync.state.value = if (add) ToggleUiState.TURNING_ON else ToggleUiState.TURNING_OFF

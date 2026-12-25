@@ -60,6 +60,7 @@ import com.pixiv.reader.feature.reader.R
 import com.pixiv.reader.feature.reader.state.ReaderLoadState
 import com.pixiv.reader.feature.reader.state.ReaderPanel
 import com.pixiv.reader.feature.reader.state.ReaderViewModel
+import com.pixiv.reader.feature.reader.state.adjacentChapter
 import com.pixiv.reader.feature.reader.state.rememberReaderFontFamily
 import com.pixiv.reader.feature.reader.state.toggle
 import java.io.File
@@ -123,12 +124,13 @@ fun ReaderRoute(
     val tocIndex = if (inDocument) headingIndex else remember(toc, novelId) {
         toc.indexOfFirst { it.novelId == novelId }
     }
-    // 翻到首尾只跨分册，避免末页有多个小节时意外跳回本页。
+    val previous = toc.adjacentChapter(tocIndex, -1)
+    val next = toc.adjacentChapter(tocIndex, 1)
     val onPrevChapterRequest: () -> Unit = {
-        if (!inDocument && tocIndex > 0) toc.getOrNull(tocIndex - 1)?.novelId?.let(onOpenNovelToEnd)
+        toc.adjacentChapter(tocIndex, -1, pageEdge = true)?.novelId?.let(onOpenNovelToEnd)
     }
     val onNextChapterRequest: () -> Unit = {
-        if (!inDocument && tocIndex >= 0) toc.getOrNull(tocIndex + 1)?.novelId?.let(onOpenNovel)
+        toc.adjacentChapter(tocIndex, 1, pageEdge = true)?.novelId?.let(onOpenNovel)
     }
 
     val isDark = isSystemInDarkTheme()
@@ -144,7 +146,7 @@ fun ReaderRoute(
     var barsVisible by remember { mutableStateOf(false) }
     var activePanel by remember(novelId) { mutableStateOf<ReaderPanel?>(null) }
     var jumpToChar by remember(viewModel) { mutableStateOf<Int?>(null) }
-    val matchOffset = search.matches.getOrNull(search.index)
+    val matchOffset = search.offset
     var searchJump by remember(viewModel, activePanel, search.query, matchOffset) {
         mutableStateOf(matchOffset.takeIf { activePanel == ReaderPanel.SEARCH })
     }
@@ -390,14 +392,14 @@ fun ReaderRoute(
                 activePanel = activePanel.takeUnless { layout.tocDocked },
                 onTogglePanel = togglePanel,
                 onJump = { jumpToChar = it },
-                canPrevChapter = tocIndex > 0,
-                canNextChapter = (inDocument || tocIndex >= 0) && tocIndex < toc.lastIndex,
+                canPrevChapter = previous != null,
+                canNextChapter = next != null,
                 onPrevChapter = {
-                    if (inDocument) jumpToChar = toc.getOrNull(tocIndex - 1)?.charOffset
+                    if (inDocument) jumpToChar = previous?.charOffset
                     else onPrevChapterRequest()
                 },
                 onNextChapter = {
-                    if (inDocument) jumpToChar = toc.getOrNull(tocIndex + 1)?.charOffset
+                    if (inDocument) jumpToChar = next?.charOffset
                     else onNextChapterRequest()
                 },
                 tocContent = { enabled -> tocPanel(enabled, false) },

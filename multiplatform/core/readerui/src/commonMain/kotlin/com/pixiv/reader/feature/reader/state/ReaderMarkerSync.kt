@@ -14,39 +14,53 @@ import kotlinx.coroutines.sync.withLock
 class ReaderMarkerSync(
     private val scope: CoroutineScope,
     private val writes: Mutex = Mutex(),
+    private val current: () -> Boolean = { true },
     private val write: suspend (page: Int?) -> Unit,
 ) {
     val state = MutableStateFlow(ToggleUiState.OFF)
     private var pending: Job? = null
     private var pendingPage: Int? = null
     private var edited = false
+    private var closed = false
+    val active get() = !closed && current()
     private var lastPage: Int? = null
     private var latestUserPage: Int? = null
 
     fun restore(page: Int?) {
-        if (edited || state.value.inFlight) return
+        if (!active || edited || state.value.inFlight) return
         lastPage = page
         state.value = ToggleUiState.from(page != null)
         if (page != null) latestUserPage?.let { schedule(it) }
     }
 
     suspend fun set(page: Int?) {
+        if (!active) throw CancellationException()
         edited = true
         cancelPending()
         writes.withLock {
+            if (!active) throw CancellationException()
             write(page)
+            if (!active) throw CancellationException()
             lastPage = page
         }
     }
 
     fun schedule(page: Int, userInitiated: Boolean = true) {
-        if (!userInitiated) return
+        if (!userInitiated || !active) return
         latestUserPage = page
         if (state.value == ToggleUiState.ON) queue(page, debounce = true)
     }
 
     fun flush() {
+        if (!active) return
         pendingPage?.let { queue(it, debounce = false) }
+    }
+
+    // 离开章节可提交已确认标记的最后一次移动。迟到的查询、离线文档或旧连接不能再排队。
+    fun close() {
+        if (closed) return
+        if (current()) flush() else cancelPending()
+        closed = true
     }
 
     private fun cancelPending() {
@@ -64,10 +78,10 @@ class ReaderMarkerSync(
                 // 只有尚未提交的更新能取消；已发出的请求须在同一个锁里先完成。
                 pending = null
                 pendingPage = null
-                if (state.value != ToggleUiState.ON || lastPage == page) return@withLock
+                if (!current() || state.value != ToggleUiState.ON || lastPage == page) return@withLock
                 try {
                     write(page)
-                    lastPage = page
+                    if (active) lastPage = page
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

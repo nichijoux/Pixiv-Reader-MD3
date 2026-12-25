@@ -1,6 +1,8 @@
 package com.pixiv.reader.feature.reader.state
 
 import androidx.compose.ui.text.TextStyle
+import com.pixiv.reader.core.novel.model.NovelBlock
+import com.pixiv.reader.core.novel.model.NovelDocument
 
 /**
  * [novelId] = -1 表示当前小说（页内按 [charOffset] 跳转）；
@@ -11,6 +13,21 @@ data class ReaderTocItem(
     val novelId: Long = -1,
     val charOffset: Int = 0,
 )
+
+fun NovelDocument.documentHeadings(): List<ReaderTocItem> = blocks.mapNotNull { block ->
+    if (block !is NovelBlock.Heading) return@mapNotNull null
+    val title = block.text.trim()
+    if (title.isEmpty()) null else ReaderTocItem(title, charOffset = block.startChar.coerceIn(0, textLength))
+}
+
+// 目录按钮可跳到正文内的小节。翻到页面边界只允许跨分册，未知的系列位置不可猜测。
+fun List<ReaderTocItem>.adjacentChapter(index: Int, direction: Int, pageEdge: Boolean = false): ReaderTocItem? {
+    if (direction != -1 && direction != 1) return null
+    val headings = firstOrNull()?.novelId == -1L
+    if (headings && pageEdge) return null
+    if (index !in indices && !(headings && index == -1)) return null
+    return getOrNull(index + direction)?.takeIf { if (headings) it.novelId == -1L else it.novelId > 0L }
+}
 
 fun List<ReaderTocItem>.headingIndexAt(offset: Int): Int {
     if (firstOrNull()?.novelId != -1L) return -1

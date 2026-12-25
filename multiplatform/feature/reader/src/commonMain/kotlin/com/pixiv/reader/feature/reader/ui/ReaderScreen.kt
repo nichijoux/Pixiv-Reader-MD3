@@ -15,9 +15,7 @@ import androidx.compose.ui.text.font.FontFamily
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
-import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.ui.theme.*
-import com.pixiv.reader.feature.reader.data.NovelTextSearch
 import com.pixiv.reader.feature.reader.data.translateReaderChunks
 import com.pixiv.reader.feature.reader.state.*
 import com.pixiv.reader.shared.*
@@ -29,7 +27,7 @@ import kotlinx.coroutines.*
 fun ReaderScreen(route: Destination.Reader, source: BookSource, fonts: ReaderFonts?, sessionScope: CoroutineScope) {
     val app = LocalApp.current
     val saved by app.library.preferences.collectAsState()
-    var book by remember(route) { mutableStateOf<Book?>(null) }
+    var book by remember(route) { mutableStateOf<Book?>(null, referentialEqualityPolicy()) }
     var position by remember(route) { mutableIntStateOf(0) }
     var error by remember(route) { mutableStateOf(false) }
     var attempt by remember(route) { mutableIntStateOf(0) }
@@ -37,8 +35,10 @@ fun ReaderScreen(route: Destination.Reader, source: BookSource, fonts: ReaderFon
         error = false
         try {
             val item = source.read(route.id, route.source, saved.convert)
+            ensureActive()
             if (book == null) position = if (route.toEnd) item.document.textLength
                 else app.library.position(route.id, route.source).coerceIn(0, item.document.textLength)
+            ensureActive()
             book = item
         } catch (e: CancellationException) { throw e } catch (_: Exception) { error = true }
     }
@@ -134,23 +134,24 @@ private fun ReaderPaper(
     var jump by remember { mutableStateOf<Int?>(null) }
     var series by remember(book.seriesId, app.catalog, seriesFilter) { mutableStateOf(emptyList<ReaderTocItem>()) }
     var loading by remember(book.seriesId, app.catalog, seriesFilter) { mutableStateOf(false) }
-    var text by remember { mutableStateOf("") }
-    var matches by remember { mutableStateOf(emptyList<Int>()) }
-    var match by remember { mutableIntStateOf(-1) }
-    var searching by remember { mutableStateOf(false) }
+    val searchScope = rememberCoroutineScope()
+    val searchSession = remember(route, document) { ReaderSearchSession(searchScope) { document } }
+    DisposableEffect(searchSession) { onDispose { searchSession.close() } }
+    val search by searchSession.state.collectAsState()
+    LaunchedEffect(panel, search.query, search.offset) {
+        if (panel == ReaderPanel.SEARCH) search.offset?.let { jump = it }
+    }
     val paper = remember(document) { ReaderPaperState() }
     val progress = remember(document) { ReaderProgress().apply { update(document, anchor, anchor == document.textLength) } }
     val focus = remember { FocusRequester() }
     val scrolling = prefs.pageMode == ReaderPageMode.SCROLL
-    val headings = remember(document) {
-        document.blocks.filterIsInstance<NovelBlock.Heading>().map { ReaderTocItem(it.text, charOffset = it.startChar) }
-    }
+    val headings = remember(document) { document.documentHeadings() }
     val toc = series.ifEmpty { headings }
     val currentIndex = if (series.isEmpty()) headings.headingIndexAt(anchor) else series.indexOfFirst { it.novelId == route.id }
-    fun openChapter(index: Int, toEnd: Boolean = false) {
-        val entry = toc.getOrNull(index) ?: return
+    fun openChapter(direction: Int, pageEdge: Boolean = false) {
+        val entry = toc.adjacentChapter(currentIndex, direction, pageEdge) ?: return
         if (entry.novelId == -1L) jump = entry.charOffset
-        else app.navigate(Destination.Reader(entry.novelId, title = entry.title, toEnd = toEnd))
+        else app.navigate(Destination.Reader(entry.novelId, title = entry.title, toEnd = direction < 0))
     }
     fun turn(direction: Int) {
         if (scrolling) {
@@ -173,22 +174,6 @@ private fun ReaderPaper(
         } catch (e: CancellationException) { throw e } catch (_: Exception) {
             // 目录接口失败仍可正常阅读当前章节。
         } finally { loading = false }
-    }
-    LaunchedEffect(document, text) {
-        searching = true
-        match = -1
-        delay(140)
-        matches = withContext(Dispatchers.Default) { NovelTextSearch.search(document.fullText, text) { ensureActive() } }
-        searching = false
-        if (matches.isNotEmpty()) {
-            match = 0
-            jump = matches.first()
-        }
-    }
-    fun find(direction: Int) {
-        if (matches.isEmpty()) return
-        match = (match + direction + matches.size) % matches.size
-        jump = matches[match]
     }
     BackHandler(translation.enabled && panel == null) { translationSession.stop() }
     BackHandler(panel != null) { panel = null }
@@ -260,10 +245,10 @@ private fun ReaderPaper(
                     onCloseBars = closeBars,
                     onToggleBars = toggleBars,
                     onPrevChapterRequest = {
-                        if (prefs.pageMode == ReaderPageMode.SIMULATION) openChapter(currentIndex - 1, toEnd = true)
+                        if (prefs.pageMode == ReaderPageMode.SIMULATION) openChapter(-1, pageEdge = true)
                     },
                     onNextChapterRequest = {
-                        if (prefs.pageMode == ReaderPageMode.SIMULATION) openChapter(currentIndex + 1)
+                        if (prefs.pageMode == ReaderPageMode.SIMULATION) openChapter(1, pageEdge = true)
                     },
                     onFailure = { app.message(Res.string.reader_error_load_failed) },
                     modifier = gestures.modifier.tapZones(prefs.pageMode, paper, controlsVisible, toggleBars, closeBars),
@@ -299,18 +284,18 @@ private fun ReaderPaper(
                         documentLength = document.textLength,
                         activePanel = panel.takeUnless { layout.tocDocked },
                         onTogglePanel = { requested ->
-                            if (panel == ReaderPanel.SEARCH) text = ""
+                            if (panel == ReaderPanel.SEARCH) searchSession.close()
                             panel = panel.toggle(requested)
                         },
                         onJump = { jump = it },
-                        canPrevChapter = currentIndex > 0,
-                        canNextChapter = (series.isEmpty() || currentIndex >= 0) && currentIndex < toc.lastIndex,
-                        onPrevChapter = { openChapter(currentIndex - 1) },
-                        onNextChapter = { openChapter(currentIndex + 1) },
+                        canPrevChapter = toc.adjacentChapter(currentIndex, -1) != null,
+                        canNextChapter = toc.adjacentChapter(currentIndex, 1) != null,
+                        onPrevChapter = { openChapter(-1) },
+                        onNextChapter = { openChapter(1) },
                         tocContent = { enabled -> outline(false, enabled) },
                         searchContent = { enabled ->
-                            ReaderSearchPanel(text, { text = it }, searching, matches.size, match,
-                                { find(-1) }, { find(1) }, theme, enabled)
+                            ReaderSearchPanel(search.query, searchSession::search, search.pending, search.matches.size, search.index,
+                                { searchSession.move(-1) }, { searchSession.move(1) }, theme, enabled)
                         },
                         appearanceContent = { enabled ->
                             AppearancePanel(prefs, effective, theme, enabled, fonts) { font = it }
