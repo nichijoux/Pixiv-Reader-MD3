@@ -20,6 +20,7 @@ compose.resources {
 extensions.configure<KotlinMultiplatformExtension> {
     sourceSets.commonMain.dependencies {
         implementation(project(":core:domain"))
+        implementation(project(":core:interaction"))
         implementation(project(":core:design"))
         implementation(project(":core:libraryui"))
     }

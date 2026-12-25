@@ -1,5 +1,9 @@
 package com.pixiv.reader.core.ui.component.actions
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -40,6 +44,30 @@ class CardBlockGesture(
     val onClick: () -> Unit,
     val onLongClick: (() -> Unit)?,
 )
+
+/** 揭开遮罩仅改变预览。目标或规则变化时清空，第二次点按仍要求先解除屏蔽。 */
+@Composable
+fun rememberBlockedCard(
+    key: String,
+    blocked: Boolean,
+    onClick: () -> Unit,
+    onBlocked: () -> Unit,
+    onLongClick: (() -> Unit)?,
+): CardBlockGesture {
+    var revealed by remember(key, blocked) { mutableStateOf(false) }
+    val state = when {
+        !blocked -> CardMaskState.NONE
+        revealed -> CardMaskState.REVEALED
+        else -> CardMaskState.MASKED
+    }
+    return CardBlockGesture(state, {
+        when (state) {
+            CardMaskState.NONE -> onClick()
+            CardMaskState.MASKED -> revealed = true
+            CardMaskState.REVEALED -> onBlocked()
+        }
+    }, onLongClick)
+}
 
 /**
  * 三卡共用遮罩：ImageScrim 深色底保证白字对比度不随封面亮度变化。

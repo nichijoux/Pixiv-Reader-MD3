@@ -227,7 +227,7 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
             if (work.isNovel) api.getNovelBookmarkDetail(work.id) else api.getIllustBookmarkDetail(work.id)
         }
         val detail = requireNotNull(result.bookmark_detail)
-        return BookmarkDetails(detail.restrict == "private", detail.tags.mapNotNull { it.name })
+        return BookmarkDetails(detail.restrict == "private", detail.tags.mapNotNull { it.name }, detail.is_bookmarked)
     }
 
     override suspend fun bookmarkTags(novel: Boolean, privateOnly: Boolean): List<String> {

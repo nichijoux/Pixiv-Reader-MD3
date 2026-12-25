@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.interaction
 
+import kotlinx.coroutines.CancellationException
 import com.pixiv.reader.core.common.ToggleUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +29,10 @@ class UndoHistory<K : Any>(private val version: () -> InteractionVersion) {
         active.update { if (key in it) it - key else it }
     }
 
+    fun invalidateWhere(matches: (K) -> Boolean) {
+        active.update { all -> all.filterKeys { !matches(it) } }
+    }
+
     fun clear() {
         active.value = emptyMap()
     }
@@ -49,9 +54,12 @@ class ToggleWrites<K : Any>(
         mutable.value = emptyMap()
     }
 
-    fun initial(key: K, enabled: Boolean): ToggleUiState {
+    fun initial(key: K, enabled: Boolean, refresh: Boolean = false): ToggleUiState {
         val value = ToggleUiState.from(enabled)
-        val actual = mutable.getAndUpdate { if (key in it) it else it + (key to value) }[key] ?: value
+        mutable.update { rows ->
+            if (rows[key]?.inFlight == true || !refresh && key in rows) rows else rows + (key to value)
+        }
+        val actual = mutable.value[key] ?: value
         publish(key, actual)
         return actual
     }
@@ -77,5 +85,39 @@ class ToggleWrites<K : Any>(
             },
             send = send,
         )
+    }
+}
+
+/** 网页黑名单和本地过滤分开提交。没有读到当前网页状态时禁止猜测切换方向。 */
+class RemoteBlocks(private val version: () -> InteractionVersion) {
+    private val changes = ToggleWrites<Long>(version)
+    private val reads = UndoHistory<Long>(version)
+    private var owner: InteractionVersion? = null
+    val states = changes.states
+
+    fun clear() {
+        owner = null
+        reads.clear()
+        changes.clear()
+    }
+
+    suspend fun load(id: Long, fetch: suspend () -> Boolean?): ToggleUiState? {
+        if (id <= 0) return null
+        val source = version()
+        if (owner != source) {
+            clear()
+            owner = source
+        }
+        states.value[id]?.takeIf { it.inFlight }?.let { return it }
+        val current = reads.issue(id)
+        val blocked = fetch() ?: return null
+        if (!current()) throw CancellationException("Block state changed")
+        return changes.initial(id, blocked, refresh = true)
+    }
+
+    suspend fun change(id: Long, enabled: Boolean, send: suspend () -> Unit): Result<Unit> {
+        if (owner != version() || id !in states.value) throw CancellationException("Web session changed")
+        reads.invalidate(id)
+        return changes.change(id, enabled, send = send)
     }
 }

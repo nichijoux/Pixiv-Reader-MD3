@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.library
 
+import com.pixiv.reader.core.interaction.FilterTarget
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import androidx.compose.runtime.*
@@ -20,7 +21,9 @@ internal fun BlockedSettings(saved: Preferences) {
     var loading by remember { mutableStateOf(true) }
     var retry by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(retry, app.catalog) {
+    val session by app.accounts.state.collectAsState()
+    LaunchedEffect(retry, app.catalog, session.connectionVersion) {
+        app.localActions.refreshFilters()
         loading = true
         failed = false
         try {
@@ -33,17 +36,10 @@ internal fun BlockedSettings(saved: Preferences) {
             loading = false
         }
     }
-    fun change(update: (Preferences) -> Preferences) {
-        app.runTask { app.changePreferences(update) }
-    }
-    fun remove(
-        message: suspend () -> String,
-        update: (Preferences) -> Preferences,
-        restore: (Preferences) -> Preferences,
-    ) {
+    fun remove(target: FilterTarget, message: suspend (Int) -> String) {
         app.runTask {
-            app.changePreferences(update)
-            notices?.show(message(), NotificationType.Info, undo) { change(restore) }
+            val result = app.localActions.filter(target, false) ?: return@runTask
+            notices?.show(message(result.count), NotificationType.Info, undo) { app.runTask { result.undo() } }
         }
     }
     fun open(id: Long, kind: Kind) {
@@ -62,31 +58,23 @@ internal fun BlockedSettings(saved: Preferences) {
         onOpenUser = { open(it, Kind.USER) },
         onOpenIllust = { open(it, Kind.ILLUST) },
         onOpenNovel = { open(it, Kind.NOVEL) },
-        onAddTag = { tag -> change { it.copy(mutedTags = it.mutedTags + tag) } },
+        onAddTag = { tag -> app.runTask { app.localActions.filter(FilterTarget.Tag(tag), true) } },
         onRemoveTag = { tag ->
-            remove({ getString(Res.string.blocked_tag_removed_msg, tag) },
-                { it.copy(mutedTags = it.mutedTags - tag) }, { it.copy(mutedTags = it.mutedTags + tag) })
+            remove(FilterTarget.Tag(tag)) { getString(Res.string.blocked_tag_removed_msg, tag) }
         },
         onClearTags = {
-            val tags = saved.mutedTags
-            remove({ getString(Res.string.blocked_tags_cleared_msg, tags.size) },
-                { it.copy(mutedTags = it.mutedTags - tags.toSet()) }, { it.copy(mutedTags = tags + it.mutedTags) })
+            remove(FilterTarget.AllTags) { count -> getString(Res.string.blocked_tags_cleared_msg, count) }
         },
         onRemoveWork = { key ->
-            remove({ getString(Res.string.blocked_work_unblocked_msg) },
-                { it.copy(blockedWorks = it.blockedWorks - key) }, { it.copy(blockedWorks = it.blockedWorks + key) })
+            remove(FilterTarget.Work(key)) { getString(Res.string.blocked_work_unblocked_msg) }
         },
         onRemoveUser = { id ->
-            val name = saved.blockedNames[id].orEmpty()
-            remove({ getString(Res.string.user_local_unblocked) },
-                { it.withUserBlock(id, name, false) }, { it.withUserBlock(id, name, true) })
+            remove(FilterTarget.Author(id)) { getString(Res.string.user_local_unblocked) }
         },
-        onSetSpamFilter = { enabled -> change { it.copy(spamFilter = enabled) } },
-        onAddRule = { rule -> change { it.copy(commentFilterRules = it.commentFilterRules + rule) } },
+        onSetSpamFilter = { enabled -> app.runTask { app.changePreferences { it.copy(spamFilter = enabled) } } },
+        onAddRule = { rule -> app.runTask { app.localActions.filter(FilterTarget.Comment(rule), true) } },
         onRemoveRule = { rule ->
-            remove({ getString(Res.string.blocked_rule_removed_msg, rule) },
-                { it.copy(commentFilterRules = it.commentFilterRules - rule) },
-                { it.copy(commentFilterRules = it.commentFilterRules + rule) })
+            remove(FilterTarget.Comment(rule)) { getString(Res.string.blocked_rule_removed_msg, rule) }
         },
         onRetry = { retry++ },
     )

@@ -21,8 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.model.NovelCardData
-import com.pixiv.reader.core.ui.component.actions.CardBlockGesture
-import com.pixiv.reader.core.ui.component.actions.CardMaskState
+import com.pixiv.reader.core.ui.component.actions.rememberBlockedCard
 import com.pixiv.reader.core.ui.component.card.*
 import com.pixiv.reader.core.ui.component.card.DownloadBadge
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
@@ -57,7 +56,7 @@ fun DownloadWorkCard(
 ) {
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
-    val menu = remember { WorkMenu() }
+    val menu = remember { WorkMenu(localOnly = true) }
     WorkMenuHost(menu)
     val page = if (entry.state == "done" && entry.key.format == "original" && entry.files.isNotEmpty()) {
         DownloadPage(entry.key, 0)
@@ -96,24 +95,20 @@ internal fun WorkCard(
 ) {
     val app = LocalApp.current
     val work = app.shown(seed)
-    var revealed by remember(work.key, blocked) { mutableStateOf(false) }
-    val mask = when {
-        !blocked -> CardMaskState.NONE
-        revealed -> CardMaskState.REVEALED
-        else -> CardMaskState.MASKED
-    }
-    val showMenu = { menu.actions = work }
-    val block = CardBlockGesture(mask, {
-        when {
-            !blocked -> open(work)
-            !revealed -> revealed = true
-            else -> app.message(Res.string.card_msg_blocked_no_detail)
-        }
+    val actions = app.menuActions(work, menu.localOnly)
+    val showMenu = { if (actions != null) menu.actions = work }
+    val block = rememberBlockedCard(work.key, blocked, { open(work) }, {
+        app.message(Res.string.card_msg_blocked_no_detail)
     }, showMenu)
-    val bookmark = CardBookmark(
-        checked = work.bookmarked,
-        toggle = { app.bookmark(work, !work.bookmarked, app.library.preferences.value.privateFavorites) },
-        edit = { menu.bookmark = work },
+    val known = !menu.stored || app.knownBookmark(work)
+    val bookmark = if (actions?.canBookmark != true) null else CardBookmark(
+        checked = known && work.bookmarked,
+        toggle = {
+            val privateOnly = app.library.preferences.value.privateFavorites
+            if (menu.stored) app.bookmarkStored(work, privateOnly)
+            else app.bookmark(work, !work.bookmarked, privateOnly)
+        },
+        edit = if (known) ({ menu.bookmark = work }) else null,
         enabled = !app.busy(work),
     )
     val author = work.creator
@@ -123,7 +118,7 @@ internal fun WorkCard(
     val search = { tag: String ->
         app.navigate(Destination.Listing(Query(if (work.isNovel) Feed.SEARCH_NOVELS else Feed.SEARCH, tag)))
     }
-    val gestures = modifier.contextMenu(!selecting, showMenu)
+    val gestures = modifier.contextMenu(!selecting && actions != null, showMenu)
     if (work.isImage) {
         val tags = remember(work.tags) { work.tags.map(String::trim).filter(String::isNotBlank) }
         IllustCardLayout(

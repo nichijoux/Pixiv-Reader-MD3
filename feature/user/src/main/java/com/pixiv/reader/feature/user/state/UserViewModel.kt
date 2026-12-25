@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.user.state
 
+import com.pixiv.reader.core.interaction.LocalActions
+import com.pixiv.reader.core.interaction.FilterTarget
 import kotlinx.coroutines.flow.flowOf
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -52,6 +54,7 @@ class UserViewModel @Inject constructor(
     private val batchDownloadLauncher: BatchDownloadLauncher,
     private val favoriteActions: FavoriteActions,
     private val userPreferences: UserPreferences,
+    private val local: LocalActions,
 ) : MessageViewModel() {
 
     private val userId: Long = savedStateHandle.get<Long>("userId") ?: 0L
@@ -103,6 +106,7 @@ class UserViewModel @Inject constructor(
 
     init {
         observeToggle(flowOf(userId), favoriteActions.followStates, _followState)
+        observeToggle(flowOf(userId), favoriteActions.remoteBlocks.states, _blockState)
         load()
     }
 
@@ -130,22 +134,19 @@ class UserViewModel @Inject constructor(
         }
     }
 
-    private var blockRevision = 0
-
     private fun loadBlockState() {
         if (isSelf || _blockState.value.inFlight) return
         _canToggleBlock.value = false
-        val revision = ++blockRevision
         viewModelScope.launch {
             val blocked = try {
-                authors.blocked(userId)
+                favoriteActions.remoteBlocks.load(userId) { authors.blocked(userId) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 null
             }
-            if (blocked != null && revision == blockRevision) {
-                _blockState.value = ToggleUiState.from(blocked)
+            if (blocked != null) {
+                _blockState.value = blocked
                 _canToggleBlock.value = true
             }
         }
@@ -271,22 +272,23 @@ class UserViewModel @Inject constructor(
 
     fun toggleLocalBlock() {
         if (userId <= 0L || isSelf) return
-        val currentlyBlocked = isLocalBlocked.value
-        val displayName = _user.value?.name
+        val target = FilterTarget.Author(userId, _user.value?.name)
+        val enabled = !isLocalBlocked.value
         viewModelScope.launch {
-            if (currentlyBlocked) {
-                userPreferences.removeBlockedUser(userId)
-                sendMessage(UiMessage(R.string.user_local_unblocked, type = MessageType.SUCCESS))
-            } else {
-                userPreferences.addBlockedUser(userId, displayName)
-                sendMessage(UiMessage(R.string.user_local_blocked, type = MessageType.SUCCESS))
+            try {
+                local.filter(target, enabled) ?: return@launch
+                val message = if (enabled) R.string.user_local_blocked else R.string.user_local_unblocked
+                sendMessage(UiMessage(message, type = MessageType.SUCCESS))
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(error.message.orEmpty()), MessageType.ERROR))
             }
         }
     }
 
     fun toggleBlock() {
         if (!_canToggleBlock.value) return
-        blockRevision++
         runToggle(
             _blockState,
             R.string.user_blocked,
@@ -299,7 +301,9 @@ class UserViewModel @Inject constructor(
                     UiMessage(R.string.user_block_failed, type = MessageType.ERROR)
                 }
             },
-        ) { target -> authors.setBlocked(userId, target) }
+        ) { target ->
+            favoriteActions.remoteBlocks.change(userId, target) { authors.setBlocked(userId, target).getOrThrow() }
+        }
     }
 
     fun toggleIllustFavorite(illustId: Long, nowFavorite: Boolean) =

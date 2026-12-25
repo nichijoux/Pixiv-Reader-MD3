@@ -1,5 +1,10 @@
 package com.pixiv.reader.feature.user.state
 
+import com.pixiv.reader.core.interaction.LocalActions
+import com.pixiv.reader.core.interaction.FilterTarget
+import com.pixiv.reader.core.network.favorite.FavoriteActions
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.MuteTag
 import com.pixiv.api.model.MuteUser
@@ -29,6 +34,8 @@ import kotlinx.coroutines.launch
 class BlockedViewModel @Inject constructor(
     private val pixivRepository: PixivRepository,
     private val userPreferences: UserPreferences,
+    private val local: LocalActions,
+    private val favorites: FavoriteActions,
 ) : MessageViewModel() {
 
     private val _mutedUsers = MutableStateFlow<List<MuteUser>>(emptyList())
@@ -52,10 +59,10 @@ class BlockedViewModel @Inject constructor(
     private fun <T> Flow<T>.asPrefState(initial: T): StateFlow<T> =
         stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 
-    private fun launchPrefSafe(block: suspend UserPreferences.() -> Unit) {
+    private fun launchPrefSafe(block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                userPreferences.block()
+                block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -67,125 +74,67 @@ class BlockedViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    private val _serverError = MutableStateFlow<String?>(null)
-    val serverError: StateFlow<String?> = _serverError.asStateFlow()
+    private val _serverError = MutableStateFlow(false)
+    val serverError = _serverError.asStateFlow()
+    private var loadJob: Job? = null
 
     init {
         load()
     }
 
     fun load() {
-        viewModelScope.launch {
+        local.refreshFilters()
+        loadJob?.cancel()
+        val connected = favorites.connectionCheck()
+        loadJob = viewModelScope.launch {
             _isLoading.value = true
-            _serverError.value = null
-            runCatching { pixivRepository.api.getMutedHistory() }
-                .onSuccess { history ->
+            _serverError.value = false
+            try {
+                val history = pixivRepository.api.getMutedHistory()
+                ensureActive()
+                if (connected()) {
                     _mutedUsers.value = history.mute_users.orEmpty()
                     _mutedTags.value = history.mute_tags.orEmpty()
                 }
-                .onFailure {
-                    _serverError.value = it.message.orEmpty().ifBlank { "load_failed" }
-                }
-            _isLoading.value = false
-        }
-    }
-
-    // ── 本地过滤标签 ──
-
-    /** 原子追加：读改写会覆盖并发写入或未订阅时的初始空列表。 */
-    fun addLocalTag(tag: String) {
-        val t = tag.trim()
-        if (t.isNotBlank()) launchPrefSafe { addMutedTag(t) }
-    }
-
-    fun removeLocalTag(tag: String) {
-        viewModelScope.launch {
-            runCatching { userPreferences.removeMutedTag(tag) }.onSuccess {
-                sendMessage(
-                    UiMessage(
-                        res = R.string.blocked_tag_removed_msg,
-                        args = listOf(tag),
-                        type = MessageType.INFO,
-                        actionRes = CoreR.string.core_action_undo,
-                        onAction = { launchPrefSafe { addMutedTag(tag) } },
-                    ),
-                )
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (connected()) _serverError.value = true
+            } finally {
+                _isLoading.value = false
             }
         }
     }
 
-    fun clearLocalTags() {
+    private fun remove(target: FilterTarget, message: Int, label: String? = null) {
         launchPrefSafe {
-            val removed = clearMutedTags()
-            if (removed.isEmpty()) return@launchPrefSafe
+            val result = local.filter(target, false) ?: return@launchPrefSafe
+            val args = if (target == FilterTarget.AllTags) listOf(result.count) else listOfNotNull(label)
             sendMessage(
                 UiMessage(
-                    res = R.string.blocked_tags_cleared_msg,
-                    args = listOf(removed.size),
+                    res = message,
+                    args = args,
                     type = MessageType.INFO,
                     actionRes = CoreR.string.core_action_undo,
-                    onAction = { launchPrefSafe { restoreMutedTags(removed) } },
+                    onAction = { launchPrefSafe(result.undo) },
                 ),
             )
         }
     }
 
-    // ── 本地屏蔽作品 / 画师 ──
+    fun addLocalTag(tag: String) = launchPrefSafe { local.filter(FilterTarget.Tag(tag), true) }
 
-    fun removeLocalBlockedWork(key: String) {
-        val parts = key.split(':')
-        if (parts.size != 2) return
-        val id = parts[1].toLongOrNull() ?: return
-        viewModelScope.launch {
-            runCatching { userPreferences.removeBlockedTarget(parts[0], id) }.onSuccess {
-                sendMessage(
-                    UiMessage(
-                        res = R.string.blocked_work_unblocked_msg,
-                        type = MessageType.INFO,
-                        actionRes = CoreR.string.core_action_undo,
-                        onAction = { launchPrefSafe { addBlockedTarget(parts[0], id) } },
-                    ),
-                )
-            }
-        }
-    }
+    fun removeLocalTag(tag: String) = remove(FilterTarget.Tag(tag), R.string.blocked_tag_removed_msg, tag)
 
-    fun removeLocalBlockedUser(userId: Long) {
-        val previousName = localBlockedUsers.value[userId].orEmpty()
-        viewModelScope.launch {
-            runCatching { userPreferences.removeBlockedUser(userId) }.onSuccess {
-                sendMessage(
-                    UiMessage(
-                        res = R.string.user_local_unblocked,
-                        type = MessageType.INFO,
-                        actionRes = CoreR.string.core_action_undo,
-                        onAction = { launchPrefSafe { addBlockedUser(userId, previousName) } },
-                    ),
-                )
-            }
-        }
-    }
+    fun clearLocalTags() = remove(FilterTarget.AllTags, R.string.blocked_tags_cleared_msg)
 
-    fun setFilterSpamComments(enabled: Boolean) = launchPrefSafe { setFilterSpamComments(enabled) }
+    fun removeLocalBlockedWork(key: String) = remove(FilterTarget.Work(key), R.string.blocked_work_unblocked_msg)
 
-    fun addCommentFilterRule(rule: String) {
-        val r = rule.trim()
-        if (r.isNotBlank()) launchPrefSafe { addCommentFilterRule(r) }
-    }
+    fun removeLocalBlockedUser(userId: Long) = remove(FilterTarget.Author(userId), R.string.user_local_unblocked)
 
-    fun removeCommentFilterRule(rule: String) {
-        viewModelScope.launch {
-            runCatching { userPreferences.removeCommentFilterRule(rule) }.onSuccess {
-                sendMessage(
-                    UiMessage(
-                        res = R.string.blocked_rule_removed_msg,
-                        args = listOf(rule),
-                        type = MessageType.INFO,
-                        actionRes = CoreR.string.core_action_undo,
-                        onAction = { launchPrefSafe { addCommentFilterRule(rule) } },
-                    ),
-                )
-            }
-        }
-    }
+    fun setFilterSpamComments(enabled: Boolean) = launchPrefSafe { userPreferences.setFilterSpamComments(enabled) }
+
+    fun addCommentFilterRule(rule: String) = launchPrefSafe { local.filter(FilterTarget.Comment(rule), true) }
+
+    fun removeCommentFilterRule(rule: String) = remove(FilterTarget.Comment(rule), R.string.blocked_rule_removed_msg, rule)
 }

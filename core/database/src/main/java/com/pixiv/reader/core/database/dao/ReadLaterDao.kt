@@ -48,6 +48,25 @@ interface ReadLaterDao {
         upsert(entity)
     }
 
+    /** 菜单依据打开时的状态设置目标。原记录已被其他页面改动时跳过重复操作。 */
+    @Transaction
+    suspend fun change(item: ReadLaterEntity, enabled: Boolean): ReadLaterEntity? {
+        val current = get(item.targetType, item.targetId)
+        if ((current != null) == enabled) return null
+        if (enabled) {
+            replaceTop(item)
+            return get(item.targetType, item.targetId)
+        }
+        deleteByTarget(item.targetType, item.targetId)
+        return current
+    }
+
+    @Transaction
+    suspend fun undoChange(row: ReadLaterEntity, added: Boolean) {
+        if (!added) restoreRemoved(listOf(row))
+        else if (get(row.targetType, row.targetId) == row) deleteByTarget(row.targetType, row.targetId)
+    }
+
     @Query("SELECT * FROM read_later WHERE targetType = :type")
     suspend fun getByType(type: String): List<ReadLaterEntity>
 

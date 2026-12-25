@@ -87,7 +87,7 @@ internal fun FeedList(
     val series = state.series.takeIf { query.feed == Feed.MANGA_SERIES }
     LaunchedEffect(results, items.isNotEmpty()) { results.hasVisible = items.isNotEmpty() }
     val selecting = selection != null
-    val menu = remember(query) { WorkMenu() }
+    val menu = remember(query) { WorkMenu(stored = query.feed == Feed.HISTORY || query.feed == Feed.LATER) }
     WorkMenuHost(menu)
     val images = when (query.feed) {
         Feed.HISTORY, Feed.LATER -> query.contentType == "illust"

@@ -114,6 +114,13 @@ fun BlockedLayout(
     onAddRule: (String) -> Unit,
     snackbarHost: @Composable () -> Unit = {},
 ) {
+    val serverTags = remember(mutedTags) {
+        mutedTags.map(String::trim).filter(String::isNotEmpty).distinctBy { it.lowercase() }
+    }
+    val serverUsers = remember(mutedUsers) {
+        val ids = mutableSetOf<Long>()
+        mutedUsers.filter { it == null || it.id <= 0L || ids.add(it.id) }
+    }
     var showAddTagDialog by rememberSaveable { mutableStateOf(false) }
     var showClearTagsConfirm by rememberSaveable { mutableStateOf(false) }
     var showAddCommentRuleDialog by rememberSaveable { mutableStateOf(false) }
@@ -397,7 +404,7 @@ fun BlockedLayout(
                     )
                     MeGroupCard {
                         when {
-                            isLoading && mutedTags.isEmpty() && mutedUsers.isEmpty() -> {
+                            isLoading && serverTags.isEmpty() && serverUsers.isEmpty() -> {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -407,7 +414,7 @@ fun BlockedLayout(
                                     LoadingIndicator()
                                 }
                             }
-                            serverError && mutedTags.isEmpty() && mutedUsers.isEmpty() -> {
+                            serverError && serverTags.isEmpty() && serverUsers.isEmpty() -> {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -428,14 +435,14 @@ fun BlockedLayout(
                             }
                             else -> BlockedSectionBody(
                                 descRes = Res.string.blocked_server_desc,
-                                isEmpty = mutedTags.isEmpty() && mutedUsers.isEmpty(),
+                                isEmpty = serverTags.isEmpty() && serverUsers.isEmpty(),
                                 emptyRes = Res.string.blocked_server_empty,
                                 contentTopSpace = null,
                             ) {
-                                if (mutedTags.isNotEmpty()) {
+                                if (serverTags.isNotEmpty()) {
                                     Spacer(Modifier.height(Spacing.md))
                                     BlockedTagFlowRow {
-                                        mutedTags.forEach { tag ->
+                                        serverTags.forEach { tag ->
                                             TagPill(
                                                 text = tag,
                                                 onRemove = null,
@@ -443,10 +450,10 @@ fun BlockedLayout(
                                         }
                                     }
                                 }
-                                if (mutedUsers.isNotEmpty()) {
+                                if (serverUsers.isNotEmpty()) {
                                     Spacer(Modifier.height(Spacing.md))
                                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                        mutedUsers.forEach { u ->
+                                        serverUsers.forEach { u ->
                                             val canOpen = (u?.id ?: 0L) > 0L
                                             val rowInteraction = remember { MutableInteractionSource() }
                                             Row(

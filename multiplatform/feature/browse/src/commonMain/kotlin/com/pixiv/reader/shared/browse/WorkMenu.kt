@@ -1,5 +1,7 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.interaction.FilterTarget
+import com.pixiv.reader.core.interaction.LocalResult
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import androidx.compose.runtime.*
@@ -40,7 +42,7 @@ internal fun Modifier.contextMenu(enabled: Boolean, open: () -> Unit): Modifier 
     }
 }
 
-internal class WorkMenu {
+internal class WorkMenu(val localOnly: Boolean = false, val stored: Boolean = false) {
     var actions by mutableStateOf<Work?>(null)
     var bookmark by mutableStateOf<Work?>(null)
     var download by mutableStateOf<Work?>(null)
@@ -57,6 +59,7 @@ internal fun WorkMenuHost(menu: WorkMenu) {
 private fun WorkSheet(menu: WorkMenu, seed: Work) {
     val app = LocalApp.current
     val work = app.shown(seed)
+    val actions = app.menuActions(work, menu.localOnly) ?: return
     val target = remember(work) { SheetTarget(work) }
     val prefs by app.library.preferences.collectAsState()
     val notification = LocalNotificationHostState.current
@@ -65,8 +68,6 @@ private fun WorkSheet(menu: WorkMenu, seed: Work) {
     val blocked = work.blockKey in prefs.blockedWorks
     val blockedOwner = owner in prefs.blockedUsers
     val muted = remember(prefs.mutedTags) { prefs.mutedTags.mapTo(mutableSetOf()) { it.lowercase() } }
-    val url = if (work.isNovel) "https://www.pixiv.net/novel/show.php?id=${work.id}"
-        else "https://www.pixiv.net/artworks/${work.id}"
     var later by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(work.key) {
         try {
@@ -83,17 +84,9 @@ private fun WorkSheet(menu: WorkMenu, seed: Work) {
     val added = stringResource(Res.string.card_msg_read_later_added)
     val removed = stringResource(Res.string.card_msg_read_later_removed)
 
-    fun acknowledge(text: String, undo: suspend () -> Unit) {
-        notification?.show(text, NotificationType.Success, undoText) { app.runTask { undo() } }
-    }
-
-    suspend fun setFlag(text: String, enabled: Boolean, update: (Preferences, Boolean) -> Preferences) {
-        app.changePreferences { update(it, enabled) }
-        acknowledge(text) { app.changePreferences { update(it, !enabled) } }
-    }
-
-    suspend fun markLater(value: Boolean) {
-        if (value) app.library.remember(work, true) else app.library.forget(work, true)
+    fun acknowledge(text: String, result: LocalResult?) {
+        if (result == null) return
+        notification?.show(text, NotificationType.Success, undoText) { app.runTask { result.undo() } }
     }
 
     CardActionSheet(
@@ -102,8 +95,8 @@ private fun WorkSheet(menu: WorkMenu, seed: Work) {
         isBlocked = blocked,
         isAuthorBlocked = blockedOwner,
         mutedTags = muted,
-        canEditBookmark = true,
-        onDownloadIllust = if (work.isImage) ({ menu.download = work }) else null,
+        canEditBookmark = actions.canBookmark && (!menu.stored || app.knownBookmark(work)),
+        onDownloadIllust = if (actions.canDownload) ({ menu.download = work }) else null,
         onEditBookmark = { menu.bookmark = work },
         onCopyId = {
             app.runTask {
@@ -111,33 +104,28 @@ private fun WorkSheet(menu: WorkMenu, seed: Work) {
                 notification?.show(idCopied)
             }
         },
-        onCopyLink = { app.runTask { app.actions.copy(url); app.message(Res.string.card_msg_link_copied) } },
+        onCopyLink = { app.runTask { app.actions.copy(actions.url); app.message(Res.string.card_msg_link_copied) } },
         onShareLink = {
             app.runTask {
-                app.actions.copy(work.title + "\n" + url)
+                app.actions.copy(actions.share(work.title))
                 app.message(Res.string.desktop_share_ready)
             }
         },
         onToggleReadLater = {
             app.runTask {
                 val wasLater = later ?: app.library.isLater(work)
-                markLater(!wasLater)
-                acknowledge(if (wasLater) removed else added) { markLater(wasLater) }
+                acknowledge(if (wasLater) removed else added, app.changeLater(work, !wasLater))
             }
         },
         onToggleBlock = {
             app.runTask {
-                setFlag(workMessage, !blocked) { current, enabled ->
-                    current.copy(blockedWorks = if (enabled) current.blockedWorks + work.blockKey
-                        else current.blockedWorks - work.blockKey)
-                }
+                acknowledge(workMessage, app.localActions.filter(FilterTarget.Work(work.blockKey), !blocked))
             }
         },
         onToggleBlockAuthor = if (owner <= 0) null else ({
             app.runTask {
-                setFlag(ownerMessage, !blockedOwner) { current, enabled ->
-                    current.withUserBlock(owner, work.creator.name, enabled)
-                }
+                val author = FilterTarget.Author(owner, work.creator.name)
+                acknowledge(ownerMessage, app.localActions.filter(author, !blockedOwner))
             }
         }),
         onToggleMutedTag = { tag ->
@@ -145,10 +133,7 @@ private fun WorkSheet(menu: WorkMenu, seed: Work) {
             val text = if (wasMuted) Res.string.card_msg_tag_unmuted else Res.string.card_msg_tag_muted
             app.runTask {
                 val message = org.jetbrains.compose.resources.getString(text, tag)
-                setFlag(message, !wasMuted) { current, enabled ->
-                    val rest = current.mutedTags.filterNot { it.equals(tag, ignoreCase = true) }
-                    current.copy(mutedTags = if (enabled) rest + tag else rest)
-                }
+                acknowledge(message, app.localActions.filter(FilterTarget.Tag(tag), !wasMuted))
             }
         },
         onDismiss = { if (menu.actions === seed) menu.actions = null },

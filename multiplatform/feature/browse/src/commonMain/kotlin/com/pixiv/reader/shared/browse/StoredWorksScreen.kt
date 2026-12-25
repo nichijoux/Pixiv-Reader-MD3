@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.interaction.LocalResult
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import androidx.compose.foundation.layout.*
@@ -37,12 +38,13 @@ internal fun StoredWorksScreen(state: BrowseState) {
         onClear = {
             state.selection = null
             app.runTask {
-                val removed = app.library.clearStored(active)
-                if (removed.count > 0) {
-                    val message = if (later) Res.string.read_later_cleared_count else Res.string.history_cleared_count
-                    notices?.show(getString(message, removed.count), NotificationType.Info, undo) {
-                        app.runTask { removed.restore() }
-                    }
+                val result = app.localActions.clearStored(active.contentType, later) {
+                    val removed = app.library.clearStored(active)
+                    if (removed.count == 0) null else LocalResult(removed.count, removed.restore)
+                } ?: return@runTask
+                val message = if (later) Res.string.read_later_cleared_count else Res.string.history_cleared_count
+                notices?.show(getString(message, result.count), NotificationType.Info, undo) {
+                    app.runTask { result.undo() }
                 }
             }
         },

@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.favorite
 
+import com.pixiv.reader.core.interaction.RemoteBlocks
 import com.pixiv.reader.core.interaction.ToggleWrites
 import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.interaction.BookmarkWrites
@@ -52,6 +53,7 @@ class FavoriteActions private constructor(
     private val _followedUsers = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
     val followedUsers: StateFlow<Map<Long, Boolean>> = _followedUsers.asStateFlow()
 
+    val remoteBlocks = RemoteBlocks(version)
     private val follows = ToggleWrites<Long>(version) { id, state ->
         _followedUsers.update { it + (id to state.isOn) }
     }
@@ -77,6 +79,7 @@ class FavoriteActions private constructor(
 
     fun clearSessionOverrides() {
         bookmarks.clear()
+        remoteBlocks.clear()
         follows.clear()
         manga.clear()
         novels.clear()

@@ -1,5 +1,11 @@
 package com.pixiv.reader.feature.user.data
 
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import kotlinx.coroutines.flow.first
+import com.pixiv.reader.core.interaction.FilterTarget
+import com.pixiv.reader.core.interaction.LocalActions
+import com.pixiv.reader.core.interaction.InteractionVersion
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.room.Room
@@ -20,6 +26,51 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class BackupImportDeviceTest {
+    @Test fun laterMenuUndoKeepsOriginalRowAndNeverDeletesANewerOne() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()
+        try {
+            val dao = db.readLaterDao()
+            val work = ReadLaterEntity(targetType = "illust", targetId = 42, title = "原快照", addedAt = 15,
+                payloadJson = """{"id":42,"width":480,"height":960}""")
+            val original = requireNotNull(dao.change(work, true))
+            assertNull(dao.change(work, true))
+            val removed = requireNotNull(dao.change(work.copy(title = "菜单"), false))
+            dao.undoChange(removed, added = false)
+            assertEquals(original, dao.get("illust", 42))
+            val newer = work.copy(title = "再加入", addedAt = 80)
+            dao.replaceTop(newer)
+            dao.undoChange(original, added = true)
+            dao.undoChange(removed, added = false)
+            val current = requireNotNull(dao.get("illust", 42))
+            assertEquals(newer.copy(id = current.id), current)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun localEditsAndRefreshRespectDataStoreState() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val preferences = UserPreferences(context)
+        val actions = LocalActions({ InteractionVersion(1, Unit) }, preferences::editFilters)
+        val author = FilterTarget.Author(976421L, "示例|作者")
+        val tag = FilterTarget.Tag("Test-Blue-42")
+        try {
+            actions.filter(author, true)
+            val deleted = requireNotNull(actions.filter(FilterTarget.Author(976421L), false))
+            actions.filter(tag, true)
+            deleted.undo()
+            assertEquals("示例|作者", UserPreferences(context).blockedUsers.first()[976421L])
+            val old = requireNotNull(actions.filter(FilterTarget.Tag("test-blue-42"), false))
+            actions.refreshFilters()
+            old.undo()
+            assertTrue(preferences.mutedTags.first().none { it.equals(tag.label, true) })
+        } finally {
+            actions.filter(tag, false)
+            actions.filter(author, false)
+        }
+    }
+
     @Test
     fun largeImportKeepsNewerLocalRowsAndDeduplicatesRepeatedImports() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

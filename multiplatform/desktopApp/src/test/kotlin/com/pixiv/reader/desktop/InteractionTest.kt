@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop
 
+import com.pixiv.reader.core.interaction.FilterTarget
 import com.pixiv.reader.core.common.ToggleUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.pixiv.reader.desktop.data.DesktopLibrary
@@ -70,6 +71,56 @@ class InteractionTest {
             assertFalse(app.shown(work).creator.followed)
             assertFalse(app.busy("follow:66"))
             assertEquals(listOf("follow:66:true:true", "watch:66:true:true", "watch:66:false:true"), calls)
+        }
+    }
+
+    @Test fun storedBookmarkReadDoesNotOverwritePrivateTagsOrWriteWhenAlreadyAdded() = runBlocking {
+        var lookups = 0
+        var calls = 0
+        withApp({ delegate ->
+            object : Catalog by delegate {
+                override suspend fun bookmarkDetails(work: Work): BookmarkDetails {
+                    lookups++
+                    return BookmarkDetails(true, listOf("原标签"), bookmarked = true)
+                }
+                override suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) {
+                    calls++
+                }
+            }
+        }) { app, _, _ ->
+            app.bookmarkStored(work, false)
+            assertEquals(1, lookups)
+            assertEquals(0, calls)
+            assertTrue(app.privateBookmark(app.shown(work)))
+        }
+    }
+
+    @Test fun blockAndReadLaterUndoUseOriginalRecordAndCannotOverrideNewEdits() = runBlocking {
+        withApp({ it }) { app, _, db ->
+            app.localActions.filter(FilterTarget.Author(66, "原作者"), true)
+            val removed = requireNotNull(app.localActions.filter(FilterTarget.Author(66), false))
+            app.localActions.filter(FilterTarget.Tag("Blue"), true)
+            removed.undo()
+            assertEquals("原作者", db.preferences.value.blockedNames[66])
+            assertEquals(listOf("Blue"), db.preferences.value.mutedTags)
+            app.remoteBlocks.load(66) { false }
+            assertTrue(app.remoteBlocks.change(66, true) { throw IOException() }.isFailure)
+            assertEquals(listOf(66L), db.preferences.value.blockedUsers)
+            val saved = work.copy(title = "原始快照", width = 600, height = 999)
+            db.remember(saved, later = true)
+            val deletion = requireNotNull(app.changeLater(work, false))
+            deletion.undo()
+            assertEquals(saved, db.list(Query(Feed.LATER), null).items.single())
+            val previous = requireNotNull(app.changeLater(work, false))
+            val newest = work.copy(title = "后来添加")
+            db.remember(newest, later = true)
+            previous.undo()
+            assertEquals(newest, db.list(Query(Feed.LATER), null).items.single())
+            app.changeLater(work, false)
+            val added = requireNotNull(app.changeLater(work, true))
+            db.remember(newest, later = true)
+            added.undo()
+            assertEquals(newest, db.list(Query(Feed.LATER), null).items.single())
         }
     }
 

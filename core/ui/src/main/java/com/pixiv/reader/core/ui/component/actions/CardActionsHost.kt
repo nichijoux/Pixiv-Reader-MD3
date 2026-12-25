@@ -1,5 +1,10 @@
 package com.pixiv.reader.core.ui.component.actions
 
+import com.pixiv.reader.core.interaction.FilterTarget
+import com.pixiv.reader.core.interaction.LocalResult
+import com.pixiv.reader.core.interaction.WorkActions
+import kotlinx.coroutines.CancellationException
+import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.ToggleUiState
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -53,6 +58,7 @@ data class CardActionTarget(
     override val tags: List<String> = emptyList(),
     val illust: Illust? = null,
     val isBookmarked: Boolean? = false,
+    val localOnly: Boolean = false,
 ) : CardSheetTarget {
     fun resolvePayloadJson(): String? = payloadJson ?: payloadProvider?.invoke()
 }
@@ -74,13 +80,9 @@ interface CardActions {
 
     val isQuickBookmarkSaving: StateFlow<Boolean> get() = EmptySavingFlow
 
-    fun toggleReadLater(target: CardActionTarget)
+    suspend fun setReadLater(target: CardActionTarget, enabled: Boolean): LocalResult?
 
-    fun toggleBlock(targetType: String, targetId: Long)
-
-    fun toggleBlockUser(userId: Long, userName: String? = null)
-
-    fun toggleMutedTag(tag: String) {}
+    suspend fun setFilter(target: FilterTarget, enabled: Boolean): LocalResult?
 
     suspend fun quickDownloadIllust(illust: Illust): IllustBatchEnqueueResult? = null
 
@@ -114,22 +116,14 @@ class CardActionsController internal constructor(
 
     val mutedTags: StateFlow<Set<String>> get() = impl.mutedTags
 
-    fun show(target: CardActionTarget) = openMenu(target)
-
-    fun toggleReadLater(target: CardActionTarget) = impl.toggleReadLater(target)
-
-    fun toggleBlock(targetType: String, targetId: Long) = impl.toggleBlock(targetType, targetId)
-
-    fun toggleBlockUser(userId: Long, userName: String? = null) = impl.toggleBlockUser(userId, userName)
-
-    fun toggleMutedTag(tag: String) = impl.toggleMutedTag(tag)
+    fun show(target: CardActionTarget) {
+        if (WorkActions.forWork(target.targetType, target.targetId, target.localOnly) != null) openMenu(target)
+    }
 
     fun openQuickBookmark(targetType: String, targetId: Long, isBookmarked: Boolean) =
         impl.openQuickBookmark(targetType, targetId, isBookmarked)
 
     fun showMessage(text: String) = showNotice(text)
-
-    fun keyOf(type: String, id: Long): String = "$type:$id"
 }
 
 /**
@@ -227,7 +221,6 @@ fun CardActionsHost(
             if (actions != null && controller != null) {
                 CardActionSheetOverlay(
                     actions = actions,
-                    controller = controller,
                     menuTargetState = menuTargetState,
                     blockedIdsState = blockedIdsState,
                     blockedUserIdsState = blockedUserIdsState,
@@ -253,36 +246,51 @@ fun CardActionsHost(
 @Composable
 private fun CardActionSheetOverlay(
     actions: CardActions,
-    controller: CardActionsController,
     menuTargetState: MutableState<CardActionTarget?>,
     blockedIdsState: State<Set<String>>,
     blockedUserIdsState: State<Set<Long>>,
     mutedTagsState: State<Set<String>>,
     notificationHostState: NotificationHostState,
 ) {
+    // 收起菜单不应取消已经确认的入队、持久化或通知操作。
+    val scope = rememberCoroutineScope()
     val target = menuTargetState.value ?: return
+    val work = WorkActions.forWork(target.targetType, target.targetId, target.localOnly) ?: return
     val context = LocalContext.current
     val resources = LocalResources.current
-    // 使用外层存活于 Sheet 生命周期之上的 scope，确保弹窗收起时不取消后台下载入队
-    val scope = rememberCoroutineScope()
     val readLaterIds by actions.readLaterIds.collectAsStateWithLifecycle()
     val blockedIds = blockedIdsState.value
     val blockedUserIds = blockedUserIdsState.value
     val mutedTags = mutedTagsState.value
-    val inReadLater = controller.keyOf(target.targetType, target.targetId) in readLaterIds
-    val isBlocked = controller.keyOf(target.targetType, target.targetId) in blockedIds
+    val inReadLater = work.key in readLaterIds
+    val isBlocked = work.key in blockedIds
     val validAuthorId = target.authorId?.takeIf { it > 0L }
     val isAuthorBlocked = validAuthorId != null && validAuthorId in blockedUserIds
-    val shareUrl = pixivShareUrl(target.targetType, target.targetId)
+    fun perform(action: suspend () -> Unit) {
+        scope.launch {
+            try {
+                action()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                notificationHostState.show(
+                    text = resources.getString(CoreR.string.core_msg_action_failed, failure.message.orEmpty()),
+                    type = NotificationType.Error,
+                )
+            }
+        }
+    }
 
-    fun toggleAndNotify(msgRes: Int, action: () -> Unit) {
-        action()
-        notificationHostState.show(
-            text = resources.getString(msgRes),
-            type = NotificationType.Success,
-            actionText = resources.getString(R.string.action_undo),
-            onAction = action,
-        )
+    fun notifyChange(text: String, action: suspend () -> LocalResult?) {
+        perform {
+            val result = action() ?: return@perform
+            notificationHostState.show(
+                text = text,
+                type = NotificationType.Success,
+                actionText = resources.getString(R.string.action_undo),
+                onAction = { perform(result.undo) },
+            )
+        }
     }
 
     CardActionSheet(
@@ -291,11 +299,11 @@ private fun CardActionSheetOverlay(
         isBlocked = isBlocked,
         isAuthorBlocked = isAuthorBlocked,
         mutedTags = mutedTags,
-        canEditBookmark = target.isBookmarked != null && (target.targetType == "illust" || target.targetType == "novel"),
-        onDownloadIllust = target.illust?.let { illust ->
+        canEditBookmark = work.canBookmark && target.isBookmarked != null,
+        onDownloadIllust = target.illust?.takeIf { work.canDownload }?.let { illust ->
             {
-                scope.launch {
-                    val res = runCatching { actions.quickDownloadIllust(illust) }.getOrNull()
+                perform {
+                    val res = actions.quickDownloadIllust(illust)
                     val msg = when {
                         res == null -> null
                         res.enqueued > 0 -> R.string.card_msg_download_enqueued to NotificationType.Success
@@ -312,61 +320,46 @@ private fun CardActionSheetOverlay(
             target.isBookmarked?.let { actions.openQuickBookmark(target.targetType, target.targetId, it) }
         },
         onCopyId = {
-            copyTextToClipboard(context, "pixiv_id", target.targetId.toString())
-            notificationHostState.show(
-                text = resources.getString(R.string.card_msg_id_copied, target.targetId),
-                type = NotificationType.Success,
-            )
+            perform {
+                copyTextToClipboard(context, "pixiv_id", target.targetId.toString())
+                notificationHostState.show(resources.getString(R.string.card_msg_id_copied, target.targetId))
+            }
         },
         onCopyLink = {
-            copyTextToClipboard(context, "pixiv_url", shareUrl)
-            notificationHostState.show(
-                text = resources.getString(R.string.card_msg_link_copied),
-                type = NotificationType.Success,
-            )
+            perform {
+                copyTextToClipboard(context, "pixiv_url", work.url)
+                notificationHostState.show(resources.getString(R.string.card_msg_link_copied))
+            }
         },
         onShareLink = {
-            val text = listOfNotNull(
-                target.title?.takeIf { it.isNotBlank() },
-                shareUrl,
-            ).joinToString("\n")
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, text)
-            }
-            runCatching {
+            perform {
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, work.share(target.title))
+                }
                 context.startActivity(Intent.createChooser(sendIntent, null))
             }
         },
         onToggleReadLater = {
-            toggleAndNotify(
-                if (inReadLater) R.string.card_msg_read_later_removed else R.string.card_msg_read_later_added,
-            ) { controller.toggleReadLater(target) }
+            val message = if (inReadLater) R.string.card_msg_read_later_removed else R.string.card_msg_read_later_added
+            notifyChange(resources.getString(message)) { actions.setReadLater(target, !inReadLater) }
         },
         onToggleBlock = {
-            toggleAndNotify(
-                if (isBlocked) R.string.card_msg_unblocked else R.string.card_msg_blocked,
-            ) { controller.toggleBlock(target.targetType, target.targetId) }
+            val message = if (isBlocked) R.string.card_msg_unblocked else R.string.card_msg_blocked
+            notifyChange(resources.getString(message)) { actions.setFilter(FilterTarget.Work(work.key), !isBlocked) }
         },
         onToggleBlockAuthor = validAuthorId?.let { authorId ->
             {
-                toggleAndNotify(
-                    if (isAuthorBlocked) R.string.card_msg_author_unblocked else R.string.card_msg_author_blocked,
-                ) { controller.toggleBlockUser(authorId, target.authorName) }
+                val message = if (isAuthorBlocked) R.string.card_msg_author_unblocked else R.string.card_msg_author_blocked
+                notifyChange(resources.getString(message)) {
+                    actions.setFilter(FilterTarget.Author(authorId, target.authorName), !isAuthorBlocked)
+                }
             }
         },
         onToggleMutedTag = { tag ->
             val wasMuted = tag.trim().lowercase() in mutedTags
-            controller.toggleMutedTag(tag)
-            notificationHostState.show(
-                text = resources.getString(
-                    if (wasMuted) R.string.card_msg_tag_unmuted else R.string.card_msg_tag_muted,
-                    tag,
-                ),
-                type = NotificationType.Success,
-                actionText = resources.getString(R.string.action_undo),
-                onAction = { controller.toggleMutedTag(tag) },
-            )
+            val message = if (wasMuted) R.string.card_msg_tag_unmuted else R.string.card_msg_tag_muted
+            notifyChange(resources.getString(message, tag)) { actions.setFilter(FilterTarget.Tag(tag), !wasMuted) }
         },
         onDismiss = { dismissed ->
             // 按引用比对避免旧菜单收起动画结束后误清空刚打开的新菜单
@@ -408,12 +401,7 @@ private fun QuickBookmarkOverlay(
     )
 }
 
-private fun pixivShareUrl(targetType: String, targetId: Long): String = when (targetType) {
-    "novel" -> "https://www.pixiv.net/novel/show.php?id=$targetId"
-    else -> "https://www.pixiv.net/artworks/$targetId"
-}
-
 private fun copyTextToClipboard(context: Context, label: String, text: String) {
-    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
 }

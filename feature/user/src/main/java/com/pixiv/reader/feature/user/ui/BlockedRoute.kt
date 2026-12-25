@@ -40,7 +40,7 @@ fun BlockedRoute(
         mutedTags = mutedTags.map { it.translated_name ?: it.tag_name.orEmpty() },
         localTags = localTags, localBlockedWorks = localBlockedWorks, localBlockedUsers = localBlockedUsers,
         filterSpamComments = filterSpamComments, commentFilterRules = commentFilterRules,
-        isLoading = isLoading, serverError = serverError != null,
+        isLoading = isLoading, serverError = serverError,
         onBack = onBack, onOpenUser = onOpenUser, onOpenIllust = onOpenIllust, onOpenNovel = onOpenNovel,
         onRemoveTag = viewModel::removeLocalTag,
         onRemoveWork = viewModel::removeLocalBlockedWork,

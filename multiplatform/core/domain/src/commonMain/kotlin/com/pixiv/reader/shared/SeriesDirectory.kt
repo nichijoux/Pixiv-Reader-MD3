@@ -1,14 +1,16 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.core.common.config.matchesBlock
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 
 data class SeriesDirectory(val chapters: List<Chapter>, val filtered: Boolean, val watched: Boolean? = null)
 
 fun Work.allowedBy(settings: Preferences): Boolean =
-    visible(ContentFilterConfig(settings.hideAdult, settings.hideAi)) &&
-        (!(isImage || isNovel) || blockKey !in settings.blockedWorks) &&
-        creator.id !in settings.blockedUsers &&
-        tags.none { tag -> settings.mutedTags.any { it.equals(tag, true) } }
+    ContentFilterConfig(settings.hideAdult, settings.hideAi).acceptsWork(adult, ai) &&
+        !matchesBlock(
+            muted, if (isImage || isNovel) blockKey else null, creator.id, tags,
+            settings.blockedWorks, settings.blockedUsers, settings.mutedTags, normalized = false,
+        ) { it }
 
 /** 阅读器和整本下载使用同一份去重、过滤和分页规则。目录不完整时不得把部分章节当成整本。 */
 suspend fun Catalog.seriesDirectory(series: Long, settings: Preferences): SeriesDirectory {

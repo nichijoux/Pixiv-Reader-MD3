@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.data
 
+import kotlinx.coroutines.CancellationException
 import com.pixiv.api.model.User
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
@@ -16,7 +17,7 @@ class UserRepository @Inject constructor(
     suspend fun followed(userId: Long) = detail(userId).user?.is_followed
     suspend fun blocked(userId: Long): Boolean? {
         if (client.csrfToken().isNullOrBlank()) return null
-        val response = client.webApi.getWebUserDetail(userId)
+        val response = withWebSession { client.webApi.getWebUserDetail(userId) }
         return response.takeIf { it.error == false }?.body?.isBlocking
     }
 
@@ -30,7 +31,18 @@ class UserRepository @Inject constructor(
     )
 
     suspend fun setBlocked(userId: Long, blocked: Boolean): Result<Unit> =
-        submitUserBlock(client.csrfToken(), userId, blocked, client.webApi::saveBlock)
+        withWebSession { submitUserBlock(client.csrfToken(), userId, blocked, client.webApi::saveBlock) }
+
+    private suspend fun <T> withWebSession(call: suspend () -> T): T {
+        val api = client.pixivApi
+        val generation = api.session.snapshot().generation
+        val cookie = api.session.cookie()
+        val result = call()
+        if (api !== client.pixivApi || generation != api.session.snapshot().generation || cookie != api.session.cookie()) {
+            throw CancellationException("Web session changed")
+        }
+        return result
+    }
 
     suspend fun following(restrict: String) = client.api.getFollowingUsers(accountId, restrict, null)
     suspend fun related(id: Long) = client.api.getRelatedUsers(id)

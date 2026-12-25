@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.interaction.FilterTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Scaffold
@@ -38,28 +39,24 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
     val push: (Work) -> Unit = { if (it.key != history.lastOrNull()?.key) history.add(it) }
     var showBatch by rememberSaveable(id) { mutableStateOf(false) }
     var confirmBlock by rememberSaveable(id) { mutableStateOf(false) }
-    var remoteBlock by remember(id, session.webVersion) { mutableStateOf<Boolean?>(null) }
-    var blocking by remember(id) { mutableStateOf(false) }
+    val blocks by app.remoteBlocks.states.collectAsState()
+    var available by remember(id, session.webVersion, session.connectionVersion) { mutableStateOf(false) }
+    val remoteBlock = blocks[id]?.isOn.takeIf { available }
+    val blocking = blocks[id]?.inFlight == true
     LaunchedEffect(id, self, app.catalog, session.webVersion, session.connectionVersion) {
-        if (!self) remoteBlock = try {
-            app.catalog.isUserBlocked(id)
+        if (!self) available = try {
+            app.remoteBlocks.load(id) { app.catalog.isUserBlocked(id) } != null
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            null
+            false
         }
     }
     fun toggleBlock() {
         val next = !(remoteBlock ?: return)
         if (blocking) return
-        blocking = true
-        app.runTask {
-            try {
-                app.catalog.changeUserBlock(id, next)
-                remoteBlock = next
-            } finally {
-                blocking = false
-            }
+        app.runTask(Res.string.user_block_failed) {
+            app.remoteBlocks.change(id, next) { app.catalog.changeUserBlock(id, next) }.getOrThrow()
         }
     }
     val pager = rememberPagerState(pageCount = { UserSection.entries.size })
@@ -86,9 +83,7 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
                 confirmedZeroWorks = confirmedZeroWorks,
                 onToggleLocalBlock = {
                     app.runTask {
-                        app.changePreferences { settings ->
-                            settings.withUserBlock(id, work.creator.name, id !in settings.blockedUsers)
-                        }
+                        app.localActions.filter(FilterTarget.Author(id, work.creator.name), !localBlocked)
                     }
                 },
                 onDownload = openBatch.takeIf { actions.isEmpty() },

@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.state
 
+import com.pixiv.reader.core.interaction.bookmarkUnknownIfAbsent
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.session.PixivRepository
 import javax.inject.Inject
@@ -20,7 +21,7 @@ class StoredCardBookmarks @Inject constructor(
                 val isIllust = type == "illust"
                 check(isIllust || type == "novel")
                 bookmarkUnknownIfAbsent(
-                    generation = { session.snapshot().let { if (it.account != null) it.generation else null } },
+                    generation = { favorites.interactionVersion().takeIf { session.snapshot().account != null } },
                     isKnown = {
                         val current = if (isIllust) favorites.illustBookmarks.value else favorites.novelBookmarks.value
                         id in current
@@ -44,19 +45,4 @@ class StoredCardBookmarks @Inject constructor(
             pending.remove(key)
         }
     }
-}
-
-// 重复 add 会改写现有公开性和标签，必须先确认当前会话尚未收藏。
-internal suspend fun bookmarkUnknownIfAbsent(
-    generation: () -> Long?,
-    isKnown: () -> Boolean,
-    lookup: suspend () -> Boolean,
-    markKnownBookmarked: () -> Unit,
-    addBookmark: suspend () -> Unit,
-) {
-    val expected = generation() ?: return
-    if (isKnown()) return
-    val bookmarked = lookup()
-    if (generation() != expected || isKnown()) return
-    if (bookmarked) markKnownBookmarked() else addBookmark()
 }

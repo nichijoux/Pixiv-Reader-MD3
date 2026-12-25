@@ -251,7 +251,7 @@ class LibraryTest {
     @Test fun tabletBlockSettingsMergeWithLegacyNamesAndDuplicateRules() = runBlocking {
         val snapshot = library().use { db ->
             db.save(Preferences(mutedTags = listOf("blue"), commentFilterRules = listOf("/test/", "sample"),
-                blockedWorks = setOf("novel:3")).withUserBlock(42, "artist|one", true))
+                blockedWorks = setOf("novel:3")).editFilters { it.withUserBlock(42, "artist|one", true) })
             db.exportJson()
         }
         library(2).use { db ->

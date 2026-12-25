@@ -45,6 +45,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(project(":feature:library"))
     testImplementation(project(":core:browseui"))
+    testImplementation(project(":core:interaction"))
 }
 
 val cjkFile = "fonts/NotoSansCJK-wght-400-900.otf.ttc"

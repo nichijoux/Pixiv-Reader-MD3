@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.user.state
 
+import com.pixiv.reader.core.interaction.LocalResult
+import kotlinx.coroutines.CancellationException
+import com.pixiv.reader.core.interaction.LocalActions
 import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
@@ -18,6 +21,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class ReadLaterViewModel @Inject constructor(
     private val readLaterDao: ReadLaterDao,
+    private val local: LocalActions,
     private val favoriteActions: FavoriteActions,
     private val storedBookmarks: StoredCardBookmarks,
 ) : MessageViewModel() {
@@ -27,18 +31,32 @@ class ReadLaterViewModel @Inject constructor(
     fun itemsFor(type: String): StateFlow<List<ReadLaterEntity>> = items.forType(type)
 
     fun clearByType(type: String) {
-        viewModelScope.launch {
-            val snapshot = runCatching { readLaterDao.takeByType(type) }.getOrDefault(emptyList())
-            if (snapshot.isEmpty()) return@launch
+        runLocal {
+            val removed = local.clearStored(type, later = true) {
+                val snapshot = readLaterDao.takeByType(type)
+                if (snapshot.isEmpty()) null else LocalResult(snapshot.size) { readLaterDao.restoreRemoved(snapshot) }
+            } ?: return@runLocal
             sendMessage(
                 UiMessage(
                     res = R.string.read_later_cleared_count,
-                    args = listOf(snapshot.size),
+                    args = listOf(removed.count),
                     type = MessageType.INFO,
                     actionRes = CoreR.string.core_action_undo,
-                    onAction = { viewModelScope.launch { runCatching { readLaterDao.restoreRemoved(snapshot) } } },
+                    onAction = { runLocal(removed.undo) },
                 ),
             )
+        }
+    }
+
+    private fun runLocal(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(failure.message.orEmpty()), MessageType.ERROR))
+            }
         }
     }
 

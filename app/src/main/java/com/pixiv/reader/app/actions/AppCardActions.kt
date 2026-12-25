@@ -1,5 +1,11 @@
 package com.pixiv.reader.app.actions
 
+import com.pixiv.reader.core.interaction.FilterTarget
+import com.pixiv.reader.core.interaction.LocalActions
+import com.pixiv.reader.core.interaction.LocalResult
+import com.pixiv.reader.core.interaction.WorkActions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.drop
 import com.pixiv.api.PixivConstants
@@ -27,6 +33,7 @@ import javax.inject.Singleton
 @Singleton
 class AppCardActions @Inject constructor(
     private val readLaterDao: ReadLaterDao,
+    private val local: LocalActions,
     private val userPreferences: UserPreferences,
     private val pixivRepository: Lazy<PixivRepository>,
     private val favoriteActions: Lazy<FavoriteActions>,
@@ -95,61 +102,23 @@ class AppCardActions @Inject constructor(
         }
     }
 
-    override fun toggleReadLater(target: CardActionTarget) {
-        val key = keyOf(target)
-        appScope.launch {
-            if (key in _readLaterIds.value) {
-                readLaterDao.deleteByTarget(target.targetType, target.targetId)
-            } else {
-                // 仅在新增落库分支于 Dispatchers.Default 延迟序列化快照，避免长按弹窗时阻塞主线程
-                val payload = target.resolvePayloadJson()
-                readLaterDao.replaceTop(
-                    ReadLaterEntity(
-                        targetType = target.targetType,
-                        targetId = target.targetId,
-                        title = target.title,
-                        payloadJson = payload,
-                    ),
-                )
-            }
+    override suspend fun setReadLater(target: CardActionTarget, enabled: Boolean): LocalResult? {
+        val work = WorkActions.forWork(target.targetType, target.targetId, target.localOnly) ?: return null
+        return local.change("later:${work.key}") {
+            val payload = if (enabled) withContext(Dispatchers.Default) { target.resolvePayloadJson() } else null
+            val item = ReadLaterEntity(
+                targetType = target.targetType,
+                targetId = target.targetId,
+                title = target.title,
+                coverUrl = target.coverUrl,
+                payloadJson = payload,
+            )
+            val changed = readLaterDao.change(item, enabled) ?: return@change null
+            LocalResult { readLaterDao.undoChange(changed, enabled) }
         }
     }
 
-    override fun toggleBlock(targetType: String, targetId: Long) {
-        val key = "$targetType:$targetId"
-        appScope.launch {
-            if (key in _blockedIds.value) {
-                userPreferences.removeBlockedTarget(targetType, targetId)
-            } else {
-                userPreferences.addBlockedTarget(targetType, targetId)
-            }
-        }
-    }
-
-    override fun toggleBlockUser(userId: Long, userName: String?) {
-        if (userId <= 0L) return
-        appScope.launch {
-            if (userId in _blockedUserIds.value) {
-                userPreferences.removeBlockedUser(userId)
-            } else {
-                userPreferences.addBlockedUser(userId, userName)
-            }
-        }
-    }
-
-    override fun toggleMutedTag(tag: String) {
-        val cleaned = tag.trim()
-        if (cleaned.isEmpty()) return
-        val normalized = cleaned.lowercase()
-        appScope.launch {
-            if (normalized in _mutedTags.value) {
-                userPreferences.removeMutedTag(cleaned)
-                if (cleaned != normalized) userPreferences.removeMutedTag(normalized)
-            } else {
-                userPreferences.addMutedTag(cleaned)
-            }
-        }
-    }
+    override suspend fun setFilter(target: FilterTarget, enabled: Boolean) = local.filter(target, enabled)
 
     override suspend fun quickDownloadIllust(illust: Illust): IllustBatchEnqueueResult =
         illustDownloadEnqueuer.get().enqueue(listOf(illust))
@@ -170,7 +139,8 @@ class AppCardActions @Inject constructor(
         _quickBookmarkEditor.value?.close()
         _quickBookmarkEditor.value = editor
         _isQuickBookmarkSaving.value = false
-        editor.onTargetLoaded(isBookmarked)
+        val states = if (targetType == "illust") favorites.illustBookmarks else favorites.novelBookmarks
+        editor.onTargetLoaded(states.value[targetId] ?: isBookmarked)
         editor.open()
     }
 
@@ -190,6 +160,4 @@ class AppCardActions @Inject constructor(
             }
         }
     }
-
-    private fun keyOf(target: CardActionTarget): String = "${target.targetType}:${target.targetId}"
 }

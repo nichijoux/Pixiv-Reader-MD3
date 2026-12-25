@@ -151,6 +151,7 @@ androidComponents {
 dependencies {
     // core 层
     implementation(project(":core:common"))
+    implementation(project(":core:interaction"))
     implementation(project(":core:network"))
     implementation(project(":core:download"))
     implementation(project(":core:database"))

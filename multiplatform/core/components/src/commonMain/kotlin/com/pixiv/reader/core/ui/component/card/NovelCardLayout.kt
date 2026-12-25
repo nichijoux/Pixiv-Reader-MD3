@@ -66,7 +66,7 @@ import com.pixiv.reader.core.ui.theme.extendedColors
 fun NovelCardLayout(
     novel: NovelCardData,
     block: CardBlockGesture,
-    bookmark: CardBookmark,
+    bookmark: CardBookmark?,
     favoriteCount: String,
     wordCount: String,
     onOpenAuthor: () -> Unit,
@@ -246,7 +246,7 @@ fun NovelCardLayout(
                                         modifier = Modifier.size(Sizes.s24),
                                     )
                                 }
-                            } else {
+                            } else if (bookmark != null) {
                                 val favoriteInteraction = remember { MutableInteractionSource() }
                                 val haptic = rememberHapticCue()
                                 Box(

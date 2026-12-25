@@ -1,6 +1,5 @@
 package com.pixiv.reader.shared
 
-import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +22,7 @@ val rankingFeeds = setOf(Feed.ILLUST_RANK, Feed.MANGA_RANK, Feed.NOVEL_RANK,
 
 data class MutedHistory(val users: List<AuthorInfo?> = emptyList(), val tags: List<String> = emptyList())
 
-data class BookmarkDetails(val privateOnly: Boolean, val tags: List<String>)
+data class BookmarkDetails(val privateOnly: Boolean, val tags: List<String>, val bookmarked: Boolean = true)
 
 data class Trend(val term: String, val label: String)
 data class SearchOptions(
@@ -96,7 +95,6 @@ data class Work(
     val blockKey: String get() = (if (isNovel) "novel:" else "illust:") + id
     val isNovel get() = kind == Kind.NOVEL
     val isImage get() = kind == Kind.ILLUST || kind == Kind.MANGA || kind == Kind.UGOIRA
-    fun visible(filter: ContentFilterConfig) = !muted && filter.acceptsWork(adult, ai)
 }
 
 data class Page<T>(val items: List<T>, val cursor: String? = null, val watched: Boolean? = null, val series: Work? = null)

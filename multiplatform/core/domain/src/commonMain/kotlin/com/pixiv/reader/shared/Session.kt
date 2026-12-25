@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.core.common.config.LocalFilters
 import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
@@ -114,10 +115,18 @@ data class Preferences(
     val importedReaderSize: Float? = null,
     val importedLineSpacing: Float? = null,
 ) {
-    fun withUserBlock(id: Long, name: String, enabled: Boolean) = copy(
-        blockedUsers = if (enabled) (blockedUsers + id).distinct() else blockedUsers - id,
-        blockedNames = if (enabled) blockedNames + (id to name.replace('\n', ' ').trim()) else blockedNames - id,
-    )
+    fun editFilters(edit: (LocalFilters) -> LocalFilters): Preferences {
+        val before = LocalFilters(blockedWorks, blockedUsers.associateWith { blockedNames[it].orEmpty() },
+            mutedTags, commentFilterRules)
+        val after = edit(before)
+        return if (after == before) this else copy(
+            blockedWorks = after.works,
+            blockedUsers = if (after.users == before.users) blockedUsers else after.users.keys.toList(),
+            blockedNames = if (after.users == before.users) blockedNames else after.users,
+            mutedTags = after.tags,
+            commentFilterRules = after.commentRules,
+        )
+    }
 
     // 旧桌面版只有一个列数和一个字号倍率。未显式改过时沿用当时的显示效果。
     val effectiveDualMode get() = readerDualMode ?: if (dualPage) 3 else 0
@@ -164,7 +173,7 @@ interface Library {
     suspend fun list(query: Query, cursor: String?): Page<Work>
     suspend fun clearStored(query: Query): RemovedCards
     suspend fun remember(work: Work, later: Boolean = false)
-    suspend fun forget(work: Work, later: Boolean = false)
+    suspend fun changeLater(work: Work, enabled: Boolean): (suspend () -> Unit)?
     suspend fun isLater(work: Work): Boolean
     suspend fun markSearch(word: String)
     suspend fun recentSearches(): List<String>

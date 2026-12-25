@@ -321,10 +321,40 @@ class DesktopLibrary internal constructor(
             if (later) 1 else 0, work.recordKind, work.id, stamp, gson.toJson(work))
     }
 
-    override suspend fun forget(work: Work, later: Boolean) = access {
-        update("DELETE FROM cards WHERE later=? AND kind=? AND id=?", if (later) 1 else 0, work.recordKind, work.id)
-        revision.value++
-        Unit
+    override suspend fun changeLater(work: Work, enabled: Boolean): (suspend () -> Unit)? {
+        require(work.id > 0 && (work.isImage || work.isNovel))
+        val kind = work.recordKind
+        val row = access {
+            transaction {
+                val previous = query("SELECT stamp,payload FROM cards WHERE later=1 AND kind=? AND id=?", kind, work.id) {
+                    StoredRow(kind, work.id, it.getLong(1), it.getString(2))
+                }.firstOrNull()
+                when {
+                    enabled == (previous != null) -> null
+                    enabled -> {
+                        val saved = StoredRow(kind, work.id, System.currentTimeMillis(), gson.toJson(work))
+                        update("INSERT INTO cards VALUES(1,?,?,?,?)", kind, work.id, saved.stamp, saved.payload)
+                        saved
+                    }
+                    else -> {
+                        update("DELETE FROM cards WHERE later=1 AND kind=? AND id=?", kind, work.id)
+                        previous
+                    }
+                }
+            }.also { if (it != null) revision.value++ }
+        } ?: return null
+        return {
+            access {
+                // 撤销只影响本次写入，绝不以当前卡片代替已移除的原始 JSON 与时间。
+                if (enabled) {
+                    update("DELETE FROM cards WHERE later=1 AND kind=? AND id=? AND stamp=? AND payload=?",
+                        row.kind, row.id, row.stamp, row.payload)
+                } else {
+                    update("INSERT OR IGNORE INTO cards VALUES(1,?,?,?,?)", row.kind, row.id, row.stamp, row.payload)
+                }
+                revision.value++
+            }
+        }
     }
 
     override suspend fun isLater(work: Work) = access {

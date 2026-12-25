@@ -1,5 +1,10 @@
 package com.pixiv.reader.shared.design
 
+import com.pixiv.reader.core.interaction.WorkActions
+import com.pixiv.reader.core.interaction.LocalResult
+import com.pixiv.reader.core.interaction.bookmarkUnknownIfAbsent
+import com.pixiv.reader.core.interaction.RemoteBlocks
+import com.pixiv.reader.core.interaction.LocalActions
 import com.pixiv.reader.core.interaction.ToggleWrites
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.interaction.BookmarkDraft
@@ -37,7 +42,14 @@ class AppUi(
     private val privateBookmarks = mutableStateMapOf<String, Boolean>()
     private val settingsLock = Mutex()
     val bookmarkWrites = BookmarkWrites(::interactionVersion)
+    val localActions = LocalActions(::interactionVersion) { edit ->
+        changePreferences { it.editFilters(edit) }
+    }
     private val ownerGeneration = accounts.state.value.generation
+    val remoteBlocks = RemoteBlocks {
+        val session = accounts.state.value
+        InteractionVersion(session.generation, session.connectionVersion to session.webVersion)
+    }
     private val follows = ToggleWrites<Long>(::interactionVersion) { id, state ->
         creators[id] = state.isOn
         val key = "follow:$id"
@@ -101,7 +113,12 @@ class AppUi(
     }
 
     suspend fun changePreferences(transform: (Preferences) -> Preferences) {
-        settingsLock.withLock { library.save(transform(library.preferences.value)) }
+        settingsLock.withLock {
+            if (accounts.state.value.generation != ownerGeneration) throw CancellationException("Session changed")
+            val previous = library.preferences.value
+            val next = transform(previous)
+            if (next != previous) library.save(next)
+        }
     }
 
     fun completeTour(name: String) {
@@ -183,7 +200,51 @@ class AppUi(
 
     fun busy(key: String) = key in pending
 
-    fun busy(work: Work) = busy(work.blockKey)
+    fun busy(work: Work) = busy(work.blockKey) || busy("lookup:${work.blockKey}")
+
+    fun knownBookmark(work: Work) = work.blockKey in bookmarks
+
+    fun menuActions(work: Work, localOnly: Boolean): WorkActions? {
+        val type = when {
+            work.isNovel -> "novel"
+            work.isImage -> "illust"
+            else -> return null
+        }
+        return WorkActions.forWork(type, work.id, localOnly, signedIn = accounts.state.value.active != null)
+    }
+
+    suspend fun changeLater(work: Work, enabled: Boolean): LocalResult? =
+        localActions.change("later:${work.blockKey}") {
+            val restore = library.changeLater(work, enabled) ?: return@change null
+            LocalResult(undo = restore)
+        }
+
+    fun bookmarkStored(work: Work, privateOnly: Boolean) {
+        if (knownBookmark(work)) {
+            bookmark(work, !shown(work).bookmarked, privateOnly)
+            return
+        }
+        if (busy(work)) return
+        val key = "lookup:${work.blockKey}"
+        writeRelation {
+            pending[key] = true
+            try {
+                var details: BookmarkDetails? = null
+                bookmarkUnknownIfAbsent(
+                    generation = { interactionVersion().takeIf { accounts.state.value.active != null } },
+                    isKnown = { knownBookmark(work) },
+                    lookup = { catalog.bookmarkDetails(work).also { details = it }.bookmarked },
+                    markKnownBookmarked = {
+                        bookmarks[work.blockKey] = true
+                        privateBookmarks[work.blockKey] = details?.privateOnly == true
+                    },
+                    addBookmark = { saveBookmark(work, true, privateOnly, emptyList()) },
+                )
+            } finally {
+                pending.remove(key)
+            }
+        }
+    }
 
     fun privateBookmark(work: Work) = work.bookmarked && privateBookmarks[work.blockKey] == true
 

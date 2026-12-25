@@ -69,6 +69,7 @@ internal fun IllustDownloadList(
                 }
             },
             download = badge,
+            localOnly = true,
         )
     }
 }
@@ -129,7 +130,8 @@ internal fun NovelDownloadList(
             novel = card,
             onClick = { onOpen(entry) },
             onOpenAuthor = {},
-            onToggleFavorite = {},
+            onToggleFavorite = null,
+            localOnly = true,
             onTagClick = {},
             // 下载卡片不展示收藏数（字数保留），封面右上角改挂下载类型胶囊
             showFavoriteCount = false,

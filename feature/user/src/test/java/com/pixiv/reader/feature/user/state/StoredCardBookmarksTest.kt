@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.state
 
+import com.pixiv.reader.core.interaction.bookmarkUnknownIfAbsent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

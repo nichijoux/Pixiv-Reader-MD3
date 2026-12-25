@@ -52,6 +52,7 @@ fun IllustCard(
     selected: Boolean = false,
     onToggleSelect: (() -> Unit)? = null,
     onBookmarkUnknown: (() -> Unit)? = null,
+    localOnly: Boolean = false,
     browseItems: (() -> List<Illust>)? = null,
     coverPreview: (@Composable () -> String?)? = null,
 ) {
@@ -107,8 +108,9 @@ fun IllustCard(
         serverMuted = illust.is_muted == true,
         illust = illust,
         isBookmarked = favorite.takeIf { bookmarkKnown },
+        localOnly = localOnly,
     )
-    val bookmark = onToggleFavorite?.let { toggle ->
+    val bookmark = onToggleFavorite?.takeUnless { localOnly || illust.id <= 0L }?.let { toggle ->
         CardBookmark(
             checked = favorite,
             toggle = {

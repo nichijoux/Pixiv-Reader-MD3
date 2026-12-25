@@ -32,7 +32,7 @@ fun NovelCard(
     novel: NovelCardData,
     onClick: () -> Unit,
     onOpenAuthor: () -> Unit,
-    onToggleFavorite: (Boolean) -> Unit,
+    onToggleFavorite: ((Boolean) -> Unit)?,
     onTagClick: (String) -> Unit,
     onSeriesClick: (Long) -> Unit = {},
     rank: Int? = null,
@@ -44,6 +44,7 @@ fun NovelCard(
     selected: Boolean = false,
     onToggleSelect: (() -> Unit)? = null,
     onBookmarkUnknown: (() -> Unit)? = null,
+    localOnly: Boolean = false,
 ) {
     // 基于根宿主单次采集快照按 ID 精准派生，零协程订阅且仅命中卡片重组
     val favoriteState = LocalFavoriteState.current
@@ -77,6 +78,7 @@ fun NovelCard(
         tags = novel.tags,
         serverMuted = novel.serverMuted,
         isBookmarked = favorite.takeIf { bookmarkKnown },
+        localOnly = localOnly,
     )
 
     val actions = LocalCardActionsHost.current
@@ -84,7 +86,7 @@ fun NovelCard(
         resources = pixivCardResources,
         novel = novel,
         block = block,
-        bookmark = CardBookmark(
+        bookmark = if (localOnly || novel.id <= 0L || onToggleFavorite == null) null else CardBookmark(
             checked = favorite,
             toggle = {
                 if (!bookmarkKnown) {

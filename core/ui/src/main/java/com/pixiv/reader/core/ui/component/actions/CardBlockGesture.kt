@@ -1,11 +1,10 @@
 package com.pixiv.reader.core.ui.component.actions
 
+import com.pixiv.reader.core.common.config.matchesBlock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalResources
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.ui.R
@@ -25,10 +24,10 @@ internal class CardBlockRules(
         serverMuted: Boolean,
         tags: List<T>,
         tagName: (T) -> String?,
-    ): Boolean = serverMuted ||
-        (blockedIds.isNotEmpty() && "$type:$id" in blockedIds) ||
-        (authorId != null && authorId > 0L && authorId in blockedUserIds) ||
-        (mutedTags.isNotEmpty() && tags.any { tagName(it)?.trim()?.lowercase() in mutedTags })
+    ): Boolean = matchesBlock(
+        serverMuted, if (blockedIds.isEmpty()) null else "$type:$id", authorId, tags,
+        blockedIds, blockedUserIds, mutedTags, normalized = true, tagName,
+    )
 
     companion object {
         val Empty = CardBlockRules()
@@ -53,6 +52,7 @@ internal fun rememberCardBlockGesture(
     serverMuted: Boolean = false,
     illust: Illust? = null,
     isBookmarked: Boolean? = false,
+    localOnly: Boolean = false,
 ): CardBlockGesture {
     val controller = LocalCardActionsHost.current
     val resources = LocalResources.current
@@ -62,24 +62,11 @@ internal fun rememberCardBlockGesture(
             rules.blocks(targetType, targetId, authorId, serverMuted, tags) { it }
         }
     }
-    // 屏蔽态变化时自然重置临时显示标记，避免重新屏蔽后沿用上次 revealed=true（且无需起协程）
-    var revealed by remember(targetType, targetId, rawBlocked) { mutableStateOf(false) }
-    val state = when {
-        !rawBlocked -> CardMaskState.NONE
-        revealed -> CardMaskState.REVEALED
-        else -> CardMaskState.MASKED
-    }
-    return CardBlockGesture(
-        state = state,
-        onClick = {
-            when {
-                !rawBlocked -> onClick()
-                revealed -> controller?.showMessage(
-                    resources.getString(R.string.card_msg_blocked_no_detail),
-                )
-                else -> revealed = true
-            }
-        },
+    return rememberBlockedCard(
+        key = "$targetType:$targetId",
+        blocked = rawBlocked,
+        onClick = onClick,
+        onBlocked = { controller?.showMessage(resources.getString(R.string.card_msg_blocked_no_detail)) },
         onLongClick = controller?.let { c ->
             {
                 c.show(
@@ -94,6 +81,7 @@ internal fun rememberCardBlockGesture(
                         tags = tags,
                         illust = illust,
                         isBookmarked = isBookmarked,
+                        localOnly = localOnly,
                     ),
                 )
             }

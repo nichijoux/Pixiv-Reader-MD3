@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.datastore
 
+import com.pixiv.reader.core.common.config.LocalFilters
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -73,20 +74,30 @@ class UserPreferences @Inject constructor(
             }
         }
     }
-    private suspend fun editLineList(
-        key: Preferences.Key<String>,
-        item: String,
-        add: Boolean,
-        replaceNewlines: Boolean = false,
-    ) {
-        val normalized = item.trim().let { if (replaceNewlines) it.replace("\n", " ") else it }
-        if (normalized.isEmpty()) return
+    suspend fun editFilters(change: (LocalFilters) -> LocalFilters) {
         context.dataStore.edit { prefs ->
-            val current = prefs[key]?.split("\n")?.map(String::trim)?.filter(String::isNotBlank).orEmpty()
-            if (add) {
-                if (normalized !in current) prefs[key] = (current + normalized).joinToString("\n")
-            } else {
-                prefs[key] = current.filter { it != normalized }.joinToString("\n")
+            val entries = prefs[KEY_BLOCKED_USERS].orEmpty()
+            val before = LocalFilters(
+                works = prefs[KEY_BLOCKED_TARGETS].orEmpty(),
+                users = blockedNames(entries),
+                tags = prefs[KEY_MUTED_TAGS].orEmpty().lines().filter(String::isNotBlank),
+                commentRules = prefs[KEY_COMMENT_FILTER_RULES].orEmpty().lines().filter(String::isNotBlank),
+            )
+            val after = change(before)
+            if (after.works != before.works) prefs[KEY_BLOCKED_TARGETS] = after.works
+            if (after.users != before.users) {
+                // 未动到的旧条目继续保留无名称的 UID 形式和原有分隔符。
+                val changed = (before.users.keys + after.users.keys).filter { before.users[it] != after.users[it] }.toSet()
+                val kept = entries.filterNotTo(linkedSetOf()) { it.substringBefore('|').toLongOrNull() in changed }
+                for (id in changed) after.users[id]?.let { kept += "$id|$it" }
+                prefs[KEY_BLOCKED_USERS] = kept
+            }
+            if (after.tags != before.tags) {
+                if (after.tags.isEmpty()) prefs.remove(KEY_MUTED_TAGS)
+                else prefs[KEY_MUTED_TAGS] = after.tags.joinToString("\n")
+            }
+            if (after.commentRules != before.commentRules) {
+                prefs[KEY_COMMENT_FILTER_RULES] = after.commentRules.joinToString("\n")
             }
         }
     }
@@ -161,15 +172,15 @@ class UserPreferences @Inject constructor(
     val blockedTargets: Flow<Set<String>> = pref(KEY_BLOCKED_TARGETS, emptySet())
 
     /** 纯本地屏蔽画师集合，持久化格式 `userId|userName`，不上报服务端、不受官方拉黑名额限制。 */
-    val blockedUsers: Flow<Map<Long, String>> = pref(KEY_BLOCKED_USERS, emptySet()).map { entries ->
-        buildMap {
-            for (raw in entries) {
-                val sep = raw.indexOf('|')
-                val id = (if (sep >= 0) raw.substring(0, sep) else raw).toLongOrNull() ?: continue
-                put(id, if (sep >= 0) raw.substring(sep + 1) else "")
-            }
+    val blockedUsers: Flow<Map<Long, String>> = pref(KEY_BLOCKED_USERS, emptySet()).map { blockedNames(it) }
+
+    private fun blockedNames(entries: Set<String>) = buildMap {
+        for (raw in entries) {
+            val id = raw.substringBefore('|').toLongOrNull() ?: continue
+            put(id, raw.substringAfter('|', ""))
         }
     }
+
     val blockedUserIds: Flow<Set<Long>> = blockedUsers.map { it.keys }
 
     val appLockEnabled: Flow<Boolean> = pref(KEY_APP_LOCK_ENABLED, false)
@@ -348,55 +359,9 @@ class UserPreferences @Inject constructor(
     suspend fun setUpdateChannel(value: UpdateChannel) = setPref(KEY_UPDATE_CHANNEL, value.value)
     suspend fun setHotTags(value: List<String>) = setPref(KEY_HOT_TAGS, value.joinToString("\n"))
     suspend fun setHotTagsUpdatedAt(value: Long) = setPref(KEY_HOT_TAGS_AT, value)
-    suspend fun addMutedTag(tag: String) = editLineList(KEY_MUTED_TAGS, tag, add = true)
-    suspend fun removeMutedTag(tag: String) = editLineList(KEY_MUTED_TAGS, tag, add = false)
-
-    suspend fun clearMutedTags(): List<String> {
-        var removed = emptyList<String>()
-        context.dataStore.edit { prefs ->
-            removed = prefs.remove(KEY_MUTED_TAGS).orEmpty().lines().filter(String::isNotBlank)
-        }
-        return removed
-    }
-
-    suspend fun restoreMutedTags(removed: List<String>) {
-        // 清空和撤销之间可能新增标签，不能用旧快照覆盖。
-        context.dataStore.edit { prefs ->
-            val current = prefs[KEY_MUTED_TAGS].orEmpty().lines()
-            prefs[KEY_MUTED_TAGS] = (removed + current).filter(String::isNotBlank).distinct().joinToString("\n")
-        }
-    }
-
-    suspend fun addBlockedTarget(type: String, id: Long) {
-        context.dataStore.edit { it[KEY_BLOCKED_TARGETS] = (it[KEY_BLOCKED_TARGETS] ?: emptySet()) + "$type:$id" }
-    }
-    suspend fun removeBlockedTarget(type: String, id: Long) {
-        context.dataStore.edit { it[KEY_BLOCKED_TARGETS] = (it[KEY_BLOCKED_TARGETS] ?: emptySet()) - "$type:$id" }
-    }
-    suspend fun addBlockedUser(userId: Long, name: String? = null) {
-        if (userId > 0L) updateBlockedUser(userId, name.orEmpty().replace('\n', ' ').trim())
-    }
-
-    suspend fun removeBlockedUser(userId: Long) = updateBlockedUser(userId, null)
-
-    private suspend fun updateBlockedUser(userId: Long, name: String?) {
-        val id = userId.toString()
-        val prefix = "$id|"
-        context.dataStore.edit { prefs ->
-            val entries = prefs[KEY_BLOCKED_USERS].orEmpty().filterNotTo(linkedSetOf()) {
-                it == id || it.startsWith(prefix)
-            }
-            if (name != null) entries.add(prefix + name)
-            prefs[KEY_BLOCKED_USERS] = entries
-        }
-    }
-
     suspend fun setAppLockEnabled(value: Boolean) = setStartupPref(KEY_APP_LOCK_ENABLED, value)
     suspend fun setPrivacyScreenEnabled(value: Boolean) = setStartupPref(KEY_PRIVACY_SCREEN_ENABLED, value)
     suspend fun setFilterSpamComments(value: Boolean) = setPref(KEY_FILTER_SPAM_COMMENTS, value)
-    suspend fun addCommentFilterRule(rule: String) =
-        editLineList(KEY_COMMENT_FILTER_RULES, rule, add = true, replaceNewlines = true)
-    suspend fun removeCommentFilterRule(rule: String) = editLineList(KEY_COMMENT_FILTER_RULES, rule, add = false)
     suspend fun setSearchFilterSort(value: String) = setPref(KEY_SEARCH_SORT, value)
     suspend fun setSearchFilterTarget(value: String) = setPref(KEY_SEARCH_TARGET, value)
     suspend fun setSearchFilterBookmarkMin(value: Int) = setPref(KEY_SEARCH_BOOKMARK_MIN, value)
