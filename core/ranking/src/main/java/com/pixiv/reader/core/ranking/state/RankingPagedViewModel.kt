@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 abstract class RankingPagedViewModel<T>(
     val modes: List<RankingModeInfo>,
     val board: RankingBoard,
+    private val accepts: ((T) -> Boolean)? = null,
     private val keySelector: ((T) -> Any?)? = null,
 ) : MessageViewModel() {
 
@@ -33,7 +34,9 @@ abstract class RankingPagedViewModel<T>(
 
     /** 同 mode 同日期必须返回同一实例，否则 UI 每帧新建 PagedState 会反复重载。 */
     fun stateFor(value: String): PagedState<T> =
-        pages.getOrPut(board.request(value, _selectedDate.value)) { PagedState(ranked = true, keySelector = keySelector) }
+        pages.getOrPut(board.request(value, _selectedDate.value)) {
+            PagedState(ranked = true, accepts = accepts, keySelector = keySelector)
+        }
 
     /** 仅首次进入才加载，数据已驻留则不重复请求。 */
     fun onPageSelected(value: String) {

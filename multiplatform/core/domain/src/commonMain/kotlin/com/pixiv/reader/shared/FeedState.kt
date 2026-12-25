@@ -154,7 +154,7 @@ class FeedController(
                 currentCoroutineContext().ensureActive()
                 if (request != generation) return
                 if (heading == null) heading = page.series?.takeIf(::visible)
-            } while (window.append(page.items, page.cursor))
+            } while (window.append(page.rankSlots ?: page.items, page.cursor))
             val ranks = if (!ranked) emptyMap() else buildMap {
                 if (more) putAll(old.ranks)
                 window.items.forEachIndexed { index, item -> put(item.key, window.ranks[index]) }

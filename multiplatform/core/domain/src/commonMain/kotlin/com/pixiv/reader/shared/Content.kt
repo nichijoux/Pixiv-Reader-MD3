@@ -116,7 +116,21 @@ data class Work(
     val isImage get() = kind == Kind.ILLUST || kind == Kind.MANGA || kind == Kind.UGOIRA
 }
 
-data class Page<T>(val items: List<T>, val cursor: String? = null, val watched: Boolean? = null, val series: Work? = null)
+data class Page<T>(
+    val items: List<T>,
+    val cursor: String? = null,
+    val watched: Boolean? = null,
+    val series: Work? = null,
+    // 仅畸形榜页需在投影与分页之间保留空位，不写入旧版首屏快照。
+    @kotlin.jvm.Transient val rankSlots: List<T?>? = null,
+)
+
+fun <T : Any> rankedWorks(rows: List<T?>?, cursor: String?, project: (T) -> Work): Page<Work> {
+    val slots = rows.orEmpty().map { it?.let(project)?.takeIf { work -> work.id > 0L } }
+    val items = slots.filterNotNull()
+    return Page(items, cursor?.takeIf(String::isNotBlank), rankSlots = slots.takeIf { it.size != items.size })
+}
+
 data class Comment(val id: Long, val author: Creator, val text: String, val date: String, val replies: Boolean, val stamp: String?,
     val replyTo: String? = null)
 data class Sticker(val id: Long, val url: String)

@@ -18,7 +18,7 @@ open class FilteredRankingViewModel(
     private val favoriteActions: FavoriteActions,
     modes: List<RankingModeInfo>,
     board: RankingBoard,
-) : RankingPagedViewModel<Illust>(modes, board, keySelector = { it.id }) {
+) : RankingPagedViewModel<Illust>(modes, board, accepts = { it.id > 0L }, keySelector = { it.id }) {
 
     override suspend fun loadInitialFor(paged: PagedState<Illust>, query: RankingQuery) {
         paged.loadInitial(

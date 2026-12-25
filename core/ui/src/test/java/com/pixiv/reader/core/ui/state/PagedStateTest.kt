@@ -33,6 +33,23 @@ class PagedStateTest {
         keySelector = Row::id,
     )
 
+    @Test fun missingRankSlotsStillCountAcrossPagesAndNeverReachCardKeys() = runTest {
+        val requested = mutableListOf<String?>()
+        val state = PagedState<Row?>(
+            ranked = true, accepts = { requireNotNull(it).id > 0L }, keySelector = { requireNotNull(it).id },
+        )
+        state.loadInitial(
+            fetch = { requested += null; FakePage(FeedSamples.missingSlots, "a") },
+            fetchNext = { requested += it; FakePage(FeedSamples.missingTail, "a") },
+        )
+        assertEquals(listOf(3), state.ranks.value)
+        repeat(2) { state.loadMore() }
+        assertEquals(listOf(null, "a"), requested)
+        assertEquals(FeedSamples.missingIds, state.items.value.map { requireNotNull(it).id })
+        assertEquals(FeedSamples.missingRanks, state.ranks.value)
+        assertFalse(state.hasMore.value)
+    }
+
     @Test fun sharedPagesKeepRawRanksAndTerminateCursorCycle() = runTest {
         val state = filteredState()
         val requested = mutableListOf<String?>()

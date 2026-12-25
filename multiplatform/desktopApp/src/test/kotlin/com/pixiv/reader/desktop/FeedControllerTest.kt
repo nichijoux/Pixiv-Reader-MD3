@@ -119,6 +119,29 @@ class FeedControllerTest {
         assertFalse(timeline.state.value.hasMore(FollowType.ALL))
     }
 
+    @Test fun missingRankSlotsStillCountAcrossPagesAndNeverReachCardKeys() = scenario { library, delegate ->
+        val calls = mutableListOf<String?>()
+        val source = object : Catalog by delegate {
+            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+                calls += cursor
+                val rows = if (cursor == null) FeedSamples.missingSlots else FeedSamples.missingTail
+                val page = rankedWorks(rows, "a") { seed.copy(id = it.id) }
+                assertTrue(page.items.all { it.id > 0 })
+                return page
+            }
+        }
+        val controller = FeedController(Query(Feed.ILLUST_RANK), source, library, FeedFilter())
+        controller.load()
+        assertEquals(3, controller.state.value.ranks[seed.copy(id = 41).key])
+        repeat(2) { controller.load(more = true) }
+        val page = controller.state.value
+        assertEquals(listOf(null, "a"), calls)
+        assertEquals(FeedSamples.missingIds, page.items.map { it.id })
+        assertEquals(FeedSamples.missingRanks, page.items.map { page.ranks.getValue(it.key) })
+        assertEquals(9, page.rankCount)
+        assertNull(page.cursor)
+    }
+
     @Test fun sharedPagesKeepRawRanksAndTerminateCursorCycle() = scenario { library, delegate ->
         val requested = mutableListOf<String?>()
         val catalog = object : Catalog by delegate {

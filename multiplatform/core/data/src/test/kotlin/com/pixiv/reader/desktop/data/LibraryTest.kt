@@ -32,6 +32,20 @@ class LibraryTest {
     private val home = Query(Feed.HOME)
     private val history = Query(Feed.HISTORY)
 
+    @Test fun rankingSlotsStayOutOfSerializedPagesAndReopenedSnapshots() = runBlocking {
+        val projected = rankedWorks(listOf(null, work.copy(id = 0), work, null), "more") { it }
+        assertEquals(listOf(null, null, work, null), projected.rankSlots)
+        val visible = Page(listOf(work), "more")
+        val gson = com.google.gson.Gson()
+        assertEquals(gson.toJson(visible), gson.toJson(projected))
+        library().use { it.snapshot(home, projected) }
+        database {
+            val payload = query("SELECT payload FROM config WHERE name LIKE 'snapshot:%'") { it.getString(1) }.single()
+            assertEquals(JsonParser.parseString(gson.toJson(visible)), JsonParser.parseString(payload))
+        }
+        library().use { assertEquals(visible, it.restore(home)) }
+    }
+
     @Test fun offlineFirstPageReopensOnlyWithTheSameRulesAndOmitsHiddenPayloads() = runBlocking {
         val rules = Preferences(hideAi = true, mutedTags = listOf("tree", "Cloud"), blockedUsers = listOf(88, 99),
             blockedWorks = setOf("illust:13"))

@@ -20,7 +20,7 @@ abstract class IllustRankingViewModelBase(
     private val favoriteActions: FavoriteActions,
     modes: List<RankingModeInfo>,
     board: RankingBoard,
-) : RankingPagedViewModel<Illust>(modes, board, keySelector = { it.id }) {
+) : RankingPagedViewModel<Illust>(modes, board, accepts = { it.id > 0L }, keySelector = { it.id }) {
 
     /** 段数据首载：翻页一律走 next_url，不自行拼 mode/date。 */
     override suspend fun loadInitialFor(paged: PagedState<Illust>, query: RankingQuery) {

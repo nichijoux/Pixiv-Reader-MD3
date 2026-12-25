@@ -32,11 +32,12 @@ class PageWindow<T, K : Any>(
     private var pages = 0
 
     /** 返回 true 表示本页无可见新增项，仍有预算继续请求。 */
-    fun append(rows: List<T>, next: String?): Boolean {
+    fun append(rows: List<T?>?, next: String?): Boolean {
         cursor?.let(consumed::add)
-        for (item in rows) {
+        // Gson 的空数组项仍占榜单位置，不能交给卡片或去重键读取。
+        for (item in rows.orEmpty()) {
             rawCount++
-            if (accepts != null && !accepts(item)) continue
+            if (item == null || accepts != null && !accepts(item)) continue
             val key = keyOf?.invoke(item)
             if (key != null && (key in known || !keys.add(key))) continue
             items.add(item)

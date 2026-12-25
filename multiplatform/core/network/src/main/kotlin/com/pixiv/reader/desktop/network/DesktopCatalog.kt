@@ -54,8 +54,10 @@ internal fun trustedCursor(value: String, host: String = "app-api.pixiv.net"): S
     return value
 }
 
-private fun <T> Pageable<T>.page(mapper: (T) -> Work?) =
-    Page(items.orEmpty().mapNotNull(mapper).filter { it.id > 0 }, nextPageUrl?.takeIf { it.isNotBlank() })
+private fun <T : Any> Pageable<T>.page(mapper: (T) -> Work?): Page<Work> {
+    val rows: List<T?> = items.orEmpty()
+    return Page(rows.mapNotNull { it?.let(mapper)?.takeIf { work -> work.id > 0 } }, nextPageUrl?.takeIf(String::isNotBlank))
+}
 
 private fun Pageable<Illust>.images() = page { it.work() }
 private fun Pageable<Novel>.books() = page { it.work() }
@@ -119,8 +121,12 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
             Feed.RELATED_USERS -> api.userPeople(userList(UserList.RELATED), next).people()
             Feed.USER_RANK -> api.creatorRanking(q.rankingQuery(), next).people()
             Feed.AI_RANK, Feed.ERA_RANK, Feed.WALLPAPER_RANK,
-            Feed.ILLUST_RANK, Feed.MANGA_RANK -> api.artworkRanking(q.rankingQuery(), next).images()
-            Feed.NOVEL_RANK -> api.novelRanking(q.rankingQuery(), next).books()
+            Feed.ILLUST_RANK, Feed.MANGA_RANK -> api.artworkRanking(q.rankingQuery(), next).let {
+                rankedWorks(it.items, it.nextPageUrl, Illust::work)
+            }
+            Feed.NOVEL_RANK -> api.novelRanking(q.rankingQuery(), next).let {
+                rankedWorks(it.items, it.nextPageUrl, Novel::work)
+            }
             Feed.SEARCH -> api.fetchIllustPage(requireNotNull(q.request), next).images()
             Feed.SEARCH_NOVELS -> api.fetchNovelPage(requireNotNull(q.request), next).books()
             Feed.SEARCH_USERS -> api.fetchUserPage(q.text, next).people()

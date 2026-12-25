@@ -30,6 +30,7 @@ class NovelRankingViewModel @Inject constructor(
 ) : RankingPagedViewModel<Novel>(
     modes = NOVEL_MODES,
     board = RankingBoard.NOVEL,
+    accepts = { it.id > 0L },
     keySelector = { it.id },
 ) {
 
