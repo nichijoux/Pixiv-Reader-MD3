@@ -2,10 +2,8 @@ package com.pixiv.reader.app.wallpaper
 
 import android.app.WallpaperManager
 import android.content.Context
-import com.pixiv.reader.core.common.config.canStartBackgroundWork
-import com.pixiv.reader.core.common.media.setWallpaperFromFile
-import com.pixiv.reader.core.common.model.WallpaperPlan
 import android.util.Log
+import androidx.core.content.edit
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.pixiv.api.PixivApi
@@ -13,6 +11,9 @@ import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.config.AutoWallpaperSource
 import com.pixiv.reader.core.common.config.AutoWallpaperTarget
+import com.pixiv.reader.core.common.config.canStartBackgroundWork
+import com.pixiv.reader.core.common.media.setWallpaperFromFile
+import com.pixiv.reader.core.common.model.WallpaperPlan
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.monitor.NetworkMonitor
@@ -72,7 +73,7 @@ class AutoWallpaperWorker(
                 val state = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 val key = "${KEY_LAST_ILLUST_ID}_${plan.uid}"
                 if (!state.contains(KEY_LEGACY_OWNER) && state.contains(KEY_LAST_ILLUST_ID)) {
-                    state.edit().putLong(KEY_LEGACY_OWNER, plan.uid).apply()
+                    state.edit { putLong(KEY_LEGACY_OWNER, plan.uid) }
                 }
                 val lastId = if (state.getLong(KEY_LEGACY_OWNER, -1) == plan.uid) KEY_LAST_ILLUST_ID else key
                 val candidate = plan.rotate(
@@ -90,7 +91,7 @@ class AutoWallpaperWorker(
                     },
                     apply = { item, valid -> applyWallpaper(repository, item.imageUrl, plan.target, valid) },
                 ) ?: return@withLock
-                state.edit().putLong(lastId, candidate.illustId).apply()
+                state.edit { putLong(lastId, candidate.illustId) }
             }
             Result.success()
         } catch (e: CancellationException) {
