@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
-import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.database.entity.ExportFormat
 import com.pixiv.reader.core.ui.component.detail.*
@@ -66,13 +65,14 @@ internal fun IllustrationDetail(
     var expanded by remember(work.key) { mutableStateOf(false) }
     val reverse = ViewerPage(work, pager.currentPage, count).image(false)
     val series = work.seriesId?.takeIf { it > 0 }
-    var watching by remember(series) { mutableStateOf(ToggleUiState.OFF) }
+    var initialWatch by remember(series) { mutableStateOf(false) }
+    val watching = app.watchState(series, novel = false, initialWatch)
     val showSeriesAction = !inline || floatingDetailActionsEnabled
     LaunchedEffect(series, showSeriesAction) {
         if (series == null || !showSeriesAction) return@LaunchedEffect
         try {
             val page = app.catalog.fetch(Query(Feed.MANGA_SERIES, id = series))
-            if (watching == ToggleUiState.OFF) watching = ToggleUiState.from(page.watched == true)
+            initialWatch = page.watched == true
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
@@ -94,19 +94,7 @@ internal fun IllustrationDetail(
         }
     }
     val toggleWatchlist: () -> Unit = {
-        if (series != null && !watching.inFlight) {
-            val before = watching
-            watching = if (before.isOn) ToggleUiState.TURNING_OFF else ToggleUiState.TURNING_ON
-            app.runTask {
-                try {
-                    app.catalog.watch(series, false, !before.isOn)
-                    watching = ToggleUiState.from(!before.isOn)
-                } catch (error: Exception) {
-                    watching = before
-                    throw error
-                }
-            }
-        }
+        if (series != null) app.watch(series, novel = false, enabled = !watching.isOn)
     }
     val paneActions = if (inline && loaded) {
         illustDetailActions(

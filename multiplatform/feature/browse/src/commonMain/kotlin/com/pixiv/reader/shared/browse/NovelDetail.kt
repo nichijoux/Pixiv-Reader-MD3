@@ -45,14 +45,14 @@ internal fun NovelDetail(
         } catch (e: CancellationException) { throw e } catch (_: Exception) { percent = 0 }
     }
     var chapters by remember(series) { mutableStateOf(emptyList<Work>()) }
-    var watched by remember(series) { mutableStateOf(false) }
-    var watching by remember(series) { mutableStateOf(false) }
+    var initialWatch by remember(series) { mutableStateOf(false) }
+    val watching = app.watchState(series, novel = true, initialWatch)
     LaunchedEffect(series, app.catalog, prefs.hideAdult, prefs.hideAi, prefs.mutedTags, prefs.blockedUsers, prefs.blockedWorks) {
         if (series == null) return@LaunchedEffect
         try {
             val page = app.catalog.fetch(Query(Feed.SERIES, id = series))
             chapters = page.items.filter { it.isNovel && it.allowedBy(prefs) }.distinctBy { it.id }
-            watched = page.watched == true
+            initialWatch = page.watched == true
         } catch (e: CancellationException) { throw e } catch (_: Exception) {
             chapters = emptyList()
         }
@@ -139,22 +139,12 @@ internal fun NovelDetail(
                 else -> BookmarkPrivacy.NONE
             },
             isBookmarking = app.busy(work),
-            isWatchlisted = watched,
-            isWatchlisting = watching,
+            isWatchlisted = watching.isOn,
+            isWatchlisting = watching.inFlight,
             downloading = inProgress,
             onBookmark = { app.bookmark(work, !work.bookmarked, prefs.privateFavorites) },
             onBookmarkLongClick = onBookmarkOptions,
-            onWatchlist = {
-                if (series != null && !watching) {
-                    watching = true
-                    app.runTask {
-                        try {
-                            app.catalog.watch(series, true, !watched)
-                            watched = !watched
-                        } finally { watching = false }
-                    }
-                }
-            },
+            onWatchlist = { if (series != null) app.watch(series, novel = true, enabled = !watching.isOn) },
             onDownload = onDownload,
             onDownloadLongClick = { menu.download = work },
             onComments = onComments,

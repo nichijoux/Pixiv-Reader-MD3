@@ -38,8 +38,7 @@ internal fun NovelSeriesScreen(state: BrowseState, onOpenChapter: ((Work) -> Uni
     val first = page.items.firstOrNull { it.allowedBy(prefs) }
     val title = series?.title?.takeIf { it.isNotBlank() } ?: first?.seriesTitle ?: stringResource(Res.string.novel_series_title)
     val cover = first?.cover ?: first?.cardCover
-    var watched by remember(series?.id) { mutableStateOf(series?.bookmarked == true) }
-    var saving by remember { mutableStateOf(false) }
+    val watching = app.watchState(series?.id, novel = true, initial = series?.bookmarked == true)
     download?.let { work -> NovelExportSheet(work, seriesPage = true) { download = null } }
     Scaffold(
         topBar = {
@@ -57,21 +56,10 @@ internal fun NovelSeriesScreen(state: BrowseState, onOpenChapter: ((Work) -> Uni
                 error = if (page.error) stringResource(Res.string.load_more_failed_retry) else null,
                 onRetry = { scope.launch { controller.load() } },
                 onLoadMore = { scope.launch { controller.load(true) } },
-                isWatchlisted = watched,
-                isWatchlisting = saving,
+                isWatchlisted = watching.isOn,
+                isWatchlisting = watching.inFlight,
                 onToggleWatchlist = {
-                    if (series != null && !saving) {
-                        saving = true
-                        app.runTask {
-                            try {
-                                app.catalog.watch(series.id, true, !watched)
-                                watched = !watched
-                                app.update(series.copy(bookmarked = watched))
-                            } finally {
-                                saving = false
-                            }
-                        }
-                    }
+                    if (series != null) app.watch(series.id, novel = true, enabled = !watching.isOn)
                 },
                 downloading = first == null,
                 onDownload = { download = first?.copy(seriesId = q.id, seriesTitle = title) },

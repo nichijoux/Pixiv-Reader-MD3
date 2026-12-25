@@ -106,7 +106,8 @@ private fun ReaderPaper(
     }
     val theme = readerThemeColors(effective)
     var bars by remember { mutableStateOf(false) }
-    var watched by remember(book.seriesId) { mutableStateOf<Boolean?>(null) }
+    var initialWatch by remember(book.seriesId) { mutableStateOf<Boolean?>(null) }
+    val watching = app.watchState(book.seriesId, novel = true, initial = initialWatch == true)
     val document = book.document
     val translator = app.translations
     val translateScope = rememberCoroutineScope()
@@ -164,7 +165,7 @@ private fun ReaderPaper(
         series = emptyList()
         try {
             val directory = app.catalog.seriesDirectory(id, settings)
-            watched = directory.watched
+            initialWatch = directory.watched
             series = directory.chapters.map { ReaderTocItem(it.title, it.id) }
         } catch (e: CancellationException) { throw e } catch (_: Exception) {
             // 目录接口失败仍可正常阅读当前章节。
@@ -266,21 +267,10 @@ private fun ReaderPaper(
                     fixedWidth = true,
                 )
                 ReaderHeader(
-                    route, book, anchor, theme, controlsVisible, watched, onWatch = {
-                        val id = book.seriesId
-                        val previous = watched
-                        if (id != null && previous != null) {
-                            watched = null
-                            app.runTask {
-                                try {
-                                    app.catalog.watch(id, true, !previous)
-                                    watched = !previous
-                                } catch (e: Exception) {
-                                    watched = previous
-                                    throw e
-                                }
-                            }
-                        }
+                    route, book, anchor, theme, controlsVisible,
+                    watched = watching.isOn.takeIf { initialWatch != null && !watching.inFlight && route.source.isEmpty() },
+                    onWatch = {
+                        if (route.source.isEmpty()) book.seriesId?.let { app.watch(it, novel = true, !watching.isOn) }
                     },
                     translating = translation.enabled,
                     onTranslate = {

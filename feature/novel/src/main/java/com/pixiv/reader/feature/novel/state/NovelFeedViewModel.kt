@@ -61,6 +61,7 @@ class NovelFeedViewModel @Inject constructor(
 
     private var followInitialized = false
 
+    val watchStates = favoriteActions.novelWatchlist
     val watchlist = PagedState<WatchlistSeries>(keySelector = { it.id })
 
     private val pendingFavorites = mutableSetOf<Long>()

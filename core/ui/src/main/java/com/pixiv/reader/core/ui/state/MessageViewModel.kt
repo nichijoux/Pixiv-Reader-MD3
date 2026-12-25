@@ -1,5 +1,8 @@
 package com.pixiv.reader.core.ui.state
 
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.common.MessageType
@@ -65,6 +68,19 @@ abstract class MessageViewModel : ViewModel() {
             } finally {
                 if (isCurrent()) inFlight.value = false
             }
+        }
+    }
+
+    /** 目标随双栏切换。只采集目标对应的状态，避免旧页请求发布到新页。 */
+    protected fun observeToggle(
+        target: Flow<Long?>,
+        overrides: StateFlow<Map<Long, ToggleUiState>>,
+        state: MutableStateFlow<ToggleUiState>,
+    ) {
+        viewModelScope.launch {
+            combine(target, overrides) { id, rows -> id to id?.let(rows::get) }
+                .distinctUntilChanged()
+                .collect { (_, value) -> if (value != null) state.value = value }
         }
     }
 

@@ -99,16 +99,8 @@ class NovelViewModel @Inject constructor(
                 }
             }
         }
-        viewModelScope.launch {
-            combine(selectedNovel, favoriteActions.followedUsers) { current, map ->
-                current?.user?.id?.let { uid -> uid to map[uid] }
-            }.distinctUntilChanged().collect { pair ->
-                val followed = pair?.second ?: return@collect
-                if (!_authorFollowState.value.inFlight && _authorFollowState.value.isOn != followed) {
-                    _authorFollowState.value = ToggleUiState.from(followed)
-                }
-            }
-        }
+        observeToggle(selectedNovel.map { it?.user?.id }, favoriteActions.followStates, _authorFollowState)
+        observeToggle(selectedNovel.map { it?.series?.id }, favoriteActions.novelWatchlist, _watchlistState)
         // 详情路由必有 id；排行右栏（无路由参数）不预载，等 switchTo
         if (requestedId > 0L) load()
     }
@@ -148,7 +140,8 @@ class NovelViewModel @Inject constructor(
                 favoriteActions.setNovelBookmarkState(detail.id, bookmarked)
                 bookmarkEditor.onTargetLoaded(bookmarked)
                 // 详情内嵌 user.is_followed 可能缺失，用 user/detail 权威刷新关注态（失败保留内嵌值）
-                _authorFollowState.value = ToggleUiState.from(detail.user?.is_followed == true)
+                _authorFollowState.value = favoriteActions.followStates.value[detail.user?.id]
+                    ?: ToggleUiState.from(detail.user?.is_followed == true)
                 detail.user?.id?.let { loadAuthorFollowState(it, current) }
                 recordHistory(detail)
                 val progress = novels.onlineProgress(id)
@@ -181,7 +174,8 @@ class NovelViewModel @Inject constructor(
                 .onSuccess { resp ->
                     if (!current()) return@onSuccess
                     _uiState.update { it.copy(seriesNovels = resp.novels.orEmpty()) }
-                    _watchlistState.value = ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
+                    _watchlistState.value = favoriteActions.novelWatchlist.value[seriesId]
+                        ?: ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
                 }
         }
     }
@@ -214,7 +208,6 @@ class NovelViewModel @Inject constructor(
         ) { bookmarkEditor.save() }
     }
 
-    /** [ToggleUiState] 状态机；断网由 [FavoriteActions] 入队。 */
     fun toggleWatchlist() {
         val seriesId = _uiState.value.novel?.series?.id ?: return
         runToggle(
@@ -230,12 +223,12 @@ class NovelViewModel @Inject constructor(
     /** best-effort：失败保留内嵌值，并校验目标未切换。 */
     private fun loadAuthorFollowState(userId: Long, current: () -> Boolean) {
         viewModelScope.launch {
+            val connected = favoriteActions.connectionCheck()
             runCatching { authors.detail(userId) }
                 .onSuccess { resp ->
-                    if (!current()) return@onSuccess
+                    if (!current() || !connected()) return@onSuccess
                     resp.user?.is_followed?.let { followed ->
-                        _authorFollowState.value = ToggleUiState.from(followed)
-                        favoriteActions.setUserFollowState(userId, followed)
+                        _authorFollowState.value = favoriteActions.setUserFollowState(userId, followed)
                     }
                 }
         }

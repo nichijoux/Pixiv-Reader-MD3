@@ -1,5 +1,7 @@
 package com.pixiv.reader.desktop
 
+import com.pixiv.reader.core.common.ToggleUiState
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.pixiv.reader.desktop.data.DesktopLibrary
 import com.pixiv.reader.desktop.download.DesktopQueue
 import com.pixiv.reader.desktop.network.DesktopNetwork
@@ -15,6 +17,61 @@ import java.io.IOException
 class InteractionTest {
     @get:Rule val temporary = TemporaryFolder()
     private val work = Work(42, Kind.ILLUST, "sample", Creator(66, "Studio"))
+
+    private suspend fun CoroutineScope.withApp(
+        catalog: (Catalog) -> Catalog,
+        verify: suspend (AppUi, MutableStateFlow<SessionState>, DesktopLibrary) -> Unit,
+    ) {
+        val root = temporary.root.toPath()
+        val network = DesktopNetwork(root) { error("Unexpected browser") }
+        val session = MutableStateFlow(SessionState(Identity(1, "A"), generation = 1))
+        val accounts = object : Accounts by network { override val state = session }
+        network.connection.value.use { connection ->
+            val fake = catalog(connection.catalog)
+            DesktopLibrary(root, 1).use { db ->
+                val queue = DesktopQueue(1, db, db, fake, connection.books, connection.media, root) { true }
+                try {
+                    val app = AppUi(accounts, db, fake, queue, HostActions(db, null), {}, {}, {}, this)
+                    verify(app, session, db)
+                } finally {
+                    queue.stop()
+                }
+            }
+        }
+    }
+
+    @Test fun sameCreatorAcrossPagesAndIndependentWatchlistsRejectLateAccountResult() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        withApp({ delegate ->
+            object : Catalog by delegate {
+                override suspend fun follow(id: Long, value: Boolean, privateOnly: Boolean) {
+                    calls += "follow:$id:$value:$privateOnly"
+                    gate.await()
+                }
+                override suspend fun watch(seriesId: Long, novel: Boolean, add: Boolean) {
+                    calls += "watch:$seriesId:$novel:$add"
+                    if (novel) throw IOException()
+                }
+            }
+        }) { app, session, _ ->
+            repeat(2) { app.follow(work.creator, privateOnly = true) }
+            assertTrue(app.shown(work.copy(id = 17, kind = Kind.NOVEL)).creator.followed)
+            assertTrue(app.busy("follow:66"))
+            app.watch(66, novel = true, enabled = true)
+            app.watch(66, novel = false, enabled = true)
+            assertEquals(ToggleUiState.OFF, app.watchStates(true).value[66L])
+            assertEquals(ToggleUiState.ON, app.watchStates(false).value[66L])
+            session.value = SessionState(Identity(2, "B"), generation = 2)
+            gate.complete(Unit)
+            yield()
+            app.follow(work.creator)
+            app.watch(66, novel = true, enabled = true)
+            assertFalse(app.shown(work).creator.followed)
+            assertFalse(app.busy("follow:66"))
+            assertEquals(listOf("follow:66:true:true", "watch:66:true:true", "watch:66:false:true"), calls)
+        }
+    }
 
     @Test fun repeatedIllustrationWriteSharesOneRequestAcrossPages() = runBlocking {
         val root = temporary.root.toPath()

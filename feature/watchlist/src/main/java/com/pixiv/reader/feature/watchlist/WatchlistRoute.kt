@@ -31,7 +31,9 @@ fun WatchlistRoute(
     val type by viewModel.type.collectAsStateWithLifecycle()
     val mangaCovers by viewModel.mangaCovers.collectAsStateWithLifecycle()
     val novelInfos by viewModel.novelInfos.collectAsStateWithLifecycle()
-    val pagedState = viewModel.stateFor(type).collectAsPagedUiState()
+    val page = viewModel.stateFor(type).collectAsPagedUiState()
+    val overrides by viewModel.watchStates(type).collectAsStateWithLifecycle()
+    val pagedState = page.copy(items = page.items.filter { overrides[it.id]?.isOn != false })
     val mangaOnly = initialType == WatchlistSegment.MANGA
     val notificationHostState = rememberNotificationHostState()
 

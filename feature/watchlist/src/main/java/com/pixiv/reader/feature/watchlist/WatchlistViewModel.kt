@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.watchlist
 
+import com.pixiv.reader.core.common.MessageType
+import kotlinx.coroutines.CoroutineStart
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.Pageable
@@ -43,6 +45,9 @@ class WatchlistViewModel @Inject constructor(
 
     private val pages = mutableMapOf<String, PagedState<WatchlistSeries>>()
 
+    fun watchStates(type: String) =
+        if (type == TYPE_MANGA) favoriteActions.mangaWatchlist else favoriteActions.novelWatchlist
+
     private val loadedTypes = mutableSetOf<String>()
 
     /** 沿用路由字符串值，与 pages/loadedTypes 键一致。 */
@@ -78,48 +83,42 @@ class WatchlistViewModel @Inject constructor(
         viewModelScope.launch { stateFor(type).loadMore() }
     }
 
-    /**
-     * 行内取消追更：先乐观移出当前列表并弹出可撤销通知，失败自动插回原位，避免整页闪回加载态。
-     */
     fun removeWatchlist(series: WatchlistSeries) {
         val type = _type.value
-        val paged = stateFor(type)
-        val restore = paged.removeByKey(series.id) ?: return
-
-        viewModelScope.launch {
-            val toggle = if (type == TYPE_MANGA) favoriteActions::toggleMangaWatchlist
-            else favoriteActions::toggleNovelWatchlist
+        val states = watchStates(type)
+        if (states.value[series.id]?.isOn == false || states.value[series.id]?.inFlight == true) return
+        val novel = type != TYPE_MANGA
+        val toggle = if (novel) favoriteActions::toggleNovelWatchlist else favoriteActions::toggleMangaWatchlist
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             toggle(series.id, false)
                 .onSuccess {
+                    val current = favoriteActions.watchUndo(series.id, novel)
                     sendMessage(
                         UiMessage(
-                            res = CoreR.string.core_msg_watching_removed,
-                            type = com.pixiv.reader.core.common.MessageType.INFO,
+                            CoreR.string.core_msg_watching_removed,
+                            type = MessageType.INFO,
                             actionRes = CoreR.string.core_action_undo,
                             onAction = {
                                 viewModelScope.launch {
-                                    toggle(series.id, true).onSuccess { restore() }
+                                    if (current() && states.value[series.id]?.isOn == false) {
+                                        toggle(series.id, true).onFailure { reportFailure(it) }
+                                    }
                                 }
                             },
                         ),
                     )
-                }
-                .onFailure {
-                    restore()
-                    sendMessage(
-                        UiMessage(
-                            CoreR.string.core_msg_action_failed,
-                            listOf(it.message ?: ""),
-                            type = com.pixiv.reader.core.common.MessageType.ERROR,
-                        ),
-                    )
-                }
+                }.onFailure { reportFailure(it) }
         }
+    }
+
+    private suspend fun reportFailure(error: Throwable) {
+        sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(error.message.orEmpty()), MessageType.ERROR))
     }
 
     private fun ensureLoaded(type: String, force: Boolean = false) {
         if (!force && type in loadedTypes) return
         loadedTypes += type
+        if (force) favoriteActions.resetWatchUndo(type != TYPE_MANGA)
         viewModelScope.launch {
             stateFor(type).reloadWatchlist(
                 fetch = {

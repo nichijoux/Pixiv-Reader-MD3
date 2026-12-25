@@ -219,15 +219,15 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
 @Composable
 internal fun SeriesLink(work: Work, series: Long) {
     val app = LocalApp.current
-    var watching by remember(series) { mutableStateOf(false) }
+    val watching = app.watchState(series, work.isNovel)
     Row(verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { app.navigate(Destination.Listing(Query(
             if (work.isNovel) Feed.SERIES else Feed.MANGA_SERIES, id = series))) }, modifier = Modifier.weight(1f)) {
             Text(work.seriesTitle ?: stringResource(Res.string.user_section_series))
         }
-        TextButton(onClick = {
-            app.runTask { app.catalog.watch(series, work.isNovel, !watching); watching = !watching }
-        }) { Text(stringResource(if (watching) Res.string.desktop_unwatch else Res.string.desktop_follow_series)) }
+        TextButton(onClick = { app.watch(series, work.isNovel, !watching.isOn) }, enabled = !watching.inFlight) {
+            Text(stringResource(if (watching.isOn) Res.string.desktop_unwatch else Res.string.desktop_follow_series))
+        }
     }
 }
 

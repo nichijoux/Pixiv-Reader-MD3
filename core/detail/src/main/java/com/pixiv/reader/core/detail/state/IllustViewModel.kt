@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.detail.state
 
+import kotlinx.coroutines.flow.map
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -126,16 +127,8 @@ class IllustViewModel @Inject constructor(
                     }
                 }
         }
-        viewModelScope.launch {
-            combine(uiState, favoriteActions.followedUsers) { state, map ->
-                state.illust?.user?.id?.let { uid -> uid to map[uid] }
-            }.distinctUntilChanged().collect { pair ->
-                val followed = pair?.second ?: return@collect
-                if (!_authorFollowState.value.inFlight && _authorFollowState.value.isOn != followed) {
-                    _authorFollowState.value = ToggleUiState.from(followed)
-                }
-            }
-        }
+        observeToggle(uiState.map { it.illust?.user?.id }, favoriteActions.followStates, _authorFollowState)
+        observeToggle(uiState.map { it.illust?.series?.id }, favoriteActions.mangaWatchlist, _seriesWatchlistState)
         // 详情路由必有 id；排行右栏（无路由参数）不预载，等 switchTo
         if (illustId > 0L) load()
     }
@@ -159,8 +152,8 @@ class IllustViewModel @Inject constructor(
             val bookmarked = favoriteActions.illustBookmarks.value[id] ?: (ill.is_bookmarked == true)
             _bookmarkState.value = ToggleUiState.from(bookmarked)
             bookmarkEditor.onTargetLoaded(bookmarked)
-            val followed = ill.user?.id?.let { favoriteActions.followedUsers.value[it] } ?: (ill.user?.is_followed == true)
-            _authorFollowState.value = ToggleUiState.from(followed)
+            _authorFollowState.value = favoriteActions.followStates.value[ill.user?.id]
+                ?: ToggleUiState.from(ill.user?.is_followed == true)
             loadJob = viewModelScope.launch {
                 ill.series?.id?.takeIf { it > 0L }?.let { seriesId ->
                     launch { loadSeriesWatchlistState(seriesId) }
@@ -201,7 +194,8 @@ class IllustViewModel @Inject constructor(
                 favoriteActions.setIllustBookmarkState(ill.id, bookmarked)
                 bookmarkEditor.onTargetLoaded(bookmarked)
                 // 先展示详情随附的关注态，再用对应作者和系列的详情各自校正。
-                _authorFollowState.value = ToggleUiState.from(ill.user?.is_followed == true)
+                _authorFollowState.value = favoriteActions.followStates.value[ill.user?.id]
+                    ?: ToggleUiState.from(ill.user?.is_followed == true)
                 ill.user?.id?.let { userId -> launch { loadAuthorFollowState(userId) } }
                 ill.series?.id?.takeIf { it > 0L }?.let { seriesId ->
                     launch { loadSeriesWatchlistState(seriesId) }
@@ -241,10 +235,11 @@ class IllustViewModel @Inject constructor(
     /** 作品内嵌的关注态可能过期，用作者详情校正。 */
     private suspend fun loadAuthorFollowState(userId: Long) {
         try {
+            val current = favoriteActions.connectionCheck()
             val followed = authors.followed(userId) ?: return
             currentCoroutineContext().ensureActive()
-            _authorFollowState.value = ToggleUiState.from(followed)
-            favoriteActions.setUserFollowState(userId, followed)
+            if (!current() || uiState.value.illust?.user?.id != userId) return
+            _authorFollowState.value = favoriteActions.setUserFollowState(userId, followed)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -269,7 +264,7 @@ class IllustViewModel @Inject constructor(
             val watching = series.manga(seriesId)
                 .illust_series_detail?.watchlist_added ?: return
             currentCoroutineContext().ensureActive()
-            _seriesWatchlistState.value = ToggleUiState.from(watching)
+            _seriesWatchlistState.value = favoriteActions.mangaWatchlist.value[seriesId] ?: ToggleUiState.from(watching)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -277,7 +272,6 @@ class IllustViewModel @Inject constructor(
         }
     }
 
-    /** [ToggleUiState] 状态机；断网时由 [FavoriteActions] 自动入队待恢复。 */
     fun toggleSeriesWatchlist() {
         val seriesId = _uiState.value.illust?.series?.id ?: return
         runToggle(

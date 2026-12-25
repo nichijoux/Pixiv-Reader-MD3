@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.favorite
 
+import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.api.model.BookmarkDetail
 import com.pixiv.api.model.BookmarkTag
 import com.pixiv.api.model.ListBookmarkTag
@@ -348,6 +349,48 @@ class FavoriteActionsTest {
         assertEquals(2, writes)
         actions.clearSessionOverrides()
         assertTrue(actions.bookmarks.confirmed.value.isEmpty())
+    }
+
+    @Test fun duplicatePrivateFollowsAndSameIdSeriesAreScopedByRelation() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val requests = mutableListOf<String>()
+        val actions = FavoriteActions(object : AppApi by unsupportedApi() {
+            override suspend fun followUser(userId: Long, restrict: String): NullResponse {
+                requests += "follow:$userId:$restrict"
+                gate.await()
+                return NullResponse()
+            }
+
+            override suspend fun addWatchlistManga(seriesId: Long): NullResponse {
+                requests += "manga:$seriesId"
+                gate.await()
+                return NullResponse()
+            }
+
+            override suspend fun addWatchlistNovel(seriesId: Long): NullResponse {
+                requests += "novel:$seriesId"
+                gate.await()
+                return NullResponse()
+            }
+        })
+        val submissions = List(2) {
+            listOf(
+                async { actions.toggleFollowUser(7, true, "private") },
+                async { actions.toggleMangaWatchlist(7, true) },
+                async { actions.toggleNovelWatchlist(7, true) },
+            )
+        }.flatten()
+        runCurrent()
+        gate.complete(Unit)
+        submissions.forEach { assertTrue(it.await().isSuccess) }
+        assertEquals(listOf("follow:7:private", "manga:7", "novel:7"), requests)
+        assertEquals(ToggleUiState.ON, actions.mangaWatchlist.value[7L])
+        assertEquals(ToggleUiState.ON, actions.novelWatchlist.value[7L])
+        assertEquals(ToggleUiState.ON, actions.setUserFollowState(7L, false))
+        actions.clearSessionOverrides()
+        assertTrue(actions.mangaWatchlist.value.isEmpty())
+        assertTrue(actions.novelWatchlist.value.isEmpty())
+        assertTrue(actions.followStates.value.isEmpty())
     }
 
     private fun followApi(

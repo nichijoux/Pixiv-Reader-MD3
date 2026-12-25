@@ -29,8 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -84,17 +83,8 @@ class NovelSeriesViewModel @Inject constructor(
     private var authorFollowJob: Job? = null
 
     init {
-        // 同步作者关注状态覆写流，确保详情与列表卡片关注操作后系列头实时同步。
-        viewModelScope.launch {
-            combine(_detail, favoriteActions.followedUsers) { d, map ->
-                d?.user?.id?.let { uid -> uid to map[uid] }
-            }.distinctUntilChanged().collect { pair ->
-                val (_, followed) = pair ?: return@collect
-                if (followed != null && !_authorFollowState.value.inFlight && _authorFollowState.value.isOn != followed) {
-                    _authorFollowState.value = ToggleUiState.from(followed)
-                }
-            }
-        }
+        observeToggle(detail.map { it?.user?.id }, favoriteActions.followStates, _authorFollowState)
+        observeToggle(detail.map { it?.id }, favoriteActions.novelWatchlist, _watchlistState)
         // 仅路由场景自动加载（seriesId 非 0）；pane 场景等待 switchTo 指定目标
         if (seriesId != 0L) load()
     }
@@ -129,10 +119,12 @@ class NovelSeriesViewModel @Inject constructor(
                     val resp = series.novel(request.seriesId)
                     if (requestGate.isCurrent(request)) {
                         _detail.value = resp.novel_series_detail
-                        _watchlistState.value = ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
+                        _watchlistState.value = favoriteActions.novelWatchlist.value[request.seriesId]
+                            ?: ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
                         _firstNovelCover.value = resp.firstNovelCover
                         resp.novel_series_detail?.user?.let { user ->
-                            _authorFollowState.value = ToggleUiState.from(user.is_followed == true)
+                            _authorFollowState.value = favoriteActions.followStates.value[user.id]
+                                ?: ToggleUiState.from(user.is_followed == true)
                             loadAuthorFollowState(user.id, request)
                         }
                     }
@@ -154,10 +146,10 @@ class NovelSeriesViewModel @Inject constructor(
         authorFollowJob?.cancel()
         authorFollowJob = viewModelScope.launch {
             try {
+                val connected = favoriteActions.connectionCheck()
                 val followed = authors.followed(userId) ?: return@launch
-                if (!requestGate.isCurrent(request)) return@launch
-                _authorFollowState.value = ToggleUiState.from(followed)
-                favoriteActions.setUserFollowState(userId, followed)
+                if (!requestGate.isCurrent(request) || !connected()) return@launch
+                _authorFollowState.value = favoriteActions.setUserFollowState(userId, followed)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

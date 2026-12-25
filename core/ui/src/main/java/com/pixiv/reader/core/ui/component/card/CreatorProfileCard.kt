@@ -22,15 +22,16 @@ fun CreatorProfileCard(
     // 基于根宿主单次采集快照按用户 ID 精准派生，零协程订阅且仅命中卡片重组
     val favoriteState = LocalFavoriteState.current
     val favoriteActions = LocalFavoriteActions.current
-    val followedOverride by remember(favoriteState, profile.id) {
-        derivedStateOf { favoriteState?.followedUsers?.value?.get(profile.id) }
+    val followState by remember(favoriteState, profile.id) {
+        derivedStateOf { favoriteState?.followStates?.value?.get(profile.id) }
     }
     var localFollowed by remember(profile.id, profile.isFollowed) { mutableStateOf(profile.isFollowed) }
-    val followed = followedOverride ?: localFollowed
+    val followed = followState?.isOn ?: localFollowed
 
     CreatorProfileLayout(
         profile = profile,
         followed = followed,
+        followEnabled = followState?.inFlight != true,
         onToggle = {
             val next = !followed
             if (favoriteState == null && favoriteActions == null) localFollowed = next

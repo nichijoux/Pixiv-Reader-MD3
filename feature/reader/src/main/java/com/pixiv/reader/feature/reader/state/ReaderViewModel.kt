@@ -245,6 +245,13 @@ class ReaderViewModel @Inject constructor(
         collectPreferences()
         viewModelScope.launch { translator.settings.collect { translationSession.refreshConsent() } }
         viewModelScope.launch { sessionRepository.activeUid.collect { translationSession.refreshConsent() } }
+        if (!isOffline) {
+            observeToggle(
+                loadState.map { (it as? ReaderLoadState.Ready)?.novel?.series?.id },
+                favoriteActions.novelWatchlist,
+                _watchlistState,
+            )
+        }
         // 同步会话级小说收藏覆盖态：详情页或列表卡改收藏后，阅读器顶部菜单要实时跟随。
         viewModelScope.launch {
             favoriteActions.novelBookmarks
@@ -471,7 +478,8 @@ class ReaderViewModel @Inject constructor(
                 favoriteActions.setNovelBookmarkState(novelId, initialBookmarked)
                 val seriesId = detail.series?.id?.takeIf { it > 0 } ?: return@launch
                 val resp = pixivRepository.api.getNovelSeries(seriesId)
-                _watchlistState.value = ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
+                _watchlistState.value = favoriteActions.novelWatchlist.value[seriesId]
+                    ?: ToggleUiState.from(resp.novel_series_detail?.watchlist_added == true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -733,7 +741,6 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    /** 经 FavoriteActions 统一收口，断网自动入队。 */
     fun toggleBookmark() {
         if (isOffline || novelId <= 0L) return
         runToggle(

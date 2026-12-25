@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.manga
 
+import kotlinx.coroutines.flow.flowOf
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Illust
@@ -41,7 +42,7 @@ class MangaSeriesViewModel @Inject constructor(
     val watchlistState: StateFlow<ToggleUiState> = _watchlistState.asStateFlow()
 
     init {
-        // 路由必有 seriesId；无参构造（=0）不预载
+        observeToggle(flowOf(seriesId), favoriteActions.mangaWatchlist, _watchlistState)
         if (seriesId > 0L) load()
     }
 
@@ -51,10 +52,8 @@ class MangaSeriesViewModel @Inject constructor(
                 fetch = {
                     series.manga(seriesId).also { resp ->
                         _detail.value = resp.illust_series_detail
-                        // 追更态以服务端返回为准（重试 / 重新加载时同步刷新）
-                        _watchlistState.value =
-                            if (resp.illust_series_detail?.watchlist_added == true) ToggleUiState.ON
-                            else ToggleUiState.OFF
+                        _watchlistState.value = favoriteActions.mangaWatchlist.value[seriesId]
+                            ?: ToggleUiState.from(resp.illust_series_detail?.watchlist_added == true)
                     }
                 },
                 fetchNext = series::nextMangaPage,
@@ -66,9 +65,6 @@ class MangaSeriesViewModel @Inject constructor(
         viewModelScope.launch { paged.loadMore() }
     }
 
-    /**
-     * [ToggleUiState] 状态机：进行中保留旧文案禁用防连点，失败回滚；断网自动入队待同步。
-     */
     fun toggleWatchlist() {
         runToggle(
             _watchlistState,

@@ -1,5 +1,7 @@
 package com.pixiv.reader.shared.design
 
+import com.pixiv.reader.core.interaction.ToggleWrites
+import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.interaction.BookmarkWrites
 import com.pixiv.reader.core.interaction.InteractionVersion
@@ -36,6 +38,13 @@ class AppUi(
     private val settingsLock = Mutex()
     val bookmarkWrites = BookmarkWrites(::interactionVersion)
     private val ownerGeneration = accounts.state.value.generation
+    private val follows = ToggleWrites<Long>(::interactionVersion) { id, state ->
+        creators[id] = state.isOn
+        val key = "follow:$id"
+        if (state.inFlight) pending[key] = true else pending.remove(key)
+    }
+    private val mangaWatchlist = ToggleWrites<Long>(::interactionVersion)
+    private val novelWatchlist = ToggleWrites<Long>(::interactionVersion)
 
     fun interactionVersion(): InteractionVersion {
         val session = accounts.state.value
@@ -194,12 +203,19 @@ class AppUi(
     }
 
     fun bookmark(seed: Work, value: Boolean, privateOnly: Boolean = false, tags: List<String> = emptyList()) {
-        if (busy(seed) || accounts.state.value.generation != ownerGeneration) return
+        if (!busy(seed)) writeRelation { saveBookmark(seed, value, privateOnly, tags) }
+    }
+
+    private fun writeRelation(block: suspend () -> Unit) {
+        val owner = interactionVersion()
+        if (owner.generation != ownerGeneration) return
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                saveBookmark(seed, value, privateOnly, tags)
-            } catch (e: CancellationException) { throw e } catch (_: Exception) {
-                message(Res.string.desktop_failed)
+                block()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (owner == interactionVersion()) message(Res.string.desktop_failed)
             }
         }
     }
@@ -234,25 +250,40 @@ class AppUi(
     }
 
     fun follow(creator: Creator, privateOnly: Boolean = false) {
-        val key = "follow:${creator.id}"
-        if (busy(key)) return
-        val session = accounts.state.value
-        pending[key] = true
-        val next = !creator.followed
-        creators[creator.id] = next
-        runTask {
-            try {
-                session.requireCurrent()
-                catalog.follow(creator.id, next, privateOnly)
-                session.requireCurrent()
-            } catch (e: Exception) {
-                creators[creator.id] = creator.followed
-                throw e
-            } finally {
-                pending.remove(key)
-            }
+        val id = creator.id
+        if (id <= 0L || id == accounts.state.value.active?.uid || busy("follow:$id")) return
+        val previous = creators[id] ?: creator.followed
+        if (privateOnly && previous) return
+        writeRelation {
+            follows.change(id, !previous, privateOnly) {
+                catalog.follow(id, !previous, privateOnly)
+            }.getOrThrow()
         }
     }
+
+    private fun watchlist(novel: Boolean) = if (novel) novelWatchlist else mangaWatchlist
+
+    fun watchStates(novel: Boolean) = watchlist(novel).states
+
+    @Composable
+    fun watchState(id: Long?, novel: Boolean, initial: Boolean = false): ToggleUiState {
+        val states by watchStates(novel).collectAsState()
+        return states[id] ?: ToggleUiState.from(initial)
+    }
+
+    fun watch(id: Long, novel: Boolean, enabled: Boolean, onSuccess: () -> Unit = {}) {
+        val changes = watchlist(novel)
+        val current = changes.states.value[id]
+        if (id <= 0L || current?.inFlight == true || current?.isOn == enabled) return
+        writeRelation {
+            changes.change(id, enabled) { catalog.watch(id, novel, enabled) }.getOrThrow()
+            onSuccess()
+        }
+    }
+
+    fun watchUndo(id: Long, novel: Boolean) = watchlist(novel).undo.issue(id)
+
+    fun resetWatchUndo(novel: Boolean) = watchlist(novel).undo.clear()
 }
 
 val LocalApp = staticCompositionLocalOf<AppUi> { error("Missing AppUi") }

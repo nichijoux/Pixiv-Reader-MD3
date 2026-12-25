@@ -1,27 +1,22 @@
 package com.pixiv.reader.core.network.favorite
 
+import com.pixiv.reader.core.interaction.ToggleWrites
 import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.interaction.BookmarkWrites
 import com.pixiv.reader.core.interaction.InteractionVersion
-import com.pixiv.reader.core.interaction.RelationChange
-import com.pixiv.reader.core.interaction.RelationWrites
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.network.AppApi
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import com.pixiv.reader.core.network.session.PixivRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 收藏和关注维护跨页面的乐观状态，追更状态由各页面自行维护。 */
+/** 切换账号时由 SessionRepository 一并清空收藏、关注与两类追更状态。 */
 @Singleton
 class FavoriteActions private constructor(
     private val currentApi: () -> AppApi,
@@ -39,16 +34,14 @@ class FavoriteActions private constructor(
     private val api get() = currentApi()
     fun interactionVersion() = version()
 
+    fun connectionCheck(): () -> Boolean {
+        val expected = version()
+        return { version() == expected }
+    }
+
     /** 全局一键收藏默认可见性（由应用层随 UserPreferences 同步更新）。 */
     @Volatile
     var defaultBookmarkRestrict: String = PixivConstants.RESTRICT_PUBLIC
-
-    private class ToggleLock {
-        val mutex = Mutex()
-        var users = 0
-    }
-
-    private val toggleLocks = mutableMapOf<Pair<StateFlow<Map<Long, Boolean>>, Long>, ToggleLock>()
 
     private val _illustBookmarks = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
     val illustBookmarks: StateFlow<Map<Long, Boolean>> = _illustBookmarks.asStateFlow()
@@ -59,6 +52,19 @@ class FavoriteActions private constructor(
     private val _followedUsers = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
     val followedUsers: StateFlow<Map<Long, Boolean>> = _followedUsers.asStateFlow()
 
+    private val follows = ToggleWrites<Long>(version) { id, state ->
+        _followedUsers.update { it + (id to state.isOn) }
+    }
+    private val manga = ToggleWrites<Long>(version)
+    private val novels = ToggleWrites<Long>(version)
+    val followStates = follows.states
+    val mangaWatchlist = manga.states
+    val novelWatchlist = novels.states
+
+    fun watchUndo(seriesId: Long, novel: Boolean) = (if (novel) novels else manga).undo.issue(seriesId)
+
+    fun resetWatchUndo(novel: Boolean) = (if (novel) novels else manga).undo.clear()
+
     fun setIllustBookmarkState(illustId: Long, isBookmarked: Boolean) {
         _illustBookmarks.update { it + (illustId to isBookmarked) }
     }
@@ -67,15 +73,14 @@ class FavoriteActions private constructor(
         _novelBookmarks.update { it + (novelId to isBookmarked) }
     }
 
-    fun setUserFollowState(userId: Long, isFollowed: Boolean) {
-        _followedUsers.update { it + (userId to isFollowed) }
-    }
+    fun setUserFollowState(userId: Long, isFollowed: Boolean) = follows.initial(userId, isFollowed)
 
-    fun clearSessionOverrides() = synchronized(toggleLocks) {
-        // 旧会话排队中的操作不得在新账号下发出，迟到的失败也不能覆盖新账号状态。
+    fun clearSessionOverrides() {
         bookmarks.clear()
+        follows.clear()
+        manga.clear()
+        novels.clear()
         _sessionResets.update { it + 1 }
-        toggleLocks.clear()
         _illustBookmarks.value = emptyMap()
         _novelBookmarks.value = emptyMap()
         _followedUsers.value = emptyMap()
@@ -115,53 +120,15 @@ class FavoriteActions private constructor(
         userId: Long,
         nowFollowed: Boolean,
         restrict: String = PixivConstants.RESTRICT_PUBLIC,
-    ): Result<Unit> = runOptimisticToggle(_followedUsers, userId, nowFollowed) {
+    ): Result<Unit> = follows.change(userId, nowFollowed, restrict == PixivConstants.RESTRICT_PRIVATE) {
         if (nowFollowed) api.followUser(userId, restrict)
         else api.unfollowUser(userId)
-    }
-
-    private suspend fun runOptimisticToggle(
-        state: MutableStateFlow<Map<Long, Boolean>>,
-        id: Long,
-        targetValue: Boolean,
-        action: suspend () -> Unit,
-    ): Result<Unit> {
-        val key = state to id
-        val lock = synchronized(toggleLocks) {
-            toggleLocks.getOrPut(key) { ToggleLock() }.also { it.users++ }
-        }
-        try {
-            return lock.mutex.withLock {
-                // 只在上一笔操作完成后取回滚基线，插画和小说的同号 ID 互不阻塞。
-                val previous = synchronized(toggleLocks) {
-                    if (toggleLocks[key] !== lock) throw CancellationException("Session changed")
-                    state.getAndUpdate { it + (id to targetValue) }[id] ?: !targetValue
-                }
-                var succeeded = false
-                try {
-                    runDirect { action() }.also { succeeded = it.isSuccess }
-                } finally {
-                    if (!succeeded) synchronized(toggleLocks) {
-                        if (toggleLocks[key] === lock) {
-                            state.update { current ->
-                                if (current[id] == targetValue) current + (id to previous) else current
-                            }
-                        }
-                    }
-                }
-            }
-        } finally {
-            synchronized(toggleLocks) {
-                lock.users--
-                if (lock.users == 0 && toggleLocks[key] === lock) toggleLocks.remove(key)
-            }
-        }
     }
 
     suspend fun toggleMangaWatchlist(
         seriesId: Long,
         nowWatchlisted: Boolean,
-    ): Result<Unit> = runDirect<Unit> {
+    ): Result<Unit> = manga.change(seriesId, nowWatchlisted) {
         if (nowWatchlisted) api.addWatchlistManga(seriesId)
         else api.removeWatchlistManga(seriesId)
     }
@@ -169,12 +136,11 @@ class FavoriteActions private constructor(
     suspend fun toggleNovelWatchlist(
         seriesId: Long,
         nowWatchlisted: Boolean,
-    ): Result<Unit> = runDirect<Unit> {
+    ): Result<Unit> = novels.change(seriesId, nowWatchlisted) {
         if (nowWatchlisted) api.addWatchlistNovel(seriesId)
         else api.removeWatchlistNovel(seriesId)
     }
 
-    // fire-and-forget 静默变体：不回传失败，仅用于卡片快捷操作
     fun toggleIllustFavoriteSilent(
         scope: CoroutineScope,
         illustId: Long,
@@ -203,14 +169,11 @@ class FavoriteActions private constructor(
         nowFollowed: Boolean,
         restrict: String = PixivConstants.RESTRICT_PUBLIC,
     ) {
-        scope.launch { toggleFollowUser(userId, nowFollowed, restrict) }
+        val submitted = version()
+        scope.launch {
+            if (submitted == version() && followStates.value[userId]?.inFlight != true) {
+                toggleFollowUser(userId, nowFollowed, restrict)
+            }
+        }
     }
-}
-
-private inline fun <T> runDirect(block: () -> T): Result<T> = try {
-    Result.success(block())
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    Result.failure(e)
 }

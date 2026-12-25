@@ -322,8 +322,10 @@ private fun NovelWatchlistTab(
 ) {
     val isRefreshing by viewModel.isWatchlistRefreshing.collectAsStateWithLifecycle()
     val infos by viewModel.watchlistInfos.collectAsStateWithLifecycle()
+    val page = viewModel.watchlist.collectAsPagedUiState()
+    val overrides by viewModel.watchStates.collectAsStateWithLifecycle()
     NovelWatchlistFeed(
-        page = viewModel.watchlist.collectAsPagedUiState(),
+        page = page.copy(items = page.items.filter { overrides[it.id]?.isOn != false }),
         key = { it.id },
         data = { it.toSeriesCardData(infos[it.id], stringResource(R.string.novel_watchlist_masked)) },
         formatCharacters = { formatCountForNovel(it) },

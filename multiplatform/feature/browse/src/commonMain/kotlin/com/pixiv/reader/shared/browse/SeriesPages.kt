@@ -56,8 +56,9 @@ internal fun WatchlistContent(state: BrowseState, query: Query, inNovelTab: Bool
     val notices = LocalNotificationHostState.current
     val removed = stringResource(Res.string.core_msg_watching_removed)
     val undo = stringResource(Res.string.action_undo)
-    val hidden = remember(query) { mutableStateMapOf<Long, Boolean>() }
-    val items = enrichedSeries(page.state.items, !manga).filter { it.id !in hidden }
+    val overrides by app.watchStates(!manga).collectAsState()
+    val items = enrichedSeries(page.state.items, !manga).filter { overrides[it.id]?.isOn != false }
+    LaunchedEffect(query, state.results(query).refresh) { app.resetWatchUndo(!manga) }
     val content = page.state.copy(items = items)
     val card: @Composable (Work) -> SeriesCardData = { series ->
         SeriesCardData(
@@ -80,7 +81,7 @@ internal fun WatchlistContent(state: BrowseState, query: Query, inNovelTab: Bool
             formatCharacters = app.actions::novelCount,
             isRefreshing = page.refreshing,
             onRefresh = { if (!page.refreshing) state.results(query).refresh++ },
-            onRetry = page.retry,
+            onRetry = { app.resetWatchUndo(!manga); page.retry() },
             onLoadMore = page.more,
             onOpen = open,
             onOpenAuthor = { if (it.creator.id > 0) app.openDetail(it.creator.id, Kind.USER) },
@@ -94,23 +95,14 @@ internal fun WatchlistContent(state: BrowseState, query: Query, inNovelTab: Bool
             key = { it.id },
             data = card,
             formatCharacters = app.actions::novelCount,
-            onRetry = page.retry,
+            onRetry = { app.resetWatchUndo(!manga); page.retry() },
             onLoadMore = page.more,
             onOpen = open,
             onRemove = { series ->
-                hidden[series.id] = true
-                app.runTask {
-                    try {
-                        app.catalog.watch(series.id, false, false)
-                        notices?.show(removed, NotificationType.Info, undo) {
-                            app.runTask {
-                                app.catalog.watch(series.id, false, true)
-                                hidden.remove(series.id)
-                            }
-                        }
-                    } catch (error: Exception) {
-                        hidden.remove(series.id)
-                        throw error
+                app.watch(series.id, novel = !manga, enabled = false) {
+                    val current = app.watchUndo(series.id, !manga)
+                    notices?.show(removed, NotificationType.Info, undo) {
+                        if (current()) app.watch(series.id, novel = !manga, enabled = true)
                     }
                 }
             },
@@ -133,25 +125,15 @@ internal fun MangaSeriesContent(
     grid: @Composable (header: @Composable () -> Unit) -> Unit,
 ) {
     val app = LocalApp.current
-    var watched by remember(series.id, series.bookmarked) { mutableStateOf(series.bookmarked) }
-    var busy by remember(series.id) { mutableStateOf(false) }
+    val watching = app.watchState(series.id, novel = false, initial = series.bookmarked)
     MangaSeriesLayout(
         coverUrl = first?.cover, title = series.title, caption = series.captionHtml ?: series.caption,
         authorId = series.creator.id.takeIf { it > 0 } ?: first?.creator?.id,
         authorName = series.creator.name, authorAvatarUrl = series.creator.avatar,
-        chapters = series.pageCount, isWatchlisted = watched, isWatchlisting = busy,
+        chapters = series.pageCount, isWatchlisted = watching.isOn, isWatchlisting = watching.inFlight,
         onToggleWatchlist = {
-            if (!busy) {
-                busy = true
-                app.runTask {
-                    try {
-                        app.catalog.watch(series.id, false, !watched)
-                        watched = !watched
-                        app.message(if (watched) Res.string.core_msg_watching_added else Res.string.core_msg_watching_removed)
-                    } finally {
-                        busy = false
-                    }
-                }
+            app.watch(series.id, novel = false, enabled = !watching.isOn) {
+                app.message(if (watching.isOn) Res.string.core_msg_watching_removed else Res.string.core_msg_watching_added)
             }
         },
         onOpenIllust = { app.openDetail(it, Kind.ILLUST) },

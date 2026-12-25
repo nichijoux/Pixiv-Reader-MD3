@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.state
 
+import kotlinx.coroutines.flow.flowOf
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.PixivConstants
@@ -101,17 +102,7 @@ class UserViewModel @Inject constructor(
     val seriesInfos: StateFlow<Map<Long, SeriesDetailInfo>> = _seriesInfos.asStateFlow()
 
     init {
-        // 跨页面关注覆盖流：列表卡片/详情页切换关注后，本页即时响应。
-        viewModelScope.launch {
-            favoriteActions.followedUsers
-                .map { it[userId] }
-                .distinctUntilChanged()
-                .collect { followed ->
-                    if (followed != null && !_followState.value.inFlight && _followState.value.isOn != followed) {
-                        _followState.value = if (followed) ToggleUiState.ON else ToggleUiState.OFF
-                    }
-                }
-        }
+        observeToggle(flowOf(userId), favoriteActions.followStates, _followState)
         load()
     }
 
@@ -119,13 +110,14 @@ class UserViewModel @Inject constructor(
         viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
+            val connected = favoriteActions.connectionCheck()
             runCatching { authors.detail(userId) }
                 .onSuccess { resp ->
+                    if (!connected()) return@onSuccess
                     _user.value = resp.user
                     _profile.value = resp.profile
                     val followed = resp.user?.is_followed == true
-                    _followState.value = if (followed) ToggleUiState.ON else ToggleUiState.OFF
-                    favoriteActions.setUserFollowState(userId, followed)
+                    _followState.value = favoriteActions.setUserFollowState(userId, followed)
                     resp.user?.let { user -> viewModelScope.launch { runCatching { authors.recordVisit(user) } } }
                     loadSection(_section.value)
                     loadBlockState()

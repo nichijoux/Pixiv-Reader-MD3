@@ -81,6 +81,7 @@ class WindowFlowTest {
     private val translated = mutableListOf<String>()
     private val bookmarkEdits = mutableListOf<Triple<Long, Boolean, List<String>>>()
     private var editingBookmarks = false
+    private val watchChanges = mutableListOf<Boolean>()
     private val markers = mutableMapOf<Long, Int>()
     private val wallpaperCalls = mutableListOf<String>()
     private var clipboardReads = 0
@@ -398,6 +399,7 @@ class WindowFlowTest {
             override suspend fun mutedHistory() = MutedHistory(tags = listOf("剪纸"))
             override suspend fun watch(seriesId: Long, novel: Boolean, add: Boolean) {
                 check(!novel && seriesId == 11L)
+                watchChanges += add
             }
             override suspend fun isUserBlocked(id: Long) = false
             override suspend fun changeUserBlock(id: Long, blocked: Boolean) = error("Unexpected block request")
@@ -407,7 +409,8 @@ class WindowFlowTest {
                     authorInfo = AuthorInfo(work.id, name, name.lowercase(), "fixture",
                     "画画，也写故事。", AuthorCounts(36, 12, 3, 64, 50)))
             } else if (work.isImage && work.id == works.first().id && work.title.isBlank()) {
-                works.first().copy(seriesId = 11, seriesTitle = "夏日旅途", favorites = 126, views = 5480)
+                // 操作栏用例需要尚未追更的系列，11 已在作者页追更并在列表撤销了移除。
+                works.first().copy(seriesId = 12, seriesTitle = "夏日海岸", favorites = 126, views = 5480)
             } else if (work.isNovel && work.title.isBlank())
                 fetch(Query(Feed.SERIES), null).items.first { it.id == work.id }.copy(
                     caption = "潮水在傍晚退去，灯塔在远处亮起。\n\n" + "海岸线一直延伸到山脚。".repeat(45),
@@ -1312,6 +1315,7 @@ class WindowFlowTest {
         scene.click("撤销")
         scene.preview()
         scene.assertVisible("夏日旅途")
+        assertEquals(listOf(true, false, true), watchChanges)
         assertTrue(back.back())
         scene.preview()
         db.save(db.preferences.value.copy(mutedTags = listOf("雨天"), commentFilterRules = listOf("测试词")))

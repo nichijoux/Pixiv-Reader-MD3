@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ui.component.actions
 
+import com.pixiv.reader.core.common.ToggleUiState
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -139,7 +140,7 @@ class CardActionsController internal constructor(
 class FavoriteStateHolder internal constructor(
     val illustBookmarks: State<Map<Long, Boolean>>,
     val novelBookmarks: State<Map<Long, Boolean>>,
-    val followedUsers: State<Map<Long, Boolean>>,
+    val followStates: State<Map<Long, ToggleUiState>>,
 )
 
 /** app 根 [CardActionsHost] 提供；无宿主环境为 null，卡片长按静默。 */
@@ -183,14 +184,14 @@ fun CardActionsHost(
     val novelBookmarksState = remember(favoriteActions) {
         mutableStateOf(favoriteActions?.novelBookmarks?.value.orEmpty())
     }
-    val followedUsersState = remember(favoriteActions) {
-        mutableStateOf(favoriteActions?.followedUsers?.value.orEmpty())
+    val followStatesState = remember(favoriteActions) {
+        mutableStateOf(favoriteActions?.followStates?.value.orEmpty())
     }
     LaunchedEffect(favoriteActions) {
         if (favoriteActions == null) return@LaunchedEffect
         launch { favoriteActions.illustBookmarks.collect { illustBookmarksState.value = it } }
         launch { favoriteActions.novelBookmarks.collect { novelBookmarksState.value = it } }
-        launch { favoriteActions.followedUsers.collect { followedUsersState.value = it } }
+        launch { favoriteActions.followStates.collect { followStatesState.value = it } }
     }
 
     val controller = remember(actions) {
@@ -212,7 +213,7 @@ fun CardActionsHost(
             FavoriteStateHolder(
                 illustBookmarks = illustBookmarksState,
                 novelBookmarks = novelBookmarksState,
-                followedUsers = followedUsersState,
+                followStates = followStatesState,
             )
         }
     }
