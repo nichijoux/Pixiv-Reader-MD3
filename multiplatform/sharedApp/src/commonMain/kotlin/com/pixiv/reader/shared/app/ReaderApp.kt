@@ -39,6 +39,7 @@ import com.pixiv.reader.shared.library.*
 import com.pixiv.reader.shared.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -129,9 +130,9 @@ fun ReaderApp(
                         }
                         BackHandler(nav.stack.isNotEmpty() || nav.tab != "home_tab" || nav.offline) { back() }
                         val window = LocalWindowInfo.current
-                        val unmetered by produceState(false, app.actions, prefs.originalWifiOnly) {
+                        val unmetered by produceState(false, app.actions, prefs.originalWifiOnly, session.connectionVersion) {
                             value = false
-                            if (prefs.originalWifiOnly) snapshotFlow { window.isWindowFocused }.collect { focused ->
+                            if (prefs.originalWifiOnly) snapshotFlow { window.isWindowFocused }.collectLatest { focused ->
                                 if (focused) value = app.actions.isUnmetered()
                             }
                         }

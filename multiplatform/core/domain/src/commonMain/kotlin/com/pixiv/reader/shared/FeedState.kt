@@ -23,7 +23,7 @@ import kotlinx.coroutines.sync.withLock
 
 fun Preferences.feedFilter(query: Query) = FeedFilter(
     content = ContentFilterConfig(hideAdult, hideAi),
-    mutedTags = mutedTags.mapTo(mutableSetOf()) { it.trim().lowercase() },
+    mutedTags = FeedFilter.normalizedTags(mutedTags.asSequence()),
     blockedUsers = blockedUsers.toSet(),
     language = NovelLanguageFilter.from(novelDefaultLanguage),
     blockedWorks = blockedWorks,

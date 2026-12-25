@@ -1126,7 +1126,7 @@ private fun WaterfallColumnsStepPage(
     val autoColumns = remember(configuration.screenWidthDp, homeContentWidthPx, density) {
         resolveAutoWaterfallColumns(configuration.screenWidthDp, homeContentWidthPx, density)
     }
-    val effectiveColumns = selectedColumns.takeIf { it in 2..6 } ?: autoColumns
+    val effectiveColumns = IllustDisplayConfig.columnsOrAuto(selectedColumns).takeIf { it > 0 } ?: autoColumns
     val options = remember(isLandscape) {
         if (isLandscape) {
             listOf(

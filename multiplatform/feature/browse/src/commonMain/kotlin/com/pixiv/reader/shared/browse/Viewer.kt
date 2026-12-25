@@ -113,8 +113,8 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
     val index = position.currentPage
     val visible = pages[index]
     val work = app.shown(visible.work)
-    val preferOriginal = LocalIllustDisplayConfig.current.shouldUseOriginalDetail()
-    var originals by remember(preferOriginal) { mutableStateOf(preferOriginal) }
+    var manualOriginal by remember(route) { mutableStateOf<Boolean?>(null) }
+    val originals = LocalIllustDisplayConfig.current.shouldUseOriginalDetail(manualOriginal)
     val animated = offline == null && work.kind == Kind.UGOIRA
     var playing by remember(work.key) { mutableStateOf(true) }
     var download by remember(work.key) { mutableStateOf(false) }
@@ -317,7 +317,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
                 }
             },
             onWallpaper = { wallpaper = visible.image(true) },
-            onOriginal = { originals = !originals },
+            onOriginal = { manualOriginal = !originals },
             onJumpToPage = { page -> selected.page(page)?.let { position.jump(it) } },
             onOrientation = { mode -> app.runTask { app.changePreferences { it.copy(viewerOrientation = mode.value) } } },
             onTapPaging = { tap -> app.runTask { app.changePreferences { it.copy(viewerTapPaging = tap) } } },

@@ -47,6 +47,12 @@ data class FeedFilter(
     val language: NovelLanguageFilter = NovelLanguageFilter.ALL,
     val blockedWorks: Set<String> = emptySet(),
 ) {
+    companion object {
+        fun normalizedTags(tags: Sequence<String?>): Set<String> = buildSet {
+            tags.forEach { tag -> tag?.trim()?.takeIf(String::isNotEmpty)?.let { add(it.lowercase()) } }
+        }
+    }
+
     fun withoutNovelLanguage(): FeedFilter =
         if (language == NovelLanguageFilter.ALL) this else copy(language = NovelLanguageFilter.ALL)
 

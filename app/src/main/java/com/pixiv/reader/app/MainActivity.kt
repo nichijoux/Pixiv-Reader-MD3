@@ -86,10 +86,8 @@ import com.pixiv.reader.core.common.parse.PixivLink
 import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
 import com.pixiv.reader.core.common.config.ContentFilterConfig
-import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.AppFontScale
-import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.localeFor
 import com.pixiv.reader.core.common.config.pixivLanguageCode
 import com.pixiv.reader.core.common.config.CURRENT_DISCLAIMER_VERSION
@@ -410,16 +408,14 @@ class MainActivity : ComponentActivity() {
             val appLanguage by userPreferences.appLanguage.collectAsStateWithLifecycle(
                 initialValue = startupPrefs.appLanguage,
             )
-            val waterfallColumnsPortrait by userPreferences.waterfallColumnsPortrait.collectAsStateWithLifecycle(initialValue = 0)
-            val waterfallColumnsLandscape by userPreferences.waterfallColumnsLandscape.collectAsStateWithLifecycle(initialValue = 0)
-            val illustCompactCard by userPreferences.illustCompactCard.collectAsStateWithLifecycle(
-                initialValue = startupPrefs.illustCompactCard,
+            val display by userPreferences.illustDisplay.collectAsStateWithLifecycle(
+                initialValue = IllustDisplayConfig(compactCard = startupPrefs.illustCompactCard),
             )
             var pendingCompactCard by remember { mutableStateOf<Boolean?>(null) }
-            LaunchedEffect(illustCompactCard, pendingCompactCard) {
-                if (pendingCompactCard == illustCompactCard) pendingCompactCard = null
+            LaunchedEffect(display.compactCard, pendingCompactCard) {
+                if (pendingCompactCard == display.compactCard) pendingCompactCard = null
             }
-            val effectiveCompactCard = pendingCompactCard ?: illustCompactCard
+            val effectiveCompactCard = pendingCompactCard ?: display.compactCard
             val currentAppearanceDraft = AppearanceSetupDraft(
                 appLanguage = appLanguage,
                 themeMode = themeMode,
@@ -427,8 +423,8 @@ class MainActivity : ComponentActivity() {
                 colorStyleEnabled = colorStyleEnabled,
                 bottomNavBarStyle = bottomNavBarStyle,
                 illustCompactCard = effectiveCompactCard,
-                waterfallColumnsPortrait = waterfallColumnsPortrait,
-                waterfallColumnsLandscape = waterfallColumnsLandscape,
+                waterfallColumnsPortrait = display.portraitColumns,
+                waterfallColumnsLandscape = display.landscapeColumns,
             )
             val onCompactCardChange = remember {
                 { compact: Boolean ->
@@ -442,9 +438,6 @@ class MainActivity : ComponentActivity() {
                     Unit
                 }
             }
-            val thumbImageQuality by userPreferences.thumbImageQuality.collectAsStateWithLifecycle(initialValue = ThumbImageQuality.MEDIUM)
-            val detailImageQuality by userPreferences.detailImageQuality.collectAsStateWithLifecycle(initialValue = DetailImageQuality.LARGE)
-            val doubleTapBookmark by userPreferences.doubleTapBookmark.collectAsStateWithLifecycle(initialValue = true)
             val volumeKeyPaging by userPreferences.viewerVolumeKeyPaging.collectAsStateWithLifecycle(initialValue = false)
             val navController = rememberNavController()
             val navigator = remember(navController) { AppNavigator(navController) }
@@ -487,14 +480,8 @@ class MainActivity : ComponentActivity() {
                     LocalColorStyleEnabled provides colorStyleEnabled,
                     LocalBottomNavBarStyle provides bottomNavBarStyle,
                     LocalContentFilter provides ContentFilterConfig(hideR18 = hideR18, hideAi = hideAi),
-                    LocalIllustDisplayConfig provides IllustDisplayConfig(
-                        portraitColumns = waterfallColumnsPortrait,
-                        landscapeColumns = waterfallColumnsLandscape,
-                        compactCard = effectiveCompactCard,
-                        thumbQuality = thumbImageQuality,
-                        detailQuality = detailImageQuality,
-                        isUnmeteredNetwork = isUnmetered,
-                        doubleTapBookmark = doubleTapBookmark,
+                    LocalIllustDisplayConfig provides display.copy(
+                        compactCard = effectiveCompactCard, isUnmeteredNetwork = isUnmetered,
                     ),
                     LocalOnCompactCardChange provides onCompactCardChange,
                     LocalIsOnline provides isOnline,

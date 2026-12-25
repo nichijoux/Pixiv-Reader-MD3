@@ -467,6 +467,30 @@ class LibraryTest {
         }
     }
 
+    @Test fun mixedLegacyBrowseValuesAreRepairedWithoutLosingTheOtherChoices() {
+        val old = com.google.gson.Gson().fromJson(
+            """{"language":"ja","theme":"dark","mirror":null,"proxyHost":null,"columns":5,"portraitColumns":2,
+                "thumbQuality":99,"originalWifiOnly":true,"viewerOrientation":-7,"blockedWorks":[null,"illust:41"],
+                "mutedTags":["  Moon ",null],"hideAi":true,"scale":1.25}""", Preferences::class.java,
+        ).normalized()
+        assertEquals("ja", old.language)
+        assertEquals("dark", old.theme)
+        assertEquals("", old.mirror)
+        assertEquals(0, old.viewerOrientation)
+        assertEquals(0, old.thumbQuality)
+        assertEquals(setOf("illust:41"), old.blockedWorks)
+        assertEquals(listOf("Moon"), old.mutedTags)
+        for (metered in listOf(false, true, false)) {
+            val view = old.copy(language = "zh-TW").imageDisplay(!metered)
+            assertEquals(2, view.resolvedColumns(false))
+            assertEquals(5, view.resolvedColumns(true))
+            assertEquals(!metered, view.shouldUseOriginalDetail())
+        }
+        assertEquals(1.25f, old.scale)
+        assertTrue(old.hideAi)
+        assertEquals(old, old.normalized())
+    }
+
     @Test fun oldPreferencesKeepColumnsAndScaleOnFirstOpen() {
         val old = com.google.gson.Gson().fromJson(
             """{"columns":3,"scale":1.25,"originalQuality":true}""", Preferences::class.java,

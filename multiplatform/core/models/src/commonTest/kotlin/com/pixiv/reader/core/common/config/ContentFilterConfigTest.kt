@@ -5,6 +5,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ContentFilterConfigTest {
+    @Test fun normalizedTagsIgnoreEmptyLegacySlotsAndDoNotChangeInput() {
+        val values = listOf(null, "  ", " BLUE ", "blue", " 夜 ")
+        val keys = FeedFilter.normalizedTags(values.asSequence())
+        assertTrue(keys == setOf("blue", "夜"))
+        assertTrue(values[2] == " BLUE ")
+    }
+
     @Test fun sameMaskRulesForStoredAndNormalizedTagsAndTypedTargets() {
         fun blocked(key: String, id: Long?, tag: String, server: Boolean = false, normalized: Boolean = false) =
             matchesBlock(server, key, id, listOf(tag), setOf("novel:7"), setOf(4L),

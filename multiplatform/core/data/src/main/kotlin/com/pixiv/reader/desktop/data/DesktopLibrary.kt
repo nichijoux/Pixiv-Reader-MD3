@@ -4,7 +4,14 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.pixiv.reader.core.common.config.AppFontScale
 import com.pixiv.reader.core.common.config.AppLanguage
+import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.config.FollowSortMode
+import com.pixiv.reader.core.common.config.IllustDisplayConfig
+import com.pixiv.reader.core.common.config.NovelDefaultTab
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
+import com.pixiv.reader.core.common.config.ThumbImageQuality
+import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.ReaderTypography
 import com.pixiv.reader.core.common.config.snapshotKey
@@ -112,15 +119,15 @@ internal fun Preferences.normalized() = copy(
     seenTours = seenTours.orEmpty(),
     language = AppLanguage.from(language),
     theme = themeMode.preferenceName,
-    columns = columns.takeIf { it in 2..6 } ?: 0,
-    portraitColumns = portraitColumns?.let { if (it in 2..6) it else 0 },
-    bottomNavBarStyle = bottomNavBarStyle.takeIf { it in 0..1 } ?: 0,
-    thumbQuality = thumbQuality.takeIf { it in 0..1 } ?: 0,
+    columns = IllustDisplayConfig.columnsOrAuto(columns),
+    portraitColumns = portraitColumns?.let { IllustDisplayConfig.columnsOrAuto(it) },
+    bottomNavBarStyle = BottomNavBarStyle.from(bottomNavBarStyle).value,
+    thumbQuality = ThumbImageQuality.from(thumbQuality).value,
     originalWifiOnly = !originalQuality && originalWifiOnly,
-    viewerOrientation = viewerOrientation.takeIf { it in 0..2 } ?: 0,
-    novelDefaultTab = novelDefaultTab.takeIf { it in 0..1 } ?: 0,
-    novelDefaultLanguage = novelDefaultLanguage.takeIf { it in 0..2 } ?: 0,
-    followSortMode = followSortMode.takeIf { it in 0..3 } ?: 0,
+    viewerOrientation = ViewerOrientation.from(viewerOrientation).value,
+    novelDefaultTab = NovelDefaultTab.from(novelDefaultTab).value,
+    novelDefaultLanguage = NovelLanguageFilter.from(novelDefaultLanguage).value,
+    followSortMode = FollowSortMode.from(followSortMode).value,
     imageCacheLimit = ImageCacheLimit.from(imageCacheLimit).value,
     fileTemplate = fileTemplate.orEmpty(),
     novelFileTemplate = novelFileTemplate.orEmpty().ifBlank { NovelFileNameTemplate.DEFAULT_SINGLE },
@@ -146,12 +153,18 @@ internal fun Preferences.normalized() = copy(
         PreferencesBackupSnapshot.READER_LINE_SPACING, lineSpacing.desktopLineSpacing(), Float::desktopLineSpacing,
     ),
     fontFamily = ReaderTypography.family(fontFamily, customAvailable = true),
-    mirror = mirror.trim().lowercase(), proxyHost = proxyHost.trim(),
+    mirror = mirror.orEmpty().trim().lowercase(), proxyHost = proxyHost.orEmpty().trim(),
+    outputFolder = outputFolder.orEmpty(),
     mutedTags = mutedTags.orEmpty().filterNotNull().map(String::trim).filter(String::isNotBlank).distinct(),
     commentFilterRules = commentFilterRules.orEmpty().filterNotNull().map(String::trim).filter(String::isNotBlank).distinct(),
-    blockedNames = blockedNames.orEmpty().filterKeys { it > 0 && it in blockedUsers.orEmpty() },
+    blockedNames = buildMap {
+        val names: Map<out Long?, String?>? = blockedNames
+        for ((id, name) in names.orEmpty()) {
+            if (id != null && id > 0 && id in blockedUsers.orEmpty()) put(id, name.orEmpty())
+        }
+    },
     blockedUsers = blockedUsers.orEmpty().filterNotNull().filter { it > 0 }.distinct(),
-    blockedWorks = blockedWorks.orEmpty().filterTo(mutableSetOf()) { value ->
+    blockedWorks = blockedWorks.orEmpty().filterNotNull().filterTo(mutableSetOf()) { value ->
         value.substringBefore(':') in setOf("illust", "novel") && (value.substringAfter(':').toLongOrNull() ?: 0) > 0
     },
 )

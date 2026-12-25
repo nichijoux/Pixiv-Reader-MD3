@@ -7,6 +7,29 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class IllustDisplayConfigTest {
+    @Test fun oldAndExplicitAutomaticColumnsRemainDifferentOnRotation() {
+        val legacy = IllustDisplayConfig.fromPreferences(null, 5, false, 9, -1, true)
+        val auto = IllustDisplayConfig.fromPreferences(0, 5, false, 9, -1, true)
+        assertEquals(5, legacy.resolvedColumns(false))
+        assertNull(auto.resolvedColumns(false))
+        assertEquals(5, auto.resolvedColumns(true))
+        assertEquals(IllustDisplayConfig(landscapeColumns = 5), auto)
+        assertEquals(IllustDisplayConfig(), IllustDisplayConfig.fromPreferences(1, 7, false, -1, 3, true))
+    }
+
+    @Test fun aManualViewerSelectionSurvivesNetworkChangesButDoesNotChangePreferences() {
+        val saved = IllustDisplayConfig.fromPreferences(2, 5, true, 1, 1, false)
+        for (wifi in listOf(false, true, false)) {
+            val active = saved.copy(isUnmeteredNetwork = wifi)
+            assertEquals(wifi, active.shouldUseOriginalDetail())
+            assertFalse(active.shouldUseOriginalDetail(manual = false))
+            assertTrue(active.shouldUseOriginalDetail(manual = true))
+            assertTrue(active.compactCard)
+            assertFalse(active.doubleTapBookmark)
+        }
+        assertEquals(DetailImageQuality.ORIGINAL_WIFI, saved.detailQuality)
+    }
+
     @Test fun missingQualityFallsBackOnlyWithinTheCurrentPage() {
         assertEquals("large", detailImage("large", "full", false))
         assertEquals("full", detailImage("large", "full", true))

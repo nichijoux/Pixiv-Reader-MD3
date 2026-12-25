@@ -5,7 +5,6 @@ import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ReaderTypography
-import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.download.DownloadTarget
@@ -161,7 +160,7 @@ data class Preferences(
 
     // 旧桌面版只有一个列数和一个字号倍率。未显式改过时沿用当时的显示效果。
     val effectiveDualMode get() = readerDualMode ?: if (dualPage) 3 else 0
-    val effectivePortraitColumns get() = portraitColumns ?: columns
+    val effectivePortraitColumns get() = IllustDisplayConfig.columnsOrAuto(portraitColumns ?: columns)
     val useSystemFontScale get() = fontFollowsSystem ?: (scale == 1f)
     val themeMode get() = ThemeMode.fromName(theme)
     val detailQuality get() = when {
@@ -170,14 +169,14 @@ data class Preferences(
         else -> DetailImageQuality.LARGE
     }
 
-    fun imageDisplay(unmetered: Boolean) = IllustDisplayConfig(
-        portraitColumns = effectivePortraitColumns,
-        landscapeColumns = columns,
-        compactCard = compact,
-        thumbQuality = ThumbImageQuality.from(thumbQuality),
-        detailQuality = detailQuality,
-        isUnmeteredNetwork = unmetered,
-        doubleTapBookmark = doubleTapBookmark,
+    fun imageDisplay(unmetered: Boolean) = IllustDisplayConfig.fromPreferences(
+        portrait = portraitColumns,
+        landscape = columns,
+        compact = compact,
+        thumb = thumbQuality,
+        detail = detailQuality.value,
+        doubleTap = doubleTapBookmark,
+        unmetered = unmetered,
     )
 }
 

@@ -23,6 +23,7 @@ import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.FollowSortMode
+import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.NovelDefaultTab
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
@@ -48,6 +49,21 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private val KEY_SAVED_SEARCHES = stringPreferencesKey("saved_searches")
+private val KEY_DOUBLE_TAP_BOOKMARK = booleanPreferencesKey("double_tap_bookmark")
+private val KEY_WATERFALL_COLUMNS_PORTRAIT = intPreferencesKey("waterfall_columns_portrait")
+private val KEY_WATERFALL_COLUMNS_LANDSCAPE = intPreferencesKey("waterfall_columns_landscape")
+private val KEY_THUMB_IMAGE_QUALITY = intPreferencesKey("thumb_image_quality")
+private val KEY_DETAIL_IMAGE_QUALITY = intPreferencesKey("detail_image_quality")
+
+// 同一次导入中的列数、画质和卡片样式必须来自一份 DataStore 快照。
+internal fun Preferences.imageDisplay() = IllustDisplayConfig.fromPreferences(
+    portrait = this[KEY_WATERFALL_COLUMNS_PORTRAIT] ?: 0,
+    landscape = this[KEY_WATERFALL_COLUMNS_LANDSCAPE] ?: 0,
+    compact = this[KEY_ILLUST_COMPACT_CARD] ?: false,
+    thumb = this[KEY_THUMB_IMAGE_QUALITY] ?: ThumbImageQuality.MEDIUM.value,
+    detail = this[KEY_DETAIL_IMAGE_QUALITY] ?: DetailImageQuality.LARGE.value,
+    doubleTap = this[KEY_DOUBLE_TAP_BOOKMARK] ?: true,
+)
 
 @Singleton
 class UserPreferences @Inject constructor(
@@ -217,8 +233,7 @@ class UserPreferences @Inject constructor(
     val feedFilter: Flow<FeedFilter> = data.map { prefs ->
         FeedFilter(
             content = ContentFilterConfig(prefs[KEY_HIDE_R18] ?: false, prefs[KEY_HIDE_AI] ?: false),
-            mutedTags = prefs[KEY_MUTED_TAGS].orEmpty().lineSequence().map { it.trim().lowercase() }
-                .filter(String::isNotBlank).toSet(),
+            mutedTags = FeedFilter.normalizedTags(prefs[KEY_MUTED_TAGS].orEmpty().lineSequence()),
             blockedUsers = prefs[KEY_BLOCKED_USERS].orEmpty().mapNotNullTo(mutableSetOf()) {
                 it.substringBefore('|').toLongOrNull()?.takeIf { id -> id > 0 }
             },
@@ -228,7 +243,6 @@ class UserPreferences @Inject constructor(
     }.distinctUntilChanged()
 
     val defaultBookmarkPrivate: Flow<Boolean> = pref(KEY_DEFAULT_BOOKMARK_PRIVATE, false)
-    val doubleTapBookmark: Flow<Boolean> = pref(KEY_DOUBLE_TAP_BOOKMARK, true)
     val saucenaoApiKey: Flow<String> = pref(KEY_SAUCENAO_API_KEY, "")
     val widgetSource: Flow<WidgetSource> =
         enumPref(KEY_WIDGET_SOURCE, WidgetSource.DAILY_RANKING.value, WidgetSource::from)
@@ -244,13 +258,7 @@ class UserPreferences @Inject constructor(
     val illustFolderByAuthor: Flow<Boolean> = pref(KEY_ILLUST_FOLDER_BY_AUTHOR, false)
     val illustFileNameTemplate: Flow<String> = pref(KEY_ILLUST_FILE_NAME_TEMPLATE, IllustFileNameTemplate.DEFAULT)
     val notificationPermissionPrompted: Flow<Boolean> = pref(KEY_NOTIFICATION_PERMISSION_PROMPTED, false)
-    val waterfallColumnsPortrait: Flow<Int> = pref(KEY_WATERFALL_COLUMNS_PORTRAIT, 0)
-    val waterfallColumnsLandscape: Flow<Int> = pref(KEY_WATERFALL_COLUMNS_LANDSCAPE, 0)
-    val illustCompactCard: Flow<Boolean> = pref(KEY_ILLUST_COMPACT_CARD, false)
-    val thumbImageQuality: Flow<ThumbImageQuality> =
-        enumPref(KEY_THUMB_IMAGE_QUALITY, ThumbImageQuality.MEDIUM.value, ThumbImageQuality::from)
-    val detailImageQuality: Flow<DetailImageQuality> =
-        enumPref(KEY_DETAIL_IMAGE_QUALITY, DetailImageQuality.LARGE.value, DetailImageQuality::from)
+    val illustDisplay: Flow<IllustDisplayConfig> = data.map { it.imageDisplay() }.distinctUntilChanged()
     val imageCacheLimit: Flow<ImageCacheLimit> =
         enumPref(KEY_IMAGE_CACHE_LIMIT, ImageCacheLimit.MB_256.value, ImageCacheLimit::from)
 
@@ -329,8 +337,8 @@ class UserPreferences @Inject constructor(
         waterfallColumnsPortrait: Int,
         waterfallColumnsLandscape: Int,
     ) {
-        val safePortrait = waterfallColumnsPortrait.takeIf { it == 0 || it in 2..6 } ?: 0
-        val safeLandscape = waterfallColumnsLandscape.takeIf { it == 0 || it in 2..6 } ?: 0
+        val safePortrait = IllustDisplayConfig.columnsOrAuto(waterfallColumnsPortrait)
+        val safeLandscape = IllustDisplayConfig.columnsOrAuto(waterfallColumnsLandscape)
         context.dataStore.edit { prefs ->
             prefs[KEY_APP_LANGUAGE] = AppLanguage.from(appLanguage)
             prefs[KEY_THEME_MODE] = themeMode.value
@@ -458,8 +466,8 @@ class UserPreferences @Inject constructor(
             snapshot.appFontScale?.takeIf { it in PreferencesBackupSnapshot.APP_FONT_SCALE }?.let { prefs[KEY_APP_FONT_SCALE] = it }
             snapshot.appFontFollowsSystem?.let { prefs[KEY_APP_FONT_FOLLOW_SYSTEM] = it }
             snapshot.appLanguage?.takeIf { it.isNotBlank() }?.let { prefs[KEY_APP_LANGUAGE] = it }
-            snapshot.waterfallColumnsPortrait?.takeIf { it == 0 || it in 2..6 }?.let { prefs[KEY_WATERFALL_COLUMNS_PORTRAIT] = it }
-            snapshot.waterfallColumnsLandscape?.takeIf { it == 0 || it in 2..6 }?.let { prefs[KEY_WATERFALL_COLUMNS_LANDSCAPE] = it }
+            snapshot.waterfallColumnsPortrait?.takeIf { IllustDisplayConfig.columnsOrAuto(it) == it }?.let { prefs[KEY_WATERFALL_COLUMNS_PORTRAIT] = it }
+            snapshot.waterfallColumnsLandscape?.takeIf { IllustDisplayConfig.columnsOrAuto(it) == it }?.let { prefs[KEY_WATERFALL_COLUMNS_LANDSCAPE] = it }
             snapshot.illustCompactCard?.let { prefs[KEY_ILLUST_COMPACT_CARD] = it }
             snapshot.thumbImageQuality?.let { prefs[KEY_THUMB_IMAGE_QUALITY] = ThumbImageQuality.from(it).value }
             snapshot.detailImageQuality?.let { prefs[KEY_DETAIL_IMAGE_QUALITY] = DetailImageQuality.from(it).value }
@@ -522,8 +530,8 @@ class UserPreferences @Inject constructor(
     suspend fun setIllustFolderByAuthor(value: Boolean) = setPref(KEY_ILLUST_FOLDER_BY_AUTHOR, value)
     suspend fun setIllustFileNameTemplate(value: String) = setPref(KEY_ILLUST_FILE_NAME_TEMPLATE, value)
     suspend fun setNotificationPermissionPrompted(value: Boolean) = setPref(KEY_NOTIFICATION_PERMISSION_PROMPTED, value)
-    suspend fun setWaterfallColumnsPortrait(value: Int) = setPref(KEY_WATERFALL_COLUMNS_PORTRAIT, value)
-    suspend fun setWaterfallColumnsLandscape(value: Int) = setPref(KEY_WATERFALL_COLUMNS_LANDSCAPE, value)
+    suspend fun setWaterfallColumnsPortrait(value: Int) = setPref(KEY_WATERFALL_COLUMNS_PORTRAIT, IllustDisplayConfig.columnsOrAuto(value))
+    suspend fun setWaterfallColumnsLandscape(value: Int) = setPref(KEY_WATERFALL_COLUMNS_LANDSCAPE, IllustDisplayConfig.columnsOrAuto(value))
     suspend fun setIllustCompactCard(value: Boolean) = setStartupPref(KEY_ILLUST_COMPACT_CARD, value)
     suspend fun setThumbImageQuality(value: ThumbImageQuality) = setPref(KEY_THUMB_IMAGE_QUALITY, value.value)
     suspend fun setDetailImageQuality(value: DetailImageQuality) = setPref(KEY_DETAIL_IMAGE_QUALITY, value.value)
@@ -565,7 +573,6 @@ class UserPreferences @Inject constructor(
         val KEY_HIDE_R18 = booleanPreferencesKey("hide_r18")
         val KEY_HIDE_AI = booleanPreferencesKey("hide_ai")
         val KEY_DEFAULT_BOOKMARK_PRIVATE = booleanPreferencesKey("default_bookmark_private")
-        val KEY_DOUBLE_TAP_BOOKMARK = booleanPreferencesKey("double_tap_bookmark")
         val KEY_SAUCENAO_API_KEY = stringPreferencesKey("saucenao_api_key")
         val KEY_ILLUST_FOLDER_BY_AUTHOR = booleanPreferencesKey("illust_folder_by_author")
         val KEY_ILLUST_FILE_NAME_TEMPLATE = stringPreferencesKey("illust_file_name_template")
@@ -576,10 +583,6 @@ class UserPreferences @Inject constructor(
         val KEY_SEARCH_BOOKMARK_MIN = intPreferencesKey("search_filter_bookmark_min")
         val KEY_SEARCH_KEYWORD_USERS = intPreferencesKey("search_filter_keyword_users")
         val KEY_SEARCH_AI_TYPE = intPreferencesKey("search_filter_ai_type")
-        val KEY_WATERFALL_COLUMNS_PORTRAIT = intPreferencesKey("waterfall_columns_portrait")
-        val KEY_WATERFALL_COLUMNS_LANDSCAPE = intPreferencesKey("waterfall_columns_landscape")
-        val KEY_THUMB_IMAGE_QUALITY = intPreferencesKey("thumb_image_quality")
-        val KEY_DETAIL_IMAGE_QUALITY = intPreferencesKey("detail_image_quality")
         val KEY_WIDGET_SOURCE = intPreferencesKey("widget_source")
         val KEY_WIDGET_SHOW_INFO = booleanPreferencesKey("widget_show_info")
         val KEY_AUTO_WALLPAPER_ENABLED = booleanPreferencesKey("auto_wallpaper_enabled")

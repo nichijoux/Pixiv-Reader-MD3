@@ -10,12 +10,35 @@ data class IllustDisplayConfig(
     val isUnmeteredNetwork: Boolean = false,
     val doubleTapBookmark: Boolean = true,
 ) {
-    fun resolvedColumns(isLandscape: Boolean): Int? {
-        val count = if (isLandscape) landscapeColumns else portraitColumns
-        return count.takeIf { it in 2..6 }
+    companion object {
+        fun columnsOrAuto(count: Int) = count.takeIf { it in 2..6 } ?: 0
+
+        fun fromPreferences(
+            portrait: Int?,
+            landscape: Int,
+            compact: Boolean,
+            thumb: Int,
+            detail: Int,
+            doubleTap: Boolean,
+            unmetered: Boolean = false,
+        ) = IllustDisplayConfig(
+            // 旧桌面只有一个列数。显式 0 表示自适应，不再继承横屏值。
+            portraitColumns = columnsOrAuto(portrait ?: landscape),
+            landscapeColumns = columnsOrAuto(landscape),
+            compactCard = compact,
+            thumbQuality = ThumbImageQuality.from(thumb),
+            detailQuality = DetailImageQuality.from(detail),
+            isUnmeteredNetwork = unmetered,
+            doubleTapBookmark = doubleTap,
+        )
     }
 
-    fun shouldUseOriginalDetail(): Boolean = when (detailQuality) {
+    fun resolvedColumns(isLandscape: Boolean): Int? {
+        val count = if (isLandscape) landscapeColumns else portraitColumns
+        return columnsOrAuto(count).takeIf { it > 0 }
+    }
+
+    fun shouldUseOriginalDetail(manual: Boolean? = null): Boolean = manual ?: when (detailQuality) {
         DetailImageQuality.LARGE -> false
         DetailImageQuality.ORIGINAL -> true
         DetailImageQuality.ORIGINAL_WIFI -> isUnmeteredNetwork

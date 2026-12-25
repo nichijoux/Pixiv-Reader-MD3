@@ -69,16 +69,11 @@ fun MeSettingsRoute(
     val hideR18 by viewModel.hideR18.collectAsStateWithLifecycle()
     val hideAi by viewModel.hideAi.collectAsStateWithLifecycle()
     val defaultBookmarkPrivate by viewModel.defaultBookmarkPrivate.collectAsStateWithLifecycle()
-    val doubleTapBookmark by viewModel.doubleTapBookmark.collectAsStateWithLifecycle()
     val appLockEnabled by viewModel.appLockEnabled.collectAsStateWithLifecycle()
     val privacyScreenEnabled by viewModel.privacyScreenEnabled.collectAsStateWithLifecycle()
     val illustFolderByAuthor by viewModel.illustFolderByAuthor.collectAsStateWithLifecycle()
     val illustFileNameTemplate by viewModel.illustFileNameTemplate.collectAsStateWithLifecycle()
-    val waterfallColumnsPortrait by viewModel.waterfallColumnsPortrait.collectAsStateWithLifecycle()
-    val waterfallColumnsLandscape by viewModel.waterfallColumnsLandscape.collectAsStateWithLifecycle()
-    val illustCompactCard by viewModel.illustCompactCard.collectAsStateWithLifecycle()
-    val thumbImageQuality by viewModel.thumbImageQuality.collectAsStateWithLifecycle()
-    val detailImageQuality by viewModel.detailImageQuality.collectAsStateWithLifecycle()
+    val display by viewModel.illustDisplay.collectAsStateWithLifecycle()
     val imageCacheLimit by viewModel.imageCacheLimit.collectAsStateWithLifecycle()
     val backupBusy by viewModel.backupBusy.collectAsStateWithLifecycle()
     val widgetSource by viewModel.widgetSource.collectAsStateWithLifecycle()
@@ -149,9 +144,9 @@ fun MeSettingsRoute(
                 bottomNavBarStyle = bottomNavBarStyle,
                 fontScale = fontScale,
                 fontFollowsSystem = fontFollowsSystem,
-                waterfallColumnsPortrait = waterfallColumnsPortrait,
-                waterfallColumnsLandscape = waterfallColumnsLandscape,
-                illustCompactCard = illustCompactCard,
+                waterfallColumnsPortrait = display.portraitColumns,
+                waterfallColumnsLandscape = display.landscapeColumns,
+                illustCompactCard = display.compactCard,
                 appLanguage = appLanguage,
                 switchingLanguage = switchingLanguage,
                 onSetThemeMode = viewModel::setThemeMode,
@@ -180,10 +175,10 @@ fun MeSettingsRoute(
                 viewerOrientation = viewerOrientation,
                 viewerVolumeKeyPaging = viewerVolumeKeyPaging,
                 viewerTapPaging = viewerTapPaging,
-                thumbImageQuality = thumbImageQuality,
-                detailImageQuality = detailImageQuality,
+                thumbImageQuality = display.thumbQuality,
+                detailImageQuality = display.detailQuality,
                 defaultBookmarkPrivate = defaultBookmarkPrivate,
-                doubleTapBookmark = doubleTapBookmark,
+                doubleTapBookmark = display.doubleTapBookmark,
                 followSortMode = followSortMode,
                 clipboardLinkPrompt = clipboardLinkPrompt,
                 onSetNovelDefaultTab = viewModel::setNovelDefaultTab,

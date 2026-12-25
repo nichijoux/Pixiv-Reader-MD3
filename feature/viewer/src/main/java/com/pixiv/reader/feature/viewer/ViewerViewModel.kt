@@ -11,7 +11,6 @@ import com.pixiv.api.model.WebIllustPage
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
-import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.network.download.IllustDownloadLauncher
@@ -47,7 +46,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -99,7 +99,7 @@ class ViewerViewModel @Inject constructor(
 
     private val _isOriginal = MutableStateFlow(false)
     val isOriginal: StateFlow<Boolean> = _isOriginal.asStateFlow()
-    private var userToggledOriginal = false
+    private var manualOriginal: Boolean? = null
 
     /** 与「我的」页浏览设置共用同一偏好。 */
     val viewerOrientation: StateFlow<ViewerOrientation> =
@@ -119,14 +119,10 @@ class ViewerViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val quality = runCatching { userPreferences.detailImageQuality.first() }
-                .getOrDefault(DetailImageQuality.LARGE)
-            val shouldOriginal = IllustDisplayConfig(
-                detailQuality = quality,
-                isUnmeteredNetwork = networkMonitor.isUnmetered.value,
-            ).shouldUseOriginalDetail()
-            if (shouldOriginal && !userToggledOriginal) {
-                _isOriginal.value = true
+            combine(userPreferences.illustDisplay.catch { emit(IllustDisplayConfig()) }, networkMonitor.isUnmetered) { display, unmetered ->
+                display.copy(isUnmeteredNetwork = unmetered)
+            }.collect { display ->
+                _isOriginal.value = display.shouldUseOriginalDetail(manualOriginal)
             }
         }
         // 同步跨页收藏覆写流，防止从详情或列表变更后查看器心形图标过时。
@@ -255,10 +251,11 @@ class ViewerViewModel @Inject constructor(
     }
 
     fun toggleOriginal() {
-        userToggledOriginal = true
-        _isOriginal.value = !_isOriginal.value
+        val next = !_isOriginal.value
+        manualOriginal = next
+        _isOriginal.value = next
         viewModelScope.launch {
-            sendMessage(UiMessage(if (_isOriginal.value) R.string.viewer_msg_loaded_original else R.string.viewer_msg_switched_preview))
+            sendMessage(UiMessage(if (next) R.string.viewer_msg_loaded_original else R.string.viewer_msg_switched_preview))
         }
     }
 

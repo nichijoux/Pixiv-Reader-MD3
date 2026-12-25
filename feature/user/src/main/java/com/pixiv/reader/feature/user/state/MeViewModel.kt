@@ -14,6 +14,7 @@ import com.pixiv.reader.core.common.config.AutoWallpaperTarget
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.FollowSortMode
+import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.NovelDefaultTab
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
@@ -200,16 +201,11 @@ class MeViewModel @Inject constructor(
     val hideR18: StateFlow<Boolean> = userPreferences.hideR18.asPrefState(false)
     val hideAi: StateFlow<Boolean> = userPreferences.hideAi.asPrefState(false)
     val defaultBookmarkPrivate: StateFlow<Boolean> = userPreferences.defaultBookmarkPrivate.asPrefState(false)
-    val doubleTapBookmark: StateFlow<Boolean> = userPreferences.doubleTapBookmark.asPrefState(true)
     val appLockEnabled: StateFlow<Boolean> = userPreferences.appLockEnabled.asPrefState(false)
     val privacyScreenEnabled: StateFlow<Boolean> = userPreferences.privacyScreenEnabled.asPrefState(false)
     val illustFolderByAuthor: StateFlow<Boolean> = userPreferences.illustFolderByAuthor.asPrefState(false)
     val illustFileNameTemplate: StateFlow<String> = userPreferences.illustFileNameTemplate.asPrefState(IllustFileNameTemplate.DEFAULT)
-    val waterfallColumnsPortrait: StateFlow<Int> = userPreferences.waterfallColumnsPortrait.asPrefState(0)
-    val waterfallColumnsLandscape: StateFlow<Int> = userPreferences.waterfallColumnsLandscape.asPrefState(0)
-    val illustCompactCard: StateFlow<Boolean> = userPreferences.illustCompactCard.asPrefState(false)
-    val thumbImageQuality: StateFlow<ThumbImageQuality> = userPreferences.thumbImageQuality.asPrefState(ThumbImageQuality.MEDIUM)
-    val detailImageQuality: StateFlow<DetailImageQuality> = userPreferences.detailImageQuality.asPrefState(DetailImageQuality.LARGE)
+    val illustDisplay = userPreferences.illustDisplay.asPrefState(IllustDisplayConfig())
     val imageCacheLimit: StateFlow<ImageCacheLimit> = userPreferences.imageCacheLimit.asPrefState(ImageCacheLimit.MB_256)
     val widgetSource: StateFlow<WidgetSource> = userPreferences.widgetSource.asPrefState(WidgetSource.DAILY_RANKING)
     val widgetShowInfo: StateFlow<Boolean> = userPreferences.widgetShowInfo.asPrefState(true)
