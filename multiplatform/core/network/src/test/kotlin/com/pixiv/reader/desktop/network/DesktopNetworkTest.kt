@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop.network
 
+import java.nio.charset.CharacterCodingException
 import ceui.pixiv.login.PixivOAuthClient
 import ceui.pixiv.login.PixivOAuthConfig
 import com.pixiv.api.auth.DesktopOAuth
@@ -65,7 +66,7 @@ class DesktopNetworkTest {
         user = User(id, name = "test-$id"), access_token = "sample", refresh_token = "rotating",
     )
 
-    @Test fun localTextBaselineRecordsLossyDecodingBeforeMigration() = runBlocking {
+    @Test fun localTextDecodesUtf8AndGb18030AndRejectsTruncatedInput() = runBlocking {
         val network = DesktopNetwork(AccountStore(null, folder.root.resolve("invalid").toPath())) {}
         network.connection.value.use {
             for (extension in listOf("txt", "md")) {
@@ -77,9 +78,9 @@ class DesktopNetworkTest {
                 with(DocumentSamples) {
                     assertEquals(text, read(utf8))
                     assertEquals(text, read(bom))
-                    // 6d5dcd37 的失败样例，迁移解码器时应改为原文和明确失败。
-                    assertEquals(12, read(gb18030).count { it == '\uFFFD' })
-                    assertEquals("A\uFFFD", read(truncated))
+                    assertEquals(text, read(gb18030))
+                    assertTrue(runCatching { read(truncated) }.exceptionOrNull() is CharacterCodingException)
+                    assertEquals(text, read(utf8))
                 }
             }
         }
@@ -459,6 +460,8 @@ class DesktopNetworkTest {
             val illustrated = books.read(1, "")
             val plain = books.read(2, "")
             assertTrue(illustrated.document.fullText.contains("old"))
+            assertEquals("https://i.pximg.net/7.jpg", illustrated.document.blocks
+                .filterIsInstance<com.pixiv.reader.core.novel.model.NovelBlock.Image>().single().url)
             network.setWebCookie("site", true)
             assertSame(illustrated, books.read(1, ""))
             assertSame(plain, books.read(2, ""))

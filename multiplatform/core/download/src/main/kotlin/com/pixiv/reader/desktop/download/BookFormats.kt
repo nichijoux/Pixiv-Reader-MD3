@@ -1,5 +1,9 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.novel.export.ExportImage
+import com.pixiv.reader.core.novel.export.writeEntry
+import com.pixiv.reader.core.novel.export.crc32
+import com.pixiv.reader.core.novel.export.escapeXml
 import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument

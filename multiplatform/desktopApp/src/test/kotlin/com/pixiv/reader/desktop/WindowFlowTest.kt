@@ -1044,6 +1044,23 @@ class WindowFlowTest {
         val path = book.files.single()
         db.put(book)
         db.savePosition(book.key.id, path, 700, "local-reader")
+        db.flushPositions()
+        val file = File(path)
+        val original = file.readBytes()
+        val stamp = file.lastModified()
+        try {
+            file.writeBytes(byteArrayOf(0x41, 0x81.toByte()))
+            check(file.setLastModified(stamp))
+            events.send("open")
+            scene.preview(frames = 20)
+            scene.assertVisible("无法打开本地文件。请返回下载页检查文件或重新下载。")
+            assertTrue(back.back())
+            scene.preview()
+            assertEquals(700, db.position(book.key.id, path))
+        } finally {
+            file.writeBytes(original)
+            check(file.setLastModified(stamp))
+        }
         events.send("open")
         scene.preview("reader-local-picker", 20)
         scene.assertVisible("行140")

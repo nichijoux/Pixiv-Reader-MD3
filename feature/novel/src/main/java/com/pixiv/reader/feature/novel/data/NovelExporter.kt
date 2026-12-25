@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.novel.export.ExportImage
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory

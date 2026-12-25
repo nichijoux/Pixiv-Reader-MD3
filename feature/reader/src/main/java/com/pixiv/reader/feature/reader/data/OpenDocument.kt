@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.reader.data
 
+import com.pixiv.reader.core.novel.parser.decodeDocumentText
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
@@ -13,9 +14,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.Charset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -27,16 +25,6 @@ internal data class OpenDocument(val title: String?, val document: NovelDocument
 private const val TEXT_LIMIT = 8L * 1024 * 1024
 private const val EPUB_LIMIT = 64L * 1024 * 1024
 private const val EPUB_TEXT_LIMIT = 16L * 1024 * 1024
-
-internal fun decodeDocumentText(raw: ByteArray): String {
-    // 两种编码都严格解码，避免损坏的末尾字节被替换为乱码并写入阅读进度。
-    val text = try {
-        raw.decodeToString(throwOnInvalidSequence = true)
-    } catch (_: CharacterCodingException) {
-        Charset.forName("GB18030").newDecoder().decode(ByteBuffer.wrap(raw)).toString()
-    }
-    return text.removePrefix("\uFEFF")
-}
 
 internal fun documentFormat(name: String?, mime: String?): ExportFormat? =
     when (name?.substringAfterLast('.', "")?.lowercase().orEmpty()) {

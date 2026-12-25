@@ -1,5 +1,7 @@
 package com.pixiv.reader.desktop.network
 
+import com.pixiv.reader.core.network.novel.extractHtmlEmbeddedImages
+import com.pixiv.reader.core.network.novel.extractNovelJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

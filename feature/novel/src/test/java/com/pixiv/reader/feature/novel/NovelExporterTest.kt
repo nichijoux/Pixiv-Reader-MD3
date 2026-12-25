@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.novel
 
+import com.pixiv.reader.core.novel.export.ExportImage
+import com.pixiv.reader.core.novel.export.writeEntry
+import com.pixiv.reader.core.novel.export.escapeXml
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
@@ -8,18 +11,15 @@ import com.pixiv.reader.core.common.format.sanitizeFileName
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.feature.novel.data.EpubImageRef
-import com.pixiv.reader.feature.novel.data.ExportImage
 import com.pixiv.reader.feature.novel.data.buildDocx
 import com.pixiv.reader.feature.novel.data.buildMarkdown
 import com.pixiv.reader.feature.novel.data.buildTocHierarchy
 import com.pixiv.reader.feature.novel.data.buildTxt
 import com.pixiv.reader.feature.novel.data.docxHeading
 import com.pixiv.reader.feature.novel.data.docxImage
-import com.pixiv.reader.feature.novel.data.escapeXml
 import com.pixiv.reader.feature.novel.data.formatChapters
 import com.pixiv.reader.feature.novel.data.imageDimensions
 import com.pixiv.reader.feature.novel.data.mimeFromUrl
-import com.pixiv.reader.feature.novel.data.writeEntry
 import com.pixiv.reader.feature.novel.data.writeEpub
 import com.pixiv.reader.testing.ExportSamples
 import java.io.ByteArrayInputStream

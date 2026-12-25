@@ -1,7 +1,7 @@
-package com.pixiv.reader.desktop.download
+package com.pixiv.reader.core.novel.export
 
 /** [width]/[height] 仅 DOCX 按页宽缩放使用，EPUB/Markdown 传 0。 */
-internal data class ExportImage(
+data class ExportImage(
     val ref: String,
     val bytes: ByteArray,
     val mime: String = "image/jpeg",
@@ -10,9 +10,7 @@ internal data class ExportImage(
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
-        if (javaClass != other?.javaClass) return false
-
-        other as ExportImage
+        if (other !is ExportImage) return false
 
         if (width != other.width) return false
         if (height != other.height) return false

@@ -86,14 +86,14 @@ object NovelParser {
 
     /** 在单个容器内尝试结构化提取，失败时用全文提取兜底。 */
     private fun tryExtract(root: Element, imageUrls: Map<String, String>): List<NovelBlock> {
-        val raw = extractBlocks(root)
+        val raw = extractBlocks(root, imageUrls)
         if (raw.isNotEmpty()) return raw
         return textFallback(root, imageUrls)
     }
 
     // ── 结构化提取 ────────────────────────────────────────────────────────────
 
-    private fun extractBlocks(root: Element): List<NovelBlock> {
+    private fun extractBlocks(root: Element, imageUrls: Map<String, String>): List<NovelBlock> {
         val blocks = mutableListOf<NovelBlock>()
 
         // 直接子元素无 <p> 时再退到容器内所有结构标签（多嵌套兜底）
@@ -109,7 +109,11 @@ object NovelParser {
         for (el in targets) {
             val block = parseElement(el) ?: continue
             if (isCoveredByAncestor(el, block, extracted)) continue
-            blocks.add(block)
+            if (block is NovelBlock.Paragraph && '[' in block.text) {
+                blocks.addAll(splitEmbeddedImages(block.text, imageUrls))
+            } else {
+                blocks.add(block)
+            }
             extracted[el] = block
         }
         return blocks
