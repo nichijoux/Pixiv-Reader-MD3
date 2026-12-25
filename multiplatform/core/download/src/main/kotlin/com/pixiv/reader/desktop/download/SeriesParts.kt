@@ -7,6 +7,7 @@ import com.pixiv.reader.core.novel.codec.NovelDocumentCodec
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.shared.BookSource
 import com.pixiv.reader.shared.Chapter
+import com.pixiv.reader.shared.chapterScope
 import com.pixiv.reader.shared.Work
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -18,8 +19,6 @@ internal fun orderedSeries(chapters: List<Chapter>): List<Chapter> {
     require(chapters.size in 1..5000)
     return requireNotNull(planExportChapters(chapters.sortedBy(Chapter::order), null, Chapter::id))
 }
-
-internal fun List<Chapter>.chapterScope() = joinToString(",", prefix = "chapters:") { it.id.toString() }
 
 // 恢复只校验保存的目录与原范围，不从当前目录重新选章或重写下载主键。
 internal fun Download.exportChapters(): List<Chapter>? {

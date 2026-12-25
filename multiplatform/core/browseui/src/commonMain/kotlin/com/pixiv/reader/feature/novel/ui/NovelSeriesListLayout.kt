@@ -60,6 +60,7 @@ fun <T> NovelSeriesListLayout(
     downloading: Boolean,
     onDownload: () -> Unit,
     header: (@Composable () -> Unit)?,
+    exportStatus: String? = null,
     content: @Composable (T, Modifier) -> Unit,
 ) {
     val motionScheme = MaterialTheme.motionScheme
@@ -95,6 +96,12 @@ fun <T> NovelSeriesListLayout(
                     if (header != null) item(key = "header") {
                         Column {
                             header()
+                            if (exportStatus != null) Text(
+                                text = exportStatus,
+                                style = novelMetaStyle(),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+                            )
                             if (!floatingDetailActionsEnabled) NovelSeriesButtons(watch, download)
                         }
                     }

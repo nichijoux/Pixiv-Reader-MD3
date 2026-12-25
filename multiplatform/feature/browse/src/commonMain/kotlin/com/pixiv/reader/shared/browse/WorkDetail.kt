@@ -16,6 +16,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.download.NovelExports
 import com.pixiv.reader.core.ui.component.input.CompactFilterChip
 import com.pixiv.reader.core.ui.component.layout.DetailCommentsTransition
 import com.pixiv.reader.core.ui.component.text.CaptionLayout
@@ -69,6 +70,7 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
     val work = app.shown(loaded ?: seed)
     val blocked = !work.allowedBy(prefs)
     val book = work.isNovel
+    val exports = if (book && !blocked) rememberNovelExports(work.id, work.seriesId) else NovelExports()
     val content = book || work.isImage
     val inPane = onRelated != null && content
     LaunchedEffect(selection, seed.key, retry, app.catalog, session.connectionVersion) {
@@ -105,7 +107,7 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
     ) {
         if (favorite) BookmarkDialog(work) { favorite = false }
         if (download) {
-            if (work.isNovel) NovelExportSheet(work, seriesPage = false) { download = false }
+            if (work.isNovel) NovelExportSheet(work, exports, seriesPage = false) { download = false }
             else DownloadDialog(work) { download = false }
         }
         LaunchedEffect(work.key, work.bookmarked) {
@@ -124,7 +126,7 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
         }
         if (book && !blocked && !failed && (loaded != null || seed.cover != null)) {
             NovelDetail(
-                work, listState, loaded = loaded != null, seedCover = seed.cardCover ?: seed.cover,
+                work, listState, exports, loaded = loaded != null, seedCover = seed.cardCover ?: seed.cover,
                 onRelated = onRelated, onSeries = onSeries, onClose = close, onDownload = { download = true },
                 onComments = { comments = true }, onBookmarkOptions = { favorite = true },
             )

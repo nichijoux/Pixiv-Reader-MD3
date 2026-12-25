@@ -8,7 +8,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
+import com.pixiv.reader.core.common.download.NovelExports
 import com.pixiv.reader.core.ui.component.card.CardAuthor
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -37,7 +40,8 @@ internal fun NovelSeriesScreen(state: BrowseState, onOpenChapter: ((Work) -> Uni
     val title = series?.title?.takeIf { it.isNotBlank() } ?: first?.seriesTitle ?: stringResource(Res.string.novel_series_title)
     val cover = first?.cover ?: first?.cardCover
     val watching = app.watchState(series?.id, novel = true, initial = series?.bookmarked == true)
-    download?.let { work -> NovelExportSheet(work, seriesPage = true) { download = null } }
+    val exports = rememberNovelExports(null, q.id)
+    download?.let { work -> NovelExportSheet(work, exports, seriesPage = true) { download = null } }
     Scaffold(
         topBar = {
             if (onOpenChapter == null) BackTopAppBar(title = title, onBack = app.back, singleLineOverflow = TextOverflow.Ellipsis)
@@ -60,6 +64,7 @@ internal fun NovelSeriesScreen(state: BrowseState, onOpenChapter: ((Work) -> Uni
                     if (series != null) app.watch(series.id, novel = true, enabled = !watching.isOn)
                 },
                 downloading = first == null,
+                exportStatus = exports.summary(),
                 onDownload = { download = first?.copy(seriesId = q.id, seriesTitle = title) },
                 header = if (series == null) null else {
                     {
@@ -96,7 +101,17 @@ internal fun NovelSeriesScreen(state: BrowseState, onOpenChapter: ((Work) -> Uni
 }
 
 @Composable
-internal fun NovelExportSheet(work: Work, seriesPage: Boolean, close: () -> Unit) {
+internal fun rememberNovelExports(novel: Long?, series: Long?): NovelExports {
+    val entries = LocalApp.current.downloads.entries
+    val states = remember(entries, novel, series) {
+        entries.map { it.exportsFor(novel, series) }.distinctUntilChanged()
+    }
+    val exports by states.collectAsState(remember(entries, novel, series) { entries.value.exportsFor(novel, series) })
+    return exports.forSelection(novel, series)
+}
+
+@Composable
+internal fun NovelExportSheet(work: Work, exports: NovelExports, seriesPage: Boolean, close: () -> Unit) {
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
     val series = work.seriesId?.takeIf { it > 0 }
@@ -104,6 +119,8 @@ internal fun NovelExportSheet(work: Work, seriesPage: Boolean, close: () -> Unit
     key(work.id, series, app.catalog, rules) {
         NovelDownloadLayout(
             isSeriesPage = seriesPage,
+            exports = exports,
+            partialScope = { chapters -> chapters.sortedBy(Chapter::order).chapterScope() },
             hasSeries = series != null,
             loadDirectory = { app.catalog.seriesDirectory(requireNotNull(series), prefs) },
             chapterId = Chapter::id,

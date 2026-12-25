@@ -66,6 +66,8 @@ import com.pixiv.api.model.ImageUrls
 import com.pixiv.api.model.Tag
 import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.LoadState
+import com.pixiv.reader.core.common.download.DownloadTarget
+import com.pixiv.reader.core.common.download.novelExports
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.ViewerOrientation
@@ -513,6 +515,35 @@ class TabletScreenUiTest {
         }
         compose.onNodeWithText("最近的关注").assertIsDisplayed()
         compose.onNodeWithText("通知 0").assertDoesNotExist()
+    }
+
+    @Test fun exportSheetKeepsOtherFormatsAndChapterRangesAvailable() {
+        val whole = DownloadTarget("series", 4, "EPUB", "")
+        val part = DownloadTarget("series", 4, "TXT", "11")
+        val rows = listOf(whole to "downloading", part to "failed")
+        val exports = novelExports(null, 4, rows, { it.first }, { it.second })
+        val requests = mutableListOf<Pair<String, List<Long>>>()
+        screen {
+            NovelDownloadLayout(
+                isSeriesPage = true, hasSeries = true,
+                loadDirectory = { SeriesContents(listOf(11L, 8L), filtered = false) },
+                chapterId = { it }, chapterLabel = { PartialChapter(it, "分册 $it", null) },
+                screenHeightDp = TabletSceneData.HEIGHT,
+                exports = exports, partialScope = { it.joinToString(",") },
+                onFormat = { format, selection -> requests += format.name to checkNotNull(selection).chapters },
+                onDismiss = {},
+            )
+        }
+        compose.onNodeWithText("EPUB").assertIsNotEnabled()
+        compose.onNodeWithText("TXT").performClick()
+        compose.onNodeWithText("自选").performClick()
+        compose.onNodeWithText("分册 8").performClick()
+        compose.onNodeWithText("下载失败 · 重试").assertIsDisplayed()
+        compose.onNodeWithText("TXT").performClick()
+        compose.onNodeWithText("EPUB").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("TXT" to listOf(11L, 8L), "TXT" to listOf(11L), "EPUB" to listOf(11L)), requests)
+        }
     }
 
     @Test fun seriesSheetRetriesAndNeverPromotesFilteredSelectionToWhole() {

@@ -44,6 +44,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.download.NovelExports
+import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.network.novel.SeriesContents
 import com.pixiv.reader.core.network.novel.SeriesSelection
 import com.pixiv.reader.core.ui.UiStringId
@@ -67,6 +69,25 @@ import kotlinx.coroutines.ensureActive
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
 enum class NovelDownloadScope { SINGLE, SERIES, PARTIAL }
+
+@Composable
+private fun DownloadStatus.exportLabel(): String = when (this) {
+    DownloadStatus.PENDING -> stringResource(Res.string.novel_msg_export_queued)
+    DownloadStatus.DOWNLOADING -> stringResource(Res.string.downloads_queue_active)
+    DownloadStatus.FAILED -> stringResource(Res.string.downloads_failed)
+    DownloadStatus.DONE -> stringResource(Res.string.downloads_queue_done)
+}
+
+@Composable
+fun NovelExports.summary(): String? {
+    val (target, state) = headline ?: return null
+    val range = when {
+        target.type == "novel" -> Res.string.novel_download_scope_single
+        target.scope.isEmpty() -> Res.string.novel_download_scope_series
+        else -> Res.string.novel_download_scope_partial
+    }
+    return "${stringResource(range)} · ${target.format} · ${state.exportLabel()}"
+}
 
 data class PartialChapter(val id: Long, val title: String?, val words: String?)
 
@@ -140,6 +161,8 @@ fun <T> NovelDownloadLayout(
     screenHeightDp: Int,
     onFormat: (NovelExportFormat, SeriesSelection<T>?) -> Unit,
     onDismiss: () -> Unit,
+    exports: NovelExports = NovelExports(),
+    partialScope: (List<T>) -> String = { "" },
 ) {
     // 默认值由页面类型决定，与分册数据加载状态无关
     val defaultScope = if (isSeriesPage) NovelDownloadScope.SERIES else NovelDownloadScope.SINGLE
@@ -171,6 +194,13 @@ fun <T> NovelDownloadLayout(
     }
     val selection = remember(directory, selectedIds, scope) {
         if (!needsSeries) null else directory?.select(selectedIds.takeIf { scope == NovelDownloadScope.PARTIAL }, chapterId)
+    }
+    val range = remember(selection, exports.seriesId) {
+        when {
+            selection == null -> null
+            selection.whole -> ""
+            else -> partialScope(selection.chapters)
+        }
     }
     val partialListMaxHeight = partialChapterListMaxHeight(screenHeightDp)
     val partialListScrollConnection = remember { createPartialListScrollConnection() }
@@ -260,12 +290,18 @@ fun <T> NovelDownloadLayout(
             ) {
                 DialogGroupTitle(stringResource(Res.string.novel_download_group_export))
                 DOWNLOAD_FORMATS.forEach { info ->
+                    val selectable = !needsSeries || selection != null
+                    val status = if (selectable) exports.status(info.format.name, range) else null
                     DownloadOption(
                         icon = info.icon,
                         accent = info.accent,
                         title = stringResource(info.titleRes),
-                        subtitle = stringResource(info.descRes),
-                        enabled = !needsSeries || selection != null,
+                        subtitle = when {
+                            status == DownloadStatus.FAILED -> "${status.exportLabel()} · ${stringResource(Res.string.downloads_retry)}"
+                            status != null -> status.exportLabel()
+                            else -> stringResource(info.descRes)
+                        },
+                        enabled = selectable && status?.active != true,
                         onClick = { onFormat(info.format, selection) },
                     )
                 }

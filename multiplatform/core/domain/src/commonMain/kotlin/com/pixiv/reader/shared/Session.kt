@@ -7,6 +7,7 @@ import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.download.DownloadTarget
+import com.pixiv.reader.core.common.download.novelExports
 import com.pixiv.reader.core.common.download.downloadFormat
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.StorageUsage
@@ -208,6 +209,13 @@ val DownloadKey.target: DownloadTarget get() {
     val range = if (type == "illust" && scope.isNotEmpty()) "page:$scope" else scope
     return DownloadTarget(if (animation) "ugoira" else type, id, downloadFormat(format), range)
 }
+
+fun List<Chapter>.chapterScope() = joinToString(",", prefix = "chapters:") { it.id.toString() }
+
+fun List<Download>.exportsFor(novelId: Long?, seriesId: Long?) =
+    novelExports(novelId, seriesId, this, { row ->
+        if (row.key.id == novelId || row.key.id == seriesId) row.key.target else null
+    }, Download::state)
 
 data class DownloadPage(val key: DownloadKey, val index: Int)
 data class Download(

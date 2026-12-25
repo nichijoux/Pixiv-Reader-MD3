@@ -1,12 +1,30 @@
 package com.pixiv.reader.core.data
 
+import com.pixiv.reader.core.common.download.novelExports
+import com.pixiv.reader.core.common.download.novelScopeKey
+import com.pixiv.reader.core.database.dao.NovelExportRow
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.database.entity.DownloadStatus
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadWindowTest {
+    @Test fun activeLegacySelectionLocksOnlyTheSameChaptersAndFormat() {
+        val single = NovelExportRow(7, null, "EPUB", "", "failed", null)
+        val series = single.copy(targetId = 9, seriesId = 7, scopeKey = "series", status = "pending")
+        val partial = series.copy(scopeKey = "partial", legacySelection = """{"chapterIds":[8,9]}""")
+        val rows = listOf(single, series, partial, partial.copy(format = "TXT", legacySelection = null))
+        val projected = novelExports(7, 7, rows, NovelExportRow::exportTarget, NovelExportRow::status)
+        assertEquals(DownloadStatus.FAILED, projected.status("EPUB", null))
+        assertEquals(DownloadStatus.PENDING, projected.status("EPUB", ""))
+        val range = novelScopeKey(7, listOf(9, 8))
+        assertEquals(DownloadStatus.PENDING, projected.status("EPUB", range))
+        assertEquals(null, projected.status("TXT", range))
+        assertEquals(null, projected.status("EPUB", novelScopeKey(7, listOf(9))))
+    }
+
     private val rows = List(1000) { index -> DownloadEntryEntity(index.toLong(), "illust") }
 
     @Test

@@ -100,17 +100,6 @@ interface DownloadEntryDao {
     suspend fun terminalStatus(type: String, targetId: Long, format: String, scopeKey: String): DownloadStatusRow?
 
     @Query(
-        "SELECT status FROM download_entry WHERE targetType = :targetType AND targetId = :targetId " +
-            "AND format = :format AND scopeKey = :scopeKey LIMIT 1",
-    )
-    fun observeStatus(
-        targetType: String,
-        targetId: Long,
-        format: String = "",
-        scopeKey: String = "",
-    ): Flow<String?>
-
-    @Query(
         "SELECT e.*, p.progress AS liveProgress" + PROGRESS_JOIN +
             "WHERE e.targetId = :targetId AND e.targetType = :type AND e.format = :format AND e.scopeKey = :scopeKey",
     )

@@ -67,12 +67,6 @@ class DownloadCompletionNotifierTest {
                 it.targetType == type && it.targetId == targetId && it.format == format && it.scopeKey == scopeKey &&
                     it.activeBatchId == null && it.status in listOf("done", "failed")
             }
-        override fun observeStatus(
-            targetType: String,
-            targetId: Long,
-            format: String,
-            scopeKey: String,
-        ): Flow<String?> = throw UnsupportedOperationException()
         override suspend fun orphanBatchIds(): List<Long> = emptyList()
         override suspend fun detachCompleted(batchId: Long) = Unit
         override suspend fun getWithProgress(type: String, targetId: Long, format: String, scopeKey: String): DownloadWithProgress? =

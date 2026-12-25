@@ -23,6 +23,29 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DownloadListDeviceTest {
+    @Test fun novelStatusWindowMatchesSingleSeriesAndLegacySelections() = runBlocking<Unit> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()
+        try {
+            val entries = db.downloadEntryDao()
+            val base = DownloadEntryEntity(7, "novel", format = "EPUB", status = "downloading", payloadJson = "{}")
+            val legacy = """{"chapterIds":[9,11]}"""
+            entries.upsert(base)
+            entries.upsert(base.copy(targetId = 8, seriesId = 7, scopeKey = "series"))
+            entries.upsert(base.copy(targetId = 8, seriesId = 7, scopeKey = "partial", status = "failed", payloadJson = legacy))
+            entries.upsert(base.copy(targetId = 9, seriesId = 8, scopeKey = "series"))
+            entries.upsert(base.copy(format = "TXT", status = "done"))
+            val rows = db.downloadListDao().observeNovelExports(7, 7).first()
+            assertEquals(setOf("", "series", "partial"), rows.map { it.scopeKey }.toSet())
+            assertEquals(listOf(legacy), rows.mapNotNull { it.legacySelection })
+            assertEquals("failed", rows.single { it.scopeKey == "partial" }.status)
+            assertEquals(1, db.downloadListDao().observeNovelExports(7, null).first().size)
+            assertEquals(2, db.downloadListDao().observeNovelExports(null, 7).first().size)
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun publishedBatchItemAndCountersRecoverTogetherAndRejectLateWrites() = runBlocking<Unit> {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()

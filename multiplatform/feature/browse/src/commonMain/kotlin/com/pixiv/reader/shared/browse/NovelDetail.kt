@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.download.NovelExports
 import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
 import com.pixiv.reader.core.ui.component.layout.computeDetailActionBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.rememberBottomBarAutoHideController
@@ -26,6 +27,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun NovelDetail(
     work: Work,
     list: LazyListState,
+    exports: NovelExports,
     loaded: Boolean,
     seedCover: String?,
     onRelated: ((Work) -> Unit)?,
@@ -72,8 +74,6 @@ internal fun NovelDetail(
     val controller = rememberBottomBarAutoHideController()
     val style = LocalBottomNavBarStyle.current
     LaunchedEffect(work.key, style) { controller.show() }
-    val downloads by app.downloads.entries.collectAsState()
-    val inProgress = downloads.any { it.work.key == work.key && (it.state == "queued" || it.state == "running") }
     val openSeries: (Long) -> Unit = { id ->
         if (onSeries == null) app.navigate(Destination.Listing(Query(Feed.SERIES, id = id)))
         else onSeries(Work(id, Kind.SERIES, work.seriesTitle.orEmpty(), work.creator, novelSeries = true))
@@ -127,7 +127,7 @@ internal fun NovelDetail(
                     WorkCaption(work, expandable)
                 }
                 NovelActions(
-                    exportStatus = null,
+                    exportStatus = exports.summary(),
                     onRead = { app.navigate(Destination.Reader(work.id, title = work.title)) },
                     progressPercentage = percent,
                 )
@@ -147,7 +147,7 @@ internal fun NovelDetail(
             isBookmarking = app.busy(work),
             isWatchlisted = watching.isOn,
             isWatchlisting = watching.inFlight,
-            downloading = inProgress,
+            downloading = exports.active,
             onBookmark = { app.bookmark(work, !work.bookmarked, prefs.privateFavorites) },
             onBookmarkLongClick = onBookmarkOptions,
             onWatchlist = { if (series != null) app.watch(series, novel = true, enabled = !watching.isOn) },

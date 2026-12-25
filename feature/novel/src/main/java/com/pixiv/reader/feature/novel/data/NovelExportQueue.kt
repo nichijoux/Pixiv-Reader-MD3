@@ -1,12 +1,15 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.common.download.LEGACY_PARTIAL_SCOPE
+import com.pixiv.reader.core.common.download.novelScopeKey
+import com.pixiv.reader.core.common.download.retryChapterIds
+
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.workDataOf
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.download.DownloadQueue
 import com.pixiv.reader.core.download.NovelRetryRequestFactory
-import com.google.gson.JsonParser
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -26,19 +29,6 @@ internal object NovelExportQueue : NovelRetryRequestFactory {
         val seriesId = entry.seriesId?.takeIf { it > 0L } ?: return null
         val ids = retryChapterIds(entry.payloadJson) ?: return null
         return ids.takeIf { entry.scopeKey == LEGACY_PARTIAL_SCOPE || entry.scopeKey == novelScopeKey(seriesId, ids) }
-    }
-
-    // 分册清单不可用时保留失败记录，避免空清单退化成整系列下载。
-    internal fun retryChapterIds(payload: String?): List<Long>? {
-        if (payload == null) return null
-        return runCatching {
-            val ids = JsonParser.parseString(payload).asJsonObject.getAsJsonArray(NovelExportWorker.KEY_CHAPTER_IDS)
-            ids.map {
-                val number = it.asJsonPrimitive
-                require(number.isNumber)
-                number.asString.toLong().also { id -> require(id > 0L) }
-            }.takeIf { it.isNotEmpty() }
-        }.getOrNull()
     }
 
     fun pendingEntry(

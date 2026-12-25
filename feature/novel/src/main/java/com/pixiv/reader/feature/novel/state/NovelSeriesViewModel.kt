@@ -1,12 +1,12 @@
 package com.pixiv.reader.feature.novel.state
 
-import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.NovelSeriesDetail
 import com.pixiv.api.model.Series
-import com.pixiv.reader.core.common.ExportState
+import com.pixiv.reader.core.common.download.NovelExports
+import com.pixiv.reader.core.common.download.novelScopeKey
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.detail.state.NovelDirectory
 import com.pixiv.reader.core.network.novel.SeriesSelection
@@ -25,7 +25,6 @@ import com.pixiv.reader.core.data.firstNovelCover
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.data.NovelExportFormat
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -33,6 +32,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -44,11 +45,10 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class NovelSeriesViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    @param:ApplicationContext private val context: Context,
     private val authors: UserRepository,
     private val series: SeriesRepository,
     filters: Flow<FeedFilter>,
-    private val records: DownloadRepository,
+    records: DownloadRepository,
     private val downloads: NovelDownloadLauncher,
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
@@ -82,10 +82,9 @@ class NovelSeriesViewModel @Inject constructor(
 
     // ── 下载 / 导出 ──────────────────────────────────────────────────────────
 
-    private val _exportState = MutableStateFlow<ExportState>(ExportState.Idle)
-    val exportState: StateFlow<ExportState> = _exportState.asStateFlow()
+    val exportState = records.exports(target.map { null to it })
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NovelExports())
 
-    private var exportObserverJob: Job? = null
     private var detailLoadJob: Job? = null
     private var authorFollowJob: Job? = null
 
@@ -110,14 +109,12 @@ class NovelSeriesViewModel @Inject constructor(
         detailLoadJob?.cancel()
         authorFollowJob?.cancel()
         directory.reset(id)
-        exportObserverJob?.cancel()
 
         // 分页游标也要重置，否则旧系列数据串页
         _detail.value = null
         _firstNovelCover.value = null
         _authorFollowState.value = ToggleUiState.OFF
         _watchlistState.value = ToggleUiState.OFF
-        _exportState.value = ExportState.Idle
         paged.reset()
         _target.value = id
         if (directory.rules.value != null) load()
@@ -196,17 +193,15 @@ class NovelSeriesViewModel @Inject constructor(
         ) { favoriteActions.toggleNovelWatchlist(request.seriesId, it) }
     }
 
-    /** 先写好待同步索引并唯一入队 WorkManager，再按精确复合主键等待终态。 */
     fun export(format: NovelExportFormat, selected: SeriesSelection<Novel>) {
-        if (_exportState.value.isRunning) return
         val requestToken = requestGate.currentToken()
         val targetSeriesId = requestToken.seriesId
         val first = directory.anchorFor(selected) ?: return
         val anchor = first.copy(series = Series(targetSeriesId, _detail.value?.title ?: first.series?.title))
         val chapterIds = if (selected.whole) emptyList() else selected.chapters.map(Novel::id)
-        _exportState.value = ExportState.Running(context.getString(R.string.novel_msg_export_queued))
-        exportObserverJob?.cancel()
-        exportObserverJob = viewModelScope.launch {
+        val range = if (selected.whole) "" else novelScopeKey(targetSeriesId, chapterIds)
+        if (exportState.value.forSelection(null, targetSeriesId).status(format.name, range)?.active == true) return
+        viewModelScope.launch {
             try {
                 val key = downloads.enqueue(anchor, targetSeriesId, chapterIds, format.name, downloadOwner)
                 if (key == null) {
@@ -215,15 +210,12 @@ class NovelSeriesViewModel @Inject constructor(
                 }
                 if (!requestGate.isCurrent(requestToken)) return@launch
                 trySendMessage(UiMessage(R.string.novel_msg_export_queued))
-                records.awaitNovelExport(anchor.id, format.name, key)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (requestGate.isCurrent(requestToken)) {
                     trySendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(e.message.orEmpty())))
                 }
-            } finally {
-                if (requestGate.isCurrent(requestToken)) _exportState.value = ExportState.Idle
             }
         }
     }

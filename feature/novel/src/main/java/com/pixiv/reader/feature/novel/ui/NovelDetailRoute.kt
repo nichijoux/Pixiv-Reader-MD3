@@ -18,7 +18,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.Novel
-import com.pixiv.reader.core.common.ExportState
+import com.pixiv.reader.core.common.download.NovelExports
 import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.detail.state.NovelViewModel
@@ -63,7 +63,8 @@ fun NovelDetailRoute(
     val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
     val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
     val authorFollowState by viewModel.authorFollowState.collectAsStateWithLifecycle()
-    val exportState by viewModel.exportState.collectAsStateWithLifecycle()
+    val exports by viewModel.exportState.collectAsStateWithLifecycle()
+    val exportState = exports.forSelection(novel?.id, novel?.series?.id)
     // 按钮隐私图标只反映已提交生效值，编辑器草稿不参与
     val committedRestrict by viewModel.bookmarkEditor.committedRestrict.collectAsStateWithLifecycle()
     val editorSaving by viewModel.isEditorSaving.collectAsStateWithLifecycle()
@@ -139,7 +140,7 @@ fun NovelDetailRoute(
                 isBookmarking = bookmarkState.inFlight,
                 isWatchlisted = watchlistState.isOn,
                 isWatchlisting = watchlistState.inFlight,
-                downloading = exportState.isRunning,
+                downloading = exportState.active,
                 onBookmark = viewModel::toggleBookmark,
                 onBookmarkLongClick = viewModel.bookmarkEditor::open,
                 onWatchlist = viewModel::toggleWatchlist,
@@ -155,7 +156,7 @@ fun NovelDetailRoute(
     val dialogNovel = novel
     NovelDetailDownloadSheet(
         visible = showDownloadDialog && dialogNovel != null,
-        seriesId = dialogNovel?.series?.id,
+        exports = exportState,
         directory = viewModel.directory,
         onExport = { formatName, selected ->
             viewModel.export(formatName, selected)
@@ -185,7 +186,7 @@ internal fun NovelDetailContent(
     seriesNovels: List<Novel>,
     isAuthorFollowed: Boolean,
     isAuthorFollowing: Boolean,
-    exportState: ExportState,
+    exportState: NovelExports,
     onBack: () -> Unit,
     onOpenNovel: (Long) -> Unit,
     onOpenReader: (Long) -> Unit,
@@ -236,7 +237,7 @@ internal fun NovelDetailContent(
                 onSearchTag = onSearchTag,
             )
             NovelActions(
-                exportStatus = (exportState as? ExportState.Running)?.status,
+                exportStatus = exportState.summary(),
                 onRead = { onOpenReader(detail.id) },
                 progressPercentage = progressPercentage,
             )

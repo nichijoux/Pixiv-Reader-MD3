@@ -1,5 +1,9 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.common.download.LEGACY_PARTIAL_SCOPE
+import com.pixiv.reader.core.common.download.novelScopeKey
+import com.pixiv.reader.core.common.download.retryChapterIds
+
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -42,16 +46,16 @@ class NovelScopeKeyTest {
         assertEquals(novelScopeKey(42L, listOf(1L)).length, scope.length)
         assertEquals(true, large.getBoolean(NovelExportWorker.KEY_PARTIAL, false))
         assertEquals(null, large.getLongArray(NovelExportWorker.KEY_CHAPTER_IDS))
-        assertEquals(ids, NovelExportQueue.retryChapterIds("""{"chapterIds":$ids}"""))
+        assertEquals(ids, retryChapterIds("""{"chapterIds":$ids}"""))
         val full = NovelExportQueue.exportInput(1L, 42L, "series", NovelExportFormat.TXT)
         assertEquals(false, full.getBoolean(NovelExportWorker.KEY_PARTIAL, true))
     }
 
     @Test
     fun partialRetryRequiresAllOriginalChapterIds() {
-        assertEquals(listOf(7L, 8000000000L), NovelExportQueue.retryChapterIds("""{"chapterIds":[7,8000000000]}"""))
+        assertEquals(listOf(7L, 8000000000L), retryChapterIds("""{"chapterIds":[7,8000000000]}"""))
         for (bad in listOf(null, "{", "{}", "[]", "[0]", "[1,-2]", "[1,null]", "[2.5]", "[1,\"2\"]")) {
-            assertEquals(null, NovelExportQueue.retryChapterIds("""{"chapterIds":$bad}"""))
+            assertEquals(null, retryChapterIds("""{"chapterIds":$bad}"""))
         }
     }
 

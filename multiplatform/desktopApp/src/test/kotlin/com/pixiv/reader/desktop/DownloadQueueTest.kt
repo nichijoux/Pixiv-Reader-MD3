@@ -1,6 +1,7 @@
 package com.pixiv.reader.desktop
 
 import com.pixiv.reader.core.common.model.AuthorInfo
+import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.common.model.BatchIssue
 import com.pixiv.reader.core.common.model.BatchStage
 import com.pixiv.reader.core.common.model.UserBatchOptions
@@ -21,6 +22,23 @@ import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
 
 class DownloadQueueTest {
+    @Test fun seriesAndSingleBookWithSameNumberOnlyLockTheirOwnFormatAndScope() {
+        val book = work.copy(kind = Kind.NOVEL)
+        val series = book.copy(seriesId = book.id)
+        val entries = listOf(
+            Download(DownloadKey("novel", book.id, "md"), book, 5, "failed", 0f),
+            Download(DownloadKey("series", book.id, "epub"), series, 5, "queued", 0f),
+            Download(DownloadKey("series", book.id, "md", "chapters:9,8"), series, 5, "running", .5f),
+        )
+        val projected = entries.exportsFor(book.id, book.id)
+        assertEquals(DownloadStatus.FAILED, projected.status("MARKDOWN", null))
+        assertEquals(DownloadStatus.PENDING, projected.status("EPUB", ""))
+        assertEquals(DownloadStatus.DOWNLOADING, projected.status("MARKDOWN", "chapters:9,8"))
+        assertNull(projected.status("MARKDOWN", ""))
+        assertNull(projected.status("MARKDOWN", "chapters:8,9"))
+        assertNull(projected.status("EPUB", null))
+    }
+
     @Test fun damagedStateDoesNotGrantRetryOrPublishRights() = runBlocking {
         val root = folder.root.toPath()
         val client = DesktopNetwork(root) {}.connection.value

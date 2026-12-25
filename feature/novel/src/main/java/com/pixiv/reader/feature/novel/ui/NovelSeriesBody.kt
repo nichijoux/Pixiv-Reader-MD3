@@ -42,7 +42,10 @@ internal fun NovelSeriesBody(
     ) {
         content()
         if (showDownloadDialog) {
+            val target by viewModel.target.collectAsStateWithLifecycle()
+            val exports by viewModel.exportState.collectAsStateWithLifecycle()
             DownloadSheet(
+                exports = exports.forSelection(null, target),
                 directory = viewModel.directory,
                 isSeriesPage = true,
                 hasSeries = true,
@@ -83,8 +86,10 @@ internal fun NovelSeriesList(
     // 开关状态机：单流收集后派生展示态 / 进行中
     val authorFollowState by viewModel.authorFollowState.collectAsStateWithLifecycle()
     val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
-    val exportState by viewModel.exportState.collectAsStateWithLifecycle()
+    val target by viewModel.target.collectAsStateWithLifecycle()
+    val exports by viewModel.exportState.collectAsStateWithLifecycle()
     NovelSeriesListLayout(
+        exportStatus = exports.forSelection(null, target).summary(),
         items = items,
         key = { it.id },
         isLoading = pagedState.isLoading,
@@ -96,7 +101,7 @@ internal fun NovelSeriesList(
         isWatchlisted = watchlistState.isOn,
         isWatchlisting = watchlistState.inFlight,
         onToggleWatchlist = viewModel::toggleWatchlist,
-        downloading = exportState.isRunning,
+        downloading = items.isEmpty() && pagedState.isLoading,
         onDownload = onDownloadClick,
         header = detail?.let { info ->
             @Composable {

@@ -3,7 +3,13 @@ package com.pixiv.reader.core.data
 import com.google.gson.JsonParser
 import com.pixiv.reader.core.common.download.DownloadPageScope
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
-import com.pixiv.reader.core.database.dao.DownloadEntryDao
+import com.pixiv.reader.core.common.download.DownloadTarget
+import com.pixiv.reader.core.common.download.LEGACY_PARTIAL_SCOPE
+import com.pixiv.reader.core.common.download.NovelExports
+import com.pixiv.reader.core.common.download.novelExports
+import com.pixiv.reader.core.common.download.novelScopeKey
+import com.pixiv.reader.core.common.download.retryChapterIds
+import com.pixiv.reader.core.database.dao.NovelExportRow
 import com.pixiv.reader.core.database.dao.DownloadListDao
 import com.pixiv.reader.core.database.dao.DownloadTaskKey
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
@@ -15,7 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -23,7 +29,6 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.withContext
 
 class DownloadRepository @Inject constructor(
-    private val entries: DownloadEntryDao,
     private val lists: DownloadListDao,
     private val batches: BatchDownloadDao,
     private val pixivRepository: PixivRepository,
@@ -68,11 +73,14 @@ class DownloadRepository @Inject constructor(
         if (owner > 0L) batches.observeActiveByLockKey(BatchDownloadEntity.activeLockKey(owner, authorId))
         else flowOf(null)
 
-    suspend fun awaitNovelExport(id: Long, format: String, scopeKey: String) {
-        entries.observeStatus("novel", id, format, scopeKey).first { status ->
-            status == null || status == DownloadEntryEntity.STATUS_DONE || status == DownloadEntryEntity.STATUS_FAILED
-        }
-    }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun exports(selection: Flow<Pair<Long?, Long?>>): Flow<NovelExports> =
+        selection.distinctUntilChanged().flatMapLatest { (novel, series) ->
+            if (novel == null && series == null) flowOf(NovelExports())
+            else lists.observeNovelExports(novel, series).map { rows ->
+                novelExports(novel, series, rows, NovelExportRow::exportTarget, NovelExportRow::status)
+            }
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     suspend fun collectOriginalUrls(targets: List<DownloadEntryEntity>): DownloadLinks = withContext(Dispatchers.IO) {
         resolveDownloadLinks(targets) { entry ->
@@ -85,6 +93,17 @@ class DownloadRepository @Inject constructor(
             }
         }
     }
+}
+
+internal fun NovelExportRow.exportTarget(): DownloadTarget? {
+    if (scopeKey.isEmpty()) return DownloadTarget("novel", targetId, format, "")
+    val id = seriesId ?: return null
+    val range = when (scopeKey) {
+        "series" -> ""
+        LEGACY_PARTIAL_SCOPE -> retryChapterIds(legacySelection)?.let { novelScopeKey(id, it) } ?: return null
+        else -> scopeKey
+    }
+    return DownloadTarget("series", id, format, range)
 }
 
 internal suspend fun resolveDownloadLinks(

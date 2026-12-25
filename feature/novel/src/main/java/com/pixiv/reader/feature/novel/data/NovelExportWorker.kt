@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.common.download.LEGACY_PARTIAL_SCOPE
+import com.pixiv.reader.core.common.download.novelScopeKey
+
 import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker

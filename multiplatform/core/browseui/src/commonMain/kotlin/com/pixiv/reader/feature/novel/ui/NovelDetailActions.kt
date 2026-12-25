@@ -95,7 +95,7 @@ fun NovelActionBar(
             DetailBottomAction(
                 icon = Icons.Filled.Download,
                 label = stringResource(Res.string.novel_download),
-                enabled = !downloading,
+                active = downloading,
                 accent = SettingAccentBlue,
                 tourTarget = AppTourTarget.NOVEL_DETAIL_DOWNLOAD,
                 onClick = onDownload,

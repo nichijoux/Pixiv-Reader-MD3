@@ -101,7 +101,8 @@ fun NovelDetailPane(
     }
     val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
     val authorFollowState by viewModel.authorFollowState.collectAsStateWithLifecycle()
-    val exportState by viewModel.exportState.collectAsStateWithLifecycle()
+    val exports by viewModel.exportState.collectAsStateWithLifecycle()
+    val exportState = exports.forSelection(matchedNovel?.id, matchedNovel?.series?.id)
     var showDownloadDialog by remember(activeId) { mutableStateOf(false) }
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
@@ -178,7 +179,7 @@ fun NovelDetailPane(
                                 isBookmarking = bookmarkState.inFlight,
                                 isWatchlisted = watchlistState.isOn,
                                 isWatchlisting = watchlistState.inFlight,
-                                downloading = exportState.isRunning,
+                                downloading = exportState.active,
                                 onBookmark = viewModel::toggleBookmark,
                                 onBookmarkLongClick = viewModel.bookmarkEditor::open,
                                 onWatchlist = viewModel::toggleWatchlist,
@@ -194,7 +195,7 @@ fun NovelDetailPane(
                         }
                         NovelDetailDownloadSheet(
                             visible = showDownloadDialog && matchedNovel != null,
-                            seriesId = matchedNovel?.series?.id,
+                            exports = exportState,
                             directory = viewModel.directory,
                             onExport = { formatName, selected ->
                                 viewModel.export(formatName, selected)

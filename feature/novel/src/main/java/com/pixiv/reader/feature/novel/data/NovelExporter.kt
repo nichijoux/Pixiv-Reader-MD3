@@ -1,5 +1,9 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.common.download.LEGACY_PARTIAL_SCOPE
+import com.pixiv.reader.core.common.download.novelScopeKey
+import com.pixiv.reader.core.common.download.selectionDigest
+
 import com.pixiv.reader.core.novel.export.planExportChapters
 import com.pixiv.reader.core.novel.export.ExportBook
 import com.pixiv.reader.core.novel.export.EpubImageSource
@@ -34,7 +38,6 @@ import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.feature.novel.R
 import com.google.gson.Gson
-import java.security.MessageDigest
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -48,15 +51,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.Request
-
-internal const val LEGACY_PARTIAL_SCOPE = "partial"
-
-// 导出以系列目录排序；同一组选章不因点选顺序或重复 ID 生成多份记录。
-internal fun novelScopeKey(seriesId: Long?, chapterIds: List<Long>?): String = when {
-    seriesId == null || seriesId <= 0L -> ""
-    chapterIds.isNullOrEmpty() -> "series"
-    else -> "partial_${selectionDigest(seriesId, chapterIds.distinct().sorted())}"
-}
 
 // 批量导出由外层 Worker 处理重试、暂停和终态，不能提前清空 activeBatchId。
 internal fun independentFailureStatus(
@@ -76,11 +70,6 @@ internal fun selectExportChapters(novels: List<Novel>, chapterIds: List<Long>?):
 internal fun committedMarkerName(seriesId: Long?, orderedIds: List<Long>): String {
     if (seriesId == null || seriesId <= 0L) return ".committed_path"
     return ".committed_path_${selectionDigest(seriesId, orderedIds)}"
-}
-
-private fun selectionDigest(seriesId: Long, orderedIds: List<Long>): String {
-    val selection = orderedIds.joinToString(",", prefix = "$seriesId:")
-    return MessageDigest.getInstance("SHA-256").digest(selection.toByteArray()).toHexString()
 }
 
 /**

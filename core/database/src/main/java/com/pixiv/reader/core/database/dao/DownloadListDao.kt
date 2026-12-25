@@ -8,6 +8,15 @@ import kotlinx.coroutines.flow.Flow
 
 data class DownloadFormatRow(val targetType: String, val format: String)
 
+data class NovelExportRow(
+    val targetId: Long,
+    val seriesId: Long?,
+    val format: String,
+    val scopeKey: String,
+    val status: String,
+    val legacySelection: String?,
+)
+
 // 先用覆盖索引选出窗口内的 rowid，避免排序时读出所有作品的大图和章节快照。
 private const val PAGE_QUERY = """
     SELECT e.* FROM (
@@ -24,6 +33,16 @@ private const val PAGE_QUERY = """
 
 @Dao
 interface DownloadListDao {
+    // 详情只关心状态变化。旧 partial 需要选章快照，其他行不读正文元数据和高频进度。
+    @Query(
+        "SELECT targetId, seriesId, format, scopeKey, status, " +
+            "CASE WHEN scopeKey = 'partial' THEN payloadJson END AS legacySelection FROM download_entry " +
+            "WHERE targetType = 'novel' AND status IN ('pending','downloading','failed') " +
+            "AND ((scopeKey = '' AND targetId = :novelId) OR (scopeKey != '' AND seriesId = :seriesId)) " +
+            "ORDER BY updatedAt DESC",
+    )
+    fun observeNovelExports(novelId: Long?, seriesId: Long?): Flow<List<NovelExportRow>>
+
     @Query("SELECT * FROM download_progress")
     fun observeProgress(): Flow<List<DownloadProgressEntity>>
 
