@@ -372,8 +372,8 @@ class DesktopQueue(
             saved(file, filename, 0, 1f)
         } else if (format == "original") {
             val pageIndex = key.scope.takeIf(String::isNotEmpty)?.toInt()
-            val ready = if (pageIndex == null) {
-                work.originals.size >= work.pageCount && work.originals.all(String::isNotBlank)
+            val ready = work.originals.size >= work.pageCount && if (pageIndex == null) {
+                work.originals.isNotEmpty() && work.originals.all(String::isNotBlank)
             } else {
                 !work.originals.getOrNull(pageIndex).isNullOrBlank()
             }

@@ -42,6 +42,7 @@ class TransferPlanTest {
         assertEquals(0..4, downloadPages(5, 3, null))
         assertEquals(2..2, downloadPages(3, 3, 2))
         assertFailsWith<IllegalArgumentException> { downloadPages(2, 3, null) }
+        assertFailsWith<IllegalArgumentException> { downloadPages(2, 3, 1) }
         assertFailsWith<IllegalArgumentException> { downloadPages(0, 0, null) }
         assertFailsWith<IllegalArgumentException> { downloadPages(3, 3, -1) }
         assertFailsWith<IllegalArgumentException> { downloadPages(3, 3, 3) }

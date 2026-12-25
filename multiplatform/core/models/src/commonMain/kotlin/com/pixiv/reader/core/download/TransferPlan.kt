@@ -58,11 +58,9 @@ fun transferPlan(code: Int, existing: Long, contentRange: String?, length: Long)
 }
 
 fun downloadPages(available: Int, expected: Int, single: Int?): IntRange {
-    require(available > 0)
-    if (single == null) {
-        require(available >= expected)
-        return 0 until available
-    }
+    // 旧卡片可能压缩了缺页。即使单个下标没有越界，也不能将后续页错当成选中的页。
+    require(available > 0 && available >= expected)
+    if (single == null) return 0 until available
     require(single in 0 until available)
     return single..single
 }

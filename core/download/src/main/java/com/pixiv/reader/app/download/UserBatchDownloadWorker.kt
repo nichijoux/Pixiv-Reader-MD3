@@ -467,26 +467,14 @@ class UserBatchDownloadWorker(
         novelExporter: BatchNovelExporter,
     ) {
         when (item.targetType) {
-            "illust" -> {
-                val cached = UserWorksPaginator.decodeIllustMeta(item.metaJson)
-                if (cached != null && cached.id == item.targetId) {
-                    illustExecutor.download(
-                        illust = cached,
-                        batch = batch,
-                        forceOverwrite = forceOverwrite,
-                        expectedPageCount = item.expectedPageCount,
-                        refreshedPages = refreshedPages,
-                    )
-                } else {
-                    illustExecutor.downloadById(
-                        illustId = item.targetId,
-                        batch = batch,
-                        forceOverwrite = forceOverwrite,
-                        expectedPageCount = item.expectedPageCount,
-                        refreshedPages = refreshedPages,
-                    )
-                }
-            }
+            "illust" -> illustExecutor.downloadById(
+                illustId = item.targetId,
+                cached = UserWorksPaginator.decodeIllustMeta(item.metaJson),
+                batch = batch,
+                forceOverwrite = forceOverwrite,
+                expectedPageCount = item.expectedPageCount,
+                refreshedPages = refreshedPages,
+            )
             "novel" -> novelExporter.export(item.targetId, item.format, batch)
             else -> error("unsupported targetType=${item.targetType}")
         }

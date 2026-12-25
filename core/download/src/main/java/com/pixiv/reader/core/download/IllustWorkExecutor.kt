@@ -33,22 +33,30 @@ class IllustWorkExecutor @Inject constructor(
     private val claims: DownloadClaimRegistry,
 ) {
 
-    /**
-     * 下载指定作品（[pageIndex] `< 0` 下载全部页，否则下载单页）。
-     * - [expectedPageCount] > 0 时强制核验解析后页数不得少于预期，且全部页落盘后通过 [DownloadIntegrityChecker] 才提交 `done`。
-     * - [refreshedPages] 用于跨重试记录本次已刷新的页下标，避免关闭「跳过已下载」时重下已完成的页。
-     */
-    suspend fun download(
-        illust: Illust,
+    // 强制重下时，批次在多次尝试之间保留 refreshedPages，避免再下载已刷新的页。
+    suspend fun downloadById(
+        illustId: Long,
         pageIndex: Int = -1,
         scopeKey: String = "",
         batch: BatchPublication? = null,
         forceOverwrite: Boolean = false,
         expectedPageCount: Int = 0,
         refreshedPages: MutableSet<Int>? = null,
+        cached: Illust? = null,
     ) {
-        val resolved = resolveCompleteIllust(illust, expectedPageCount)
-        val pages = resolved.toPages()
+        val snapshot = cached?.takeIf { it.id == illustId }
+        val initial = snapshot?.toPages().orEmpty()
+        val expected = maxOf(expectedPageCount, snapshot?.page_count ?: 0, 1)
+        val resolved: Illust
+        val pages: List<IllustPageInfo>
+        if (snapshot != null && initial.size >= expected && initial.all { !it.originalUrl.isNullOrBlank() }) {
+            resolved = snapshot
+            pages = initial
+        } else {
+            resolved = pixivRepository.api.getIllust(illustId).illust?.takeIf { it.id == illustId }
+                ?: error(context.getString(CoreR.string.core_illust_work_not_found))
+            pages = resolved.toPages()
+        }
         if (pages.isEmpty()) error(context.getString(CoreR.string.core_illust_page_no_image))
         val exportConfig = configProvider.current()
         // 批量重下时保留已发布的索引，整作校验成功后才交接目录，取消不能删掉旧作品。
@@ -57,7 +65,7 @@ class IllustWorkExecutor @Inject constructor(
 
         val single = pageIndex >= 0
         val targetTotal = pages.size
-        val indices = downloadPages(pages.size, maxOf(expectedPageCount, resolved.page_count), pageIndex.takeIf { single })
+        val indices = downloadPages(pages.size, maxOf(expected, resolved.page_count), pageIndex.takeIf { single })
         claims.withClaim(ArtifactKey.illustFiles(resolved.id), waitForRelease = true) {
             for (index in indices) {
                 ensureDownloadActive()
@@ -76,39 +84,6 @@ class IllustWorkExecutor @Inject constructor(
                 )
             }
         }
-    }
-
-    suspend fun downloadById(
-        illustId: Long,
-        pageIndex: Int = -1,
-        scopeKey: String = "",
-        batch: BatchPublication? = null,
-        forceOverwrite: Boolean = false,
-        expectedPageCount: Int = 0,
-        refreshedPages: MutableSet<Int>? = null,
-    ) {
-        val illust = pixivRepository.api.getIllust(illustId).illust
-            ?: error(context.getString(CoreR.string.core_illust_work_not_found))
-        require(illust.id == illustId)
-        download(
-            illust = illust,
-            pageIndex = pageIndex,
-            scopeKey = scopeKey,
-            batch = batch,
-            forceOverwrite = forceOverwrite,
-            expectedPageCount = expectedPageCount,
-            refreshedPages = refreshedPages,
-        )
-    }
-
-    /** 列表接口偶发缺多页 meta_pages 或缺原图 URL 时回查详情，避免用低清预览图冒充完整原图。 */
-    private suspend fun resolveCompleteIllust(illust: Illust, expectedPageCount: Int): Illust {
-        val pages = illust.toPages()
-        val expected = maxOf(expectedPageCount, illust.page_count, 1)
-        val hasAllPages = pages.size >= expected
-        val hasOriginals = pages.isNotEmpty() && pages.all { !it.originalUrl.isNullOrBlank() }
-        if (hasAllPages && hasOriginals) return illust
-        return pixivRepository.api.getIllust(illust.id).illust?.takeIf { it.id == illust.id } ?: illust
     }
 
     private suspend fun downloadPage(

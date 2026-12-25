@@ -374,6 +374,42 @@ class DownloadQueueTest {
         }
     }
 
+    @Test fun oldCompressedSnapshotCannotSupplyTheWrongSinglePageOnRestart() = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val old = work.copy(pageCount = 3, originals = listOf("one.jpg", "three.jpg"))
+        val catalog = object : Catalog by client.catalog {
+            override suspend fun detail(work: Work) = work.copy(originals = listOf("one.jpg", "two.jpg", "three.jpg"))
+        }
+        val media = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int) = error("Streaming only")
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) {
+                val bytes = url.toByteArray()
+                write(bytes, bytes.size, bytes.size.toLong(), false)
+            }
+        }
+        try {
+            DesktopLibrary(root, 83).use { db ->
+                val key = DownloadKey("illust", old.id, "original", "1")
+                db.put(Download(key, old, db.owner, "running", 0f))
+                val jobs = DesktopQueue(db.owner, db, db, catalog, client.books, media, root.resolve("out")) { true }
+                try {
+                    jobs.start()
+                    val saved = withTimeout(5_000) {
+                        jobs.entries.first { it.single().state in listOf("done", "failed") }.single()
+                    }
+                    assertEquals("done", saved.state)
+                    assertEquals(key, saved.key)
+                    assertEquals("two.jpg", Files.readString(Path.of(saved.files.single())))
+                } finally {
+                    jobs.stop()
+                }
+            }
+        } finally {
+            client.close()
+        }
+    }
+
     @Test fun pageRecoveryPreservesBothSidesOfAGapAndSkipsCompletedMetadata() = runBlocking {
         val root = folder.root.toPath()
         val client = DesktopNetwork(root) {}.connection.value
