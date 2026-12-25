@@ -77,21 +77,21 @@ internal class DesktopArtwork(
         decodeBitmap(bytes, ANIMATION_FRAME_PIXELS)
     }
 
-    override suspend fun load(url: String): ImageBitmap = requests.load(connection) { check ->
+    override suspend fun load(url: String): ImageBitmap {
         val key = "remote:$url"
-        val generation = previews?.generation ?: 0L
-        // 只有校验通过的静态图能入内存。未命中时在后台连续完成读盘、取源和写回。
-        cached(key, generation) ?: withContext(Dispatchers.IO) {
-            check()
-            val policy = imageCache(url)
-            if (policy == ImageCache.NONE) {
-                permits.withPermit {
-                    check()
-                    bitmap(media.read(url, IMAGE_LIMIT)).also { check() }
+        return requests.load(connection, cached = { memoryImage(key) }) { check ->
+            withContext(Dispatchers.IO) {
+                check()
+                val policy = imageCache(url)
+                if (policy == ImageCache.NONE) {
+                    permits.withPermit {
+                        check()
+                        bitmap(media.read(url, IMAGE_LIMIT)).also { check() }
+                    }
+                } else {
+                    val preview = url.takeIf { policy == ImageCache.PREVIEW }
+                    decode(key, preview, check) { media.read(url, IMAGE_LIMIT) }
                 }
-            } else {
-                val preview = url.takeIf { policy == ImageCache.PREVIEW }
-                decode(key, preview, generation, check) { media.read(url, IMAGE_LIMIT) }
             }
         }
     }
@@ -115,7 +115,8 @@ internal class DesktopArtwork(
         decodeBitmap(bytes, 80_000_000L)
     }
 
-    private fun cached(key: String, generation: Long) = synchronized(cache) {
+    private fun memoryImage(key: String) = synchronized(cache) {
+        val generation = previews?.generation ?: 0L
         if (generation != cacheGeneration) {
             cache.clear()
             used = 0
@@ -127,13 +128,13 @@ internal class DesktopArtwork(
     private suspend fun decode(
         key: String,
         remote: String? = null,
-        generation: Long = previews?.generation ?: 0L,
         check: () -> Unit = {},
         read: suspend () -> ByteArray,
     ): ImageBitmap =
         locks[key.hashCode().and(127)].withLock {
             check()
-            cached(key, generation) ?: permits.withPermit {
+            memoryImage(key) ?: permits.withPermit {
+                val generation = previews?.generation ?: 0L
                 check()
                 val saved = remote?.let { previews?.read(it) }
                 val cached = saved?.let {

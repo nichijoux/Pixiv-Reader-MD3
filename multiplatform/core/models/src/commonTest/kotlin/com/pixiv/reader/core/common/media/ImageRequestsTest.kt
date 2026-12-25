@@ -62,6 +62,20 @@ class ImageRequestsTest {
         assertEquals(listOf("released", "clear", "reset", "fresh"), events)
     }
 
+    @Test fun memoryHitDoesNotStartALoadAndAMissCannotAdoptANewSession() = runTest {
+        val requests = ImageRequests()
+        var owner = 1
+        val initial = requests.load({ owner }, cached = { 7 }) { error("Already decoded") }
+        assertEquals(7, initial)
+        assertFailsWith<CancellationException> {
+            requests.load({ owner }, cached = { owner = 2; 8 }) { error("Stale hit") }
+        }
+        assertFailsWith<CancellationException> {
+            requests.load<Int>({ owner }, cached = { owner = 3; null }) { error("Stale miss") }
+        }
+        assertEquals(9, requests.load({ owner }, cached = { null }) { 9 })
+    }
+
     @Test fun sessionAndConnectionChangesDiscardLateResults() = runTest {
         val requests = ImageRequests()
         var version: Any? = 1

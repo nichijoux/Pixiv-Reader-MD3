@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
@@ -29,19 +30,34 @@ class ImageRequests {
     private val registry = Mutex()
     private val active = mutableSetOf<Job>()
 
-    suspend fun <T> load(version: () -> Any?, read: suspend (check: () -> Unit) -> T): T = coroutineScope {
+    suspend fun <T> load(
+        version: () -> Any?,
+        cached: (() -> T?)? = null,
+        read: suspend (check: () -> Unit) -> T,
+    ): T {
         val owner = version() ?: throw CancellationException("Image session closed")
-        val request = coroutineContext.job
-        fun check() {
+        fun check(request: Job) {
             request.ensureActive()
             if (owner != version()) throw CancellationException("Image session changed")
         }
-        admission.withLock { registry.withLock { active.add(request) } }
-        try {
-            check()
-            read(::check).also { check() }
-        } finally {
-            withContext(NonCancellable) { registry.withLock { active.remove(request) } }
+        // 同步命中没有在途写入。与清理互斥并核对会话即可，不必再登记可取消的子任务。
+        if (cached != null) admission.withLock {
+            val caller = currentCoroutineContext().job
+            check(caller)
+            cached()?.let { hit ->
+                check(caller)
+                return hit
+            }
+        }
+        return coroutineScope {
+            val request = coroutineContext.job
+            admission.withLock { registry.withLock { active.add(request) } }
+            try {
+                check(request)
+                read { check(request) }.also { check(request) }
+            } finally {
+                withContext(NonCancellable) { registry.withLock { active.remove(request) } }
+            }
         }
     }
 
