@@ -12,12 +12,15 @@ import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pixiv.reader.core.common.model.BackupHistoryItem
 import com.pixiv.reader.core.common.model.BackupReadLaterItem
+import com.pixiv.reader.core.common.model.BackupReadingProgressItem
 import com.pixiv.reader.core.common.model.BackupSearchHistoryItem
 import com.pixiv.reader.core.common.model.LocalBackupDocument
 import com.pixiv.reader.core.database.PixivDatabase
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.database.entity.ReadLaterEntity
+import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.database.entity.SearchHistoryEntity
+import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
 import com.pixiv.reader.core.datastore.UserPreferences
 import java.io.File
 import kotlin.system.measureTimeMillis
@@ -68,6 +71,50 @@ class BackupImportDeviceTest {
         } finally {
             actions.filter(tag, false)
             actions.filter(author, false)
+        }
+    }
+
+    @Test fun failedImportRollsBackBeforePreferencesAndRetryMergesAliasesAndProgress() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()
+        val file = File.createTempFile("rollback", ".backup", context.cacheDir)
+        val prefs = UserPreferences(context)
+        val before = prefs.hideAi.first()
+        try {
+            val history = db.browseHistoryDao()
+            val later = db.readLaterDao()
+            val progress = db.readingProgressDao()
+            val manager = LocalDataBackupManager(context, prefs, db, history, later, db.searchHistoryDao(), progress)
+            history.upsert(BrowseHistoryEntity(targetType = "manga", targetId = 2, title = "local", viewedAt = 12))
+            later.upsert(ReadLaterEntity(targetType = "ugoira", targetId = 2, title = "local", addedAt = 2))
+            progress.upsert(ReadingProgressEntity(3, charOffset = 44, updatedAt = 15))
+            progress.upsert(ReadingProgressEntity(3, charOffset = 70, sourceKey = "TXT:"))
+            file.writeText(BackupCodec.encode(LocalBackupDocument(
+                preferences = PreferencesBackupSnapshot(hideAi = !before),
+                browseHistory = listOf(BackupHistoryItem("illust", 2, "stale", viewedAt = 11)),
+                readLater = listOf(BackupReadLaterItem("illust", 2, "new", addedAt = 9)),
+                searchHistory = listOf(BackupSearchHistoryItem("query", 9)),
+                readingProgress = listOf(700, 5).map { BackupReadingProgressItem(3, charOffset = it, updatedAt = 15) },
+            )))
+            val sql = db.openHelper.writableDatabase
+            sql.execSQL("CREATE TRIGGER fail_import BEFORE INSERT ON reading_progress BEGIN SELECT RAISE(ABORT, 'fixture'); END")
+            assertTrue(manager.importFromUri(file.toUri()).isFailure)
+            assertEquals("local", later.getAll().single().title)
+            assertEquals(before, prefs.hideAi.first())
+            assertTrue(db.searchHistoryDao().getAll().isEmpty())
+            assertEquals(44, progress.getByNovel(3)?.charOffset)
+            sql.execSQL("DROP TRIGGER fail_import")
+            repeat(2) { manager.importFromUri(file.toUri()).getOrThrow() }
+            assertEquals("local", history.getAll().single().title)
+            assertEquals("new", later.getAll().single().title)
+            assertEquals(!before, prefs.hideAi.first())
+            assertEquals("query", db.searchHistoryDao().getAll().single().keyword)
+            assertEquals(5, progress.getByNovel(3)?.charOffset)
+            assertEquals(70, progress.getByNovel(3, "TXT:")?.charOffset)
+        } finally {
+            db.close()
+            file.delete()
+            prefs.setHideAi(before)
         }
     }
 

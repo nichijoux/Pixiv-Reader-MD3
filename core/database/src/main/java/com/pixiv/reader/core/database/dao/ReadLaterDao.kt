@@ -42,6 +42,9 @@ interface ReadLaterDao {
     @Query("DELETE FROM read_later WHERE targetType IN (:types) AND targetId = :targetId")
     suspend fun deleteByTarget(types: List<String>, targetId: Long)
 
+    @Query("DELETE FROM read_later WHERE targetType IN (:types) AND targetId IN (:ids)")
+    suspend fun deleteByTargets(types: List<String>, ids: List<Long>)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: ReadLaterEntity)
 

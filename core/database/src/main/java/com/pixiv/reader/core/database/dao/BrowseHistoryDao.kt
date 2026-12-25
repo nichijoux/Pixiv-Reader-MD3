@@ -41,8 +41,6 @@ interface BrowseHistoryDao {
     @Query("DELETE FROM browse_history WHERE targetType IN (:types) AND targetId IN (:ids)")
     suspend fun deleteByTargets(types: List<String>, ids: List<Long>)
 
-    suspend fun deleteByTargets(type: String, ids: List<Long>) = deleteByTargets(StoredCategory.aliases(type), ids)
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: BrowseHistoryEntity)
 

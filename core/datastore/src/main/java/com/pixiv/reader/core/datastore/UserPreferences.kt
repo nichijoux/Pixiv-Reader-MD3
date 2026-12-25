@@ -1,7 +1,10 @@
 package com.pixiv.reader.core.datastore
 
 import com.pixiv.reader.core.common.config.LocalFilters
+import com.pixiv.reader.core.common.model.mergeBackup
+import com.pixiv.reader.core.common.model.mergeSavedSearches
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -76,30 +79,32 @@ class UserPreferences @Inject constructor(
         }
     }
     suspend fun editFilters(change: (LocalFilters) -> LocalFilters) {
-        context.dataStore.edit { prefs ->
-            val entries = prefs[KEY_BLOCKED_USERS].orEmpty()
-            val before = LocalFilters(
-                works = prefs[KEY_BLOCKED_TARGETS].orEmpty(),
-                users = blockedNames(entries),
-                tags = prefs[KEY_MUTED_TAGS].orEmpty().lines().filter(String::isNotBlank),
-                commentRules = prefs[KEY_COMMENT_FILTER_RULES].orEmpty().lines().filter(String::isNotBlank),
-            )
-            val after = change(before)
-            if (after.works != before.works) prefs[KEY_BLOCKED_TARGETS] = after.works
-            if (after.users != before.users) {
-                // 未动到的旧条目继续保留无名称的 UID 形式和原有分隔符。
-                val changed = (before.users.keys + after.users.keys).filter { before.users[it] != after.users[it] }.toSet()
-                val kept = entries.filterNotTo(linkedSetOf()) { it.substringBefore('|').toLongOrNull() in changed }
-                for (id in changed) after.users[id]?.let { kept += "$id|$it" }
-                prefs[KEY_BLOCKED_USERS] = kept
-            }
-            if (after.tags != before.tags) {
-                if (after.tags.isEmpty()) prefs.remove(KEY_MUTED_TAGS)
-                else prefs[KEY_MUTED_TAGS] = after.tags.joinToString("\n")
-            }
-            if (after.commentRules != before.commentRules) {
-                prefs[KEY_COMMENT_FILTER_RULES] = after.commentRules.joinToString("\n")
-            }
+        context.dataStore.edit { it.applyLocalFilters(change) }
+    }
+
+    private fun MutablePreferences.applyLocalFilters(change: (LocalFilters) -> LocalFilters) {
+        val entries = this[KEY_BLOCKED_USERS].orEmpty()
+        val before = LocalFilters(
+            works = this[KEY_BLOCKED_TARGETS].orEmpty(),
+            users = blockedNames(entries),
+            tags = this[KEY_MUTED_TAGS].orEmpty().lines().filter(String::isNotBlank),
+            commentRules = this[KEY_COMMENT_FILTER_RULES].orEmpty().lines().filter(String::isNotBlank),
+        )
+        val after = change(before)
+        if (after.works != before.works) this[KEY_BLOCKED_TARGETS] = after.works
+        if (after.users != before.users) {
+            // 未动到的旧条目继续保留无名称的 UID 形式和原有分隔符。
+            val changed = (before.users.keys + after.users.keys).filter { before.users[it] != after.users[it] }.toSet()
+            val kept = entries.filterNotTo(linkedSetOf()) { it.substringBefore('|').toLongOrNull() in changed }
+            for (id in changed) after.users[id]?.let { kept += "$id|$it" }
+            this[KEY_BLOCKED_USERS] = kept
+        }
+        if (after.tags != before.tags) {
+            if (after.tags.isEmpty()) remove(KEY_MUTED_TAGS)
+            else this[KEY_MUTED_TAGS] = after.tags.joinToString("\n")
+        }
+        if (after.commentRules != before.commentRules) {
+            this[KEY_COMMENT_FILTER_RULES] = after.commentRules.joinToString("\n")
         }
     }
 
@@ -445,51 +450,20 @@ class UserPreferences @Inject constructor(
 
     /** 恢复偏好快照：普通开关按非空覆盖，屏蔽/过滤清单按并集合并防误丢现有规则。 */
     suspend fun importBackupSnapshot(snapshot: PreferencesBackupSnapshot) {
-        val kv = openStartupMmkv(context)
-        context.dataStore.edit { prefs ->
-            snapshot.themeMode?.let {
-                val safe = ThemeMode.from(it).value
-                prefs[KEY_THEME_MODE] = safe
-                kv?.encode(KEY_THEME_MODE.name, safe)
-            }
-            snapshot.dynamicColor?.let {
-                prefs[KEY_DYNAMIC_COLOR] = it
-                kv?.encode(KEY_DYNAMIC_COLOR.name, it)
-            }
-            snapshot.colorStyleEnabled?.let {
-                prefs[KEY_COLOR_STYLE] = it
-                kv?.encode(KEY_COLOR_STYLE.name, it)
-            }
-            snapshot.bottomNavBarStyle?.let {
-                val safe = BottomNavBarStyle.from(it).value
-                prefs[KEY_BOTTOM_NAV_BAR_STYLE] = safe
-                kv?.encode(KEY_BOTTOM_NAV_BAR_STYLE.name, safe)
-            }
-            snapshot.appFontScale?.takeIf { it in PreferencesBackupSnapshot.APP_FONT_SCALE }?.let {
-                prefs[KEY_APP_FONT_SCALE] = it
-                kv?.encode(KEY_APP_FONT_SCALE.name, it)
-            }
-            snapshot.appFontFollowsSystem?.let {
-                prefs[KEY_APP_FONT_FOLLOW_SYSTEM] = it
-                kv?.encode(KEY_APP_FONT_FOLLOW_SYSTEM.name, it)
-            }
-            snapshot.appLanguage?.takeIf { it.isNotBlank() }?.let {
-                prefs[KEY_APP_LANGUAGE] = it
-                kv?.encode(KEY_APP_LANGUAGE.name, it)
-            }
+        val updated = context.dataStore.edit { prefs ->
+            snapshot.themeMode?.let { prefs[KEY_THEME_MODE] = ThemeMode.from(it).value }
+            snapshot.dynamicColor?.let { prefs[KEY_DYNAMIC_COLOR] = it }
+            snapshot.colorStyleEnabled?.let { prefs[KEY_COLOR_STYLE] = it }
+            snapshot.bottomNavBarStyle?.let { prefs[KEY_BOTTOM_NAV_BAR_STYLE] = BottomNavBarStyle.from(it).value }
+            snapshot.appFontScale?.takeIf { it in PreferencesBackupSnapshot.APP_FONT_SCALE }?.let { prefs[KEY_APP_FONT_SCALE] = it }
+            snapshot.appFontFollowsSystem?.let { prefs[KEY_APP_FONT_FOLLOW_SYSTEM] = it }
+            snapshot.appLanguage?.takeIf { it.isNotBlank() }?.let { prefs[KEY_APP_LANGUAGE] = it }
             snapshot.waterfallColumnsPortrait?.takeIf { it == 0 || it in 2..6 }?.let { prefs[KEY_WATERFALL_COLUMNS_PORTRAIT] = it }
             snapshot.waterfallColumnsLandscape?.takeIf { it == 0 || it in 2..6 }?.let { prefs[KEY_WATERFALL_COLUMNS_LANDSCAPE] = it }
-            snapshot.illustCompactCard?.let {
-                prefs[KEY_ILLUST_COMPACT_CARD] = it
-                kv?.encode(KEY_ILLUST_COMPACT_CARD.name, it)
-            }
+            snapshot.illustCompactCard?.let { prefs[KEY_ILLUST_COMPACT_CARD] = it }
             snapshot.thumbImageQuality?.let { prefs[KEY_THUMB_IMAGE_QUALITY] = ThumbImageQuality.from(it).value }
             snapshot.detailImageQuality?.let { prefs[KEY_DETAIL_IMAGE_QUALITY] = DetailImageQuality.from(it).value }
-            snapshot.imageCacheLimit?.let {
-                val safe = ImageCacheLimit.from(it).value
-                prefs[KEY_IMAGE_CACHE_LIMIT] = safe
-                kv?.encode(KEY_IMAGE_CACHE_LIMIT.name, safe)
-            }
+            snapshot.imageCacheLimit?.let { prefs[KEY_IMAGE_CACHE_LIMIT] = ImageCacheLimit.from(it).value }
             snapshot.hideR18?.let { prefs[KEY_HIDE_R18] = it }
             snapshot.hideAi?.let { prefs[KEY_HIDE_AI] = it }
             snapshot.defaultBookmarkPrivate?.let { prefs[KEY_DEFAULT_BOOKMARK_PRIVATE] = it }
@@ -508,28 +482,10 @@ class UserPreferences @Inject constructor(
             snapshot.novelFileNameTemplate?.takeIf { it.isNotBlank() }?.let { prefs[KEY_NOVEL_FILE_NAME_TEMPLATE] = it }
             snapshot.novelFileNameTemplateSeries?.takeIf { it.isNotBlank() }?.let { prefs[KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES] = it }
             snapshot.filterSpamComments?.let { prefs[KEY_FILTER_SPAM_COMMENTS] = it }
-            snapshot.commentFilterRules?.filterNotNull()?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
-                val existing = prefs[KEY_COMMENT_FILTER_RULES]?.split("\n")?.map(String::trim)?.filter(String::isNotBlank).orEmpty()
-                prefs[KEY_COMMENT_FILTER_RULES] = (existing + incoming.map(String::trim)).distinct().joinToString("\n")
+            prefs.applyLocalFilters { it.mergeBackup(snapshot) }
+            snapshot.savedSearchesJson?.let { incoming ->
+                mergeSavedSearches(prefs[KEY_SAVED_SEARCHES], incoming)?.let { prefs[KEY_SAVED_SEARCHES] = it }
             }
-            snapshot.mutedTags?.filterNotNull()?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
-                val existing = prefs[KEY_MUTED_TAGS]?.split("\n")?.map(String::trim)?.filter(String::isNotBlank).orEmpty()
-                prefs[KEY_MUTED_TAGS] = (existing + incoming.map(String::trim)).distinct().joinToString("\n")
-            }
-            snapshot.blockedTargets?.filterNotNull()?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
-                prefs[KEY_BLOCKED_TARGETS] = prefs[KEY_BLOCKED_TARGETS].orEmpty() + incoming
-            }
-            snapshot.blockedUsers?.filterNotNull()?.filter(String::isNotBlank)?.takeIf { it.isNotEmpty() }?.let { incoming ->
-                val merged = LinkedHashMap<Long, String>()
-                for (raw in prefs[KEY_BLOCKED_USERS].orEmpty() + incoming) {
-                    val sep = raw.indexOf('|')
-                    val id = (if (sep >= 0) raw.substring(0, sep) else raw).toLongOrNull() ?: continue
-                    val name = if (sep >= 0) raw.substring(sep + 1) else ""
-                    if (id !in merged || merged[id].isNullOrBlank()) merged[id] = name
-                }
-                prefs[KEY_BLOCKED_USERS] = merged.entries.mapTo(linkedSetOf()) { "${it.key}|${it.value}" }
-            }
-            snapshot.savedSearchesJson?.takeIf { it.isNotBlank() }?.let { prefs[KEY_SAVED_SEARCHES] = it }
             snapshot.saucenaoApiKey?.takeIf { it.isNotBlank() }?.let { prefs[KEY_SAUCENAO_API_KEY] = it }
             snapshot.widgetSource?.let { prefs[KEY_WIDGET_SOURCE] = WidgetSource.from(it).value }
             snapshot.widgetShowInfo?.let { prefs[KEY_WIDGET_SHOW_INFO] = it }
@@ -549,6 +505,18 @@ class UserPreferences @Inject constructor(
             snapshot.readerParagraphIndent?.takeIf { it in 0..4 }?.let { prefs[KEY_PARAGRAPH_INDENT] = it }
             snapshot.readerParagraphSpacing?.takeIf { it.isFinite() && it in 0f..2f }?.let { prefs[KEY_PARAGRAPH_SPACING] = it }
             snapshot.readerLetterSpacing?.takeIf { it.isFinite() && it in -0.5f..0.5f }?.let { prefs[KEY_LETTER_SPACING] = it }
+        }
+        // 启动缓存只接收 DataStore 已提交的值，编辑失败时保留原首帧设置。
+        openStartupMmkv(context)?.let { kv ->
+            updated[KEY_THEME_MODE]?.let { kv.encode(KEY_THEME_MODE.name, it) }
+            updated[KEY_DYNAMIC_COLOR]?.let { kv.encode(KEY_DYNAMIC_COLOR.name, it) }
+            updated[KEY_COLOR_STYLE]?.let { kv.encode(KEY_COLOR_STYLE.name, it) }
+            updated[KEY_BOTTOM_NAV_BAR_STYLE]?.let { kv.encode(KEY_BOTTOM_NAV_BAR_STYLE.name, it) }
+            updated[KEY_APP_FONT_SCALE]?.let { kv.encode(KEY_APP_FONT_SCALE.name, it) }
+            updated[KEY_APP_FONT_FOLLOW_SYSTEM]?.let { kv.encode(KEY_APP_FONT_FOLLOW_SYSTEM.name, it) }
+            updated[KEY_APP_LANGUAGE]?.let { kv.encode(KEY_APP_LANGUAGE.name, it) }
+            updated[KEY_ILLUST_COMPACT_CARD]?.let { kv.encode(KEY_ILLUST_COMPACT_CARD.name, it) }
+            updated[KEY_IMAGE_CACHE_LIMIT]?.let { kv.encode(KEY_IMAGE_CACHE_LIMIT.name, it) }
         }
     }
     suspend fun setIllustFolderByAuthor(value: Boolean) = setPref(KEY_ILLUST_FOLDER_BY_AUTHOR, value)

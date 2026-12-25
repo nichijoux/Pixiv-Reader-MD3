@@ -75,6 +75,20 @@ class LocalActionsTest {
         assertEquals(listOf("book"), restored)
     }
 
+    @Test fun onlySuccessfulImportInvalidatesUndoForReplacedData() = runTest {
+        val local = LocalActions({ InteractionVersion(1, 1) }) { error("No preference change") }
+        var restored = 0
+        suspend fun remove() = requireNotNull(local.clearStored("illust", false) { LocalResult { restored++ } })
+        val first = remove()
+        assertFailsWith<IllegalStateException> { local.restoreBackup { error("rollback") } }
+        first.undo()
+        assertEquals(1, restored)
+        val second = remove()
+        local.restoreBackup { Unit }
+        second.undo()
+        assertEquals(1, restored)
+    }
+
     @Test fun olderReadAndLocalFailureCannotPublishAfterOwnershipChanges() = runTest {
         var version = InteractionVersion(1, 1)
         val web = RemoteBlocks { version }

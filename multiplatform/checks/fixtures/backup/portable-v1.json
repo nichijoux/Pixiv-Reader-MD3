@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "preferences": {
+    "blockedUsers": ["77", "77|示例|作者", null, "0|ignored"],
+    "mutedTags": [" sun ", null, "sun"],
+    "savedSearchesJson": "[null,{\"keyword\":\" 海 \",\"type\":\"NOVEL\",\"filters\":{\"durationBucket\":\"LastWeek\",\"startDate\":\"2010-01-01\",\"aiType\":1},\"sourceKey\":\"drop-local\"}]"
+  },
+  "browseHistory": [
+    {
+      "targetType": "manga",
+      "targetId": 41,
+      "viewedAt": 88,
+      "title": "old manga",
+      "coverUrl": "file:///drop-local",
+      "payloadJson": "{\"id\":41,\"kind\":\"MANGA\",\"width\":720,\"height\":960,\"authorId\":13,\"authorName\":\"Iris\",\"pageCount\":3,\"originalUrls\":[\"file:///drop-local\",\"https://i.pximg.net/41_p1.jpg\",null],\"localPath\":\"drop-local\",\"isBookmarked\":true}"
+    },
+    {
+      "targetType": "illust",
+      "targetId": 41,
+      "viewedAt": 77,
+      "title": "same work"
+    },
+    {
+      "targetType": "user",
+      "targetId": 41,
+      "viewedAt": 77,
+      "title": "separate"
+    }
+  ],
+  "readLater": [
+    {
+      "targetType": "illust",
+      "targetId": 52,
+      "addedAt": 26,
+      "payloadJson": "{\"id\":52,\"type\":\"manga\",\"width\":360,\"height\":480,\"user\":{\"id\":13,\"name\":\"Iris\",\"mail_address\":\"drop-local\"},\"meta_pages\":[{\"image_urls\":{\"original\":\"content://drop-local\"}},{\"image_urls\":{\"original\":\"https://i.pximg.net/52_p1.jpg\"}}],\"page_count\":2,\"cache\":\"drop-local\"}"
+    }
+  ],
+  "searchHistory": [
+    {
+      "keyword": " 海 ",
+      "searchedAt": 71
+    },
+    {
+      "keyword": "海",
+      "searchedAt": 72
+    }
+  ],
+  "readingProgress": [
+    {
+      "novelId": 83,
+      "updatedAt": 8,
+      "charOffset": 700
+    },
+    {
+      "novelId": 83,
+      "updatedAt": 8,
+      "charOffset": 5,
+      "percentage": 140,
+      "coverUrl": "file:///drop-local"
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.pixiv.reader.core.common.model.ReadingSource
+import com.pixiv.reader.core.common.model.newerRecords
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -87,17 +88,11 @@ interface ReadingProgressDao {
     suspend fun mergeOnlineProgress(entries: List<ReadingProgressEntity>) {
         // 避开旧版 SQLite 的 999 个绑定参数上限，比较与写入必须在同一事务内。
         for (batch in entries.asSequence().chunked(900)) {
-            val latest = HashMap<Long, ReadingProgressEntity>()
-            for (entry in batch) {
-                if (entry.sourceKey.isNotEmpty()) continue
-                val previous = latest[entry.novelId]
-                if (previous == null || entry.updatedAt >= previous.updatedAt) latest[entry.novelId] = entry
-            }
-            if (latest.isEmpty()) continue
-            for (saved in onlineTimestamps(latest.keys.toList())) {
-                if (saved.updatedAt > latest.getValue(saved.novelId).updatedAt) latest.remove(saved.novelId)
-            }
-            if (latest.isNotEmpty()) upsertAll(latest.values.toList())
+            val online = batch.filter { it.sourceKey.isEmpty() }
+            if (online.isEmpty()) continue
+            val local = onlineTimestamps(online.map { it.novelId }).associate { it.novelId to it.updatedAt }
+            val latest = online.newerRecords(local, { it.novelId }, { it.updatedAt }, replaceOnEqual = true)
+            if (latest.isNotEmpty()) upsertAll(latest)
         }
     }
 

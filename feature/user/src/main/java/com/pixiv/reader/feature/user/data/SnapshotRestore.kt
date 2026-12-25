@@ -8,6 +8,7 @@ import com.pixiv.api.model.Tag
 import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.config.coverAspectRatio
 import com.pixiv.reader.core.common.model.BackupCard
+import com.pixiv.reader.core.common.model.portableCard
 import com.pixiv.reader.core.common.model.cardCoverUrl
 import com.pixiv.reader.core.common.model.NovelCardData
 
@@ -17,7 +18,7 @@ internal val USER_PAYLOAD_GSON = Gson()
 // 桌面历史和稍后再看共用扁平卡片。标签是字符串，直接按 Android 的 Tag 对象读会丢掉整张卡。
 private fun String?.desktopIllust(gson: Gson, id: Long, title: String?, cover: String?): Illust? {
     if (this == null || "\"kind\"" !in this) return null
-    val card = runCatching { gson.fromJson(this, BackupCard::class.java) }.getOrNull() ?: return null
+    val card = runCatching { gson.fromJson(this, BackupCard::class.java).portableCard() }.getOrNull() ?: return null
     val type = card.kind?.lowercase() ?: return null
     return Illust(
         id = id, title = card.title ?: title, type = type,

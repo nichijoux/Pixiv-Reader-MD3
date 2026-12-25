@@ -285,6 +285,36 @@ class LibraryTest {
         }
     }
 
+    @Test fun portableAliasesAndSavedSearchesMergeWithoutShiftingPagesOrReplacingLocalValues() = runBlocking {
+        val existing = Query(Feed.SEARCH, "山", filters = SearchFilters())
+        val output = library().use { db ->
+            db.setSearchSaved(existing, true)
+            db.savePosition(83, "/isolated/test", 700, "local")
+            repeat(2) { db.importJson(fixture("portable")) }
+            val image = db.list(history.copy(contentType = "illust"), null).items.single()
+            assertEquals("old manga", image.title)
+            assertEquals(Kind.MANGA, image.kind)
+            assertEquals(listOf("", "https://i.pximg.net/41_p1.jpg", ""), image.originals)
+            assertEquals(listOf("", "https://i.pximg.net/52_p1.jpg"), db.list(Query(Feed.LATER), null).items.single().originals)
+            assertEquals(2, db.list(history, null).items.size)
+            assertEquals(5, db.position(83, ""))
+            assertEquals(700, db.position(83, "/isolated/test"))
+            assertEquals(listOf("海"), db.recentSearches())
+            assertEquals(listOf("山", "海"), db.savedSearches().map { it.text })
+            assertEquals("示例|作者", db.preferences.value.blockedNames[77])
+            db.exportJson()
+        }
+        assertFalse(output.contains("drop-local"))
+        assertFalse(output.contains("2010-01-01"))
+        library(2).use { db ->
+            repeat(2) { db.importJson(output) }
+            assertEquals(listOf(Feed.SEARCH, Feed.SEARCH_NOVELS), db.savedSearches().map { it.feed })
+            assertEquals("LastWeek", db.savedSearches().last().filters?.durationBucket)
+            assertEquals(0, db.position(83, "/isolated/test"))
+            assertEquals(5, db.position(83, ""))
+        }
+    }
+
     @Test fun failedBackupTransactionCannotChangeCardsOrPreferences() = runBlocking {
         library().use { db ->
             val original = db.preferences.value

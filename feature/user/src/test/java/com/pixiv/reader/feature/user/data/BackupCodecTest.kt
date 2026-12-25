@@ -11,6 +11,7 @@ import com.pixiv.reader.core.common.model.BackupReadLaterItem
 import com.pixiv.reader.core.common.model.BackupReadingProgressItem
 import com.pixiv.reader.core.common.model.BackupSearchHistoryItem
 import com.pixiv.reader.core.common.model.LocalBackupDocument
+import com.pixiv.reader.core.common.model.newerRecords
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.database.entity.ReadLaterEntity
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
@@ -27,6 +28,30 @@ import org.junit.Test
 
 class BackupCodecTest {
     private fun fixture(name: String) = requireNotNull(javaClass.getResource("/$name-v1.json")).readText()
+
+    @Test
+    fun portableProjectionRetainsGeometryButDropsEmbeddedDeviceAndAccountFields() {
+        val imported = BackupCodec.decode(fixture("portable"))
+        val output = BackupCodec.encode(imported)
+        assertFalse(output.contains("drop-local"))
+        assertFalse(output.contains("isBookmarked"))
+        assertFalse(output.contains("2010-01-01"))
+        val restored = BackupCodec.decode(output)
+        assertNull(restored.browseHistory!!.first().coverUrl)
+        val image = restored.browseHistory!!.first()
+        val art = restoreIllust(image.payloadJson, image.targetId, image.title, image.coverUrl)
+        assertEquals(720 to 960, art.width to art.height)
+        assertEquals("Iris", art.user?.name)
+        val slots = JsonParser.parseString(image.payloadJson).asJsonObject.getAsJsonArray("originalUrls")
+        assertEquals("https://i.pximg.net/41_p1.jpg", slots[1].asString)
+        val later = restored.readLater!!.single()
+        val manga = restoreIllust(later.payloadJson, Gson(), later.targetId, later.title, later.coverUrl)
+        assertEquals("Iris", manga.user?.name)
+        assertEquals(2, manga.meta_pages?.size)
+        assertEquals("https://i.pximg.net/52_p1.jpg", manga.meta_pages?.get(1)?.image_urls?.original)
+        assertEquals(5, restored.readingProgress!!.last().toEntityOrNull()?.charOffset)
+        assertEquals(100, restored.readingProgress!!.last().toEntityOrNull()?.percentage)
+    }
 
     @Test
     fun androidExportMatchesDesktopInput() {

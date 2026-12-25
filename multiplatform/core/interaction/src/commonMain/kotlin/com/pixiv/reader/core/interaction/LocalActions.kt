@@ -33,17 +33,25 @@ class LocalActions(
             apply()
         }
 
-    suspend fun change(key: String, apply: suspend () -> LocalResult?): LocalResult? {
+    suspend fun <T> restoreBackup(restore: suspend () -> T): T = withOwner {
+        restore().also { history.clear() }
+    }
+
+    private suspend fun <T> withOwner(action: suspend (InteractionVersion) -> T): T {
         val source = version()
         return lock.withLock {
             currentCoroutineContext().ensureActive()
             if (source != version()) throw CancellationException("Local owner changed")
-            val current = history.issue(key)
-            val result = checkResultOwner({ source == version() }) { apply() } ?: return@withLock null
-            LocalResult(result.count) {
-                lock.withLock {
-                    if (current()) checkResultOwner({ source == version() }) { result.undo() }
-                }
+            checkResultOwner({ source == version() }) { action(source) }
+        }
+    }
+
+    suspend fun change(key: String, apply: suspend () -> LocalResult?): LocalResult? = withOwner { source ->
+        val current = history.issue(key)
+        val result = apply() ?: return@withOwner null
+        LocalResult(result.count) {
+            lock.withLock {
+                if (current()) checkResultOwner({ source == version() }) { result.undo() }
             }
         }
     }

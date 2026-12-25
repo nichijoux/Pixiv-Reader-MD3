@@ -6,6 +6,13 @@ import com.pixiv.reader.core.common.model.BackupReadLaterItem
 import com.pixiv.reader.core.common.model.BackupReadingProgressItem
 import com.pixiv.reader.core.common.model.BackupSearchHistoryItem
 import com.pixiv.reader.core.common.model.LocalBackupDocument
+import com.pixiv.reader.core.common.model.checkedV1
+import com.pixiv.reader.core.common.model.portablePreferences
+import com.pixiv.reader.core.common.model.projectPayloads
+import com.pixiv.reader.core.common.model.validHistory
+import com.pixiv.reader.core.common.model.validLater
+import com.pixiv.reader.core.common.model.validProgress
+import com.pixiv.reader.core.common.model.validSearch
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.database.entity.ReadLaterEntity
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
@@ -15,20 +22,12 @@ object BackupCodec {
     private val gson = GsonBuilder().setPrettyPrinting().create()
 
     fun encode(doc: LocalBackupDocument): String =
-        gson.toJson(doc.copy(preferences = doc.preferences?.copy(saucenaoApiKey = null)))
+        gson.toJson(doc.checkedV1().projectPayloads().copy(preferences = doc.preferences?.portablePreferences()))
 
     fun decode(json: String): LocalBackupDocument {
         val parsed = gson.fromJson(json, LocalBackupDocument::class.java)
             ?: throw IllegalArgumentException("empty_backup")
-        require(parsed.schemaVersion in 1..LocalBackupDocument.CURRENT_SCHEMA_VERSION) {
-            "unsupported_schema_${parsed.schemaVersion}"
-        }
-        return parsed.copy(
-            browseHistory = parsed.browseHistory?.filterNotNull(),
-            readLater = parsed.readLater?.filterNotNull(),
-            searchHistory = parsed.searchHistory?.filterNotNull(),
-            readingProgress = parsed.readingProgress?.filterNotNull(),
-        )
+        return parsed.checkedV1().projectPayloads()
     }
 
     fun BrowseHistoryEntity.toBackupItem() = BackupHistoryItem(
@@ -40,17 +39,14 @@ object BackupCodec {
         viewedAt = viewedAt,
     )
 
-    fun BackupHistoryItem.toEntityOrNull(): BrowseHistoryEntity? {
-        val type = targetType?.trim().orEmpty()
-        if (type.isEmpty() || targetId <= 0L) return null
-        return BrowseHistoryEntity(
-            id = 0L,
-            targetType = type,
-            targetId = targetId,
-            title = title,
-            coverUrl = coverUrl,
-            payloadJson = payloadJson,
-            viewedAt = viewedAt.coerceAtLeast(0L),
+    fun BackupHistoryItem.toEntityOrNull(): BrowseHistoryEntity? = validHistory()?.let { row ->
+        BrowseHistoryEntity(
+            targetType = requireNotNull(row.targetType),
+            targetId = row.targetId,
+            title = row.title,
+            coverUrl = row.coverUrl,
+            payloadJson = row.payloadJson,
+            viewedAt = row.viewedAt,
         )
     }
 
@@ -63,17 +59,14 @@ object BackupCodec {
         addedAt = addedAt,
     )
 
-    fun BackupReadLaterItem.toEntityOrNull(): ReadLaterEntity? {
-        val type = targetType?.trim().orEmpty()
-        if (type.isEmpty() || targetId <= 0L) return null
-        return ReadLaterEntity(
-            id = 0L,
-            targetType = type,
-            targetId = targetId,
-            title = title,
-            coverUrl = coverUrl,
-            payloadJson = payloadJson,
-            addedAt = addedAt.coerceAtLeast(0L),
+    fun BackupReadLaterItem.toEntityOrNull(): ReadLaterEntity? = validLater()?.let { row ->
+        ReadLaterEntity(
+            targetType = requireNotNull(row.targetType),
+            targetId = row.targetId,
+            title = row.title,
+            coverUrl = row.coverUrl,
+            payloadJson = row.payloadJson,
+            addedAt = row.addedAt,
         )
     }
 
@@ -82,13 +75,10 @@ object BackupCodec {
         searchedAt = searchedAt,
     )
 
-    fun BackupSearchHistoryItem.toEntityOrNull(): SearchHistoryEntity? {
-        val kw = keyword?.trim().orEmpty()
-        if (kw.isEmpty()) return null
-        return SearchHistoryEntity(
-            id = 0L,
-            keyword = kw,
-            searchedAt = searchedAt.coerceAtLeast(0L),
+    fun BackupSearchHistoryItem.toEntityOrNull(): SearchHistoryEntity? = validSearch()?.let { row ->
+        SearchHistoryEntity(
+            keyword = requireNotNull(row.keyword),
+            searchedAt = row.searchedAt,
         )
     }
 
@@ -103,17 +93,16 @@ object BackupCodec {
         updatedAt = updatedAt,
     )
 
-    fun BackupReadingProgressItem.toEntityOrNull(): ReadingProgressEntity? {
-        if (novelId <= 0L) return null
-        return ReadingProgressEntity(
-            novelId = novelId,
-            seriesId = seriesId.coerceAtLeast(0L),
-            title = title,
-            coverUrl = coverUrl,
-            chapterOrder = chapterOrder.coerceAtLeast(0),
-            charOffset = charOffset.coerceAtLeast(0),
-            percentage = percentage.coerceIn(0, 100),
-            updatedAt = updatedAt.coerceAtLeast(0L),
+    fun BackupReadingProgressItem.toEntityOrNull(): ReadingProgressEntity? = validProgress()?.let { row ->
+        ReadingProgressEntity(
+            novelId = row.novelId,
+            seriesId = row.seriesId,
+            title = row.title,
+            coverUrl = row.coverUrl,
+            chapterOrder = row.chapterOrder,
+            charOffset = row.charOffset,
+            percentage = row.percentage,
+            updatedAt = row.updatedAt,
             sourceKey = "",
         )
     }

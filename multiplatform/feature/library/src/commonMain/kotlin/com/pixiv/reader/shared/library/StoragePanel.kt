@@ -142,7 +142,7 @@ internal fun StoragePanel(saved: Preferences) {
             onConfirm = {
                 pendingImport = null
                 backup {
-                    restore()
+                    app.localActions.restoreBackup { restore() }
                     scan++
                     app.message(Res.string.desktop_import_done)
                 }

@@ -11,7 +11,9 @@ import com.pixiv.reader.core.common.model.ReadingCandidate
 import com.pixiv.reader.core.common.model.ReadingSource
 import com.pixiv.reader.core.common.model.StorageUsage
 import com.pixiv.reader.core.common.model.StoredCategory
+import com.pixiv.reader.core.common.model.mergeSavedSearches
 import com.pixiv.reader.core.common.model.missingRecords
+import com.pixiv.reader.core.common.model.newerRecords
 import com.pixiv.reader.core.common.model.searchTerm
 import com.pixiv.reader.core.common.model.latestReading
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
@@ -490,13 +492,12 @@ class DesktopLibrary internal constructor(
         return PositionKeys(candidate, alias = 0L, since = modified)
     }
 
-    private fun Connection.writePosition(row: SavedPosition, importing: Boolean = false) {
-        val newer = if (importing) " WHERE excluded.stamp>=positions.stamp" else ""
+    private fun Connection.writePosition(row: SavedPosition) {
         with(row.place) {
             update("""INSERT INTO positions(id,source,offset,title,stamp,percentage,cover,series,chapter)
                 VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id,source) DO UPDATE SET offset=excluded.offset,
                 title=excluded.title, stamp=excluded.stamp, percentage=excluded.percentage,
-                cover=excluded.cover, series=excluded.series, chapter=excluded.chapter""" + newer,
+                cover=excluded.cover, series=excluded.series, chapter=excluded.chapter""",
                 novelId, sourceKey, offset, title, row.stamp, percentage, coverUrl, seriesId, chapterOrder)
         }
     }
@@ -669,24 +670,41 @@ class DesktopLibrary internal constructor(
     }
 
     suspend fun exportJson() = access(flush = true) {
-        DesktopBackup(gson).encode(this, prefs.value)
+        DesktopBackup(gson).encode(this, prefs.value, searchBookmarks())
     }
 
     suspend fun importJson(json: String) = access(flush = true) {
         val result = DesktopBackup(gson).decode(json, prefs.value)
         transaction {
             result.settings?.let { set("preferences", gson.toJson(it)) }
-            // 与 Android 的 newerRecords、mergeOnlineProgress 保持一致，导入顺序不能回退进度。
-            result.cards.forEach { (work, later, stamp) ->
-                update("""INSERT INTO cards VALUES(?,?,?,?,?) ON CONFLICT(later,kind,id)
-                    DO UPDATE SET payload=excluded.payload, stamp=excluded.stamp WHERE excluded.stamp>cards.stamp""",
-                    later, work.recordKind, work.id, stamp, gson.toJson(work))
+            result.savedSearches?.let { raw ->
+                val merged = mergeSavedSearches(searchBookmarks(), raw)
+                if (merged.isNotEmpty()) set("savedSearches", gson.toJson(merged.map { it.asQuery() }))
             }
-            result.searches.forEach { (term, stamp) ->
-                update("""INSERT INTO searches VALUES(?,?) ON CONFLICT(term)
-                    DO UPDATE SET stamp=excluded.stamp WHERE excluded.stamp>searches.stamp""", term, stamp)
+            for ((group, cards) in result.cards.groupBy { it.second to requireNotNull(it.first.category) }) {
+                val (later, category) = group
+                val kinds = kindGroups.getValue(category)
+                val local = query("SELECT id, MAX(stamp) FROM cards WHERE later=? AND kind IN $kinds GROUP BY id", later) {
+                    it.getLong(1) to it.getLong(2)
+                }.toMap()
+                for ((work, _, stamp) in cards.newerRecords(local, { it.first.id }, { it.third })) {
+                    if (work.id in local && work.isImage) {
+                        update("DELETE FROM cards WHERE later=? AND kind IN $kinds AND id=?", later, work.id)
+                    }
+                    update("INSERT OR REPLACE INTO cards VALUES(?,?,?,?,?)", later, work.recordKind, work.id, stamp, gson.toJson(work))
+                }
             }
-            result.positions.forEach { writePosition(it, importing = true) }
+            if (result.searches.isNotEmpty()) {
+                val local = query("SELECT term, stamp FROM searches") { it.getString(1) to it.getLong(2) }.toMap()
+                for ((term, stamp) in result.searches.newerRecords(local, { it.first }, { it.second })) {
+                    update("INSERT OR REPLACE INTO searches VALUES(?,?)", term, stamp)
+                }
+            }
+            if (result.positions.isNotEmpty()) {
+                val local = query("SELECT id, stamp FROM positions WHERE source=''") { it.getLong(1) to it.getLong(2) }.toMap()
+                result.positions.newerRecords(local, { it.place.novelId }, { it.stamp }, replaceOnEqual = true)
+                    .forEach { writePosition(it) }
+            }
         }
         result.settings?.let {
             previews.resize(ImageCacheLimit.from(it.imageCacheLimit).bytes)

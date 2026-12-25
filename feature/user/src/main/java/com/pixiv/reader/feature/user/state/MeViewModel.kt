@@ -30,6 +30,7 @@ import com.pixiv.reader.core.download.DownloadUsage
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
 import com.pixiv.reader.core.network.feed.FeedSnapshotStore
 import com.pixiv.reader.core.network.session.NetworkSettings
+import com.pixiv.reader.core.interaction.LocalActions
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SessionRepository
 import com.pixiv.reader.core.network.translate.LlmPreset
@@ -80,6 +81,7 @@ class MeViewModel @Inject constructor(
     private val readingProgressDao: ReadingProgressDao,
     private val fanboxRepository: FanboxRepository,
     private val localDataBackupManager: LocalDataBackupManager,
+    private val localActions: LocalActions,
     private val downloadStorage: DownloadStorage,
     private val textTranslator: TextTranslator,
 ) : MessageViewModel() {
@@ -497,7 +499,7 @@ class MeViewModel @Inject constructor(
         viewModelScope.launch {
             _backupBusy.value = true
             try {
-                localDataBackupManager.importFromUri(uri)
+                runCatching { localActions.restoreBackup { localDataBackupManager.importFromUri(uri).getOrThrow() } }
                     .onSuccess { summary ->
                         sendMessage(
                             UiMessage(
