@@ -7,7 +7,6 @@ val desktopLinks = tasks.register<Sync>("desktopLinks") {
     from(rootProject.file("../core/network/src/main/java")) { include("**/update/ReleaseHistory.kt", "**/download/CancellableCall.kt", "**/translate/TranslationJvm.kt", "**/translate/TextTranslator.kt",
         "**/fanbox/FanboxDisplayMapper.kt", "**/fanbox/FanboxBodyParser.kt",
         "**/model/ComicDisplayMapper.kt", "**/model/InboxMapper.kt", "**/novel/NovelMarkerLookup.kt", "**/session/NetworkSettings.kt", "**/session/WebSessionToken.kt", "**/search/SauceNaoParser.kt") }
-    from(rootProject.file("../feature/discover/src/main/java")) { include("**/state/SearchApi.kt") }
     into(layout.buildDirectory.dir("generated/links"))
 }
 val parserTests = tasks.register<Sync>("parserTests") {
@@ -17,8 +16,14 @@ val parserTests = tasks.register<Sync>("parserTests") {
 }
 kotlin {
     jvmToolchain(21)
-    sourceSets.test { kotlin.srcDir(parserTests) }
-    sourceSets.main { kotlin.srcDir(desktopLinks) }
+    sourceSets.test {
+        kotlin.srcDir(parserTests)
+        kotlin.srcDir(rootProject.file("../core/network/src/jvmSharedTest/kotlin"))
+    }
+    sourceSets.main {
+        kotlin.srcDir(desktopLinks)
+        kotlin.srcDir(rootProject.file("../core/network/src/jvmShared/kotlin"))
+    }
 }
 
 dependencies {

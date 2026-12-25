@@ -5,10 +5,44 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from check_multiplatform_sources import LANGUAGES, check_kotlin, check_resources, check_shared_ui, check_ui_build, signature, tablet_labels
+from check_multiplatform_sources import (
+    LANGUAGES, check_jvm_inputs, check_kotlin, check_resources, check_shared_ui, check_ui_build, signature, tablet_labels,
+)
 
 
 class SharedChecksTest(unittest.TestCase):
+    def test_production_sync_requires_one_source_per_pattern(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp) / "multiplatform"
+            source = Path(temp) / "core/network/src/main/java"
+            batch = '''from(rootProject.file("../core/network/src/main/java")) {
+                include("**/session/Token.kt",
+                    "**/model/Card.kt") }
+                from(rootProject.file("../core/network/src/test/java")) { include("**/Test.kt") }'''
+            token = source / "first/session/Token.kt"
+            card = source / "first/model/Card.kt"
+            for path in (token, card):
+                path.parent.mkdir(parents=True)
+                path.touch()
+            errors = []
+            self.assertEqual([token.resolve(), card.resolve()], check_jvm_inputs(base, batch, errors))
+            self.assertEqual([], errors)
+            check_jvm_inputs(base, batch + batch, errors)
+            self.assertEqual(2, len(errors))
+            self.assertTrue(all("duplicate production input" in e for e in errors))
+            duplicate = source / "other/session/Token.kt"
+            duplicate.parent.mkdir(parents=True)
+            duplicate.touch()
+            card.unlink()
+            errors = []
+            check_jvm_inputs(base, batch, errors)
+            self.assertEqual(2, len(errors))
+            self.assertIn("matched 2", errors[0])
+            self.assertIn("matched 0", errors[1])
+            errors = []
+            check_jvm_inputs(base, 'from(rootProject.file("../core/data/src/main/java")) { include(patterns) }', errors)
+            self.assertEqual(["Unverified JVM production source selection"], errors)
+
     def test_placeholder_order_and_literal_percent(self):
         self.assertEqual(signature("%1$s %2$d%%"), signature("%2$d%% %1$s"))
         self.assertNotEqual(signature("%1$s"), signature("%1$d"))

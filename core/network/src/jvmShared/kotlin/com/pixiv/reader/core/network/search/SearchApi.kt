@@ -1,11 +1,20 @@
-package com.pixiv.reader.feature.discover.state
+package com.pixiv.reader.core.network.search
 
 import com.pixiv.api.model.IllustResponse
 import com.pixiv.api.model.NovelResponse
 import com.pixiv.api.network.AppApi
+import com.pixiv.reader.feature.discover.state.SearchFilters
+import com.pixiv.reader.feature.discover.state.SearchMode
+import com.pixiv.reader.feature.discover.state.SearchRequest
+import com.pixiv.reader.feature.discover.state.bodyRange
+import com.pixiv.reader.feature.discover.state.matchesClientFilter
+import com.pixiv.reader.feature.discover.state.needsClientFilter
+import com.pixiv.reader.feature.discover.state.resolutionRange
 
-internal suspend fun AppApi.fetchIllustPage(plan: SearchRequest): IllustResponse {
+// 续页沿用服务端完整 URL，客户端筛选仍以发起本轮搜索时的条件为准。
+suspend fun AppApi.fetchIllustPage(plan: SearchRequest, cursor: String? = null): IllustResponse {
     val f = plan.effectiveFilters
+    if (cursor != null) return getNextIllusts(cursor).filteredBy(f)
     if (plan.mode == SearchMode.POPULAR_PREVIEW) {
         val resp = popularPreview(
             word = plan.requestWord,
@@ -20,7 +29,7 @@ internal suspend fun AppApi.fetchIllustPage(plan: SearchRequest): IllustResponse
         )
         return resp.copy(
             illusts = resp.illusts.take(10)
-                .filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) }
+                .filter { f.matchesClientFilter(it.isAi(), it.isR18()) }
                 .distinctBy { it.id },
             next_url = null,
         )
@@ -46,8 +55,9 @@ internal suspend fun AppApi.fetchIllustPage(plan: SearchRequest): IllustResponse
     return resp.filteredBy(f)
 }
 
-internal suspend fun AppApi.fetchNovelPage(plan: SearchRequest): NovelResponse {
+suspend fun AppApi.fetchNovelPage(plan: SearchRequest, cursor: String? = null): NovelResponse {
     val f = plan.effectiveFilters
+    if (cursor != null) return getNextNovels(cursor).filteredBy(f)
     if (plan.mode == SearchMode.POPULAR_PREVIEW) {
         val resp = popularNovelPreview(
             word = plan.requestWord,
@@ -57,7 +67,7 @@ internal suspend fun AppApi.fetchNovelPage(plan: SearchRequest): NovelResponse {
         )
         return resp.copy(
             novels = resp.novels.take(10)
-                .filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) }
+                .filter { f.matchesClientFilter(it.isAi(), it.isR18()) }
                 .distinctBy { it.id },
             next_url = null,
         )
@@ -85,10 +95,10 @@ internal suspend fun AppApi.fetchNovelPage(plan: SearchRequest): NovelResponse {
     return resp.filteredBy(f)
 }
 
-internal fun IllustResponse.filteredBy(f: SearchFilters): IllustResponse =
+private fun IllustResponse.filteredBy(f: SearchFilters): IllustResponse =
     if (!f.needsClientFilter()) this
-    else copy(illusts = illusts.filter { matchesClientFilter(it.illust_ai_type, it.x_restrict, f) })
+    else copy(illusts = illusts.filter { f.matchesClientFilter(it.isAi(), it.isR18()) })
 
-internal fun NovelResponse.filteredBy(f: SearchFilters): NovelResponse =
+private fun NovelResponse.filteredBy(f: SearchFilters): NovelResponse =
     if (!f.needsClientFilter()) this
-    else copy(novels = novels.filter { matchesClientFilter(it.novel_ai_type, it.x_restrict, f) })
+    else copy(novels = novels.filter { f.matchesClientFilter(it.isAi(), it.isR18()) })

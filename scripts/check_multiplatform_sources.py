@@ -19,6 +19,8 @@ ANDROID_UI = re.compile(
 RAW_STRINGS = re.compile(r"\borg\.jetbrains\.compose\.resources\.(?:\*|(?:getString|stringResource)\b)")
 DIRECT_CALL = re.compile(r"\bpixivRepository\s*\.\s*(?:api|webApi)\b")
 PARAMETER = re.compile(r"%(?:([1-9]\d*)\$)?([dsf])")
+JVM_FOLDER = r'from\(rootProject\.file\("(\.\./[^"]+/src/main/(?:java|kotlin))"\)\)'
+JVM_INPUTS = re.compile(JVM_FOLDER + r'\s*\{\s*include\(((?:\s*"[^"]+\.kt"\s*,?)+)\s*\)\s*\}')
 
 
 def signature(text):
@@ -146,6 +148,25 @@ def check_ui_build(config, errors):
         errors.append("Shared UI must compile commonMain directly without copying Android sources")
 
 
+def check_jvm_inputs(base, config, errors):
+    """每条生产源码的 Sync 通配符应恰好命中一份文件。测试资源不受此约束。"""
+    sources = []
+    groups = JVM_INPUTS.findall(config)
+    if len(groups) != len(re.findall(JVM_FOLDER, config)):
+        errors.append("Unverified JVM production source selection")
+    for folder, patterns in groups:
+        source = (base / folder).resolve()
+        for pattern in re.findall(r'"([^"]+\.kt)"', patterns):
+            matches = [p for p in source.glob(pattern) if p.is_file()]
+            if len(matches) != 1:
+                errors.append(f"{source}: {pattern} matched {len(matches)} production sources, expected 1")
+            elif matches[0] in sources:
+                errors.append(f"{matches[0]}: duplicate production input")
+            else:
+                sources.append(matches[0])
+    return sources
+
+
 def check(root=ROOT):
     base = root / "multiplatform"
     errors = []
@@ -178,6 +199,19 @@ def check(root=ROOT):
     for build in builds:
         check_ui_build(build.read_text(encoding="utf8"), errors)
         files.append(build)
+    for module in ("core/network", "desktopApp"):
+        build = base / module / "build.gradle.kts"
+        config = build.read_text(encoding="utf8")
+        if module == "core/network":
+            if "../feature/" in config or "SearchApi.kt" in config:
+                errors.append(f"{build}: network must not copy feature or search sources")
+            if "../core/network/src/jvmShared/kotlin" not in config:
+                errors.append(f"{build}: compile shared network sources directly")
+        files.extend(check_jvm_inputs(base, config, errors))
+        files.append(build)
+    for path in (root / "core/network/src").glob("jvmShared*/kotlin/**/*.kt"):
+        check_kotlin(path, path.read_text(encoding="utf8"), errors)
+        files.append(path)
     # Git 中未跟踪且被忽略的源码不会进入全新检出。
     visible = subprocess.check_output(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "multiplatform", "core", "feature", "app"],

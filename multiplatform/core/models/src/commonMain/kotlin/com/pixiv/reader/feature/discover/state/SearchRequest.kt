@@ -20,5 +20,9 @@ data class SearchRequest(
 fun SearchFilters.needsClientFilter(): Boolean =
     aiType == AiFilter.AI_ONLY || r18Mode != R18Filter.ALL
 
-fun matchesClientFilter(aiType: Int, xRestrict: Int?, f: SearchFilters): Boolean =
-    (f.aiType != AiFilter.AI_ONLY || aiType == 2) && r18Accept(xRestrict, f.r18Mode)
+fun SearchFilters.matchesClientFilter(isAi: Boolean, isR18: Boolean): Boolean =
+    (aiType != AiFilter.AI_ONLY || isAi) && when (r18Mode) {
+        R18Filter.SAFE_ONLY -> !isR18
+        R18Filter.R18_ONLY -> isR18
+        R18Filter.ALL -> true
+    }

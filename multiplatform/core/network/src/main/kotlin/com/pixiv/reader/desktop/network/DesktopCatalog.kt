@@ -11,10 +11,9 @@ import com.pixiv.reader.core.data.authorInfo
 import com.pixiv.reader.core.data.submitUserBlock
 import com.pixiv.reader.core.network.model.toInboxItem
 import com.pixiv.reader.core.network.novel.findNovelMarkerPage
+import com.pixiv.reader.core.network.search.fetchIllustPage
+import com.pixiv.reader.core.network.search.fetchNovelPage
 import com.pixiv.reader.core.network.session.webSessionToken
-import com.pixiv.reader.feature.discover.state.fetchIllustPage
-import com.pixiv.reader.feature.discover.state.fetchNovelPage
-import com.pixiv.reader.feature.discover.state.filteredBy
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -121,16 +120,8 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
                 }, date,
             )).images()
             Feed.NOVEL_RANK -> (next?.let { api.getNextNovels(it) } ?: api.getRankingNovels(sort ?: "day", date)).books()
-            Feed.SEARCH -> {
-                val request = requireNotNull(q.request)
-                (next?.let { api.getNextIllusts(it).filteredBy(request.effectiveFilters) }
-                    ?: api.fetchIllustPage(request)).images()
-            }
-            Feed.SEARCH_NOVELS -> {
-                val request = requireNotNull(q.request)
-                (next?.let { api.getNextNovels(it).filteredBy(request.effectiveFilters) }
-                    ?: api.fetchNovelPage(request)).books()
-            }
+            Feed.SEARCH -> api.fetchIllustPage(requireNotNull(q.request), next).images()
+            Feed.SEARCH_NOVELS -> api.fetchNovelPage(requireNotNull(q.request), next).books()
             Feed.SEARCH_USERS -> (next?.let { api.getNextUsers(it) } ?: api.searchUsers(q.text)).people()
             Feed.BOOKMARKS -> (next?.let { api.getNextIllusts(it) } ?: api.getUserBookmarkedIllusts(
                 uid, restrict, q.text.ifBlank { null },

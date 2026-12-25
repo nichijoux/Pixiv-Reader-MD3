@@ -87,9 +87,3 @@ fun contentTypeQuery(value: String?): String? = when (value) {
     null, "illust_and_manga_and_ugoira" -> null
     else -> value
 }
-
-fun r18Accept(xRestrict: Int?, mode: R18Filter): Boolean = when (mode) {
-    R18Filter.SAFE_ONLY -> (xRestrict ?: 0) <= 0
-    R18Filter.R18_ONLY -> (xRestrict ?: 0) > 0
-    else -> true
-}

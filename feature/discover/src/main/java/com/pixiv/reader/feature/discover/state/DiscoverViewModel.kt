@@ -20,6 +20,8 @@ import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.download.IllustDownloadEnqueuer
 import com.pixiv.reader.core.network.favorite.FavoriteActions
+import com.pixiv.reader.core.network.search.fetchIllustPage
+import com.pixiv.reader.core.network.search.fetchNovelPage
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.ui.state.PagedState
@@ -419,18 +421,19 @@ class DiscoverViewModel @Inject constructor(
     }
 
     private fun launchTabRequest(targetType: SearchType, plan: SearchPlan) {
+        val request = plan.toRequest()
         when (targetType) {
             SearchType.ILLUST -> launchSlot(
                 slot = illustSlot,
                 plan = plan,
-                fetch = { pixivRepository.api.fetchIllustPage(plan.toRequest()) },
-                fetchNext = { url -> pixivRepository.api.getNextIllusts(url).filteredBy(plan.effectiveFilters) },
+                fetch = { pixivRepository.api.fetchIllustPage(request) },
+                fetchNext = { url -> pixivRepository.api.fetchIllustPage(request, url) },
             )
             SearchType.NOVEL -> launchSlot(
                 slot = novelSlot,
                 plan = plan,
-                fetch = { pixivRepository.api.fetchNovelPage(plan.toRequest()) },
-                fetchNext = { url -> pixivRepository.api.getNextNovels(url).filteredBy(plan.effectiveFilters) },
+                fetch = { pixivRepository.api.fetchNovelPage(request) },
+                fetchNext = { url -> pixivRepository.api.fetchNovelPage(request, url) },
             )
             SearchType.USER -> launchSlot(
                 slot = userSlot,

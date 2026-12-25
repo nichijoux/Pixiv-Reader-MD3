@@ -3,9 +3,11 @@ plugins {
     id("pixiv.android.hilt")
 }
 
-android {
+extensions.configure<com.android.build.api.dsl.LibraryExtension> {
     namespace = "com.pixiv.reader.core.network"
     buildFeatures { buildConfig = true }
+    sourceSets["main"].kotlin.directories.add("src/jvmShared/kotlin")
+    sourceSets["test"].kotlin.directories.add("src/jvmSharedTest/kotlin")
 }
 
 dependencies {
