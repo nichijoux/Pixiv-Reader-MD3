@@ -25,7 +25,7 @@ class SearchContinuationTest {
             },
         )
 
-        state.loadMoreWhenSearchIsEmpty()
+        state.controller.loadMoreWhenSearchIsEmpty()
 
         assertEquals(listOf(42), state.items.value)
         assertFalse(state.hasMore.value)
@@ -43,7 +43,7 @@ class SearchContinuationTest {
             },
         )
 
-        state.loadMoreWhenSearchIsEmpty()
+        state.controller.loadMoreWhenSearchIsEmpty()
 
         assertEquals(listOf("2", "3", "4"), requested)
         assertTrue(state.items.value.isEmpty())
@@ -66,7 +66,7 @@ class SearchContinuationTest {
             },
         )
 
-        state.loadMoreWhenSearchIsEmpty()
+        state.controller.loadMoreWhenSearchIsEmpty()
 
         assertEquals(listOf("2"), requested)
         assertEquals("Offline", state.error.value)

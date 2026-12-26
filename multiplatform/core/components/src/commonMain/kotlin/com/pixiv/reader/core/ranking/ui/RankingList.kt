@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 @Composable
 fun <T> RankingList(
     modes: List<RankingModeInfo>,
-    session: RankingSession<T, *>,
+    session: RankingSession<T>,
     emptyText: String,
     modifier: Modifier = Modifier,
     filter: ((T) -> Boolean)? = null,

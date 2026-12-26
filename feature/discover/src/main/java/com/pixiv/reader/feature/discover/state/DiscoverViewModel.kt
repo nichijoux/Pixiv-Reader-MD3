@@ -1,26 +1,19 @@
 package com.pixiv.reader.feature.discover.state
 
 import com.pixiv.reader.core.interaction.BatchResult
-import com.pixiv.reader.core.network.search.searchEntries
 import com.pixiv.reader.core.network.feed.UserEntry
 import com.pixiv.reader.core.interaction.WorkBatch
 import com.pixiv.reader.core.interaction.LocalActions
 import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.viewModelScope
-import com.pixiv.reader.shared.SearchOptions
-import com.pixiv.reader.core.network.search.searchChoices
-import com.pixiv.api.model.TrendingTag
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.download.IllustDownloadEnqueuer
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.network.feed.homeTags
-import com.pixiv.reader.core.network.search.suggestTagNames
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.ui.state.MessageViewModel
-import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.feature.discover.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -46,32 +39,24 @@ class DiscoverViewModel @Inject constructor(
     }
 
     val batch = WorkBatch(viewModelScope, favoriteActions::interactionVersion)
-    private val _hotTags = MutableStateFlow<List<TrendingTag>>(emptyList())
-    val hotTags: StateFlow<List<TrendingTag>> = _hotTags.asStateFlow()
+    private val _hotTags = MutableStateFlow<List<String>>(emptyList())
+    val hotTags: StateFlow<List<String>> = _hotTags.asStateFlow()
 
     val records = SearchRecords(viewModelScope, searchStore, localActions, libraryEdits)
-    private val choices = MutableStateFlow(SearchOptions())
-    val options = choices.asStateFlow()
-
     val session = SearchSession(
         launch = { task -> viewModelScope.launch { task() } },
         premium = pixivRepository.pixivApi.session.isPremium,
         dateRange = { durationRange(it) },
-        source = { plan ->
-            val query = plan.resultsQuery()
-            PagedState<UserEntry>(keySelector = { it.work.id }).searchPage(plan) { cursor ->
-                pixivRepository.request { searchEntries(query, cursor, ::UserEntry) }
-            }
-        },
+        source = { plan -> pixivRepository.catalog.searchPage(plan, keyOf = { it.work.id }) },
+        loadOptions = pixivRepository.catalog::searchOptions,
         isLink = { PixivUrlParser.parse(it) != null },
-        suggest = { pixivRepository.request { suggestTagNames(it) } },
+        suggest = pixivRepository.catalog::suggestions,
         record = records::record,
         persist = { filters -> libraryEdits.launch { userPreferences.saveSearchFilters(filters) } },
     )
 
     init {
         loadHotTags()
-        loadOptions()
         viewModelScope.launch {
             val filters = try {
                 userPreferences.searchFilters()
@@ -81,12 +66,6 @@ class DiscoverViewModel @Inject constructor(
                 SearchFilters()
             }
             session.restore(filters)
-        }
-    }
-
-    private fun loadOptions() {
-        viewModelScope.launch {
-            runCatching { pixivRepository.request { searchChoices() } }.onSuccess { choices.value = it }
         }
     }
 
@@ -107,15 +86,15 @@ class DiscoverViewModel @Inject constructor(
             val cached = runCatching { userPreferences.hotTags.first() }.getOrDefault(emptyList())
             val cachedAt = runCatching { userPreferences.hotTagsUpdatedAt.first() }.getOrDefault(0L)
             if (cached.isNotEmpty() && System.currentTimeMillis() - cachedAt < HOT_TAGS_TTL_MS) {
-                _hotTags.value = cached.map { TrendingTag(tag = it) }
+                _hotTags.value = cached
                 return@launch
             }
-            runCatching { pixivRepository.request { homeTags() } }
+            runCatching { pixivRepository.catalog.trending() }
                 .onSuccess { tags ->
                     val names = tags
-                        .map { it.translated_name ?: it.tag ?: "" }
+                        .map { it.label }
                         .filter { it.isNotBlank() }
-                    _hotTags.value = names.map { TrendingTag(tag = it) }
+                    _hotTags.value = names
                     if (names.isNotEmpty()) {
                         viewModelScope.launch {
                             runCatching {

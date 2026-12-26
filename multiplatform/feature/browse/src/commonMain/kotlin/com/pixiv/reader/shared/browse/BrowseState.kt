@@ -1,6 +1,8 @@
 package com.pixiv.reader.shared.browse
 
-import com.pixiv.reader.feature.follow.data.FollowAuthors
+import com.pixiv.reader.feature.follow.data.Following
+import com.pixiv.reader.core.common.model.ArticlePreview
+import com.pixiv.reader.core.common.model.FeedChannel
 import com.pixiv.reader.feature.bookmark.BookmarkCollection
 import com.pixiv.reader.feature.notification.InboxController
 import com.pixiv.reader.feature.discover.state.SearchType
@@ -13,16 +15,14 @@ import com.pixiv.reader.core.ui.component.layout.PaneSelection
 import com.pixiv.reader.core.common.model.RankingSession
 import com.pixiv.reader.feature.discover.state.SearchSession
 import com.pixiv.reader.feature.discover.state.SearchDelivery
-import com.pixiv.reader.feature.follow.data.FollowSession
 import com.pixiv.reader.shared.*
 
 class BrowseState(val initial: Query) {
     var query by mutableStateOf(initial)
     internal val pane = PaneSelection<Work> { left, right -> left.key == right.key }
     val selection get() = pane.selected
-    internal var following: Pair<Catalog, FollowSession<Work, Work, Work>>? = null
-    internal var authors: Pair<Catalog, FollowAuthors<Work>>? = null
-    internal var rankings: RankingSession<Work, Results>? = null
+    internal var following: Pair<Catalog, Following<Work>>? = null
+    internal var rankings: RankingSession<Work>? = null
     internal var rankingSource: Pair<Catalog, FeedFilter>? = null
     val isDiscover get() = initial.page() == BrowsePage.SEARCH
     internal var novelTabApplied = false
@@ -46,10 +46,13 @@ class BrowseState(val initial: Query) {
         else target.grid.animateScrollToItem(0)
     }
 
+    internal fun loaded() = when {
+        query.feed in rankingFeeds -> rankings?.loaded(query.rankingQuery())
+        isDiscover -> search?.let { it.items(it.type.value) }
+        else -> source[query]?.controller?.pages?.items?.value
+    }
+
     internal fun results(q: Query): Results {
-        if (q.feed in rankingFeeds) rankings?.let { session ->
-            if (q.date == session.selectedDate.value.orEmpty()) return session.stateFor(q.rankingQuery().mode)
-        }
         return source.getOrPut(q) {
             if (source.size >= 12) source.remove(source.keys.first())?.controller?.invalidate()
             Results()
@@ -68,6 +71,7 @@ internal class Results {
     val list by lazy(LazyThreadSafetyMode.NONE) { LazyListState() }
     var key: Triple<Query, Catalog, FeedFilter>? = null
     var controller: FeedController? = null
+    var articles: Pair<Catalog, FeedChannel<ArticlePreview>>? = null
     var inbox: Pair<Triple<Catalog, Long, Long>, InboxController>? = null
     var applied = 0
     var localRevision = -1L

@@ -55,7 +55,7 @@ class UserViewModel @Inject constructor(
 
     val pages = UserPages(
         viewModelScope, userId, authors.accountId, UserEntry::work,
-        fetch = { request, cursor -> authors.entries(request, cursor, ::UserEntry) },
+        fetch = authors::entries,
         enrich = { ids, target -> series.fillSeries(ids, target) },
         initialFilter = null,
     )

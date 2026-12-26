@@ -1,7 +1,8 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.common.model.HomeSession
+import com.pixiv.reader.core.common.config.MangaContentType
 import com.pixiv.reader.core.common.model.ChannelFeeds
-import com.pixiv.reader.core.ui.component.list.channelPage
 import com.pixiv.reader.core.ui.component.grid.HomeChannels
 import com.pixiv.reader.core.ui.component.grid.MangaChannels
 import com.pixiv.reader.feature.novel.ui.NovelChannels
@@ -24,38 +25,20 @@ import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-internal fun Feed.label(): StringResource = when (this) {
+private fun Feed.listTitle(): StringResource = when (this) {
     Feed.HOME -> Res.string.home_recommend
     Feed.MANGA -> Res.string.manga_content_manga
-    Feed.NOVELS -> Res.string.novel_title
+    Feed.NOVELS, Feed.USER_NOVELS -> Res.string.novel_title
     Feed.FOLLOWING, Feed.NOVEL_FOLLOWING, Feed.ALL_FOLLOWING -> Res.string.home_follow
-    Feed.ILLUST_RANK -> Res.string.illust_ranking_title
     Feed.USER_RANK -> Res.string.ranking_user_title
-    Feed.AI_RANK -> Res.string.ranking_ai_title
-    Feed.ERA_RANK -> Res.string.ranking_era_title
-    Feed.WALLPAPER_RANK -> Res.string.ranking_wallpaper_title
-    Feed.MANGA_RANK -> Res.string.manga_ranking_title
-    Feed.NOVEL_RANK -> Res.string.novel_ranking_title
     Feed.FOLLOWING_USERS -> Res.string.user_following_title
-    Feed.HISTORY -> Res.string.history_title
-    Feed.LATER -> Res.string.read_later_title
-    Feed.NOTIFICATIONS -> Res.string.notification_title
-    Feed.BOOKMARKS, Feed.BOOKMARK_NOVELS -> Res.string.me_bookmarks_title
-    Feed.SEARCH, Feed.SEARCH_USERS, Feed.SEARCH_NOVELS -> Res.string.cmd_nav_search
-    Feed.BOOKMARK_USERS -> Res.string.illust_bookmark_users_title
     Feed.RELATED_USERS -> Res.string.user_tab_related
     Feed.USER_WORKS -> Res.string.user_stat_illust
-    Feed.USER_NOVELS -> Res.string.novel_title
     Feed.RELATED -> Res.string.detail_section_related
-    Feed.SERIES, Feed.USER_NOVEL_SERIES -> Res.string.novel_series_title
-    Feed.MANGA_SERIES, Feed.USER_MANGA_SERIES -> Res.string.manga_series_title
-    Feed.WATCH_NOVELS, Feed.WATCH_MANGA -> Res.string.watchlist_title
-    Feed.COMIC -> Res.string.comic_title
-    Feed.ARTICLES -> Res.string.desktop_pixivision
-    Feed.FANBOX -> Res.string.desktop_fanbox
+    Feed.USER_NOVEL_SERIES -> Res.string.novel_series_title
+    Feed.USER_MANGA_SERIES -> Res.string.manga_series_title
+    else -> error("Not a standalone feed")
 }
-
-internal val searchFeeds = setOf(Feed.SEARCH, Feed.SEARCH_NOVELS, Feed.SEARCH_USERS)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,8 +71,8 @@ fun BrowserScreen(
     val back = detailPaneBackAction(state.selection, app.back)
     val results = state.results(q)
     val scope = rememberCoroutineScope()
-    LaunchedEffect(state, home, discover, app.catalog) {
-        if (home || discover) state.trends.load(scope, fetch = app.catalog::trending)
+    LaunchedEffect(state, discover, app.catalog) {
+        if (discover) state.trends.load(scope, fetch = app.catalog::trending)
     }
     val detail: @Composable () -> Unit = {
         state.pane.Content { work -> WorkDetail(work, close = state.pane::close, onRelated = state.pane::replace) }
@@ -97,67 +80,68 @@ fun BrowserScreen(
     if (follow) return FollowingFeed(state, detail)
     if (home || manga || novel) {
         val prefs by app.library.preferences.collectAsState()
-        val queries = when {
-            home -> homeFeeds
-            manga -> mangaFeeds
-            else -> novelFeeds.filterNot { it.feed == Feed.WATCH_NOVELS }
-        }
-        val filter = remember(prefs, queries) { prefs.feedFilter(queries.first()) }
-        val channels = remember(state, app, queries, filter) {
-            ChannelFeeds<Query, Work>(
-                scope, queries, initial = null,
-                rules = { query, rules -> if (query.feed == Feed.NOVELS) rules else rules.withoutNovelLanguage() },
-            ) { query, rules -> state.results(query).controllerFor(app, query, rules) }.also { it.bind(filter) }
-        }
+        val filter = remember(prefs, rootTab) { prefs.feedFilter(state.initial) }
         val error = stringResource(Res.string.load_more_failed_retry)
-        val initial = if (!state.novelTabApplied) NovelChannel.initial(prefs.novelDefaultTab)
-            else NovelChannel.entries[novelFeeds.indexOf(q).coerceAtLeast(0)]
-        val active = if (novel && !state.novelTabApplied) novelFeeds[initial.ordinal] else q
-        LaunchedEffect(channels, active) { channels.select(active.takeIf { it in queries }) }
         @Composable
         fun ChannelCard(work: Work, dual: Boolean) {
             FeedCard(work, prefs, state.selection?.key == work.key, null,
                 open = { item -> state.pane.openWork(item, dual, app) { entry, _ -> entry } })
         }
         when {
-            home -> HomeChannels<Work, Trend>(
-                state.selection, state.pane::close, homeFeeds.indexOf(q).coerceAtLeast(0),
-                { state.choose(homeFeeds[it]) }, state.trending, { it.term }, { it.label },
-                search = { app.search() },
-                searchTag = app::searchIllustTag,
-                pages = app,
-                feed = { index, current -> channels.channelPage(homeFeeds[index], current, error) },
-                refresh = { index ->
-                    channels.load(homeFeeds[index], refresh = true)
-                    if (index == 0) state.trends.load(scope, refresh = true, fetch = app.catalog::trending)
-                },
-                id = Work::id,
-                grid = { state.results(homeFeeds[it]).grid },
-                card = { work, _, dual -> ChannelCard(work, dual) }, detail = detail,
-            )
-            manga -> MangaChannels<Work>(
-                state.selection, state.pane::close, q.artworkType,
-                onSelect = { tab -> state.choose(mangaFeeds.first { it.artworkType == tab }) },
-                pages = app, feed = { channels.channelPage(q, errorLabel = error) },
-                refresh = { channels.load(q, refresh = true) }, id = Work::id, grid = { results.grid },
-                card = { work, _, dual -> ChannelCard(work, dual) }, detail = detail,
-            )
-            else -> NovelChannels<Work>(
-                selected = state.selection, onClose = state.pane::close,
-                onOpenDocument = { app.runTask { app.actions.chooseDocument()?.let(app.navigate) } },
-                pages = app,
-                initial = initial,
-                onSelect = {
-                    state.novelTabApplied = true
-                    state.choose(novelFeeds[it.ordinal])
-                },
-                onRefresh = { channels.load(novelFeeds[it.ordinal], refresh = true) },
-                novels = { tab, current -> channels.channelPage(novelFeeds[tab.ordinal], current, error) },
-                id = Work::id, list = { state.results(novelFeeds[it.ordinal]).list },
-                watches = rememberWatches(state, embedded = true), watchError = error,
-                characters = app.actions::novelCount, onOpenSeries = { item, _ -> app.openSeries(item.id) },
-                recent = { ContinueReading() }, card = { work, dual -> ChannelCard(work, dual) }, detail = detail,
-            )
+            home -> {
+                val tab = if (q.feed == Feed.FOLLOWING) HomeFeed.FOLLOW else HomeFeed.RECOMMEND
+                val session = remember(state, app) {
+                    HomeSession(scope, app.catalog::trending, trends = state.trends, initial = tab) { key, rules ->
+                        state.results(key.query).controllerFor(app, key.query, rules)
+                    }
+                }
+                LaunchedEffect(session) { session.loadTags() }
+                LaunchedEffect(session, filter) { session.channels.bind(filter) }
+                HomeChannels(
+                    state.selection, state.pane::close, session, tab, { state.choose(it.query) },
+                    state.trending, { it.term }, { it.label }, { app.search() }, app::searchIllustTag, app,
+                    error = error, id = Work::id, grid = { state.results(it.query).grid },
+                    card = { work, _, dual -> ChannelCard(work, dual) }, detail = detail,
+                )
+            }
+            manga -> {
+                val channels = remember(state, app) {
+                    ChannelFeeds(scope, MangaContentType.entries, q.artworkType) { tab, rules ->
+                        val query = tab.query()
+                        state.results(query).controllerFor(app, query, rules)
+                    }
+                }
+                LaunchedEffect(channels, filter) { channels.bind(filter) }
+                MangaChannels(
+                    state.selection, state.pane::close, q.artworkType, channels, { state.choose(it.query()) }, app,
+                    error = error, id = Work::id, grid = { results.grid },
+                    card = { work, _, dual -> ChannelCard(work, dual) }, detail = detail,
+                )
+            }
+            else -> {
+                val initial = if (!state.novelTabApplied) NovelChannel.initial(prefs.novelDefaultTab)
+                    else NovelChannel.entries.firstOrNull { it.query() == q } ?: NovelChannel.RECOMMEND
+                val channels = remember(state, app) {
+                    ChannelFeeds.novels(scope, initial) { tab, rules ->
+                        val query = tab.query()
+                        state.results(query).controllerFor(app, query, rules)
+                    }
+                }
+                LaunchedEffect(channels, filter) { channels.bind(filter) }
+                NovelChannels(
+                    selected = state.selection, onClose = state.pane::close,
+                    onOpenDocument = { app.runTask { app.actions.chooseDocument()?.let(app.navigate) } },
+                    pages = app, initial = initial, channels = channels,
+                    onSelect = {
+                        state.novelTabApplied = true
+                        state.choose(it.query())
+                    },
+                    id = Work::id, list = { state.results(it.query()).list },
+                    watches = rememberWatches(state, embedded = true), watchError = error,
+                    characters = app.actions::novelCount, onOpenSeries = { item, _ -> app.openSeries(item.id) },
+                    recent = { ContinueReading() }, card = { work, dual -> ChannelCard(work, dual) }, detail = detail,
+                )
+            }
         }
         return
     }
@@ -170,7 +154,7 @@ fun BrowserScreen(
                 navigationIcon = { if (rootTab == null) BackButton(back) },
                 title = {
                     Text(
-                        stringResource(q.feed.label()), maxLines = 1, style = MaterialTheme.typography.titleLarge,
+                        stringResource(q.feed.listTitle()), maxLines = 1, style = MaterialTheme.typography.titleLarge,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
@@ -181,11 +165,7 @@ fun BrowserScreen(
         },
         listContent = { pane ->
             val onOpen: (Work) -> Unit = { selection ->
-                if (selection.kind == Kind.ARTICLE) {
-                    val url = selection.link
-                    if (url == null) app.message(Res.string.desktop_open_locked)
-                    else app.runTask { app.actions.openLink(url) }
-                } else state.pane.openWork(selection, pane, app) { item, _ -> item }
+                state.pane.openWork(selection, pane, app) { item, _ -> item }
             }
             Column(Modifier.fillMaxSize()) {
                 if (discover) {
@@ -200,14 +180,4 @@ fun BrowserScreen(
         },
         detailPane = detail,
     )
-}
-
-private val homeFeeds = listOf(Query(Feed.HOME), Query(Feed.FOLLOWING))
-private val mangaFeeds = listOf(Query(Feed.MANGA), Query(Feed.HOME), Query(Feed.HOME, contentType = "ugoira"))
-private val novelFeeds = NovelChannel.entries.map {
-    when (it) {
-        NovelChannel.RECOMMEND -> Query(Feed.NOVELS)
-        NovelChannel.FOLLOW -> Query(Feed.NOVEL_FOLLOWING, target = "public")
-        NovelChannel.WATCHLIST -> Query(Feed.WATCH_NOVELS)
-    }
 }

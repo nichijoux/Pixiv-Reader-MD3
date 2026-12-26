@@ -1,5 +1,7 @@
 package com.pixiv.reader.desktop
 
+import com.pixiv.reader.core.common.model.ArticlePreview
+import com.pixiv.reader.core.common.model.PageBatch
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -363,6 +365,26 @@ class WindowFlowTest {
             }
             override suspend fun findSources(image: SearchImage, key: String) = SourceResults(
                 listOf(SauceNaoMatch(98.2, null, "Pixiv", "星空与海", person.name, 1L, person.id, emptyList())), 35)
+            override suspend fun articles(cursor: String?) = PageBatch(
+                listOf(ArticlePreview(81, "星空特辑", "fixture", "插画", "2026-08-06", null)), null,
+            )
+            override suspend fun watchlist(novels: Boolean, cursor: String?) = PageBatch(
+                listOf(if (novels) Work(9, Kind.SERIES, "沿岸故事", person, novelSeries = true)
+                    else Work(11, Kind.SERIES, "夏日旅途", person, pageCount = 8, latestId = 4L)),
+                null,
+            )
+            override suspend fun notifications(group: Long?, cursor: String?): PageBatch<InboxItem> {
+                val item = InboxItem(33, "Hana 关注了你", "fixture", "fixture", "2026-08-03T09:30:00+09:00",
+                    false, "pixiv://users/125")
+                val list = if (group == null) {
+                    List(30) { item.copy(id = it + 100L, text = "通知 $it") } +
+                        listOf(item.copy(id = 30, groupTitle = "最近的关注", groupUnread = true), item)
+                } else {
+                    check(group == 30L)
+                    listOf(item, item.copy(id = 34L, text = "已失效", target = "pixiv://users/0"))
+                }
+                return PageBatch(list, null)
+            }
             override suspend fun fetch(query: Query, cursor: String?): Page<Work> = when (query.feed) {
                 Feed.NOVELS, Feed.SERIES, Feed.SEARCH_NOVELS, Feed.USER_NOVELS -> Page(works.map { it.copy(kind = Kind.NOVEL, title = "海边的灯塔 · ${it.id}",
                     wordCount = 1200, seriesId = 9, seriesTitle = "沿岸故事") },
@@ -370,22 +392,6 @@ class WindowFlowTest {
                         novelSeries = true, pageCount = works.size, wordCount = works.size * 1200,
                         caption = "灯塔、潮汐与沿海小镇。") else null)
                 Feed.BOOKMARKS -> Page(works.map { it.copy(bookmarked = true) })
-                Feed.ARTICLES -> Page(listOf(Work(81, Kind.ARTICLE, "星空特辑", person, "fixture",
-                    tags = listOf("插画"), date = "2026-08-06")))
-                Feed.NOTIFICATIONS -> {
-                    val item = InboxItem(33, "Hana 关注了你", "fixture", "fixture", "2026-08-03T09:30:00+09:00",
-                        false, "pixiv://users/125")
-                    val list = if (query.id == 0L) {
-                        List(30) { item.copy(id = it + 100L, text = "通知 $it") } +
-                            listOf(item.copy(id = 30, groupTitle = "最近的关注", groupUnread = true), item)
-                    } else {
-                        check(query.id == 30L)
-                        listOf(item, item.copy(id = 34L, text = "已失效", target = "pixiv://users/0"))
-                    }
-                    Page(list.map { Work(it.id, Kind.ARTICLE, it.text, person, notificationId = it.id, notice = it) })
-                }
-                Feed.WATCH_NOVELS -> Page(listOf(Work(9, Kind.SERIES, "沿岸故事", person, novelSeries = true)))
-                Feed.WATCH_MANGA -> Page(listOf(Work(11, Kind.SERIES, "夏日旅途", person, pageCount = 8, latestId = 4L)))
                 Feed.MANGA_SERIES -> Page(works, series = Work(query.id, Kind.SERIES, "夏日旅途", person,
                     pageCount = 8, captionHtml = "看见 <b>灯塔</b>，遇到夏天。"))
                 Feed.USER_NOVEL_SERIES -> Page(listOf(Work(9, Kind.SERIES, "沿岸故事", person,

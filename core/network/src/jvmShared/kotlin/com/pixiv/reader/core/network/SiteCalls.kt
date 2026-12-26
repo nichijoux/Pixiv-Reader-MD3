@@ -26,7 +26,11 @@ interface SiteCalls {
 }
 
 // 持有同一连接的接口与请求作用域，禁止在检查代次之后再取一次可变客户端。
-class AppRequests(private val api: AppApi, private val calls: SiteCalls = SiteCalls.Direct) {
+class AppRequests(
+    private val api: AppApi,
+    private val calls: SiteCalls = SiteCalls.Direct,
+    internal val uid: Long = 0L,
+) {
     suspend operator fun <T> invoke(block: suspend AppApi.() -> T): T = calls.request { api.block() }
 }
 

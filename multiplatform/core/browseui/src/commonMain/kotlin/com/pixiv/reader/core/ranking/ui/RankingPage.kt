@@ -44,7 +44,7 @@ val RankingBoard.title get() = when (this) {
 
 @Composable
 fun <T, P : Any> RankingPage(
-    session: RankingSession<T, *>,
+    session: RankingSession<T>,
     pane: PaneSelection<P>,
     onBack: () -> Unit,
     work: (T) -> Work,

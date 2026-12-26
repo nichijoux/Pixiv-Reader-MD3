@@ -1,7 +1,7 @@
 package com.pixiv.reader.feature.novel.state
 
+import com.pixiv.reader.shared.query
 import com.pixiv.reader.core.network.feed.UserEntry
-import com.pixiv.reader.core.network.feed.rankingEntries
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
@@ -35,7 +35,7 @@ class NovelRankingViewModel @Inject constructor(
     }
 
     override suspend fun fetch(query: RankingQuery, cursor: String?) =
-        pixivRepository.request { rankingEntries(query, cursor, ::UserEntry) }
+        pixivRepository.catalog.fetch(query.query(), cursor)
 
     fun toggleNovelFavorite(novelId: Long, nowFavorite: Boolean) =
         toggleFavoriteNotified(nowFavorite) { favoriteActions.toggleNovelFavorite(novelId, it) }

@@ -1,10 +1,8 @@
 package com.pixiv.reader.core.data
 
-import com.pixiv.reader.core.network.feed.userEntries
+import com.pixiv.reader.shared.userPage
 import com.pixiv.reader.shared.Work
-import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.model.UserListRequest
-import com.pixiv.reader.core.network.feed.userPeople
 import com.pixiv.reader.core.network.feed.userProfile
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
@@ -30,7 +28,5 @@ class UserRepository @Inject constructor(
         ),
     )
 
-    suspend fun people(request: UserListRequest, cursor: String?) = client.request { userPeople(request, cursor) }
-    suspend fun <T : Any> entries(request: UserListRequest, cursor: String?, row: (Work, Illust?) -> T) =
-        client.request { userEntries(request, cursor, row) }
+    suspend fun entries(request: UserListRequest, cursor: String?) = client.catalog.userPage(request, cursor)
 }

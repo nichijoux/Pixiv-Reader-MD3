@@ -1,5 +1,12 @@
 package com.pixiv.reader.core.ui.component.grid
 
+import com.pixiv.reader.shared.HomeFeed
+import com.pixiv.reader.core.common.model.HomeSession
+import com.pixiv.reader.core.common.model.ChannelFeeds
+import com.pixiv.reader.core.common.model.PageSnapshot
+import com.pixiv.reader.core.ui.component.list.channelPage
+import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.runtime.collectAsState
 import com.pixiv.reader.shared.Feed
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.feature.home.HomeTopBar
@@ -26,19 +33,20 @@ import com.pixiv.reader.feature.manga.MangaTopBar
 fun <T, Tag> HomeChannels(
     selected: Any?,
     onClose: () -> Unit,
-    active: Int,
-    onSelect: (Int) -> Unit,
+    session: HomeSession<T, Tag>,
+    tab: HomeFeed,
+    onSelect: (HomeFeed) -> Unit = {},
     tags: List<Tag>,
     tagKey: (Tag) -> String,
     tagLabel: (Tag) -> String,
     search: () -> Unit,
     searchTag: (String) -> Unit,
     pages: PageActions,
-    feed: @Composable (Int, Boolean) -> FeedPage<T>,
-    refresh: (Int) -> Unit,
+    error: String? = null,
+    observe: @Composable (StateFlow<PageSnapshot<T>>) -> PageSnapshot<T> = { it.collectAsState().value },
     id: (T) -> Long,
     card: @Composable (T, List<T>, Boolean) -> Unit,
-    grid: @Composable (Int) -> LazyStaggeredGridState = { rememberLazyStaggeredGridState() },
+    grid: @Composable (HomeFeed) -> LazyStaggeredGridState = { rememberLazyStaggeredGridState() },
     filterKey: Any? = null,
     visible: ((T) -> Boolean)? = null,
     searchModifier: Modifier = Modifier,
@@ -51,7 +59,7 @@ fun <T, Tag> HomeChannels(
     ListDetailScaffold(
         selected, onClose, snackbarHost = messages,
         topBar = {
-            HomeTopBar(active, { pages.openList(Feed.NOTIFICATIONS) }, Modifier.heroReturnChrome(), searchVisible) { visibility ->
+            HomeTopBar(tab.ordinal, { pages.openList(Feed.NOTIFICATIONS) }, Modifier.heroReturnChrome(), searchVisible) { visibility ->
                 HomeSearchBar(search, searchModifier.fillMaxWidth().searchBarHeroBounds(
                     SEARCH_BAR_HERO_KEY, visibility, searchHero,
                 ))
@@ -59,8 +67,14 @@ fun <T, Tag> HomeChannels(
         },
         listContent = { dual ->
             Column(Modifier.fillMaxSize()) {
-                HomeFeedPages(active, onSelect, tags, tagKey, tagLabel, searchTag, reselect) { index, current, scroll ->
-                    ArtworkFeed(feed(index, current), { refresh(index) }, grid(index), id, filterKey, visible, scroll) { row, items ->
+                HomeFeedPages(tab.ordinal, { index ->
+                    val target = HomeFeed.entries[index]
+                    session.selectTab(target)
+                    onSelect(target)
+                }, tags, tagKey, tagLabel, searchTag, reselect) { index, current, scroll ->
+                    val key = HomeFeed.entries[index]
+                    val feed = session.channels.channelPage(key, current, error, observe)
+                    ArtworkFeed(feed, { session.pullRefresh(key) }, grid(key), id, filterKey, visible, scroll) { row, items ->
                         card(row, items, dual)
                     }
                 }
@@ -75,10 +89,11 @@ fun <T> MangaChannels(
     selected: Any?,
     onClose: () -> Unit,
     tab: MangaContentType,
-    onSelect: (MangaContentType) -> Unit,
+    channels: ChannelFeeds<MangaContentType, T>,
+    onSelect: (MangaContentType) -> Unit = {},
     pages: PageActions,
-    feed: @Composable () -> FeedPage<T>,
-    refresh: () -> Unit,
+    error: String? = null,
+    observe: @Composable (StateFlow<PageSnapshot<T>>) -> PageSnapshot<T> = { it.collectAsState().value },
     id: (T) -> Long,
     card: @Composable (T, List<T>, Boolean) -> Unit,
     grid: @Composable () -> LazyStaggeredGridState = { rememberLazyStaggeredGridState() },
@@ -93,7 +108,7 @@ fun <T> MangaChannels(
     val illustRanking = { pages.openList(Feed.ILLUST_RANK) }
     ListDetailScaffold(
         selected, onClose,
-        topBar = { MangaTopBar(tab, onSelect, watchlist, mangaRanking, illustRanking, Modifier.heroReturnChrome()) },
+        topBar = { MangaTopBar(tab, { channels.select(it); onSelect(it) }, watchlist, mangaRanking, illustRanking, Modifier.heroReturnChrome()) },
         listContent = { dual ->
             positions.SaveableStateProvider(tab.name) {
                 val ranking = when (tab) {
@@ -101,7 +116,8 @@ fun <T> MangaChannels(
                     MangaContentType.ILLUST -> illustRanking
                     MangaContentType.UGOIRA -> null
                 }
-                ArtworkFeed(feed(), refresh, grid(), id, filterKey, visible, reselect, tab, ranking) { row, items ->
+                val feed = channels.channelPage(tab, errorLabel = error, observe = observe)
+                ArtworkFeed(feed, { channels.load(tab, refresh = true) }, grid(), id, filterKey, visible, reselect, tab, ranking) { row, items ->
                     card(row, items, dual)
                 }
             }

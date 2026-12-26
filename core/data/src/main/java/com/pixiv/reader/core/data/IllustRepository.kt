@@ -1,11 +1,13 @@
 package com.pixiv.reader.core.data
 
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.core.network.feed.artworkList
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.WebIllustPage
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
 import com.pixiv.reader.core.network.feed.artworkDetail
-import com.pixiv.reader.core.network.feed.relatedArtwork
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.model.bestCoverUrl
 import com.pixiv.reader.core.network.model.snapshotPayload
@@ -22,7 +24,7 @@ class IllustRepository @Inject constructor(
     suspend fun detail(id: Long) = client.request { artworkDetail(id) }
     suspend fun pageSizes(id: Long) = client.web.request { getIllustPages(id).body.orEmpty() }
     suspend fun detailSizes(id: Long, pages: List<IllustPageInfo>) = pages.withPageSizes(pageSizes(id), requireSameCount = false)
-    suspend fun related(id: Long, cursor: String? = null) = client.request { relatedArtwork(id, cursor) }
+    suspend fun related(id: Long, cursor: String? = null) = client.request { artworkList(Query(Feed.RELATED, id = id), cursor) }
 
     suspend fun recordVisit(illust: Illust) = history.replaceTop(
         BrowseHistoryEntity(

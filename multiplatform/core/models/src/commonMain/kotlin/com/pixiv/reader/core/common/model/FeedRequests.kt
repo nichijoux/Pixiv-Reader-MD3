@@ -99,6 +99,7 @@ open class FeedChannel<T>(
     private val showRefreshError: Boolean = false,
     private val fetch: suspend (String?) -> PageBatch<T>,
 ) {
+    val state = pages.state
     private val requests = FeedRequests<Unit>()
     val refreshing = requests.refreshing.selectState { it.isNotEmpty() }
 

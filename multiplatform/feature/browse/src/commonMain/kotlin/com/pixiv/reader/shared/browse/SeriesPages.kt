@@ -1,7 +1,6 @@
 package com.pixiv.reader.shared.browse
 
 import com.pixiv.reader.core.common.model.PageController
-import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.feature.watchlist.WatchlistPage
 import com.pixiv.reader.feature.watchlist.WatchlistSegment
 import com.pixiv.reader.feature.watchlist.WatchlistSession
@@ -23,10 +22,7 @@ internal fun rememberWatches(state: BrowseState, embedded: Boolean): WatchlistSe
         val initial = if (state.query.feed == Feed.WATCH_MANGA) WatchlistSegment.MANGA else WatchlistSegment.NOVEL
         WatchlistSession(
             scope, initial,
-            fetch = { novel, cursor ->
-                val page = app.catalog.fetch(Query(if (novel) Feed.WATCH_NOVELS else Feed.WATCH_MANGA), cursor)
-                PageBatch(page.items, page.cursor)
-            },
+            fetch = app.catalog::watchlist,
             overrides = app::watchStates, resetUndo = app::resetWatchUndo,
             enrich = { ids, target, novel, _ -> app.catalog.fillSeries(target, ids, novel) },
             createPage = {

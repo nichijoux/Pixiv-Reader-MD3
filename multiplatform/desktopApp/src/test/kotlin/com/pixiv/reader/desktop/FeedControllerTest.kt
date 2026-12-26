@@ -1,5 +1,9 @@
 package com.pixiv.reader.desktop
 
+import com.pixiv.reader.core.common.model.PageSnapshot
+import com.pixiv.reader.feature.follow.data.FollowRows
+import com.pixiv.reader.core.common.model.ArticlePreview
+import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
@@ -21,6 +25,29 @@ class FeedControllerTest {
     @get:Rule val directory = TemporaryFolder()
     private val home = Query(Feed.HOME)
     private val seed = Work(1, Kind.ILLUST, "forest", Creator(8, "artist"), width = 480, height = 720)
+
+    private fun PageSnapshot<Work>.rankedKeys(): Map<String, Int> {
+        assertEquals(items.size, ranks.size)
+        val byKey = items.map(Work::key).zip(ranks).toMap()
+        assertEquals(items.size, byKey.size)
+        return byKey
+    }
+
+    private fun assertFeed(
+        page: PageSnapshot<Work>,
+        items: List<Work> = emptyList(),
+        cursor: String? = null,
+        error: Boolean = false,
+        loaded: Boolean = true,
+    ) {
+        assertEquals(items, page.items)
+        assertEquals(cursor, page.cursor)
+        assertEquals(loaded, page.hasPage || page.failure != null)
+        assertEquals(error, page.failure != null)
+        assertFalse(page.busy)
+        assertNull(page.header)
+        assertTrue(page.ranks.isEmpty())
+    }
 
     private fun List<Row>.works() = map {
         seed.copy(id = it.id, adult = it.adult, ai = it.ai, muted = it.muted,
@@ -50,22 +77,22 @@ class FeedControllerTest {
         assertEquals("next", first.state.value.cursor)
     }
 
-    @Test fun articleCursorRepetitionDoesNotDuplicateTheList() = scenario { library, delegate ->
+    @Test fun articleCursorRepetitionDoesNotDuplicateTheList() = scenario { _, delegate ->
         val requested = mutableListOf<String?>()
-        val first = seed.copy(kind = Kind.ARTICLE)
+        val first = ArticlePreview(1, seed.title, seed.cover, null, null, null)
         val source = object : Catalog by delegate {
-            override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+            override suspend fun articles(cursor: String?): PageBatch<ArticlePreview> {
                 requested += cursor
                 val items = if (cursor == null) listOf(first) else listOf(first, first.copy(id = 2))
-                return Page(items, "again")
+                return PageBatch(items, "again")
             }
         }
-        val feed = FeedController(Query(Feed.ARTICLES), source, library, FeedFilter())
+        val feed = source.articleChannel()
         feed.load()
         repeat(3) { feed.load(more = true) }
         assertEquals(listOf(null, "again"), requested)
-        assertEquals(listOf(1L, 2L), feed.state.value.items.map { it.id })
-        assertNull(feed.state.value.cursor)
+        assertEquals(listOf(1L, 2L), feed.pages.state.value.items.map { it.id })
+        assertNull(feed.pages.state.value.cursor)
     }
 
     @Test fun mixedFollowOffsetsKeepEqualInstantsStableAcrossSources() = scenario { _, delegate ->
@@ -81,7 +108,7 @@ class FeedControllerTest {
                 else -> error("多余的关注请求")
             }
         }
-        val timeline = catalog.following(0, FeedFilter())
+        val timeline = FollowRows<Work> { it }.timeline(null, FeedFilter(), catalog)
         timeline.load()
         assertEquals(listOf(4L, 1L, 3L, 2L, 5L), timeline.state.value.items.map { it.id })
     }
@@ -106,7 +133,7 @@ class FeedControllerTest {
                 }
             }
         }
-        val timeline = catalog.following(8, FeedFilter())
+        val timeline = FollowRows<Work> { it }.timeline(8L, FeedFilter(), catalog)
         timeline.load()
         assertEquals(setOf(FollowSource.NOVEL), timeline.state.value.failed)
         assertFalse(timeline.state.value.hasError(FollowType.ILLUST))
@@ -132,13 +159,13 @@ class FeedControllerTest {
         }
         val controller = FeedController(Query(Feed.ILLUST_RANK), source, library, FeedFilter())
         controller.load()
-        assertEquals(3, controller.state.value.ranks[seed.copy(id = 41).key])
+        assertEquals(3, controller.state.value.rankedKeys()[seed.copy(id = 41).key])
         repeat(2) { controller.load(more = true) }
         val page = controller.state.value
         assertEquals(listOf(null, "a"), calls)
         assertEquals(FeedSamples.missingIds, page.items.map { it.id })
-        assertEquals(FeedSamples.missingRanks, page.items.map { page.ranks.getValue(it.key) })
-        assertEquals(9, page.rankCount)
+        assertEquals(FeedSamples.missingRanks, page.rankedKeys().values.toList())
+        assertEquals(9, page.rawCount)
         assertNull(page.cursor)
     }
 
@@ -162,8 +189,8 @@ class FeedControllerTest {
         val page = feed.state.value
         assertEquals(FeedSamples.cursors, requested)
         assertEquals(FeedSamples.expected, page.items.map { it.id })
-        assertEquals(FeedSamples.ranks, page.items.map { page.ranks[it.key] })
-        assertEquals(9, page.rankCount)
+        assertEquals(FeedSamples.ranks, page.rankedKeys().values.toList())
+        assertEquals(9, page.rawCount)
         assertNull(page.cursor)
     }
 
@@ -235,7 +262,7 @@ class FeedControllerTest {
         same.load()
         assertEquals(listOf(4L, 6L), same.state.value.items.map { it.id })
         assertNull(same.state.value.cursor)
-        assertTrue(same.state.value.error)
+        assertTrue(same.state.value.failure != null)
         val changed = listOf(
             FeedController(home, catalog, library, strict.copy(hideR18 = false)),
             FeedController(home, catalog, library, strict.copy(hideAi = false)),
@@ -250,7 +277,7 @@ class FeedControllerTest {
             feed.load()
             observer.cancelAndJoin()
             assertTrue(seen.isEmpty())
-            assertEquals(FeedState(loaded = true, error = true), feed.state.value)
+            assertFeed(feed.state.value, error = true)
         }
     }
 
@@ -274,10 +301,10 @@ class FeedControllerTest {
         followed.select(true)
         watched.select(false)
         watched.select(true)
-        assertTrue(watched.state.value.error)
+        assertTrue(watched.state.value.failure != null)
         followed.select(true)
         watched.select(true)
-        assertFalse(watched.state.value.error)
+        assertFalse(watched.state.value.failure != null)
         assertEquals("next", followed.state.value.cursor)
         assertEquals(listOf(follow.feed, watch.feed, watch.feed), calls)
     }
@@ -298,10 +325,10 @@ class FeedControllerTest {
         online = false
         val same = feed(NovelLanguageFilter.JAPANESE)
         same.load()
-        assertEquals(FeedState(listOf(book), "next", error = true, loaded = true), same.state.value)
+        assertFeed(same.state.value, listOf(book), "next", error = true)
         val relaxed = feed(NovelLanguageFilter.ALL)
         relaxed.load()
-        assertEquals(FeedState(error = true, loaded = true), relaxed.state.value)
+        assertFeed(relaxed.state.value, error = true)
     }
 
     @Test fun obsoleteControllerCannotReplaceTheNewRulesSnapshot() = scenario { library, delegate ->
@@ -325,7 +352,7 @@ class FeedControllerTest {
         FeedController(home, catalog, library, strict).load()
         delayed.complete(Unit)
         late.join()
-        assertEquals(FeedState(), old.state.value)
+        assertFeed(old.state.value, loaded = false)
         assertEquals(Page(listOf(seed), "new"), library.restore(home, strict))
         assertNull(library.restore(home, FeedFilter()))
     }
@@ -356,7 +383,7 @@ class FeedControllerTest {
         assertNull(library.restore(home, FeedFilter()))
         old.load()
         assertEquals(2, requests)
-        assertEquals(FeedState(), old.state.value)
+        assertFeed(old.state.value, loaded = false)
     }
 
     private fun scenario(block: suspend CoroutineScope.(Library, Catalog) -> Unit) = runBlocking {
@@ -392,7 +419,7 @@ class FeedControllerTest {
         first.load(more = true)
         assertEquals(listOf(day to null, week to null, day to "day_manga"), calls)
         assertEquals("week", other.state.value.cursor)
-        assertEquals(listOf(1, 3), first.state.value.ranks.values.toList())
+        assertEquals(listOf(1, 3), first.state.value.rankedKeys().values.toList())
     }
 
     @Test fun rankingKeepsSourcePositionsThroughFilteringPagingAndRefresh() = scenario { library, delegate ->
@@ -406,12 +433,12 @@ class FeedControllerTest {
         val feed = FeedController(Query(Feed.ILLUST_RANK), catalog, library, ContentFilterConfig(true, true),
             blockedUsers = setOf(11L))
         feed.load()
-        assertEquals(mapOf(seed.key to 2), feed.state.value.ranks)
+        assertEquals(mapOf(seed.key to 2), feed.state.value.rankedKeys())
         feed.load(more = true)
         val loaded = feed.state.value
-        assertEquals(listOf(2, 5), loaded.items.map { loaded.ranks[it.key] })
+        assertEquals(listOf(2, 5), loaded.rankedKeys().values.toList())
         feed.load()
-        assertEquals(mapOf(seed.key to 2), feed.state.value.ranks)
+        assertEquals(mapOf(seed.key to 2), feed.state.value.rankedKeys())
     }
 
     @Test fun filtersFillEmptyPagesDeduplicateAndStopCyclesAcrossCalls() = scenario { library, delegate ->
@@ -462,7 +489,7 @@ class FeedControllerTest {
         feed.load()
         stale.complete(Unit)
         first.join()
-        assertEquals(FeedState(listOf(seed), loaded = true), feed.state.value)
+        assertFeed(feed.state.value, listOf(seed))
         assertEquals(listOf(seed), library.restore(home)?.items)
     }
 
@@ -527,7 +554,7 @@ class FeedControllerTest {
         started.await()
         assertTrue(feed.state.value.busy)
         load.cancelAndJoin()
-        assertEquals(FeedState(), feed.state.value)
+        assertFeed(feed.state.value, loaded = false)
     }
 
     @Test fun offlineSnapshotRetainsGeometryAndBadCacheDoesNotBlockNetwork() = scenario { library, delegate ->
@@ -541,7 +568,7 @@ class FeedControllerTest {
         }
         val offline = FeedController(home, catalog, library, ContentFilterConfig(hideR18 = true))
         offline.load()
-        assertEquals(FeedState(listOf(seed), "saved", error = true, loaded = true), offline.state.value)
+        assertFeed(offline.state.value, listOf(seed), "saved", error = true)
         connected = true
         val broken = object : Library by library {
             override suspend fun restore(query: Query, rules: FeedFilter): Page<Work> = throw IOException()
@@ -549,6 +576,6 @@ class FeedControllerTest {
         }
         val online = FeedController(home, catalog, broken, ContentFilterConfig())
         online.load()
-        assertEquals(FeedState(listOf(seed.copy(id = 22)), loaded = true), online.state.value)
+        assertFeed(online.state.value, listOf(seed.copy(id = 22)))
     }
 }

@@ -45,7 +45,7 @@ import kotlinx.coroutines.delay
 
 private fun viewerPages(selected: Work, listing: BrowseState?, prefs: Preferences): List<ViewerPage> {
     val loaded = listing?.takeIf { it.selection?.key == selected.key }
-        ?.let { it.results(it.query).controller?.state?.value?.items }
+        ?.loaded()
         .orEmpty()
     val works = loaded.browseWindow(selected.key, loaded.size) { work ->
         work.key.takeIf { work.isImage && work.id > 0 && work.allowedBy(prefs) }

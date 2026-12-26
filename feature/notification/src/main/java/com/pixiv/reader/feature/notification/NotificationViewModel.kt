@@ -1,10 +1,9 @@
 package com.pixiv.reader.feature.notification
 
-import com.pixiv.reader.core.ui.state.pageBatch
+import com.pixiv.reader.shared.inbox
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pixiv.reader.core.network.feed.notificationPage
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -17,12 +16,10 @@ class NotificationViewModel @Inject constructor(
 
     private val generation = pixivRepository.pixivApi.session.snapshot().generation
     val scope get() = viewModelScope
-    val inbox = InboxController(
+    val inbox = pixivRepository.catalog.inbox(
         savedStateHandle["groupId"], savedStateHandle["title"],
-        signedIn = {
+        current = {
             pixivRepository.pixivApi.session.run { loggedInUid > 0 && snapshot().generation == generation }
         },
-    ) { group, cursor ->
-        pixivRepository.request { notificationPage(true, group, cursor) }.pageBatch()
-    }
+    )
 }

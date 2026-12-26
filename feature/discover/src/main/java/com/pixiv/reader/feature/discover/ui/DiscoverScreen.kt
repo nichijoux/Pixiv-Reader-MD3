@@ -41,7 +41,7 @@ fun DiscoverRoute(
     val submittedSearch by session.submittedSearch.collectAsStateWithLifecycle()
     val detail = rememberWorkDetailState(type, submittedSearch)
     val hotTags by viewModel.hotTags.collectAsStateWithLifecycle()
-    val options by viewModel.options.collectAsStateWithLifecycle()
+    val options by session.options.collectAsStateWithLifecycle()
 
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
@@ -75,7 +75,7 @@ fun DiscoverRoute(
         DiscoverPage(
             session, options, PixivUrlParser::parse, { openLinkOrSearch(it) },
             pages, fieldModifier = modifier,
-            hotTags = hotTags.map { it.tag to (it.translated_name ?: it.tag.orEmpty()) },
+            hotTags = hotTags.map { it to it },
             records = viewModel.records, work = UserEntry::work, contentFilter = LocalContentFilter.current,
             selectedId = detail.selected?.id, closeDetail = detail::close,
             selectionBar = { page, selection, visible, items ->

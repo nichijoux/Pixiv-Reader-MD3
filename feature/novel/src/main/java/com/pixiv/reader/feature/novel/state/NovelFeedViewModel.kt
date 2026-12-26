@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.novel.state
 
+import com.pixiv.reader.core.network.session.PixivRepository
 import kotlinx.coroutines.flow.map
 import com.pixiv.reader.feature.watchlist.WatchlistSession
 import com.pixiv.reader.feature.watchlist.WatchlistSegment
@@ -34,6 +35,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class NovelFeedViewModel @Inject constructor(
     private val feeds: FeedRepository,
+    client: PixivRepository,
     private val userPreferences: UserPreferences,
     private val series: SeriesRepository,
     private val favoriteActions: FavoriteActions,
@@ -41,10 +43,7 @@ class NovelFeedViewModel @Inject constructor(
     actions: LocalActions,
 ) : MessageViewModel() {
 
-    val channels = ChannelFeeds<NovelChannel, Novel>(
-        viewModelScope, listOf(NovelChannel.RECOMMEND, NovelChannel.FOLLOW), initial = null,
-        rules = { channel, rules -> channel.filter(rules) }, failed = { _, _ -> refreshFailed() },
-    ) { channel, rules ->
+    val channels = ChannelFeeds.novels<Novel>(viewModelScope, failed = { _, _ -> refreshFailed() }) { channel, rules ->
         val cached = channel == NovelChannel.RECOMMEND
         FeedChannel(
             PageController(accepts = { rules.accepts(it) }, keyOf = Novel::id),
@@ -56,7 +55,7 @@ class NovelFeedViewModel @Inject constructor(
         )
     }
     val watches = WatchlistSession(
-        viewModelScope, WatchlistSegment.NOVEL, fetch = feeds::watchlist,
+        viewModelScope, WatchlistSegment.NOVEL, fetch = client.catalog::watchlist,
         overrides = { favoriteActions.watchlist(it).states }, resetUndo = favoriteActions::resetWatchUndo,
         enrich = { ids, target, novel, refresh -> series.fillSeries(ids, target, novel, forceRefresh = refresh) },
         failed = { refreshFailed() },

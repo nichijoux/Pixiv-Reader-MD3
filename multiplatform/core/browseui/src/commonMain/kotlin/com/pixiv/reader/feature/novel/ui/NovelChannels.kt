@@ -1,5 +1,9 @@
 package com.pixiv.reader.feature.novel.ui
 
+import com.pixiv.reader.core.common.model.ChannelFeeds
+import com.pixiv.reader.core.common.model.PageSnapshot
+import com.pixiv.reader.core.ui.component.list.channelPage
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -24,7 +28,6 @@ import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.model.visibleWatches
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
-import com.pixiv.reader.core.ui.component.list.FeedPage
 
 @Composable
 fun <N> NovelChannels(
@@ -32,9 +35,9 @@ fun <N> NovelChannels(
     onClose: () -> Unit,
     onOpenDocument: () -> Unit,
     pages: PageActions,
-    onSelect: (NovelChannel) -> Unit,
-    onRefresh: (NovelChannel) -> Unit,
-    novels: @Composable (NovelChannel, Boolean) -> FeedPage<N>,
+    channels: ChannelFeeds<NovelChannel, N>,
+    onSelect: (NovelChannel) -> Unit = {},
+    observe: @Composable (StateFlow<PageSnapshot<N>>) -> PageSnapshot<N> = { it.collectAsState().value },
     id: (N) -> Long,
     watches: WatchlistSession,
     maskedTitle: String = localizedString(Res.string.watchlist_masked_series),
@@ -59,7 +62,10 @@ fun <N> NovelChannels(
         topBar = { NovelTopBar(onOpenDocument, onOpenRanking, Modifier.heroReturnChrome()) },
         listContent = { pane ->
             Column(Modifier.fillMaxSize()) {
-                NovelChannelPages(initial, readDefault, onSelect, recent) { tab, current ->
+                NovelChannelPages(initial, readDefault, { tab ->
+                    channels.select(tab.takeUnless { it == NovelChannel.WATCHLIST })
+                    onSelect(tab)
+                }, recent) { tab, current ->
                     if (tab == NovelChannel.WATCHLIST) {
                         val type = WatchlistSegment.NOVEL
                         val page by key(watches) { watches.state(type).collectAsState() }
@@ -79,7 +85,8 @@ fun <N> NovelChannels(
                         )
                     } else {
                         NovelChannelFeed(
-                            feed = novels(tab, current), onRefresh = { onRefresh(tab) },
+                            feed = channels.channelPage(tab, current, watchError, observe),
+                            onRefresh = { channels.load(tab, refresh = true) },
                             onRanking = onOpenRanking.takeIf { tab == NovelChannel.RECOMMEND },
                             key = id, scrollToTopKey = reselect, listState = list(tab), filterKey = filterKey to tab,
                             visible = filter?.let { accepts -> { item -> accepts(tab, item) } },

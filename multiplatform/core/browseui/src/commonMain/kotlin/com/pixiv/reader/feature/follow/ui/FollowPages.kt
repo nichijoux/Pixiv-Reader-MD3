@@ -1,6 +1,7 @@
 package com.pixiv.reader.feature.follow.ui
 
-import com.pixiv.reader.feature.follow.data.FollowRows
+import com.pixiv.reader.feature.follow.data.Following
+import com.pixiv.reader.core.common.config.FollowSortMode
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -9,8 +10,6 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.PaneSelection
-import com.pixiv.reader.feature.follow.data.FollowAuthors
-import com.pixiv.reader.feature.follow.data.FollowSession
 import com.pixiv.reader.feature.follow.data.query
 import com.pixiv.reader.shared.Creator
 import com.pixiv.reader.shared.Query
@@ -40,13 +39,12 @@ import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
 
 @Composable
-fun <U, T : Any> FollowScreen(
+fun <T : Any> FollowScreen(
     pane: PaneSelection<*>,
-    session: FollowSession<*, *, T>,
-    authors: FollowAuthors<U>,
-    creators: @Composable (List<U>) -> List<Creator>,
+    following: Following<T>,
+    sort: FollowSortMode,
+    compareNames: (String, String) -> Int,
     filterKey: Any?,
-    rows: FollowRows<T>,
     visible: ((T) -> Boolean)? = null,
     reselect: Int = 0,
     initial: Query? = null,
@@ -55,6 +53,9 @@ fun <U, T : Any> FollowScreen(
     item: @Composable (T, List<T>, Boolean) -> Unit,
     detail: @Composable () -> Unit,
 ) {
+    val session = following.session
+    val authors = following.authors
+    val rows = following.rows
     val author by session.selectedUserId.collectAsState()
     val people by authors.state.collectAsState()
     val restricted by authors.restricted.collectAsState()
@@ -64,7 +65,9 @@ fun <U, T : Any> FollowScreen(
         selected = pane.selected, onClose = pane::close, onBack = pane::back, minListWidth = 240.dp,
         leading = {
             FollowUserColumn(
-                users = creators(people.items), id = Creator::id, name = Creator::name, avatar = Creator::avatar,
+                users = remember(following, people.items, sort, compareNames) {
+                    following.creators(people.items, sort, compareNames)
+                }, id = Creator::id, name = Creator::name, avatar = Creator::avatar,
                 selectedUserId = author, followRestrict = if (restricted) "private" else "public",
                 isLoadingUsers = people.busy, windowClass = currentWindowSizeClass(),
                 onSelectUser = { pane.close(); session.select(it) },

@@ -1,5 +1,10 @@
 package com.pixiv.reader.feature.discover.state
 
+import com.pixiv.reader.shared.BrowseCatalog
+import com.pixiv.reader.shared.SearchOptions
+import com.pixiv.reader.shared.window
+import com.pixiv.reader.core.common.model.optional
+import com.pixiv.reader.core.common.model.MAX_FILTERED_PAGE_FILLS
 import com.pixiv.reader.core.common.model.PageController
 import com.pixiv.reader.core.ui.component.input.PageSelection
 import kotlinx.coroutines.Job
@@ -13,6 +18,29 @@ class SearchPage<T>(
     val load: suspend () -> Unit,
 )
 
+suspend fun <T> PageController<T>.loadMoreWhenSearchIsEmpty() {
+    repeat(MAX_FILTERED_PAGE_FILLS) {
+        currentCoroutineContext().ensureActive()
+        if (items.value.isNotEmpty() || !hasMore.value || error.value != null) return
+        more()
+    }
+}
+
+fun <T> BrowseCatalog<T>.searchPage(
+    plan: SearchPlan,
+    keyOf: (T) -> Any,
+    accepts: ((T) -> Boolean)? = null,
+): SearchPage<T> {
+    val query = plan.resultsQuery()
+    val page = PageController(accepts = accepts, keyOf = keyOf)
+    suspend fun load(cursor: String?) = fetch(query, cursor).window()
+    return SearchPage(page) {
+        page.first({ load(null) }, ::load)
+        // 有本地过滤时 PageWindow 已按可见项补拉。仅服务端过滤时沿用最后成功的游标。
+        if (accepts == null && plan.mode == SearchMode.PAGED) page.loadMoreWhenSearchIsEmpty()
+    }
+}
+
 class SearchSession<T>(
     private val launch: (suspend () -> Unit) -> Job,
     val premium: Boolean,
@@ -25,6 +53,7 @@ class SearchSession<T>(
     initialType: SearchType = SearchType.ILLUST,
     initialFilters: SearchFilters? = null,
     initialInput: SearchInput = SearchInput(),
+    loadOptions: (suspend () -> SearchOptions)? = null,
 ) {
     private class Tab<T> {
         val status = MutableStateFlow(TabSearchStatus())
@@ -61,6 +90,13 @@ class SearchSession<T>(
     val selection = choosing.asStateFlow()
     private val submitted = MutableStateFlow(plan(initialType)?.savedSnapshot)
     val submittedSearch = submitted.asStateFlow()
+
+    private val choices = MutableStateFlow(SearchOptions())
+    val options = choices.asStateFlow()
+
+    init {
+        if (loadOptions != null) launch { optional { loadOptions() }?.let { choices.value = it } }
+    }
 
     fun results(type: SearchType) = tabs.getValue(type).results
     fun items(type: SearchType) = tabs.getValue(type).page.value?.controller?.items?.value.orEmpty()

@@ -1,9 +1,8 @@
 package com.pixiv.reader.feature.home
 
-import com.pixiv.reader.core.common.model.ChannelFeeds
+import com.pixiv.reader.core.common.model.HomeSession
 import com.pixiv.reader.core.common.model.FeedChannel
 import com.pixiv.reader.core.common.model.PageController
-import com.pixiv.reader.core.common.model.selectState
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.TrendingTag
@@ -13,7 +12,6 @@ import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.loadFailureMessage
 import com.pixiv.reader.core.common.model.PageBatch
-import com.pixiv.reader.core.common.model.TrendingTags
 import com.pixiv.reader.core.ui.state.pageBatch
 import com.pixiv.reader.core.data.FeedRepository
 import com.pixiv.reader.core.data.HomeFeed
@@ -39,10 +37,8 @@ class HomeViewModel internal constructor(
     @Inject constructor(feeds: FeedRepository, preferences: UserPreferences, favoriteActions: FavoriteActions) :
         this(feeds, preferences.feedFilter, favoriteActions::toggleIllustFavoriteSilent)
 
-    private val trends = TrendingTags<TrendingTag>()
-    val trendingTags = trends.tags
-    val channels = ChannelFeeds<HomeTab, Illust>(
-        viewModelScope, HomeTab.entries, HomeTab.RECOMMEND,
+    val home = HomeSession<Illust, TrendingTag>(
+        viewModelScope, feeds::trendingTags, feeds::restoreTags,
         failed = { hasContent, failure ->
             sendMessage(if (hasContent) UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR)
             else loadFailureMessage(failure, CoreR.string.core_illust_load_failed_reason, CoreR.string.core_illust_load_failed))
@@ -55,31 +51,11 @@ class HomeViewModel internal constructor(
             fetch = { feeds.home(tab, it).pageBatch() },
         )
     }
-    val tab = channels.selected.selectState { requireNotNull(it) }
-    val refreshingTabs = channels.refreshing
-    val recommendPaged get() = channels.feeds.value.getValue(HomeTab.RECOMMEND).pages
-    val followingPaged get() = channels.feeds.value.getValue(HomeTab.FOLLOW).pages
 
     init {
-        viewModelScope.launch { filters.collect(channels::bind) }
-        loadTrendingTags()
+        viewModelScope.launch { filters.collect(home.channels::bind) }
+        home.loadTags()
     }
-
-    fun selectTab(tab: HomeTab) {
-        channels.select(tab)
-        loadTrendingTags()
-    }
-
-    fun loadMore(targetTab: HomeTab = tab.value) = channels.more(targetTab)
-    fun retry(targetTab: HomeTab = tab.value) = channels.load(targetTab, force = true)
-
-    fun pullRefresh(targetTab: HomeTab = tab.value) {
-        channels.load(targetTab, refresh = true)
-        if (targetTab == HomeTab.RECOMMEND) loadTrendingTags(refresh = true)
-    }
-
-    private fun loadTrendingTags(refresh: Boolean = false) =
-        trends.load(viewModelScope, refresh, feeds::restoreTags, feeds::trendingTags)
 
     fun toggleIllustFavorite(illustId: Long, nowFavorite: Boolean) =
         toggleFavorite(viewModelScope, illustId, nowFavorite)

@@ -1,9 +1,7 @@
 package com.pixiv.reader.shared.browse
 
 import androidx.compose.runtime.remember
-import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.feature.notification.NotificationFeed
-import com.pixiv.reader.feature.notification.InboxController
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -19,13 +17,10 @@ internal fun NotificationScreen(state: BrowseState) {
     val results = state.results(query)
     val source = Triple(app.catalog, session.generation, session.connectionVersion)
     val inbox = remember(results, source) {
-        results.inbox?.takeIf { it.first == source }?.second ?: InboxController(
+        results.inbox?.takeIf { it.first == source }?.second ?: app.catalog.inbox(
             query.id.takeUnless { it == 0L }, query.text,
-            signedIn = { app.accounts.state.value.let { it.active != null && it.generation == source.second } },
-        ) { _, cursor ->
-            val page = source.first.fetch(query, cursor)
-            PageBatch(page.items.mapNotNull(Work::notice), page.cursor)
-        }.also { results.inbox = source to it }
+            current = { app.accounts.state.value.let { it.active != null && it.generation == source.second } },
+        ).also { results.inbox = source to it }
     }
 
     NotificationFeed(

@@ -1,6 +1,5 @@
 package com.pixiv.reader.shared.browse
 
-import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.interaction.WorkBatch
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
@@ -14,10 +13,6 @@ import com.pixiv.reader.feature.bookmark.BookmarkRestrict
 import com.pixiv.reader.feature.bookmark.BookmarkType
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.LocalApp
-
-private fun BookmarkQuery.feed(base: Query) = base.copy(
-    feed = if (novel) Feed.BOOKMARK_NOVELS else Feed.BOOKMARKS, text = tag.orEmpty(), privateOnly = privateOnly,
-)
 
 @Composable
 internal fun BookmarkPager(state: BrowseState) {
@@ -36,8 +31,7 @@ internal fun BookmarkPager(state: BrowseState) {
             ),
             work = { it }, version = app::interactionVersion,
             fetch = { query, cursor ->
-                val page = app.catalog.fetch(query.feed(q), cursor)
-                PageBatch(page.items, page.cursor)
+                app.catalog.fetch(query.feed(q), cursor).window()
             },
             save = { item, enabled, draft -> app.relations.save(item, enabled, draft).getOrThrow() },
             accepts = { rules.accepts(q, it) },

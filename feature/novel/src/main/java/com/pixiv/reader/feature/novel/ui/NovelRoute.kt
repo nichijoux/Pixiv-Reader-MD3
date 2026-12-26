@@ -2,7 +2,6 @@ package com.pixiv.reader.feature.novel.ui
 
 import androidx.compose.runtime.remember
 import com.pixiv.reader.shared.cardWork
-import com.pixiv.reader.core.ui.component.list.channelPage
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.api.model.Novel
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -67,9 +66,8 @@ fun NovelRoute(
             ))
         },
         pages = pages, reselect = reselectKey,
-        readDefault = viewModel::loadDefaultTab, onSelect = { channel -> viewModel.channels.select(channel.takeUnless { it == NovelChannel.WATCHLIST }) },
-        onRefresh = { viewModel.channels.load(it, refresh = true) },
-        novels = { tab, current -> viewModel.channels.channelPage(tab, current) { it.collectAsStateWithLifecycle().value } },
+        readDefault = viewModel::loadDefaultTab, channels = viewModel.channels,
+        observe = { it.collectAsStateWithLifecycle().value },
         id = Novel::id, filterKey = filter to language,
         filter = if (filter.isActive || language != NovelLanguageFilter.ALL) ({ tab, book ->
             filter.accepts(book) && (tab != NovelChannel.RECOMMEND || book.matchesLanguageFilter(language))

@@ -22,12 +22,12 @@ fun UserRankingRoute(
         title = stringResource(R.string.ranking_user_title),
         emptyText = stringResource(R.string.ranking_user_empty),
         state = page.state,
-        id = { it.user?.id },
+        id = { it.work.id },
         onBack = onBack,
         onRetry = page.retry,
         onLoadMore = page.more,
     ) { preview ->
-        val profile = preview.toCreatorProfile()
+        val profile = preview.work.toCreatorProfile()
         CreatorProfileCard(
             profile = profile,
             onToggleFollow = { nowFollowed ->

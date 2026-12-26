@@ -1,7 +1,8 @@
 package com.pixiv.reader.core.ranking.state
 
+import com.pixiv.reader.core.common.model.PageBatch
+import com.pixiv.reader.shared.Page
 import androidx.lifecycle.viewModelScope
-import com.pixiv.api.Pageable
 import com.pixiv.reader.core.common.model.RankingBoard
 import com.pixiv.reader.core.common.model.RankingQuery
 import com.pixiv.reader.shared.resources.Res
@@ -25,20 +26,15 @@ class RankingPagedViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private lateinit var viewModel: TestViewModel
 
-    private data class Page(
-        override val items: List<String>,
-        override val nextPageUrl: String? = null,
-    ) : Pageable<String>
-
     private class TestViewModel : RankingPagedViewModel<String>(
         listOf(RankingModeInfo(Res.string.artwork_ranking_day, "day")), RankingBoard.ILLUST, keySelector = { it },
     ) {
         var calls = 0
-        override suspend fun fetch(query: RankingQuery, cursor: String?): com.pixiv.reader.shared.Page<String> {
-            if (cursor != null) return com.pixiv.reader.shared.Page(listOf(cursor))
+        override suspend fun fetch(query: RankingQuery, cursor: String?): Page<String> {
+            if (cursor != null) return Page(listOf(cursor))
             calls++
             val key = "${query.mode}:${query.date ?: "latest"}"
-            return com.pixiv.reader.shared.Page(listOf(key), "next:$key")
+            return Page(listOf(key), "next:$key")
         }
     }
 
@@ -77,18 +73,18 @@ class RankingPagedViewModelTest {
     @Test
     fun `ranks keep gaps from duplicate rows on both pages and reset on refresh`() = runTest(dispatcher) {
         val page = viewModel.stateFor("day")
-        page.loadInitial(
-            fetch = { Page(listOf("A", "A", "B"), "next") },
-            fetchNext = { Page(listOf("B", "C")) },
+        page.first(
+            fetch = { PageBatch(listOf("A", "A", "B"), "next") },
+            fetchNext = { PageBatch(listOf("B", "C"), null) },
         )
         viewModel.loadMore("day")
         runCurrent()
         assertEquals(listOf("A", "B", "C"), page.items.value)
-        assertEquals(listOf(1, 3, 5), page.ranks.value)
+        assertEquals(listOf(1, 3, 5), page.state.value.ranks)
         viewModel.retry("day")
         runCurrent()
         assertEquals(listOf("day:latest"), page.items.value)
-        assertEquals(listOf(1), page.ranks.value)
+        assertEquals(listOf(1), page.state.value.ranks)
     }
 
     @Test

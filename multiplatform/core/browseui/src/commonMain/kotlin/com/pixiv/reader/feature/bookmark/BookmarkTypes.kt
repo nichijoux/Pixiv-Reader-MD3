@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.bookmark
 
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.Query
 import com.pixiv.reader.core.interaction.BatchOperation
 import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.ui.UiStringId
@@ -22,6 +24,11 @@ data class BookmarkQuery(
 ) {
     val novel get() = type == BookmarkType.NOVEL
     val privateOnly get() = restrict == BookmarkRestrict.PRIVATE
+
+    fun feed(base: Query) = base.copy(
+        feed = if (novel) Feed.BOOKMARK_NOVELS else Feed.BOOKMARKS,
+        text = tag.orEmpty(), privateOnly = privateOnly,
+    )
 
     fun change(type: BookmarkType = this.type, restrict: BookmarkRestrict = this.restrict) =
         if (type == this.type && restrict == this.restrict) this else BookmarkQuery(type, restrict)

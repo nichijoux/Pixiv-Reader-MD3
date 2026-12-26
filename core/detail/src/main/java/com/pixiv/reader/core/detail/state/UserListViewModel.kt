@@ -1,8 +1,8 @@
 package com.pixiv.reader.core.detail.state
 
+import com.pixiv.reader.shared.userPage
 import com.pixiv.reader.core.network.feed.UserEntry
 import com.pixiv.reader.core.common.model.UserPages
-import com.pixiv.reader.core.network.feed.userEntries
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -19,6 +19,6 @@ class UserListViewModel @Inject constructor(
     val pages = UserPages(
         viewModelScope, savedStateHandle.get<Long>("userId") ?: savedStateHandle.get<Long>("illustId") ?: 0L,
         pixivRepository.pixivApi.session.loggedInUid, UserEntry::work,
-        fetch = { request, cursor -> pixivRepository.request { userEntries(request, cursor, ::UserEntry) } },
+        fetch = pixivRepository.catalog::userPage,
     )
 }

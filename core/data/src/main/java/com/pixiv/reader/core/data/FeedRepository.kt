@@ -1,8 +1,8 @@
 package com.pixiv.reader.core.data
 
-import com.pixiv.reader.core.network.feed.UserEntry
-import com.pixiv.reader.core.network.feed.followingEntries
-import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.query
+import com.pixiv.reader.core.network.feed.artworkList
+import com.pixiv.reader.core.network.feed.bookList
 import com.google.gson.reflect.TypeToken
 import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
@@ -15,11 +15,7 @@ import com.pixiv.reader.core.common.config.MangaContentType
 import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.config.matchesNovel
 import com.pixiv.reader.core.network.feed.FeedSnapshotStore
-import com.pixiv.reader.core.network.feed.artworkPage
-import com.pixiv.reader.core.network.feed.homePage
 import com.pixiv.reader.core.network.feed.homeTags
-import com.pixiv.reader.core.network.feed.novelPage
-import com.pixiv.reader.core.network.feed.watches
 import com.pixiv.reader.core.network.session.PixivRepository
 import javax.inject.Inject
 
@@ -65,7 +61,7 @@ class FeedRepository internal constructor(
         snapshots.save(feed.key, visible, illustType, nextUrl, rules)
     }
 
-    override suspend fun home(feed: HomeFeed, cursor: String?) = request { homePage(feed, cursor) }
+    override suspend fun home(feed: HomeFeed, cursor: String?) = request { artworkList(feed.query, cursor) }
 
     override suspend fun restoreTags() = snapshots.restore<TrendingTag>(FeedSnapshotStore.KEY_HOME_TAGS, tagType)
         ?.first?.homeTags()
@@ -84,11 +80,6 @@ class FeedRepository internal constructor(
     }
 
     suspend fun novels(channel: NovelChannel, cursor: String? = null, includePrivate: Boolean = false) =
-        request { novelPage(channel, cursor, includePrivate) }
-    suspend fun artwork(type: MangaContentType, cursor: String? = null) = request { artworkPage(type, cursor) }
-
-    suspend fun following(query: Query, owner: Long, cursor: String?) =
-        request { followingEntries(query, owner, cursor, ::UserEntry) }
-
-    suspend fun watchlist(novels: Boolean, cursor: String?) = request { watches(novels, cursor, showMasked = true) }
+        request { bookList(channel.query(includePrivate), cursor) }
+    suspend fun artwork(type: MangaContentType, cursor: String? = null) = request { artworkList(type.query(), cursor) }
 }

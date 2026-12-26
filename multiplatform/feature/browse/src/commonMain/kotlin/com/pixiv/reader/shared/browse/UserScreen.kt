@@ -1,7 +1,6 @@
 package com.pixiv.reader.shared.browse
 
 import com.pixiv.reader.core.detail.state.DetailSnapshot
-import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.common.model.UserPages
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.ui.component.layout.PaneSelection
@@ -68,10 +67,7 @@ internal fun rememberUserPages(id: Long, initialPrivate: Boolean = false): UserP
         val pages = remember {
             UserPages<Work>(
                 scope, id, session.active?.uid ?: 0L, { it },
-                fetch = { request, cursor ->
-                    val result = app.catalog.fetch(request.query(), cursor)
-                    PageBatch(result.items, result.cursor)
-                },
+                fetch = app.catalog::userPage,
                 enrich = { ids, target -> app.catalog.fillSeries(target, ids, true) },
                 initialFilter = filter, filterAll = true, initialPrivate = initialPrivate,
             )

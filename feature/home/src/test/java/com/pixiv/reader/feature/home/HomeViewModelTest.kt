@@ -72,6 +72,9 @@ class HomeViewModelTest {
         override suspend fun trendingTags() = tags()
     }
     private lateinit var vm: HomeViewModel
+    private val home get() = vm.home
+    private val recommended get() = home.channels.feeds.value.getValue(HomeTab.RECOMMEND).pages
+    private val following get() = home.channels.feeds.value.getValue(HomeTab.FOLLOW).pages
 
     private fun start(filters: Flow<FeedFilter> = flowOf(FeedFilter())) {
         Dispatchers.setMain(dispatcher)
@@ -99,12 +102,12 @@ class HomeViewModelTest {
         assertTrue(requests.isEmpty())
         filters.emit(strict)
         runCurrent()
-        assertEquals(listOf(Illust(2)), vm.recommendPaged.items.value)
+        assertEquals(listOf(Illust(2)), recommended.items.value)
         delayed.complete(Unit)
         runCurrent()
         assertEquals(listOf("a"), cursors)
         assertEquals(listOf(Illust(3)) to null, saved[HomeTab.RECOMMEND to strict])
-        assertEquals(listOf(Illust(3)), vm.recommendPaged.items.value)
+        assertEquals(listOf(Illust(3)), recommended.items.value)
         filters.emit(strict.copy(language = NovelLanguageFilter.JAPANESE))
         runCurrent()
         assertEquals(listOf(HomeTab.RECOMMEND), requests)
@@ -123,16 +126,16 @@ class HomeViewModelTest {
         val strict = FeedFilter(ContentFilterConfig(hideR18 = true))
         filters.value = strict
         runCurrent()
-        assertEquals(listOf(Illust(2)), vm.recommendPaged.items.value)
+        assertEquals(listOf(Illust(2)), recommended.items.value)
         late.complete(Unit)
         runCurrent()
         assertEquals(mapOf((HomeTab.RECOMMEND to strict) to (listOf(Illust(2)) to "new")), saved)
         firstPage = { error("offline") }
         filters.value = FeedFilter()
         runCurrent()
-        assertTrue(vm.recommendPaged.items.value.isEmpty())
-        assertFalse(vm.recommendPaged.hasMore.value)
-        assertEquals("offline", vm.recommendPaged.error.value)
+        assertTrue(recommended.items.value.isEmpty())
+        assertFalse(recommended.hasMore.value)
+        assertEquals("offline", recommended.error.value)
     }
 
     @Test
@@ -153,26 +156,26 @@ class HomeViewModelTest {
         assertEquals(listOf(HomeTab.RECOMMEND), restores)
         assertTrue(requests.isEmpty())
 
-        repeat(2) { vm.selectTab(HomeTab.FOLLOW) }
-        vm.selectTab(HomeTab.RECOMMEND)
+        repeat(2) { home.selectTab(HomeTab.FOLLOW) }
+        home.selectTab(HomeTab.RECOMMEND)
         recommend.complete(Unit)
         runCurrent()
         assertEquals(listOf(HomeTab.RECOMMEND, HomeTab.FOLLOW), restores)
         assertEquals(listOf(HomeTab.RECOMMEND), requests)
-        assertEquals(listOf(Illust(1)), vm.recommendPaged.items.value)
-        assertTrue(vm.recommendPaged.isStale.value)
+        assertEquals(listOf(Illust(1)), recommended.items.value)
+        assertTrue(recommended.isStale.value)
 
         fresh.complete(IllustResponse(listOf(Illust(2))))
         runCurrent()
-        assertEquals(listOf(Illust(2)), vm.recommendPaged.items.value)
-        assertFalse(vm.recommendPaged.isStale.value)
+        assertEquals(listOf(Illust(2)), recommended.items.value)
+        assertFalse(recommended.isStale.value)
         follow.complete(Unit)
         runCurrent()
-        vm.selectTab(HomeTab.FOLLOW)
+        home.selectTab(HomeTab.FOLLOW)
         runCurrent()
         assertEquals(listOf(HomeTab.RECOMMEND, HomeTab.FOLLOW), requests)
         assertEquals(requests, restores)
-        assertEquals(listOf(Illust(2)), vm.followingPaged.items.value)
+        assertEquals(listOf(Illust(2)), following.items.value)
     }
 
     @Test
@@ -183,18 +186,18 @@ class HomeViewModelTest {
         start()
         runCurrent()
         repeat(3) {
-            vm.selectTab(HomeTab.FOLLOW)
+            home.selectTab(HomeTab.FOLLOW)
             runCurrent()
-            vm.selectTab(HomeTab.RECOMMEND)
+            home.selectTab(HomeTab.RECOMMEND)
             runCurrent()
         }
         assertEquals(listOf(HomeTab.RECOMMEND, HomeTab.FOLLOW), requests)
         assertEquals(1, calls)
-        repeat(2) { vm.pullRefresh() }
+        repeat(2) { home.pullRefresh() }
         runCurrent()
         assertEquals(2, calls)
-        assertEquals(listOf(TrendingTag("sky")), vm.trendingTags.value)
-        assertEquals(listOf(Illust(9)), vm.recommendPaged.items.value)
+        assertEquals(listOf(TrendingTag("sky")), home.trendingTags.value)
+        assertEquals(listOf(Illust(9)), recommended.items.value)
         assertTrue(messages.isEmpty())
     }
 
@@ -208,15 +211,15 @@ class HomeViewModelTest {
         tags = { fresh }
         start()
         runCurrent()
-        assertEquals(fresh, vm.trendingTags.value)
+        assertEquals(fresh, home.trendingTags.value)
         delayed.complete(listOf(TrendingTag(tag = "old")))
         runCurrent()
-        assertEquals(fresh, vm.trendingTags.value)
+        assertEquals(fresh, home.trendingTags.value)
         assertTrue(requests.isEmpty())
-        vm.selectTab(HomeTab.FOLLOW)
+        home.selectTab(HomeTab.FOLLOW)
         runCurrent()
         assertEquals(listOf(HomeTab.FOLLOW), requests)
-        assertEquals(listOf(Illust(2)), vm.followingPaged.items.value)
+        assertEquals(listOf(Illust(2)), following.items.value)
     }
 
     @Test
@@ -228,8 +231,8 @@ class HomeViewModelTest {
         tags = { error("offline") }
         start()
         runCurrent()
-        assertEquals(listOf(Illust(2)), vm.recommendPaged.items.value)
-        assertEquals(cached, vm.trendingTags.value)
+        assertEquals(listOf(Illust(2)), recommended.items.value)
+        assertEquals(cached, home.trendingTags.value)
         assertTrue(messages.isEmpty())
     }
 
@@ -239,49 +242,49 @@ class HomeViewModelTest {
         snapshot = { listOf(Illust(1)) to "cached" }
         firstPage = { network.await() }
         start()
-        repeat(2) { vm.pullRefresh() }
+        repeat(2) { home.pullRefresh() }
         runCurrent()
-        vm.retry()
-        vm.loadMore()
+        home.channels.load(home.tab.value, force = true)
+        home.channels.more(home.tab.value)
         runCurrent()
         assertEquals(listOf(HomeTab.RECOMMEND), requests)
         assertTrue(cursors.isEmpty())
         network.completeExceptionally(IllegalStateException("offline"))
         runCurrent()
-        assertTrue(vm.refreshingTabs.value.isEmpty())
-        assertEquals(listOf(Illust(1)), vm.recommendPaged.items.value)
-        assertTrue(vm.recommendPaged.isStale.value)
+        assertTrue(home.channels.refreshing.value.isEmpty())
+        assertEquals(listOf(Illust(1)), recommended.items.value)
+        assertTrue(recommended.isStale.value)
         assertEquals(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR), messages.single())
-        vm.loadMore()
+        home.channels.more(home.tab.value)
         runCurrent()
         assertEquals(listOf("cached"), cursors)
-        assertEquals(listOf(Illust(1), Illust(3)), vm.recommendPaged.items.value)
+        assertEquals(listOf(Illust(1), Illust(3)), recommended.items.value)
     }
 
     @Test
     fun concurrentPullsHaveSeparateIndicatorsAndFailureKeepsPreviousPage() = runTest(dispatcher) {
         firstPage = { IllustResponse(listOf(Illust(2)), "next") }
         start()
-        vm.selectTab(HomeTab.FOLLOW)
+        home.selectTab(HomeTab.FOLLOW)
         runCurrent()
         val pending = CompletableDeferred<IllustResponse>()
         firstPage = { if (it == HomeTab.FOLLOW) pending.await() else IllustResponse(listOf(Illust(4))) }
-        vm.pullRefresh()
-        vm.selectTab(HomeTab.RECOMMEND)
-        assertEquals(setOf(HomeTab.FOLLOW), vm.refreshingTabs.value)
-        vm.pullRefresh()
+        home.pullRefresh()
+        home.selectTab(HomeTab.RECOMMEND)
+        assertEquals(setOf(HomeTab.FOLLOW), home.channels.refreshing.value)
+        home.pullRefresh()
         runCurrent()
-        assertEquals(setOf(HomeTab.FOLLOW), vm.refreshingTabs.value)
-        assertEquals(listOf(Illust(4)), vm.recommendPaged.items.value)
+        assertEquals(setOf(HomeTab.FOLLOW), home.channels.refreshing.value)
+        assertEquals(listOf(Illust(4)), recommended.items.value)
         pending.completeExceptionally(IllegalStateException("offline"))
         runCurrent()
-        assertTrue(vm.refreshingTabs.value.isEmpty())
-        assertNull(vm.followingPaged.error.value)
+        assertTrue(home.channels.refreshing.value.isEmpty())
+        assertNull(following.error.value)
         assertEquals(CoreR.string.core_msg_refresh_failed, messages.single().res)
-        vm.loadMore(HomeTab.FOLLOW)
+        home.channels.more(HomeTab.FOLLOW)
         runCurrent()
         assertEquals(listOf("next"), cursors)
-        assertEquals(listOf(Illust(2), Illust(3)), vm.followingPaged.items.value)
+        assertEquals(listOf(Illust(2), Illust(3)), following.items.value)
         assertEquals(2, restores.size)
     }
 
@@ -290,21 +293,21 @@ class HomeViewModelTest {
         firstPage = { error("offline") }
         start()
         runCurrent()
-        assertEquals("offline", vm.recommendPaged.error.value)
+        assertEquals("offline", recommended.error.value)
         assertTrue(messages.isEmpty())
-        vm.pullRefresh()
+        home.pullRefresh()
         runCurrent()
         assertEquals(CoreR.string.core_illust_load_failed_reason, messages.single().res)
         assertEquals(listOf("offline"), messages.single().args)
         firstPage = { throw CancellationException() }
-        vm.pullRefresh()
+        home.pullRefresh()
         runCurrent()
-        assertTrue(vm.refreshingTabs.value.isEmpty())
+        assertTrue(home.channels.refreshing.value.isEmpty())
         assertEquals(1, messages.size)
         firstPage = { IllustResponse(listOf(Illust(1))) }
-        vm.retry()
+        home.channels.load(home.tab.value, force = true)
         runCurrent()
-        assertEquals(listOf(Illust(1)), vm.recommendPaged.items.value)
+        assertEquals(listOf(Illust(1)), recommended.items.value)
         assertEquals(listOf(HomeTab.RECOMMEND), restores)
     }
 }

@@ -1,5 +1,8 @@
 package com.pixiv.reader.core.network.feed
 
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.artworkType
 import com.pixiv.reader.shared.rankedWorks
 import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.network.model.work
@@ -86,7 +89,20 @@ suspend fun AppApi.articlePage(cursor: String? = null): Pageable<ArticlePreview>
     }
 }
 
-enum class HomeFeed { RECOMMEND, FOLLOW }
+typealias HomeFeed = com.pixiv.reader.shared.HomeFeed
+
+suspend fun AppApi.artworkList(query: Query, cursor: String?) = when (query.feed) {
+    Feed.FOLLOWING -> homePage(HomeFeed.FOLLOW, cursor)
+    Feed.RELATED -> relatedArtwork(query.id, cursor)
+    Feed.HOME, Feed.MANGA -> artworkPage(query.artworkType, cursor)
+    else -> error("Invalid image feed")
+}
+
+suspend fun AppApi.bookList(query: Query, cursor: String?) = when (query.feed) {
+    Feed.NOVELS -> novelPage(NovelChannel.RECOMMEND, cursor)
+    Feed.NOVEL_FOLLOWING -> novelPage(NovelChannel.FOLLOW, cursor, includePrivate = query.target.isEmpty())
+    else -> error("Invalid novel feed")
+}
 
 suspend fun AppApi.homePage(feed: HomeFeed, cursor: String? = null): Pageable<Illust> = when {
     cursor != null && feed == HomeFeed.FOLLOW ->

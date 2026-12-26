@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.manga
 
-import com.pixiv.reader.core.ui.component.list.channelPage
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
@@ -32,10 +31,9 @@ fun MangaRoute(
 
     val filter = LocalContentFilter.current
     MangaChannels<Illust>(
-        selected = pane.selected, onClose = pane::close, tab = tab, onSelect = viewModel.channels::select,
-        pages = pages,
-        feed = { viewModel.channels.channelPage(tab) { it.collectAsStateWithLifecycle().value } },
-        refresh = { viewModel.channels.load(tab, refresh = true) }, id = Illust::id, reselect = reselectKey,
+        selected = pane.selected, onClose = pane::close, tab = tab, channels = viewModel.channels,
+        pages = pages, observe = { it.collectAsStateWithLifecycle().value },
+        id = Illust::id, reselect = reselectKey,
         filterKey = filter, visible = if (filter.isActive) filter::accepts else null,
         card = { item, items, dual ->
             GridIllustCard(item, items, { pane.open(it, WorkPaneKind.ILLUST, dual, pages::openIllust) },

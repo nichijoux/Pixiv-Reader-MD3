@@ -1,15 +1,14 @@
 package com.pixiv.reader.feature.bookmark
 
+import com.pixiv.reader.shared.window
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.Feed
 import com.pixiv.reader.core.network.feed.UserEntry
-import com.pixiv.reader.core.network.feed.userEntries
 import com.pixiv.reader.core.interaction.BatchResult
 import com.pixiv.reader.core.interaction.WorkBatch
-import com.pixiv.reader.core.network.favorite.bookmarkTagNames
 import com.pixiv.reader.core.interaction.BatchOperation
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.pixiv.reader.core.common.model.UserList
-import com.pixiv.reader.core.common.model.UserListRequest
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.UiMessage
@@ -30,7 +29,7 @@ class BookmarkViewModel @Inject constructor(
     private val illustDownloadEnqueuer: IllustDownloadEnqueuer,
 ) : MessageViewModel() {
 
-    private val uid: Long = pixivRepository.pixivApi.session.loggedInUid
+    private val base = Query(Feed.BOOKMARKS, id = pixivRepository.pixivApi.session.loggedInUid)
 
     val scope get() = viewModelScope
     val batch = WorkBatch(viewModelScope, favoriteActions::interactionVersion)
@@ -41,11 +40,7 @@ class BookmarkViewModel @Inject constructor(
         ),
         work = UserEntry::work,
         version = favoriteActions::interactionVersion,
-        fetch = { query, cursor ->
-            val list = if (query.novel) UserList.BOOKMARK_NOVELS else UserList.BOOKMARKS
-            val request = UserListRequest(list, uid, uid, query.privateOnly, query.tag)
-            pixivRepository.request { userEntries(request, cursor, ::UserEntry) }
-        },
+        fetch = { query, cursor -> pixivRepository.catalog.fetch(query.feed(base), cursor).window() },
         save = { row, enabled, draft ->
             favoriteActions.save(row.work, enabled, draft).getOrThrow()
         },
@@ -53,7 +48,7 @@ class BookmarkViewModel @Inject constructor(
 
     suspend fun tagsFor(novel: Boolean, privateOnly: Boolean): List<String> {
         val current = favoriteActions.connectionCheck()
-        val tags = pixivRepository.request.bookmarkTagNames(uid, novel, privateOnly)
+        val tags = pixivRepository.catalog.bookmarkTags(novel, privateOnly)
         if (!current()) throw CancellationException("Session changed")
         return tags
     }

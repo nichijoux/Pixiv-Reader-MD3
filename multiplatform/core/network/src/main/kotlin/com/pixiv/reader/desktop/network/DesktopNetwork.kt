@@ -261,7 +261,7 @@ class DesktopConnection internal constructor(
     val uid get() = owner.uid
     val generation get() = revision.generation
     val version get() = revision.connection
-    internal val app = AppRequests(clients.appApi, owner)
+    internal val app = AppRequests(clients.appApi, owner, owner.uid)
     internal val oauth = DesktopOAuth(clients.oauthClient)
     private val translator = lazy {
         TextTranslator.forAccount(owner, store.translation(uid)) { store.saveTranslation(uid, it) }

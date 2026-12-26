@@ -10,7 +10,7 @@ import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-private fun rememberRankings(state: BrowseState): RankingSession<Work, Results> {
+private fun rememberRankings(state: BrowseState): RankingSession<Work> {
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
     val base = state.initial
@@ -23,13 +23,9 @@ private fun rememberRankings(state: BrowseState): RankingSession<Work, Results> 
             val initial = state.query.rankingQuery()
             RankingSession(
                 initial.board, initial.board.modes,
-                create = { key ->
-                    val q = base.copy(sort = key.mode, date = key.date.orEmpty())
-                    Results().also { it.controllerFor(app, q, rules) }
-                },
-                controller = { checkNotNull(it.controller).pages },
                 launch = { app.runTask(block = it) },
-                first = { results, _ -> checkNotNull(results.controller).load() },
+                fetch = { key, cursor -> app.catalog.fetch(key.query(), cursor) },
+                keyOf = Work::key, accepts = { rules.accepts(base, it) }, preserve = true,
                 initial = initial,
             ).also {
                 state.rankings = it

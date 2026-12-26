@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.network.session
 
+import com.pixiv.reader.core.network.feed.PixivCatalog
+import com.pixiv.reader.core.network.feed.UserEntry
 import com.pixiv.reader.core.common.media.ImageRequests
 import com.pixiv.reader.core.network.AppRequests
 import com.pixiv.reader.core.network.download.PixivImages
@@ -39,7 +41,7 @@ class PixivRepository @Inject constructor(
         val images: OkHttpClient,
         val web: PixivWebSession,
     ) : AutoCloseable {
-        val requests = AppRequests(api.api, owner)
+        val requests = AppRequests(api.api, owner, owner.uid)
         val media = PixivImages(images, owner::isCurrent)
 
         override fun close() {
@@ -111,6 +113,8 @@ class PixivRepository @Inject constructor(
     }
 
     val request get() = active.requests
+
+    val catalog = PixivCatalog({ request }, showMasked = true, entry = ::UserEntry)
 
     val web get() = active.web
 

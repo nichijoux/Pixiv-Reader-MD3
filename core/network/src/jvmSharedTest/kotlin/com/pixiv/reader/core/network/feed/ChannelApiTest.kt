@@ -1,5 +1,9 @@
 package com.pixiv.reader.core.network.feed
 
+import com.pixiv.reader.core.network.AppRequests
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.Feed
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.common.config.MangaContentType
@@ -112,6 +116,26 @@ class ChannelApiTest {
         assertEquals(listOf(5L), api.relatedArtwork(1, first.nextPageUrl).items.map { it.id })
         assertEquals(cursor, requests.last().toString())
         assertEquals(6, requests.size)
+    }
+
+    @Test fun catalogBindsPrivateCursorAndNativePayloadToTheirOriginalAccount() = runBlocking {
+        var owner = 8L
+        val cursor = "https://app-api.pixiv.net/v1/user/bookmarks/illust?user_id=8&restrict=private&offset=20"
+        val query = Query(Feed.BOOKMARKS, id = 8, privateOnly = true)
+        val request = { AppRequests(api, uid = owner) }
+        val rows = PixivCatalog(request, showMasked = true, entry = ::UserEntry)
+        val works = PixivCatalog<Work>(request, showMasked = false) { work, _, _ -> work }
+        val result = """{"illusts":[{"id":32,"user":{"id":4}}],"next_url":"$cursor"}"""
+        replies += result
+        replies += result
+        val first = rows.fetch(query)
+        assertEquals(32L, first.items.single().image?.id)
+        assertEquals(first.items.single().work, works.fetch(query).items.single())
+        assertEquals(cursor, first.cursor)
+        owner = 11L
+        assertTrue(runCatching { rows.fetch(query, first.cursor) }.isFailure)
+        assertTrue(runCatching { works.fetch(query, first.cursor) }.isFailure)
+        assertEquals(listOf("private", "private"), requests.map { it.queryParameter("restrict") })
     }
 
     @Test fun personalListsBindVisibilityToTheViewerTargetAndKind() = runBlocking {

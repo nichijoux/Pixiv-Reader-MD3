@@ -58,7 +58,7 @@ fun <T> FeedChannel<T>.feedPage(
     revision: Any? = null,
     refresh: () -> Boolean = { false },
 ): FeedPage<T> = key(this) {
-    val page by pages.state.collectAsState()
+    val page by state.collectAsState()
     val pulling by refreshing.collectAsState()
     LaunchedEffect(current, revision) {
         if (current) request(scope, refresh())
@@ -79,9 +79,6 @@ fun <K : Any, T> ChannelFeeds<K, T>.channelPage(
     val snapshot = if (channel == null) PageSnapshot<T>() else key(channel) { observe(channel.pages.state) }
     return FeedPage(snapshot.asPage(current, errorLabel), { load(tab, force = true) }, { more(tab) }, tab in pulling)
 }
-
-fun <T, R> PagedUiState<T>.mapRows(transform: (T) -> R) =
-    PagedUiState(items.map(transform), isLoading, isLoadingMore, hasMore, error, isStale)
 
 /** 首载前的占位游标不能触发预取。整页滤空仍保留真实游标，供用户继续。 */
 fun <T> projectPage(

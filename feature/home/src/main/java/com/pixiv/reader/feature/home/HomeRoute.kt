@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.home
 
-import com.pixiv.reader.core.ui.component.list.channelPage
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.core.ui.component.grid.HomeChannels
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
@@ -40,8 +39,8 @@ fun HomeRoute(
     searchBarHeroEnabled: Boolean = false,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
-    val tab by viewModel.tab.collectAsStateWithLifecycle()
-    val trendingTags by viewModel.trendingTags.collectAsStateWithLifecycle()
+    val tab by viewModel.home.tab.collectAsStateWithLifecycle()
+    val trendingTags by viewModel.home.trendingTags.collectAsStateWithLifecycle()
     val notificationHost = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHost)
     // 平板详情 pane 的选中 id；手机端不启用恒为 null
@@ -53,14 +52,11 @@ fun HomeRoute(
     val filter = LocalContentFilter.current
     HomeChannels<Illust, TrendingTag>(
         selected = pane.selected, onClose = pane::close,
-        active = tab.ordinal, onSelect = { viewModel.selectTab(HomeTab.entries[it]) },
+        session = viewModel.home, tab = tab,
         tags = trendingTags, tagKey = { it.tag.orEmpty() + it.translated_name.orEmpty() },
         tagLabel = { it.translated_name ?: it.tag.orEmpty() }, search = onOpenSearch,
         searchTag = onSearchTag, pages = pages,
-        feed = { index, current ->
-            viewModel.channels.channelPage(HomeTab.entries[index], current) { it.collectAsStateWithLifecycle().value }
-        },
-        refresh = { viewModel.pullRefresh(HomeTab.entries[it]) }, id = Illust::id,
+        observe = { it.collectAsStateWithLifecycle().value }, id = Illust::id,
         filterKey = filter, visible = if (filter.isActive) filter::accepts else null,
         searchModifier = modifier, searchVisible = searchBarVisible, searchHero = searchBarHeroEnabled,
         reselect = reselectKey, messages = { NotificationHost(notificationHost) },

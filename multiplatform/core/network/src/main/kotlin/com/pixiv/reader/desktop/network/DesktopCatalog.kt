@@ -1,70 +1,38 @@
 package com.pixiv.reader.desktop.network
 
+import com.pixiv.reader.core.network.feed.PixivCatalog
+import com.pixiv.reader.core.network.feed.trustedCursor
 import com.pixiv.reader.core.data.UserBlocks
 import com.pixiv.reader.core.data.WebUserBlocks
-import com.pixiv.reader.core.network.feed.rankingEntries
 import com.pixiv.reader.core.network.feed.PixivComments
-import com.pixiv.reader.core.network.feed.followingEntries
 import com.pixiv.reader.core.network.model.detailWork
-import com.pixiv.reader.core.common.model.userRequest
-import com.pixiv.reader.core.network.search.searchEntries
-import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.network.favorite.PixivRelations
 import com.pixiv.reader.core.network.model.seriesWork
 import com.pixiv.reader.core.data.profileWork
 import com.pixiv.reader.core.network.model.work
 import com.pixiv.reader.core.network.model.creator
-import com.pixiv.reader.core.network.model.plainText
-import com.pixiv.reader.core.network.model.creatorWork
 import com.pixiv.api.Pageable
-import com.pixiv.reader.core.network.favorite.bookmarkTagNames
-import com.pixiv.api.model.Illust
-import com.pixiv.api.model.Novel
-import com.pixiv.api.model.UserPreview
-import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.network.ugoira.animationInfo
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.data.muteList
-import com.pixiv.reader.core.network.feed.articlePage
 import com.pixiv.reader.core.network.feed.artworkDetail
-import com.pixiv.reader.core.network.feed.artworkPage
-import com.pixiv.reader.core.network.feed.creatorRanking
-import com.pixiv.reader.core.network.feed.homeTags
 import com.pixiv.reader.core.network.feed.novelDetail
-import com.pixiv.reader.core.network.feed.novelPage
-import com.pixiv.reader.core.network.feed.pageAddress
-import com.pixiv.reader.core.network.feed.relatedArtwork
 import com.pixiv.reader.core.network.feed.userProfile
-import com.pixiv.reader.core.network.feed.watches
-import com.pixiv.reader.core.network.feed.notificationPage
 import com.pixiv.reader.core.network.comic.ComicSource
 import com.pixiv.reader.core.network.fanbox.FanboxSource
 import com.pixiv.reader.core.network.novel.mark
 import com.pixiv.reader.core.network.novel.marker
-import com.pixiv.reader.core.network.search.searchChoices
-import com.pixiv.reader.core.network.search.suggestTagNames
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.flow.MutableStateFlow
-
-/** App API 的下一页会自动附带当前会话，连同本地快照恢复的游标一起校验。 */
-internal fun trustedCursor(value: String, host: String = "app-api.pixiv.net"): String {
-    pageAddress(value, host)
-    return value
-}
-
-private fun PageBatch<Work>.toPage() = Page(rows.orEmpty().filterNotNull(), cursor)
 
 private fun <T : Any> Pageable<T>.page(mapper: (T) -> Work?): Page<Work> {
     val rows: List<T?> = items.orEmpty()
     return Page(rows.mapNotNull { it?.let(mapper)?.takeIf { work -> work.id > 0 } }, nextPageUrl?.takeIf(String::isNotBlank))
 }
 
-private fun Pageable<Illust>.images() = page { it.work() }
-private fun Pageable<Novel>.books() = page { it.work() }
-private fun Pageable<UserPreview>.people() = page { it.creatorWork() }
-
 internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
-    PixivRelations({ connection().app }), Catalog, UserBlocks by WebUserBlocks({ connection().web }),
+    PixivCatalog<Work>({ connection().app }, showMasked = false, entry = { work, _, _ -> work }),
+    Catalog, RelationSource by PixivRelations({ connection().app }), UserBlocks by WebUserBlocks({ connection().web }),
     CommentSource<Comment, Sticker> by PixivComments(
         { connection().app },
         comment = {
@@ -96,45 +64,17 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
 
     override suspend fun findSources(image: SearchImage, key: String) = request { search.find(image, key) }
 
-    override suspend fun fetch(query: Query, cursor: String?) = request {
-        when (query.feed) {
-            Feed.LATER, Feed.HISTORY -> error("Use Library.list")
-            else -> remote(query, cursor?.let { trustedCursor(it) })
-        }
-    }
-
-    private suspend fun DesktopConnection.remote(q: Query, next: String?): Page<Work> {
-        if (q.userRequest(uid) != null || q.feed == Feed.FOLLOWING || q.feed == Feed.NOVEL_FOLLOWING) {
-            return api.followingEntries(q, uid, next) { work, _ -> work }.toPage()
-        }
-        return when (q.feed) {
-            Feed.HOME, Feed.MANGA -> api.artworkPage(q.artworkType, next).images()
-            Feed.NOVELS -> api.novelPage(NovelChannel.RECOMMEND, next).books()
-            Feed.USER_RANK -> api.creatorRanking(q.rankingQuery(), next).people()
-            in rankingFeeds -> api.rankingEntries(q.rankingQuery(), next) { work, _ -> work }
-            Feed.SEARCH, Feed.SEARCH_NOVELS, Feed.SEARCH_USERS ->
-                api.searchEntries(q, next) { work, _, _ -> work }.toPage()
-            Feed.RELATED -> api.relatedArtwork(q.id, next).images()
-            Feed.SERIES -> seriesCaches.novel(q.id, next).let {
+    override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
+        if (query.feed != Feed.SERIES && query.feed != Feed.MANGA_SERIES) return super.fetch(query, cursor)
+        val next = cursor?.let { trustedCursor(it) }
+        return request {
+            if (query.feed == Feed.SERIES) seriesCaches.novel(query.id, next).let {
                 val info = it.novel_series_detail
-                it.books().copy(watched = info?.watchlist_added, series = info?.seriesWork(q.id, novel = true))
-            }
-            Feed.MANGA_SERIES -> seriesCaches.manga(q.id, next).let {
+                it.page { book -> book.work() }.copy(watched = info?.watchlist_added, series = info?.seriesWork(query.id, novel = true))
+            } else seriesCaches.manga(query.id, next).let {
                 val info = it.illust_series_detail
-                it.images().copy(watched = info?.watchlist_added, series = info?.seriesWork(q.id, novel = false))
+                it.page { art -> art.work() }.copy(watched = info?.watchlist_added, series = info?.seriesWork(query.id, novel = false))
             }
-            Feed.WATCH_NOVELS, Feed.WATCH_MANGA -> api.watches(q.feed == Feed.WATCH_NOVELS, next, showMasked = false).toPage()
-            Feed.ARTICLES -> api.articlePage(next).page {
-                Work(it.id, Kind.ARTICLE, it.title.orEmpty(), Creator(0, "pixivision"),
-                    it.thumbnail, date = it.published.orEmpty(), link = it.link,
-                    tags = listOfNotNull(it.category))
-            }
-            Feed.NOTIFICATIONS -> api.notificationPage(uid > 0, q.id.takeUnless { it == 0L }, next).page {
-                Work(it.id, Kind.ARTICLE, it.text.plainText(), Creator(0, "pixiv"),
-                    it.cover ?: it.avatar, date = it.createdAt.orEmpty(),
-                    link = it.target, notificationId = it.id, notice = it)
-            }
-            else -> error("Unsupported source")
         }
     }
 
@@ -151,18 +91,6 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
     override val translations: Translations get() = connection().translations
     override val comics: ComicSource get() = connection().comics.comic
     override val fanbox: FanboxSource get() = connection().fanbox.fanbox
-
-    override suspend fun trending() = request { api.homeTags() }.map {
-        val term = it.tag.orEmpty()
-        Trend(term, it.translated_name ?: term)
-    }
-
-    override suspend fun suggestions(word: String) = request { api.suggestTagNames(word) }
-
-    override suspend fun searchOptions() = request { api.searchChoices() }
-
-    override suspend fun bookmarkTags(novel: Boolean, privateOnly: Boolean) =
-        connection().let { it.app.bookmarkTagNames(it.uid, novel, privateOnly) }
 
     override suspend fun mutedHistory(): MutedHistory = request { api.getMutedHistory().muteList() }
 

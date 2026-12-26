@@ -1,5 +1,9 @@
 package com.pixiv.reader.core.common.model
 
+import com.pixiv.reader.core.common.config.NovelChannel
+import com.pixiv.reader.shared.channelRules
+import com.pixiv.reader.shared.query
+import com.pixiv.reader.shared.HomeFeed
 import com.pixiv.reader.core.common.config.FeedFilter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,8 +57,49 @@ class ChannelFeeds<K : Any, T>(
         }
     }
 
+    companion object {
+        fun <T> novels(
+            scope: CoroutineScope,
+            initial: NovelChannel? = null,
+            failed: suspend (Boolean, Throwable) -> Unit = { _, _ -> },
+            create: (NovelChannel, FeedFilter) -> FeedChannel<T>,
+        ) = ChannelFeeds(
+            scope, listOf(NovelChannel.RECOMMEND, NovelChannel.FOLLOW),
+            initial?.takeUnless { it == NovelChannel.WATCHLIST },
+            rules = { channel, rules -> channel.query().channelRules(rules) },
+            failed = failed, create = create,
+        )
+    }
+
     fun more(key: K) {
         val channel = channels.value[key] ?: return
         scope.launch { channel.pages.more() }
+    }
+}
+
+/** 推荐和关注独立保留首屏。切换频道可重试热词，只有推荐页下拉会主动刷新热词。 */
+class HomeSession<T, Tag>(
+    private val scope: CoroutineScope,
+    private val fetchTags: suspend () -> List<Tag>,
+    private val restoreTags: (suspend () -> List<Tag>?)? = null,
+    private val trends: TrendingTags<Tag> = TrendingTags(),
+    initial: HomeFeed = HomeFeed.RECOMMEND,
+    failed: suspend (Boolean, Throwable) -> Unit = { _, _ -> },
+    create: (HomeFeed, FeedFilter) -> FeedChannel<T>,
+) {
+    val channels = ChannelFeeds(scope, HomeFeed.entries, initial, failed = failed, create = create)
+    val tab = channels.selected.selectState { requireNotNull(it) }
+    val trendingTags = trends.tags
+
+    fun loadTags() = trends.load(scope, restore = restoreTags, fetch = fetchTags)
+
+    fun selectTab(target: HomeFeed) {
+        channels.select(target)
+        loadTags()
+    }
+
+    fun pullRefresh(target: HomeFeed = tab.value) {
+        channels.load(target, refresh = true)
+        if (target == HomeFeed.RECOMMEND) trends.load(scope, refresh = true, restore = restoreTags, fetch = fetchTags)
     }
 }

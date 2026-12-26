@@ -37,10 +37,10 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
                 launch = { app.runTask(block = it) }, premium = app.catalog.premium,
                 dateRange = app.actions::dateRange,
                 source = { plan ->
-                    val q = plan.resultsQuery()
-                    val controller = state.results(q).controllerFor(app, q, rules)
-                    SearchPage(controller.pages) { controller.select(true) }
+                    val query = plan.resultsQuery()
+                    app.catalog.searchPage(plan, Work::key) { rules.accepts(query, it) }
                 },
+                loadOptions = app.catalog::searchOptions,
                 isLink = { app.actions.parseLink(it) != null }, suggest = app.catalog::suggestions,
                 initialInput = input, initialType = type, initialFilters = filters,
             ).also { state.search = it }
@@ -50,14 +50,11 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
     val type by session.type.collectAsState()
     val filters by session.filters.collectAsState()
     val submitted by session.submittedSearch.collectAsState()
-    var options by remember(app.catalog) { mutableStateOf(SearchOptions()) }
+    val options by session.options.collectAsState()
     val edits = app.rememberLibraryEdits()
     val scope = rememberCoroutineScope()
     val records = remember(app, edits) { SearchRecords(scope, app.library, app.localActions, edits) }
 
-    LaunchedEffect(app.catalog) {
-        com.pixiv.reader.core.common.model.optional { app.catalog.searchOptions() }?.let { options = it }
-    }
     LaunchedEffect(state) { if (input.draft.isBlank()) focus.requestFocus() }
     LaunchedEffect(state, input.submitted) {
         state.historyDelivery.take(input.submitted)?.let(records::record)

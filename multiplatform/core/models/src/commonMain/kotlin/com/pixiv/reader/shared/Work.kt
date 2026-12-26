@@ -4,7 +4,6 @@ import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.matchesNovel
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.NovelCardData
-import com.pixiv.reader.core.network.model.InboxItem
 
 fun bookmarkWork(id: Long, novel: Boolean) = Work(id, if (novel) Kind.NOVEL else Kind.ILLUST, "", Creator(0, ""))
 
@@ -63,7 +62,6 @@ data class Work(
     val authorInfo: AuthorInfo? = null,
     val captionHtml: String? = null,
     val latestId: Long? = null,
-    val notice: InboxItem? = null,
 ) {
     val key: String get() = notificationId?.let { "notification:$it" }
         ?: if (kind == Kind.SERIES && novelSeries) "novel-series:$id" else "$kind:$id"

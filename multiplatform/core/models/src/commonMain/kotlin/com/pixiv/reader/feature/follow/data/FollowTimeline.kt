@@ -1,5 +1,9 @@
 package com.pixiv.reader.feature.follow.data
 
+import com.pixiv.reader.shared.BrowseCatalog
+import com.pixiv.reader.shared.window
+import com.pixiv.reader.core.common.config.FollowSortMode
+import com.pixiv.reader.core.common.config.sortedUsers
 import com.pixiv.reader.shared.Work
 import com.pixiv.reader.shared.accepts
 import com.pixiv.reader.core.common.model.PageBatch
@@ -202,6 +206,37 @@ fun FollowType.query(author: Long?): Query {
     return Query(feed, id = author ?: 0L)
 }
 
+fun <T> FollowSortMode.sortedAuthors(
+    users: List<T>,
+    work: (T) -> Work?,
+    compareNames: (String, String) -> Int,
+) = sortedUsers(users, { work(it)?.creator?.name.orEmpty() }, { work(it)?.date }, compareNames)
+
+class Following<T : Any>(
+    catalog: BrowseCatalog<T>,
+    private val work: (T) -> Work,
+    launch: (suspend () -> Unit) -> Job,
+    authorLimit: Int,
+    private val filterAuthors: Boolean = false,
+) {
+    private val list = Query(Feed.FOLLOWING_USERS)
+    val authors = FollowAuthors<T>(
+        launch, { work(it).id },
+        fetch = { privateOnly, cursor -> catalog.fetch(list.copy(privateOnly = privateOnly), cursor).window() },
+        visible = if (filterAuthors) ({ rules, item -> rules.accepts(list, work(item)) }) else null,
+    )
+    val rows = FollowRows(work)
+    val session = FollowSession(launch, { author, rules -> rows.timeline(author, rules, catalog) }, authorLimit)
+
+    fun select(rules: FeedFilter) {
+        session.select(session.selectedUserId.value, rules)
+        authors.select(if (filterAuthors) rules else FeedFilter())
+    }
+
+    fun creators(items: List<T>, mode: FollowSortMode, compareNames: (String, String) -> Int) =
+        mode.sortedAuthors(items, work, compareNames).map { work(it).creator }
+}
+
 class FollowRows<T : Any>(private val work: (T) -> Work) {
     fun merge(illusts: List<T>, novels: List<T>) =
         mergeFollowing(illusts, novels, { work(it).id }, { work(it).date })
@@ -210,6 +245,9 @@ class FollowRows<T : Any>(private val work: (T) -> Work) {
         items.followRows(type, userId, { work(it).isNovel }, { work(it).creator.id })
 
     fun key(item: T) = work(item).key
+
+    fun timeline(author: Long?, rules: FeedFilter, catalog: BrowseCatalog<T>) =
+        timeline(author, rules) { query, cursor -> catalog.fetch(query, cursor).window() }
 
     /** 指定作者时读三个独立目录，长期未更新的作者不能从最近动态中筛出。 */
     fun timeline(

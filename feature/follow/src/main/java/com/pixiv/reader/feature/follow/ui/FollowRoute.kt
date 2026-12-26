@@ -1,9 +1,8 @@
 package com.pixiv.reader.feature.follow.ui
 
+import com.pixiv.reader.core.common.config.compareFollowNames
 import com.pixiv.reader.core.ui.component.card.UserEntryCard
 import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
-import com.pixiv.reader.feature.follow.data.FollowUserSorter
-import com.pixiv.reader.shared.Creator
 import com.pixiv.reader.shared.PageActions
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -44,15 +42,7 @@ fun FollowRoute(
     val filter = LocalContentFilter.current
     val sort by viewModel.followSortMode.collectAsStateWithLifecycle()
     FollowScreen(
-        pane, viewModel.session, viewModel.people,
-        creators = { users ->
-            remember(users, sort) {
-                FollowUserSorter.sort(users, sort).mapNotNull { row ->
-                    row.user?.let { Creator(it.id, it.name.orEmpty(), it.profile_image_urls?.best()) }
-                }
-            }
-        },
-        filterKey = filter, rows = viewModel.rows, reselect = reselectKey,
+        pane, viewModel.following, sort, ::compareFollowNames, filterKey = filter, reselect = reselectKey,
         visible = if (!filter.isActive) null else ({ filter.acceptsWork(it.work.adult, it.work.ai) }),
         item = { item, visible, dual ->
             UserEntryCard(
