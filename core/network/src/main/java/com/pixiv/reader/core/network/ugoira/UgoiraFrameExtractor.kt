@@ -1,13 +1,13 @@
 package com.pixiv.reader.core.network.ugoira
 
+import com.pixiv.reader.core.download.readChunks
+import com.pixiv.reader.core.download.replaceFrom
 import com.pixiv.reader.core.common.media.AnimationFrame
 import com.pixiv.reader.core.common.media.FrameEntries
 import com.pixiv.reader.core.common.media.FrameManifest
 import com.pixiv.reader.core.common.media.readArchive
 import java.io.File
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 
@@ -39,13 +39,7 @@ object UgoiraFrameExtractor {
         if (Files.isSymbolicLink(file.toPath()) || !file.isFile || file.length() != entry.size) return false
         val crc = CRC32()
         file.inputStream().use { input ->
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            while (true) {
-                active()
-                val count = input.read(buffer)
-                if (count < 0) break
-                crc.update(buffer, 0, count)
-            }
+            input.readChunks(active) { buffer, count, _ -> crc.update(buffer, 0, count) }
         }
         return crc.value == entry.crc
     }
@@ -53,15 +47,8 @@ object UgoiraFrameExtractor {
 
 internal inline fun File.publishCache(prefix: String, active: () -> Unit, write: (java.io.OutputStream) -> Unit) {
     val temporary = File.createTempFile(prefix, ".part", parentFile)
-    try {
+    toPath().replaceFrom(temporary.toPath(), allowFallback = true) {
         temporary.outputStream().use(write)
         active()
-        try {
-            Files.move(temporary.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(temporary.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }
-    } finally {
-        temporary.delete()
     }
 }

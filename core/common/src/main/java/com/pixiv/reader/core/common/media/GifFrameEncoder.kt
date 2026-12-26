@@ -1,25 +1,21 @@
 package com.pixiv.reader.core.common.media
 
+import com.pixiv.reader.core.download.replaceFrom
 import android.graphics.Bitmap
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 // 编码及容器收尾都可能失败。新文件确认完整之前，旧文件仍可供阅读和相册回执校验。
 internal suspend fun encodeAnimationFile(out: File, write: suspend (File) -> Unit): File {
     val staged = File(out.parentFile, "${out.name}.tmp")
-    try {
+    out.toPath().replaceFrom(staged.toPath()) {
         currentCoroutineContext().ensureActive()
         write(staged)
         currentCoroutineContext().ensureActive()
         check(staged.isFile && staged.length() > 0L)
-        Files.move(staged.toPath(), out.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        return out
-    } finally {
-        staged.delete()
     }
+    return out
 }
 
 class GifFrameEncoder {

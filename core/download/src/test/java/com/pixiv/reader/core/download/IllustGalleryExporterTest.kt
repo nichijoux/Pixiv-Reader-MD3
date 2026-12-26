@@ -33,7 +33,7 @@ class IllustGalleryExporterTest {
         val blocker = root.newFolder(".p_1.jpg.gallery.tmp")
         var removed: String? = null
         val result = runCatching {
-            publishGalleryCopy(
+            publishPending(
                 create = { "new" },
                 write = { writePublicationReceipt(previous, "dst\n$it") },
                 publish = { error("Unrecorded") },
@@ -51,7 +51,7 @@ class IllustGalleryExporterTest {
     @Test fun nullInsertFailsBeforeWritingOrDeleting() {
         val calls = mutableListOf<String>()
         val result = runCatching {
-            publishGalleryCopy<String>(
+            publishPending<String>(
                 create = { null },
                 write = { calls.add("write") },
                 publish = { calls.add("publish"); 1 },
@@ -66,7 +66,7 @@ class IllustGalleryExporterTest {
         val entries = mutableSetOf("old")
         val failure = IOException("no space")
         val result = runCatching {
-            publishGalleryCopy(
+            publishPending(
                 create = { "new".also { entries.add(it) } },
                 write = { throw failure },
                 publish = { error("incomplete") },
@@ -81,7 +81,7 @@ class IllustGalleryExporterTest {
         for (count in listOf(0, 1)) {
             val entries = mutableSetOf("old")
             val result = runCatching {
-                publishGalleryCopy(
+                publishPending(
                     create = { "new".also { entries.add(it) } },
                     write = { assertEquals("new", it) },
                     publish = { count },

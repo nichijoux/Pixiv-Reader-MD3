@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.novel.export.PdfContent
+import com.pixiv.reader.core.novel.export.PdfContent.Role
 import android.graphics.Bitmap
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -24,10 +26,10 @@ class PdfRendererDeviceTest {
             bitmap.recycle()
         }
         val bytes = PdfRenderer.buildPdf(context, listOf(
-            PdfContent.Text(title, false),
-            PdfContent.Text("长图之前", true),
+            PdfContent.Text(title, Role.TITLE),
+            PdfContent.Text("长图之前", Role.BODY),
             PdfContent.Picture(picture, "image/jpeg"),
-            PdfContent.Text("长图之后", true),
+            PdfContent.Text("长图之后", Role.BODY),
         ), PdfLayoutSettings(16f, 1.75f, 2, 0.3f))
         PDDocument.load(bytes).use { doc ->
             assertTrue("实际页数 ${doc.numberOfPages}", doc.numberOfPages >= 3)

@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop
 
+import com.pixiv.reader.core.download.replaceFrom
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.platform.Font
 import com.pixiv.reader.core.common.format.formatCount
@@ -31,7 +32,6 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import com.pixiv.reader.core.common.config.compareFollowNames
 import java.util.concurrent.TimeUnit
 import javax.swing.JFileChooser
@@ -172,12 +172,7 @@ internal class HostActions(
             val bytes = fontData(input)
             val family = createFamily(bytes)
             val temp = Files.createTempFile(file.parent, "reader-font-", ".tmp")
-            try {
-                Files.write(temp, bytes)
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING)
-            } finally {
-                Files.deleteIfExists(temp)
-            }
+            file.replaceFrom(temp, allowFallback = true) { Files.write(it, bytes) }
             family
         }
     }

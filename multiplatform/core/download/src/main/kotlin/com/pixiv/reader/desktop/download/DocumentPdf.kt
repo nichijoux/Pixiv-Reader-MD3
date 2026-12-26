@@ -1,12 +1,12 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.novel.export.PdfContent.Role
+import com.pixiv.reader.core.novel.export.pdfContents
 import com.pixiv.reader.core.novel.export.PdfLayout
 import com.pixiv.reader.core.novel.export.PdfPicture
 import com.pixiv.reader.core.novel.export.PdfTextStyle
 import com.pixiv.reader.core.novel.export.ExportBook
-import com.pixiv.reader.core.novel.export.forEachPdfBlock
 import com.pixiv.reader.core.novel.export.ExportImage
-import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.shared.Work
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
@@ -53,27 +53,16 @@ internal fun writePdf(
             draw = { image, x, y, width, height -> drawImage(image, x, y, width, height) },
             missing = "?",
         ).use { pdf ->
-            fun paragraph(text: String, size: Float, indent: Boolean = false) {
-                pdf.paragraph(text, PdfTextStyle(
-                    size, size * 1.65f, if (indent) size * 2 else 0f,
-                    baselineOffset = size, paragraphGap = size * 0.45f,
-                ))
-            }
-            paragraph(work.title, 21f)
-            paragraph(work.creator.name, 12f)
-            book.forEachPdfBlock(
-                images, checkActive,
-                text = { block ->
-                    when (block) {
-                        is NovelBlock.Paragraph -> paragraph(block.text, 12f, true)
-                        is NovelBlock.Quote -> paragraph(block.text, 11f)
-                        is NovelBlock.Heading -> paragraph(block.text, 16f)
-                        is NovelBlock.Separator -> paragraph(block.symbol, 12f)
-                        is NovelBlock.Image -> Unit
-                    }
-                },
-                picture = { image -> pdf.picture(image.bytes, image.ref, after = 12f) },
+            fun style(size: Float, indent: Boolean = false) = PdfTextStyle(
+                size, size * 1.65f, if (indent) size * 2 else 0f,
+                baselineOffset = size, paragraphGap = size * 0.45f,
             )
+            val styles = mapOf(
+                Role.TITLE to style(21f), Role.METADATA to style(12f), Role.BODY to style(12f, true),
+                Role.HEADING to style(16f), Role.QUOTE to style(11f), Role.SEPARATOR to style(12f),
+            )
+            val contents = book.pdfContents(images, checkActive, work.title, listOf(work.creator.name), separateSections = false)
+            pdf.render(contents.asIterable(), pictureAfter = 12f, style = styles::getValue)
         }
         checkActive()
         doc.save(output)

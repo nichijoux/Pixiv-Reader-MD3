@@ -1,12 +1,10 @@
 package com.pixiv.reader.feature.user.data
 
+import com.pixiv.reader.core.download.replaceFrom
 import com.pixiv.reader.core.common.download.DownloadPageScope
 import com.pixiv.reader.core.common.media.LocalImagePages
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import java.io.File
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 internal data class LocalIllustPage(val number: Int, val file: File)
 
@@ -33,12 +31,7 @@ internal class LocalIllustPages(
         if (file.parentFile?.isDirectory != true) return
         runCatching {
             val temp = File(file.parentFile, ".last-read.tmp")
-            temp.writeText(number.toString())
-            try {
-                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
+            file.toPath().replaceFrom(temp.toPath(), allowFallback = true) { temp.writeText(number.toString()) }
         }
     }
 }

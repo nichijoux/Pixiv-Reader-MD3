@@ -15,6 +15,33 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private class OwnerChanged : CancellationException()
+private class ConnectionChanged : CancellationException()
+
+// 只有读取过程允许在切换代理后从已确认的前缀继续。外部取消、切号和原连接失败均交回调用方。
+suspend fun <V, T> readOnConnection(
+    version: () -> V,
+    current: () -> Boolean = { true },
+    retryCancelledCall: Boolean = false,
+    read: suspend (checkConnection: () -> Unit) -> T,
+): T {
+    val context = currentCoroutineContext()
+    while (true) {
+        val revision = version()
+        fun checkConnection() {
+            ensureDownloadActive(context)
+            if (!current()) throw OwnerChanged()
+            if (revision != version()) throw ConnectionChanged()
+        }
+        try {
+            checkConnection()
+            return read(::checkConnection).also { checkConnection() }
+        } catch (error: Exception) {
+            ensureDownloadActive(context)
+            if (!current() || revision == version()) throw error
+            if (error is CancellationException && error !is ConnectionChanged && !retryCancelledCall) throw error
+        }
+    }
+}
 
 private class DownloadSession(val owner: Long, val current: () -> Boolean) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<DownloadSession>

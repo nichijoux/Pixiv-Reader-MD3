@@ -115,6 +115,21 @@ class PdfLayout<P : Closeable, F : Any, I>(
         y -= style.paragraphGap
     }
 
+    fun render(
+        contents: Iterable<PdfContent>,
+        pictureBefore: Float = 0f,
+        pictureAfter: Float,
+        style: (PdfContent.Role) -> PdfTextStyle,
+    ) {
+        for (item in contents) {
+            checkActive()
+            when (item) {
+                is PdfContent.Text -> paragraph(item.text, style(item.role))
+                is PdfContent.Picture -> picture(item.bytes, item.mime, pictureBefore, pictureAfter)
+            }
+        }
+    }
+
     fun picture(bytes: ByteArray, name: String, before: Float = 0f, after: Float) {
         checkActive()
         val image = decode(bytes, name) ?: return

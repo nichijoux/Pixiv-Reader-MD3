@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.novel.export.PdfContent
+import com.pixiv.reader.core.novel.export.PdfContent.Role
 import com.pixiv.reader.core.novel.export.PdfLayout
 import com.pixiv.reader.core.novel.export.PdfPicture
 import com.pixiv.reader.core.novel.export.PdfTextStyle
@@ -85,30 +87,6 @@ internal data class PdfLayoutSettings(
     val paragraphSpacingEm: Float,
 )
 
-internal sealed class PdfContent {
-    data class Text(val text: String, val indent: Boolean) : PdfContent()
-    data class Picture(val bytes: ByteArray, val mime: String) : PdfContent() {
-
-        override fun equals(other: Any?): Boolean {
-            if (this === other) return true
-            if (javaClass != other?.javaClass) return false
-
-            other as Picture
-
-            if (!bytes.contentEquals(other.bytes)) return false
-            if (mime != other.mime) return false
-
-            return true
-        }
-
-        override fun hashCode(): Int {
-            var result = bytes.contentHashCode()
-            result = 31 * result + mime.hashCode()
-            return result
-        }
-    }
-}
-
 internal object PdfRenderer {
 
     private const val TAG = "PdfRenderer"
@@ -122,13 +100,13 @@ internal object PdfRenderer {
 
     fun buildPdf(
         context: Context,
-        contents: List<PdfContent>,
+        contents: Iterable<PdfContent>,
         layout: PdfLayoutSettings
     ): ByteArray = ByteArrayOutputStream().apply { writePdf(context, contents, layout, this) }.toByteArray()
 
     fun writePdf(
         context: Context,
-        contents: List<PdfContent>,
+        contents: Iterable<PdfContent>,
         layout: PdfLayoutSettings,
         output: OutputStream,
         checkActive: () -> Unit = {},
@@ -139,18 +117,6 @@ internal object PdfRenderer {
         val doc = PDDocument()
         doc.use { doc ->
             val fonts = loadPdfFonts(context, doc)
-            if (fonts.isEmpty()) {
-                Log.w(TAG, "buildPdf 无可用系统中文字体，退化为 Helvetica（中文将不显示）")
-            } else {
-                Log.d(
-                    TAG,
-                    "buildPdf 使用字体 [${
-                        fonts.joinToString(", ") {
-                            runCatching { it.name }.getOrDefault("?")
-                        }
-                    }]，开始渲染内容块=${contents.size}"
-                )
-            }
             renderPdf(doc, fonts, contents, layout, checkActive)
             checkActive()
             doc.save(output)
@@ -214,7 +180,7 @@ internal object PdfRenderer {
     internal fun renderPdf(
         doc: PDDocument,
         fonts: List<PDFont>,
-        contents: List<PdfContent>,
+        contents: Iterable<PdfContent>,
         layout: PdfLayoutSettings,
         checkActive: () -> Unit = {},
     ) {
@@ -249,10 +215,10 @@ internal object PdfRenderer {
             },
             draw = { image, x, y, width, height -> drawImage(image, x, y, width, height) },
         ).use { pdf ->
-            for (item in contents) {
-                when (item) {
-                    is PdfContent.Text -> pdf.paragraph(item.text, if (item.indent) body else plain)
-                    is PdfContent.Picture -> pdf.picture(item.bytes, item.mime, before = gap.coerceAtLeast(0f), after = leading)
+            pdf.render(contents, pictureBefore = gap.coerceAtLeast(0f), pictureAfter = leading) {
+                when (it) {
+                    Role.TITLE, Role.METADATA, Role.HEADING -> plain
+                    Role.BODY, Role.QUOTE, Role.SEPARATOR -> body
                 }
             }
         }

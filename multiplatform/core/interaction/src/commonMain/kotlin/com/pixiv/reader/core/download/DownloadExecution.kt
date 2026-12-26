@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.download
 
+import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.common.download.DownloadRow
 import com.pixiv.reader.core.common.download.DownloadTarget
 import com.pixiv.reader.core.common.download.mayEnqueue
@@ -101,15 +102,50 @@ suspend fun <S, T : Any> executeDownload(
     }
 }
 
-// 校验坏包时仅清除当前临时包。中断或切号保留已接收的字节。
-suspend fun <T> verifyArchive(discard: () -> Unit, verify: () -> T): T = try {
-    verify()
-} catch (cancelled: CancellationException) {
-    throw cancelled
-} catch (failure: Exception) {
-    currentCoroutineContext().ensureActive()
-    discard()
-    throw failure
+// ZIP 允许复用已校验的成品，转码必须读完所有帧。切号或取消时保留可续传的原始字节。
+suspend fun <A, F> exportAnimation(
+    format: UgoiraExportFormat,
+    active: () -> Unit,
+    cached: F? = null,
+    fetch: suspend () -> A,
+    discard: (A) -> Unit,
+    unpack: suspend (A) -> F,
+    saveArchive: suspend (F, reused: Boolean) -> Unit,
+    encode: suspend (F, progress: suspend (Int, Int) -> Unit) -> Unit,
+    encodingStart: Int,
+    report: suspend (Int) -> Unit,
+): F {
+    active()
+    val frames = cached ?: run {
+        val archive = fetch()
+        active()
+        try {
+            unpack(archive)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            currentCoroutineContext().ensureActive()
+            active()
+            discard(archive)
+            throw failure
+        }
+    }
+    active()
+    if (format == UgoiraExportFormat.ZIP) {
+        saveArchive(frames, cached != null)
+    } else {
+        var last = encodingStart
+        encode(frames) { done, count ->
+            active()
+            val percent = encodingStart + done * (100 - encodingStart) / count
+            if (percent > last) {
+                last = percent
+                report(percent)
+            }
+        }
+    }
+    active()
+    return frames
 }
 
 // 原图下标和产物槽位不同，单页始终占第一个文件槽。整作进度按页等权分配。

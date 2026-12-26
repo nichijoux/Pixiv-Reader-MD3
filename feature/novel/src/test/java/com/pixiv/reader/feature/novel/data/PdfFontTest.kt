@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.novel.export.PdfContent
+import com.pixiv.reader.core.novel.export.PdfContent.Role
 import com.tom_roush.pdfbox.cos.COSString
 import com.tom_roush.pdfbox.pdfparser.PDFStreamParser
 import com.tom_roush.fontbox.ttf.TTFParser
@@ -138,7 +140,7 @@ class PdfFontTest {
 
     @Test fun memoryFailureClosesPageWriterAndAllowsFreshRender() {
         val error = OutOfMemoryError("test")
-        val title = PdfContent.Text("第一行", false)
+        val title = PdfContent.Text("第一行", Role.TITLE)
         val layout = PdfLayoutSettings(16f, 1.75f, 2, 0.3f)
         val interrupted = object : AbstractList<PdfContent>() {
             override val size = 2
@@ -170,8 +172,8 @@ class PdfFontTest {
                 resourceFile(path).inputStream().use { PDType0Font.load(doc, it, true) }
             }
             PdfRenderer.renderPdf(doc, fonts, listOf(
-                PdfContent.Text(title, false),
-                PdfContent.Text("跨页之后", true),
+                PdfContent.Text(title, Role.TITLE),
+                PdfContent.Text("跨页之后", Role.BODY),
             ), PdfLayoutSettings(16f, 1.75f, 2, 0.3f))
             ByteArrayOutputStream().apply { doc.save(this) }.toByteArray()
         }

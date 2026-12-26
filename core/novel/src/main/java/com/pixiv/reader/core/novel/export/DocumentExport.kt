@@ -1,10 +1,10 @@
 package com.pixiv.reader.core.novel.export
 
+import com.pixiv.reader.core.download.readChunks
 import com.pixiv.reader.core.common.download.completeFile
 import com.pixiv.reader.shared.MediaSource
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -154,7 +154,9 @@ suspend fun ExportBook.writeStreamedEpub(
                 }
                 active()
                 zip.putNextEntry(ZipEntry("OEBPS/Images/${image.name}"))
-                scratch.inputStream().use { it.copyForExport(zip, active) }
+                scratch.inputStream().use { input ->
+                    input.readChunks(active) { buffer, count, _ -> zip.write(buffer, 0, count) }
+                }
                 zip.closeEntry()
                 included += image
             }
@@ -163,18 +165,5 @@ suspend fun ExportBook.writeStreamedEpub(
         }
     } finally {
         scratch.delete()
-    }
-}
-
-fun InputStream.copyForExport(output: OutputStream, active: () -> Unit): Long {
-    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-    var total = 0L
-    while (true) {
-        active()
-        val count = read(buffer)
-        active()
-        if (count < 0) return total
-        output.write(buffer, 0, count)
-        total += count
     }
 }

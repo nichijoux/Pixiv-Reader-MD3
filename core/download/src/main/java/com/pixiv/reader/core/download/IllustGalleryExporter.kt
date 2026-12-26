@@ -1,6 +1,5 @@
 package com.pixiv.reader.core.download
 
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -9,17 +8,12 @@ import android.provider.MediaStore
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.download.completeFile
 import com.pixiv.reader.core.common.download.publicationName
-import com.pixiv.reader.core.common.download.publishAvailable
 import com.pixiv.reader.core.common.format.imageMimeTypeForExtension
 import com.pixiv.reader.core.common.format.inferImageExtension
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.DataInputStream
 import java.io.File
 import java.io.InputStream
-import java.io.OutputStream
-import java.nio.file.FileAlreadyExistsException
-import java.nio.file.Files
-import java.nio.file.StandardOpenOption
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -151,29 +145,17 @@ class IllustGalleryExporter @Inject constructor(
         } else {
             "$baseDirectory/$ROOT_FOLDER/"
         }
-        val resolver = context.contentResolver
         // 以每页/动图独立的私有源文件为回执归属，不能凭模板渲染出的同名删除用户已有副本。
         val receipt = File(sourceFile.parentFile, ".${sourceFile.name}.gallery")
         val destination = relativePath + fileName
         if (recover(sourceFile, destination, active)) return
         active()
 
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-        publishGalleryCopy(
-            create = { resolver.insert(contentUri, values) },
-            write = { pending ->
-                writeGalleryCopy(sourceFile, resolver.openOutputStream(pending), active)
-                resolver.checkPublishedSize(pending, sourceFile.length())
-                // 先记已写完的 URI。若发布后未及回写 Room，重跑只复核内容和待发布标记。
-                writePublicationReceipt(receipt, "$destination\n$pending")
-            },
-            publish = { pending -> resolver.finishPublication(pending, active) },
-            discard = { pending -> resolver.delete(pending, "${MediaStore.MediaColumns.IS_PENDING}=1", null) },
+        val size = sourceFile.length()
+        context.contentResolver.publishMedia(
+            contentUri, fileName, mimeType, relativePath, size, active,
+            record = { writePublicationReceipt(receipt, "$destination\n$it") },
+            write = { sourceFile.copyExport(it, size, active) },
         )
     }
 
@@ -182,55 +164,14 @@ class IllustGalleryExporter @Inject constructor(
     }
 }
 
-internal fun <T : Any> publishGalleryCopy(
-    create: () -> T?,
-    write: (T) -> Unit,
-    publish: (T) -> Int,
-    discard: (T) -> Unit,
-): T {
-    val pending = checkNotNull(create()) { "Cannot create pending gallery entry" }
-    try {
-        write(pending)
-        check(publish(pending) == 1) { "Cannot publish gallery entry" }
-        return pending
-    } catch (e: Exception) {
-        runCatching { discard(pending) }
-        throw e
-    }
-}
-
-private fun writeGalleryCopy(source: File, stream: OutputStream?, active: () -> Unit) {
-    checkNotNull(stream).use { output ->
-        val expected = source.length()
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-        var copied = 0L
-        source.inputStream().use { input ->
-            while (true) {
-                active()
-                val count = input.read(buffer)
-                if (count < 0) break
-                active()
-                output.write(buffer, 0, count)
-                copied += count
-            }
-        }
-        check(completeFile(copied, expected)) { "Incomplete gallery copy" }
-    }
-    active()
-}
-
 private inline fun sameGalleryContent(source: File, active: () -> Unit, open: () -> InputStream?): Boolean {
     return try {
         DataInputStream(open() ?: return false).use { previous ->
             source.inputStream().use { input ->
-                val a = ByteArray(DEFAULT_BUFFER_SIZE)
-                val b = ByteArray(DEFAULT_BUFFER_SIZE)
-                while (true) {
-                    active()
-                    val count = input.read(a)
-                    if (count < 0) break
-                    previous.readFully(b, 0, count)
-                    if (!a.contentEquals(b)) return false
+                val saved = ByteArray(DEFAULT_BUFFER_SIZE)
+                input.readChunks(active) { bytes, count, _ ->
+                    previous.readFully(saved, 0, count)
+                    for (index in 0 until count) if (bytes[index] != saved[index]) return false
                 }
                 previous.read() == -1
             }
@@ -245,23 +186,11 @@ private inline fun sameGalleryContent(source: File, active: () -> Unit, open: ()
 internal fun exportPrivateGalleryCopy(source: File, directory: File, fileName: String, active: () -> Unit = {}): File {
     check(source.isFile && completeFile(source.length()))
     directory.mkdirs()
-    return publishAvailable(fileName) { candidate ->
-        active()
-        val target = File(directory, candidate)
-        val stream = try {
-            Files.newOutputStream(target.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
-        } catch (_: FileAlreadyExistsException) {
-            if (target.isFile && target.length() == source.length() &&
-                sameGalleryContent(source, active) { target.inputStream() }
-            ) return@publishAvailable target
-            return@publishAvailable null
-        }
-        try {
-            writeGalleryCopy(source, stream, active)
-        } catch (e: Exception) {
-            target.delete()
-            throw e
-        }
-        target
-    } ?: error("No free filename")
+    val size = source.length()
+    return writePrivateExport(
+        directory, fileName, active = active,
+        reuse = { target ->
+            target.isFile && target.length() == size && sameGalleryContent(source, active) { target.inputStream() }
+        },
+    ) { source.copyExport(it, size, active) }
 }

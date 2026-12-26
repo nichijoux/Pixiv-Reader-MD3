@@ -33,3 +33,14 @@ inline fun <T : Any> publishAvailable(
     }
     return null
 }
+
+// 回滚仅处理本次预留的输出，清理自身失败时保留导致发布中断的第一条异常。
+inline fun <T> publishOrRollback(
+    publish: () -> T,
+    rollback: () -> Unit,
+): T = try {
+    publish()
+} catch (e: Exception) {
+    runCatching(rollback)
+    throw e
+}

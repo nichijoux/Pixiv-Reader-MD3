@@ -1,5 +1,10 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.common.download.publishOrRollback
+import com.pixiv.reader.core.download.exportAnimation
+import com.pixiv.reader.core.network.download.UgoiraExportFormat
+import com.pixiv.reader.core.download.readOnConnection
+import com.pixiv.reader.core.download.transferTo
 import com.pixiv.reader.core.download.settleInterruptedDownload
 import com.pixiv.reader.core.common.download.DownloadRow
 import kotlinx.coroutines.flow.StateFlow
@@ -7,12 +12,10 @@ import com.pixiv.reader.core.download.whileAccountActive
 import com.pixiv.reader.core.download.ensureDownloadActive
 import com.pixiv.reader.core.download.downloadOwner
 import com.pixiv.reader.core.download.batchTarget
-import com.pixiv.reader.core.download.TransferFile
 import com.pixiv.reader.core.download.publishedFile
 import com.pixiv.reader.core.download.executeDownload
 import com.pixiv.reader.core.download.existingBatchItem
 import com.pixiv.reader.core.download.submitOnce
-import com.pixiv.reader.core.download.verifyArchive
 import com.pixiv.reader.core.common.download.publicationName
 import com.pixiv.reader.core.common.download.ownsDownload
 import com.pixiv.reader.core.common.download.imageTarget
@@ -34,9 +37,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.nio.file.Files
-import java.nio.file.LinkOption
 import java.nio.file.Path
-import java.nio.file.StandardOpenOption
 
 /** 按账号创建一个队列。重新登录后恢复未完成记录，旧执行器失去写入资格。 */
 class DesktopQueue(
@@ -61,7 +62,7 @@ class DesktopQueue(
     override val entries = rows.asStateFlow()
 
     private val authorBatches = DesktopBatches(uid, store, scope, current, unmetered, ::downloadTarget) { query, cursor ->
-        withConnection { catalog.fetch(query, cursor) }
+        readOnConnection(connectionVersion, current, retryCancelledCall = true) { catalog.fetch(query, cursor) }
     }
     override val batches = authorBatches.progress
 
@@ -273,25 +274,6 @@ class DesktopQueue(
         }
     }
 
-    // 只有下载读取能在连接被替换时续跑。外部取消、切号和同一连接的失败均交回原调用方。
-    private suspend fun <T> withConnection(block: suspend (checkConnection: () -> Unit) -> T): T {
-        val worker = currentCoroutineContext().job
-        while (true) {
-            val version = connectionVersion()
-            fun checkConnection() {
-                worker.ensureActive()
-                if (!current() || connectionVersion() != version) throw CancellationException("Connection changed")
-            }
-            try {
-                checkConnection()
-                return block(::checkConnection).also { checkConnection() }
-            } catch (e: Exception) {
-                worker.ensureActive()
-                if (!current() || version == connectionVersion()) throw e
-            }
-        }
-    }
-
     private suspend fun publish(
         row: Download, staging: DownloadStaging, part: Path, name: String, index: Int, progress: Float,
         checkConnection: () -> Unit, worker: Job,
@@ -303,17 +285,17 @@ class DesktopQueue(
             }
             // 先持久化目标，再移动同卷暂存文件。界面只接收实际发布的路径。
             withContext(NonCancellable) {
-                try {
-                    staging.publish(part, name) { file ->
-                        val next = row.withFile(index, file, progress)
-                        store.put(next)
-                        checkConnection()
-                        next
-                    }
-                } catch (failure: Exception) {
-                    store.put(row)
-                    throw failure
-                }.also(::present)
+                publishOrRollback(
+                    publish = {
+                        staging.publish(part, name) { file ->
+                            val next = row.withFile(index, file, progress)
+                            store.put(next)
+                            checkConnection()
+                            next
+                        }
+                    },
+                    rollback = { store.put(row) },
+                ).also(::present)
             }
         }
     }
@@ -346,7 +328,7 @@ class DesktopQueue(
                             staging = target
                             latest = latest.copy(staging = target.path.toString())
                             write(latest)
-                            withConnection { checkConnection ->
+                            readOnConnection(connectionVersion, current, retryCancelledCall = true) { checkConnection ->
                                 export(latest, target, checkConnection) { part, name, index, progress ->
                                     latest = publish(latest, target, part, name, index, progress, checkConnection, worker)
                                 }
@@ -429,49 +411,48 @@ class DesktopQueue(
             val info = catalog.animation(work.id)
             val file = staging.part("animation.part")
             val filename = "${sanitizeFileName(work.title)}_${work.id}.$format"
-            if (format == "zip") {
-                transfer(info.zip, file, row, null, checkConnection)
-                verifyArchive({ Files.deleteIfExists(file) }) {
-                    AnimationArchive.validate(file, info, checkConnection)
-                }
-                saved(file, filename, 0, 1f)
-            } else {
-                val frames = AnimationArchive.decode(media.read(info.zip, ANIMATION_ARCHIVE_BYTES), info)
-                var lastPercent = 0
-                fun onProgress(done: Int, count: Int) {
-                    checkConnection()
-                    val percent = done * 100 / count
-                    if (percent <= lastPercent) return
-                    lastPercent = percent
-                    rows.update { all -> all.map { if (it.key == key) it.copy(progress = percent / 100f) else it } }
-                }
-                Files.deleteIfExists(file)
-                try {
-                    if (format == "gif") frames.writeGif(file, ::onProgress) else frames.writeMp4(file, ::onProgress)
-                    saved(file, filename, 0, 1f)
-                } finally {
-                    // 编码到半途的容器不能按字节续写。只清理本任务暂存区的文件。
+            // 原包直接续写到文件，转码从内存读压缩帧，不在输出目录留下额外副本。
+            exportAnimation<ByteArray?, AnimationArchive?>(
+                UgoiraExportFormat.from(format.uppercase()), active = checkConnection,
+                fetch = {
+                    if (format == "zip") {
+                        transfer(info.zip, file, row, null, checkConnection)
+                        null
+                    } else media.read(info.zip, ANIMATION_ARCHIVE_BYTES)
+                },
+                discard = { if (it == null) Files.deleteIfExists(file) },
+                unpack = { bytes ->
+                    if (bytes == null) {
+                        AnimationArchive.validate(file, info, checkConnection)
+                        null
+                    } else AnimationArchive.decode(bytes, info)
+                },
+                saveArchive = { _, _ -> saved(file, filename, 0, 1f) },
+                encode = { decoded, progress ->
+                    val frames = requireNotNull(decoded)
                     Files.deleteIfExists(file)
-                }
-            }
+                    try {
+                        if (format == "gif") frames.writeGif(file, progress) else frames.writeMp4(file, progress)
+                        saved(file, filename, 0, 1f)
+                    } finally {
+                        Files.deleteIfExists(file)
+                    }
+                },
+                encodingStart = 0,
+                report = { percent ->
+                    rows.update { all -> all.map { if (it.key == key) it.copy(progress = percent / 100f) else it } }
+                },
+            )
         }
     }
 
     private suspend fun transfer(
         url: String, part: Path, row: Download, page: OriginalPage?, checkConnection: () -> Unit,
     ) {
-        require(!Files.isSymbolicLink(part))
-        val offset = if (Files.isRegularFile(part)) Files.size(part) else 0L
         val limit = if (row.key.format == "zip") ANIMATION_ARCHIVE_BYTES.toLong() else Long.MAX_VALUE
-        val target = TransferFile(offset, limit, { Files.size(part) }) { append ->
-            Files.newOutputStream(part,
-                StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS,
-                if (append) StandardOpenOption.APPEND else StandardOpenOption.TRUNCATE_EXISTING,
-            ).buffered()
-        }
-        target.use {
+        transferTo(part, limit, checkConnection) { target ->
             var reported = -1f
-            media.stream(url, offset) { bytes, size, total, partial ->
+            media.stream(url, target.offset) { bytes, size, total, partial ->
                 checkConnection()
                 val done = target.write(bytes, size, total, partial)
                 if (total > 0) {
@@ -483,8 +464,6 @@ class DesktopQueue(
                 }
             }
         }
-        checkConnection()
-        target.verify()
     }
 
     override fun close() = root.cancel()

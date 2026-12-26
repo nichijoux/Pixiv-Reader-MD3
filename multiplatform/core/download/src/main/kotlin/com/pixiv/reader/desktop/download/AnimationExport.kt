@@ -26,11 +26,11 @@ private fun AnimationArchive.encoding(active: () -> Unit) = EncodingFrames(
     active = active,
 )
 
-internal suspend fun AnimationArchive.writeGif(file: Path, progress: (Int, Int) -> Unit = { _, _ -> }) {
+internal suspend fun AnimationArchive.writeGif(file: Path, progress: suspend (Int, Int) -> Unit = { _, _ -> }) {
     val context = currentCoroutineContext()
     val sequence = encoding { context.ensureActive() }
     var buffer: GifPixels? = null
-    GifWriter.write(file.toFile(), sequence.delays, { done, total -> progress(done, total) }) { index ->
+    GifWriter.write(file.toFile(), sequence.delays, progress) { index ->
         val frame = sequence.frame(index)
         val alpha = frame.colorModel.hasAlpha()
         val pixels = buffer?.takeIf { it.width == frame.width && it.height == frame.height && it.alpha == alpha }
@@ -42,7 +42,7 @@ internal suspend fun AnimationArchive.writeGif(file: Path, progress: (Int, Int) 
 }
 
 // 仍由 JCodec 编码 H.264。直接传入逐帧时间戳，短于 1/30 秒的帧也不会被跳过。
-internal suspend fun AnimationArchive.writeMp4(file: Path, progress: (Int, Int) -> Unit = { _, _ -> }) {
+internal suspend fun AnimationArchive.writeMp4(file: Path, progress: suspend (Int, Int) -> Unit = { _, _ -> }) {
     val context = currentCoroutineContext()
     val sequence = encoding { context.ensureActive() }
     val timeline = FrameTimeline(sequence.delays)

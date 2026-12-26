@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.download.writePrivateExport
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.download.DownloadFailure

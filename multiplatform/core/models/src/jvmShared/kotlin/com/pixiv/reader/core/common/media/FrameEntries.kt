@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.common.media
 
+import com.pixiv.reader.core.download.readChunks
 import java.io.File
 import java.util.zip.ZipFile
 import java.io.IOException
@@ -31,16 +32,10 @@ class FrameEntries(manifest: FrameManifest, bytes: Long, private val active: () 
 
     fun copy(entry: ZipEntry, source: InputStream, target: OutputStream?): Long {
         val crc = CRC32()
-        var bytes = 0L
-        while (true) {
-            active()
-            val count = source.read(buffer)
-            active()
-            if (count < 0) break
-            if (count > limit - bytes) throw IOException("Animation frame too large")
-            target?.write(buffer, 0, count)
-            crc.update(buffer, 0, count)
-            bytes += count
+        val bytes = source.readChunks(active, buffer) { chunk, count, offset ->
+            if (count > limit - offset) throw IOException("Animation frame too large")
+            target?.write(chunk, 0, count)
+            crc.update(chunk, 0, count)
         }
         if (bytes == 0L || bytes != entry.size || crc.value != entry.crc) throw IOException("Damaged animation frame")
         return bytes

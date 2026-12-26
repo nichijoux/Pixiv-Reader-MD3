@@ -69,9 +69,9 @@ class UgoiraExporter @Inject constructor(
                 output.path.takeIf { !original && illustGalleryExporter.resumePublished(output) }
             },
             transfer = {
-                val (path, size) = exportFrames(illustId, format, illust, dir)
-                dimensions = size
-                path
+                val target = if (original) File(dir, ZIP_NAME) else output
+                dimensions = exportFrames(illustId, format, illust, target)
+                target.path
             },
             confirm = { _, path ->
                 upsert(illustId, format, DownloadEntryEntity.STATUS_DONE, 100, path, illust, dimensions, strict = true)
@@ -92,8 +92,9 @@ class UgoiraExporter @Inject constructor(
         illustId: Long,
         format: UgoiraExportFormat,
         illust: Illust?,
-        dir: File,
-    ): Pair<String, Pair<Int, Int>> {
+        output: File,
+    ): Pair<Int, Int> {
+        val dir = requireNotNull(output.parentFile)
         val original = format == UgoiraExportFormat.ZIP
         upsert(
             illustId = illustId,
@@ -127,94 +128,61 @@ class UgoiraExporter @Inject constructor(
             }
         } else null
         val part = File(dir, "${zip.name}.part")
-        val entries = existing ?: run {
-            ensureDownloadActive()
-            adoptAnimationPrefix(zip, part, original)
-            var lastWrittenPct = -1
-            progressDownloader.download(zipUrl, "ugoira_$illustId/${part.name}", ANIMATION_ARCHIVE_BYTES.toLong()) { done, total ->
-                val pct = if (total > 0) (done * downloadWeight / total).toInt() else 0
-                if (pct != lastWrittenPct) {
-                    lastWrittenPct = pct
-                    updateProgress(illustId, format, pct)
-                }
-            }.getOrThrow()
-            verifyArchive({ part.delete() }) { extract(part) }
-        }
-
-        ensureDownloadActive()
-        val resultPath = when (format) {
-            UgoiraExportFormat.ZIP -> {
-                writeFrameDelays(dir, entries)
+        val entries = exportAnimation(
+            format, active = { ensureDownloadActive(job) }, cached = existing,
+            fetch = {
+                adoptAnimationPrefix(zip, part, original)
+                var last = -1
+                progressDownloader.download(
+                    zipUrl, "ugoira_$illustId/${part.name}", ANIMATION_ARCHIVE_BYTES.toLong(),
+                ) { done, total ->
+                    val percent = if (total > 0) (done * downloadWeight / total).toInt() else 0
+                    if (percent != last) {
+                        last = percent
+                        updateProgress(illustId, format, percent)
+                    }
+                }.getOrThrow()
+            },
+            discard = { it.delete() },
+            unpack = ::extract,
+            saveArchive = { archive, reused ->
+                writeFrameDelays(dir, archive)
                 ensureDownloadActive()
-                if (existing == null) {
-                    Files.move(part.toPath(), zip.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                if (!reused) {
+                    Files.move(part.toPath(), output.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 }
-                zip.path
-            }
-
-            UgoiraExportFormat.MP4 -> encodeFrames(illustId, format, entries, dir, "mp4") { w, h, d, f, out, p ->
-                Mp4FrameEncoder().encode(width = w, height = h, delaysMs = d, frameAt = f, out = out, onProgress = p)
-            }
-
-            UgoiraExportFormat.GIF -> encodeFrames(illustId, format, entries, dir, "gif") { w, h, d, f, out, p ->
-                GifFrameEncoder().encode(width = w, height = h, delaysMs = d, frameAt = f, out = out, onProgress = p)
-            }
-        }
-
+            },
+            encode = { archive, progress ->
+                val sequence = EncodingFrames(
+                    archive.size, { archive[it].delayMs },
+                    dimensions = { decodeBounds(archive[it].file) },
+                    decode = { BitmapFactory.decodeFile(archive[it].file.path) },
+                    active = { ensureDownloadActive(job) },
+                )
+                val (width, height) = sequence.size
+                val encoded = if (format == UgoiraExportFormat.GIF) {
+                    GifFrameEncoder().encode(width, height, sequence.delays, sequence::frame, output, onProgress = progress)
+                } else {
+                    Mp4FrameEncoder().encode(width, height, sequence.delays, sequence::frame, output, progress)
+                }
+                encoded.getOrThrow()
+                sequence.finish(output)
+            },
+            encodingStart = downloadWeight,
+            report = { updateProgress(illustId, format, it) },
+        )
         if (!original) {
-            ensureDownloadActive()
-            val config = runCatching { illustDownloadConfigProvider.current() }
-                .getOrDefault(IllustDownloadConfig())
-            val ext = if (format == UgoiraExportFormat.GIF) "gif" else "mp4"
-            val mime = if (format == UgoiraExportFormat.GIF) "image/gif" else "video/mp4"
+            val config = runCatching { illustDownloadConfigProvider.current() }.getOrDefault(IllustDownloadConfig())
             illustGalleryExporter.exportUgoira(
-                sourceFile = File(resultPath),
+                sourceFile = output,
                 illust = illust,
                 illustId = illustId,
-                extension = ext,
-                mimeType = mime,
+                extension = output.extension,
+                mimeType = if (format == UgoiraExportFormat.GIF) "image/gif" else "video/mp4",
                 config = config,
             )
         }
-
-        return resultPath to decodeBounds(entries.first().file)
-    }
-
-    private suspend fun encodeFrames(
-        illustId: Long,
-        format: UgoiraExportFormat,
-        entries: List<UgoiraFrame>,
-        dir: File,
-        ext: String,
-        encode: suspend (
-            width: Int,
-            height: Int,
-            delaysMs: IntArray,
-            frameAt: (Int) -> android.graphics.Bitmap?,
-            out: File,
-            onProgress: suspend (Int, Int) -> Unit,
-        ) -> Result<*>,
-    ): String {
-        val out = File(dir, "ugoira_$illustId.$ext")
-        val job = currentCoroutineContext()
-        val sequence = EncodingFrames(
-            entries.size, { entries[it].delayMs },
-            dimensions = { decodeBounds(entries[it].file) },
-            decode = { BitmapFactory.decodeFile(entries[it].file.path) },
-            active = { ensureDownloadActive(job) },
-        )
-        val (width, height) = sequence.size
-        var last = 49
-        encode(width, height, sequence.delays, sequence::frame, out) { done, total ->
-            ensureDownloadActive()
-            val overall = 50 + done * 50 / total
-            if (overall > last) {
-                last = overall
-                updateProgress(illustId, format, overall)
-            }
-        }.getOrThrow()
-        sequence.finish(out)
-        return out.path
+        return decodeBounds(entries.first().file)
     }
 
     private fun writeFrameDelays(dir: File, entries: List<UgoiraFrame>) {

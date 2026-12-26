@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.common.download.publishOrRollback
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -56,7 +57,7 @@ class NovelMediaStoreLifecycleTest {
         var rolledBack = false
         val failure = IllegalStateException("publish failed")
         val thrown = runCatching {
-            publishMediaStoreEntry<Int>(
+            publishOrRollback<Int>(
                 publish = { throw failure },
                 rollback = { rolledBack = true },
             )
@@ -69,7 +70,7 @@ class NovelMediaStoreLifecycleTest {
     @Test
     fun `发布成功不会执行回滚`() {
         var rolledBack = false
-        val value = publishMediaStoreEntry(
+        val value = publishOrRollback(
             publish = { "content://downloads/new" },
             rollback = { rolledBack = true },
         )

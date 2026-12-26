@@ -103,7 +103,7 @@ private fun formatNovelDocument(
     return Triple(NovelDocument(assignCharRanges(newBlocks), buildFullText(newBlocks)), vol, ch)
 }
 
-internal fun stripIndent(text: String): String = text.removePrefix(NovelParser.PARAGRAPH_INDENT)
+private fun stripIndent(text: String): String = text.removePrefix(NovelParser.PARAGRAPH_INDENT)
 
 private val ellipsis = Regex("""\.{2,}|·{2,}|。{3,}""")
 

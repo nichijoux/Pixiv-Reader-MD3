@@ -1,16 +1,14 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.novel.export.PdfContent
+import com.pixiv.reader.core.novel.export.pdfContents
 import com.pixiv.reader.core.common.download.LEGACY_PARTIAL_SCOPE
 import com.pixiv.reader.core.common.download.novelScopeKey
 import com.pixiv.reader.core.common.download.selectionDigest
-
 import com.pixiv.reader.core.novel.export.planExportChapters
-import com.pixiv.reader.core.novel.export.ExportBook
-import com.pixiv.reader.core.novel.export.ExportImage
 import com.pixiv.reader.core.novel.export.ExportResources
 import com.pixiv.reader.core.novel.export.stageExport
 import com.pixiv.reader.core.novel.export.writeDocument
-import com.pixiv.reader.core.novel.export.forEachPdfBlock
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -31,7 +29,6 @@ import com.pixiv.reader.core.download.novelCheckpointDirectory
 import com.pixiv.reader.core.network.novel.NovelContentLoader
 import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
 import com.pixiv.reader.core.network.novel.visibleChapters
-import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.feature.novel.R
@@ -138,7 +135,12 @@ class NovelExporter @Inject constructor(
                             indentCount = prefs.paragraphIndent,
                             paragraphSpacingEm = prefs.paragraphSpacing,
                         )
-                        PdfRenderer.writePdf(context, buildPdfContents(book, images, check), layout, target, check)
+                        val contents = book.pdfContents(images, check) { image ->
+                            if (image.mime == "image/webp") {
+                                webpToJpeg(image.bytes)?.let { PdfContent.Picture(it, "image/jpeg") }
+                            } else PdfContent.Picture(image.bytes, image.mime)
+                        }
+                        PdfRenderer.writePdf(context, contents.asIterable(), layout, target, check)
                     }
                 }) { file ->
                     storage.writeExportFile(fileName, mime, file, novelId, existingOwnPath, committedMarker)
@@ -299,38 +301,6 @@ class NovelExporter @Inject constructor(
         NovelExportFormat.PDF -> "application/pdf"
         NovelExportFormat.MARKDOWN -> "text/markdown"
         NovelExportFormat.DOCX -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    }
-
-    private fun buildPdfContents(
-        book: ExportBook,
-        images: List<ExportImage?>,
-        checkActive: () -> Unit,
-    ): List<PdfContent> {
-        return buildList {
-            add(PdfContent.Text(book.textTitle, indent = false))
-            book.metadata.forEach { add(PdfContent.Text(it, indent = false)) }
-            add(PdfContent.Text("\n", indent = true))
-            book.forEachPdfBlock(
-                images, checkActive,
-                text = { block ->
-                    when (block) {
-                        is NovelBlock.Paragraph -> add(PdfContent.Text(block.text, indent = true))
-                        is NovelBlock.Heading -> add(PdfContent.Text("\n${block.text}\n", indent = false))
-                        is NovelBlock.Quote -> add(PdfContent.Text("> ${stripIndent(block.text)}", indent = true))
-                        is NovelBlock.Separator -> add(PdfContent.Text(block.symbol, indent = true))
-                        is NovelBlock.Image -> Unit
-                    }
-                },
-                picture = { img ->
-                    if (img.mime == "image/webp") {
-                        webpToJpeg(img.bytes)?.let { add(PdfContent.Picture(it, "image/jpeg")) }
-                    } else {
-                        add(PdfContent.Picture(img.bytes, img.mime))
-                    }
-                },
-                endChapter = { add(PdfContent.Text("\n", indent = true)) },
-            )
-        }
     }
 
     companion object {

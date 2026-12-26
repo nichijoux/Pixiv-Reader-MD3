@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.download
 
+import java.nio.file.StandardOpenOption
 import com.pixiv.reader.core.common.download.completeFile
 import java.io.Closeable
 import java.io.EOFException
@@ -13,20 +14,45 @@ fun publishedFile(file: Path, part: Path? = null): Boolean =
     Files.isRegularFile(file, NOFOLLOW_LINKS) && completeFile(Files.size(file)) &&
         (part == null || Files.notExists(part, NOFOLLOW_LINKS))
 
-// 宿主保留输出流和打开选项。首块确认续写位置，末块关闭后再比较实际文件大小。
-class TransferFile(
-    private val offset: Long,
+// 同一暂存文件从测量断点到关闭和复核都在认领期内。HTTP 重发前不会截断旧文件。
+suspend fun transferTo(
+    file: Path,
+    limit: Long,
+    active: () -> Unit,
+    open: (Boolean) -> OutputStream = { append ->
+        Files.newOutputStream(
+            file, StandardOpenOption.CREATE, StandardOpenOption.WRITE, NOFOLLOW_LINKS,
+            if (append) StandardOpenOption.APPEND else StandardOpenOption.TRUNCATE_EXISTING,
+        ).buffered()
+    },
+    receive: suspend (TransferFile) -> Unit,
+) {
+    active()
+    require(limit > 0 && !Files.isSymbolicLink(file))
+    val offset = if (Files.isRegularFile(file, NOFOLLOW_LINKS)) Files.size(file) else 0L
+    val target = TransferFile(offset, limit, file, open)
+    target.use { receive(it) }
+    active()
+    target.verify()
+}
+
+class TransferFile internal constructor(
+    val offset: Long,
     private val limit: Long,
-    private val size: () -> Long,
+    private val file: Path,
     private val open: (append: Boolean) -> OutputStream,
 ) : Closeable {
     private var stream: OutputStream? = null
     private var expected = -1L
     private var append = false
+    private var reused = false
     private var written = 0L
+
+    private fun size() = if (Files.isRegularFile(file, NOFOLLOW_LINKS)) Files.size(file) else 0L
 
     fun write(buffer: ByteArray, count: Int, total: Long, partial: Boolean): Long {
         require(count in 0..buffer.size)
+        check(!reused)
         if (stream == null) {
             if (partial && offset > 0 && size() != offset) throw EOFException("Checkpoint changed")
             written = if (partial) offset else 0L
@@ -40,6 +66,10 @@ class TransferFile(
         if (total > limit || count > limit - written || (total >= 0 && count > total - written)) {
             throw EOFException("Excess download bytes")
         }
+        if (count == 0) {
+            reused = true
+            return written
+        }
         val output = stream ?: open(partial).also { stream = it }
         output.write(buffer, 0, count)
         written += count
@@ -51,7 +81,7 @@ class TransferFile(
     }
 
     fun verify() {
-        if (stream == null || !completeFile(size(), written) || expected >= 0 && written != expected) {
+        if (!completeFile(size(), written) || expected >= 0 && written != expected) {
             throw EOFException("Incomplete download: $written / $expected")
         }
     }
