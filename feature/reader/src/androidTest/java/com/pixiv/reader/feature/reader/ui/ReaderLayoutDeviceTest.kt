@@ -15,10 +15,10 @@ import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.feature.reader.data.NovelTextSearch
 import com.pixiv.reader.feature.reader.state.PageElement
-import com.pixiv.reader.feature.reader.state.ReaderDocumentConverter
 import com.pixiv.reader.feature.reader.state.ReaderLineEngine
 import com.pixiv.reader.feature.reader.state.ReaderPage
 import com.pixiv.reader.feature.reader.state.ReaderPaginator
+import com.pixiv.reader.feature.reader.state.androidReaderDocumentConverter
 import com.pixiv.reader.feature.reader.state.buildSpreads
 import com.pixiv.reader.feature.reader.state.indexForChar
 import kotlin.system.measureTimeMillis
@@ -62,7 +62,7 @@ class ReaderLayoutDeviceTest {
 
     @Test
     fun conversionChangesCharactersAndKeepsSourceAnchors() = runBlocking<Unit>(Dispatchers.Default) {
-        val converter = ReaderDocumentConverter()
+        val converter = androidReaderDocumentConverter()
         val blocks = mutableListOf<NovelBlock>()
         val text = buildString {
             repeat(256) { index ->

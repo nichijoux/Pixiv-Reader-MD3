@@ -39,10 +39,3 @@ class PixivWebSession internal constructor(
 
     override fun close() = lifetime.close()
 }
-
-private fun webSessionToken(cookie: String): String? =
-    cookie
-        .split(';')
-        .map { it.trim() }
-        .firstOrNull { it.startsWith("csrf_token=") }
-        ?.substringAfter('=')

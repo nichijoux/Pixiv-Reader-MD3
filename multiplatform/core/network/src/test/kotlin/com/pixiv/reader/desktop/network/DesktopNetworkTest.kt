@@ -702,7 +702,9 @@ class DesktopNetworkTest {
             assertTrue(web.lifetime.active)
             val fanbox = connection.fanbox
             network.setWebCookie("csrf_token=fixture", false)
+            assertEquals("fixture", connection.web.request { it })
             network.setWebCookie("", false)
+            assertNull(connection.web.request { it })
             assertSame(fanbox, connection.fanbox)
             assertFalse(web.lifetime.active)
             finish.complete(Unit)

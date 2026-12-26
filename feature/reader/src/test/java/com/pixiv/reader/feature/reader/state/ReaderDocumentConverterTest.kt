@@ -13,7 +13,7 @@ import org.junit.Test
 class ReaderDocumentConverterTest {
     @Test fun shorterTextStillStartsAtOriginalOffset() {
         val source = TxtNovelParser.parse(DocumentSamples.chapters)
-        val display = ReaderDocumentConverter().convert(source, 1)
+        val display = androidReaderDocumentConverter().convert(source, 1)
         assertEquals(DocumentSamples.chapters, display.fullText)
         assertEquals(NovelBlock.Paragraph(DocumentSamples.converted, 700, 704), display.blocks[140])
         assertEquals(5, display.blocks[1].startChar)
@@ -21,7 +21,7 @@ class ReaderDocumentConverterTest {
 
     @Test
     fun convertsBlocksIndependentlyWithoutCrossingNewlinesOrLosingImages() {
-        val converter = ReaderDocumentConverter()
+        val converter = androidReaderDocumentConverter()
         val image = NovelBlock.Image("cover")
         val blocks = listOf(
             NovelBlock.Heading("头", 1, 0, 1), image, NovelBlock.Quote("发", 2, 3),
@@ -40,7 +40,7 @@ class ReaderDocumentConverterTest {
     @Test
     fun cancelledConversionDoesNotPoisonCache() {
         val doc = NovelDocument(listOf(NovelBlock.Paragraph("汉"), NovelBlock.Quote("语")), "汉\n语")
-        val converter = ReaderDocumentConverter()
+        val converter = androidReaderDocumentConverter()
         var checks = 0
         assertThrows(CancellationException::class.java) {
             converter.convert(doc, 1) { if (++checks == 2) throw CancellationException() }
@@ -59,7 +59,7 @@ class ReaderDocumentConverterTest {
     fun displayConversionPreservesOriginalOffsetsAndImages() {
         val image = NovelBlock.Image("cover")
         val source = NovelDocument(listOf(NovelBlock.Paragraph("𬘓", 0, 2), image), "𬘓")
-        val converter = ReaderDocumentConverter()
+        val converter = androidReaderDocumentConverter()
         val result = converter.convert(source, 1)
         assertEquals("𬘓", result.fullText)
         assertEquals(2, result.textLength)
@@ -70,7 +70,7 @@ class ReaderDocumentConverterTest {
 
     @Test
     fun cacheIsScopedToTheCurrentDocumentAndMode() {
-        val converter = ReaderDocumentConverter()
+        val converter = androidReaderDocumentConverter()
         fun document(text: String) = NovelDocument(listOf(NovelBlock.Quote(text)), text)
         val first = document("汉語")
         val simplified = converter.convert(first, 2)

@@ -162,7 +162,7 @@ class ReaderViewModel @Inject constructor(
             }.onFailure { notifyFailure(it) }
         },
         translator = translator.client,
-        converter = ReaderDocumentConverter(),
+        converter = androidReaderDocumentConverter(),
         preferences = userPreferences.readerSettings,
         persist = { change ->
             viewModelScope.launch { readerResult { userPreferences.editReader(change) }.onFailure { Log.w(TAG, "editReader", it) } }
