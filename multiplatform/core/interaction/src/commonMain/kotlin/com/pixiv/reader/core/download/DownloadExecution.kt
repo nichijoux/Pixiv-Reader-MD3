@@ -15,6 +15,28 @@ inline fun <T> selectedWorks(items: List<T>, selected: Set<Long>?, id: (T) -> Lo
     }
 }
 
+// 启动对账与用户取消都要等原执行者退出，再读一次索引。终态、批次接手和替换任务均优先。
+suspend fun <T : Any> settleInterruptedDownload(
+    row: (T) -> DownloadRow,
+    read: suspend () -> T?,
+    exclusive: suspend (suspend () -> Boolean) -> Boolean,
+    cancel: (suspend (T) -> Boolean)? = null,
+    scheduled: suspend () -> Boolean = { false },
+    commit: suspend (T) -> Unit,
+): Boolean {
+    if (cancel != null) {
+        val active = read() ?: return true
+        if (!row(active).canCancel || !cancel(active)) return false
+    } else if (scheduled()) return false
+    return exclusive {
+        val latest = read() ?: return@exclusive true
+        val state = row(latest)
+        if (state.managed) return@exclusive false
+        if (state.canCancel) commit(latest)
+        true
+    }
+}
+
 enum class Submission { ENQUEUED, COMPLETE, BUSY }
 
 // 调用方持有对应范围的调度锁。失败回滚时必须再次读取，不能撤销已经接手的下一次任务。

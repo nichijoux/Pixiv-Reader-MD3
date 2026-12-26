@@ -159,22 +159,27 @@ class DownloadCoordinator @Inject constructor(
         try {
             if (generation != session.snapshot().generation) return@serialized DownloadDeleteResult.BUSY
             if (!deleteFiles) {
-                val active = latest() ?: return@serialized DownloadDeleteResult.DELETED
-                if (!active.canCancelFromNotification() || !active.sameRecord(entry)) return@serialized DownloadDeleteResult.BUSY
-                cancel()
+                val stopped = settleInterruptedDownload(
+                    row = DownloadEntryEntity::downloadRow,
+                    read = ::latest,
+                    cancel = { active ->
+                        val same = active.sameRecord(entry) && generation == session.snapshot().generation
+                        if (same) cancel()
+                        same
+                    },
+                    exclusive = { claims.exclusive(key, wait = true, it) },
+                    commit = { active -> active.cancelledRecord()?.let { dao.upsert(it) } },
+                )
+                return@serialized if (stopped) DownloadDeleteResult.DELETED else DownloadDeleteResult.BUSY
             }
-            suspend fun removeClaimed(): DownloadDeleteResult {
-                val current = latest() ?: return DownloadDeleteResult.DELETED
-                if (current.activeBatchId != null) return DownloadDeleteResult.BUSY
-                if (!deleteFiles) {
-                    // 取消等待 Worker 交还产物锁，此时已完成的发布不可降级，部分文件保留到手动重试。
-                    current.cancelledRecord()?.let { dao.upsert(it) }
-                    return DownloadDeleteResult.DELETED
+            val outcome = claims.withClaims(ArtifactKey.claims(entry.target, deleting = true)) {
+                val current = latest() ?: return@withClaims DownloadDeleteResult.DELETED
+                if (generation != session.snapshot().generation || !current.sameRecord(entry) || !current.downloadRow().canRemove) {
+                    return@withClaims DownloadDeleteResult.BUSY
                 }
-                if (generation != session.snapshot().generation || !current.sameRecord(entry)) return DownloadDeleteResult.BUSY
                 val shared = current.targetType == "illust" &&
                     dao.fileRefs(current.targetType, current.targetId).any { it.scopeKey != current.scopeKey }
-                return removeDownloadRecord(
+                removeDownloadRecord(
                     path = if (!shared) current.deletionPath(context.filesDir) else null,
                     deleteFile = { path -> deletePrivateArtifact(context.filesDir, current, File(path)) },
                     deleteCheckpoint = {
@@ -186,11 +191,6 @@ class DownloadCoordinator @Inject constructor(
                         dao.deleteIfUnowned(entry.targetType, entry.targetId, entry.format, entry.scopeKey) > 0
                     },
                 )
-            }
-            val outcome = if (deleteFiles) {
-                claims.withClaims(ArtifactKey.claims(entry.target, deleting = true), ::removeClaimed)
-            } else {
-                claims.withClaim(key, waitForRelease = true, block = ::removeClaimed)
             }
             (outcome as? ClaimOutcome.Acquired)?.value ?: DownloadDeleteResult.BUSY
         } catch (e: CancellationException) {
@@ -262,15 +262,16 @@ internal suspend fun markOrphanedStandaloneDownload(
     read: suspend () -> DownloadEntryEntity?,
     write: suspend (DownloadEntryEntity) -> Unit,
 ) {
-    // 调用方持有调度锁；先查 WorkManager，避免正常运行的 Worker 与对账争抢产物。
-    if (hasUnfinishedWork()) return
-    claims.withClaim(key) {
-        val current = read() ?: return@withClaim
-        if (current.canCancelFromNotification()) {
-            // 索引不含账号归属，不按当前账号自动重排；保留产物和原任务范围供手动重试。
+    settleInterruptedDownload(
+        row = DownloadEntryEntity::downloadRow,
+        read = read,
+        scheduled = hasUnfinishedWork,
+        exclusive = { claims.exclusive(key, wait = false, it) },
+        commit = { current ->
+            // 索引没有账号归属，保留原范围与断点供手动重试。
             write(current.copy(status = DownloadEntryEntity.STATUS_FAILED, updatedAt = System.currentTimeMillis()))
-        }
-    }
+        },
+    )
 }
 
 internal suspend fun removeDownloadRecord(

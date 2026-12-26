@@ -56,7 +56,9 @@ private fun UserListRequest.verify(cursor: String?) {
 
 private val UserListRequest.artworkType get() = if (list == UserList.MANGA) "manga" else "illust"
 
-suspend fun AppApi.userArtwork(request: UserListRequest, cursor: String? = null) = with(request) {
+suspend fun AppApi.userArtwork(
+    request: UserListRequest, cursor: String? = null, allowMissingAuthor: Boolean = false,
+) = with(request) {
     require(list == UserList.ILLUSTRATIONS || list == UserList.MANGA || list == UserList.BOOKMARKS)
     verify(cursor)
     val result = when {
@@ -65,11 +67,13 @@ suspend fun AppApi.userArtwork(request: UserListRequest, cursor: String? = null)
         else -> getUserIllusts(target, artworkType)
     }
     result.projectItems { item ->
-        item.takeIf { it.id > 0 && (list == UserList.BOOKMARKS || it.user?.id == target) }
+        item.takeIf { it.id > 0 && (list == UserList.BOOKMARKS || it.user?.id == target || allowMissingAuthor && it.user == null) }
     }
 }
 
-suspend fun AppApi.userBooks(request: UserListRequest, cursor: String? = null) = with(request) {
+suspend fun AppApi.userBooks(
+    request: UserListRequest, cursor: String? = null, allowMissingAuthor: Boolean = false,
+) = with(request) {
     require(list == UserList.NOVELS || list == UserList.BOOKMARK_NOVELS)
     verify(cursor)
     val result = when {
@@ -78,7 +82,7 @@ suspend fun AppApi.userBooks(request: UserListRequest, cursor: String? = null) =
         else -> getUserNovels(target)
     }
     result.projectItems { item ->
-        item.takeIf { it.id > 0 && (list == UserList.BOOKMARK_NOVELS || it.user?.id == target) }
+        item.takeIf { it.id > 0 && (list == UserList.BOOKMARK_NOVELS || it.user?.id == target || allowMissingAuthor && it.user == null) }
     }
 }
 

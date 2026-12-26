@@ -11,17 +11,6 @@ import java.io.File
 import java.nio.file.Files
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlin.coroutines.AbstractCoroutineContextElement
-import kotlin.coroutines.CoroutineContext
 
 class DownloadAccountGuard @Inject constructor(
     private val sessions: SessionRepository,
@@ -73,24 +62,10 @@ class DownloadAccountGuard @Inject constructor(
     }
 }
 
-private class OwnerChanged : CancellationException()
-
-private class DownloadSession(val owner: Long, val current: () -> Boolean) : AbstractCoroutineContextElement(Key) {
-    companion object Key : CoroutineContext.Key<DownloadSession>
-}
-
-// 阻塞写盘结束后，账号观察协程可能尚未运行。发布前同步复核会话代次。
-suspend fun ensureDownloadActive() = ensureDownloadActive(currentCoroutineContext())
-
-fun ensureDownloadActive(context: CoroutineContext) {
-    context.ensureActive()
-    if (context[DownloadSession]?.current?.invoke() == false) throw OwnerChanged()
-}
-
 // 同一产物锁内切换断点。当前账号仍用旧路径，暂时离开的账号保留原字节和发布回执。
 suspend fun bindDownloadCheckpoint(path: File, directory: Boolean = false) {
     ensureDownloadActive()
-    val uid = currentCoroutineContext()[DownloadSession]?.owner
+    val uid = downloadOwner()
     if (uid == null) {
         if (directory) check(path.isDirectory || path.mkdirs())
         return
@@ -112,33 +87,4 @@ suspend fun bindDownloadCheckpoint(path: File, directory: Boolean = false) {
         else check(marker.readText() == uid.toString())
     }
     ensureDownloadActive()
-}
-
-internal suspend fun <T : Any> whileAccountActive(
-    activeUid: StateFlow<Long>,
-    owner: Long,
-    current: () -> Boolean = { ownsDownload(owner, activeUid.value) },
-    block: suspend () -> T,
-): T? {
-    if (!current()) return null
-    return try {
-        coroutineScope {
-            val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
-                activeUid.first { it != owner }
-                this@coroutineScope.cancel(OwnerChanged())
-            }
-            try {
-                ensureActive()
-                withContext(DownloadSession(owner, current)) {
-                    ensureDownloadActive()
-                    block().also { ensureDownloadActive() }
-                }
-            } finally {
-                watcher.cancel()
-            }
-        }
-    } catch (_: OwnerChanged) {
-        currentCoroutineContext().ensureActive()
-        null
-    }
 }

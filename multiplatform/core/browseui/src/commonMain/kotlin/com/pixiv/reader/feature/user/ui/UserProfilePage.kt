@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.core.common.model.UserBatchOptions
 import com.pixiv.reader.core.interaction.FilterTarget
 import com.pixiv.reader.core.interaction.RelationControls
 import com.pixiv.reader.core.interaction.LocalActions
@@ -66,7 +67,9 @@ fun <T : Any, P : Any> UserProfilePage(
     preview: (Work, WorkPaneKind) -> P,
     card: @Composable (T, List<T>, Boolean, Modifier, (Work) -> Unit) -> Unit,
     detailPane: @Composable () -> Unit,
-    batch: @Composable (AuthorInfo, () -> Unit) -> Unit,
+    activeBatch: @Composable () -> Boolean,
+    excludeAdult: Boolean,
+    startBatch: (AuthorInfo, UserBatchOptions) -> Unit,
     messages: @Composable () -> Unit = {},
     webVersion: Any = Unit,
 ) {
@@ -250,7 +253,12 @@ fun <T : Any, P : Any> UserProfilePage(
         )
     }
 
-    if (showBatchSheet && user != null) batch(user) { showBatchSheet = false }
+    if (showBatchSheet && user != null) {
+        UserBatchDownloadLayout(
+            user, activeBatch(), excludeAdult, onStart = { options -> startBatch(user, options) },
+            onOpenDownloads = navigation::openDownloads, onDismiss = { showBatchSheet = false },
+        )
+    }
 }
 
 @Composable

@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.download
 
+import com.pixiv.reader.core.common.model.BatchStage
 import android.content.Context
 import android.util.Log
 import androidx.work.Constraints
@@ -7,7 +8,6 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.await
 import androidx.work.workDataOf
@@ -45,62 +45,42 @@ class BatchDownloadLauncherImpl @Inject constructor(
 
     private val mutex = Mutex()
 
-    override suspend fun start(spec: BatchDownloadSpec): BatchStartResult = withContext(Dispatchers.IO) {
-        if (spec.targetUserId <= 0L || !spec.options.validSelection) return@withContext BatchStartResult.EmptySelection
-        val ownerAccountId = sessionRepository.session.loggedInUid
-        if (ownerAccountId <= 0L) return@withContext BatchStartResult.NotLoggedIn
-
-        mutex.withLock {
-            val lockKey = BatchDownloadEntity.activeLockKey(ownerAccountId, spec.targetUserId)
-            batchDownloadDao.getActiveByLockKey(lockKey)?.let { existing ->
-                return@withLock BatchStartResult.AlreadyActive(existing.id)
-            }
-
-            val now = System.currentTimeMillis()
-            val entity = BatchDownloadEntity(
-                ownerAccountId = ownerAccountId,
-                targetUserId = spec.targetUserId,
-                targetUserName = spec.targetUserName,
-                targetUserAvatarUrl = spec.targetUserAvatarUrl,
-                activeLockKey = lockKey,
-                configJson = spec.toJson(),
-                status = initialStatusFor(spec),
-                scanPhase = UserWorksPaginator.initialPhase(spec),
-                runGeneration = 1,
-                continuationCount = 0,
-                notifiedGeneration = -1,
-                createdAt = now,
-                updatedAt = now,
+    private val scheduler = BatchScheduler(
+        account = { sessionRepository.session.loggedInUid },
+        owner = BatchDownloadEntity::ownerAccountId,
+        progress = BatchDownloadEntity::progress,
+        activeId = { owner, author ->
+            batchDownloadDao.getActiveByLockKey(BatchDownloadEntity.activeLockKey(owner, author))?.id
+        },
+        read = batchDownloadDao::getBatch,
+        schedule = { row, replace ->
+            enqueueWork(
+                row.id, row.runGeneration, row.progress().unmeteredOnly,
+                if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+                ((row.nextRetryAt ?: 0L) - System.currentTimeMillis()).coerceAtLeast(0L),
             )
+        },
+    )
 
-            val batchId = batchDownloadDao.insertBatchIgnore(entity)
-            if (batchId <= 0L) {
-                val existing = batchDownloadDao.getActiveByLockKey(lockKey)
-                return@withLock if (existing != null) {
-                    BatchStartResult.AlreadyActive(existing.id)
-                } else {
-                    BatchStartResult.Failed("insert batch failed")
-                }
-            }
-
-            try {
-                withContext(NonCancellable) {
-                    enqueueWork(
-                        batchId = batchId,
-                        expectedGeneration = 1,
-                        unmeteredOnly = spec.unmeteredOnly,
-                        policy = ExistingWorkPolicy.KEEP,
-                        delayMs = 0L,
+    override suspend fun start(spec: BatchDownloadSpec) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            scheduler.start(
+                spec, initialStatusFor(spec),
+                create = { owner, state ->
+                    val row = BatchDownloadEntity(
+                        ownerAccountId = owner, targetUserId = state.targetUserId,
+                        targetUserName = state.targetUserName, targetUserAvatarUrl = state.targetUserAvatarUrl,
+                        activeLockKey = BatchDownloadEntity.activeLockKey(owner, state.targetUserId),
+                        configJson = spec.toJson(), status = state.status.name.lowercase(),
+                        scanPhase = spec.options.firstPhase(),
                     )
-                }
-                BatchStartResult.Started(batchId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "批量任务入队失败 batchId=$batchId", e)
-                runCatching { batchDownloadDao.deleteBatch(batchId) }
-                BatchStartResult.Failed(e.message.orEmpty())
-            }
+                    batchDownloadDao.insertBatchIgnore(row).takeIf { it > 0L }?.let { row.copy(id = it) }
+                },
+                rollback = { row, error ->
+                    Log.w(TAG, "批量任务入队失败 batchId=${row.id}", error)
+                    runCatching { batchDownloadDao.deleteBatch(row.id) }
+                },
+            )
         }
     }
 
@@ -188,47 +168,24 @@ class BatchDownloadLauncherImpl @Inject constructor(
 
     override suspend fun resumePaused(batchId: Long): Boolean = resumeOrRetryInternal(batchId)
 
-    private suspend fun resumeOrRetryInternal(batchId: Long): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun resumeOrRetryInternal(batchId: Long) = withContext(Dispatchers.IO) {
         mutex.withLock {
-            val ownerAccountId = sessionRepository.session.loggedInUid
-            if (ownerAccountId <= 0L) return@withLock false
-            val before = batchDownloadDao.getBatch(batchId) ?: return@withLock false
-            if (before.ownerAccountId != ownerAccountId) return@withLock false
-            val spec = BatchDownloadSpec.fromJson(before.configJson) ?: return@withLock false
-
-            val newGeneration = batchDownloadDao.prepareResumeOrRetry(
-                batchId = batchId,
-                ownerAccountId = ownerAccountId,
-                initialStatus = initialStatusFor(spec),
-            ) ?: return@withLock false
-
-            try {
-                withContext(NonCancellable) {
-                    enqueueWork(
-                        batchId = batchId,
-                        expectedGeneration = newGeneration,
-                        unmeteredOnly = spec.unmeteredOnly,
-                        policy = ExistingWorkPolicy.REPLACE,
-                        delayMs = 0L,
-                    )
-                }
-                true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "恢复/重试入队失败 batchId=$batchId，回滚批次状态", e)
-                // 入队失败立即回滚，绝不留下占锁无任务的僵尸批次
-                withContext(NonCancellable) {
+            scheduler.retry(
+                batchId, allowAuth = true,
+                prepare = { row, _ ->
+                    val spec = BatchDownloadSpec.fromJson(row.configJson)
+                    if (spec == null) null else batchDownloadDao.prepareResumeOrRetry(
+                        batchId, row.ownerAccountId, initialStatusFor(spec).name.lowercase(),
+                    )?.let { row.copy(runGeneration = it, nextRetryAt = null) }
+                },
+                rollback = { before, submitted, error ->
+                    Log.w(TAG, "批次重试入队失败 batchId=$batchId", error)
                     batchDownloadDao.rollbackEnqueueFailure(
-                        batchId = batchId,
-                        expectedGeneration = newGeneration,
-                        fallbackStatus = before.status,
-                        fallbackLockKey = before.activeLockKey,
-                        errorCode = before.lastErrorCode ?: BatchDownloadEntity.ERROR_NETWORK,
+                        batchId, submitted.runGeneration, before.status, before.activeLockKey,
+                        before.lastErrorCode ?: BatchDownloadEntity.ERROR_NETWORK,
                     )
-                }
-                false
-            }
+                },
+            )
         }
     }
 
@@ -248,49 +205,33 @@ class BatchDownloadLauncherImpl @Inject constructor(
                 batchDownloadDao.getBatch(it)?.status == BatchDownloadEntity.STATUS_CANCELLED
             }
             if (orphaned.isNotEmpty()) downloadEntryDao.discardOrphanWork(orphaned)
-            val activeBatches = batchDownloadDao.getActiveBatches()
-            if (activeBatches.isEmpty()) return@withLock cancelled
-            val currentUid = sessionRepository.session.loggedInUid
             val workManager = WorkManager.getInstance(context)
             val now = System.currentTimeMillis()
-
-            activeBatches.forEach { snapshot ->
-                val batch = batchDownloadDao.getBatch(snapshot.id) ?: return@forEach
-                if (!batch.isActive || batch.status == BatchDownloadEntity.STATUS_PAUSED_AUTH) return@forEach
-
-                if (currentUid <= 0L || currentUid != batch.ownerAccountId) {
-                    if (batchDownloadDao.pauseBatchForAuthIfActive(batch.id, batch.runGeneration, now)) {
-                        runCatching { workManager.cancelUniqueWork(workName(batch.id)).await() }
-                        downloadEntryDao.pauseBatchEntries(batch.id)
-                    }
-                    return@forEach
-                }
-
-                val workInfo = batch.workId?.let { raw ->
-                    runCatching { workManager.getWorkInfoById(UUID.fromString(raw)).get() }.getOrNull()
-                }
-                val stillAlive = workInfo != null && (
-                    workInfo.state == WorkInfo.State.ENQUEUED ||
-                        workInfo.state == WorkInfo.State.RUNNING ||
-                        workInfo.state == WorkInfo.State.BLOCKED
+            for (snapshot in batchDownloadDao.getActiveBatches()) {
+                try {
+                    scheduler.restore(
+                        snapshot.id,
+                        running = { row ->
+                            row.workId?.let { id ->
+                                runCatching { workManager.getWorkInfoById(UUID.fromString(id)).get() }.getOrNull()
+                            }?.state?.isFinished == false
+                        },
+                        pause = { row ->
+                            if (batchDownloadDao.pauseBatchForAuthIfActive(row.id, row.runGeneration, now)) {
+                                runCatching { workManager.cancelUniqueWork(workName(row.id)).await() }
+                                downloadEntryDao.pauseBatchEntries(row.id)
+                            }
+                        },
+                        prepare = { before, row ->
+                            val valid = row.runGeneration == before.runGeneration && BatchDownloadSpec.fromJson(row.configJson) != null
+                            if (valid) batchDownloadDao.resetRunningItemsToPending(row.id, now)
+                            valid
+                        },
                     )
-                if (!stillAlive) {
-                    val fresh = batchDownloadDao.getBatch(batch.id) ?: return@forEach
-                    if (!fresh.isActive || fresh.runGeneration != batch.runGeneration) return@forEach
-                    val spec = BatchDownloadSpec.fromJson(fresh.configJson) ?: return@forEach
-                    batchDownloadDao.resetRunningItemsToPending(fresh.id, now)
-                    val remainingDelay = ((fresh.nextRetryAt ?: 0L) - now).coerceAtLeast(0L)
-                    runCatching {
-                        enqueueWork(
-                            batchId = fresh.id,
-                            expectedGeneration = fresh.runGeneration,
-                            unmeteredOnly = spec.unmeteredOnly,
-                            policy = ExistingWorkPolicy.REPLACE,
-                            delayMs = remainingDelay,
-                        )
-                    }.onFailure { e ->
-                        Log.w(TAG, "启动对账续跑失败 batchId=${fresh.id}", e)
-                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    Log.w(TAG, "启动对账续跑失败 batchId=${snapshot.id}", failure)
                 }
             }
             cancelled
@@ -326,8 +267,8 @@ class BatchDownloadLauncherImpl @Inject constructor(
         runCatching { workManager.cancelAllWorkByTag(batchTag(batchId)).await() }
     }
 
-    private fun initialStatusFor(spec: BatchDownloadSpec): String =
-        spec.options.initialStage(networkMonitor.isOnline.value) { networkMonitor.isUnmetered.value }.name.lowercase()
+    private fun initialStatusFor(spec: BatchDownloadSpec): BatchStage =
+        spec.options.initialStage(networkMonitor.isOnline.value) { networkMonitor.isUnmetered.value }
 
     private suspend fun enqueueWork(
         batchId: Long,

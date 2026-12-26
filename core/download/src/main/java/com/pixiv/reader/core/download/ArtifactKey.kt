@@ -6,20 +6,20 @@ import com.pixiv.reader.core.common.download.DownloadTarget
 object ArtifactKey {
 
     fun illust(illustId: Long, scope: String = ""): String =
-        if (scope.isEmpty()) "illust:$illustId" else "illust:$illustId:$scope"
+        DownloadTarget("illust", illustId, "", scope).artifactKey
 
     // 单页与整作各自排队，但共用私有源文件和相册回执。
     fun illustFiles(illustId: Long) = "illust_files:$illustId"
 
-    fun ugoira(illustId: Long, format: String): String = "ugoira:$illustId:$format"
+    fun ugoira(illustId: Long, format: String): String = DownloadTarget("ugoira", illustId, format, "").artifactKey
 
     fun ugoiraFramesLock(illustId: Long): String = "ugoira_frames:$illustId"
 
     fun novel(novelId: Long, format: String, scopeKey: String = ""): String =
-        "novel:$novelId:$format:$scopeKey"
+        DownloadTarget("novel", novelId, format, scopeKey).artifactKey
 
     fun claims(target: DownloadTarget, deleting: Boolean = false): List<String> {
-        val key = fromEntry(target.type, target.id, target.format, target.scope)
+        val key = target.artifactKey
         return when {
             target.type == "ugoira" -> listOf(key, ugoiraFramesLock(target.id))
             deleting && target.type == "illust" -> listOf(key, illustFiles(target.id))
@@ -32,10 +32,5 @@ object ArtifactKey {
         targetId: Long,
         format: String = "",
         scopeKey: String = "",
-    ): String = when (targetType) {
-        "illust" -> illust(targetId, scopeKey)
-        "ugoira" -> ugoira(targetId, format)
-        "novel" -> novel(targetId, format, scopeKey)
-        else -> "$targetType:$targetId:$format:$scopeKey"
-    }
+    ): String = DownloadTarget(targetType, targetId, format, scopeKey).artifactKey
 }

@@ -1,19 +1,17 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.download.AuthorScan
+import com.pixiv.reader.core.download.BatchScheduler
+import com.pixiv.reader.core.download.BatchDownloadSpec
+import com.pixiv.reader.core.download.BatchStartResult
 import com.pixiv.reader.core.download.DownloadClaims
 import com.pixiv.reader.core.common.model.AuthorInfo
-import com.pixiv.reader.core.common.model.batchName
 import com.pixiv.reader.core.common.model.BatchProgress
 import com.pixiv.reader.core.common.model.BatchStage
 import com.pixiv.reader.core.common.model.UserBatchOptions
 import com.pixiv.reader.core.download.AuthorBatchRun
-import com.pixiv.reader.core.download.ScanCursor
-import com.pixiv.reader.core.download.firstPhase
-import com.pixiv.reader.core.download.scanPage
 import com.pixiv.reader.core.common.model.BatchCounts
 import com.pixiv.reader.core.common.model.BatchItemResult
-import com.pixiv.reader.core.common.model.canResume
-import com.pixiv.reader.core.common.model.eligibleBatchItem
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,37 +30,60 @@ internal class DesktopBatches(
     private val fetch: suspend (Query, String?) -> Page<Work>,
 ) {
     private val mutex = Mutex()
-    private val running = DownloadClaims<Long, Job>()
+    private val running = DownloadClaims<Long, Job>(mutex)
     private val records = mutableMapOf<Long, AuthorBatch>()
     private val cards = MutableStateFlow<List<BatchProgress>>(emptyList())
     val progress = cards.asStateFlow()
 
+    private val scheduler = BatchScheduler(
+        account = { uid.takeIf { current() && scope.isActive } ?: 0L },
+        owner = AuthorBatch::owner,
+        progress = AuthorBatch::progress,
+        activeId = { owner, author ->
+            records.values.firstOrNull {
+                it.owner == owner && it.progress.targetUserId == author && it.progress.isActive
+            }?.progress?.id
+        },
+        read = { records[it] },
+        schedule = { row, _ -> launch(row) },
+    )
+
     suspend fun restore() = mutex.withLock {
         check(records.isEmpty())
-        store.batches().filter { it.owner == uid }.forEach { batch ->
-            records[batch.progress.id] = batch
-            if (batch.progress.isActive) launch(batch)
+        for (batch in store.batches().filter { it.owner == uid }) {
+            val id = batch.progress.id
+            records[id] = batch
+            scheduler.restore(id, running = { id in running })
         }
         publish()
     }
 
     suspend fun start(user: AuthorInfo, options: UserBatchOptions) = mutex.withLock {
-        require(uid > 0 && user.id > 0 && options.validSelection)
-        if (busy(user.id)) return@withLock
-        val id = maxOf(System.currentTimeMillis(), (records.keys.maxOrNull() ?: 0L) + 1)
-        val progress = BatchProgress(id, user.id, user.batchName,
-            user.avatar, options.unmeteredOnly)
-        val batch = AuthorBatch(uid, options, progress)
-        save(batch)
-        launch(batch)
+        val result = scheduler.start(
+            BatchDownloadSpec(user, options), BatchStage.QUEUED,
+            create = { owner, pending ->
+                val id = maxOf(System.currentTimeMillis(), (records.keys.maxOrNull() ?: 0L) + 1)
+                AuthorBatch(owner, options, pending.copy(id = id)).also { save(it) }
+            },
+            rollback = { row, _ ->
+                store.removeBatch(row.progress.id)
+                records.remove(row.progress.id)
+                publish()
+            },
+        )
+        when (result) {
+            is BatchStartResult.Started, is BatchStartResult.AlreadyActive -> Unit
+            is BatchStartResult.Failed -> error(result.reason)
+            BatchStartResult.NotLoggedIn -> throw CancellationException("Session changed")
+            BatchStartResult.EmptySelection -> throw IllegalArgumentException("Invalid selection")
+        }
     }
-
-    private fun busy(user: Long) = records.values.any { it.progress.targetUserId == user && it.progress.isActive }
 
     suspend fun cancel(id: Long) {
         val job = mutex.withLock { running[id] } ?: return
         job.cancelAndJoin()
         mutex.withLock {
+            running.release(id, job)
             val batch = records[id] ?: return@withLock
             if (batch.progress.isActive && running[id] == null) {
                 save(batch.copy(progress = batch.progress.copy(status = BatchStage.CANCELLED, currentItemTitle = null),
@@ -71,16 +92,16 @@ internal class DesktopBatches(
         }
     }
 
-    suspend fun retry(id: Long) = mutex.withLock {
-        val batch = records[id] ?: return@withLock
-        if (busy(batch.progress.targetUserId) || id in running) return@withLock
-        if (!batch.progress.status.canResume()) return@withLock
-        val next = batch.copy(
-            remaining = batch.remaining + batch.failed, failed = emptyList(),
-            progress = batch.progress.copy(status = BatchStage.QUEUED, failedCount = 0, lastErrorCode = null),
+    suspend fun retry(id: Long) = mutex.withLock<Unit> {
+        scheduler.retry(
+            id,
+            prepare = { row, state ->
+                if (id in running) null else row.copy(
+                    remaining = row.remaining + row.failed, failed = emptyList(), progress = state,
+                ).also { save(it) }
+            },
+            rollback = { before, _, _ -> save(before) },
         )
-        save(next)
-        launch(next)
     }
 
     suspend fun dismiss(id: Long) = mutex.withLock {
@@ -104,7 +125,7 @@ internal class DesktopBatches(
 
     private fun launch(initial: AuthorBatch) {
         val id = initial.progress.id
-        val job = scope.launch(start = CoroutineStart.LAZY) worker@{
+        running.launchTask(scope, id) worker@{
             val worker = coroutineContext.job
             var batch = initial
             suspend fun commit(next: AuthorBatch) = mutex.withLock {
@@ -138,24 +159,13 @@ internal class DesktopBatches(
             try {
                 if (!batch.scanned) {
                     val items = mutableListOf<Work>()
-                    val seen = mutableSetOf<String>()
-                    val options = batch.options
-                    val author = batch.progress.targetUserId
+                    val scanner = AuthorScan(batch.progress.targetUserId, batch.options)
                     val scanned = run.scan(
-                        start = ScanCursor(options.firstPhase()),
-                        read = { cursor, visited ->
+                        scanner,
+                        read = { query, cursor, visited ->
                             stage(BatchStage.SCANNING, items.size)
-                            val novel = cursor.phase == "novel"
-                            val query = if (novel) Query(Feed.USER_NOVELS, id = author)
-                                else Query(Feed.USER_WORKS, id = author, contentType = cursor.phase)
                             val page = fetch(query, cursor.url)
-                            options.scanPage(cursor, page.items, page.cursor, visited) { work ->
-                                val allowed = if (novel) work.isNovel else work.isImage && work.kind != Kind.UGOIRA
-                                work.takeIf {
-                                    eligibleBatchItem(it.id, it.creator.id, author, allowed, it.muted, it.adult, options.excludeR18) &&
-                                        seen.add(it.blockKey)
-                                }
-                            }
+                            scanner.collect(cursor, visited, page.items, page.cursor, { it }) { work, _ -> work }
                         },
                         append = { page ->
                             items.addAll(page.items)
@@ -188,13 +198,7 @@ internal class DesktopBatches(
                 throw e
             } catch (_: Exception) {
                 stage(BatchStage.FAILED)
-            } finally {
-                withContext(NonCancellable) {
-                    mutex.withLock { running.release(id, worker) }
-                }
             }
         }
-        check(running.claim(id, job))
-        job.start()
     }
 }

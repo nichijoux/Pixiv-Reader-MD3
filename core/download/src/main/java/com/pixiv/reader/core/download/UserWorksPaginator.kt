@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.download
 
+import com.pixiv.reader.core.network.model.work
+import com.pixiv.reader.core.common.download.DownloadTarget
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -9,8 +11,6 @@ import com.pixiv.api.model.MetaPage
 import com.pixiv.api.model.MetaSinglePage
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.User
-import com.pixiv.reader.core.common.model.eligibleBatchItem
-import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
 import com.pixiv.reader.core.network.model.bestCoverUrl
 import com.pixiv.reader.core.network.model.toPages
@@ -19,79 +19,32 @@ import com.pixiv.reader.core.network.util.optInt
 import com.pixiv.reader.core.network.util.optLong
 import com.pixiv.reader.core.network.util.optString
 
-data class ScannedBatchItem(
-    val artifactKey: String,
-    val targetType: String,
-    val targetId: Long,
-    val format: String,
-    val scopeKey: String,
+class ScannedBatchItem(
+    val target: DownloadTarget,
     val title: String,
     val expectedPageCount: Int,
     val metaJson: String?,
 )
 
 object UserWorksPaginator {
-    fun initialPhase(spec: BatchDownloadSpec): String = spec.options.firstPhase()
-
-    fun processIllustPage(
-        spec: BatchDownloadSpec,
-        currentPhase: String,
-        currentUrl: String?,
-        collectedInPhase: Int,
+    fun illustrations(
+        scanner: AuthorScan,
+        cursor: ScanCursor,
         illusts: List<Illust>,
-        rawNextUrl: String?,
-        seenKeys: MutableSet<String>,
-        visitedUrls: Set<String>,
-    ): ScanPageOutcome<ScannedBatchItem> = spec.options.scanPage(
-        ScanCursor(currentPhase, currentUrl, collectedInPhase), illusts, rawNextUrl, visitedUrls,
-    ) { illust ->
-        if (!eligibleBatchItem(
-                illust.id, illust.user?.id, spec.targetUserId, !illust.isGif(),
-                illust.visible == false || illust.is_muted == true, illust.isR18(), spec.excludeR18,
-            )
-        ) return@scanPage null
-        val key = ArtifactKey.illust(illust.id)
-        if (!seenKeys.add(key)) return@scanPage null
-        ScannedBatchItem(
-            artifactKey = key,
-            targetType = "illust",
-            targetId = illust.id,
-            format = "",
-            scopeKey = "",
-            title = illust.title.orEmpty(),
-            expectedPageCount = illust.page_count.coerceAtLeast(1),
-            metaJson = encodeIllustMeta(illust),
-        )
+        next: String?,
+        visited: Set<String>,
+    ) = scanner.collect(cursor, visited, illusts, next, Illust::work, { it.user?.id }) { illust, target ->
+        ScannedBatchItem(target, illust.title.orEmpty(), illust.page_count.coerceAtLeast(1), encodeIllustMeta(illust))
     }
 
-    fun processNovelPage(
-        spec: BatchDownloadSpec,
-        currentUrl: String?,
-        collectedInPhase: Int,
+    fun novels(
+        scanner: AuthorScan,
+        cursor: ScanCursor,
         novels: List<Novel>,
-        rawNextUrl: String?,
-        seenKeys: MutableSet<String>,
-        visitedUrls: Set<String>,
-    ): ScanPageOutcome<ScannedBatchItem> = spec.options.scanPage(
-        ScanCursor(BatchDownloadEntity.PHASE_NOVEL, currentUrl, collectedInPhase), novels, rawNextUrl, visitedUrls,
-    ) { novel ->
-        if (!eligibleBatchItem(
-                novel.id, novel.user?.id, spec.targetUserId, true,
-                novel.visible == false || novel.is_muted == true, novel.isR18(), spec.excludeR18,
-            )
-        ) return@scanPage null
-        val key = ArtifactKey.novel(novel.id, spec.novelFormat, scopeKey = "")
-        if (!seenKeys.add(key)) return@scanPage null
-        ScannedBatchItem(
-            artifactKey = key,
-            targetType = "novel",
-            targetId = novel.id,
-            format = spec.novelFormat,
-            scopeKey = "",
-            title = novel.title.orEmpty(),
-            expectedPageCount = 1,
-            metaJson = null,
-        )
+        next: String?,
+        visited: Set<String>,
+    ) = scanner.collect(cursor, visited, novels, next, Novel::work, { it.user?.id }) { novel, target ->
+        ScannedBatchItem(target, novel.title.orEmpty(), 1, null)
     }
 
     fun toEntities(
@@ -103,11 +56,11 @@ object UserWorksPaginator {
         BatchDownloadItemEntity(
             batchId = batchId,
             orderIndex = startOrderIndex + idx,
-            artifactKey = item.artifactKey,
-            targetType = item.targetType,
-            targetId = item.targetId,
-            format = item.format,
-            scopeKey = item.scopeKey,
+            artifactKey = item.target.artifactKey,
+            targetType = item.target.type,
+            targetId = item.target.id,
+            format = item.target.format,
+            scopeKey = item.target.scope,
             title = item.title,
             expectedPageCount = item.expectedPageCount,
             metaJson = item.metaJson,

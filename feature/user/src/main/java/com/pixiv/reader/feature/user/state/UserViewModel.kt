@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.user.state
 
+import com.pixiv.reader.core.common.model.AuthorInfo
+import com.pixiv.reader.core.common.model.UserBatchOptions
 import com.pixiv.reader.core.detail.state.DetailController
 import com.pixiv.reader.core.network.feed.UserEntry
 import com.pixiv.reader.core.common.model.UserPages
@@ -73,19 +75,14 @@ class UserViewModel @Inject constructor(
         profile.reload()
     }
 
-    fun startBatchDownload(
-        spec: BatchDownloadSpec,
-        onQueued: () -> Unit = {},
-    ) {
+    fun startBatchDownload(user: AuthorInfo, options: UserBatchOptions) {
         viewModelScope.launch {
-            when (val result = batchDownloadLauncher.start(spec)) {
+            when (val result = batchDownloadLauncher.start(BatchDownloadSpec(user, options))) {
                 is BatchStartResult.Started -> {
                     sendMessage(UiMessage(R.string.batch_download_started, type = MessageType.SUCCESS))
-                    onQueued()
                 }
                 is BatchStartResult.AlreadyActive -> {
                     sendMessage(UiMessage(R.string.batch_download_already_active))
-                    onQueued()
                 }
                 BatchStartResult.NotLoggedIn -> {
                     sendMessage(UiMessage(R.string.batch_download_not_logged_in, type = MessageType.ERROR))

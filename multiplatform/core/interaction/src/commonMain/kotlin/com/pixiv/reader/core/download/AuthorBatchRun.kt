@@ -1,5 +1,11 @@
 package com.pixiv.reader.core.download
 
+import com.pixiv.reader.core.common.download.DownloadTarget
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.Kind
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.core.common.model.eligibleBatchItem
 import com.pixiv.reader.core.common.model.BatchIssue
 import com.pixiv.reader.core.common.model.BatchItemResult
 import com.pixiv.reader.core.common.model.BatchStage
@@ -25,7 +31,7 @@ class ScanPageOutcome<T>(
 
 fun UserBatchOptions.firstPhase(): String = phases.firstOrNull() ?: SCAN_COMPLETE
 
-inline fun <T, R : Any> UserBatchOptions.scanPage(
+private inline fun <T, R : Any> UserBatchOptions.scanPage(
     cursor: ScanCursor,
     items: List<T>,
     nextUrl: String?,
@@ -38,6 +44,46 @@ inline fun <T, R : Any> UserBatchOptions.scanPage(
     val phase = phases.indexOf(cursor.phase)
     val next = if (phase < 0) null else phases.getOrNull(phase + 1)
     return ScanPageOutcome(page.items, next ?: SCAN_COMPLETE, null, 0)
+}
+
+fun Work.batchTarget(options: UserBatchOptions) =
+    DownloadTarget(targetType, id, if (isNovel) options.novelFormat else "", "")
+
+class AuthorScan(
+    private val author: Long,
+    val options: UserBatchOptions,
+    private val seen: MutableSet<String> = mutableSetOf(),
+) {
+    fun query(cursor: ScanCursor) = when (cursor.phase) {
+        "novel" -> Query(Feed.USER_NOVELS, id = author)
+        "illust", "manga" -> Query(Feed.USER_WORKS, id = author, contentType = cursor.phase)
+        else -> error("Invalid scan phase")
+    }
+
+    fun <T, R : Any> collect(
+        cursor: ScanCursor,
+        visited: Set<String>,
+        rows: List<T>,
+        next: String?,
+        project: (T) -> Work,
+        owner: (T) -> Long? = { project(it).creator.id },
+        accept: (T, DownloadTarget) -> R,
+    ): ScanPageOutcome<R> {
+        // 本页投影或元数据序列化失败时，重试仍须能收集此前已读到的作品。
+        val added = mutableSetOf<String>()
+        val page = options.scanPage(cursor, rows, next, visited) { item ->
+            val work = project(item)
+            val allowed = if (cursor.phase == "novel") work.isNovel else work.isImage && work.kind != Kind.UGOIRA
+            if (!eligibleBatchItem(work.id, owner(item), author, allowed, work.muted, work.adult, options.excludeR18)) {
+                return@scanPage null
+            }
+            val target = work.batchTarget(options)
+            val key = target.artifactKey
+            if (key in seen || !added.add(key)) null else accept(item, target)
+        }
+        seen.addAll(added)
+        return page
+    }
 }
 
 // 持久化的一项可能已经发布，但批次还没来得及计数。只允许本批的凭据覆盖“强制重下”。
@@ -79,9 +125,10 @@ class AuthorBatchRun(
     }
 
     suspend fun <T> scan(
-        start: ScanCursor,
+        scanner: AuthorScan,
+        start: ScanCursor = ScanCursor(scanner.options.firstPhase()),
         beforePage: suspend () -> Long = { 0L },
-        read: suspend (ScanCursor, Set<String>) -> ScanPageOutcome<T>,
+        read: suspend (Query, ScanCursor, Set<String>) -> ScanPageOutcome<T>,
         retry: suspend (Exception, Int) -> BatchRetry = { _, _ -> BatchRetry(permanent = true) },
         append: suspend (ScanPageOutcome<T>) -> Boolean,
     ): Boolean {
@@ -100,7 +147,7 @@ class AuthorBatchRun(
             if (!current()) return false
             cursor.url?.let(visited::add)
             val outcome = try {
-                read(cursor, visited)
+                read(scanner.query(cursor), cursor, visited)
             } catch (e: CancellationException) {
                 throw e
             } catch (error: Exception) {

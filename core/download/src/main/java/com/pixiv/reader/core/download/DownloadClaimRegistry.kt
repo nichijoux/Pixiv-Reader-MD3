@@ -2,11 +2,9 @@ package com.pixiv.reader.core.download
 
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 
 // 只按实例识别持有者，同一批次内的不同任务也不能互相释放。
 internal class ClaimToken
@@ -24,7 +22,7 @@ sealed interface ClaimOutcome<out T> {
 class DownloadClaimRegistry @Inject constructor() {
 
     private val mutex = Mutex()
-    private val claims = DownloadClaims<String, ClaimToken>()
+    private val claims = DownloadClaims<String, ClaimToken>(mutex)
 
     internal suspend fun tryClaim(artifactKey: String, token: ClaimToken): Boolean =
         mutex.withLock { claims.claim(artifactKey, token) }
@@ -32,10 +30,6 @@ class DownloadClaimRegistry @Inject constructor() {
     internal suspend fun release(artifactKey: String, token: ClaimToken) =
         mutex.withLock { claims.release(artifactKey, token) }
 
-    /**
-     * 获取成功后零挂起直接进入 `try/finally`，避免在重试循环或取消边界发生令牌泄漏；
-     * 释放操作包在 [NonCancellable] 内确保协程取消时必然归还锁。
-     */
     suspend fun <T> withClaim(
         artifactKey: String,
         retryCount: Int = 0,
@@ -56,14 +50,11 @@ class DownloadClaimRegistry @Inject constructor() {
             acquired = tryClaim(artifactKey, token)
         }
         if (!acquired) return ClaimOutcome.Busy
-        return try {
-            ClaimOutcome.Acquired(block())
-        } finally {
-            withContext(NonCancellable) {
-                release(artifactKey, token)
-            }
-        }
+        return claims.whileClaimed(listOf(artifactKey), token) { ClaimOutcome.Acquired(block()) }
     }
+
+    internal suspend fun exclusive(key: String, wait: Boolean, block: suspend () -> Boolean): Boolean =
+        (withClaim(key, waitForRelease = wait, block = block) as? ClaimOutcome.Acquired)?.value == true
 
     suspend fun <T> withClaims(
         artifactKeys: List<String>,
@@ -71,12 +62,6 @@ class DownloadClaimRegistry @Inject constructor() {
     ): ClaimOutcome<T> {
         val token = ClaimToken()
         if (!mutex.withLock { claims.claimAll(artifactKeys, token) }) return ClaimOutcome.Busy
-        return try {
-            ClaimOutcome.Acquired(block())
-        } finally {
-            withContext(NonCancellable) {
-                mutex.withLock { artifactKeys.forEach { claims.release(it, token) } }
-            }
-        }
+        return claims.whileClaimed(artifactKeys, token) { ClaimOutcome.Acquired(block()) }
     }
 }

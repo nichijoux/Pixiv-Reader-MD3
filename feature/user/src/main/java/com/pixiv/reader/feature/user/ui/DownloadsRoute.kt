@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.core.download.progress
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -11,15 +12,10 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.reader.core.common.model.BatchIssue
-import com.pixiv.reader.core.common.model.BatchProgress
-import com.pixiv.reader.core.common.model.BatchStage
-import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.database.entity.target
 import com.pixiv.reader.feature.user.data.useLocalImages
 import com.pixiv.reader.core.database.entity.ExportOpenMethod
-import com.pixiv.reader.core.download.BatchDownloadSpec
 import com.pixiv.reader.core.download.downloadRow
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
@@ -99,18 +95,3 @@ fun DownloadsRoute(
         },
     ) { entry, badge, format, open -> DownloadCard(entry, badge, format, open) }
 }
-
-private fun BatchDownloadEntity.progress() = BatchProgress(
-    id = id,
-    targetUserId = targetUserId,
-    targetUserName = targetUserName,
-    targetUserAvatarUrl = targetUserAvatarUrl,
-    unmeteredOnly = BatchDownloadSpec.fromJson(configJson)?.unmeteredOnly != false,
-    status = BatchStage.entries.firstOrNull { it.name.equals(status, ignoreCase = true) } ?: BatchStage.FAILED,
-    discoveredCount = discoveredCount,
-    completedCount = completedCount,
-    skippedCount = skippedCount,
-    failedCount = failedCount,
-    currentItemTitle = currentItemTitle,
-    lastErrorCode = BatchIssue.entries.firstOrNull { it.name == lastErrorCode },
-)

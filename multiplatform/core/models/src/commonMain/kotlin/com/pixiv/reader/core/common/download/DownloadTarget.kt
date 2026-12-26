@@ -20,6 +20,13 @@ private val bookFormats = setOf("TXT", "MARKDOWN", "EPUB", "DOCX", "PDF", "PIXIV
 
 // 判定只读宿主提供的范围。分册键由原来的宿主生成，不用展示字段反推持久键。
 data class DownloadTarget(val type: String, val id: Long, val format: String, val scope: String) {
+    // Room 批次以此键持久化去重。桌面扫描同样按实际产物区分同号插画、小说和格式。
+    val artifactKey: String get() = when (type) {
+        "illust" -> if (scope.isEmpty()) "illust:$id" else "illust:$id:$scope"
+        "ugoira" -> "ugoira:$id:$format"
+        else -> "$type:$id:$format:$scope"
+    }
+
     val supported: Boolean get() = id > 0L && when (type) {
         "illust" -> format.isEmpty() && (scope.isEmpty() || pageNumber(scope) != null)
         "ugoira" -> (format == "MP4" || format == "GIF" || format == "ZIP") && scope.isEmpty()

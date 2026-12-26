@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.common.model.BatchIssue
@@ -512,6 +513,7 @@ class DownloadQueueTest {
         val root = folder.root.toPath()
         val network = DesktopNetwork(root) {}
         val owner = network.sources
+        val activeUid = MutableStateFlow(11L)
         val started = CompletableDeferred<Unit>()
         val late = CompletableDeferred<Unit>()
         val media = object : MediaSource {
@@ -530,13 +532,15 @@ class DownloadQueueTest {
         try {
             DesktopLibrary(root, 11).use { db ->
                 val queue = DesktopQueue(db.owner, db, db, owner.catalog, owner.books, media, root,
-                    connectionVersion = { owner.connection.version }, current = owner::isCurrent)
+                    connectionVersion = { owner.connection.version }, activeUid = activeUid, current = owner::isCurrent)
                 try {
                     queue.start()
                     queue.enqueue(work, "original")
                     withTimeout(5_000) { started.await() }
                     network.logout()
                     assertFalse(owner.isCurrent())
+                    activeUid.value = 0L
+                    withTimeout(5_000) { late.await() }
                 } finally {
                     queue.stop()
                 }

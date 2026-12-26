@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop
 
+import com.pixiv.reader.core.common.model.selectState
 import com.pixiv.reader.desktop.data.DesktopLibrary
 import com.pixiv.reader.desktop.download.DesktopQueue
 import com.pixiv.reader.desktop.network.DesktopNetwork
@@ -53,6 +54,7 @@ internal class DesktopSession(
         val queue = DesktopQueue(
             library.owner, library, library, sources.catalog, sources.books, sources.media,
             Path.of(actions.defaultOutput), actions::isUnmetered, connectionVersion = { sources.connection.version },
+            activeUid = network.state.selectState { if (it.generation == generation) it.active?.uid ?: 0L else 0L },
         ) { sources.isCurrent() }
         try {
             val consent = DesktopConsent(root)

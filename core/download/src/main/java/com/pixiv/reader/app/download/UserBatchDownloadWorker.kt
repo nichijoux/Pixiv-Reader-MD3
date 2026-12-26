@@ -1,5 +1,12 @@
 package com.pixiv.reader.app.download
 
+import com.pixiv.reader.core.download.AuthorScan
+import com.pixiv.reader.core.download.firstPhase
+import com.pixiv.reader.core.common.model.UserList
+import com.pixiv.reader.core.common.model.userRequest
+import com.pixiv.reader.core.network.feed.userArtwork
+import com.pixiv.reader.core.network.feed.userBooks
+import com.pixiv.reader.core.download.fromJson
 import android.content.Context
 import com.pixiv.reader.core.common.config.canStartBackgroundWork
 import android.os.StatFs
@@ -86,7 +93,7 @@ class UserBatchDownloadWorker(
         }
 
         suspend fun deferContinuation(delayMs: Long, errorCode: String? = null) {
-            launcher.scheduleContinuationIfGeneration(batchId, expectedGen, spec.unmeteredOnly, delayMs, errorCode)
+            launcher.scheduleContinuationIfGeneration(batchId, expectedGen, spec.options.unmeteredOnly, delayMs, errorCode)
         }
 
         suspend fun validGeneration() = isGenerationValid(batchDao, batchId, expectedGen)
@@ -120,25 +127,23 @@ class UserBatchDownloadWorker(
             if (!batchDao.startPhaseIfGeneration(batchId, expectedGen, BatchDownloadEntity.STATUS_SCANNING)) {
                 return Result.success()
             }
-            val seen = batchDao.artifactKeys(batchId).toMutableSet()
+            val scanner = AuthorScan(spec.targetUserId, spec.options, batchDao.artifactKeys(batchId).toMutableSet())
             var order = (batchDao.maxOrderIndex(batchId) ?: -1) + 1
-            val phase = batch.scanPhase.ifBlank { UserWorksPaginator.initialPhase(spec) }
+            val phase = batch.scanPhase.ifBlank { spec.options.firstPhase() }
             val scanned = run.scan(
-                start = ScanCursor(phase, batch.scanNextUrl, batch.scanCollectedInPhase),
+                scanner, start = ScanCursor(phase, batch.scanNextUrl, batch.scanCollectedInPhase),
                 beforePage = { rateLimiter.awaitOrDefer(RateLimitSource.APP_API) },
-                read = { cursor, visited ->
-                    if (cursor.phase == BatchDownloadEntity.PHASE_NOVEL) {
-                        val page = cursor.url?.let { repo.api.getNextNovels(it) } ?: repo.api.getUserNovels(spec.targetUserId)
-                        UserWorksPaginator.processNovelPage(
-                            spec, cursor.url, cursor.collected, page.items, page.nextPageUrl, seen, visited,
-                        )
-                    } else {
-                        require(cursor.phase == BatchDownloadEntity.PHASE_ILLUST || cursor.phase == BatchDownloadEntity.PHASE_MANGA)
-                        val page = cursor.url?.let { repo.api.getNextIllusts(it) }
-                            ?: repo.api.getUserIllusts(spec.targetUserId, cursor.phase)
-                        UserWorksPaginator.processIllustPage(
-                            spec, cursor.phase, cursor.url, cursor.collected, page.items, page.nextPageUrl, seen, visited,
-                        )
+                read = { query, cursor, visited ->
+                    val request = requireNotNull(query.userRequest(owner))
+                    // 部分旧响应缺作者字段。仍由已校验作者和作品类型的目录限定范围。
+                    repo.request {
+                        if (request.list == UserList.NOVELS) {
+                            val page = userBooks(request, cursor.url, allowMissingAuthor = true)
+                            UserWorksPaginator.novels(scanner, cursor, page.items, page.nextPageUrl, visited)
+                        } else {
+                            val page = userArtwork(request, cursor.url, allowMissingAuthor = true)
+                            UserWorksPaginator.illustrations(scanner, cursor, page.items, page.nextPageUrl, visited)
+                        }
                     }
                 },
                 retry = { error, attempt ->
@@ -184,7 +189,7 @@ class UserBatchDownloadWorker(
                     (old.activeBatchId != null || old.status == DownloadEntryEntity.STATUS_PENDING ||
                         old.status == DownloadEntryEntity.STATUS_DOWNLOADING)
                 // Room 将本批发布和计数放进同一事务，仍待处理的条目不可能持有本批已提交回执。
-                val previous = existingBatchItem(occupied, BatchItemResult.FAILED, false, spec.skipExisting) {
+                val previous = existingBatchItem(occupied, BatchItemResult.FAILED, false, spec.options.skipExisting) {
                     val integrity = when (item.targetType) {
                         "illust" -> integrityChecker.checkIllust(old, item.expectedPageCount)
                         "novel" -> integrityChecker.checkNovel(old)
@@ -206,7 +211,7 @@ class UserBatchDownloadWorker(
                             }
                             whileAccountActive(sessionRepo.activeUid, owner, ::currentOwner) {
                                 executeSingleItem(
-                                    item, publication, !spec.skipExisting, refreshedPages, illustExecutor, novelExporter,
+                                    item, publication, !spec.options.skipExisting, refreshedPages, illustExecutor, novelExporter,
                                 )
                                 BatchItemResult.SAVED
                             }

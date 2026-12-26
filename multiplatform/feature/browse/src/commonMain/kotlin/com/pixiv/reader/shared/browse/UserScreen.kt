@@ -40,19 +40,11 @@ internal fun UserScreen(work: Work, profile: DetailSnapshot<Work>, retry: () -> 
                 } else WorkDetail(current, close = detail::back, onRelated = detail::push, onSeries = detail::push)
             }
         },
-        batch = { author, dismiss ->
-            val batches by app.downloads.batches.collectAsState()
-            UserBatchDownloadLayout(
-                user = author,
-                activeBatch = batches.any { it.targetUserId == id && it.isActive },
-                defaultExcludeR18 = prefs.hideAdult,
-                onStart = { options ->
-                    app.runTask { app.downloads.startBatch(author, options) }
-                },
-                onOpenDownloads = app::openDownloads,
-                onDismiss = dismiss,
-            )
+        activeBatch = {
+            app.downloads.batches.collectAsState().value.any { it.targetUserId == id && it.isActive }
         },
+        excludeAdult = prefs.hideAdult,
+        startBatch = { author, options -> app.runTask { app.downloads.startBatch(author, options) } },
     )
 }
 

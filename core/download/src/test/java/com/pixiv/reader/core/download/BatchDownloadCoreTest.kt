@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.download
 
+import com.pixiv.reader.core.common.model.BatchProgress
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.ImageUrls
 import com.pixiv.api.model.MetaPage
@@ -27,6 +28,42 @@ import org.junit.Test
 import com.pixiv.reader.testing.DownloadSamples
 
 class BatchDownloadCoreTest {
+    @Test fun restoreRechecksCompletionAndRetryRollsBackIfTheAccountChanges() = runTest {
+        val spec = BatchDownloadSpec(22, "author")
+        var account = 5L
+        var saved = spec.progress(13, BatchStage.RUNNING)
+        var dispatched = false
+        val scheduler = BatchScheduler<BatchProgress>(
+            account = { account },
+            owner = { 5L },
+            progress = { it },
+            activeId = { _, _ -> null },
+            read = { saved },
+            schedule = { _, _ -> dispatched = true },
+        )
+        scheduler.restore(13, running = {
+            saved = saved.copy(status = BatchStage.DONE)
+            false
+        })
+        assertEquals(BatchStage.DONE, saved.status)
+        val failed = saved.copy(status = BatchStage.PARTIAL_FAILED, failedCount = 1)
+        saved = failed
+        assertFalse(scheduler.retry(
+            13,
+            prepare = { _, next ->
+                account++
+                saved = next
+                next
+            },
+            rollback = { before, submitted, _ ->
+                assertEquals(submitted, saved)
+                saved = before
+            },
+        ))
+        assertEquals(failed, saved)
+        assertFalse(dispatched)
+    }
+
     @Test fun deferredLastAttemptKeepsOneTryAndCannotReviveAnOldGeneration() = runTest {
         val events = mutableListOf<String>()
         var generation = 1
@@ -61,16 +98,16 @@ class BatchDownloadCoreTest {
     @Test fun hiddenAndWrongAuthorCandidatesDoNotConsumeTheQuota() {
         val spec = BatchDownloadSpec(37, "test", maxPerCategory = 1)
         val same = Illust(38, user = User(37))
-        val page = UserWorksPaginator.processIllustPage(
-            spec, "illust", null, 0, listOf(same.copy(user = User(8)), same.copy(is_muted = true),
-                same.copy(visible = false), same.copy(title = "shown")), "more", mutableSetOf(), emptySet(),
+        val page = UserWorksPaginator.illustrations(
+            AuthorScan(spec.targetUserId, spec.options), ScanCursor("illust"), listOf(same.copy(user = User(8)), same.copy(is_muted = true),
+                same.copy(visible = false), same.copy(title = "shown")), "more", emptySet(),
         )
         assertEquals("shown", page.items.single().title)
         assertNull(page.nextUrl)
         val book = Novel(39, user = User(37))
-        val novels = UserWorksPaginator.processNovelPage(
-            spec, null, 0, listOf(book.copy(user = User(9)), book.copy(visible = false),
-                book.copy(is_muted = true), book.copy(title = "shown")), "more", mutableSetOf(), emptySet(),
+        val novels = UserWorksPaginator.novels(
+            AuthorScan(spec.targetUserId, spec.options), ScanCursor("novel"), listOf(book.copy(user = User(9)), book.copy(visible = false),
+                book.copy(is_muted = true), book.copy(title = "shown")), "more", emptySet(),
         )
         assertEquals("shown", novels.items.single().title)
     }
@@ -81,10 +118,10 @@ class BatchDownloadCoreTest {
                 x_restrict = if (id == DownloadSamples.adult) 1 else 0, user = User(id = 37L))
         }
         val spec = BatchDownloadSpec(37, "test", excludeR18 = true, maxPerCategory = DownloadSamples.quota)
-        val page = UserWorksPaginator.processIllustPage(
-            spec, "illust", null, 0, items, "next", mutableSetOf(), emptySet(),
+        val page = UserWorksPaginator.illustrations(
+            AuthorScan(spec.targetUserId, spec.options), ScanCursor("illust"), items, "next", emptySet(),
         )
-        assertEquals(DownloadSamples.accepted, page.items.map { it.targetId })
+        assertEquals(DownloadSamples.accepted, page.items.map { it.target.id })
         assertNull(page.nextUrl)
         assertFalse(page.stalled)
     }
@@ -166,52 +203,43 @@ class BatchDownloadCoreTest {
             Illust(id = 3L, title = "dup", type = "illust", x_restrict = 0, page_count = 2),
         )
         val seen = mutableSetOf<String>()
-        val out1 = UserWorksPaginator.processIllustPage(
-            spec = spec,
-            currentPhase = BatchDownloadEntity.PHASE_ILLUST,
-            currentUrl = null,
-            collectedInPhase = 0,
+        val out1 = UserWorksPaginator.illustrations(
+            AuthorScan(spec.targetUserId, spec.options, seen),
+            ScanCursor(BatchDownloadEntity.PHASE_ILLUST, null, 0),
             illusts = page1,
-            rawNextUrl = "https://api/next?p=2",
-            seenKeys = seen,
-            visitedUrls = emptySet(),
+            next = "https://api/next?p=2",
+            visited = emptySet(),
         )
         assertEquals(1, out1.items.size)
-        assertEquals(3L, out1.items[0].targetId)
+        assertEquals(3L, out1.items[0].target.id)
         assertEquals(BatchDownloadEntity.PHASE_ILLUST, out1.nextPhase)
         assertEquals("https://api/next?p=2", out1.nextUrl)
         assertEquals(1, out1.nextCollectedInPhase)
         assertFalse(out1.stalled)
 
         // 第二页游标停滞检测
-        val stalled = UserWorksPaginator.processIllustPage(
-            spec = spec,
-            currentPhase = BatchDownloadEntity.PHASE_ILLUST,
-            currentUrl = "https://api/next?p=2",
-            collectedInPhase = 1,
+        val stalled = UserWorksPaginator.illustrations(
+            AuthorScan(spec.targetUserId, spec.options, seen),
+            ScanCursor(BatchDownloadEntity.PHASE_ILLUST, "https://api/next?p=2", 1),
             illusts = emptyList(),
-            rawNextUrl = "https://api/next?p=2",
-            seenKeys = seen,
-            visitedUrls = setOf("https://api/next?p=2"),
+            next = "https://api/next?p=2",
+            visited = setOf("https://api/next?p=2"),
         )
         assertTrue(stalled.stalled)
 
         // 达上限后自动切入下一阶段 novel
-        val out2 = UserWorksPaginator.processIllustPage(
-            spec = spec,
-            currentPhase = BatchDownloadEntity.PHASE_ILLUST,
-            currentUrl = "https://api/next?p=2",
-            collectedInPhase = 1,
+        val out2 = UserWorksPaginator.illustrations(
+            AuthorScan(spec.targetUserId, spec.options, seen),
+            ScanCursor(BatchDownloadEntity.PHASE_ILLUST, "https://api/next?p=2", 1),
             illusts = listOf(
                 Illust(id = 4L, title = "ok2", type = "illust", x_restrict = 0, page_count = 1),
                 Illust(id = 5L, title = "overflow", type = "illust", x_restrict = 0, page_count = 1),
             ),
-            rawNextUrl = "https://api/next?p=3",
-            seenKeys = seen,
-            visitedUrls = setOf("https://api/next?p=2"),
+            next = "https://api/next?p=3",
+            visited = setOf("https://api/next?p=2"),
         )
         assertEquals(1, out2.items.size)
-        assertEquals(4L, out2.items[0].targetId)
+        assertEquals(4L, out2.items[0].target.id)
         assertEquals(BatchDownloadEntity.PHASE_NOVEL, out2.nextPhase)
         assertNull(out2.nextUrl)
         assertEquals(0, out2.nextCollectedInPhase)
@@ -230,22 +258,19 @@ class BatchDownloadCoreTest {
             excludeR18 = true,
         )
         val seen = mutableSetOf<String>()
-        val out = UserWorksPaginator.processNovelPage(
-            spec = spec,
-            currentUrl = null,
-            collectedInPhase = 0,
+        val out = UserWorksPaginator.novels(
+            AuthorScan(spec.targetUserId, spec.options, seen), ScanCursor(BatchDownloadEntity.PHASE_NOVEL),
             novels = listOf(
                 Novel(id = 101L, title = "r18_flag", is_x_restricted = true),
                 Novel(id = 102L, title = "r18g", x_restrict = 2),
                 Novel(id = 103L, title = "safe", x_restrict = 0),
             ),
-            rawNextUrl = null,
-            seenKeys = seen,
-            visitedUrls = emptySet(),
+            next = null,
+            visited = emptySet(),
         )
         assertEquals(1, out.items.size)
-        assertEquals(103L, out.items[0].targetId)
-        assertEquals("EPUB", out.items[0].format)
+        assertEquals(103L, out.items[0].target.id)
+        assertEquals("EPUB", out.items[0].target.format)
         assertEquals(BatchDownloadEntity.PHASE_DONE, out.nextPhase)
     }
 

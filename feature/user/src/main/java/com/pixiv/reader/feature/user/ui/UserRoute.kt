@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.card.UserEntryCard
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.core.common.format.formatCountForNovel
@@ -60,15 +61,9 @@ fun UserRoute(
                 pages::searchIllustTag, novelDetailPane, seriesDetailPane,
             )
         },
-        batch = { user, dismiss ->
-            val active by viewModel.activeBatch.collectAsStateWithLifecycle()
-            UserBatchDownloadSheet(
-                user, activeBatch = active,
-                onStart = viewModel::startBatchDownload,
-                onOpenDownloads = pages::openDownloads,
-                onDismiss = dismiss,
-            )
-        },
+        activeBatch = { viewModel.activeBatch.collectAsStateWithLifecycle().value != null },
+        excludeAdult = LocalContentFilter.current.hideR18,
+        startBatch = viewModel::startBatchDownload,
         messages = { NotificationHost(host, modifier = Modifier.navigationBarsPadding()) },
     )
 }

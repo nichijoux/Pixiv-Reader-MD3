@@ -1,5 +1,6 @@
 package com.pixiv.reader.app.download
 
+import com.pixiv.reader.core.download.fromJson
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -206,7 +207,7 @@ class DownloadNotificationManager @Inject constructor(
         val pct = if (indeterminate) 0 else ((processed * 100) / total).coerceIn(0, 100)
         val contentText = when (batch.status) {
             BatchDownloadEntity.STATUS_WAITING_NETWORK -> {
-                val unmeteredOnly = BatchDownloadSpec.fromJson(batch.configJson)?.unmeteredOnly != false
+                val unmeteredOnly = BatchDownloadSpec.fromJson(batch.configJson)?.options?.unmeteredOnly != false
                 res.getString(
                     if (unmeteredOnly) R.string.batch_notif_waiting_network else R.string.download_notif_waiting_network,
                 )

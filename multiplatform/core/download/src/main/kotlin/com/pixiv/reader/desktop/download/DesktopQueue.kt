@@ -1,5 +1,12 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.download.settleInterruptedDownload
+import com.pixiv.reader.core.common.download.DownloadRow
+import kotlinx.coroutines.flow.StateFlow
+import com.pixiv.reader.core.download.whileAccountActive
+import com.pixiv.reader.core.download.ensureDownloadActive
+import com.pixiv.reader.core.download.downloadOwner
+import com.pixiv.reader.core.download.batchTarget
 import com.pixiv.reader.core.download.TransferFile
 import com.pixiv.reader.core.download.publishedFile
 import com.pixiv.reader.core.download.executeDownload
@@ -11,7 +18,6 @@ import com.pixiv.reader.core.common.download.ownsDownload
 import com.pixiv.reader.core.common.download.imageTarget
 import com.pixiv.reader.core.common.format.*
 import com.pixiv.reader.core.common.media.ANIMATION_ARCHIVE_BYTES
-import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.download.OriginalPage
 import com.pixiv.reader.core.download.resolveOriginals
 import com.pixiv.reader.core.download.DownloadClaims
@@ -43,13 +49,14 @@ class DesktopQueue(
     private val defaultOutput: Path,
     unmetered: suspend () -> Boolean = { false },
     private val connectionVersion: () -> Long = { 0L },
+    private val activeUid: StateFlow<Long>? = null,
     private val current: () -> Boolean,
 ) : Downloads, AutoCloseable {
     private val root = SupervisorJob()
     private val scope = CoroutineScope(root + Dispatchers.IO)
     private val mutex = Mutex()
     private val slots = Semaphore(2)
-    private val running = DownloadClaims<DownloadKey, Job>()
+    private val running = DownloadClaims<DownloadKey, Job>(mutex)
     private val rows = MutableStateFlow<List<Download>>(emptyList())
     override val entries = rows.asStateFlow()
 
@@ -65,9 +72,15 @@ class DesktopQueue(
             val saved = store.queue().filter { it.owner == uid }
             rows.value = saved
             // 批量任务等调度器检查网络类型后再恢复。
-            saved.filter {
-                it.batchId == null && DownloadStatus.read(it.state)?.active == true && it.validOwner() && it.validTarget()
-            }.forEach { launch(it) }
+            for (item in saved) {
+                settleInterruptedDownload(
+                    row = { it.downloadRow(emptyList()) },
+                    read = { item },
+                    scheduled = { item.key in running },
+                    exclusive = { it() },
+                    commit = { if (it.validOwner() && it.validTarget()) launch(it) },
+                )
+            }
         }
         authorBatches.restore()
     }
@@ -78,12 +91,13 @@ class DesktopQueue(
     override suspend fun dismissBatch(id: Long) = authorBatches.dismiss(id)
 
     private suspend fun downloadTarget(batch: AuthorBatch, work: Work): BatchItemResult {
-        val format = when {
-            work.isImage -> "original"
-            batch.options.novelFormat == "MARKDOWN" -> "md"
-            else -> batch.options.novelFormat.lowercase()
+        val target = work.batchTarget(batch.options)
+        val format = when (target.format) {
+            "" -> "original"
+            "MARKDOWN" -> "md"
+            else -> target.format.lowercase()
         }
-        val key = DownloadKey(if (work.isNovel) "novel" else "illust", work.id, format)
+        val key = DownloadKey(target.type, target.id, format)
         val id = batch.progress.id
         val job = mutex.withLock {
             if (!current() || !root.isActive) throw CancellationException("Session changed")
@@ -111,7 +125,7 @@ class DesktopQueue(
             }
             throw cancelled
         }
-        val saved = rows.value.firstOrNull { it.key == key }
+        val saved = rows.value.firstOrNull { it.key == key && it.batchId == id }
         return if (saved?.state == "done") BatchItemResult.SAVED else BatchItemResult.FAILED
     }
 
@@ -213,19 +227,24 @@ class DesktopQueue(
         val (job, attempt) = mutex.withLock {
             val row = rows.value.find { it.key == key } ?: return
             val job = running[key] ?: return
-            if (expected != null && expected.key !== row.key) return
-            if (batchJob != null && batchJob !== job) return
-            if (!row.validOwner() || !key.target.canCancel(row.state, batchJob == null && row.managedBy(batches.value))) return
+            if (expected != null && expected.key !== row.key || batchJob != null && batchJob !== job) return
             job to row.key
         }
-        job.cancelAndJoin()
-        mutex.withLock {
-            val row = rows.value.find { it.key === attempt } ?: return@withLock
-            running.release(key, job)
-            if (row.validOwner() && key !in running && DownloadStatus.read(row.state)?.active == true) {
-                commit(row.copy(state = "cancelled"))
-            }
-        }
+        settleInterruptedDownload(
+            row = { row -> DownloadRow(key.target, row.state, batchJob == null && row.managedBy(batches.value)) },
+            read = { rows.value.find { it.key === attempt }?.takeIf { it.validOwner() } },
+            cancel = {
+                job.cancelAndJoin()
+                true
+            },
+            exclusive = { block ->
+                mutex.withLock {
+                    running.release(key, job)
+                    key !in running && block()
+                }
+            },
+            commit = { commit(it.copy(state = "cancelled")) },
+        )
     }
 
     override suspend fun forget(key: DownloadKey, expected: Download?) {
@@ -275,9 +294,8 @@ class DesktopQueue(
 
     private suspend fun publish(
         row: Download, staging: DownloadStaging, part: Path, name: String, index: Int, progress: Float,
-        checkConnection: () -> Unit,
+        checkConnection: () -> Unit, worker: Job,
     ): Download {
-        val worker = currentCoroutineContext().job
         return mutex.withLock {
             checkConnection()
             if (!row.key.target.canPublish(row.state, running[row.key] === worker && row.validOwner() && row.validTarget())) {
@@ -302,7 +320,7 @@ class DesktopQueue(
 
     private fun launch(row: Download) {
         val key = row.key
-        val job = scope.launch(start = CoroutineStart.LAZY) {
+        running.launchTask(scope, key) {
             val worker = coroutineContext.job
             suspend fun write(next: Download) = mutex.withLock {
                 if (running[key] !== worker || !current()) throw CancellationException("Session changed")
@@ -316,12 +334,12 @@ class DesktopQueue(
                 if (next.state == "failed" || next.state == "done") running.release(key, worker)
             }
             var latest = row.copy(state = "running")
-            try {
+            whileAccountActive(activeUid, row.owner, { row.validOwner() }) {
                 slots.withPermit {
                     var staging: DownloadStaging? = null
                     executeDownload(
-                        checkOwner = { if (!row.validOwner()) throw CancellationException("Session changed") },
-                        prepare = { DownloadStaging.reopen(row.staging, uid).also { staging = it } },
+                        checkOwner = { ensureDownloadActive() },
+                        prepare = { DownloadStaging.reopen(row.staging, requireNotNull(downloadOwner())).also { staging = it } },
                         recover = { previous -> latest.takeIf { it.complete(previous) } },
                         transfer = { previous ->
                             val target = previous ?: DownloadStaging.create(outputDirectory(row.work), uid)
@@ -330,7 +348,7 @@ class DesktopQueue(
                             write(latest)
                             withConnection { checkConnection ->
                                 export(latest, target, checkConnection) { part, name, index, progress ->
-                                    latest = publish(latest, target, part, name, index, progress, checkConnection)
+                                    latest = publish(latest, target, part, name, index, progress, checkConnection, worker)
                                 }
                             }
                             latest
@@ -344,14 +362,8 @@ class DesktopQueue(
                         failed = { write(latest.copy(state = "failed")) },
                     )
                 }
-            } finally {
-                withContext(NonCancellable) {
-                    mutex.withLock { running.release(key, worker) }
-                }
             }
         }
-        check(running.claim(key, job))
-        job.start()
     }
 
     private fun outputDirectory(work: Work): Path {
@@ -477,4 +489,21 @@ class DesktopQueue(
 
     override fun close() = root.cancel()
     suspend fun stop() = root.cancelAndJoin()
+}
+
+// 调用方在队列锁内登记懒启动任务，取消和进度写回都通过同一个 Job 确认身份。
+internal fun <K> DownloadClaims<K, Job>.launchTask(
+    scope: CoroutineScope,
+    key: K,
+    block: suspend CoroutineScope.() -> Unit,
+) {
+    val keys = listOf(key)
+    val task = scope.launch(start = CoroutineStart.LAZY) {
+        whileClaimed(keys, coroutineContext.job) { block() }
+    }
+    if (!claimAll(keys, task)) {
+        task.cancel()
+        error("Already claimed")
+    }
+    if (!task.start()) release(key, task)
 }
