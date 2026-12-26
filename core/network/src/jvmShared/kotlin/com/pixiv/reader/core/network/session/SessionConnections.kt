@@ -56,15 +56,21 @@ internal class SessionConnections<C : AutoCloseable>(
         accountChanged()
     }
 
+    private fun isCurrent(expected: C) = expected === active.value && owner.isCurrent()
+
+    fun <T> ifCurrent(expected: C, read: () -> T): T? = synchronized(lock) {
+        if (isCurrent(expected)) read() else null
+    }
+
     suspend fun completeLogin(
-        expected: ConnectionOwner,
+        expected: C,
         account: AccountResponse?,
         committed: () -> Unit = {},
     ): Boolean {
         val context = currentCoroutineContext()
         return synchronized(lock) {
             context.ensureActive()
-            if (!expected.isCurrent()) return@synchronized false
+            if (!isCurrent(expected)) return@synchronized false
             if (account != null) {
                 session.saveSession(account)
                 accountChanged()
@@ -107,6 +113,11 @@ internal class ConnectionOwner(
     fun currentAccount() = session.snapshot().generation == revision.generation
     private fun connected() = lifetime.active && connected(this)
     fun isCurrent() = connected() && currentAccount()
+
+    fun saveIfCurrent(persist: () -> Unit) = synchronized(lock) {
+        if (!isCurrent()) throw CancellationException("Account changed")
+        persist()
+    }
 
     fun pinned(webCurrent: () -> Boolean = { true }): SessionManager =
         PinnedSession(session, revision, lock, ::connected, webCurrent)

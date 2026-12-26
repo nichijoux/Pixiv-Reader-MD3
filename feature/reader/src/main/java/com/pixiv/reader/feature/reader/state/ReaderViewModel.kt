@@ -10,7 +10,8 @@ import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.network.novel.novelDirectory
 import com.pixiv.reader.core.network.novel.ChapterDirectory
 import com.pixiv.reader.core.network.novel.readBook
-import com.pixiv.reader.core.network.novel.findNovelMarkerPage
+import com.pixiv.reader.core.network.novel.mark
+import com.pixiv.reader.core.network.novel.marker
 import com.pixiv.reader.shared.Book
 import com.pixiv.reader.shared.ReadingPlace
 import com.pixiv.reader.core.common.UiMessage
@@ -129,13 +130,14 @@ class ReaderViewModel @Inject constructor(
     private fun currentAccount() = sessionCaches.current() === readerChapterCache
     private fun currentConnection() = currentAccount() && pixivRepository.pixivApi === readingClient
 
+    private fun markerOwner() = readingClient.session.snapshot().also {
+        check(it.generation == readerChapterCache.generation)
+    }
+
     private val marker = ReaderMarkerSync(markerWriteScope, markerWriteMutex, current = {
         !isOffline && novelId > 0 && currentConnection()
     }) { page ->
-        val owner = readingClient.session.snapshot()
-        check(owner.generation == readerChapterCache.generation)
-        if (page == null) readingClient.api.removeNovelMarker(novelId, owner)
-        else readingClient.api.addNovelMarker(novelId, page, owner)
+        readingClient.api.mark(novelId, page, markerOwner())
     }
 
     val controls = relationControls(favoriteActions)
@@ -157,11 +159,9 @@ class ReaderViewModel @Inject constructor(
         positionWrites = progressWriteMutex,
         marker = marker,
         lookupMarker = {
-            findNovelMarkerPage(novelId) { cursor ->
+            readingClient.api.marker(novelId) {
                 check(marker.active)
-                val owner = readingClient.session.snapshot()
-                check(owner.generation == readerChapterCache.generation)
-                readingClient.api.getNovelMarkers(cursor, owner)
+                markerOwner()
             }
         },
         markResult = { result ->

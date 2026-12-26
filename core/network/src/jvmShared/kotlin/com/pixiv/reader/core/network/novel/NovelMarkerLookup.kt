@@ -1,11 +1,23 @@
 package com.pixiv.reader.core.network.novel
 
+import com.pixiv.api.auth.SessionSnapshot
+import com.pixiv.api.network.AppApi
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.NovelMarkerResponse
 import java.io.IOException
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 private val markerEndpoint = "${PixivConstants.APP_API_HOST}v2/novel/markers".toHttpUrl()
+
+suspend fun AppApi.marker(
+    novelId: Long,
+    owner: () -> SessionSnapshot? = { null },
+) = findNovelMarkerPage(novelId) { cursor -> getNovelMarkers(cursor, owner()) }
+
+suspend fun AppApi.mark(novelId: Long, page: Int?, owner: SessionSnapshot? = null) {
+    require(novelId > 0 && (page == null || page > 0))
+    if (page == null) removeNovelMarker(novelId, owner) else addNovelMarker(novelId, page, owner)
+}
 
 suspend fun findNovelMarkerPage(
     novelId: Long,

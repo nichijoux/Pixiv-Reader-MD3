@@ -1,11 +1,20 @@
 package com.pixiv.reader.core.data
 
+import com.pixiv.reader.core.network.session.PixivWebSession
 import com.pixiv.api.model.BlockSaveRequest
 import com.pixiv.api.model.WebResponse
 import com.pixiv.api.network.PixivWebApi
 import kotlinx.coroutines.CancellationException
 
-internal suspend fun PixivWebApi.readUserBlock(token: String?, uid: Long): Boolean? {
+class WebUserBlocks(private val session: () -> PixivWebSession) : UserBlocks {
+    override suspend fun isUserBlocked(id: Long) = session().request { readUserBlock(it, id) }
+
+    override suspend fun changeUserBlock(id: Long, blocked: Boolean) {
+        session().request { submitUserBlock(it, id, blocked, ::saveBlock) }.getOrThrow()
+    }
+}
+
+private suspend fun PixivWebApi.readUserBlock(token: String?, uid: Long): Boolean? {
     if (token.isNullOrBlank()) return null
     return getWebUserDetail(uid).takeIf { it.error == false }?.body?.isBlocking
 }

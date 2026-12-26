@@ -2,7 +2,6 @@ package com.pixiv.api.auth
 
 import ceui.pixiv.login.PixivOAuthClient
 import ceui.pixiv.login.PixivOAuthConfig
-import ceui.pixiv.login.PixivOAuthResult
 import ceui.pixiv.login.VerifierStore
 import java.io.InterruptedIOException
 import java.net.UnknownHostException
@@ -18,11 +17,13 @@ import java.util.Base64
 
 /** 不传递响应正文、回调、底层异常消息或凭据信息。 */
 class DesktopOAuthFailure(val problem: Problem, val httpStatus: Int? = null) : Exception(problem.name) {
-    enum class Problem { INVALID_CALLBACK, NO_VERIFIER, REJECTED, DNS, TLS, TIMEOUT, NETWORK, RESPONSE }
+    enum class Problem { INVALID_CALLBACK, NO_VERIFIER, DENIED, REJECTED, DNS, TLS, TIMEOUT, NETWORK, RESPONSE }
 }
 
 /** Android 库的 PkceUtil 使用 android.util.Base64。这里只替换编码和 URI 处理，授权请求仍由原库发出。 */
-class DesktopOAuth(private val client: PixivOAuthClient) {
+class DesktopOAuth(client: PixivOAuthClient) : OAuthExchange<AccountResponse>(client, {
+    throw DesktopOAuthFailure(DesktopOAuthFailure.Problem.RESPONSE)
+}) {
     class Attempt(val url: String, val verifier: String)
 
     fun start(create: Boolean): Attempt {
@@ -40,23 +41,22 @@ class DesktopOAuth(private val client: PixivOAuthClient) {
         return Attempt(url.toString(), verifier)
     }
 
-    suspend fun complete(code: String, verifier: String) = account(client.exchangeCodeSuspend(code, verifier))
+    suspend fun complete(code: String, verifier: String) = exchangeCode(code, verifier)
+    suspend fun refresh(token: String) = loginWithRefreshToken(token)
 
-    suspend fun refresh(token: String) = account(client.refreshTokenSuspend(token.trim()))
-
-    private fun account(result: PixivOAuthResult): AccountResponse {
-        when (result) {
-            is PixivOAuthResult.Failure.MissingCode ->
-                throw DesktopOAuthFailure(DesktopOAuthFailure.Problem.INVALID_CALLBACK)
-            is PixivOAuthResult.Failure.MissingVerifier ->
+    override fun result(value: PixivAuthResult): AccountResponse {
+        when (value) {
+            PixivAuthResult.Failure.Denied -> throw DesktopOAuthFailure(DesktopOAuthFailure.Problem.DENIED)
+            PixivAuthResult.Failure.MissingCode -> throw DesktopOAuthFailure(DesktopOAuthFailure.Problem.INVALID_CALLBACK)
+            PixivAuthResult.Failure.MissingVerifier ->
                 throw DesktopOAuthFailure(DesktopOAuthFailure.Problem.NO_VERIFIER)
-            is PixivOAuthResult.Failure.ServerRejected ->
+            is PixivAuthResult.Failure.ServerRejected ->
                 throw DesktopOAuthFailure(
-                    if (result.httpCode in 200..299) DesktopOAuthFailure.Problem.RESPONSE
-                    else DesktopOAuthFailure.Problem.REJECTED, result.httpCode.takeIf { it in 100..599 },
+                    if (value.httpCode in 200..299) DesktopOAuthFailure.Problem.RESPONSE
+                    else DesktopOAuthFailure.Problem.REJECTED, value.httpCode.takeIf { it in 100..599 },
                 )
-            is PixivOAuthResult.Failure.NetworkError -> {
-                val chain = generateSequence(result.cause) { it.cause }.take(10).toList()
+            is PixivAuthResult.Failure.NetworkError -> {
+                val chain = generateSequence(value.cause) { it.cause }.take(10).toList()
                 val problem = when {
                     chain.any { it is UnknownHostException } -> DesktopOAuthFailure.Problem.DNS
                     chain.any { it is SSLException } -> DesktopOAuthFailure.Problem.TLS
@@ -65,9 +65,8 @@ class DesktopOAuth(private val client: PixivOAuthClient) {
                 }
                 throw DesktopOAuthFailure(problem)
             }
-            is PixivOAuthResult.Success -> Unit
+            is PixivAuthResult.Success -> return value.account
         }
-        return result.account() ?: throw DesktopOAuthFailure(DesktopOAuthFailure.Problem.RESPONSE)
     }
 
     companion object {

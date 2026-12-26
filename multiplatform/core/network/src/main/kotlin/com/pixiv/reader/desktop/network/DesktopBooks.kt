@@ -26,7 +26,6 @@ import java.util.zip.ZipFile
 private const val TEXT_LIMIT = 32 * 1024 * 1024
 
 internal class DesktopBooks(private val connection: DesktopConnection) : BookSource {
-    private val clients = connection.clients
     private val recent = ChapterCache<LoadedNovel>(4)
 
     override suspend fun read(id: Long, source: String, conversion: Int): Book {
@@ -76,16 +75,9 @@ internal class DesktopBooks(private val connection: DesktopConnection) : BookSou
         return Book(file.nameWithoutExtension, "", requireNotNull(document), sourceKey = file.path)
     }
 
-    private suspend fun online(novelId: Long): LoadedNovel {
-        val site = connection.web
-        return clients.appApi.readOnlineNovel(
-            novelId, connection::isCurrent, { site.lifetime.active },
-            readHtml = { body ->
-                val bytes = body.byteStream().readNBytes(TEXT_LIMIT + 1)
-                require(bytes.size <= TEXT_LIMIT)
-                bytes.decodeToString()
-            },
-            withSite = { block -> site.request { block(api) } },
-        )
+    private suspend fun online(novelId: Long): LoadedNovel = connection.web.readOnlineNovel(novelId) { body ->
+        val bytes = body.byteStream().readNBytes(TEXT_LIMIT + 1)
+        require(bytes.size <= TEXT_LIMIT)
+        bytes.decodeToString()
     }
 }

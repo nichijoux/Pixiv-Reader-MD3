@@ -1,5 +1,8 @@
 package com.pixiv.reader.core.network
 
+import okhttp3.OkHttpClient
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.network.fanbox.FANBOX_API_HOST
@@ -33,6 +36,13 @@ internal const val FANBOX_ORIGIN = "https://www.fanbox.cc"
 internal enum class SiteEndpoint(val host: String, private val origin: String) {
     COMIC("comic.pixiv.net", COMIC_ORIGIN),
     FANBOX(FANBOX_API_HOST, FANBOX_ORIGIN);
+
+    fun <T> service(client: OkHttpClient, api: Class<T>): T =
+        Retrofit.Builder().baseUrl("https://$host/")
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(api)
 
     // 先清理从其他客户端继承的凭据，确认地址后才允许读取站点 Cookie。
     fun prepare(request: Request, allowCdn: Boolean = false, cookie: () -> String?): Request {

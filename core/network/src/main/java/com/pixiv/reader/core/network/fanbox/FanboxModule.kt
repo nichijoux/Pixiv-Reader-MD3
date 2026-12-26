@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.fanbox
 
+import com.pixiv.reader.core.network.SiteEndpoint
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -8,8 +9,6 @@ import com.pixiv.api.network.FanboxApi
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 import okhttp3.OkHttpClient
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
 
 /** FANBOX 独立网络装配：走 Cookie 体系，不挂 pixiv OAuth/签名拦截器。 */
 @Module
@@ -26,12 +25,7 @@ object FanboxModule {
             .followRedirects(false)
             .addInterceptor(FanboxHeaderInterceptor())
             .build()
-        return Retrofit.Builder()
-            .baseUrl(FanboxRepository.FANBOX_API_BASE)
-            .client(client)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-            .create(FanboxApi::class.java)
+        return SiteEndpoint.FANBOX.service(client, FanboxApi::class.java)
     }
 
     private const val TIMEOUT_SECONDS = 10L

@@ -8,8 +8,6 @@ import com.pixiv.api.network.FanboxApi
 import com.pixiv.reader.core.network.comic.ComicCatalog
 import com.pixiv.reader.core.network.fanbox.*
 import okhttp3.OkHttpClient
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
 import java.io.IOException
 
 /** 站点客户端不共享 App API 的 Bearer 和 Cookie。受限正文交给官方浏览器处理。 */
@@ -24,7 +22,7 @@ internal class DesktopSites(
 
     override fun close() = lifetime.close()
 
-    private fun service(site: SiteEndpoint): Retrofit {
+    private fun <T> service(site: SiteEndpoint, api: Class<T>): T {
         val client = connection.network.configure(OkHttpClient.Builder())
             .followRedirects(false)
             .addInterceptor { chain ->
@@ -36,15 +34,14 @@ internal class DesktopSites(
                 }
                 chain.proceed(request)
             }.build()
-        return Retrofit.Builder().baseUrl("https://${site.host}/").client(client)
-            .addConverterFactory(GsonConverterFactory.create()).build()
+        return site.service(client, api)
     }
 
     val comic by lazy {
-        ComicCatalog(service(SiteEndpoint.COMIC).create(ComicApi::class.java), this)
+        ComicCatalog(service(SiteEndpoint.COMIC, ComicApi::class.java), this)
     }
     val fanbox by lazy {
-        val api = service(SiteEndpoint.FANBOX).create(FanboxApi::class.java)
+        val api = service(SiteEndpoint.FANBOX, FanboxApi::class.java)
         FanboxCatalog(api, { fanboxSession(cookie) != null }, this)
     }
 }

@@ -1,5 +1,8 @@
 package com.pixiv.reader.desktop.network
 
+import com.pixiv.reader.core.network.translate.TextTranslator
+import com.pixiv.reader.core.network.session.PixivWebSession
+import com.pixiv.reader.core.network.session.AccountLogin
 import com.pixiv.reader.core.network.download.PixivImages
 import com.pixiv.api.auth.DesktopOAuth
 import com.pixiv.reader.core.novel.model.NovelDocument
@@ -13,7 +16,6 @@ import com.pixiv.reader.core.network.session.WebSite
 import com.pixiv.reader.core.network.SiteCalls
 import com.pixiv.reader.core.network.AppRequests
 import com.pixiv.reader.core.network.session.ConnectionOwner
-import com.pixiv.reader.core.network.session.RequestLifetime
 import com.pixiv.reader.core.network.session.SessionChange
 import com.pixiv.reader.core.network.session.SessionConnections
 import com.pixiv.api.auth.SimpleSessionManager
@@ -34,21 +36,19 @@ import com.pixiv.reader.shared.Identity
 import com.pixiv.reader.shared.MediaSource
 import com.pixiv.reader.shared.Preferences
 import com.pixiv.reader.core.network.session.NetworkSettings
-import com.pixiv.reader.core.network.session.LoginReply
 import com.pixiv.reader.shared.SessionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.file.Path
 import java.util.Locale
 
 internal fun DesktopOAuthFailure.signInProblem(): SignInProblem = when (problem) {
+    DesktopOAuthFailure.Problem.DENIED -> SignInProblem.DENIED
     DesktopOAuthFailure.Problem.INVALID_CALLBACK -> SignInProblem.CALLBACK
     DesktopOAuthFailure.Problem.NO_VERIFIER -> SignInProblem.NO_PENDING
     DesktopOAuthFailure.Problem.REJECTED -> when (httpStatus) {
@@ -78,7 +78,6 @@ class DesktopNetwork internal constructor(
 
     private val session = SimpleSessionManager(store).apply { restore() }
     private val systemLanguage = Locale.getDefault().toLanguageTag()
-    private val authorization = Mutex()
     private val sites = SiteSessions()
     private val connections = SessionConnections(session, this, PixivNetwork(), ::buildConnection, ::publish)
     val connection = connections.active
@@ -119,76 +118,54 @@ class DesktopNetwork internal constructor(
         connections.configure(next)
     }
 
-    // 登录交换可以等待网络，切号和登出只需与最终写入互斥。
-    private suspend fun withLogin(block: suspend (DesktopConnection) -> Unit) {
-        val auth = connection.value
-        withContext(Dispatchers.IO) {
-            authorization.withLock {
+    private val login = AccountLogin(
+        connections, loginClient, account = { it }, discard = store.attempts::cancel,
+        context = Dispatchers.IO, storageError = { SignInFailure(SignInProblem.STORAGE) },
+    )
+
+    override suspend fun authorize(create: Boolean) {
+        login.withClient { auth ->
+            val attempt = loginClient(auth).start(create)
+            synchronized(this@DesktopNetwork) {
                 if (!auth.isCurrent()) throw SignInFailure(SignInProblem.SESSION)
-                block(auth)
+                store.begin(attempt.verifier)
+                sessions.value = current()
             }
-        }
+            try {
+                currentCoroutineContext().ensureActive()
+                openBrowser(attempt.url)
+                currentCoroutineContext().ensureActive()
+            } catch (e: CancellationException) {
+                store.attempts.cancel()
+                throw e
+            } catch (_: Exception) {
+                store.attempts.cancel()
+                throw SignInFailure(SignInProblem.BROWSER)
+            }
+        } ?: throw SignInFailure(SignInProblem.SESSION)
     }
 
-    override suspend fun authorize(create: Boolean) = withLogin { auth ->
-        val attempt = loginClient(auth).start(create)
-        synchronized(this) {
-            if (!auth.isCurrent()) throw SignInFailure(SignInProblem.SESSION)
-            store.begin(attempt.verifier)
-            sessions.value = current()
-        }
-        try {
-            currentCoroutineContext().ensureActive()
-            openBrowser(attempt.url)
-            currentCoroutineContext().ensureActive()
-        } catch (e: CancellationException) {
-            store.attempts.cancel()
-            throw e
-        } catch (_: Exception) {
-            store.attempts.cancel()
-            throw SignInFailure(SignInProblem.BROWSER)
-        }
-    }
-
-    override suspend fun completeAuthorization(callback: String) {
-        login { auth ->
-            when (val reply = store.attempts.reply(callback)) {
-                LoginReply.Invalid, LoginReply.Web -> throw SignInFailure(SignInProblem.CALLBACK)
-                LoginReply.Missing -> throw SignInFailure(SignInProblem.NO_PENDING)
-                LoginReply.Denied -> throw SignInFailure(SignInProblem.DENIED)
-                is LoginReply.Exchange -> auth.complete(reply.code, reply.verifier)
-            }
-        }
+    override suspend fun completeAuthorization(callback: String) = exchange {
+        login.callback { store.attempts.reply(callback) }
     }
 
     override suspend fun loginWithToken(token: String) {
         require(token.isNotBlank())
-        login { auth ->
-            store.attempts.cancel()
-            auth.refresh(token)
-        }
+        exchange { login.token(token) }
     }
 
-    private suspend fun login(exchange: suspend (DesktopOAuth) -> AccountResponse) = withLogin { auth ->
-        val account = try {
-            exchange(loginClient(auth))
-        } catch (e: SignInFailure) {
-            throw e
-        } catch (e: DesktopOAuthFailure) {
-            throw SignInFailure(e.signInProblem())
-        } catch (e: CancellationException) {
-            throw e
+    private suspend fun exchange(request: suspend () -> AccountResponse?) {
+        try {
+            request() ?: throw SignInFailure(SignInProblem.SESSION)
+        } catch (failure: SignInFailure) {
+            throw failure
+        } catch (failure: DesktopOAuthFailure) {
+            throw SignInFailure(failure.signInProblem())
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (_: Exception) {
             throw SignInFailure(SignInProblem.RESPONSE)
         }
-        val accepted = try {
-            connections.completeLogin(auth.owner, account)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            throw SignInFailure(SignInProblem.STORAGE)
-        }
-        if (!accepted) throw SignInFailure(SignInProblem.SESSION)
     }
 
     private suspend fun mutateAccount(block: () -> Unit) {
@@ -286,12 +263,14 @@ class DesktopConnection internal constructor(
     val version get() = revision.connection
     internal val app = AppRequests(clients.appApi, owner)
     internal val oauth = DesktopOAuth(clients.oauthClient)
-    private val translator = lazy { DesktopTranslations(uid, store, network, ::isCurrent) }
-    internal val translations by translator
+    private val translator = lazy {
+        TextTranslator.forAccount(owner, store.translation(uid)) { store.saveTranslation(uid, it) }
+    }
+    internal val translations get() = translator.value.client
     internal val comics by lazy { DesktopSites(this) }
     @Volatile internal var fanbox = DesktopSites(this, store.fanboxCookie())
         private set
-    @Volatile internal var web = WebSession(store.getCookie(), clients.webApi)
+    @Volatile internal var web = site(store.getCookie(), clients.webApi)
         private set
     private val searchClient = lazy { SourceSearch(network) }
     internal val search by searchClient
@@ -313,21 +292,20 @@ class DesktopConnection internal constructor(
             old.close()
         } else {
             val old = web
-            web = WebSession(value)
-            old.lifetime.close()
+            web = site(value)
+            old.close()
         }
     }
 
-    internal inner class WebSession(val cookie: String, initial: PixivWebApi? = null) {
-        val lifetime = RequestLifetime()
+    private fun site(cookie: String, initial: PixivWebApi? = null): PixivWebSession {
+        lateinit var next: PixivWebSession
         val api = initial ?: PixivClient.buildWebApi(network) {
             requireCurrent()
-            if (web !== this) throw IOException("Cookie changed")
+            if (web !== next) throw IOException("Cookie changed")
             cookie
         }
-
-        suspend fun <T> request(block: suspend WebSession.() -> T): T =
-            lifetime.request { block() }.also { if (web !== this) throw IOException("Cookie changed") }
+        next = PixivWebSession(owner, clients.appApi, api, { cookie }) { if (web === next) 0L else null }
+        return next
     }
 
     internal fun requireCurrent() = owner.requireCurrent()
@@ -335,9 +313,9 @@ class DesktopConnection internal constructor(
     override fun close() {
         owner.close()
         fanbox.close()
-        web.lifetime.close()
+        web.close()
         if (searchClient.isInitialized()) search.close()
-        if (translator.isInitialized()) translations.close()
+        if (translator.isInitialized()) translator.value.cancelRequests()
         clients.close()
     }
 }

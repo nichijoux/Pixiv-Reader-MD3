@@ -9,13 +9,8 @@ import com.google.gson.Gson
 import com.pixiv.api.PixivApi
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.api.network.AppApi
-import com.pixiv.api.network.PixivWebApi
 import com.pixiv.reader.core.network.translate.TextTranslator
-import com.pixiv.reader.core.network.translate.TranslationSettings
-import com.pixiv.reader.core.network.translate.fromJson
-import com.pixiv.reader.core.network.translate.toJson
 import com.tencent.mmkv.MMKV
-import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
 import okhttp3.Call
@@ -42,12 +37,14 @@ class PixivRepository @Inject constructor(
         val owner: ConnectionOwner,
         val api: PixivApi,
         val images: OkHttpClient,
+        val web: PixivWebSession,
     ) : AutoCloseable {
         val requests = AppRequests(api.api, owner)
         val media = PixivImages(images, owner::isCurrent)
 
         override fun close() {
             owner.close()
+            web.close()
             api.cancelRequests()
         }
     }
@@ -75,23 +72,12 @@ class PixivRepository @Inject constructor(
     @Synchronized
     internal fun translator(): TextTranslator {
         translator?.let { return it }
-        val snapshot = session.snapshot()
-        val generation = snapshot.generation
-        val uid = snapshot.account?.user?.id ?: 0L
+        val owner = active.owner
+        val uid = owner.uid
         val key = if (uid > 0 && uid == legacyOwner) translationKey else "${translationKey}_$uid"
-        fun current() = generation == session.snapshot().generation && revision.generation == generation
-        return TextTranslator(
-            initialSettings = TranslationSettings.fromJson(if (uid > 0) mmkv.decodeString(key) else null),
-            persistSettings = { settings ->
-                synchronized(this) {
-                    if (!current()) throw CancellationException("Translation session changed")
-                    if (uid > 0) check(mmkv.encode(key, TranslationSettings.toJson(settings)))
-                }
-            },
-            resolveProxy = { active.owner.network.proxy },
-            baseClient = TextTranslator.httpClient(::current),
-            nowMs = System::currentTimeMillis,
-            connection = { revision.connection.takeIf { current() } },
+        return TextTranslator.forAccount(
+            owner, if (uid > 0) mmkv.decodeString(key) else null,
+            active = { active.owner }, persist = { check(mmkv.encode(key, it)) },
         ).also { translator = it }
     }
 
@@ -108,7 +94,8 @@ class PixivRepository @Inject constructor(
             network = owner.network,
             onInvalidRefreshToken = owner.invalidated,
         )
-        return Connection(owner, api, authenticatedImages(api.imageClient))
+        val web = PixivWebSession(owner, api.api, api.webApi, session::cookie) { siteVersion(WebSite.PIXIV, it) }
+        return Connection(owner, api, authenticatedImages(api.imageClient), web)
     }
 
     internal fun accountChanged() = connections.accountChanged()
@@ -125,16 +112,7 @@ class PixivRepository @Inject constructor(
 
     val request get() = active.requests
 
-    suspend fun <T> webRequest(block: suspend PixivWebApi.(String?) -> T): T {
-        val current = active
-        val cookie = session.cookie()
-        val version = siteVersion(WebSite.PIXIV, cookie)
-        return current.owner.request {
-            val value = current.api.webApi.block(webSessionToken(cookie))
-            if (version != siteVersion(WebSite.PIXIV, session.cookie())) throw CancellationException("Web session changed")
-            value
-        }
-    }
+    val web get() = active.web
 
     val imageRequests = ImageRequests()
     val imageCalls = Call.Factory { imageClient.newCall(it) }
@@ -163,9 +141,5 @@ class PixivRepository @Inject constructor(
     internal fun siteVersion(site: WebSite, credential: String?) =
         sites.observe(site, session.snapshot().generation, credential)
 
-    fun webSessionGuard(): () -> Boolean {
-        val owner = revision
-        val version = siteVersion(WebSite.PIXIV, session.cookie())
-        return { owner == revision && version == siteVersion(WebSite.PIXIV, session.cookie()) }
-    }
+    fun webSessionGuard() = web.guard()
 }

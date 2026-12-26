@@ -20,7 +20,7 @@ class IllustRepository @Inject constructor(
     private val history: BrowseHistoryDao,
 ) {
     suspend fun detail(id: Long) = client.request { artworkDetail(id) }
-    suspend fun pageSizes(id: Long) = client.webRequest { getIllustPages(id).body.orEmpty() }
+    suspend fun pageSizes(id: Long) = client.web.request { getIllustPages(id).body.orEmpty() }
     suspend fun detailSizes(id: Long, pages: List<IllustPageInfo>) = pages.withPageSizes(pageSizes(id), requireSameCount = false)
     suspend fun related(id: Long, cursor: String? = null) = client.request { relatedArtwork(id, cursor) }
 

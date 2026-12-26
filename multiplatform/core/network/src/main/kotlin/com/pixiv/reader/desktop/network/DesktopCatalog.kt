@@ -1,5 +1,7 @@
 package com.pixiv.reader.desktop.network
 
+import com.pixiv.reader.core.data.UserBlocks
+import com.pixiv.reader.core.data.WebUserBlocks
 import com.pixiv.reader.core.network.feed.rankingEntries
 import com.pixiv.reader.core.network.feed.PixivComments
 import com.pixiv.reader.core.network.feed.followingEntries
@@ -23,8 +25,6 @@ import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.network.ugoira.animationInfo
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.data.muteList
-import com.pixiv.reader.core.data.submitUserBlock
-import com.pixiv.reader.core.data.readUserBlock
 import com.pixiv.reader.core.network.feed.articlePage
 import com.pixiv.reader.core.network.feed.artworkDetail
 import com.pixiv.reader.core.network.feed.artworkPage
@@ -39,10 +39,10 @@ import com.pixiv.reader.core.network.feed.watches
 import com.pixiv.reader.core.network.feed.notificationPage
 import com.pixiv.reader.core.network.comic.ComicSource
 import com.pixiv.reader.core.network.fanbox.FanboxSource
-import com.pixiv.reader.core.network.novel.findNovelMarkerPage
+import com.pixiv.reader.core.network.novel.mark
+import com.pixiv.reader.core.network.novel.marker
 import com.pixiv.reader.core.network.search.searchChoices
 import com.pixiv.reader.core.network.search.suggestTagNames
-import com.pixiv.reader.core.network.session.webSessionToken
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -64,7 +64,8 @@ private fun Pageable<Novel>.books() = page { it.work() }
 private fun Pageable<UserPreview>.people() = page { it.creatorWork() }
 
 internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
-    PixivRelations({ connection().app }), Catalog, CommentSource<Comment, Sticker> by PixivComments(
+    PixivRelations({ connection().app }), Catalog, UserBlocks by WebUserBlocks({ connection().web }),
+    CommentSource<Comment, Sticker> by PixivComments(
         { connection().app },
         comment = {
             Comment(it.id, it.user.creator(), it.comment.orEmpty(), it.date.orEmpty(), it.has_replies,
@@ -165,24 +166,9 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
 
     override suspend fun mutedHistory(): MutedHistory = request { api.getMutedHistory().muteList() }
 
-    override suspend fun isUserBlocked(id: Long): Boolean? = request {
-        web.request { api.readUserBlock(webSessionToken(cookie), id) }
-    }
+    override suspend fun marker(novelId: Long) = request { api.marker(novelId) }
 
-    override suspend fun changeUserBlock(id: Long, blocked: Boolean): Unit = request {
-        web.request {
-            submitUserBlock(webSessionToken(cookie), id, blocked, api::saveBlock).getOrThrow()
-        }
-    }
-
-    override suspend fun marker(novelId: Long) = request {
-        findNovelMarkerPage(novelId) { cursor -> api.getNovelMarkers(cursor) }
-    }
-
-    override suspend fun mark(novelId: Long, page: Int?): Unit = request {
-        require(novelId > 0 && (page == null || page > 0))
-        if (page == null) api.removeNovelMarker(novelId) else api.addNovelMarker(novelId, page)
-    }
+    override suspend fun mark(novelId: Long, page: Int?) = request { api.mark(novelId, page) }
 
     override suspend fun animation(id: Long) =
         requireNotNull(request { api.getUgoiraMetadata(id) }.ugoira_metadata).animationInfo(highQuality = true)

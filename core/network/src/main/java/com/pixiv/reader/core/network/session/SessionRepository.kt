@@ -101,30 +101,19 @@ class SessionRepository @Inject constructor(
         pending.value = null
     }
 
-    suspend fun processLogin(): PixivAuthResult? {
-        return when (val reply = pending.getAndUpdate { null }) {
-            null, LoginReply.Web -> null
-            LoginReply.Denied -> PixivAuthResult.Failure.Denied
-            LoginReply.Missing -> PixivAuthResult.Failure.MissingVerifier
-            LoginReply.Invalid -> PixivAuthResult.Failure.MissingCode
-            is LoginReply.Exchange -> login { it.oauth.exchangeCode(reply.code, reply.verifier) }.also {
-                if (it is PixivAuthResult.Success) webSsoCompleted = true
-            }
-        }
-    }
+    private val login = AccountLogin(
+        repository.connections, client = { it.api.oauth },
+        account = { (it as? PixivAuthResult.Success)?.account },
+        discard = ::cancelLogin,
+        committed = { browser ->
+            publishAccount()
+            if (browser) webSsoCompleted = true
+        },
+    )
 
-    suspend fun loginWithRefreshToken(token: String): PixivAuthResult? {
-        cancelLogin()
-        return login { it.oauth.loginWithRefreshToken(token) }
-    }
+    suspend fun processLogin() = login.callback { pending.getAndUpdate { null } }
 
-    private suspend fun login(exchange: suspend (PixivApi) -> PixivAuthResult): PixivAuthResult? {
-        val connections = repository.connections
-        val active = connections.active.value
-        val result = exchange(active.api)
-        val account = (result as? PixivAuthResult.Success)?.account
-        return result.takeIf { connections.completeLogin(active.owner, account) { publishAccount() } }
-    }
+    suspend fun loginWithRefreshToken(token: String) = login.token(token)
 
     fun switchAccount(uid: Long) = synchronized(repository) {
         if (repository.connections.activate(uid)) publishAccount()

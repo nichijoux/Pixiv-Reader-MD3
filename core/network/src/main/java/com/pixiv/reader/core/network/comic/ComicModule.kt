@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.comic
 
+import com.pixiv.reader.core.network.SiteEndpoint
 import com.pixiv.api.network.ComicApi
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.Module
@@ -10,8 +11,6 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Qualifier
 import javax.inject.Singleton
 import okhttp3.OkHttpClient
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
 
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
@@ -35,12 +34,8 @@ object ComicModule {
 
     @Provides
     @Singleton
-    fun provideComicApi(@ComicHttpClient client: OkHttpClient): ComicApi = Retrofit.Builder()
-        .baseUrl(ComicHeaderInterceptor.COMIC_URL)
-        .client(client)
-        .addConverterFactory(GsonConverterFactory.create())
-        .build()
-        .create(ComicApi::class.java)
+    fun provideComicApi(@ComicHttpClient client: OkHttpClient): ComicApi =
+        SiteEndpoint.COMIC.service(client, ComicApi::class.java)
 
     @Provides
     @Singleton

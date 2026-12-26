@@ -1,10 +1,9 @@
 package com.pixiv.reader.core.network.novel
 
+import com.pixiv.reader.core.network.session.PixivWebSession
 import com.pixiv.reader.core.novel.util.ChapterCache
 import kotlinx.coroutines.currentCoroutineContext
 import com.pixiv.api.model.Novel
-import com.pixiv.api.network.AppApi
-import com.pixiv.api.network.PixivWebApi
 import com.pixiv.reader.core.network.model.work
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
@@ -38,27 +37,26 @@ suspend fun ChapterCache<LoadedNovel>.readBook(
 }
 
 // 图片缺失不阻塞正文。只有用过站点接口的章节需要随网页 Cookie 一起失效。
-internal suspend fun AppApi.readOnlineNovel(
+internal suspend fun PixivWebSession.readOnlineNovel(
     id: Long,
-    current: () -> Boolean,
-    siteCurrent: () -> Boolean,
     readHtml: (ResponseBody) -> String,
-    withSite: suspend (suspend (PixivWebApi) -> NovelDocument) -> NovelDocument,
 ): LoadedNovel = withContext(Dispatchers.IO) {
+    val siteCurrent = guard()
     require(id > 0)
     fun checkConnection() {
         ensureActive()
-        check(current())
+        check(connected())
     }
     checkConnection()
-    val detail = getNovel(id).novel
+    val detail = app.getNovel(id).novel
     checkConnection()
-    val html = getNovelHtml(id).use(readHtml)
+    val html = app.getNovelHtml(id).use(readHtml)
     checkConnection()
     val uploaded = html.contains("[uploadedimage:")
     val parsed = if (uploaded) null else parseOnlineNovel(html, null)
     val needsWeb = parsed == null || parsed.blocks.any { it is NovelBlock.Image && it.url.startsWith("pixivimage:") }
-    val document = if (!needsWeb) requireNotNull(parsed) else withSite { web ->
+    val document = if (!needsWeb) requireNotNull(parsed) else request {
+        val web = this
         fun checkSite() {
             checkConnection()
             check(siteCurrent())
@@ -71,9 +69,9 @@ internal suspend fun AppApi.readOnlineNovel(
         resolvePixivImages(
             content,
             web = { checkSite(); optionalNovelImage { web.getWebIllust(it).body } },
-            detail = { checkSite(); optionalNovelImage { getIllust(it).illust } },
+            detail = { checkSite(); optionalNovelImage { app.getIllust(it).illust } },
         )
     }
     checkConnection()
-    LoadedNovel(detail, document) { current() && (!needsWeb || siteCurrent()) }.also { check(it.current()) }
+    LoadedNovel(detail, document) { connected() && (!needsWeb || siteCurrent()) }.also { check(it.current()) }
 }

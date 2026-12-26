@@ -18,16 +18,9 @@ class NovelContentLoader @Inject constructor(
 ) {
 
     suspend fun load(novelId: Long): Result<LoadedNovel> = runCatching {
-        val client = pixivRepository.pixivApi
-        val generation = client.session.snapshot().generation
-        val webCurrent = pixivRepository.webSessionGuard()
-        client.api.readOnlineNovel(
-            novelId,
-            current = { pixivRepository.pixivApi === client && client.session.snapshot().generation == generation },
-            siteCurrent = webCurrent,
-            readHtml = { body -> body.string().also { if (BuildConfig.DEBUG) logNovelHtml(novelId, it) } },
-            withSite = { block -> block(client.webApi) },
-        ).also { if (BuildConfig.DEBUG) logParseResult(novelId, it.document) }
+        pixivRepository.web.readOnlineNovel(novelId) { body ->
+            body.string().also { if (BuildConfig.DEBUG) logNovelHtml(novelId, it) }
+        }.also { if (BuildConfig.DEBUG) logParseResult(novelId, it.document) }
     }.onFailure { if (it is CancellationException) throw it }
 
     /** 调试：HTML 落盘 cacheDir/novel_debug/{id}.html，便于排查「没有正文内容」。 */

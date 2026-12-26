@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.translate
 
+import com.pixiv.reader.core.network.session.ConnectionOwner
 import com.pixiv.reader.shared.Translations
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
@@ -334,7 +335,30 @@ class TextTranslator internal constructor(
     }
 
     companion object {
-        internal fun httpClient(current: () -> Boolean) = OkHttpClient.Builder()
+        // 密钥只跟随登录账号。Android 改代理后保留设置和预设，正在执行的翻译仍绑定原连接。
+        internal fun forAccount(
+            owner: ConnectionOwner,
+            raw: String?,
+            active: () -> ConnectionOwner = { owner },
+            persist: (String) -> Unit,
+        ): TextTranslator {
+            val uid = owner.uid
+            val generation = owner.revision.generation
+            fun current() = active().takeIf { it.revision.generation == generation && it.isCurrent() }
+            return TextTranslator(
+                initialSettings = TranslationSettings.fromJson(raw.takeIf { uid > 0 }),
+                persistSettings = { value ->
+                    val client = current() ?: throw CancellationException("Translation session changed")
+                    if (uid > 0) client.saveIfCurrent { persist(TranslationSettings.toJson(value)) }
+                },
+                resolveProxy = { active().network.proxy },
+                baseClient = httpClient { current() != null },
+                nowMs = System::currentTimeMillis,
+                connection = { current()?.revision?.connection },
+            )
+        }
+
+        private fun httpClient(current: () -> Boolean) = OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .followRedirects(false)
