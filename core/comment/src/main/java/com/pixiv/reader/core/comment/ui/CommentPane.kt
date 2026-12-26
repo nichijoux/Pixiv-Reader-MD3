@@ -25,7 +25,6 @@ fun CommentPane(
     AndroidCommentFields.CommentScreen(
         session = commentVm.comments, ownUid = commentVm.ownUid, inline = inline,
         onBack = onBackToDetail, onOpenUser = onOpenUser,
-        submit = commentVm::postComment, onDelete = commentVm::deleteComment,
     )
 }
 

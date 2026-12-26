@@ -1,5 +1,9 @@
 package com.pixiv.reader.core.network.feed
 
+import com.pixiv.reader.core.common.model.userRequest
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.network.model.creator
@@ -140,5 +144,20 @@ suspend fun <T : Any> AppApi.userEntries(
                 it.cover_image_urls?.best() ?: it.cover_image_urls?.square_medium,
                 caption = it.caption.plainText(), pageCount = it.series_work_count, date = it.create_date.orEmpty()), null)
         }
+    }
+}
+
+suspend fun <T : Any> AppApi.followingEntries(
+    query: Query,
+    owner: Long,
+    cursor: String?,
+    row: (Work, Illust?) -> T,
+): PageBatch<T> {
+    query.userRequest(owner)?.let { return userEntries(it, cursor, row) }
+    return when (query.feed) {
+        Feed.FOLLOWING -> homePage(HomeFeed.FOLLOW, cursor).rowBatch { row(it.work(), it) }
+        Feed.NOVEL_FOLLOWING -> novelPage(NovelChannel.FOLLOW, cursor, includePrivate = query.target.isEmpty())
+            .rowBatch { row(it.work(), null) }
+        else -> error("Unsupported timeline")
     }
 }

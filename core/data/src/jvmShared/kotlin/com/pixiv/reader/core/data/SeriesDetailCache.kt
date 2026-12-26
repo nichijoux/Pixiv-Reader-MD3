@@ -1,5 +1,10 @@
 package com.pixiv.reader.core.data
 
+import com.pixiv.reader.core.network.AppRequests
+import com.pixiv.api.network.AppApi
+import com.pixiv.reader.core.network.feed.mangaSeriesPage
+import com.pixiv.reader.core.network.feed.novelSeriesPage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.pixiv.api.model.IllustSeriesResp
 import com.pixiv.api.model.NovelSeriesResp
@@ -15,12 +20,37 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.job
 
-internal class SeriesCaches(val generation: Long = 0L) {
+internal class SeriesCaches(
+    val generation: Long,
+    private val requests: () -> AppRequests,
+    private val active: () -> Boolean,
+) {
     // 漫画和小说的系列 ID 分属不同命名空间，缓存和在途请求都不能混用。
     val novelCache = SeriesDetailCache()
     val novels = SeriesDetailLoader(novelCache)
     val mangaCache = SeriesDetailCache()
     val manga = SeriesDetailLoader(mangaCache)
+
+    private suspend fun <T> request(fetch: suspend AppApi.() -> T): T {
+        // 等待补齐名额时可能发生切号。先固定连接，再确认它仍属于当前的缓存。
+        val connection = requests()
+        if (!active()) throw CancellationException("Session changed")
+        val result = connection(fetch)
+        if (!active()) throw CancellationException("Session changed")
+        return result
+    }
+
+    suspend fun novel(id: Long, cursor: String?) = request { novelSeriesPage(id, cursor) }.also {
+        if (cursor == null) novelCache.put(id, it.toDetailInfo())
+    }
+
+    suspend fun manga(id: Long, cursor: String?) = request { mangaSeriesPage(id, cursor) }.also {
+        if (cursor == null) mangaCache.put(id, it.toDetailInfo())
+    }
+
+    suspend fun info(id: Long, novel: Boolean) = request {
+        if (novel) novelSeriesPage(id).toDetailInfo() else mangaSeriesPage(id).toDetailInfo()
+    }
 
     suspend fun fill(
         ids: List<Long>,
@@ -28,10 +58,9 @@ internal class SeriesCaches(val generation: Long = 0L) {
         novel: Boolean,
         concurrency: Int = 4,
         forceRefresh: Boolean = false,
-        fetch: suspend (Long) -> SeriesDetailInfo,
     ) {
         val loader = if (novel) novels else manga
-        loader.backfillInfos(target, ids, concurrency, forceRefresh, fetch = fetch)
+        loader.backfillInfos(target, ids, concurrency, forceRefresh) { info(it, novel) }
     }
 }
 

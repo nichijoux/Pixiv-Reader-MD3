@@ -55,6 +55,9 @@ data class SeriesCardData(
     val updatedAt: String? = null,
 )
 
+fun Work.watchCard(info: SeriesDetailInfo?, maskedTitle: String, mangaCover: String? = null) =
+    if (muted) SeriesCardData(title = maskedTitle) else seriesCard(info, mangaCover)
+
 fun Work.seriesCard(info: SeriesDetailInfo? = null, mangaCover: String? = null) = SeriesCardData(
     title = title, caption = caption.takeIf(String::isNotBlank) ?: info?.caption,
     coverUrl = mangaCover ?: info?.coverUrl ?: cover, partsCount = pageCount,

@@ -1,11 +1,37 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.common.media.LocalImagePages
 import com.pixiv.reader.core.common.model.TagType
 import com.pixiv.reader.core.common.model.RankingBoard
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.SearchRequest
 import com.pixiv.reader.feature.discover.state.SearchType
+
+data class Page<T>(
+    val items: List<T>,
+    val cursor: String? = null,
+    val watched: Boolean? = null,
+    val series: Work? = null,
+    // 仅畸形榜页需在投影与分页之间保留空位，不写入旧版首屏快照。
+    @kotlin.jvm.Transient val rankSlots: List<T?>? = null,
+)
+
+fun <T> Page<T>.window(header: T? = null) = PageBatch(rankSlots ?: items, cursor, header)
+
+fun <T : Any, R : Any> rankedWorks(
+    rows: List<T?>?,
+    cursor: String?,
+    entry: (Work, T) -> R,
+    project: (T) -> Work,
+): Page<R> {
+    // 在丢弃无效行前确定各项的服务端位置。重复 ID 留给翻页窗口跨页去重。
+    val slots = rows.orEmpty().map { row ->
+        if (row == null) null else project(row).takeIf { it.id > 0 }?.let { entry(it, row) }
+    }
+    val items = slots.filterNotNull()
+    return Page(items, cursor?.takeIf(String::isNotBlank), rankSlots = slots.takeIf { it.size != items.size })
+}
 
 enum class Feed {
     HOME, FOLLOWING, MANGA, NOVELS, NOVEL_FOLLOWING, FOLLOWING_USERS, ALL_FOLLOWING,

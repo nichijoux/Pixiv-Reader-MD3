@@ -52,6 +52,7 @@ fun UserEntryCard(
     favorite: ((Boolean) -> Unit)? = null,
     allowFavorite: Boolean = true,
     tag: ((String) -> Unit)? = null,
+    following: Boolean = false,
     series: (Long) -> Unit = pages::openSeries,
 ) {
     val host = LocalCardActionsHost.current
@@ -74,6 +75,6 @@ fun UserEntryCard(
         },
         formatCount = { if (card.isNovel) formatCountForNovel(it) else formatCount(it.toLong(), locale) },
         modifier = modifier, selected = selected, select = select, favorite = favorite,
-        allowFavorite = allowFavorite, onTag = tag, onSeries = series,
+        allowFavorite = allowFavorite, onTag = tag, onSeries = series, following = following,
     )
 }

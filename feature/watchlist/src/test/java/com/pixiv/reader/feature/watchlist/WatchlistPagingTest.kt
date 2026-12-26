@@ -4,7 +4,8 @@ import com.pixiv.reader.core.ui.state.pageBatch
 import com.pixiv.api.model.WatchlistResponse
 import com.pixiv.api.model.WatchlistSeries
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
-import com.pixiv.reader.core.ui.component.card.toSeriesCardData
+import com.pixiv.reader.core.ui.component.card.watchCard
+import com.pixiv.reader.core.network.model.watchWork
 import com.pixiv.reader.core.ui.state.PagedState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,16 +22,16 @@ class WatchlistPagingTest {
     @Test fun maskedRowNeverReusesTheCachedMetadataOfAnEqualId() {
         val row = WatchlistSeries(11, title = "", mask_text = "hidden")
         val info = SeriesDetailInfo("private", "private", true, 5000)
-        val hidden = row.toSeriesCardData(info, "restricted", "manga")
+        val hidden = row.watchWork(false).watchCard(info, "restricted", "manga")
         assertEquals("restricted", hidden.title)
         assertEquals(null, hidden.coverUrl)
         assertEquals(null, hidden.caption)
         assertEquals(0, hidden.totalChars)
         val available = row.copy(title = "open", mask_text = null)
-        val manga = available.toSeriesCardData(null, "restricted", "manga")
+        val manga = available.watchWork(false).watchCard(null, "restricted", "manga")
         assertEquals("manga", manga.coverUrl)
         assertEquals(null, manga.caption)
-        assertEquals("private", available.toSeriesCardData(info, "restricted").caption)
+        assertEquals("private", available.watchWork(true).watchCard(info, "restricted").caption)
     }
 
     @Test

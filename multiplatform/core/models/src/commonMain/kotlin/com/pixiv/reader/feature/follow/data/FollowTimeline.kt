@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.follow.data
 
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.accepts
 import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.common.model.PageController
 import com.pixiv.reader.shared.Feed
@@ -200,16 +202,39 @@ fun FollowType.query(author: Long?): Query {
     return Query(feed, id = author ?: 0L)
 }
 
-/** 长期未更新的作者可能完全不在关注流里，指定作者后切到他的插画、漫画和小说目录。 */
-fun <A, N, T> followingTimeline(
-    author: Long?,
-    images: (Query) -> FollowStream<A>,
-    novels: (Query) -> FollowStream<N>,
-    merge: (List<A>, List<N>) -> List<T>,
-) = FollowTimeline(
-    images(FollowType.ILLUST.query(author)), novels(FollowType.NOVEL.query(author)),
-    author?.let { images(FollowType.ILLUST.query(it).copy(contentType = "manga")) }, merge,
-)
+class FollowRows<T : Any>(private val work: (T) -> Work) {
+    fun merge(illusts: List<T>, novels: List<T>) =
+        mergeFollowing(illusts, novels, { work(it).id }, { work(it).date })
+
+    fun filter(items: List<T>, type: FollowType, userId: Long?) =
+        items.followRows(type, userId, { work(it).isNovel }, { work(it).creator.id })
+
+    fun key(item: T) = work(item).key
+
+    /** 指定作者时读三个独立目录，长期未更新的作者不能从最近动态中筛出。 */
+    fun timeline(
+        author: Long?,
+        rules: FeedFilter,
+        fetch: suspend (Query, String?) -> PageBatch<T>,
+    ): FollowTimeline<T, T, T> {
+        fun stream(query: Query, novel: Boolean) = FollowStream<T>(
+            { work(it).id },
+            { item ->
+                val entry = work(item)
+                entry.id > 0L && (if (novel) entry.isNovel else entry.isImage) &&
+                    (author == null || entry.creator.id == author) && rules.accepts(query, entry)
+            },
+        ) { cursor ->
+            val page = fetch(query, cursor)
+            page.rows.orEmpty().filterNotNull() to page.cursor
+        }
+        val art = FollowType.ILLUST.query(author)
+        return FollowTimeline(
+            stream(art, false), stream(FollowType.NOVEL.query(author), true),
+            author?.let { stream(art.copy(contentType = "manga"), false) }, ::merge,
+        )
+    }
+}
 
 /** 一个登录窗口内的作者频道。总动态单独保留，筛选变化时旧作者和游标一起作废。 */
 class FollowSession<A, N, T>(

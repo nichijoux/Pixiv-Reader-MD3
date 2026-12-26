@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.core.ui.component.list.PagedUiState
 import com.pixiv.reader.shared.PageActions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +33,6 @@ fun StoredCardsRoute(
     detailPane: @Composable (WorkDetailTarget) -> Unit,
     viewModel: StoredCardsViewModel = hiltViewModel(),
 ) {
-    val openSeries = if (later) null else pages::openSeries
     val items = if (later) viewModel.later else viewModel.history
     val detail = rememberWorkDetailState(later)
     val notifications = rememberNotificationHostState()
@@ -50,87 +50,44 @@ fun StoredCardsRoute(
             StoredEmpty(filter.empty(later), later, filter == HistoryFilter.ILLUST)
             return@StoredWorkLayout
         }
-        when (filter) {
-            HistoryFilter.ILLUST -> ArtworkList(rows, later, viewModel, pages::openUser) {
-                detail.open(it, WorkPaneKind.ILLUST, pane, pages::openIllust)
+        if (filter == HistoryFilter.ILLUST) {
+            val illusts = remember(rows, later) {
+                rows.map { row ->
+                    if (later) restoreIllust(row.json, USER_PAYLOAD_GSON, row.id, row.title, row.cover)
+                    else restoreIllust(row.json, row.id, row.title, row.cover, includeAccountState = false)
+                }.distinctBy { it.id }
             }
-            HistoryFilter.NOVEL -> NovelList(rows, later, viewModel, pages::openUser, openSeries) {
-                detail.open(it, WorkPaneKind.NOVEL, pane, pages::openNovel)
-            }
-            HistoryFilter.USER -> UserHistoryList(rows, viewModel, pages::openUser)
-        }
-    }
-}
-
-@Composable
-private fun ArtworkList(
-    entries: List<StoredPayload>,
-    later: Boolean,
-    viewModel: StoredCardsViewModel,
-    onOpenUser: (Long) -> Unit,
-    onOpenIllust: (Long) -> Unit,
-) {
-    val illusts = remember(entries, later) {
-        entries.map { entry ->
-            if (later) restoreIllust(entry.json, USER_PAYLOAD_GSON, entry.id, entry.title, entry.cover)
-            else restoreIllust(entry.json, entry.id, entry.title, entry.cover, includeAccountState = false)
-        }.distinctBy { it.id }
-    }
-    IllustWaterfallGrid(
-        illusts = illusts,
-        onItemClick = onOpenIllust,
-        onLoadMore = {},
-        hasMore = false,
-        isLoadingMore = false,
-        onToggleFavorite = { id, fav -> viewModel.toggleIllustFavorite(id, fav) },
-        onBookmarkUnknown = { id -> viewModel.bookmarkFromUnknown("illust", id) },
-        onOpenUser = onOpenUser,
-    )
-}
-
-@Composable
-private fun NovelList(
-    entries: List<StoredPayload>,
-    later: Boolean,
-    viewModel: StoredCardsViewModel,
-    onOpenUser: (Long) -> Unit,
-    onOpenSeries: ((Long) -> Unit)?,
-    onOpenNovel: (Long) -> Unit,
-) {
-    val untitled = stringResource(R.string.untitled)
-    UserCardLazyColumn(items = entries, key = { it.id }) { entry, itemModifier ->
-        val card = remember(entry, untitled, later) {
-            restoreNovelCardData(
-                entry.json, fallbackId = entry.id, fallbackTitle = entry.title ?: untitled,
-                fallbackCoverUrl = entry.cover, requireValidId = later, includeAccountState = false,
+            IllustWaterfallGrid(
+                illusts, { detail.open(it, WorkPaneKind.ILLUST, pane, pages::openIllust) }, {}, false, false,
+                onToggleFavorite = viewModel::toggleIllustFavorite, onOpenUser = pages::openUser,
+                onBookmarkUnknown = { viewModel.bookmarkFromUnknown("illust", it) },
             )
+            return@StoredWorkLayout
         }
-        NovelCard(
-            novel = card,
-            onClick = { onOpenNovel(entry.id) },
-            onOpenAuthor = { card.authorId.takeIf { it != 0L }?.let(onOpenUser) },
-            onToggleFavorite = { fav -> viewModel.toggleNovelFavorite(entry.id, fav) },
-            onBookmarkUnknown = { viewModel.bookmarkFromUnknown("novel", entry.id) },
-            onTagClick = {},
-            onSeriesClick = { if (onOpenSeries != null) card.seriesId?.let(onOpenSeries) },
-            modifier = itemModifier,
-        )
-    }
-}
 
-@Composable
-private fun UserHistoryList(
-    entries: List<StoredPayload>,
-    viewModel: StoredCardsViewModel,
-    onOpenUser: (Long) -> Unit,
-) {
-    val unknown = stringResource(R.string.unknown_user)
-    UserCardLazyColumn(items = entries, key = { it.id }) { entry, itemModifier ->
-        CreatorProfileCard(
-            profile = CreatorProfile(id = entry.id, name = entry.title ?: unknown, avatarUrl = entry.cover),
-            onToggleFollow = { followed -> viewModel.toggleFollowUser(entry.id, followed) },
-            onClick = { onOpenUser(entry.id) },
-            modifier = itemModifier,
-        )
+        val untitled = stringResource(R.string.untitled)
+        val unknown = stringResource(R.string.unknown_user)
+        WorkFeed(PagedUiState(rows, false, false, false, null), StoredPayload::id, images = false) { entry, _, modifier ->
+            if (filter == HistoryFilter.USER) {
+                CreatorProfileCard(
+                    profile = CreatorProfile(id = entry.id, name = entry.title ?: unknown, avatarUrl = entry.cover),
+                    onToggleFollow = { viewModel.toggleFollowUser(entry.id, it) },
+                    onClick = { pages.openUser(entry.id) }, modifier = modifier,
+                )
+            } else {
+                val card = remember(entry, untitled, later) {
+                    restoreNovelCardData(
+                        entry.json, fallbackId = entry.id, fallbackTitle = entry.title ?: untitled,
+                        fallbackCoverUrl = entry.cover, requireValidId = later, includeAccountState = false,
+                    )
+                }
+                NovelCard(
+                    novel = card, onClick = { detail.open(entry.id, WorkPaneKind.NOVEL, pane, pages::openNovel) },
+                    onOpenAuthor = { pages.openUser(card.authorId) }, onToggleFavorite = { viewModel.toggleNovelFavorite(entry.id, it) },
+                    onBookmarkUnknown = { viewModel.bookmarkFromUnknown("novel", entry.id) }, onTagClick = {},
+                    onSeriesClick = { if (!later) card.seriesId?.let(pages::openSeries) }, modifier = modifier,
+                )
+            }
+        }
     }
 }

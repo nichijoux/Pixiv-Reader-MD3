@@ -177,15 +177,15 @@ class InteractionTest {
         }) { app, _, _ ->
             val key = "comment:${work.key}:73"
             val text = "@Studio (star) 晚安"
-            app.editDraft(key, text)
-            repeat(2) { app.postComment(work, 73, null) {} }
+            app.comments.drafts.edit(key, text)
+            repeat(2) { app.comments.post(work, 73, null) {} }
             yield()
-            app.editDraft(key, "")
-            app.editDraft(key, text)
+            app.comments.drafts.edit(key, "")
+            app.comments.drafts.edit(key, text)
             gate.complete(Unit)
             yield()
             assertEquals(listOf(text), calls)
-            assertEquals(text, app.draft(key))
+            assertEquals(text, app.comments.drafts.read(key))
         }
     }
 
@@ -250,28 +250,28 @@ class InteractionTest {
             try {
                 val app = AppUi(network, db, fake, queue, HostActions(db, null), {}, {}, {}, this)
                 val key = "comment:${work.key}:0"
-                app.editDraft(key, "draft")
-                app.postComment(work, 0, null) { success++ }
+                app.comments.drafts.edit(key, "draft")
+                app.comments.post(work, 0, null) { success++ }
                 app.bookmark(work, true, privateOnly = true)
                 yield()
                 assertEquals(1, posts)
                 assertEquals(1, bookmarks)
                 network.applyNetwork(Preferences(mirror = "a.example.org"))
                 network.applyNetwork(Preferences())
-                app.postComment(work, 0, null) { success++ }
+                app.comments.post(work, 0, null) { success++ }
                 app.bookmark(work, true)
                 gate.complete(Unit)
                 yield()
-                assertEquals("draft", app.draft(key))
+                assertEquals("draft", app.comments.drafts.read(key))
                 assertEquals(0, success)
                 assertFalse(app.shown(work).bookmarked)
                 assertFalse(app.busy(key) || app.busy(work.key))
                 assertEquals(1, posts)
                 assertEquals(1, bookmarks)
-                app.postComment(work, 0, null) { success++ }
+                app.comments.post(work, 0, null) { success++ }
                 app.bookmark(work, true)
                 yield()
-                assertEquals("", app.draft(key))
+                assertEquals("", app.comments.drafts.read(key))
                 assertEquals(1, success)
                 assertTrue(app.shown(work).bookmarked)
                 assertEquals(2, posts)
@@ -323,24 +323,24 @@ class InteractionTest {
 
             val key = "comment:${work.key}:73"
             val draft = "@Studio (star) hello"
-            app.editDraft(key, draft)
-            repeat(2) { app.postComment(work, 73, null) { success++ } }
+            app.comments.drafts.edit(key, draft)
+            repeat(2) { app.comments.post(work, 73, null) { success++ } }
             yield()
-            assertEquals(draft, app.draft(key))
+            assertEquals(draft, app.comments.drafts.read(key))
             assertEquals(1, posts.size)
             assertEquals(0, success)
-            app.postComment(work, 73, 101) { success++ }
+            app.comments.post(work, 73, 101) { success++ }
             yield()
             assertEquals("" to 101L, posts.last())
-            assertEquals(draft, app.draft(key))
-            app.postComment(work, 73, null) { success++ }
-            app.editDraft(key, "new")
+            assertEquals(draft, app.comments.drafts.read(key))
+            app.comments.post(work, 73, null) { success++ }
+            app.comments.drafts.edit(key, "new")
             yield()
-            assertEquals("new", app.draft(key))
+            assertEquals("new", app.comments.drafts.read(key))
             assertEquals(2, success)
-            app.postComment(work, 73, null) { success++ }
+            app.comments.post(work, 73, null) { success++ }
             yield()
-            assertEquals("", app.draft(key))
+            assertEquals("", app.comments.drafts.read(key))
             assertEquals(3, success)
             queue.stop()
         }

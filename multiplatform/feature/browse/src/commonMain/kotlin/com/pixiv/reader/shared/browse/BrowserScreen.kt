@@ -5,8 +5,6 @@ import com.pixiv.reader.core.ui.component.list.channelPage
 import com.pixiv.reader.core.ui.component.grid.HomeChannels
 import com.pixiv.reader.core.ui.component.grid.MangaChannels
 import com.pixiv.reader.feature.novel.ui.NovelChannels
-import com.pixiv.reader.core.ui.component.list.FeedPage
-import com.pixiv.reader.core.ui.component.card.seriesCard
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -102,7 +100,7 @@ fun BrowserScreen(
         val queries = when {
             home -> homeFeeds
             manga -> mangaFeeds
-            else -> novelFeeds
+            else -> novelFeeds.filterNot { it.feed == Feed.WATCH_NOVELS }
         }
         val filter = remember(prefs, queries) { prefs.feedFilter(queries.first()) }
         val channels = remember(state, app, queries, filter) {
@@ -115,7 +113,7 @@ fun BrowserScreen(
         val initial = if (!state.novelTabApplied) NovelChannel.initial(prefs.novelDefaultTab)
             else NovelChannel.entries[novelFeeds.indexOf(q).coerceAtLeast(0)]
         val active = if (novel && !state.novelTabApplied) novelFeeds[initial.ordinal] else q
-        LaunchedEffect(channels, active) { channels.select(active) }
+        LaunchedEffect(channels, active) { channels.select(active.takeIf { it in queries }) }
         @Composable
         fun ChannelCard(work: Work, dual: Boolean) {
             FeedCard(work, prefs, state.selection?.key == work.key, null,
@@ -144,7 +142,7 @@ fun BrowserScreen(
                 refresh = { channels.load(q, refresh = true) }, id = Work::id, grid = { results.grid },
                 card = { work, _, dual -> ChannelCard(work, dual) }, detail = detail,
             )
-            else -> NovelChannels<Work, Work>(
+            else -> NovelChannels<Work>(
                 selected = state.selection, onClose = state.pane::close,
                 onOpenDocument = { app.runTask { app.actions.chooseDocument()?.let(app.navigate) } },
                 pages = app,
@@ -153,22 +151,11 @@ fun BrowserScreen(
                     state.novelTabApplied = true
                     state.choose(novelFeeds[it.ordinal])
                 },
-                onRefresh = {
-                    if (it == NovelChannel.WATCHLIST) app.resetWatchUndo(true)
-                    channels.load(novelFeeds[it.ordinal], refresh = true)
-                },
+                onRefresh = { channels.load(novelFeeds[it.ordinal], refresh = true) },
                 novels = { tab, current -> channels.channelPage(novelFeeds[tab.ordinal], current, error) },
                 id = Work::id, list = { state.results(novelFeeds[it.ordinal]).list },
-                watched = { current ->
-                    val query = novelFeeds[NovelChannel.WATCHLIST.ordinal]
-                    val page = channels.channelPage(query, current, error)
-                    val enriched = enrichedSeries(page.state.items, true)
-                    FeedPage(page.state.copy(items = enriched), { app.resetWatchUndo(true); page.retry() }, page.more, page.refreshing)
-                },
-                watchId = Work::id, watchStates = { app.watchStates(true).collectAsState().value },
-                series = { it.seriesCard() }, characters = app.actions::novelCount,
-                onOpenSeries = { item, _ -> app.openSeries(item.id) },
-                onOpenAuthor = { app.openUser(it.creator.id) },
+                watches = rememberWatches(state, embedded = true), watchError = error,
+                characters = app.actions::novelCount, onOpenSeries = { item, _ -> app.openSeries(item.id) },
                 recent = { ContinueReading() }, card = { work, dual -> ChannelCard(work, dual) }, detail = detail,
             )
         }

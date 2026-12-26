@@ -56,7 +56,7 @@ class UserViewModel @Inject constructor(
     val pages = UserPages(
         viewModelScope, userId, authors.accountId, UserEntry::work,
         fetch = { request, cursor -> authors.entries(request, cursor, ::UserEntry) },
-        enrich = { ids, target -> series.loadNovelInfos(ids, target) },
+        enrich = { ids, target -> series.fillSeries(ids, target) },
         initialFilter = null,
     )
     val controls = relationControls(favoriteActions)

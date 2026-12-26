@@ -171,7 +171,7 @@ class DesktopConsentTest {
             }
             val app = AppUi(network, services.library, services.catalog, services.downloads, services.actions,
                 {}, {}, {}, this)
-            app.editDraft("test", "unsent")
+            app.comments.drafts.edit("test", "unsent")
             val original = network.connection.value
             app.changePreferences { it.copy(mirror = " One.EXAMPLE ") }
             assertNotSame(original, network.connection.value)
@@ -181,7 +181,7 @@ class DesktopConsentTest {
             assertTrue(runCatching { app.changePreferences { it.copy(mirror = "http://bad.invalid") } }.isFailure)
             assertSame(active, network.connection.value)
             assertEquals(saved, services.library.preferences.value)
-            assertEquals("unsent", app.draft("test"))
+            assertEquals("unsent", app.comments.drafts.read("test"))
         } finally {
             job.cancelAndJoin()
             network.connection.value.close()

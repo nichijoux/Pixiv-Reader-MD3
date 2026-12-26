@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.follow.ui
 
+import com.pixiv.reader.feature.follow.data.FollowRows
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,14 +40,13 @@ import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
 
 @Composable
-fun <U, T> FollowScreen(
+fun <U, T : Any> FollowScreen(
     pane: PaneSelection<*>,
     session: FollowSession<*, *, T>,
     authors: FollowAuthors<U>,
     creators: @Composable (List<U>) -> List<Creator>,
     filterKey: Any?,
-    rows: (List<T>, FollowType, Long?) -> List<T>,
-    itemKey: (T) -> Any,
+    rows: FollowRows<T>,
     visible: ((T) -> Boolean)? = null,
     reselect: Int = 0,
     initial: Query? = null,
@@ -79,7 +79,7 @@ fun <U, T> FollowScreen(
             val pager = rememberPagerState(initialPage = start) { FollowType.entries.size }
             LaunchedEffect(author, pager.currentPage) { onSection(FollowType.entries[pager.currentPage].query(author)) }
             FollowTimelinePages(
-                pager, snapshot, author, filterKey, rows, itemKey, session::request,
+                pager, snapshot, author, filterKey, rows::filter, rows::key, session::request,
                 scrollToTopKey = reselect, grid = { grid(it.query(author)) }, visible = visible,
             ) { row, list -> item(row, list, dual) }
         },

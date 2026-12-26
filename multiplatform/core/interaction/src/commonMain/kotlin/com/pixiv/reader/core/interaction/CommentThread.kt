@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-data class CommentSlice<C>(val items: List<C>, val cursor: String? = null)
+typealias CommentSlice<C> = com.pixiv.reader.shared.Page<C>
 
 data class CommentPageState<C>(
     val items: List<C> = emptyList(),

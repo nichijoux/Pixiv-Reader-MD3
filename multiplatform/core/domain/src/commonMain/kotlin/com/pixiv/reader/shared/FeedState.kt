@@ -1,18 +1,14 @@
 package com.pixiv.reader.shared
 
-import com.pixiv.reader.feature.follow.data.followingTimeline
+import com.pixiv.reader.feature.follow.data.FollowRows
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
-import com.pixiv.reader.core.common.config.matchesNovel
 import com.pixiv.reader.core.common.model.FeedChannel
 import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.common.model.PageController
 import com.pixiv.reader.core.common.model.selectState
-import com.pixiv.reader.feature.follow.data.FollowStream
-import com.pixiv.reader.feature.follow.data.FollowTimeline
-import com.pixiv.reader.feature.follow.data.mergeFollowing
 
 fun Preferences.feedFilter(query: Query) = FeedFilter(
     content = ContentFilterConfig(hideAdult, hideAi),
@@ -29,23 +25,12 @@ fun Preferences.feedFilter(query: Query) = FeedFilter(
     }
 }
 
-fun FeedFilter.accepts(query: Query, work: Work): Boolean =
-    accepts(work.adult, work.ai, work.muted, work.creator.id, work.tags) { it } &&
-        (query.feed != Feed.HOME || query.contentType.isBlank() || query.contentType == work.kind.name.lowercase()) &&
-        (query.feed != Feed.NOVELS || language.matchesNovel(work.language, work.title, work.caption))
+val workTimeline = FollowRows<Work> { it }
 
-fun Catalog.following(author: Long, rules: FeedFilter): FollowTimeline<Work, Work, Work> {
-    fun stream(query: Query, novel: Boolean) = FollowStream<Work>(
-        Work::id, { work ->
-            work.id > 0 && (if (novel) work.isNovel else work.isImage) &&
-                (author == 0L || work.creator.id == author) && rules.accepts(query, work)
-        },
-    ) { cursor -> fetch(query, cursor).let { it.items to it.cursor } }
-
-    return followingTimeline(
-        author.takeIf { it > 0 }, images = { stream(it, false) }, novels = { stream(it, true) },
-    ) { artwork, novels -> mergeFollowing(artwork, novels, Work::id, Work::date) }
-}
+fun Catalog.following(author: Long, rules: FeedFilter) =
+    workTimeline.timeline(author.takeIf { it > 0 }, rules) { query, cursor ->
+        fetch(query, cursor).let { PageBatch(it.items, it.cursor) }
+    }
 
 data class FeedState(
     val items: List<Work> = emptyList(),
@@ -76,7 +61,7 @@ class FeedController(
             Feed.LATER, Feed.HISTORY -> library.list(query, cursor)
             else -> catalog.fetch(query, cursor)
         }
-        PageBatch(result.rankSlots ?: result.items, result.cursor, result.series)
+        result.window(result.series)
     },
 ) {
     constructor(

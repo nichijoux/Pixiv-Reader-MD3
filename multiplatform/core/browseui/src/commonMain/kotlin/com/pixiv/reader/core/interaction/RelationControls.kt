@@ -90,7 +90,7 @@ class RelationControls(
         return ReadingActions(
             bookmarked, watch.isOn.takeIf { available },
             bookmark = { if (work != null) bookmark(work, !bookmarked, defaultPrivate(), current) },
-            watch = { if (available && series != null) watch(series, true, !watch.isOn, current) },
+            watch = { if (available) watch(series, true, !watch.isOn, current) },
         )
     }
 

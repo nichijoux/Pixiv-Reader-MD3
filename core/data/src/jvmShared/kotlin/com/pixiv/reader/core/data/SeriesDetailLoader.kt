@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withPermit
 
 internal class SeriesDetailLoader(private val cache: SeriesDetailCache) {
 
+    /** 过期数据也先回填，后台刷新失败时保留原值，下次访问再试。 */
     suspend fun backfillInfos(
         target: MutableStateFlow<Map<Long, SeriesDetailInfo>>,
         ids: List<Long>,
@@ -18,24 +19,13 @@ internal class SeriesDetailLoader(private val cache: SeriesDetailCache) {
         forceRefresh: Boolean = false,
         onError: (id: Long, error: Throwable) -> Unit = { _, _ -> },
         fetch: suspend (id: Long) -> SeriesDetailInfo?,
-    ) = backfillInto(target, ids, concurrency, forceRefresh, select = { it }, onError = onError, fetch = fetch)
-
-    /** 过期数据也先回填，后台刷新失败时保留原值，下次访问再试。 */
-    suspend fun <T> backfillInto(
-        target: MutableStateFlow<Map<Long, T>>,
-        ids: List<Long>,
-        concurrency: Int = 4,
-        forceRefresh: Boolean = false,
-        select: (SeriesDetailInfo) -> T?,
-        onError: (id: Long, error: Throwable) -> Unit = { _, _ -> },
-        fetch: suspend (id: Long) -> SeriesDetailInfo?,
     ) {
         val displayed = target.value
-        val cached = mutableMapOf<Long, T>()
+        val cached = mutableMapOf<Long, SeriesDetailInfo>()
         val toFetch = linkedSetOf<Long>()
         for (id in ids) {
             val entry = cache.entry(id)
-            val value = entry?.info?.let(select)
+            val value = entry?.info
             if (value != null && value != displayed[id]) cached[id] = value
             // 续页传入整份列表。仅因容量淘汰的已展示项不必每页重拉，显式刷新时仍会更新。
             val needsUpdate = if (entry == null) id !in displayed else !entry.isFresh
@@ -48,15 +38,14 @@ internal class SeriesDetailLoader(private val cache: SeriesDetailCache) {
             toFetch.forEach { id ->
                 launch {
                     sem.withPermit {
-                        val info = try {
+                        val value = try {
                             cache.getOrFetch(id, forceRefresh) { fetch(id) }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
                             onError(id, e)
                             null
-                        }
-                        val value = info?.let(select) ?: return@withPermit
+                        } ?: return@withPermit
                         target.update { it + (id to value) }
                     }
                 }

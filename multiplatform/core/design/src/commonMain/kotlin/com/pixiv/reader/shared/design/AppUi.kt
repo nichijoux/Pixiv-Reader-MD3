@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.design
 
+import com.pixiv.reader.core.interaction.CommentActions
 import com.pixiv.reader.core.common.download.ImageActions
 import com.pixiv.reader.core.common.download.pageNumber
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
@@ -7,7 +8,6 @@ import com.pixiv.reader.core.interaction.RelationControls
 import com.pixiv.reader.core.interaction.BookmarkStatus
 import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.feature.auth.LoginSession
-import com.pixiv.reader.core.interaction.CommentDrafts
 import com.pixiv.reader.core.interaction.LocalResult
 import com.pixiv.reader.core.interaction.RemoteBlocks
 import com.pixiv.reader.core.interaction.LocalActions
@@ -72,12 +72,21 @@ class AppUi(
     private val updates = mutableStateMapOf<String, Work>()
     private val creators = mutableStateMapOf<Long, ToggleUiState>()
     private val marks = mutableStateMapOf<String, BookmarkStatus>()
-    val commentDrafts = CommentDrafts(::interactionVersion)
     private val settingsLock = Mutex()
     val localActions = LocalActions(::interactionVersion) { edit ->
         changePreferences { it.editFilters(edit) }
     }
     private val ownerGeneration = accounts.state.value.generation
+    val comments = CommentActions(
+        scope, catalog, ::interactionVersion, canWrite = { accounts.state.value.generation == ownerGeneration },
+        retainOnClose = true,
+        failed = { error, deleting ->
+            failure(error, if (deleting) Res.string.core_comment_delete_failed else Res.string.core_comment_failed)
+        },
+        completed = { deleting ->
+            message(if (deleting) Res.string.core_comment_deleted else Res.string.core_comment_published, MessageType.SUCCESS)
+        },
+    )
     val images = ImageActions<Work>(
         scope, current = { accounts.state.value.generation == ownerGeneration },
         submit = { work, target, _ ->
@@ -187,20 +196,6 @@ class AppUi(
         runTask { changePreferences { it.copy(seenTours = tour.complete(it.seenTours)) } }
     }
 
-    fun draft(key: String) = commentDrafts.read(key)
-
-    fun editDraft(key: String, value: String) = commentDrafts.edit(key, value)
-
-    fun postComment(work: Work, target: Long, stamp: Long?, success: (Boolean) -> Unit) {
-        if ((!work.isImage && !work.isNovel) || work.id <= 0L || accounts.state.value.generation != ownerGeneration) return
-        commentDrafts.post(scope, work.key, target, stamp, send = { text, parent, sticker ->
-            catalog.post(work, text, parent, sticker)
-        }, failed = { failure(it, Res.string.core_comment_failed) }) { consumed ->
-            success(consumed)
-            message(Res.string.core_comment_published, MessageType.SUCCESS)
-        }
-    }
-
     fun runTask(error: StringResource = Res.string.desktop_failed, block: suspend () -> Unit): Job =
         scope.launch {
             runNotified(
@@ -238,7 +233,7 @@ class AppUi(
     }
 
     fun busy(key: String): Boolean {
-        if (commentDrafts.busy(key)) return true
+        if (comments.drafts.busy(key)) return true
         val id = key.substringAfter(':')
         return when (key.substringBefore(':')) {
             "follow" -> creators[id.toLongOrNull()]?.inFlight == true

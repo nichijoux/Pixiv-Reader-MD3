@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.interaction
 
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.CommentSource
 import com.pixiv.reader.core.comment.state.CommentData
 import com.pixiv.reader.core.common.model.optional
 import com.pixiv.reader.core.network.translate.TranslationClient
@@ -13,20 +15,52 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+/** 草稿和写操作跟随账号。独立窗口可在评论页关闭后继续发送，内嵌面板则在切换作品时终止。 */
+class CommentActions<C : Any, S : Any>(
+    private val scope: CoroutineScope,
+    internal val source: CommentSource<C, S>,
+    internal val version: () -> InteractionVersion,
+    private val canWrite: () -> Boolean,
+    private val retainOnClose: Boolean = false,
+    internal val failed: (Exception, deleting: Boolean) -> Unit,
+    internal val completed: (deleting: Boolean) -> Unit,
+) {
+    val drafts = CommentDrafts(version)
+
+    fun post(
+        work: Work,
+        parent: Long?,
+        stamp: Long?,
+        current: () -> Boolean = { true },
+        published: (Boolean) -> Unit,
+    ) {
+        if (!canWrite() || work.id <= 0L || !work.isImage && !work.isNovel) return
+        fun active() = canWrite() && (retainOnClose || current())
+        drafts.post(scope, work.key, parent, stamp, send = { text, reply, sticker ->
+            if (!active()) throw CancellationException("Comment target changed")
+            source.post(work, text, reply, sticker)
+            if (!active()) throw CancellationException("Comment target changed")
+        }, failed = { if (active()) failed(it, false) }) { consumed ->
+            published(consumed)
+            completed(false)
+        }
+    }
+}
+
 /** 同一评论面板保留排序和分作品草稿。换作品或连接时废弃旧页、回复和译文。 */
 class CommentSession<C : Any, S : Any>(
     private val scope: CoroutineScope,
     fields: CommentData<C>,
-    drafts: CommentDrafts,
-    private val version: () -> InteractionVersion,
+    private val actions: CommentActions<C, S>,
     private val translator: TranslationClient,
     private val translationFailed: () -> Unit,
 ) {
+    private val version = actions.version
     val thread = CommentThread(scope, fields, version)
-    val composer = CommentComposer("", fields, drafts)
+    val composer = CommentComposer("", fields, actions.drafts)
     private var selection = 0L
     private var owner = version()
-    private var load: (suspend (String?, Long?) -> CommentSlice<C>)? = null
+    private var target: Work? = null
     private var request: Job? = null
     private var writable = false
     private var directory: Job? = null
@@ -50,29 +84,25 @@ class CommentSession<C : Any, S : Any>(
         }
     }
 
-    fun select(
-        work: String,
-        loadStamps: (suspend () -> List<S>)?,
-        fetch: suspend (String?, Long?) -> CommentSlice<C>,
-    ) {
+    fun select(work: Work, readOnly: Boolean = false) {
         val sameConnection = owner == version()
-        if (sameConnection && load != null && composer.target.value.work == work && writable == (loadStamps != null)) return
-        writable = loadStamps != null
+        if (sameConnection && target?.key == work.key && writable == !readOnly) return
+        writable = !readOnly
+        target = work
         selection++
         owner = version()
         thread.clear()
-        if (composer.target.value.work != work) composer.switchTo(work)
+        if (composer.target.value.work != work.key) composer.switchTo(work.key)
         clearTranslations()
-        load = fetch
         reload()
-        if (!sameConnection || loadStamps == null) {
+        if (!sameConnection || !writable) {
             directory?.cancel()
             stickers.value = emptyList()
         }
-        if (loadStamps != null && stickers.value.isEmpty() && directory?.isActive != true) {
+        if (writable && stickers.value.isEmpty() && directory?.isActive != true) {
             val source = owner
             directory = scope.launch {
-                val items = optional { loadStamps() } ?: return@launch
+                val items = optional { actions.source.stickers() } ?: return@launch
                 ensureActive()
                 if (source == version()) stickers.value = items
             }
@@ -80,26 +110,29 @@ class CommentSession<C : Any, S : Any>(
     }
 
     fun reload() {
-        val fetch = load ?: return
+        val work = target ?: return
         request?.cancel()
-        request = scope.launch(start = CoroutineStart.UNDISPATCHED) { thread.reload(fetch) }
+        request = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            thread.reload { cursor, parent -> actions.source.comments(work, cursor, parent) }
+        }
     }
 
     fun loadMore() {
         scope.launch { thread.loadMore() }
     }
 
-    fun currentCheck(): () -> Boolean {
+    private fun currentCheck(): () -> Boolean {
         val selected = selection
         val connection = version()
         return { selected == selection && scope.isActive && version() == connection }
     }
 
-    fun post(stamp: Long?, submit: (Long?, Long?, (Boolean) -> Unit) -> Unit) {
+    fun post(stamp: Long?) {
+        val work = target ?: return
         if (!writable) return
         val current = currentCheck()
         val address = composer.target.value
-        submit(address.parent, stamp) { consumed ->
+        actions.post(work, address.parent, stamp, current) { consumed ->
             if (current()) {
                 composer.published(address, consumed)
                 thread.published(address.root)
@@ -107,22 +140,17 @@ class CommentSession<C : Any, S : Any>(
         }
     }
 
-    fun delete(
-        id: Long,
-        uid: Long,
-        readOnly: Boolean,
-        send: suspend () -> Unit,
-        failed: (Exception) -> Unit,
-        removed: () -> Unit,
-    ) {
+    fun delete(id: Long, uid: Long) {
+        val work = target ?: return
         val current = currentCheck()
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                if (thread.delete(id, uid, readOnly || !writable, send)) removed()
+                val removed = thread.delete(id, uid, !writable) { actions.source.deleteComment(id, work.isNovel) }
+                if (removed && current()) actions.completed(true)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
-                if (current()) failed(error)
+                if (current()) actions.failed(error, true)
             }
         }
     }

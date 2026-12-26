@@ -1,10 +1,11 @@
 package com.pixiv.reader.core.ranking.ui
 
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.core.common.config.matchesNovel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.model.PageSnapshot
 import com.pixiv.reader.core.common.model.RankingBoard
 import com.pixiv.reader.core.common.model.RankingSession
@@ -46,14 +47,13 @@ fun <T, P : Any> RankingPage(
     session: RankingSession<T, *>,
     pane: PaneSelection<P>,
     onBack: () -> Unit,
-    preview: (T) -> P,
-    onOpen: (T) -> Unit,
+    work: (T) -> Work,
+    preview: (Work) -> P,
+    onOpen: (Work) -> Unit,
     detail: @Composable (P) -> Unit,
     observe: @Composable (StateFlow<PageSnapshot<T>>) -> PageSnapshot<T> = { it.collectAsState().value },
     filterKey: Any? = null,
     contentFilter: ((T) -> Boolean)? = null,
-    languageMatches: ((NovelLanguageFilter, T) -> Boolean)? = null,
-    sizeMatches: ((T) -> Boolean)? = null,
     errorText: String? = null,
     onQuery: (mode: String, date: String?) -> Unit = { _, _ -> },
     notifications: @Composable (Modifier) -> Unit = {},
@@ -75,8 +75,14 @@ fun <T, P : Any> RankingPage(
         else -> Res.string.artwork_ranking_empty
     })
     val visible: ((T) -> Boolean)? = when {
-        novel -> { item -> contentFilter?.invoke(item) != false && requireNotNull(languageMatches)(language, item) }
-        board == RankingBoard.WALLPAPER -> { item -> contentFilter?.invoke(item) != false && requireNotNull(sizeMatches)(item) }
+        novel -> { item ->
+            val row = work(item)
+            contentFilter?.invoke(item) != false && language.matchesNovel(row.language, row.title, row.caption)
+        }
+        board == RankingBoard.WALLPAPER -> { item ->
+            val row = work(item)
+            contentFilter?.invoke(item) != false && board.acceptsSize(row.width, row.height)
+        }
         else -> contentFilter
     }
     RankingScaffold(
@@ -102,7 +108,10 @@ fun <T, P : Any> RankingPage(
             },
         ) { item, rank ->
             Box(if (novel) Modifier.padding(bottom = Spacing.smPlus) else Modifier) {
-                card(item, rank, { if (dual) pane.replace(preview(item)) else onOpen(item) }, browse.takeUnless { dual || novel })
+                card(item, rank, {
+                    val row = work(item)
+                    if (dual) pane.replace(preview(row)) else onOpen(row)
+                }, browse.takeUnless { dual || novel })
             }
         }
     }

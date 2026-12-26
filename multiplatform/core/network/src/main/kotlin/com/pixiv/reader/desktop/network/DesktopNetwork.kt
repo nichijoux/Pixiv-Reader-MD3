@@ -295,7 +295,7 @@ class DesktopConnection internal constructor(
         private set
     private val searchClient = lazy { SourceSearch(network) }
     internal val search by searchClient
-    internal val seriesCaches = SeriesCaches(generation)
+    internal val seriesCaches = SeriesCaches(generation, { app }, ::isCurrent)
     val catalog: Catalog = DesktopCatalog { this }
     val books: BookSource = DesktopBooks(this)
     val media: MediaSource = PixivImages(clients.imageClient, ::isCurrent)

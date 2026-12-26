@@ -4,8 +4,6 @@ import com.pixiv.reader.core.network.feed.userEntries
 import com.pixiv.reader.shared.Work
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.model.UserListRequest
-import com.pixiv.reader.core.network.feed.userArtwork
-import com.pixiv.reader.core.network.feed.userBooks
 import com.pixiv.reader.core.network.feed.userPeople
 import com.pixiv.reader.core.network.feed.userProfile
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
@@ -37,8 +35,6 @@ class UserRepository @Inject constructor(
         client.webRequest { submitUserBlock(it, id, blocked, ::saveBlock) }.getOrThrow()
     }
 
-    suspend fun artwork(request: UserListRequest, cursor: String?) = client.request { userArtwork(request, cursor) }
-    suspend fun books(request: UserListRequest, cursor: String?) = client.request { userBooks(request, cursor) }
     suspend fun people(request: UserListRequest, cursor: String?) = client.request { userPeople(request, cursor) }
     suspend fun <T : Any> entries(request: UserListRequest, cursor: String?, row: (Work, Illust?) -> T) =
         client.request { userEntries(request, cursor, row) }

@@ -1,5 +1,8 @@
 package com.pixiv.reader.core.data
 
+import com.pixiv.reader.core.network.feed.UserEntry
+import com.pixiv.reader.core.network.feed.followingEntries
+import com.pixiv.reader.shared.Query
 import com.google.gson.reflect.TypeToken
 import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
@@ -16,7 +19,7 @@ import com.pixiv.reader.core.network.feed.artworkPage
 import com.pixiv.reader.core.network.feed.homePage
 import com.pixiv.reader.core.network.feed.homeTags
 import com.pixiv.reader.core.network.feed.novelPage
-import com.pixiv.reader.core.network.feed.watchPage
+import com.pixiv.reader.core.network.feed.watches
 import com.pixiv.reader.core.network.session.PixivRepository
 import javax.inject.Inject
 
@@ -84,7 +87,8 @@ class FeedRepository internal constructor(
         request { novelPage(channel, cursor, includePrivate) }
     suspend fun artwork(type: MangaContentType, cursor: String? = null) = request { artworkPage(type, cursor) }
 
-    suspend fun novelWatchlist() = request { watchPage(novels = true) }
-    suspend fun mangaWatchlist() = request { watchPage(novels = false) }
-    suspend fun nextWatchlist(novels: Boolean, url: String) = request { watchPage(novels, url) }
+    suspend fun following(query: Query, owner: Long, cursor: String?) =
+        request { followingEntries(query, owner, cursor, ::UserEntry) }
+
+    suspend fun watchlist(novels: Boolean, cursor: String?) = request { watches(novels, cursor, showMasked = true) }
 }

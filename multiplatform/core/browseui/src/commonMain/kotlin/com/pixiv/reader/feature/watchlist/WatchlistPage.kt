@@ -1,9 +1,9 @@
 package com.pixiv.reader.feature.watchlist
 
+import com.pixiv.reader.core.ui.component.card.watchCard
 import com.pixiv.reader.core.interaction.RelationControls
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.model.visibleWatches
-import com.pixiv.reader.core.ui.component.card.SeriesCardData
 import com.pixiv.reader.core.ui.component.layout.AdaptiveBackPage
 import com.pixiv.reader.core.ui.component.list.asPage
 import com.pixiv.reader.shared.Work
@@ -15,8 +15,7 @@ fun WatchlistPage(
     session: WatchlistSession,
     mangaOnly: Boolean,
     onBack: () -> Unit,
-    enrich: suspend (List<Long>, Boolean) -> Unit,
-    data: @Composable (Work) -> SeriesCardData,
+    mangaCoverOnly: Boolean = false,
     characters: (Int) -> String,
     onOpenSeries: (Long) -> Unit,
     onOpenIllust: (Long) -> Unit,
@@ -30,17 +29,16 @@ fun WatchlistPage(
     val overrides by key(session, type) { session.overrides(!manga).collectAsState() }
     val items = remember(frame.items, overrides) { frame.items.visibleWatches(overrides, Work::id) }
     LaunchedEffect(session) { session.select(type) }
-    LaunchedEffect(session, type, items) {
-        val ids = items.filterNot(Work::muted).map(Work::id)
-        if (ids.isNotEmpty()) enrich(ids, !manga)
-    }
+    val details by key(session, type) { session.info(type).collectAsState() }
     AdaptiveBackPage(stringResource(Res.string.watchlist_title), onBack, snackbarHost = messages) {
         WatchlistLayout(
             manga, mangaOnly, { session.select(if (it) WatchlistSegment.MANGA else WatchlistSegment.NOVEL) },
             state = frame.asPage(content = items), key = Work::id,
             data = { row ->
-                if (row.muted) SeriesCardData(title = stringResource(Res.string.watchlist_masked_series))
-                else data(row)
+                val info = details[row.id]
+                val title = stringResource(Res.string.watchlist_masked_series)
+                if (manga && mangaCoverOnly) row.watchCard(null, title, info?.coverUrl)
+                else row.watchCard(info, title)
             },
             formatCharacters = characters,
             onRetry = { session.select(type, refresh = true) },

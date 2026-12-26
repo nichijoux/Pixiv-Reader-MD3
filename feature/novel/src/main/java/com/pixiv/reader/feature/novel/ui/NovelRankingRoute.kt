@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.novel.ui
 
+import com.pixiv.reader.shared.novelCard
+import com.pixiv.reader.core.network.feed.UserEntry
 import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
 import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
@@ -10,9 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.comment.state.CommentListViewModel
-import com.pixiv.reader.core.common.model.toCardData
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
-import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.detail.state.NovelViewModel
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
@@ -20,7 +20,6 @@ import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.feature.novel.R
 import com.pixiv.reader.feature.novel.state.NovelRankingViewModel
-import com.pixiv.reader.feature.novel.state.matchesLanguageFilter
 
 @Composable
 fun NovelRankingRoute(
@@ -41,10 +40,9 @@ fun NovelRankingRoute(
 
     RankingPage(
         viewModel.session, rememberWorkDetailState(true, date), onBack,
-        preview = { WorkDetailTarget(it.id, WorkPaneKind.NOVEL) }, onOpen = { onOpenNovel(it.id) },
+        work = UserEntry::work, preview = { WorkDetailTarget(it.id, WorkPaneKind.NOVEL) }, onOpen = { onOpenNovel(it.id) },
         observe = { it.collectAsStateWithLifecycle().value }, filterKey = filter,
-        contentFilter = if (filter.isActive) filter::accepts else null,
-        languageMatches = { language, item -> item.matchesLanguageFilter(language) },
+        contentFilter = if (filter.isActive) ({ filter.acceptsWork(it.work.adult, it.work.ai) }) else null,
         notifications = { NotificationHost(notificationHostState, modifier = it) },
         detail = { target ->
             NovelDetailPane(
@@ -58,10 +56,11 @@ fun NovelRankingRoute(
                 viewModel = detailVm,
             )
         },
-    ) { item, rank, open, _ ->
+    ) { entry, rank, open, _ ->
+        val item = entry.work
         NovelCard(
-            novel = item.toCardData(), rank = rank, onClick = open,
-            onOpenAuthor = { item.user?.id?.let(onOpenUser) },
+            novel = item.novelCard(), rank = rank, onClick = open,
+            onOpenAuthor = { item.creator.id.takeIf { it > 0L }?.let(onOpenUser) },
             onToggleFavorite = { viewModel.toggleNovelFavorite(item.id, it) },
             onTagClick = onSearchTag, onSeriesClick = onOpenSeries,
         )

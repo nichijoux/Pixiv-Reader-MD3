@@ -125,7 +125,7 @@ class FeedControllerTest {
             override suspend fun fetch(query: Query, cursor: String?): Page<Work> {
                 calls += cursor
                 val rows = if (cursor == null) FeedSamples.missingSlots else FeedSamples.missingTail
-                val page = rankedWorks(rows, "a") { seed.copy(id = it.id) }
+                val page = rankedWorks(rows, "a", { item, _ -> item }) { seed.copy(id = it.id) }
                 assertTrue(page.items.all { it.id > 0 })
                 return page
             }

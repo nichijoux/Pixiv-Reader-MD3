@@ -1,5 +1,10 @@
 package com.pixiv.reader.core.network.feed
 
+import com.pixiv.reader.shared.rankedWorks
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.core.network.model.work
+import com.pixiv.reader.core.network.model.watchWork
+import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
@@ -124,6 +129,13 @@ suspend fun AppApi.watchPage(novels: Boolean, cursor: String? = null) = when {
     else -> getWatchlistManga()
 }.projectItems { it.takeIf { row -> row.id > 0 || row.isMasked } }
 
+suspend fun AppApi.watches(novels: Boolean, cursor: String?, showMasked: Boolean) =
+    watchPage(novels, cursor).let { page ->
+        PageBatch(page.items.mapNotNull { row ->
+            if (showMasked || !row.isMasked) row.watchWork(novels) else null
+        }, page.nextPageUrl)
+    }
+
 // 热词只展示名称，旧快照与在线响应都不能借标签携带未过滤的插画。
 fun List<TrendingTag?>.homeTags(): List<TrendingTag> = asSequence().mapNotNull { item ->
     val term = item?.tag?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
@@ -142,6 +154,18 @@ suspend fun AppApi.novelRanking(query: RankingQuery, cursor: String? = null) = w
     require(board == RankingBoard.NOVEL)
     if (cursor == null) getRankingNovels(mode, date)
     else getNextNovels(cursor.pageFor("/v1/novel/ranking", "mode" to mode, "date" to date))
+}
+
+suspend fun <T : Any> AppApi.rankingEntries(
+    query: RankingQuery,
+    cursor: String?,
+    entry: (Work, Illust?) -> T,
+) = if (query.board == RankingBoard.NOVEL) {
+    val page = novelRanking(query, cursor)
+    rankedWorks(page.items, page.nextPageUrl, { work, _ -> entry(work, null) }, Novel::work)
+} else {
+    val page = artworkRanking(query, cursor)
+    rankedWorks(page.items, page.nextPageUrl, entry, Illust::work)
 }
 
 suspend fun AppApi.creatorRanking(query: RankingQuery, cursor: String? = null) = with(query) {

@@ -2,7 +2,6 @@ package com.pixiv.reader.shared.browse
 
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
-import com.pixiv.reader.core.common.config.matchesNovel
 import com.pixiv.reader.core.common.model.RankingSession
 import com.pixiv.reader.core.ranking.ui.*
 import com.pixiv.reader.shared.*
@@ -51,10 +50,8 @@ internal fun RankingPane(state: BrowseState) {
     val session = rememberRankings(state)
     key(session) {
         RankingPage(
-            session, state.pane, app.back, preview = { it }, onOpen = app::openWork,
+            session, state.pane, app.back, work = { it }, preview = { it }, onOpen = app::openWork,
             detail = { WorkDetail(it, close = state.pane::close, onRelated = state.pane::replace) },
-            languageMatches = { language, work -> language.matchesNovel(work.language, work.title, work.caption) },
-            sizeMatches = { session.board.acceptsSize(it.width, it.height) },
             errorText = stringResource(Res.string.load_more_failed_retry),
             onQuery = { mode, date -> state.choose(state.query.copy(sort = mode, date = date.orEmpty())) },
         ) { item, rank, open, _ ->

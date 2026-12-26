@@ -14,7 +14,6 @@ import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.ui.component.image.*
 import com.pixiv.reader.core.ui.component.input.VolumeKeyPaging
 import com.pixiv.reader.shared.Work
-import com.pixiv.reader.shared.design.BackHandler
 
 @Composable
 fun ViewerSurface(
@@ -69,7 +68,6 @@ fun ViewerSurface(
         manualOriginal = !original
         onOriginal(!original)
     }
-    window.TrackSettledPage(pages, skipInitial = false) { index -> onSettled(pages[index]) }
     LaunchedEffect(window, work.key) {
         window.playing = true
         window.exporting = false
@@ -85,7 +83,6 @@ fun ViewerSurface(
     LaunchedEffect(showBars, selected.multiple, free) {
         if (!showBars || !selected.multiple || !free) window.scrubber = false
     }
-    BackHandler(window.menu || window.scrubber) { window.back(onBack) }
     VolumeKeyPaging(volumePaging && selected.multiple && free) { forward ->
         position.step(if (forward) 1 else -1)
     }
@@ -105,7 +102,7 @@ fun ViewerSurface(
     }
 
     ViewerFrame(pull, shortcuts.focusable(), content = {
-        ViewerPages(position, window.zoomed, strip = { state ->
+        window.DisplayPages(pages, onBack, skipInitial = false, save = { onSettled(pages[it]) }, strip = { state ->
             ZoomableVerticalCanvas(
                 contentKey = contentKey,
                 state = state,

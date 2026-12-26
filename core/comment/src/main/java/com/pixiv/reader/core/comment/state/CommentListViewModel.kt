@@ -1,10 +1,9 @@
 package com.pixiv.reader.core.comment.state
 
+import com.pixiv.reader.core.interaction.CommentActions
+import com.pixiv.reader.shared.bookmarkWork
+import com.pixiv.reader.core.network.feed.PixivComments
 import com.pixiv.reader.core.interaction.CommentSession
-import com.pixiv.reader.core.network.feed.workComments
-import com.pixiv.reader.core.network.feed.publishComment
-import com.pixiv.reader.core.interaction.CommentDrafts
-import com.pixiv.reader.core.interaction.CommentSlice
 import kotlinx.coroutines.flow.collect
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -21,7 +20,6 @@ import com.pixiv.reader.core.network.translate.TextTranslator
 import com.pixiv.reader.core.comment.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -59,11 +57,20 @@ class CommentListViewModel @Inject constructor(
 ) : MessageViewModel() {
 
     val ownUid: Long get() = sessionRepository.session.loggedInUid
-    private var target = CommentTarget.from(savedStateHandle.get<String>("type"))
-    private var targetId = savedStateHandle.get<Long>("targetId") ?: 0L
-    private val drafts = CommentDrafts(pixivRepository::interactionVersion)
-    internal val comments = CommentSession<Comment, Stamp>(
-        viewModelScope, AndroidCommentData, drafts, pixivRepository::interactionVersion, textTranslator.client,
+    internal val comments = CommentSession(
+        viewModelScope, AndroidCommentData,
+        CommentActions(
+            viewModelScope, PixivComments<Comment, Stamp>({ pixivRepository.request }, { it }, { it }),
+            pixivRepository::interactionVersion, canWrite = { ownUid > 0L },
+            failed = { error, deleting ->
+                val label = if (deleting) CoreR.string.core_comment_delete_failed else CoreR.string.core_comment_failed
+                trySendMessage(UiMessage(label, listOf(error.message.orEmpty()), MessageType.ERROR))
+            },
+            completed = { deleting ->
+                val label = if (deleting) CoreR.string.core_comment_deleted else CoreR.string.core_comment_published
+                trySendMessage(UiMessage(label, type = MessageType.SUCCESS))
+            },
+        ), textTranslator.client,
     ) {
         trySendMessage(UiMessage(R.string.comment_translate_failed, type = MessageType.ERROR))
     }
@@ -77,46 +84,10 @@ class CommentListViewModel @Inject constructor(
                 sessionRepository.activeUid,
             ) { spam, rules, blocked, uid -> comments.thread.filter(uid, blocked, spam, rules) }.collect()
         }
-        if (targetId > 0) switchTo(target, targetId)
+        switchTo(CommentTarget.from(savedStateHandle.get<String>("type")), savedStateHandle.get<Long>("targetId") ?: 0L)
     }
 
     fun switchTo(newTarget: CommentTarget, newTargetId: Long) {
-        if (newTargetId <= 0) return
-        target = newTarget
-        targetId = newTargetId
-        comments.select("${newTarget.apiValue}:$newTargetId", { pixivRepository.request { getStamps().stamps.orEmpty() } }) { cursor, parent ->
-            val result = pixivRepository.request {
-                workComments(newTarget == CommentTarget.NOVEL, newTargetId, cursor, parent)
-            }
-            CommentSlice(result.comments.orEmpty(), result.next_url)
-        }
-    }
-
-    fun postComment(parent: Long?, stamp: Long?, published: (Boolean) -> Unit) {
-        if (ownUid <= 0L || targetId <= 0L) return
-        val current = comments.currentCheck()
-        val type = target
-        val id = targetId
-        drafts.post(viewModelScope, comments.composer.target.value.work, parent, stamp, send = { text, reply, sticker ->
-            if (!current()) throw CancellationException("Comment target changed")
-            pixivRepository.request { publishComment(type == CommentTarget.NOVEL, id, text, reply, sticker) }
-            if (!current()) throw CancellationException("Comment target changed")
-        }, failed = { error ->
-            if (current()) trySendMessage(UiMessage(CoreR.string.core_comment_failed, listOf(error.message.orEmpty()), MessageType.ERROR))
-        }) { consumed ->
-            published(consumed)
-            trySendMessage(UiMessage(CoreR.string.core_comment_published, type = MessageType.SUCCESS))
-        }
-    }
-
-    fun deleteComment(commentId: Long) {
-        val type = target.apiValue
-        comments.delete(commentId, ownUid, readOnly = false, send = {
-            pixivRepository.request { deleteComment(type, commentId) }
-        }, failed = { error ->
-            trySendMessage(UiMessage(CoreR.string.core_comment_delete_failed, listOf(error.message.orEmpty()), MessageType.ERROR))
-        }) {
-            trySendMessage(UiMessage(CoreR.string.core_comment_deleted, type = MessageType.SUCCESS))
-        }
+        if (newTargetId > 0) comments.select(bookmarkWork(newTargetId, newTarget == CommentTarget.NOVEL))
     }
 }

@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.viewer
 
+import androidx.compose.foundation.lazy.LazyListState
+import com.pixiv.reader.shared.design.BackHandler
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import kotlinx.coroutines.flow.collectLatest
@@ -117,14 +119,19 @@ fun rememberViewerSession(
 }
 
 @Composable
-fun ViewerSession.TrackSettledPage(
+fun ViewerSession.DisplayPages(
     pages: List<*>,
+    onBack: () -> Unit,
     skipInitial: Boolean,
     save: suspend (Int) -> Unit,
+    strip: @Composable (LazyListState) -> Unit = {},
+    page: @Composable (index: Int, current: Boolean) -> Unit,
 ) {
+    BackHandler(menu || scrubber) { back(onBack) }
     val report by rememberUpdatedState(save)
     LaunchedEffect(this, pages) {
         snapshotFlow { position.settledPage }.filterNotNull().drop(if (skipInitial) 1 else 0)
             .collectLatest { if (it in pages.indices) report(it) }
     }
+    ViewerPages(position, zoomed, strip, page)
 }

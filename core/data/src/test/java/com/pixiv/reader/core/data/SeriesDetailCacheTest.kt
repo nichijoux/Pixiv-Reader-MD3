@@ -126,7 +126,7 @@ class SeriesDetailCacheTest {
 
     @Test
     fun sameIdKeepsMangaAndNovelIndependent() = runBlocking {
-        val caches = SeriesCaches()
+        val caches = SeriesCaches(1L, { error("不应请求网络") }) { true }
         val novel = SeriesDetailInfo("novel", null, false)
         val manga = SeriesDetailInfo("manga", null, false)
         val novelInfos = MutableStateFlow(emptyMap<Long, SeriesDetailInfo>())

@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.follow.ui
 
+import com.pixiv.reader.core.ui.component.card.UserEntryCard
+import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
 import com.pixiv.reader.feature.follow.data.FollowUserSorter
 import com.pixiv.reader.shared.Creator
 import com.pixiv.reader.shared.PageActions
@@ -20,10 +22,7 @@ import com.pixiv.reader.core.comment.ui.SeriesPaneSlot
 import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.feature.follow.R
-import com.pixiv.reader.feature.follow.data.FollowFeedMerger
-import com.pixiv.reader.feature.follow.data.FollowFeedItem
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
-import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.feature.follow.state.FollowViewModel
 
 /**
@@ -53,22 +52,13 @@ fun FollowRoute(
                 }
             }
         },
-        filterKey = filter, rows = FollowFeedMerger::filter, itemKey = { it.key }, reselect = reselectKey,
-        visible = if (!filter.isActive) null else ({ item ->
-            when (item) {
-                is FollowFeedItem.IllustItem -> filter.accepts(item.illust)
-                is FollowFeedItem.NovelItem -> filter.accepts(item.novel)
-            }
-        }),
+        filterKey = filter, rows = viewModel.rows, reselect = reselectKey,
+        visible = if (!filter.isActive) null else ({ filter.acceptsWork(it.work.adult, it.work.ai) }),
         item = { item, visible, dual ->
-            FollowFeedItemCard(
-                item, visible, Modifier.fillMaxWidth(), onSearchTag,
-                onOpenIllust = { pane.open(it, WorkPaneKind.ILLUST, dual, pages::openIllust) },
-                onOpenNovel = { pane.open(it, WorkPaneKind.NOVEL, dual, pages::openNovel) },
-                onOpenUser = pages::openUser,
-                onOpenSeries = { pane.open(it, WorkPaneKind.SERIES, dual, pages::openSeries) },
-                onToggleIllustFavorite = viewModel::toggleIllustFavorite,
-                onToggleNovelFavorite = viewModel::toggleNovelFavorite,
+            UserEntryCard(
+                item, visible, pages, onClick = { pane.openWork(item.work, dual, pages, preview = ::WorkDetailTarget) },
+                modifier = Modifier.fillMaxWidth(), tag = onSearchTag, following = true,
+                series = { pane.open(it, WorkPaneKind.SERIES, dual, pages::openSeries) },
             )
         },
         detail = {

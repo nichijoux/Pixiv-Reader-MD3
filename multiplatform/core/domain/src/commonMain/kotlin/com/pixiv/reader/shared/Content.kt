@@ -15,21 +15,6 @@ val Query.artworkType: MangaContentType get() = when {
     else -> MangaContentType.ILLUST
 }
 
-data class Page<T>(
-    val items: List<T>,
-    val cursor: String? = null,
-    val watched: Boolean? = null,
-    val series: Work? = null,
-    // 仅畸形榜页需在投影与分页之间保留空位，不写入旧版首屏快照。
-    @kotlin.jvm.Transient val rankSlots: List<T?>? = null,
-)
-
-fun <T : Any> rankedWorks(rows: List<T?>?, cursor: String?, project: (T) -> Work): Page<Work> {
-    val slots = rows.orEmpty().map { it?.let(project)?.takeIf { work -> work.id > 0L } }
-    val items = slots.filterNotNull()
-    return Page(items, cursor?.takeIf(String::isNotBlank), rankSlots = slots.takeIf { it.size != items.size })
-}
-
 data class Comment(val id: Long, val author: Creator, val text: String, val date: String, val replies: Boolean, val stamp: String?,
     val replyTo: String? = null)
 data class Sticker(val id: Long, val url: String)
@@ -38,7 +23,7 @@ class SearchImage(val name: String, val jpeg: ByteArray)
 typealias SourceResults = com.pixiv.reader.core.network.search.SourceResults
 typealias SourceSearchException = com.pixiv.reader.core.network.search.SourceSearchException
 
-interface Catalog : RelationSource, UserBlocks {
+interface Catalog : RelationSource, UserBlocks, CommentSource<Comment, Sticker> {
     suspend fun fetch(query: Query, cursor: String? = null): Page<Work>
     suspend fun detail(work: Work): Work
     val premium: Boolean
@@ -57,10 +42,6 @@ interface Catalog : RelationSource, UserBlocks {
     )
     suspend fun marker(novelId: Long): Int?
     suspend fun mark(novelId: Long, page: Int?)
-    suspend fun comments(work: Work, cursor: String? = null, parentId: Long? = null): Page<Comment>
-    suspend fun stickers(): List<Sticker>
-    suspend fun post(work: Work, text: String, parentId: Long?, stamp: Long? = null)
-    suspend fun deleteComment(commentId: Long, novel: Boolean)
     suspend fun animation(id: Long): AnimationInfo
     suspend fun sourceThumbnail(url: String): ByteArray
     suspend fun findSources(image: SearchImage, key: String): SourceResults

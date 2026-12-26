@@ -1,5 +1,17 @@
 package com.pixiv.reader.feature.novel.ui
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import com.pixiv.reader.feature.watchlist.WatchlistSession
+import com.pixiv.reader.feature.watchlist.WatchlistSegment
+import com.pixiv.reader.core.ui.component.list.asPage
+import com.pixiv.reader.core.ui.component.card.watchCard
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.design.localizedString
+import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.Feed
 import com.pixiv.reader.shared.PageActions
 import androidx.compose.foundation.layout.Column
@@ -8,16 +20,14 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.model.visibleWatches
-import com.pixiv.reader.core.ui.component.card.SeriesCardData
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.list.FeedPage
 
 @Composable
-fun <N, S> NovelChannels(
+fun <N> NovelChannels(
     selected: Any?,
     onClose: () -> Unit,
     onOpenDocument: () -> Unit,
@@ -26,13 +36,11 @@ fun <N, S> NovelChannels(
     onRefresh: (NovelChannel) -> Unit,
     novels: @Composable (NovelChannel, Boolean) -> FeedPage<N>,
     id: (N) -> Long,
-    watched: @Composable (Boolean) -> FeedPage<S>,
-    watchId: (S) -> Long,
-    watchStates: @Composable () -> Map<Long, ToggleUiState>,
-    series: @Composable (S) -> SeriesCardData,
+    watches: WatchlistSession,
+    maskedTitle: String = localizedString(Res.string.watchlist_masked_series),
+    watchError: String? = null,
     characters: (Int) -> String,
-    onOpenSeries: (S, Boolean) -> Unit,
-    onOpenAuthor: (S) -> Unit,
+    onOpenSeries: (Work, Boolean) -> Unit,
     recent: @Composable () -> Unit,
     card: @Composable (N, Boolean) -> Unit,
     onBack: (() -> Unit)? = null,
@@ -53,12 +61,20 @@ fun <N, S> NovelChannels(
             Column(Modifier.fillMaxSize()) {
                 NovelChannelPages(initial, readDefault, onSelect, recent) { tab, current ->
                     if (tab == NovelChannel.WATCHLIST) {
-                        val page = watched(current)
-                        val visible = page.state.items.visibleWatches(watchStates(), watchId)
+                        val type = WatchlistSegment.NOVEL
+                        val page by key(watches) { watches.state(type).collectAsState() }
+                        val overrides by key(watches) { watches.overrides(true).collectAsState() }
+                        val details by key(watches) { watches.info(type).collectAsState() }
+                        val pulls by key(watches) { watches.refreshing.collectAsState() }
+                        val visible = remember(page.items, overrides) { page.items.visibleWatches(overrides, Work::id) }
+                        LaunchedEffect(watches, current) { if (current) watches.loadNovels() }
                         NovelWatchlistFeed(
-                            page = page.state.copy(items = visible), key = watchId, data = series, formatCharacters = characters,
-                            isRefreshing = page.refreshing, onRefresh = { onRefresh(tab) }, onRetry = page.retry,
-                            onLoadMore = page.more, onOpen = { onOpenSeries(it, pane) }, onOpenAuthor = onOpenAuthor,
+                            page = page.asPage(current, watchError, visible), key = Work::id,
+                            data = { it.watchCard(details[it.id], maskedTitle) }, formatCharacters = characters,
+                            isRefreshing = type in pulls, onRefresh = { watches.loadNovels(refresh = true) },
+                            onRetry = { watches.loadNovels(refresh = true) }, onLoadMore = { watches.more(type) },
+                            onOpen = { if (!it.muted) onOpenSeries(it, pane) },
+                            onOpenAuthor = { if (!it.muted) pages.openUser(it.creator.id) },
                             scrollToTopKey = reselect, listState = list(tab),
                         )
                     } else {

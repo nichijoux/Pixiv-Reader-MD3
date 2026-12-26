@@ -34,7 +34,7 @@ class LibraryTest {
     private val history = Query(Feed.HISTORY)
 
     @Test fun rankingSlotsStayOutOfSerializedPagesAndReopenedSnapshots() = runBlocking {
-        val projected = rankedWorks(listOf(null, work.copy(id = 0), work, null), "more") { it }
+        val projected = rankedWorks(listOf(null, work.copy(id = 0), work, null), "more", { item, _ -> item }) { it }
         assertEquals(listOf(null, null, work, null), projected.rankSlots)
         val visible = Page(listOf(work), "more")
         val gson = com.google.gson.Gson()

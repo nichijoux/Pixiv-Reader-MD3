@@ -7,7 +7,6 @@ import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.sortedUsers
 import com.pixiv.reader.feature.follow.data.FollowSession
-import com.pixiv.reader.feature.follow.data.followRows
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import kotlinx.coroutines.launch
@@ -48,8 +47,7 @@ internal fun FollowingFeed(state: BrowseState, detail: @Composable () -> Unit) {
             }
         },
         filterKey = filters, initial = state.query, onSection = state::choose,
-        rows = { items, type, owner -> items.followRows(type, owner, Work::isNovel) { it.creator.id } },
-        itemKey = Work::key, grid = { state.results(it).grid },
+        rows = workTimeline, grid = { state.results(it).grid },
         item = { work, _, dual ->
             FeedCard(work, prefs, state.selection?.key == work.key, null,
                 { state.pane.openWork(it, dual, app) { row, _ -> row } }, following = true)

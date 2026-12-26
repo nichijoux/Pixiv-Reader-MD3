@@ -1,5 +1,7 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.config.matchesNovel
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.NovelCardData
 import com.pixiv.reader.core.network.model.InboxItem
@@ -71,6 +73,11 @@ data class Work(
     val isImage get() = kind == Kind.ILLUST || kind == Kind.MANGA || kind == Kind.UGOIRA
 }
 
+fun FeedFilter.accepts(query: Query, work: Work): Boolean =
+    accepts(work.adult, work.ai, work.muted, work.creator.id, work.tags) { it } &&
+        (query.feed != Feed.HOME || query.contentType.isBlank() || query.contentType == work.kind.name.lowercase()) &&
+        (query.feed != Feed.NOVELS || language.matchesNovel(work.language, work.title, work.caption))
+
 fun NovelCardData.cardWork(
     creator: Creator = Creator(authorId, authorName.orEmpty(), authorAvatarUrl),
     image: String? = coverUrl,
@@ -98,3 +105,10 @@ fun Work.novelCard() = NovelCardData(
     tags = cardTags ?: tags.take(6), isFavorite = bookmarked,
     serverMuted = muted, isR18 = adult, isAi = ai,
 )
+
+interface CommentSource<C : Any, S : Any> {
+    suspend fun comments(work: Work, cursor: String? = null, parentId: Long? = null): Page<C>
+    suspend fun stickers(): List<S>
+    suspend fun post(work: Work, text: String, parentId: Long?, stamp: Long? = null)
+    suspend fun deleteComment(commentId: Long, novel: Boolean)
+}

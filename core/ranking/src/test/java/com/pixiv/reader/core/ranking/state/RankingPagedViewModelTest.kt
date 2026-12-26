@@ -4,7 +4,6 @@ import androidx.lifecycle.viewModelScope
 import com.pixiv.api.Pageable
 import com.pixiv.reader.core.common.model.RankingBoard
 import com.pixiv.reader.core.common.model.RankingQuery
-import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.shared.resources.Res
 import com.pixiv.reader.shared.resources.artwork_ranking_day
 import kotlinx.coroutines.Dispatchers
@@ -35,13 +34,11 @@ class RankingPagedViewModelTest {
         listOf(RankingModeInfo(Res.string.artwork_ranking_day, "day")), RankingBoard.ILLUST, keySelector = { it },
     ) {
         var calls = 0
-        override suspend fun loadInitialFor(paged: PagedState<String>, query: RankingQuery) {
+        override suspend fun fetch(query: RankingQuery, cursor: String?): com.pixiv.reader.shared.Page<String> {
+            if (cursor != null) return com.pixiv.reader.shared.Page(listOf(cursor))
             calls++
             val key = "${query.mode}:${query.date ?: "latest"}"
-            paged.loadInitial(
-                fetch = { Page(listOf(key), "next:$key") },
-                fetchNext = { Page(listOf(it)) },
-            )
+            return com.pixiv.reader.shared.Page(listOf(key), "next:$key")
         }
     }
 

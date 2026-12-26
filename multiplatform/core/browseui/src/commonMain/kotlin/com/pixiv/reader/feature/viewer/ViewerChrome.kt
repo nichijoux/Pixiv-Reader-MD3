@@ -1,5 +1,9 @@
 package com.pixiv.reader.feature.viewer
 
+import com.pixiv.reader.core.ui.component.layout.ImagePageSlider
+import androidx.compose.material3.TextButton
+import com.pixiv.reader.core.ui.theme.ImageScrim
+import androidx.compose.ui.unit.dp
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -92,38 +96,25 @@ fun BoxScope.ViewerChrome(
     preview: @Composable (Int) -> Unit,
     menuExtras: @Composable () -> Unit,
 ) {
-    val hasMultiPage = pageCount > 1 && !isGif
-    val number = offlinePages?.number(currentIndex) ?: (currentIndex + 1)
-    val total = offlinePages?.total ?: pageCount
     val haptic = rememberHapticCue()
-    val motion = MaterialTheme.motionScheme
-    AnimatedVisibility(
-        visible = showBars,
-        enter = slideInVertically(motion.fastEffectsSpec<IntOffset>()) { -it } + fadeIn(motion.fastEffectsSpec()),
-        exit = slideOutVertically(motion.fastEffectsSpec<IntOffset>()) { -it } + fadeOut(motion.fastEffectsSpec()),
-        modifier = Modifier.align(Alignment.TopCenter),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent),
-                    ),
-                )
-                .statusBarsPadding()
-                .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BackIconButton(onClick = onBack, tint = Color.White)
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    ViewerBars(
+        title, currentIndex, pageCount, showBars, scrubberExpanded, onBack, onToggleScrubber, onJumpToPage,
+        isGif = isGif, offlinePages = offlinePages, onOpenOnline = onOpenOnline, preview = preview,
+        actions = if (remoteActions || canWallpaper) ({
+            ViewerActions(
+                illustId = illustId,
+                isBookmarked = isBookmarked,
+                isGif = isGif,
+                isOriginal = isOriginal,
+                onBookmark = onBookmark,
+                remoteActions = remoteActions,
+                canWallpaper = canWallpaper,
+                onDownload = onDownloadCurrent,
+                onWallpaper = onWallpaper,
+                onOriginal = onOriginal,
             )
+        }) else null,
+        menu = {
             Box {
                 IconButton(onClick = { onOpenMenu() }) {
                     Icon(
@@ -302,8 +293,64 @@ fun BoxScope.ViewerChrome(
                     }
                 }
             }
+        },
+    )
+}
+
+@Composable
+fun BoxScope.ViewerBars(
+    title: String,
+    currentIndex: Int,
+    pageCount: Int,
+    showBars: Boolean,
+    scrubberExpanded: Boolean,
+    onBack: () -> Unit,
+    onToggleScrubber: () -> Unit,
+    onJumpToPage: (Int) -> Unit,
+    isGif: Boolean = false,
+    offlinePages: LocalImagePages? = null,
+    onOpenOnline: (() -> Unit)? = null,
+    partialNotice: String? = null,
+    preview: (@Composable (Int) -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
+    menu: (@Composable () -> Unit)? = null,
+) {
+    val number = offlinePages?.number(currentIndex) ?: (currentIndex + 1)
+    val total = offlinePages?.total ?: pageCount
+    val motion = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = showBars,
+        enter = slideInVertically(motion.fastEffectsSpec<IntOffset>()) { -it } + fadeIn(motion.fastEffectsSpec()),
+        exit = slideOutVertically(motion.fastEffectsSpec<IntOffset>()) { -it } + fadeOut(motion.fastEffectsSpec()),
+        modifier = Modifier.align(Alignment.TopCenter),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (menu == null) Modifier.background(ImageScrim) else Modifier.background(
+                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)),
+                ))
+                .statusBarsPadding()
+                .padding(horizontal = Spacing.sm, vertical = if (menu == null) 0.dp else Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BackIconButton(onClick = onBack, tint = Color.White)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (pageCount == 0 && onOpenOnline != null) {
+                TextButton(onClick = onOpenOnline) {
+                    Text(stringResource(Res.string.offline_image_online_detail), color = Color.White)
+                }
+            } else menu?.invoke()
         }
     }
+    if (pageCount <= 0) return
 
     AnimatedVisibility(
         visible = showBars,
@@ -311,35 +358,23 @@ fun BoxScope.ViewerChrome(
         exit = slideOutVertically(motion.fastEffectsSpec<IntOffset>()) { it } + fadeOut(motion.fastEffectsSpec()),
         modifier = Modifier.align(Alignment.BottomCenter),
     ) {
-        val buttons: (@Composable () -> Unit)? = when {
-            onOpenOnline != null -> ({ OfflineImageActions(number, total, onOpenOnline) })
-            remoteActions || canWallpaper -> ({
-                ViewerActions(
-                    illustId = illustId,
-                    isBookmarked = isBookmarked,
-                    isGif = isGif,
-                    isOriginal = isOriginal,
-                    onBookmark = onBookmark,
-                    remoteActions = remoteActions,
-                    canWallpaper = canWallpaper,
-                    onDownload = onDownloadCurrent,
-                    onWallpaper = onWallpaper,
-                    onOriginal = onOriginal,
-                )
-            })
-            else -> null
-        }
         ImageActionBar(
             pageIndicator = "$number/$total",
-            showProgress = hasMultiPage,
+            showProgress = pageCount > 1 && !isGif,
             expanded = scrubberExpanded,
             progressDescription = stringResource(
                 if (scrubberExpanded) Res.string.viewer_cd_scrubber_collapse else Res.string.viewer_cd_scrubber_expand,
             ),
             onToggleProgress = onToggleScrubber,
-            actions = buttons,
+            actions = if (onOpenOnline == null) actions else ({
+                OfflineImageActions(number, total, onOpenOnline, partialNotice)
+            }),
         ) {
-            ViewerPageScrubber(
+            // 页码用于展示，横滑和缩略图跳转统一使用本地可见下标。
+            if (preview == null) ImagePageSlider(
+                currentIndex, pageCount, stringResource(Res.string.offline_image_page, number, total),
+                stringResource(Res.string.comic_reader_progress), scrubberExpanded, onJumpToPage,
+            ) else ViewerPageScrubber(
                 currentIndex = currentIndex,
                 pageCount = pageCount,
                 onJumpToPage = onJumpToPage,

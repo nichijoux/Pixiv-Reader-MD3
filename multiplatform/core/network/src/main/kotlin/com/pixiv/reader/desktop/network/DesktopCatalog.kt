@@ -1,5 +1,8 @@
 package com.pixiv.reader.desktop.network
 
+import com.pixiv.reader.core.network.feed.rankingEntries
+import com.pixiv.reader.core.network.feed.PixivComments
+import com.pixiv.reader.core.network.feed.followingEntries
 import com.pixiv.reader.core.network.model.detailWork
 import com.pixiv.reader.core.common.model.userRequest
 import com.pixiv.reader.core.network.search.searchEntries
@@ -7,14 +10,10 @@ import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.network.favorite.PixivRelations
 import com.pixiv.reader.core.network.model.seriesWork
 import com.pixiv.reader.core.data.profileWork
-import com.pixiv.reader.core.network.feed.userEntries
-import com.pixiv.reader.core.network.model.watchWork
 import com.pixiv.reader.core.network.model.work
 import com.pixiv.reader.core.network.model.creator
 import com.pixiv.reader.core.network.model.plainText
 import com.pixiv.reader.core.network.model.creatorWork
-import com.pixiv.reader.core.network.feed.workComments
-import com.pixiv.reader.core.network.feed.publishComment
 import com.pixiv.api.Pageable
 import com.pixiv.reader.core.network.favorite.bookmarkTagNames
 import com.pixiv.api.model.Illust
@@ -23,27 +22,20 @@ import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.network.ugoira.animationInfo
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
-import com.pixiv.reader.core.network.feed.mangaSeriesPage
-import com.pixiv.reader.core.network.feed.novelSeriesPage
-import com.pixiv.reader.core.data.toDetailInfo
 import com.pixiv.reader.core.data.muteList
 import com.pixiv.reader.core.data.submitUserBlock
 import com.pixiv.reader.core.data.readUserBlock
-import com.pixiv.reader.core.network.feed.HomeFeed
 import com.pixiv.reader.core.network.feed.articlePage
 import com.pixiv.reader.core.network.feed.artworkDetail
 import com.pixiv.reader.core.network.feed.artworkPage
-import com.pixiv.reader.core.network.feed.artworkRanking
 import com.pixiv.reader.core.network.feed.creatorRanking
-import com.pixiv.reader.core.network.feed.homePage
 import com.pixiv.reader.core.network.feed.homeTags
 import com.pixiv.reader.core.network.feed.novelDetail
 import com.pixiv.reader.core.network.feed.novelPage
 import com.pixiv.reader.core.network.feed.pageAddress
 import com.pixiv.reader.core.network.feed.relatedArtwork
-import com.pixiv.reader.core.network.feed.novelRanking
 import com.pixiv.reader.core.network.feed.userProfile
-import com.pixiv.reader.core.network.feed.watchPage
+import com.pixiv.reader.core.network.feed.watches
 import com.pixiv.reader.core.network.feed.notificationPage
 import com.pixiv.reader.core.network.comic.ComicSource
 import com.pixiv.reader.core.network.fanbox.FanboxSource
@@ -72,7 +64,16 @@ private fun Pageable<Novel>.books() = page { it.work() }
 private fun Pageable<UserPreview>.people() = page { it.creatorWork() }
 
 internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
-    PixivRelations({ connection().app }), Catalog {
+    PixivRelations({ connection().app }), Catalog, CommentSource<Comment, Sticker> by PixivComments(
+        { connection().app },
+        comment = {
+            Comment(it.id, it.user.creator(), it.comment.orEmpty(), it.date.orEmpty(), it.has_replies,
+                it.stamp?.stamp_url, it.parent_comment?.user?.name)
+        },
+        stamp = { item ->
+            item.stamp_url?.takeIf { it.isNotBlank() && item.stamp_id > 0 }?.let { Sticker(item.stamp_id, it) }
+        },
+    ) {
     private val DesktopConnection.api get() = clients.appApi
 
     private suspend fun <T> request(block: suspend DesktopConnection.() -> T): T {
@@ -87,11 +88,7 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
     ) {
         val active = connection()
         if (!active.isCurrent()) return
-        active.seriesCaches.fill(ids, target, novels) { id ->
-            active.request {
-                if (novels) active.api.novelSeriesPage(id).toDetailInfo() else active.api.mangaSeriesPage(id).toDetailInfo()
-            }
-        }
+        active.seriesCaches.fill(ids, target, novels)
     }
 
     override suspend fun sourceThumbnail(url: String) = request { search.thumbnail(url) }
@@ -106,40 +103,26 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
     }
 
     private suspend fun DesktopConnection.remote(q: Query, next: String?): Page<Work> {
-        q.userRequest(uid)?.let { request ->
-            return api.userEntries(request, next) { work, _ -> work }.toPage()
+        if (q.userRequest(uid) != null || q.feed == Feed.FOLLOWING || q.feed == Feed.NOVEL_FOLLOWING) {
+            return api.followingEntries(q, uid, next) { work, _ -> work }.toPage()
         }
         return when (q.feed) {
             Feed.HOME, Feed.MANGA -> api.artworkPage(q.artworkType, next).images()
             Feed.NOVELS -> api.novelPage(NovelChannel.RECOMMEND, next).books()
-            Feed.FOLLOWING -> api.homePage(HomeFeed.FOLLOW, next).images()
-            Feed.NOVEL_FOLLOWING -> api.novelPage(NovelChannel.FOLLOW, next, includePrivate = q.target.isEmpty()).books()
             Feed.USER_RANK -> api.creatorRanking(q.rankingQuery(), next).people()
-            Feed.AI_RANK, Feed.ERA_RANK, Feed.WALLPAPER_RANK,
-            Feed.ILLUST_RANK, Feed.MANGA_RANK -> api.artworkRanking(q.rankingQuery(), next).let {
-                rankedWorks(it.items, it.nextPageUrl, Illust::work)
-            }
-            Feed.NOVEL_RANK -> api.novelRanking(q.rankingQuery(), next).let {
-                rankedWorks(it.items, it.nextPageUrl, Novel::work)
-            }
+            in rankingFeeds -> api.rankingEntries(q.rankingQuery(), next) { work, _ -> work }
             Feed.SEARCH, Feed.SEARCH_NOVELS, Feed.SEARCH_USERS ->
                 api.searchEntries(q, next) { work, _, _ -> work }.toPage()
             Feed.RELATED -> api.relatedArtwork(q.id, next).images()
-            Feed.SERIES -> api.novelSeriesPage(q.id, next).let {
-                if (next == null) seriesCaches.novelCache.put(q.id, it.toDetailInfo())
+            Feed.SERIES -> seriesCaches.novel(q.id, next).let {
                 val info = it.novel_series_detail
                 it.books().copy(watched = info?.watchlist_added, series = info?.seriesWork(q.id, novel = true))
             }
-            Feed.MANGA_SERIES -> api.mangaSeriesPage(q.id, next).let {
+            Feed.MANGA_SERIES -> seriesCaches.manga(q.id, next).let {
                 val info = it.illust_series_detail
-                if (next == null) seriesCaches.mangaCache.put(q.id, it.toDetailInfo())
                 it.images().copy(watched = info?.watchlist_added, series = info?.seriesWork(q.id, novel = false))
             }
-            Feed.WATCH_NOVELS, Feed.WATCH_MANGA -> {
-                val novels = q.feed == Feed.WATCH_NOVELS
-                val result = api.watchPage(novels, next)
-                result.page { if (it.isMasked) null else it.watchWork(novels) }
-            }
+            Feed.WATCH_NOVELS, Feed.WATCH_MANGA -> api.watches(q.feed == Feed.WATCH_NOVELS, next, showMasked = false).toPage()
             Feed.ARTICLES -> api.articlePage(next).page {
                 Work(it.id, Kind.ARTICLE, it.title.orEmpty(), Creator(0, "pixivision"),
                     it.thumbnail, date = it.published.orEmpty(), link = it.link,
@@ -199,27 +182,6 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
     override suspend fun mark(novelId: Long, page: Int?): Unit = request {
         require(novelId > 0 && (page == null || page > 0))
         if (page == null) api.removeNovelMarker(novelId) else api.addNovelMarker(novelId, page)
-    }
-
-    override suspend fun comments(work: Work, cursor: String?, parentId: Long?): Page<Comment> = request {
-        val data = api.workComments(work.isNovel, work.id, cursor?.let { trustedCursor(it) }, parentId)
-        Page(data.comments.orEmpty().map {
-            Comment(it.id, it.user.creator(), it.comment.orEmpty(), it.date.orEmpty(), it.has_replies, it.stamp?.stamp_url,
-                it.parent_comment?.user?.name)
-        }, data.next_url)
-    }
-
-    override suspend fun stickers() = request { api.getStamps() }.stamps.mapNotNull { item ->
-        item.stamp_url?.takeIf { it.isNotBlank() && item.stamp_id > 0 }?.let { Sticker(item.stamp_id, it) }
-    }
-
-    override suspend fun post(work: Work, text: String, parentId: Long?, stamp: Long?): Unit = request {
-        require(work.isImage || work.isNovel)
-        api.publishComment(work.isNovel, work.id, text, parentId, stamp)
-    }
-
-    override suspend fun deleteComment(commentId: Long, novel: Boolean): Unit = request {
-        api.deleteComment(if (novel) "novel" else "illust", commentId)
     }
 
     override suspend fun animation(id: Long) =
