@@ -8,6 +8,7 @@ import com.pixiv.reader.core.common.config.LocalFilters
 import com.pixiv.reader.core.common.model.mergeBackup
 import com.pixiv.reader.core.common.model.mergeSavedSearches
 import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -41,6 +42,15 @@ private val KEY_WATERFALL_COLUMNS_LANDSCAPE = intPreferencesKey("waterfall_colum
 private val KEY_THUMB_IMAGE_QUALITY = intPreferencesKey("thumb_image_quality")
 private val KEY_DETAIL_IMAGE_QUALITY = intPreferencesKey("detail_image_quality")
 
+internal fun DataStore<Preferences>.accountFlags(uid: Long) = AccountFlags(
+    uid,
+    read = { name ->
+        val key = booleanPreferencesKey(name)
+        data.map { it[key] }
+    },
+    write = { name, value -> edit { it[booleanPreferencesKey(name)] = value } },
+)
+
 // 同一次导入中的列数、画质和卡片样式必须来自一份 DataStore 快照。
 internal fun Preferences.imageFields() = appearance().copy(
     waterfallColumnsPortrait = this[KEY_WATERFALL_COLUMNS_PORTRAIT],
@@ -55,6 +65,8 @@ class UserPreferences @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val data get() = context.dataStore.data
+    fun accountFlags(uid: Long) = context.dataStore.accountFlags(uid)
+
     // 系统选择的文档不属于 Pixiv 作品。只记正文摘要和字符锚点，不保存 URI，也不随设置备份。
     suspend fun documentOffset(fingerprint: String): Int =
         data.first()[intPreferencesKey("document_offset_$fingerprint")] ?: 0

@@ -7,7 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** 缓存以服务端查询为键。语言只影响展示，切换语言不重置名次、游标或日期。 */
+/** 缓存以服务端查询为键，展示筛选不重置名次、游标或日期。 */
 class RankingSession<T>(
     val board: RankingBoard,
     private val modes: List<String>,
@@ -51,7 +51,13 @@ class RankingSession<T>(
 
     fun pageFor(mode: String) = page(query(mode))
 
-    fun loaded(key: RankingQuery) = pages[key]?.items?.value.orEmpty()
+    // 桌面查看器可能在榜单离开组合后才取横滑范围，保留最后展示的规则，不复制分页数据。
+    var browseFilter: ((T) -> Boolean)? = null
+
+    fun loaded(key: RankingQuery = query(currentMode)): List<T> {
+        val items = pages[key]?.items?.value.orEmpty()
+        return browseFilter?.let { items.filter(it) } ?: items
+    }
 
     fun select(mode: String) {
         if (!supports(mode)) return
@@ -86,6 +92,7 @@ class RankingSession<T>(
     }
 
     fun invalidate() {
+        browseFilter = null
         pages.values.forEach { it.invalidate() }
         pages.clear()
     }

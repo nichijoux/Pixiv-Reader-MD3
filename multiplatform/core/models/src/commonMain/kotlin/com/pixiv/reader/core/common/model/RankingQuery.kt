@@ -1,6 +1,9 @@
 package com.pixiv.reader.core.common.model
 
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
+import com.pixiv.reader.core.common.config.matchesNovel
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.WorkEntry
 import kotlin.time.Instant
 
 enum class RankingBoard(val modes: List<String>) {
@@ -16,9 +19,23 @@ enum class RankingBoard(val modes: List<String>) {
         RankingQuery(this, mode.ifEmpty { modes.first() }, date?.takeIf { it.isNotEmpty() })
 
     fun acceptsSize(width: Int, height: Int) = this != WALLPAPER || width >= 1920 && width > height
+
+    fun <T : WorkEntry> displayFilter(
+        language: NovelLanguageFilter,
+        multiPageOnly: Boolean,
+        content: ((T) -> Boolean)?,
+    ): ((T) -> Boolean)? {
+        val matches: (Work) -> Boolean = when {
+            this == NOVEL -> { work -> language.matchesNovel(work.language, work.title, work.caption) }
+            this == WALLPAPER -> { work -> acceptsSize(work.width, work.height) }
+            this == ILLUST && multiPageOnly -> { work -> work.pageCount > 1 }
+            else -> return content
+        }
+        return { item -> content?.invoke(item) != false && matches(item.work) }
+    }
 }
 
-// 语言是客户端投影，原榜和原始名次只按榜种、模式与 UTC 日期驻留。
+// 展示筛选不改变原榜，原始名次只按榜种、模式与 UTC 日期驻留。
 data class RankingQuery(val board: RankingBoard, val mode: String, val date: String?) {
     init {
         require(mode in board.modes && (board != RankingBoard.USERS || date == null))

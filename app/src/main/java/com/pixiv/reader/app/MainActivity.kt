@@ -1,6 +1,7 @@
 package com.pixiv.reader.app
 
 import com.pixiv.reader.core.common.parse.NavigationOwner
+import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.shared.design.ReaderContent
 import android.Manifest
 import android.content.Context
@@ -432,6 +433,13 @@ class MainActivity : ComponentActivity() {
                                         ),
                                         scope = lifecycleScope,
                                         saveSettings = userPreferences::saveSettings,
+                                        accountFlags = remember(owner) { userPreferences.accountFlags(owner.uid) },
+                                        saveFailed = { error ->
+                                            notificationHostState.show(
+                                                resources.getString(CoreR.string.core_msg_action_failed, error.message.orEmpty()),
+                                                NotificationType.Error,
+                                            )
+                                        },
                                         seenTours = seenTours,
                                         editTours = { change ->
                                             lifecycleScope.launch {

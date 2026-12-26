@@ -110,7 +110,7 @@ def check_kotlin(path, source, errors):
 
 def tablet_labels(root, design, errors):
     """按与 tabletLabels 相同的规则检查系统专用覆盖、四套翻译和不可翻译常量。"""
-    folders = [root / "app/src/main/res"]
+    folders = [root / "app/src/main/res", design.parent / "sharedLabels"]
     for parent in ("core", "feature"):
         folders.extend((root / parent).glob("*/src/main/res"))
     labels = {}
@@ -412,6 +412,7 @@ def check(root=ROOT, inventory=None):
     design = base / "core/labels/src/desktopLabels"
     strings_count += check_resources(design, errors)
     files.extend(design.rglob("*.xml"))
+    files.extend((design.parent / "sharedLabels").rglob("*.xml"))
     if not strings_count:
         errors.append("No localized resources found")
     labels = {key for kind, key in strings(design / LANGUAGES[0], []) if kind == "string"}

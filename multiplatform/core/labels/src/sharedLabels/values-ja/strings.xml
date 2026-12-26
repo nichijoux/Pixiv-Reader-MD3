@@ -1,0 +1,4 @@
+<resources>
+    <string name="ranking_multi_page_only">複数枚のみ</string>
+    <string name="ranking_multi_page_empty">条件に合う複数枚の作品はありません</string>
+</resources>

@@ -1,6 +1,7 @@
 package com.pixiv.reader.desktop.data
 
 import com.google.gson.JsonParser
+import com.pixiv.reader.core.datastore.AccountFlag
 import com.pixiv.reader.core.novel.parser.TxtNovelParser
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.shared.*
@@ -8,6 +9,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
@@ -32,6 +36,34 @@ class LibraryTest {
         width = 720, height = 960, originals = listOf("https://i.pximg.net/original.jpg"), tags = listOf("花"))
     private val home = Query(Feed.HOME)
     private val history = Query(Feed.HISTORY)
+
+    @Test fun accountFlagsPublishCommittedValuesOutsideSettingsAndBackup() = runBlocking {
+        val flag = AccountFlag.RankingMultiPageOnly
+        val other = AccountFlag("test_second", default = true)
+        library().use { db ->
+            val flags = db.accountFlags
+            assertTrue(flags.observe(other).first())
+            flags.set(other, false)
+            val changes = withTimeout(5_000) {
+                flags.observe(flag).onEach { if (!it) flags.set(flag, true) }.take(2).toList()
+            }
+            assertEquals(listOf(false, true), changes)
+            db.save(Preferences(language = "ja"))
+            val backup = db.exportJson()
+            assertFalse(backup.contains(flag.name))
+            assertFalse(backup.contains(other.name))
+            library(2).use { second ->
+                second.importJson(backup)
+                assertFalse(second.accountFlags.observe(flag).first())
+                assertTrue(second.accountFlags.observe(other).first())
+            }
+        }
+        library().use { db ->
+            assertTrue(db.accountFlags.observe(flag).first())
+            assertFalse(db.accountFlags.observe(other).first())
+            assertEquals("ja", db.preferences.value.language)
+        }
+    }
 
     @Test fun rankingSlotsStayOutOfSerializedPagesAndReopenedSnapshots() = runBlocking {
         val projected = rankedWorks(listOf(null, work.copy(id = 0), work, null), "more", { item, _ -> item }) { it }

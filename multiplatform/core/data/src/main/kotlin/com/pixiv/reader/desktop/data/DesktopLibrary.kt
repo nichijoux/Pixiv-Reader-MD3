@@ -28,6 +28,7 @@ import com.pixiv.reader.core.common.model.latestStoredTimes
 import com.pixiv.reader.core.common.model.searchTerm
 import com.pixiv.reader.core.common.model.latestReading
 import com.pixiv.reader.core.common.model.recentReadings
+import com.pixiv.reader.core.datastore.AccountFlags
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
 import com.pixiv.reader.feature.discover.state.SavedSearch
 import com.pixiv.reader.feature.discover.state.RecentSearch
@@ -251,6 +252,18 @@ class DesktopLibrary internal constructor(
     private fun Connection.set(name: String, payload: String) {
         update("INSERT OR REPLACE INTO config VALUES(?,?)", name, payload)
     }
+
+    private val flagVersion = MutableStateFlow(0L)
+    override val accountFlags = AccountFlags(
+        owner,
+        read = { name -> flagVersion.map { access { value(name)?.toBooleanStrictOrNull() } } },
+        write = { name, enabled ->
+            access {
+                set(name, enabled.toString())
+                flagVersion.value++
+            }
+        },
+    )
 
     override suspend fun finishAppearance(theme: String?, language: String?) = access {
         if (setup.value) return@access

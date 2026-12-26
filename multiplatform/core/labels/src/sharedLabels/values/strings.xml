@@ -1,0 +1,4 @@
+<resources>
+    <string name="ranking_multi_page_only">仅看多图</string>
+    <string name="ranking_multi_page_empty">没有符合筛选条件的多图作品</string>
+</resources>

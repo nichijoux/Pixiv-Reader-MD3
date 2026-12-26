@@ -1,0 +1,4 @@
+<resources>
+    <string name="ranking_multi_page_only">Multi-page only</string>
+    <string name="ranking_multi_page_empty">No multi-page works match your filters</string>
+</resources>

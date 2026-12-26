@@ -3,6 +3,7 @@ package com.pixiv.reader.shared
 import com.pixiv.reader.core.interaction.LocalResult
 import com.pixiv.reader.core.common.parse.NavigationOwner
 import com.pixiv.reader.feature.discover.state.SearchStore
+import com.pixiv.reader.core.datastore.AccountFlags
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
 import com.pixiv.reader.core.datastore.SettingsSnapshot
 import com.pixiv.reader.core.datastore.validated
@@ -279,6 +280,7 @@ data class Preferences(
 
 interface Library : SearchStore, ReadingStore, StorageStore {
     val preferences: StateFlow<Preferences>
+    val accountFlags: AccountFlags
     val appearanceReady: StateFlow<Boolean>
     suspend fun finishAppearance(theme: String?, language: String?)
     val changed: StateFlow<Long>

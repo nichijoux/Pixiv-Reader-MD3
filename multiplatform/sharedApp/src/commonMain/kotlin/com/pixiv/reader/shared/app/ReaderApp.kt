@@ -121,6 +121,7 @@ fun ReaderApp(
                                 scope = scope,
                                 saveSettings = { change -> app.changePreferences { it.withSettings(change) } },
                                 saveFailed = { app.failure(it) },
+                                accountFlags = services.library.accountFlags,
                                 seenTours = prefs.seenTours,
                                 editTours = { change ->
                                     app.runTask { app.changePreferences { it.copy(seenTours = change(it.seenTours)) } }

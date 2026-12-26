@@ -12,7 +12,8 @@ val generatedLabels = layout.buildDirectory.dir("generated/tabletLabels")
 val modules = listOf("core", "feature").flatMap { parent ->
     projectDir.resolve("../../../$parent").listFiles().orEmpty().filter { it.isDirectory }
 } + projectDir.resolve("../../../app")
-val stringFiles = modules.map { it.resolve("src/main/res") }.filter { it.isDirectory }.flatMap { folder ->
+val labelFolders = modules.map { it.resolve("src/main/res") } + projectDir.resolve("src/sharedLabels")
+val stringFiles = labelFolders.filter { it.isDirectory }.flatMap { folder ->
     languages.flatMap { folder.resolve(it).listFiles().orEmpty().filter { file -> file.extension == "xml" } }
 }
 val tabletLabels = tasks.register("tabletLabels") {

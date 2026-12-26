@@ -2,14 +2,59 @@ package com.pixiv.reader.core.datastore
 
 import com.pixiv.reader.core.common.config.ReaderEdit
 import com.pixiv.reader.core.common.config.ReaderTypography
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class BrowsePreferencesTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    @Test fun accountFlagsKeepLateWritesWithTheOriginalUid() = runBlocking {
+        val flag = AccountFlag.RankingMultiPageOnly
+        suspend fun open(block: suspend (DataStore<Preferences>) -> Unit) {
+            val job = SupervisorJob()
+            try {
+                block(PreferenceDataStoreFactory.create(scope = CoroutineScope(job + Dispatchers.IO)) {
+                    folder.root.resolve("browse.preferences_pb")
+                })
+            } finally {
+                job.cancelAndJoin()
+            }
+        }
+        open { store ->
+            store.edit { it[KEY_ILLUST_COMPACT_CARD] = true }
+            val previous = store.accountFlags(7)
+            assertFalse(previous.observe(flag).first())
+            val current = store.accountFlags(8)
+            previous.set(flag, true)
+            assertFalse(current.observe(flag).first())
+            val guest = store.accountFlags(0)
+            guest.set(flag, true)
+            assertTrue(guest.observe(flag).first())
+            assertEquals(2, store.data.first().asMap().size)
+        }
+        open { store ->
+            assertTrue(store.accountFlags(7).observe(flag).first())
+            assertFalse(store.accountFlags(0).observe(flag).first())
+            assertEquals(true, store.data.first()[KEY_ILLUST_COMPACT_CARD])
+        }
+    }
+
     @Test fun readerEditDoesNotRewriteClampedFieldsButResetClearsOverrides() {
         val raw = PreferencesBackupSnapshot(readerFontSize = 17.5f, readerLineSpacing = 2f, readerTheme = 2)
         val state = raw.readerSettings(1f, false, legacyLineHeight = true)

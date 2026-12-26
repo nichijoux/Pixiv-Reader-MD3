@@ -5,7 +5,10 @@ import com.pixiv.reader.core.ui.component.actions.WorkCards
 import com.pixiv.reader.shared.WorkEntry
 import com.pixiv.reader.core.ui.component.layout.WorkPane
 import androidx.compose.ui.unit.Dp
-import com.pixiv.reader.core.common.config.matchesNovel
+import androidx.compose.ui.semantics.Role
+import com.pixiv.reader.core.datastore.AccountFlag
+import com.pixiv.reader.core.ui.component.input.CompactFilterChip
+import com.pixiv.reader.shared.design.LocalReaderFlags
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
@@ -62,6 +65,8 @@ fun <T : WorkEntry, P : Any> RankingPage(
 ) {
     val board = session.board
     val novel = board == RankingBoard.NOVEL
+    val flags = if (board == RankingBoard.ILLUST) LocalReaderFlags.current else null
+    val multiPageOnly = flags?.enabled(AccountFlag.RankingMultiPageOnly) == true
     val language by session.languageFilter.collectAsState()
     val date by session.selectedDate.collectAsState()
     val selectDate = { value: String? ->
@@ -75,33 +80,36 @@ fun <T : WorkEntry, P : Any> RankingPage(
         RankingBoard.NOVEL -> Res.string.novel_ranking_empty
         else -> Res.string.artwork_ranking_empty
     })
-    val visible: ((T) -> Boolean)? = when {
-        novel -> { item ->
-            val row = item.work
-            contentFilter?.invoke(item) != false && language.matchesNovel(row.language, row.title, row.caption)
-        }
-        board == RankingBoard.WALLPAPER -> { item ->
-            val row = item.work
-            contentFilter?.invoke(item) != false && board.acceptsSize(row.width, row.height)
-        }
-        else -> contentFilter
-    }
+    val visible = board.displayFilter(language, multiPageOnly, contentFilter)
+    SideEffect { session.browseFilter = visible }
     RankingScaffold(
         stringResource(board.title), cards.pages.back, date, selectDate, pane, notifications,
-        filters = { if (novel) RankingLanguageMenu(language, session::selectLanguage) },
+        filters = {
+            if (novel) RankingLanguageMenu(language, session::selectLanguage)
+            if (flags != null) {
+                CompactFilterChip(
+                    label = stringResource(Res.string.ranking_multi_page_only),
+                    selected = multiPageOnly,
+                    onClick = { flags.set(AccountFlag.RankingMultiPageOnly, !multiPageOnly) },
+                    role = Role.Checkbox, reselectAllowed = true,
+                )
+            }
+        },
         detailPane = detail,
     ) { dual ->
-        val browse = {
-            val items = session.pageFor(session.currentMode).state.value.items
-            if (visible == null) items else items.filter(visible)
-        }
+        val browse = { session.loaded() }
         RankingList(
             modes = board.workModes, session = session, observe = observe,
             onSelected = { onQuery(it, date) },
             listHeader = { EraHeader(date, board == RankingBoard.ERA, selectDate) },
             emptyText = empty, errorText = errorText, filter = visible,
-            filterKey = language to filterKey, hasContentFilter = contentFilter != null,
-            filteredEmptyText = if (novel) stringResource(Res.string.novel_ranking_filter_empty) else empty,
+            filterKey = Triple(language, multiPageOnly, filterKey),
+            hasContentFilter = contentFilter != null || multiPageOnly,
+            filteredEmptyText = when {
+                novel -> stringResource(Res.string.novel_ranking_filter_empty)
+                multiPageOnly -> stringResource(Res.string.ranking_multi_page_empty)
+                else -> empty
+            },
             gridMinColumnWidth = if (novel) null else RANKING_GRID_MIN_COLUMN_WIDTH,
             skeleton = {
                 if (novel) NovelFeedSkeleton(showBannerHeader = false)
